@@ -1,0 +1,250 @@
+import { HostReply, ValueMode } from "@/analysis/tasks/parallel/execute/model"
+
+import {
+    applyLoopAfterCaps,
+    applyLoopPostChild,
+    finalizeLoopReply,
+    nextLoopCapSource
+} from "./loop_guard"
+import { NextAction } from "./model"
+import { popRegularFrame, pushRegularFrame } from "./modes"
+
+import type { ActiveBody, LowerState, ProgramContext } from "@/analysis/lower_state"
+import type { FrameStack, RegularFrame } from "./model"
+
+export type Input = {
+    lower: LowerState,
+    frames: FrameStack,
+    is_cap_next: bool,
+    program: ProgramContext,
+    body: ActiveBody
+}
+
+export type Output = {
+    lower: LowerState,
+    frames: FrameStack,
+    next: NextAction
+}
+
+export default function (in: Input): Output {
+    if (in.is_cap_next) {
+        return handleLoopCapNext(in)
+    }
+
+    return handleLoopAfterChild(in.lower, in.frames)
+}
+
+function handleLoopCapNext(req: Input): Output {
+    const popped = popRegularFrame(req.frames)
+    const rest = popped.frames
+    const reg = popped.frame
+    const pending = popped.pending
+    const transform = popped.transform
+
+    if (reg.is_null) {
+        return {
+            lower: req.lower,
+            frames: rest,
+            next: NextAction.ResumeRegular
+        }
+    }
+
+    const lc = reg.loop_cap
+    const op = reg.loop_pending_op
+    const lg = reg.loop_guard
+
+    const missing_loop = lc.is_null || op.is_null || lg.is_null
+
+    if (missing_loop) {
+        return {
+            lower: req.lower,
+            frames: pushRegularFrame({
+                frames: rest,
+                reg,
+                pending,
+                transform
+            }),
+            next: NextAction.ResumeRegular
+        }
+    }
+
+    const res = nextLoopCapSource({
+        lower: req.lower,
+        cap: lc,
+        op,
+        expressions: req.body.expressions.pick("lhs", "extra", "types"),
+        selected: req.program.state_plan.selected,
+        type_kinds: req.program.types.kinds
+    })
+
+    const outer_source = res.outer_source
+
+    if (!res.done && outer_source.is_not_null) {
+        const next_reg: RegularFrame = { ...reg, loop_cap: res.cap }
+
+        return {
+            lower: res.lower,
+            frames: pushRegularFrame({
+                frames: rest,
+                reg: next_reg,
+                pending,
+                transform
+            }),
+            next: NextAction.StartValueMode({
+                id: outer_source,
+                value_mode: ValueMode.Normal
+            })
+        }
+    }
+
+    const entered = applyLoopAfterCaps({
+        lower: res.lower,
+        guard: lg,
+        op,
+        cap_entries: op.capacities.is_not_null ? res.cap.entries : null,
+        symbol_types: req.body.symbols.types,
+        kinds: req.body.expressions.kinds
+    })
+
+    const next_reg: RegularFrame = {
+        ...reg,
+        loop_guard: entered.guard,
+        loop_cap: null,
+        child_eligible: entered.eligible,
+        child_saved_loop_sym: entered.saved_loop_sym,
+        child_saved_loop_ip: entered.saved_loop_ip,
+        child_saved_sa_depth: entered.saved_sa_depth,
+        child_saved_caps: entered.saved_caps,
+        loop_after_child: true
+    }
+
+    const child = op.child
+
+    if (child.is_not_null) {
+        return {
+            lower: entered.lower,
+            frames: pushRegularFrame({
+                frames: rest,
+                reg: next_reg,
+                pending,
+                transform
+            }),
+            next: NextAction.StartOperand({
+                id: child.id,
+                layout: child.layout,
+                checked_regular: child.checked_regular,
+                thread_return: child.thread_return,
+                object: child.object,
+                discard: child.discard,
+                forced_capture: child.forced_capture,
+                tuple: child.tuple,
+                boundary: child.boundary,
+                probe: child.probe,
+                capture_symbol: child.capture_symbol,
+                allow_pointer: child.allow_pointer
+            })
+        }
+    }
+
+    return {
+        lower: entered.lower,
+        frames: pushRegularFrame({
+            frames: rest,
+            reg: next_reg,
+            pending,
+            transform
+        }),
+        next: NextAction.LoopAfterChild
+    }
+}
+
+function handleLoopAfterChild(lower: LowerState, frames: FrameStack): Output {
+    const popped = popRegularFrame(frames)
+    const rest = popped.frames
+    const reg = popped.frame
+    const pending = popped.pending
+    const transform = popped.transform
+
+    if (reg.is_null) {
+        return {
+            lower,
+            frames: rest,
+            next: NextAction.ResumeRegular
+        }
+    }
+
+    const op = reg.loop_pending_op
+    const lg = reg.loop_guard
+
+    if (op.is_null || lg.is_null) {
+        return {
+            lower,
+            frames: pushRegularFrame({
+                frames: rest,
+                reg,
+                pending,
+                transform
+            }),
+            next: NextAction.ResumeRegular
+        }
+    }
+
+    const post = applyLoopPostChild({
+        lower,
+        guard: lg,
+        op,
+        has_child: op.child.is_not_null,
+        eligible: reg.child_eligible,
+        saved_loop_sym: reg.child_saved_loop_sym,
+        saved_loop_ip: reg.child_saved_loop_ip,
+        saved_caps: reg.child_saved_caps,
+        child_expr: reg.loop_child_expr
+    })
+
+    if (post.needs_represent) {
+        const next_reg: RegularFrame = {
+            ...reg,
+            loop_guard: post.guard,
+            loop_child_in_place: post.in_place,
+            loop_after_child: false
+        }
+
+        return {
+            lower: post.lower,
+            frames: pushRegularFrame({
+                frames: rest,
+                reg: next_reg,
+                pending,
+                transform
+            }),
+            next: NextAction.LoopRepresent
+        }
+    }
+
+    const fin = finalizeLoopReply({
+        lower: post.lower,
+        guard: post.guard,
+        op,
+        child_expr: reg.loop_child_expr,
+        in_place: post.in_place
+    })
+
+    const next_reg: RegularFrame = {
+        ...reg,
+        loop_guard: fin.guard,
+        loop_pending_op: null,
+        loop_after_child: false,
+        action_reply: HostReply.Loop(fin.reply)
+    }
+
+    return {
+        lower: fin.lower,
+        frames: pushRegularFrame({
+            frames: rest,
+            reg: next_reg,
+            pending,
+            transform
+        }),
+        next: NextAction.ResumeRegular
+    }
+}

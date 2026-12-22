@@ -1,0 +1,275 @@
+import {
+    FieldChunk,
+    mergeFields,
+    mergeStatements,
+    rebaseOffsets
+} from "@/ast/builder"
+import { commitExpressionRows } from "@/ast/builder/commit"
+import { DeclarationsKind } from "@/printer/model"
+
+import type {
+    DeclarationState,
+    MergedAst,
+    MergedDeclarations,
+    MergedExpressions
+} from "@/ast/builder"
+import type { AstState } from "@/ast/builder/state"
+
+export type Input = {
+    state: AstState,
+    bundle: MergedAst
+}
+
+export type Output = AstState
+
+export default function (in: Input): Output {
+    const { bundle } = in
+
+    const e = bundle.expressions
+
+    const with_expr_base = commitExpressionRows({
+        state: in.state,
+        source: e.pick(
+            "tags",
+            "offsets",
+            "unary_operator",
+            "unary_operand",
+            "binary_operator",
+            "binary_left",
+            "binary_right",
+            "builtin_name",
+            "builtin_arguments",
+            "identifier",
+            "integer",
+            "field_target",
+            "field_name",
+            "call_callee",
+            "call_arguments",
+            "try_value",
+            "comptime_value",
+            "dereference",
+            "catch_value_value",
+            "catch_value_capture",
+            "catch_value_label",
+            "catch_value_result",
+            "slice_target",
+            "slice_start",
+            "slice_end",
+            "range_start",
+            "range_end",
+            "index_target",
+            "index_index",
+            "block_label",
+            "block_statements_start",
+            "block_statements_len"
+        ),
+        forms: e.pick(
+            "float",
+            "boolean",
+            "string",
+            "enum_literal",
+            "error_value",
+            "primitive",
+            "object_type_expr",
+            "object_fields_start",
+            "object_fields_len",
+            "tuple",
+            "array_element_type",
+            "array_values",
+            "address_of",
+            "optional_unwrap",
+            "const_slice",
+            "aligned_const_slice_alignment",
+            "aligned_const_slice_element",
+            "pointer",
+            "fixed_array_type_length",
+            "fixed_array_type_element",
+            "conditional_condition",
+            "conditional_yes",
+            "conditional_no",
+            "conditional_capture",
+            "conditional_error_capture"
+        ),
+        details: e.pick(
+            "catch_scope_value",
+            "catch_scope_capture",
+            "catch_scope_body_start",
+            "catch_scope_body_len",
+            "mutable_slice",
+            "error_union_payload",
+            "error_union_errors",
+            "error_union_inferred",
+            "namespace_type_start",
+            "namespace_type_len",
+            "error_set",
+            "optional_type",
+            "struct_type_start",
+            "struct_type_len",
+            "extern_struct_type_start",
+            "extern_struct_type_len",
+            "union_type_start",
+            "union_type_len",
+            "container_type_fields_start",
+            "container_type_fields_len",
+            "container_type_declarations_start",
+            "container_type_declarations_len",
+            "const_pointer",
+            "tuple_type",
+            "many_pointer",
+            "selection_subject",
+            "selection_arms_start",
+            "selection_arms_len"
+        )
+    })
+
+    const expr_table: MergedExpressions = {
+        ...with_expr_base.expressions.table,
+        return_value:
+            with_expr_base.expressions.table.return_value.concat(
+                e.return_value
+            ).value,
+        enum_type_members:
+            with_expr_base.expressions.table.enum_type_members.concat(
+                e.enum_type_members
+            ).value,
+        enum_type_base:
+            with_expr_base.expressions.table.enum_type_base.concat(
+                e.enum_type_base
+            ).value
+    }
+
+    const st = bundle.statements
+
+    const statements = mergeStatements({
+        state: with_expr_base.statements,
+        statements: st.omit(
+            "variable_name",
+            "variable_type_expr",
+            "variable_value",
+            "variable_exported",
+            "scope_start",
+            "scope_len"
+        ),
+        variables: st.pick(
+            "variable_name",
+            "variable_type_expr",
+            "variable_value",
+            "variable_exported"
+        ),
+        loops: st.pick("scope_start", "scope_len")
+    })
+
+    const declarations = mergeAllDeclarations(
+        with_expr_base.declarations,
+        bundle.declarations
+    )
+
+    const fields = mergeFields({
+        target: with_expr_base.fields,
+        chunk: FieldChunk.Aligned(bundle.fields)
+    })
+
+    const arms = {
+        value: with_expr_base.arms.value.concat(bundle.arms.value).value,
+        capture: with_expr_base.arms.capture.concat(bundle.arms.capture).value,
+        result: with_expr_base.arms.result.concat(bundle.arms.result).value
+    }
+
+    return {
+        ...with_expr_base,
+        expressions: {
+            table: expr_table,
+            counts: with_expr_base.expressions.counts
+        },
+        statements,
+        declarations,
+        fields,
+        arms
+    }
+}
+
+function mergeAllDeclarations(
+    state: DeclarationState,
+    src: MergedDeclarations
+): DeclarationState {
+    if (src.tags.is_empty) {
+        return state
+    }
+
+    const indices = src.tags.map(tag => declTagIndex(tag)).value
+
+    const rebased = rebaseOffsets({
+        indices,
+        offsets: src.offsets,
+        counts: state.counts
+    })
+
+    const p = state.table
+
+    const table: MergedDeclarations = {
+        tags: p.tags.concat(src.tags).value,
+        offsets: p.offsets.concat(rebased.offsets).value,
+        constant_name: p.constant_name.concat(src.constant_name).value,
+        constant_type_expr:
+            p.constant_type_expr.concat(src.constant_type_expr).value,
+        constant_value: p.constant_value.concat(src.constant_value).value,
+        constant_exported:
+            p.constant_exported.concat(src.constant_exported).value,
+        variable_name: p.variable_name.concat(src.variable_name).value,
+        variable_type_expr:
+            p.variable_type_expr.concat(src.variable_type_expr).value,
+        variable_value: p.variable_value.concat(src.variable_value).value,
+        variable_exported:
+            p.variable_exported.concat(src.variable_exported).value,
+        function_name: p.function_name.concat(src.function_name).value,
+        function_parameters_start:
+            p.function_parameters_start.concat(src.function_parameters_start).value,
+        function_parameters_len:
+            p.function_parameters_len.concat(src.function_parameters_len).value,
+        function_return_type:
+            p.function_return_type.concat(src.function_return_type).value,
+        function_body_start:
+            p.function_body_start.concat(src.function_body_start).value,
+        function_body_len:
+            p.function_body_len.concat(src.function_body_len).value,
+        function_exported:
+            p.function_exported.concat(src.function_exported).value,
+        function_abi_export:
+            p.function_abi_export.concat(src.function_abi_export).value,
+        function_inlined: p.function_inlined.concat(src.function_inlined).value,
+        function_no_inline:
+            p.function_no_inline.concat(src.function_no_inline).value,
+        function_calling_convention:
+            p.function_calling_convention.concat(
+                src.function_calling_convention
+            ).value,
+        field_name: p.field_name.concat(src.field_name).value,
+        field_value: p.field_value.concat(src.field_value).value,
+        field_default_value:
+            p.field_default_value.concat(src.field_default_value).value,
+        field_comptime_parameter:
+            p.field_comptime_parameter.concat(
+                src.field_comptime_parameter
+            ).value,
+        field_alignment: p.field_alignment.concat(src.field_alignment).value,
+        comptime_scope_start:
+            p.comptime_scope_start.concat(src.comptime_scope_start).value,
+        comptime_scope_len:
+            p.comptime_scope_len.concat(src.comptime_scope_len).value
+    }
+
+    return {
+        table,
+        counts: rebased.counts
+    }
+}
+
+function declTagIndex(kind: DeclarationsKind): u64 {
+    switch (kind) {
+        case DeclarationsKind.Constant: return 0
+        case DeclarationsKind.Variable: return 1
+        case DeclarationsKind.Function: return 2
+        case DeclarationsKind.Field: return 3
+        case DeclarationsKind.ComptimeScope: return 4
+    }
+}

@@ -1,0 +1,215 @@
+import { FrameKind } from "../model"
+import {
+    flag_guard,
+    flag_loop_cap,
+    flag_loop_guard,
+    flag_loop_op,
+    flag_pending,
+    flag_reply,
+    flag_transform
+} from "./const"
+import emptyGuard from "./empty_guard"
+
+import type { HostOp as LoopHostOp } from "@/analysis/tasks/parallel/execute/loop/model"
+import type {
+    HostReply,
+    PendingState,
+    TransformInput
+} from "@/analysis/tasks/parallel/execute/model"
+import type {
+    FrameStack,
+    GuardRestore,
+    LoopCapProgress,
+    LoopGuardFull,
+    PoppedRegular,
+    RegularFrame
+} from "../model"
+
+export type Input = FrameStack
+
+export type Output = PoppedRegular
+
+export default function (in: Input): Output {
+    if (in.entries.is_empty || in.regulars.is_empty) {
+        return {
+            frames: in,
+            frame: null,
+            pending: null,
+            transform: null
+        }
+    }
+
+    const last_entry = in.entries[in.entries.length - 1]
+
+    if (last_entry.kind != FrameKind.Regular) {
+        return {
+            frames: in,
+            frame: null,
+            pending: null,
+            transform: null
+        }
+    }
+
+    const flags = last_entry.flags
+    const ep = in.entries.pop()
+    const rp = in.regulars.pop()
+    const compact = rp[1]
+
+    if (compact.is_null) {
+        return {
+            frames: { ...in, entries: ep[0], regulars: rp[0] },
+            frame: null,
+            pending: null,
+            transform: null
+        }
+    }
+
+    const pd = popPending(in.dispatch_pendings, flags)
+    const ar = popReply(in.action_replies, flags)
+    const lg = popLoopGuard(in.loop_guards, flags)
+    const lc = popLoopCap(in.loop_caps, flags)
+    const lo = popLoopOp(in.loop_ops, flags)
+    const gd = popGuard(in.guards, flags)
+    const tr = popTransform(in.transforms, flags)
+
+    const reg: RegularFrame = {
+        id: compact.id,
+        mode: compact.mode,
+        receipt: compact.receipt,
+        action_reply: ar.value,
+        guard: gd.value,
+        loop_guard: lg.value,
+        child_saved_loop_sym: compact.child_saved_loop_sym,
+        child_saved_loop_ip: compact.child_saved_loop_ip,
+        child_saved_sa_depth: compact.child_saved_sa_depth,
+        child_saved_caps: compact.child_saved_caps,
+        child_eligible: compact.child_eligible,
+        child_has_guard: compact.child_has_guard,
+        waiting_child_thread: compact.waiting_child_thread,
+        child_prev_thread: compact.child_prev_thread,
+        child_prev_loop_sym: compact.child_prev_loop_sym,
+        child_restore_loop_sym: compact.child_restore_loop_sym,
+        loop_cap: lc.value,
+        loop_pending_op: lo.value,
+        loop_child_expr: compact.loop_child_expr,
+        loop_child_in_place: compact.loop_child_in_place,
+        loop_after_child: compact.loop_after_child,
+        waiting_loop_deref: compact.waiting_loop_deref,
+        waiting_worker: compact.waiting_worker,
+        worker_id: compact.worker_id,
+        prev_thread_return: compact.prev_thread_return,
+        prev_allow_pointer: compact.prev_allow_pointer
+    }
+
+    return {
+        frames: {
+            entries: ep[0],
+            regulars: rp[0],
+            dispatch_pendings: pd.items,
+            action_replies: ar.items,
+            loop_guards: lg.items,
+            loop_caps: lc.items,
+            loop_ops: lo.items,
+            buffereds: in.buffereds,
+            buffered_works: in.buffered_works,
+            consumers: in.consumers,
+            workers: in.workers,
+            guards: gd.items,
+            transforms: tr.items
+        },
+        frame: reg,
+        pending: pd.value,
+        transform: tr.value
+    }
+}
+
+function popPending(items: PendingState[], flags: u32): {
+    items: PendingState[],
+    value: PendingState?
+} {
+    if ((flags & flag_pending).is_not_zero && items.is_not_empty) {
+        const p = items.pop()
+
+        return { items: p[0], value: p[1] }
+    }
+
+    return { items, value: null }
+}
+
+function popReply(items: HostReply[], flags: u32): {
+    items: HostReply[],
+    value: HostReply?
+} {
+    if ((flags & flag_reply).is_not_zero && items.is_not_empty) {
+        const p = items.pop()
+
+        return { items: p[0], value: p[1] }
+    }
+
+    return { items, value: null }
+}
+
+function popLoopGuard(items: LoopGuardFull[], flags: u32): {
+    items: LoopGuardFull[],
+    value: LoopGuardFull?
+} {
+    if ((flags & flag_loop_guard).is_not_zero && items.is_not_empty) {
+        const p = items.pop()
+
+        return { items: p[0], value: p[1] }
+    }
+
+    return { items, value: null }
+}
+
+function popLoopCap(items: LoopCapProgress[], flags: u32): {
+    items: LoopCapProgress[],
+    value: LoopCapProgress?
+} {
+    if ((flags & flag_loop_cap).is_not_zero && items.is_not_empty) {
+        const p = items.pop()
+
+        return { items: p[0], value: p[1] }
+    }
+
+    return { items, value: null }
+}
+
+function popLoopOp(items: LoopHostOp[], flags: u32): {
+    items: LoopHostOp[],
+    value: LoopHostOp?
+} {
+    if ((flags & flag_loop_op).is_not_zero && items.is_not_empty) {
+        const p = items.pop()
+
+        return { items: p[0], value: p[1] }
+    }
+
+    return { items, value: null }
+}
+
+function popTransform(items: TransformInput[], flags: u32): {
+    items: TransformInput[],
+    value: TransformInput?
+} {
+    if ((flags & flag_transform).is_not_zero && items.is_not_empty) {
+        const p = items.pop()
+
+        return { items: p[0], value: p[1] }
+    }
+
+    return { items, value: null }
+}
+
+function popGuard(items: GuardRestore[], flags: u32): {
+    items: GuardRestore[],
+    value: GuardRestore
+} {
+    if ((flags & flag_guard).is_not_zero && items.is_not_empty) {
+        const p = items.pop()
+
+        return { items: p[0], value: p[1] ?? emptyGuard({}) }
+    }
+
+    return { items, value: emptyGuard({}) }
+}

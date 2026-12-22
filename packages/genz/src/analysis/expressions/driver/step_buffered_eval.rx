@@ -1,0 +1,131 @@
+<Module>
+    <Type from="@/analysis/lower_state" as="Driver" />
+    <Type from="model" as="D" />
+
+    <Args
+        in={{
+            state: D.DriverState,
+            program: Driver.ProgramContext,
+            body: Driver.ActiveBody
+        }}
+        out={D.DriverState}
+    />
+
+    <Switch on={$in.state.next}>
+        <Case value={D.NextAction.StartBuffered}>
+            <Call
+                fn="prepare/open_buffered"
+                in={[
+                    $in.state.emit.lower,
+                    $in.state.frames,
+                    $in.state.next.StartBuffered,
+                    $in.body
+                ]}
+            />
+
+            <Call
+                module="step_buffered"
+                in={{
+                    emit: {
+                        log: $in.state.emit.log,
+                        cache: $in.state.emit.cache,
+                        lower: $ctx.open_buffered.lower
+                    },
+                    program: $in.program,
+                    body: $in.body,
+                    id: $ctx.open_buffered.id,
+                    probe: $ctx.open_buffered.probe,
+                    allow_pointer: $ctx.open_buffered.allow_pointer,
+                    condition: null,
+                    unpacked: null,
+                    call_resolved: null,
+                    receipt: null
+                }}
+            />
+
+            <Call fn="strip_buffered" />
+
+            <Call
+                fn="handle_buffered_result"
+                in={{
+                    lower: $ctx.step_buffered.emit.lower,
+                    frames: $ctx.open_buffered.frames,
+                    output: $ctx.strip_buffered,
+                    body: $in.body
+                }}
+            />
+
+            <Return
+                value={{
+                    emit: {
+                        log: $ctx.step_buffered.emit.log,
+                        cache: $ctx.step_buffered.emit.cache,
+                        lower: $ctx.handle_buffered_result.lower
+                    },
+                    frames: $ctx.handle_buffered_result.frames,
+                    next: $ctx.handle_buffered_result.next,
+                    running: true,
+                    result_value: $in.state.result_value,
+                    result_receipt: $in.state.result_receipt
+                }}
+            />
+        </Case>
+
+        <Case value={D.NextAction.ResumeBuffered}>
+            <Call
+                fn="prepare/resume_buffered"
+                in={[
+                    $in.state.frames,
+                    $in.state.next.ResumeBuffered
+                ]}
+            />
+
+            <Call
+                module="step_buffered"
+                in={{
+                    emit: $in.state.emit,
+                    program: $in.program,
+                    body: $in.body,
+                    id: $ctx.resume_buffered.id,
+                    probe: $ctx.resume_buffered.probe,
+                    allow_pointer: $ctx.resume_buffered.allow_pointer,
+                    condition: $ctx.resume_buffered.condition,
+                    unpacked: $ctx.resume_buffered.unpacked,
+                    call_resolved: $ctx.resume_buffered.call_resolved,
+                    receipt: $ctx.resume_buffered.receipt
+                }}
+            />
+
+            <Call fn="strip_buffered" />
+
+            <Call
+                fn="handle_buffered_result"
+                in={{
+                    lower: $ctx.step_buffered.emit.lower,
+                    frames: $ctx.resume_buffered.frames,
+                    output: $ctx.strip_buffered,
+                    body: $in.body
+                }}
+            />
+
+            <Return
+                value={{
+                    emit: {
+                        log: $ctx.step_buffered.emit.log,
+                        cache: $ctx.step_buffered.emit.cache,
+                        lower: $ctx.handle_buffered_result.lower
+                    },
+                    frames: $ctx.handle_buffered_result.frames,
+                    next: $ctx.handle_buffered_result.next,
+                    running: true,
+                    result_value: $in.state.result_value,
+                    result_receipt: $in.state.result_receipt
+                }}
+            />
+        </Case>
+
+        <Default>
+            <Return value={$in.state} />
+        </Default>
+    </Switch>
+</Module>

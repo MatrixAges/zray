@@ -1,38 +1,40 @@
-import bindings from "@/analysis/aggregate/operands/bindings"
-import { publishBinding } from "@/ast/statements/publish"
+import { AstPayloadOwnership } from "ast_rows"
 
-import type { AstWriter } from "ast_rows"
+import bindings from "@/analysis/aggregate/operands/bindings"
+import { publishSpan } from "@/analysis/transform/execute/rows"
+import { empty } from "@/ast/statements"
+
 import type { Result } from "@/analysis/aggregate/operands/lowering/evaluation"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Observed } from "./model"
 
 export type Input = {
-    writer: AstWriter,
+    emit: EmitState,
     evaluated: Result
 }
 
-export type Output = Observed
+export type Output = Observed & {
+    emit: EmitState
+}
 
 export default function (in: Input): Output {
-    const { evaluated, writer } = in
+    const { evaluated, emit } = in
 
     const bound = bindings(evaluated.bindings.pick("names", "values"))
 
-    const span = publishBinding({
-        writer,
+    const spanned = publishSpan({
+        emit,
         rows: {
-            ...bound,
-            variable_name: [],
-            variable_type_expr: [],
-            variable_value: [],
-            variable_exported: [],
-            break_value_label: [],
-            break_value_value: []
-        }
+            ...empty({}),
+            ...bound
+        },
+        ownership: AstPayloadOwnership.BorrowingText
     })
 
     return {
+        emit: spanned.emit,
         references: evaluated.bindings.references,
         prior: evaluated.prior,
-        span
+        span: spanned.span
     }
 }

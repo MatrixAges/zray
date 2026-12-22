@@ -16,6 +16,7 @@
     <If on={$ctx.project_input.is_not_null}>
         <Return
             value={{
+                emit: $in.emit,
                 pending: {
                     plan: $ctx.plan
                 },
@@ -27,14 +28,16 @@
             <Call
                 module="finish_plan"
                 in={{
-                    source: $in,
+                    emit: $in.emit,
+                    source: $in.omit("emit"),
                     plan: $ctx.plan
                 }}
             />
 
             <Return
                 value={{
-                    ready: $ctx.finish_plan
+                    emit: $ctx.finish_plan.emit,
+                    ready: $ctx.finish_plan.omit("emit")
                 }}
             />
         </Else>

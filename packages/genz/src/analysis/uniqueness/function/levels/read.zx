@@ -4,10 +4,10 @@ import { lookup } from "../updates/pending"
 import decode from "./decode"
 import { Table } from "./model"
 
-import type { Context, Read, Knowledge } from "./model"
+import type { Environment, Knowledge, Read } from "./model"
 
 export type Input = {
-    context: Context,
+    environment: Environment,
     reads: Read[],
     table: Table,
     function_index: u32,
@@ -21,19 +21,19 @@ export type Output = {
 
 export default function (in: Input): Output {
     const rows = match {
-        in.table == Table.Input => in.context.body.input,
-        _ => in.context.body.output
+        in.table == Table.Input => in.environment.context.body.input,
+        _ => in.environment.context.body.output
     }
 
     const row: u64 = in.function_index
     const slot: u64 = in.slot
-    const pending = in.context.pending_input
 
     const stored = match {
-        in.table != Table.Input || pending.updates.is_empty =>
+        in.table != Table.Input ||
+            in.environment.context.pending_input.updates.is_empty =>
             memory.loadAtomicCell(rows, row, slot),
         _ => lookup({
-            pending,
+            pending: in.environment.context.pending_input,
             rows,
             row,
             slot,
@@ -45,7 +45,7 @@ export default function (in: Input): Output {
 
     return {
         reads: match {
-            in.context.body.record => in.reads.push({
+            in.environment.context.body.record => in.reads.push({
                 ...in.pick("table", "function_index", "slot"),
                 value
             }).value,

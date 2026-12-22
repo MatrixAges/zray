@@ -1,27 +1,40 @@
-import { convertStateValue, StateValueMode } from "ast_rows"
+import { StateValueMode } from "ast_rows"
 
-import type { AstWriter } from "ast_rows"
+import { convertStateValue } from "@/analysis/state/conversion"
+
+import type { EmitState } from "@/analysis/lower_state/emit"
 
 export type Input = {
-    writer: AstWriter,
+    emit: EmitState,
     type_id: u32,
     value: u32,
     construct: bool
 }
 
-export type Output = u32
+export type Output = {
+    emit: EmitState,
+    value: u32
+}
 
 export default function (in: Input): Output {
     if (in.construct) {
-        return convertStateValue(
-            in.writer,
-            in.type_id,
-            in.value,
-            StateValueMode.Construct,
-            false,
-            null
-        ).root
+        const converted = convertStateValue({
+            state: in.emit,
+            type_id: in.type_id,
+            value: in.value,
+            mode: StateValueMode.Construct,
+            bind: false,
+            ownership: null
+        })
+
+        return {
+            emit: converted.state,
+            value: converted.conversion.root
+        }
     }
 
-    return in.value
+    return {
+        emit: in.emit,
+        value: in.value
+    }
 }

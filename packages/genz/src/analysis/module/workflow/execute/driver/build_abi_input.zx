@@ -1,0 +1,50 @@
+import { emitOrigin } from "@/analysis/lower_state/emit"
+
+import type { ProgramContext } from "@/analysis/lower_state"
+import type { EmitState } from "@/analysis/lower_state/emit"
+import type { GrowthInput } from "@/analysis/string_append"
+import type { Input as AbiInput } from "@/analysis/types/definitions/bundle_model"
+
+export type Input = {
+    emit: EmitState,
+    program: ProgramContext
+}
+
+export type Output = AbiInput
+
+export default function (in: Input): Output {
+    const program = in.program
+    const plan = program.state_plan
+    const origin = emitOrigin(in.emit)
+    const scan = !program.shared_types
+
+    const growth_scan: GrowthInput? = match {
+        scan => {
+            types: program.types,
+            body_symbols: program.entry_symbols,
+            body_expressions: program.entry_expressions,
+            functions: program.functions,
+            function_symbols: program.function_symbols
+        },
+        _ => null
+    }
+
+    return {
+        types: program.types,
+        selected: plan.selected,
+        element_storage: plan.element_storage,
+        borrowed: plan.borrowed,
+        unboxed: plan.unboxed,
+        keys: plan.keys,
+        names: program.type_names,
+        origin,
+        exported: false,
+        declaration_base: in.emit.log.decl_count,
+        shared_types: program.shared_types,
+        reuse_workspace: program.shared_types,
+        force_growth: false,
+        growth_scan,
+        has_stores: program.entry_stores.paths.is_not_empty,
+        native_namespaces: null
+    }
+}

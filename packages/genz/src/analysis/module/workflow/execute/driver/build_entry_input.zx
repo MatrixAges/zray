@@ -1,0 +1,65 @@
+import type { ProgramContext } from "@/analysis/lower_state"
+import type { EmitState } from "@/analysis/lower_state/emit"
+import type {
+    Input as EntryInput,
+    Resume as EntryResume
+} from "../entry_program"
+
+export type Input = {
+    emit: EmitState,
+    program: ProgramContext,
+    resume?: EntryResume
+}
+
+export type Output = EntryInput
+
+export default function (in: Input): Output {
+    const program = in.program
+
+    return {
+        resume: in.resume,
+        type_only: program.type_only,
+        local: program.function_modules.is_null,
+        native_modules: program.native_modules.import_names,
+        native_signatures: program.native_signatures,
+        function_stores: program.functions.stores,
+        store_types: program.entry_stores.types,
+        pending_name: program.pending_name,
+        io: program.entry_flags.io,
+        process: program.entry_flags.process,
+        constants: program.constants,
+        exports: program.exports,
+        emit: in.emit,
+        shape: {
+            types: program.types,
+            input: program.entry_input_type,
+            output: program.entry_output_type
+        },
+        public: {
+            tasks: program.entry_flags.tasks,
+            enabled: program.entry_flags.value,
+            queries: program.state_plan.queries
+        },
+        forward: {
+            control: program.entry_control,
+            root: program.entry_root,
+            expressions: program.entry_expressions,
+            contracts: program.entry_contracts.kinds.length,
+            values: program.value_functions,
+            flags: program.entry_plan.flags,
+            ownership: {
+                selected: program.state_plan.selected,
+                counts: program.slot_counts,
+                first: program.entry_plan.slot_first,
+                transfers: program.entry_plan.transfers
+            },
+            environment: {
+                modules: program.function_modules,
+                self_function: null,
+                local_regular: false
+            }
+        },
+        public_exports: program.public_exports,
+        c_exports: program.c_exports
+    }
+}

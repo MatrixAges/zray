@@ -1,0 +1,201 @@
+<Module>
+    <Type from="model" as="Parallel" />
+
+    <Args in={Parallel.Evaluation} out={Parallel.Dispatch} />
+
+    <Call
+        fn="model.header"
+        in={{
+            ...$in.expressions.pick("kinds", "types"),
+            id: $in.id
+        }}
+    />
+
+    <Call
+        fn="@/analysis/types/lowering/type_expression"
+        in={{
+            state: $in.emit,
+            type_id: $ctx.header.type_id,
+            iteration: false
+        }}
+    />
+
+    <If on={$ctx.header.kind == Parallel.ExpressionKind.Binary}>
+        <Call
+            module="@/analysis/expressions/evaluate/endianness_run"
+            in={{
+                emit: $ctx.type_expression.state,
+                ...$in.pick(
+                    "functions",
+                    "native_names",
+                    "id"
+                ),
+                expressions: $in.expressions.pick(
+                    "kinds",
+                    "strings",
+                    "lhs",
+                    "rhs",
+                    "extra"
+                )
+            }}
+        />
+
+        <If on={$ctx.endianness_run.value.is_not_null}>
+            <Return
+                value={{
+                    emit: $ctx.endianness_run.emit,
+                    expression: $ctx.endianness_run.value,
+                    uses_context: false,
+                    uses_io: false
+                }}
+            />
+
+            <Else>
+                <Call
+                    fn="@/analysis/expressions/evaluate/operator"
+                    in={{
+                        emit: $ctx.endianness_run.emit,
+                        ...$in.pick(
+                            "types",
+                            "id"
+                        ),
+                        expressions: $in.expressions,
+                        element_storage: $in.projection.element_storage,
+                        binary: true,
+                        type_expr: $ctx.type_expression.id,
+                        shared: $in.update.shared,
+                        scratch: $in.scratch,
+                        state_active: $in.store.active,
+                        represented: $in.projection.selected
+                    }}
+                />
+
+                <If on={$ctx.operator.binary.is_not_null}>
+                    <Return
+                        value={{
+                            emit: $ctx.operator.emit,
+                            pending: Parallel.PendingState.Operands(
+                                $ctx.operator.omit(
+                                    "emit"
+                                )
+                            ),
+                            work: {
+                                expression: {
+                                    id: $ctx.operator.binary.left_ir,
+                                    layout: false
+                                }
+                            },
+                            uses_context: false,
+                            uses_io: false
+                        }}
+                    />
+
+                    <Else>
+                        <Return
+                            value={{
+                                emit: $ctx.operator.emit,
+                                uses_context: false,
+                                uses_io: false
+                            }}
+                        />
+                    </Else>
+                </If>
+            </Else>
+        </If>
+    </If>
+
+    <If on={$ctx.header.kind == Parallel.ExpressionKind.Conditional}>
+        <Call
+            fn="@/analysis/expressions/evaluate/conditional_operands"
+            in={{
+                shared: $in.update.shared,
+                type_kinds: $in.types.kinds,
+                expression_types: $in.expressions.types,
+                id: $in.id,
+                expressions: $in.expressions.pick("rhs", "lhs", "extra")
+            }}
+        />
+
+        <Call
+            module="@/analysis/expressions/evaluate/conditional_run"
+            in={{
+                emit: $ctx.type_expression.state,
+                pending: {
+                    branches: $ctx.conditional_operands,
+                    layout: false
+                }
+            }}
+        />
+
+        <Return
+            value={{
+                ...$ctx.conditional_run.dispatch,
+                emit: $ctx.conditional_run.emit
+            }}
+        />
+    </If>
+
+    <If on={$ctx.header.kind == Parallel.ExpressionKind.Unary}>
+        <Call
+            fn="@/analysis/expressions/evaluate/operator"
+            in={{
+                emit: $ctx.type_expression.state,
+                ...$in.pick(
+                    "types",
+                    "id"
+                ),
+                expressions: $in.expressions,
+                element_storage: $in.projection.element_storage,
+                binary: false,
+                type_expr: $ctx.type_expression.id,
+                shared: $in.update.shared,
+                scratch: $in.scratch,
+                state_active: $in.store.active,
+                represented: $in.projection.selected
+            }}
+        />
+
+        <If on={$ctx.operator.unary.is_not_null}>
+            <Call
+                fn="with_scratch"
+                in={[
+                    {
+                        emit: $ctx.operator.emit,
+                        pending: Parallel.PendingState.Operands(
+                            $ctx.operator.omit("emit")
+                        ),
+                        work: {
+                            expression: {
+                                id: $ctx.operator.unary.operand,
+                                layout: false
+                            }
+                        },
+                        uses_context: false,
+                        uses_io: false
+                    },
+                    $in.scratch
+                ]}
+            />
+
+            <Return value={$ctx.with_scratch} />
+
+            <Else>
+                <Return
+                    value={{
+                        emit: $ctx.operator.emit,
+                        uses_context: false,
+                        uses_io: false
+                    }}
+                />
+            </Else>
+        </If>
+    </If>
+
+    <Return
+        value={{
+            emit: $ctx.type_expression.state,
+            uses_context: false,
+            uses_io: false
+        }}
+    />
+</Module>

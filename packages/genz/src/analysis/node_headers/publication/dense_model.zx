@@ -1,15 +1,16 @@
-import type { AstWriter, StatementVariables } from "ast_rows"
+import type { StatementVariables } from "ast_rows"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Columns as Statements } from "@/ast/statements"
 import type { Fragment } from "./fragment"
 
-export { AstPayloadOwnership } from "ast_rows"
+export { AstAllocation, AstPayloadOwnership } from "ast_rows"
 
 export type Publication = Fragment & {
-    writer: AstWriter
+    emit: EmitState
 }
 
 export type StatementCursor = {
-    writer: AstWriter,
+    emit: EmitState,
     statements: Statements[],
     row: u64,
     running: bool,

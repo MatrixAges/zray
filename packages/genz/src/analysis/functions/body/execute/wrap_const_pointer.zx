@@ -1,24 +1,27 @@
 import { AstPayloadOwnership } from "ast_rows"
 
+import { emitPublish } from "@/analysis/lower_state/emit"
 import { empty as emptyExpressions } from "@/ast/expressions"
-import { astExpressionCount, publish as publishAstRows } from "@/ast/rows"
 import { ExpressionsKind } from "@/printer/model"
 
-import type { AstWriter } from "ast_rows"
+import type { EmitState } from "@/analysis/lower_state/emit"
 
 export type Input = {
-    writer: AstWriter,
+    emit: EmitState,
     value: u32
 }
 
-export type Output = u32
+export type Output = {
+    emit: EmitState,
+    id: u32
+}
 
 export default function (in: Input): Output {
-    const wrapped = astExpressionCount(in.writer)
+    const wrapped = in.emit.log.expr_count
 
-    const appended = publishAstRows([
-        in.writer,
-        {
+    const published = emitPublish({
+        state: in.emit,
+        publication: {
             expression: {
                 source: {
                     ...emptyExpressions({}),
@@ -40,7 +43,10 @@ export default function (in: Input): Output {
                 ownership: AstPayloadOwnership.Borrowed
             }
         }
-    ])
+    })
 
-    return wrapped
+    return {
+        emit: published.state,
+        id: wrapped
+    }
 }

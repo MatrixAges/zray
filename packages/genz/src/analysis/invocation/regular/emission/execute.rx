@@ -2,11 +2,11 @@
     <Type from="execute_model" as="Emission" />
     <Type from="@/analysis/functions/requests/model" as="Requests" />
 
-    <Args in={Emission.Execute} out={u32} />
+    <Args in={Emission.Execute} out={Emission.ExecuteOutput} />
 
     <Call
         module="build"
-        in={$in.omit("writer")}
+        in={$in.omit("emit")}
     />
 
     <Call fn="execute_model.requireAllocation" in={$ctx.build.valid} />
@@ -20,21 +20,57 @@
             }}
         />
 
+        <Task name="after_req" out={$ctx.emitPublish}>
+            <Call
+                fn="@/analysis/functions/requests/enqueue.emitPublish"
+                in={{
+                    state: $in.emit,
+                    publication: {
+                        function_request: $ctx.enqueue
+                    }
+                }}
+            />
+        </Task>
+
         <Call
-            fn="@/analysis/functions/requests/enqueue.publishAstRows"
-            in={[
-                $in.writer,
-                {
-                    function_request: $ctx.enqueue
+            fn="publish"
+            in={{
+                emit: $ctx.task.after_req.state,
+                output: $ctx.build
+            }}
+        />
+
+        <Call
+            fn="@/analysis/functions/publish_effects"
+            in={{
+                allocation: $in.scratch.is_null,
+                io: $in.io,
+                process: $in.process
+            }}
+        />
+
+        <Call
+            fn="@/analysis/functions/publish_effects.emitPublish"
+            in={{
+                state: $ctx.publish.emit,
+                publication: {
+                    effects: $ctx.publish_effects
                 }
-            ]}
+            }}
+        />
+
+        <Return
+            value={{
+                emit: $ctx.emitPublish.state,
+                root: $ctx.publish.root
+            }}
         />
     </If>
 
     <Call
         fn="publish"
         in={{
-            writer: $in.writer,
+            emit: $in.emit,
             output: $ctx.build
         }}
     />
@@ -49,14 +85,19 @@
     />
 
     <Call
-        fn="@/analysis/functions/publish_effects.publishAstRows"
-        in={[
-            $in.writer,
-            {
+        fn="@/analysis/functions/publish_effects.emitPublish"
+        in={{
+            state: $ctx.publish.emit,
+            publication: {
                 effects: $ctx.publish_effects
             }
-        ]}
+        }}
     />
 
-    <Return value={$ctx.publish} />
+    <Return
+        value={{
+            emit: $ctx.emitPublish.state,
+            root: $ctx.publish.root
+        }}
+    />
 </Module>

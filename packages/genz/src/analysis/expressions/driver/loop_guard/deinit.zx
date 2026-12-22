@@ -1,0 +1,117 @@
+import {
+    popIterationSpanFrame,
+    popScope,
+    popScopedBindings
+} from "@/analysis/lower_state"
+
+import restoreUpdate from "./restore_update"
+import trimIterations from "./trim_iterations"
+
+import type { LowerState } from "@/analysis/lower_state"
+import type { LoopGuardFull, LoopParamsState } from "../model"
+
+export type Input = {
+    lower: LowerState,
+    guard: LoopGuardFull
+}
+
+export type Output = LowerState
+
+export default function (in: Input): Output {
+    const { lower, guard } = in
+
+    if (!guard.owns) {
+        return lower
+    }
+
+    const after_upd = restoreUpdate({ lower, guard })
+    const st = after_upd.guard.state
+    const p = after_upd.guard.params
+    const paused = after_upd.guard.paused_iterations
+
+    const after_paused: LowerState = match {
+        paused.is_not_null => {
+            ...after_upd.lower,
+            iteration_stack: paused
+        },
+        _ => after_upd.lower
+    }
+
+    const after_init = match after_upd.guard.has_initial_scope {
+        true => trimIterations({
+            lower: after_paused,
+            depth: after_upd.guard.initial_depth
+        }),
+        _ => after_paused
+    }
+
+    const gname = p.guard_name
+    const c_idx: u64 = st.c_id
+
+    const after_guard_name: LowerState = match {
+        gname.is_not_null && c_idx < after_init.names.length => {
+            ...after_init,
+            names: copy(after_init.names).with(c_idx, gname)
+        },
+        _ => after_init
+    }
+
+    const after_params = match p.bound {
+        true => releaseLoopParams({
+            lower: after_guard_name,
+            c_id: st.c_id,
+            s_id: st.s_id,
+            p
+        }),
+        _ => after_guard_name
+    }
+
+    const after_repr = match after_upd.guard.has_representation {
+        true => popScope(after_params).state,
+        _ => after_params
+    }
+
+    const after_bindings = popScopedBindings(after_repr).state
+
+    return popIterationSpanFrame(after_bindings).state
+}
+
+function releaseLoopParams(req: {
+    lower: LowerState,
+    c_id: u32,
+    s_id: u32,
+    p: LoopParamsState
+}): LowerState {
+    const { lower, c_id, s_id, p } = req
+
+    const c_idx: u64 = c_id
+    const s_idx: u64 = s_id
+
+    const names1 = match c_idx < lower.names.length {
+        true => copy(lower.names).with(c_idx, p.prev_condition),
+        _ => lower.names
+    }
+
+    const names2 = match s_idx < names1.length {
+        true => copy(names1).with(s_idx, p.prev_step),
+        _ => names1
+    }
+
+    const mut1 = match c_idx < lower.symbols.mutable_symbols.length {
+        true => copy(lower.symbols.mutable_symbols).with(c_idx, p.mutable_c),
+        _ => lower.symbols.mutable_symbols
+    }
+
+    const mut2 = match s_idx < mut1.length {
+        true => copy(mut1).with(s_idx, p.mutable_s),
+        _ => mut1
+    }
+
+    return {
+        ...lower,
+        names: names2,
+        symbols.state_symbols: p.saved_state,
+        symbols.stack_symbols: p.saved_stack,
+        symbols.mutable_symbols: mut2
+    }
+}

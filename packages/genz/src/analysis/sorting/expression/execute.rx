@@ -4,39 +4,31 @@
 
     <Args in={Sort.Execute} out={Sort.Result} />
 
-    <Call fn="../rows.readAstOrigin" in={$in.writer} />
+    <Call fn="../rows.emitOrigin" in={$in.emit} />
 
     <Call
         module="build"
         in={{
-            ...$in.omit("writer", "lower"),
-            bases: $ctx.readAstOrigin
+            ...$in.omit("emit"),
+            bases: $ctx.emitOrigin
         }}
     />
 
     <Call fn="../rows.requireAllocation" in={$ctx.build.valid} />
 
     <Call
-        fn="../rows.retainText"
+        fn="retain_name"
         in={[
-            $in.writer,
+            $ctx.build.pick("expressions", "variables", "name_slot"),
             $ctx.build.name
         ]}
     />
 
     <Call
-        fn="retain_name"
-        in={[
-            $ctx.build.pick("expressions", "variables", "name_slot"),
-            $ctx.retainText
-        ]}
-    />
-
-    <Call
-        fn="../rows.appendExpressionRows"
-        in={[
-            $in.writer,
-            {
+        fn="../rows.emitPublish"
+        in={{
+            state: $in.emit,
+            publication: {
                 expression: {
                     source: $ctx.retain_name.expressions,
                     forms: $ctx.build.forms,
@@ -44,28 +36,23 @@
                     details: {
                         extensions: $ctx.build.extra
                     }
-                }
-            }
-        ]}
-    />
-
-    <Call
-        fn="../rows.appendAstFields"
-        in={[
-            $in.writer,
-            {
+                },
                 field: {
                     source: $ctx.build.fields,
                     borrow_text: true
+                },
+                effects: {
+                    serial: $ctx.build.serial,
+                    allocation: null
                 }
             }
-        ]}
+        }}
     />
 
     <Call
-        fn="@/ast/statements/publish/publish_span"
+        fn="@/analysis/lower_state/emit.publishSpan"
         in={{
-            writer: $in.writer,
+            emit: $ctx.emitPublish.state,
             rows: $ctx.build.statements,
             variables: $ctx.retain_name.variables,
             ownership: AST.AstPayloadOwnership.BorrowingText
@@ -73,28 +60,11 @@
     />
 
     <Call
-        fn="@/ast/rows/effects"
-        in={[
-            $ctx.build.serial,
-            false
-        ]}
-    />
-
-    <Call
-        fn="@/ast/rows/effects.publishAstRows"
-        in={[
-            $in.writer,
-            {
-                effects: $ctx.effects
-            }
-        ]}
-    />
-
-    <Call
         fn="published"
         in={[
+            $ctx.publishSpan.emit,
             $ctx.build.root,
-            $ctx.publish_span
+            $ctx.publishSpan.span
         ]}
     />
 

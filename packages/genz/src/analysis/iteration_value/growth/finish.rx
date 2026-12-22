@@ -1,11 +1,16 @@
 <Module>
     <Type from="model" as="Growth" />
 
-    <Args in={Growth.Input} out={u32} />
+    <Args in={Growth.Input} out={Growth.Output} />
 
     <If on={$in.normalize}>
         <If on={$in.inline_lists}>
-            <Return value={$in.value} />
+            <Return
+                value={{
+                    emit: $in.emit,
+                    root: $in.value
+                }}
+            />
         </If>
 
         <Call
@@ -20,19 +25,18 @@
         />
 
         <Call
-            fn="model.materializeType"
-            in={[
-                $in.frame,
-                $ctx.element.type_id,
-                $ctx.element.representation
-            ]}
+            fn="model.emitMaterialize"
+            in={{
+                state: $in.emit,
+                type_id: $ctx.element.type_id,
+                representation: $ctx.element.representation
+            }}
         />
 
         <Call
             module="../../growth/delivery/finish_expression"
             in={{
-                frame: $in.frame,
-                writer: $in.writer,
+                emit: $ctx.emitMaterialize.state,
                 expression: {
                     ...$in.pick(
                         "owner",
@@ -40,7 +44,7 @@
                         "value",
                         "shared"
                     ),
-                    element: $ctx.materializeType,
+                    element: $ctx.emitMaterialize.id,
                     project: $ctx.element.project
                 }
             }}
@@ -52,8 +56,7 @@
     <Call
         module="../../growth/delivery/finish_expression"
         in={{
-            frame: $in.frame,
-            writer: $in.writer,
+            emit: $in.emit,
             expression: {
                 ...$in.pick(
                     "owner",

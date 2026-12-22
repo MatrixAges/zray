@@ -1,0 +1,67 @@
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import type { Table } from "core/type_table/model"
+
+export type Input = Table
+
+export type Output = bool[]
+
+export default function (in: Input): Output {
+    const empty_flags: bool[] = Array.filled(in.kinds.length, false)
+
+    return loop({
+        types: in,
+        embedded: empty_flags,
+        index: 0
+    }, {
+        while: state => state.index < state.types.kinds.length,
+        next: state => {
+            const index = state.index
+            const target = kind(state.types.kinds[index])
+            const first: u64 = state.types.first[index]
+            const count: u64 = state.types.second[index]
+
+            const has_fields = (
+                - target == Kind.Object
+                - or target == Kind.Tuple
+                - or target == Kind.TaggedUnion
+            )
+
+            if (target == Kind.Optional) {
+                if (first < state.embedded.length) {
+                    state.embedded[first] = true
+                }
+            } else if (has_fields) {
+                const is_tuple = target == Kind.Tuple
+
+                state.embedded = loop({
+                    types: state.types,
+                    embedded: state.embedded,
+                    is_tuple,
+                    pos: first,
+                    end: first + count
+                }, {
+                    while: step => step.pos < step.end,
+                    next: step => {
+                        const child = match {
+                            step.is_tuple => step.types.children[step.pos],
+                            _ => step.types.field_types[step.pos]
+                        }
+                        const child_idx: u64 = child
+
+                        if (child_idx < step.embedded.length) {
+                            step.embedded[child_idx] = true
+                        }
+
+                        step.pos += 1
+                    },
+                    return: step => step.embedded
+                })
+            }
+
+            state.index += 1
+        },
+        return: state => state.embedded
+    })
+}

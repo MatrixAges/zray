@@ -1,7 +1,7 @@
-import type { AstWriter, StateConversion } from "ast_rows"
+import type { StateConversion } from "ast_rows"
 import type { Expressions as CoreExpressions } from "core/expression_table/model"
 import type { Index } from "core/integer/index/model"
-import type { Lowering, LoweringTermRequest } from "lowering_host"
+import type { LoweringTermRequest } from "lowering_host"
 import type {
     Exchange as OperandExchange
 } from "@/analysis/aggregate/operands/lowering/evaluation"
@@ -39,9 +39,10 @@ import type {
     Cursor as TaggedUnionCursor
 } from "@/analysis/expressions/tagged_union/model"
 import type {
-    Input as InvocationPlan
+    SavedPlan as InvocationPlan
 } from "@/analysis/invocation/execution/model"
 import type { LoopCapacity } from "@/analysis/iteration/fields/projection/model"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Pending as MatchPending } from "@/analysis/match/workflow"
 import type { Sequence } from "@/analysis/node_headers/block/sequence"
 import type { Work as ObjectWork } from "@/analysis/object_update/emit/request"
@@ -88,7 +89,10 @@ import type {
     TransformSortReply
 } from "./transform/model"
 
-export type { Pending as LoopPending } from "./loop/model"
+export type {
+    WorkerRequest as ParallelMapWorkerRequest
+} from "@/analysis/parallel_map/model"
+export type { LoopContext, LoopOverride, Pending as LoopPending } from "./loop/model"
 export type {
     CallInput,
     MaterializeInput,
@@ -98,7 +102,10 @@ export type {
     TaskStartInput,
     TaskStarted
 } from "./stage_model"
-export type { Cursor as StringAppendCursor } from "./string_append/model"
+export type {
+    Cursor as StringAppendCursor,
+    StringAppendLoop as ParallelStringAppendLoop
+} from "./string_append/model"
 export type {
     TransformInput,
     TransformSort,
@@ -169,12 +176,137 @@ export type LoopCapacityScope = {
     entries: LoopCapacity[]
 }
 
+export enum HostAction {
+    Continue,
+    TransformScope(Index),
+    SortWorker(TransformSortWorker),
+    ParallelMapWorker(ParallelMapWorkerRequest),
+    ScopeSetup(ScopeSetup),
+    ScopeLocals(u32[]),
+    TaskWorker(TaskWorkerPrepared),
+    LoopStep(LoopHostOp),
+    LoopDereference
+}
+
+export enum HostReply {
+    Continue,
+    SortBody(TransformSortReply),
+    ParallelMapBody(ParallelMapWorkerReply),
+    TaskBody(TransformSortReply),
+    Loop(LoopHostReply),
+    LoopDereferenced(u32)
+}
+
+export type Input = Source & {
+    emit: EmitState,
+    type_id: u32
+}
+
+export type SourceInput = Input.Omit("emit")
+
+export type Branches = SourceInput.Pick("tasks")
+
+export type Output = {
+    emit: EmitState,
+    value: u32
+}
+
+export type StartedBranches = {
+    futures: u8[][],
+    sequence: Sequence
+}
+
+export type Branch = Branches & StartedBranches & {
+    row: u64,
+    running: bool
+}
+
+export type Emission = {
+    emit: EmitState,
+    source: SourceInput,
+    branches: StartedBranches
+}
+
+export type Current = {
+    emit: EmitState,
+    source: SourceInput,
+    cursor: Branch
+}
+
+export type Pending = {
+    source: SourceInput,
+    cursor: Branch,
+    name: u8[]
+}
+
+export type Resume = {
+    emit: EmitState,
+    pending: Pending,
+    span: u64
+}
+
+export enum PendingState {
+    Capture(Capture),
+    Future(Future),
+    Conditional(Conditional),
+    Operands(Operands.Omit("emit")),
+    Sequence(SequenceCursor),
+    Update(UpdateCursor),
+    Read(ReadCursor),
+    Parallel(Pending),
+    Collection(CollectionWork),
+    TaggedUnion(TaggedUnionCursor),
+    Object(ObjectCursor),
+    Value(ValueOutput.Omit("emit")),
+    Match(MatchCursor),
+    Transform(TransformOutcome),
+    Scope(ScopePending),
+    Task(TaskWorkerPrepared),
+    Invocation(InvocationPlan),
+    Materialize(MaterializePending),
+    Map(MapCursor),
+    StringAppend(StringAppendCursor),
+    Loop(LoopPending),
+    SystemOp(SystemOpCursor),
+    ParallelMap(ParallelMapCursor)
+}
+
+export type Dispatch = {
+    emit: EmitState,
+    used_symbol?: u32,
+    used_scratch?: bool,
+    used_string_append?: u32,
+    expression?: u32,
+    converted?: StateConversion,
+    term?: LoweringTermRequest,
+    comparison?: u32,
+    uses_context: bool,
+    uses_io: bool,
+    forward_loop_state?: u32,
+    task_started?: TaskStarted,
+    work?: Work,
+    action?: HostAction,
+    pending?: PendingState
+}
+
+export type OperatorInput = RegularInput.Pick("emit", "conversion") & {
+    state: Operands.Omit("emit"),
+    value: u32
+}
+
+export type EvaluationResume = {
+    pending?: PendingState,
+    receipt: Receipt,
+    action?: HostReply
+}
+
 export type Evaluation = RegularInput.Omit(
     "kind",
     "type_id",
     "result_type",
     "expressions",
-    "store"
+    "store",
+    "splice"
 ) & {
     store: StoreFacts,
     expressions: Expressions & ParallelColumns & Updates,
@@ -212,118 +344,4 @@ export type Evaluation = RegularInput.Omit(
     string_append_loops: StringAppendLoop[],
     loop_mode?: LoopOverride,
     loop_context: LoopContext
-}
-
-export enum HostAction {
-    Continue,
-    TransformScope(Index),
-    SortWorker(TransformSortWorker),
-    ParallelMapWorker(ParallelMapWorkerRequest),
-    ScopeSetup(ScopeSetup),
-    ScopeLocals(u32[]),
-    TaskWorker(TaskWorkerPrepared),
-    LoopStep(LoopHostOp),
-    LoopDereference
-}
-
-export enum HostReply {
-    Continue,
-    SortBody(TransformSortReply),
-    ParallelMapBody(ParallelMapWorkerReply),
-    TaskBody(TransformSortReply),
-    Loop(LoopHostReply),
-    LoopDereferenced(u32)
-}
-
-export type Input = Source & {
-    frame: Lowering,
-    writer: AstWriter,
-    type_id: u32
-}
-
-export type Branches = Input.Pick("frame", "writer", "tasks")
-
-export type Output = u32
-
-export type StartedBranches = {
-    futures: u8[][],
-    sequence: Sequence
-}
-
-export type Branch = Branches & StartedBranches & {
-    row: u64,
-    running: bool
-}
-
-export type Emission = {
-    source: Input,
-    branches: StartedBranches
-}
-
-export type Current = {
-    source: Input,
-    cursor: Branch
-}
-
-export type Pending = Current & {
-    name: u8[]
-}
-
-export type Resume = {
-    pending: Pending,
-    span: u64
-}
-
-export enum PendingState {
-    Capture(Capture),
-    Future(Future),
-    Conditional(Conditional),
-    Operands(Operands),
-    Sequence(SequenceCursor),
-    Update(UpdateCursor),
-    Read(ReadCursor),
-    Parallel(Pending),
-    Collection(CollectionWork),
-    TaggedUnion(TaggedUnionCursor),
-    Object(ObjectCursor),
-    Value(ValueOutput),
-    Match(MatchCursor),
-    Transform(TransformOutcome),
-    Scope(ScopePending),
-    Task(TaskWorkerPrepared),
-    Invocation(InvocationPlan),
-    Materialize(MaterializePending),
-    Map(MapCursor),
-    StringAppend(StringAppendCursor),
-    Loop(LoopPending),
-    SystemOp(SystemOpCursor),
-    ParallelMap(ParallelMapCursor)
-}
-
-export type Dispatch = {
-    used_symbol?: u32,
-    used_scratch?: bool,
-    used_string_append?: u32,
-    expression?: u32,
-    converted?: StateConversion,
-    term?: LoweringTermRequest,
-    comparison?: u32,
-    uses_context: bool,
-    uses_io: bool,
-    forward_loop_state?: u32,
-    task_started?: TaskStarted,
-    work?: Work,
-    action?: HostAction,
-    pending?: PendingState
-}
-
-export type OperatorInput = RegularInput.Pick("conversion") & {
-    state: Operands,
-    value: u32
-}
-
-export type EvaluationResume = {
-    state: Dispatch,
-    receipt: Receipt,
-    action?: HostReply
 }

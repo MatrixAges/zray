@@ -1,19 +1,31 @@
 <Module>
+    <Type from="emission_model" as="Emission" />
     <Type from="flow_model" as="Flow" />
     <Type from="spans" as="Spans" />
+    <Type from="../../result/apply/model" as="Res" />
     <Type from="../../result/finish/execute/model" as="Result" />
 
-    <Args in={[Flow.Assembly, Result.Ready]} out={Flow.Outcome} />
+    <Args
+        in={[
+            {
+                source: Emission.Finish.Omit("result"),
+                result: Res.Resources.Omit("emit"),
+                spans: Spans.Snapshot
+            },
+            Result.Ready
+        ]}
+        out={Flow.Outcome}
+    />
 
     <If on={$in[1].request.target == Spans.Target.Body}>
         <Call
-            fn="@/ast/rows/publish"
-            in={[
-                $in[0].source.result.writer,
-                {
+            fn="@/analysis/lower_state/emit.emitPublish"
+            in={{
+                state: $in[1].emit,
+                publication: {
                     iteration_spans: $in[1].spans
                 }
-            ]}
+            }}
         />
 
         <Call
@@ -27,6 +39,7 @@
 
         <Return
             value={{
+                emit: $ctx.emitPublish.state,
                 next: {
                     drain: true,
                     continuation: $ctx.make_emit_result
@@ -50,7 +63,13 @@
         module="finish_result"
         in={[
             {
-                source: $in[0].source,
+                source: {
+                    ...$in[0].source,
+                    result: {
+                        ...$in[0].result,
+                        emit: $in[1].emit
+                    }
+                },
                 value: $in[1].value,
                 history: $in[1].history
             },

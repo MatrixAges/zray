@@ -2,7 +2,7 @@
     <Type from="model" as="Transform" />
     <Type from="run_model" as="Run" />
 
-    <Args in={Run.ScalarEmission} out={Run.Outcome} />
+    <Args in={Run.ScalarEmission} out={Run.Dispatch} />
 
     <If on={$in.cursor.predicate_name.is_not_null}>
         <Call
@@ -111,7 +111,7 @@
         }}
     />
 
-    <If on={!$ctx.collect.map}>
+    <If on={!$ctx.collect.tail.map}>
         <Call fn="outcome/collection" in={$ctx.collect} />
 
         <Return value={$ctx.collection} />

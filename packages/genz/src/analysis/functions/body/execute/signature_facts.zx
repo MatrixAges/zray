@@ -1,12 +1,13 @@
 import integers from "std:integer"
-import { readAstProjectionRows } from "ast_rows"
 
+import { emitReadProjections } from "@/analysis/lower_state/emit"
 import { ExpressionsKind } from "@/printer/model"
 
-import type { AstWriter, FieldRows } from "ast_rows"
+import type { FieldRows } from "ast_rows"
+import type { EmitState } from "@/analysis/lower_state/emit"
 
 export type Input = {
-    writer: AstWriter,
+    emit: EmitState,
     parameters: FieldRows,
     return_type: u32
 }
@@ -18,7 +19,7 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const rows = readAstProjectionRows(in.writer)
+    const rows = emitReadProjections(in.emit)
     const values = in.parameters.value
 
     const takes_ptr = values.length >= 2 &&

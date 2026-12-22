@@ -1,0 +1,37 @@
+import { requireAllocation } from "memory"
+
+import { emitMaterialize } from "@/analysis/lower_state/emit"
+import { Representation } from "@/ast/builder/types"
+
+import type { EmitState } from "@/analysis/lower_state/emit"
+
+export type Input = {
+    emit: EmitState,
+    type_id: u32,
+    iteration: bool
+}
+
+export type Output = {
+    emit: EmitState,
+    id: u32
+}
+
+export default function (in: Input): Output {
+    const representation = match in.iteration {
+        true => Representation.ActiveIterationType,
+        _ => Representation.Type
+    }
+
+    const res = emitMaterialize({
+        state: in.emit,
+        type_id: in.type_id,
+        representation
+    })
+
+    requireAllocation(res.valid)
+
+    return {
+        emit: res.state,
+        id: res.id
+    }
+}

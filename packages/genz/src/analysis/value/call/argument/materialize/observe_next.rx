@@ -1,40 +1,50 @@
 <Module>
     <Type from="model" as="Argument" />
     <Type from="../borrow/model" as="Borrow" />
+    <Type from="@/analysis/lower_state/emit" as="Emit" />
 
     <Args
-        in={[Argument.ObservationCursor, Borrow.BorrowedOperand]}
-        out={Argument.ObservationCursor}
+        in={{
+            emit: Emit.EmitState,
+            cursor: Argument.ObservationCursor,
+            receipt: Borrow.BorrowedOperand
+        }}
+        out={{
+            emit: Emit.EmitState,
+            cursor: Argument.ObservationCursor
+        }}
     />
 
     <Call
         fn="evaluation"
-        in={[
-            $in[0],
-            $in[1]
-        ]}
+        in={{
+            emit: $in.emit,
+            cursor: $in.cursor,
+            value: $in.receipt
+        }}
     />
 
     <Call
-        fn="@/ast/rows/publish"
-        in={[
-            $in[0].source.writer,
-            {
-                expression_binding: {
-                    id: $ctx.evaluation.id,
-                    value: $ctx.evaluation.cached.root
-                }
-            }
-        ]}
+        fn="@/analysis/lower_state/emit.emitBindExpression"
+        in={{
+            state: $ctx.evaluation.emit,
+            id: $ctx.evaluation.operand.id,
+            value: $ctx.evaluation.operand.cached.root
+        }}
     />
 
     <Call
         fn="advance_observation"
         in={{
-            cursor: $in[0],
-            operand: $ctx.evaluation
+            cursor: $in.cursor,
+            operand: $ctx.evaluation.operand
         }}
     />
 
-    <Return value={$ctx.advance_observation} />
+    <Return
+        value={{
+            emit: $ctx.emitBindExpression,
+            cursor: $ctx.advance_observation
+        }}
+    />
 </Module>

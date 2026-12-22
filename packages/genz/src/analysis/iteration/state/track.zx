@@ -1,17 +1,19 @@
 import integers from "std:integer"
 import { AstPayloadOwnership } from "ast_rows"
 
+import { emitPublish } from "@/analysis/lower_state/emit"
+import { publishBinding } from "@/analysis/statements/rows"
 import { empty as emptyExpressions } from "@/ast/expressions"
 import emptyForms from "@/ast/expressions/forms/empty"
-import { publish as publishAstRows } from "@/ast/rows"
-import { publishBinding } from "@/ast/statements/publish"
 import { ExpressionsKind, StatementsKind } from "@/printer/model"
 
 import { emit as binding } from "../../binding"
 
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Tracker, Tracking as Input } from "./model"
 
 export type Output = {
+    emit: EmitState,
     mark: Tracker,
     span: u64
 }
@@ -26,14 +28,14 @@ export default function (in: Input): Output {
         value: in.expression_base
     })
 
-    const span = publishBinding({
-        writer: in.writer,
+    const bound = publishBinding({
+        emit: in.emit,
         rows: declaration
     })
 
-    const published = publishAstRows([
-        in.writer,
-        {
+    const after_expr = emitPublish({
+        state: bound.emit,
+        publication: {
             expression: {
                 source: {
                     ...emptyExpressions({}),
@@ -59,13 +61,14 @@ export default function (in: Input): Output {
                 ownership: AstPayloadOwnership.Borrowed
             }
         }
-    ])
+    }).state
 
     return {
+        emit: after_expr,
         mark: {
             target: integers.narrow(base + 1),
             value: integers.narrow(base + 2)
         },
-        span
+        span: bound.span
     }
 }

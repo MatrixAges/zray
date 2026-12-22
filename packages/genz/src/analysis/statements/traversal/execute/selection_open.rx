@@ -1,18 +1,19 @@
 <Module>
     <Type from="model" as="Execution" />
 
-    <Args in={Execution.Step} out={Execution.StepResult} />
+    <Args in={Execution.StepInput} out={Execution.StepResult} />
 
     <If
-        on={$in.pending_action.is_not_null && $in.pending_action.selection.is_not_null &&
-            $in.operand.is_not_null}
+        on={$in.step.pending_action.is_not_null &&
+            $in.step.pending_action.selection.is_not_null &&
+            $in.step.operand.is_not_null}
     >
         <Call
             fn="selection_apply"
             in={[
                 $in,
-                $in.pending_action.selection,
-                $in.operand
+                $in.step.pending_action.selection,
+                $in.step.operand
             ]}
         />
 
@@ -23,14 +24,15 @@
 
     <Return
         value={{
-            ...$in.pick("state", "child"),
+            ...$in.step.pick("state", "child"),
+            emit: $ctx.selection_open.emit,
             ok: true,
             work: {
                 id: $ctx.selection_open.subject,
                 layout: false
             },
             pending_action: {
-                selection: $ctx.selection_open
+                selection: $ctx.selection_open.omit("emit")
             }
         }}
     />

@@ -1,20 +1,17 @@
-import { AstPayloadOwnership, convertStateValue, StateValueMode } from "ast_rows"
+import { AstPayloadOwnership, StateValueMode } from "ast_rows"
 import { requireAllocation } from "memory"
 
+import { emitPublish } from "@/analysis/lower_state/emit"
+import { convertStateValue } from "@/analysis/state/conversion"
+import { collectSpans } from "@/analysis/transform/execute/rows"
 import { empty as emptyExpressions } from "@/ast/expressions"
 import emptyForms from "@/ast/expressions/forms/empty"
-import {
-    collectSpans as collectAstSpans,
-    astExpressionCount,
-    publish as publishAstRows
-} from "@/ast/rows"
 
 import { Result, reference } from "../../access"
 import { finishStored } from "../../aggregate/execute"
 
-import type { AstWriter } from "ast_rows"
 import type { Index } from "core/integer/index/model"
-import type { Lowering } from "lowering_host"
+import type { EmitState } from "@/analysis/lower_state/emit"
 
 export type Environment = {
     names: u8[][],
@@ -30,32 +27,34 @@ export type Environment = {
 }
 
 export type Input = {
-    frame: Lowering,
-    writer: AstWriter,
+    emit: EmitState,
     environment: Environment,
     symbol: u32,
     type_id: u32,
     iteration: bool
 }
 
-export type Output = u32
+export type Output = {
+    emit: EmitState,
+    value: u32
+}
 
 export default function (in: Input): Output {
-    const { frame, writer, environment, symbol, type_id, iteration } = in
+    const { emit, environment, symbol, type_id, iteration } = in
 
     const formed = reference({
         ...environment.omit("names"),
         name: environment.names[symbol],
         symbol,
         iteration,
-        expression_base: astExpressionCount(writer)
+        expression_base: emit.log.expr_count
     })
 
     requireAllocation(formed.valid)
 
-    const published = publishAstRows([
-        writer,
-        {
+    const published = emitPublish({
+        state: emit,
+        publication: {
             expression: {
                 source: {
                     ...emptyExpressions({}),
@@ -68,10 +67,13 @@ export default function (in: Input): Output {
                 ownership: AstPayloadOwnership.Borrowed
             }
         }
-    ])
+    })
 
     if (formed.result == Result.Direct) {
-        return formed.root
+        return {
+            emit: published.state,
+            value: formed.root
+        }
     }
 
     const mode = match formed.result {
@@ -80,30 +82,30 @@ export default function (in: Input): Output {
         _ => StateValueMode.Value
     }
 
-    const converted = convertStateValue(
-        writer,
+    const res = convertStateValue({
+        state: published.state,
         type_id,
-        formed.root,
+        value: formed.root,
         mode,
-        false,
-        null
-    )
+        bind: false,
+        ownership: null
+    })
 
-    const span =
-        collectAstSpans([
-            writer,
-            [],
-            [],
-            converted.parts,
-            converted.last,
-            true,
-            false
-        ])
+    const converted = res.conversion
+
+    const spanned = collectSpans({
+        emit: res.state,
+        starts: [],
+        counts: [],
+        parts: converted.parts,
+        last: converted.last,
+        at_tail: true,
+        declarations: false
+    })
 
     return finishStored([
-        frame,
-        writer,
-        span,
+        spanned.emit,
+        spanned.span,
         converted.root,
         null
     ])

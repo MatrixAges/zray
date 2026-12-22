@@ -1,21 +1,21 @@
 import { AstPayloadOwnership } from "ast_rows"
 import { requireAllocation } from "memory"
 
-import { origin as readAstOrigin, publish as publishAstRows } from "@/ast/rows"
+import { emitOrigin, emitPublish } from "@/analysis/lower_state/emit"
 
 import switchReference from "../../switch/reference"
 
-import type { OpenSelection, Step, StepResult as Output } from "./model"
+import type { OpenSelection, StepInput, StepResult as Output } from "./model"
 
-export type Input = [Step, OpenSelection, u32]
+export type Input = [StepInput, OpenSelection, u32]
 
 export default function (in: Input): Output {
-    const [step, selection, subject] = in
+    const [step_input, selection, subject] = in
+    const { emit, step } = step_input
     const { context, state, child, placement } = step
-    const { writer } = context
     const { payload, subject: subject_ir, name } = selection
 
-    const ref_origin = readAstOrigin(writer)
+    const ref_origin = emitOrigin(emit)
 
     const ref = switchReference({
         name,
@@ -24,19 +24,20 @@ export default function (in: Input): Output {
 
     requireAllocation(ref.valid)
 
-    const published = publishAstRows([
-        writer,
-        {
+    const published = emitPublish({
+        state: emit,
+        publication: {
             expression: {
                 source: ref.expressions,
                 ownership: AstPayloadOwnership.BorrowingText
             }
         }
-    ])
+    })
 
     const no_fallback: u64? = null
 
     return {
+        emit: published.state,
         ok: true,
         child,
         binding: {

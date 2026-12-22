@@ -13,31 +13,11 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const empty: u32[] = []
-
-    return loop({
-        index: 0,
-        abi_types: empty,
-        abi_layouts: empty,
-        values: empty,
-        layouts: empty,
-        views: empty
-    }, {
-        while: state => state.index < in.count,
-        next: state => {
-            state.abi_types = state.abi_types.push(max_u32).value
-            state.abi_layouts = state.abi_layouts.push(max_u32).value
-            state.values = state.values.push(max_u32).value
-            state.layouts = state.layouts.push(max_u32).value
-            state.views = state.views.push(max_u32).value
-            state.index += 1
-        },
-        return: state => ({
-            abi_types: state.abi_types,
-            abi_layouts: state.abi_layouts,
-            values: state.values,
-            layouts: state.layouts,
-            views: state.views
-        })
-    })
+    return {
+        abi_types: Array.filled(in.count, max_u32),
+        abi_layouts: Array.filled(in.count, max_u32),
+        values: Array.filled(in.count, max_u32),
+        layouts: Array.filled(in.count, max_u32),
+        views: Array.filled(in.count, max_u32)
+    }
 }

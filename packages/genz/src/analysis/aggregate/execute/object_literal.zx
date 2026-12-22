@@ -1,33 +1,30 @@
-import {
-    AstPayloadOwnership
-} from "ast_rows"
+import { AstPayloadOwnership } from "ast_rows"
 
-import {
-    astExpressionCount,
-    astFieldCount,
-    operandsColumns,
-    publish as publishAstRows
-} from "@/ast/rows"
+import { emitPublish } from "@/analysis/lower_state/emit"
+import { operandsColumns } from "@/ast/rows"
 
 import { expression as objectExpression, fields as selectFields } from "../object"
 
-import type { AstWriter } from "ast_rows"
+import type { EmitState } from "@/analysis/lower_state/emit"
 
 export type Input = {
-    writer: AstWriter,
+    emit: EmitState,
     type_expr: u32,
     names: string[],
     indices: u32[],
     values: u32[]
 }
 
-export type Output = u32
+export type Output = {
+    emit: EmitState,
+    value: u32
+}
 
 export default function (in: Input): Output {
-    const { writer, type_expr, names, indices, values } = in
+    const { emit, type_expr, names, indices, values } = in
 
-    const base = astExpressionCount(writer)
-    const first = astFieldCount(writer)
+    const base = emit.log.expr_count
+    const first = emit.log.field_count
 
     const fields = selectFields({
         names,
@@ -42,15 +39,15 @@ export default function (in: Input): Output {
         count: fields.name.length
     })
 
-    const published_fields = publishAstRows([
-        writer,
-        {
+    const published_fields = emitPublish({
+        state: emit,
+        publication: {
             field: {
                 source: fields,
                 borrow_text: true
             }
         }
-    ])
+    })
 
     const columns = operandsColumns({
         ...expression,
@@ -61,16 +58,19 @@ export default function (in: Input): Output {
         address_of: []
     })
 
-    const published_rows = publishAstRows([
-        writer,
-        {
+    const published_rows = emitPublish({
+        state: published_fields.state,
+        publication: {
             expression: {
                 source: columns.rows,
                 forms: columns.forms,
                 ownership: AstPayloadOwnership.Borrowed
             }
         }
-    ])
+    })
 
-    return base
+    return {
+        emit: published_rows.state,
+        value: base
+    }
 }

@@ -6,89 +6,112 @@
     <Args in={Argument.Run} out={Argument.Outcome} />
 
     <If on={$in.resolution.is_not_null}>
-        <Call module="resume" in={$in.resolution} />
-
-        <Return value={$ctx.resume} />
-    </If>
-
-    <If on={$in.source.object.is_not_null}>
         <Call
-            fn="object_source"
+            module="resume"
             in={{
-                lowering: $in.source.lowering,
-                writer: $in.source.writer,
-                id: $in.source.id,
-                state_active: $in.source.state_active,
-                queries: $in.source.queries,
-                expressions: $in.source.expressions,
-                object: $in.source.object
+                emit: $in.source.emit,
+                pending: $in.resolution.pending,
+                receipt: $in.resolution.receipt
             }}
         />
 
-        <Call fn="open_observation" />
+        <Return value={$ctx.resume} />
 
-        <Call module="observe" />
+        <Else>
+            <If on={$in.source.object.is_not_null}>
+                <Call
+                    fn="object_source"
+                    in={{
+                        id: $in.source.id,
+                        state_active: $in.source.state_active,
+                        queries: $in.source.queries,
+                        expressions: $in.source.expressions,
+                        object: $in.source.object
+                    }}
+                />
 
-        <Return value={$ctx.observe} />
+                <Call fn="open_observation" />
+
+                <Call
+                    module="observe"
+                    in={{
+                        emit: $in.source.emit,
+                        cursor: $ctx.open_observation
+                    }}
+                />
+
+                <Return value={$ctx.observe} />
+
+                <Else>
+                    <Call fn="source" in={$in.source.omit("emit")} />
+                    <Call fn="../route" in={$ctx.source.route} />
+
+                    <Switch on={$ctx.route}>
+                        <Case value={Route.Output.Object}>
+                            <Return
+                                value={{
+                                    emit: $in.source.emit,
+                                    work: {
+                                        mode: Borrow.Mode.Object,
+                                        id: $ctx.source.id
+                                    }
+                                }}
+                            />
+                        </Case>
+
+                        <Case value={Route.Output.Tuple}>
+                            <Call
+                                fn="open_tuple"
+                                in={$ctx.source.pick(
+                                    "type_id",
+                                    "items"
+                                )}
+                            />
+
+                            <Call
+                                module="prepare_tuple"
+                                in={{
+                                    emit: $in.source.emit,
+                                    cursor: $ctx.open_tuple
+                                }}
+                            />
+
+                            <Return value={$ctx.prepare_tuple} />
+                        </Case>
+
+                        <Case value={Route.Output.Call}>
+                            <Call
+                                module="call"
+                                in={{
+                                    emit: $in.source.emit,
+                                    call: $ctx.source.pick("id", "operand")
+                                }}
+                            />
+
+                            <Return value={$ctx.call} />
+                        </Case>
+
+                        <Case value={Route.Output.Existing}>
+                            <Return
+                                value={{
+                                    emit: $in.source.emit,
+                                    expression: {
+                                        id: $ctx.source.id,
+                                        layout: false
+                                    },
+                                    pending: {
+                                        existing: $ctx.source.pick(
+                                            "type_id",
+                                            "state_active",
+                                            "queries"
+                                        )
+                                    }
+                                }}
+                            />
+                        </Case>
+                    </Switch>
+                </Else>
+            </If>
+        </Else>
     </If>
-
-    <Call fn="source" in={$in.source} />
-    <Call fn="../route" in={$ctx.source.route} />
-
-    <Switch on={$ctx.route}>
-        <Case value={Route.Output.Object}>
-            <Return
-                value={{
-                    work: {
-                        mode: Borrow.Mode.Object,
-                        id: $ctx.source.id
-                    }
-                }}
-            />
-        </Case>
-
-        <Case value={Route.Output.Tuple}>
-            <Call
-                fn="open_tuple"
-                in={$ctx.source.pick(
-                    "lowering",
-                    "writer",
-                    "type_id",
-                    "items"
-                )}
-            />
-
-            <Call module="prepare_tuple" />
-
-            <Return value={$ctx.prepare_tuple} />
-        </Case>
-
-        <Case value={Route.Output.Call}>
-            <Call
-                module="call"
-                in={$ctx.source.pick("writer", "id", "operand")}
-            />
-
-            <Return value={$ctx.call} />
-        </Case>
-
-        <Case value={Route.Output.Existing}>
-            <Return
-                value={{
-                    expression: {
-                        id: $ctx.source.id,
-                        layout: false
-                    },
-                    pending: {
-                        existing: $ctx.source.pick(
-                            "writer",
-                            "type_id",
-                            "state_active",
-                            "queries"
-                        )
-                    }
-                }}
-            />
-        </Case>
-    </Switch>
 </Module>

@@ -1,0 +1,163 @@
+import type { Index as MemberIndex } from "core/integer/index/model"
+import type { Probe } from "@/analysis/expressions/cache"
+import type {
+    BufferedModelRequest as BufferedRequest,
+    BufferedModelWork as BufferedWork
+} from "@/analysis/expressions/evaluate"
+import type {
+    Prepared as CallPrepared
+} from "@/analysis/invocation/execution/iteration_model"
+import type {
+    LoopCapacity
+} from "@/analysis/iteration/fields/projection/model"
+import type {
+    ArgumentBinding,
+    Binding,
+    CaptureState,
+    IterationContext,
+    LoopCapacityScope,
+    LoopGuardState,
+    LowerState
+} from "@/analysis/lower_state"
+import type { Update as NameUpdate } from "@/analysis/scope/names"
+import type {
+    HostOp as LoopHostOp
+} from "@/analysis/tasks/parallel/execute/loop/model"
+
+export type MutableRestoreEntry = {
+    symbol: u32,
+    value: bool
+}
+
+export type BorrowAliasRestore = {
+    symbol: u32,
+    source: u32,
+    name: u8[],
+    borrowed: bool
+}
+
+export type ScopeGuardState = {
+    has_symbols: bool,
+    saved_state: MemberIndex,
+    saved_stack: MemberIndex,
+    mutable_restore: MutableRestoreEntry[],
+    names_restore: NameUpdate[],
+    borrows_restore: BorrowAliasRestore[]
+}
+
+export type LoopParamsState = {
+    bound: bool,
+    prev_condition: u8[],
+    prev_step: u8[],
+    saved_state: MemberIndex,
+    saved_stack: MemberIndex,
+    mutable_c: bool,
+    mutable_s: bool,
+    guard_name?: u8[],
+    has_deep_context: bool,
+    deep_depth: u64
+}
+
+export type LoopGuardFull = {
+    state: LoopGuardState,
+    params: LoopParamsState,
+    initial_depth: u64,
+    has_initial_scope: bool,
+    paused_iterations?: IterationContext[],
+    has_representation: bool,
+    repr_depth: u64,
+    sa_index?: u64,
+    spans_frame_depth: u64,
+    bindings_frame_depth: u64,
+    owns: bool
+}
+
+export type GuardRestore = {
+    restore_cache: bool,
+    cache_keys: u32[],
+    cache_values: u32?[],
+    restore_iter_cache: bool,
+    iter_cache_keys: u32[],
+    iter_cache_values: u32?[],
+    match_subject_key?: u32,
+    match_subject_prev?: u32,
+    restore_thread_return: bool,
+    prev_thread_return: bool,
+    restore_allow_pointer: bool,
+    prev_allow_pointer: bool,
+    restore_capture: bool,
+    prev_capture?: CaptureState,
+    restore_loop_state_symbol: bool,
+    prev_loop_state_symbol?: u32,
+    restore_loop_state_in_place: bool,
+    prev_loop_state_in_place: bool,
+    restore_loop_capacities: bool,
+    prev_loop_capacities?: LoopCapacityScope,
+    restore_string_appends_depth: bool,
+    prev_string_appends_depth: u64,
+    restore_state_symbols: bool,
+    prev_state_symbols: MemberIndex,
+    restore_scope_guard: bool,
+    scope_guard?: ScopeGuardState,
+    restore_iter_symbols: bool,
+    prev_iter_symbols: MemberIndex,
+    capture_symbol?: u32,
+    capture_prev_used: bool,
+    restore_arg_binding: bool,
+    prev_arg_binding?: Binding,
+    restore_iter_arg: bool,
+    prev_iter_arg?: ArgumentBinding,
+    restore_borrow_scope: bool,
+    prev_state_active: bool,
+    restore_bind_cache: bool,
+    prev_bind_cache?: Binding,
+    restore_loop_child_ctx: bool
+}
+
+export type PmSyms = {
+    elem_sym: u32,
+    idx_sym: u32,
+    ctx_sym: u32,
+    prev_elem: u8[],
+    prev_idx: u8[],
+    prev_ctx: u8[]
+}
+
+export enum WorkerKind {
+    Sort,
+    Task,
+    ParallelMap
+}
+
+export type SavedWorker = {
+    kind: WorkerKind,
+    saved_lower: LowerState,
+    restore_names: NameUpdate[],
+    auxiliary_base: u64,
+    pm_syms?: PmSyms
+}
+
+export type LoopCapProgress = {
+    op: LoopHostOp,
+    entries: LoopCapacity[],
+    index: u64,
+    last_source?: u32,
+    last_expr: u32,
+    has_last: bool
+}
+
+export type BufferedFrame = {
+    id: u32,
+    probe: Probe,
+    guard: GuardRestore,
+    work?: BufferedWork,
+    request?: BufferedRequest,
+    cond_shared: bool,
+    cond_vector_select: bool,
+    cond_test?: u32,
+    cond_yes?: u32,
+    cond_step: u32,
+    call_prepared?: CallPrepared,
+    prev_allow_pointer: bool,
+    restore_allow_pointer: bool
+}

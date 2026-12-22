@@ -1,0 +1,31 @@
+<Module>
+    <Type from="model" as="Parallel" />
+
+    <Args in={Parallel.Evaluation} out={Parallel.Dispatch} />
+
+    <If on={$in.match_layout.is_not_null}>
+        <Call module="match_run" in={$in} />
+
+        <Return value={$ctx.match_run} />
+    </If>
+
+    <If on={$in.object.layout_only}>
+        <Call module="object_run" in={$in} />
+
+        <Return value={$ctx.object_run} />
+    </If>
+
+    <If on={$in.scope.iteration_locals.is_not_null}>
+        <Call module="scope/run" in={$in} />
+
+        <Return value={$ctx.run} />
+    </If>
+
+    <Return
+        value={{
+            emit: $in.emit,
+            uses_context: false,
+            uses_io: false
+        }}
+    />
+</Module>

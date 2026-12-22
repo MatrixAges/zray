@@ -1,0 +1,74 @@
+import encoding from "std:encoding"
+
+import { emptyGuard } from "../modes"
+
+import type { Expression as OperandExpression } from "@/analysis/expressions/evaluate"
+import type { CaptureState, LowerState } from "@/analysis/lower_state"
+import type { GuardRestore } from "../model"
+
+export type Input = {
+    lower: LowerState,
+    req: OperandExpression
+}
+
+export type Output = {
+    lower: LowerState,
+    guard: GuardRestore
+}
+
+export default function (in: Input): Output {
+    const { lower, req } = in
+
+    const cap_sym = req.capture_symbol
+
+    const prev_used = match {
+        cap_sym.is_not_null && cap_sym < lower.used.length => lower.used[cap_sym],
+        _ => false
+    }
+
+    const with_used = match {
+        cap_sym.is_not_null && cap_sym < lower.used.length =>
+            copy(lower.used).with(cap_sym, false),
+        _ => lower.used
+    }
+
+    const has_thread = req.thread_return.or_false
+    const allow_ptr = req.allow_pointer.or_false
+    const boundary = req.boundary
+    const has_boundary = boundary.is_not_null
+
+    const next_capture: CaptureState? = match {
+        boundary.is_not_null => {
+            name: encoding.decodeUtf8(boundary.name),
+            label: encoding.decodeUtf8(boundary.label),
+            failure: boundary.failure
+        },
+        _ => lower.capture
+    }
+
+    const next_allow_ptr = match has_thread {
+        true => lower.flags.allow_borrowed_pointer,
+        _ => allow_ptr
+    }
+
+    return {
+        lower: {
+            ...lower,
+            used: with_used,
+            capture: next_capture,
+            flags.thread_return: has_thread || lower.flags.thread_return,
+            flags.allow_borrowed_pointer: next_allow_ptr
+        },
+        guard: {
+            ...emptyGuard({}),
+            capture_symbol: cap_sym,
+            capture_prev_used: prev_used,
+            restore_thread_return: has_thread,
+            prev_thread_return: lower.flags.thread_return,
+            restore_allow_pointer: !has_thread,
+            prev_allow_pointer: lower.flags.allow_borrowed_pointer,
+            restore_capture: has_boundary,
+            prev_capture: lower.capture
+        }
+    }
+}

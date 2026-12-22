@@ -9,8 +9,7 @@
     <Call
         module="growth"
         in={$in.pick(
-            "frame",
-            "writer",
+            "emit",
             "type_id",
             "renewals",
             "schedule",
@@ -26,7 +25,8 @@
         <Call
             module="bind_field_value"
             in={{
-                ...$in.pick("frame", "writer", "type_id"),
+                emit: $ctx.growth.emit,
+                type_id: $in.type_id,
                 fields: $in.fields,
                 spans: {
                     parts: [],
@@ -43,7 +43,8 @@
         <Call
             module="project_fields"
             in={{
-                ...$in.pick("frame", "writer", "type_id"),
+                ...$in.pick("type_id"),
+                emit: $ctx.bind_field_value.emit,
                 fields: $in.fields,
                 facts: $in.assignment_facts.pick("types", "selected"),
                 value: $ctx.bind_field_value.value,
@@ -57,20 +58,18 @@
             }}
         />
 
-        <Call fn="@/analysis/statements/rows.astExpressionCount" in={$in.writer} />
-
         <Call
             module="../../state/build"
             in={{
-                writer: $in.writer,
+                emit: $ctx.project_fields.emit,
                 declaration: {
                     name: $in.name,
                     layout: $in.fields.layout,
-                    initial: $ctx.project_fields,
+                    initial: $ctx.project_fields.value,
                     mutable: true
                 },
                 tracking: null,
-                expression_base: $ctx.astExpressionCount
+                expression_base: $ctx.project_fields.emit.log.expr_count
             }}
         />
 
@@ -87,8 +86,11 @@
         <Call
             module="emit_assembly"
             in={[
-                $in,
-                $ctx.growth,
+                {
+                    ...$in.omit("emit"),
+                    emit: $ctx.build.emit
+                },
+                $ctx.growth.span,
                 $ctx.append_spans
             ]}
         />
@@ -101,8 +103,22 @@
     <Call
         fn="emission_drain"
         in={[
-            $in,
-            $ctx.growth
+            $in.pick(
+                "initial_plan",
+                "guard_info",
+                "schedule",
+                "renewals",
+                "projected",
+                "fields",
+                "name",
+                "seed",
+                "changed_name",
+                "state",
+                "initial_value",
+                "update"
+            ),
+            $ctx.growth.emit,
+            $ctx.growth.span
         ]}
     />
 

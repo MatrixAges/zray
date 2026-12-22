@@ -6,7 +6,13 @@ import read from "./read"
 import index from "./slot_index"
 import { resolve, rightNode } from "./visit"
 
-import type { Environment, Operation, Output, Read, Request } from "./model"
+import type {
+    Environment,
+    Operation,
+    Output as BaseOutput,
+    Read,
+    Request
+} from "./model"
 
 export type Frame = {
     request: Request,
@@ -39,15 +45,16 @@ export type Input = {
     environment: Environment,
     known: Knowledge[],
     reads: Read[],
+    frames: Frame[],
     request: Request,
     destination?: u64
 }
 
-export default function visit(in: Input): Output {
-    const environment = in.environment
-    const context = environment.context
-    const body = context.body
+export type Output = BaseOutput & {
+    frames: Frame[]
+}
 
+export default function visit(in: Input): Output {
     const { request, destination } = in
 
     const cached = destination.is_null ? Knowledge.Unknown : in.known[destination]
@@ -56,22 +63,25 @@ export default function visit(in: Input): Output {
         return {
             known: in.known,
             reads: in.reads,
+            frames: in.frames,
             value: cached
         }
     }
 
-    const expressions = body.expressions
-    const results = expressions.extra
+    const kinds = in.environment.context.body.expressions.kinds
+    const lhs = in.environment.context.body.expressions.lhs
+    const rhs = in.environment.context.body.expressions.rhs
+    const results = in.environment.context.body.expressions.extra
 
     const slots = {
-        first: body.facts.usage.slot_first,
-        symbols: body.symbols
+        first: in.environment.context.body.facts.usage.slot_first,
+        symbols: in.environment.context.body.symbols
     }
 
     const init: LoopState = {
         known: in.known,
         reads: in.reads,
-        frames: [],
+        frames: in.frames,
         request,
         destination,
         value: Knowledge.Unknown,
@@ -93,15 +103,14 @@ export default function visit(in: Input): Output {
                     state.returning = true
                 } else {
                     const dependency = resolve({
-                        body,
-                        function_index: context.function_index,
+                        environment: in.environment,
                         request: state.request
                     })
 
                     const base = match {
                         dependency.carried_node.is_null => dependency.value,
                         _ => carriedValue({
-                            carried: environment.carried,
+                            carried: in.environment.carried,
                             owner: dependency.carried_node,
                             slot: state.request.slot
                         })
@@ -109,10 +118,8 @@ export default function visit(in: Input): Output {
 
                     const child = match {
                         dependency.iteration_owner.is_null => dependency.child_node,
-                        expressions.rhs[dependency.iteration_owner].is_not_zero => null,
-                        _ =>
-                            expressions
-                            .extra[expressions.lhs[dependency.iteration_owner]]
+                        rhs[dependency.iteration_owner].is_not_zero => null,
+                        _ => results[lhs[dependency.iteration_owner]]
                     }
 
                     if (child.is_not_null) {
@@ -146,7 +153,7 @@ export default function visit(in: Input): Output {
                     } else {
                         const first = match {
                             dependency.read_table.is_not_null => read({
-                                context,
+                                environment: in.environment,
                                 reads: state.reads,
                                 table: dependency.read_table,
                                 function_index: dependency.read_function,
@@ -167,7 +174,7 @@ export default function visit(in: Input): Output {
 
                         if (leaf) {
                             const finished = complete({
-                                context,
+                                environment: in.environment,
                                 request: state.request,
                                 destination: state.destination,
                                 operation: dependency.operation,
@@ -213,7 +220,9 @@ export default function visit(in: Input): Output {
 
                 const start_right: u32? = match {
                     frame.phase.is_zero && frame.paired => rightNode({
-                        table: expressions,
+                        kinds,
+                        lhs,
+                        extra: results,
                         node: frame.request.node
                     }),
                     _ => null
@@ -282,7 +291,7 @@ export default function visit(in: Input): Output {
                         state.returning = false
                     } else {
                         const finished = complete({
-                            context,
+                            environment: in.environment,
                             request: frame.request,
                             destination: frame.destination,
                             operation: frame.operation,
@@ -300,6 +309,11 @@ export default function visit(in: Input): Output {
                 }
             }
         },
-        return: state => state.pick("known", "reads", "value")
+        return: state => state.pick(
+            "known",
+            "reads",
+            "frames",
+            "value"
+        )
     })
 }

@@ -10,6 +10,7 @@ export type Output = Dispatch
 export default function (in: Input): Output {
     if (in.started.is_not_null) {
         return {
+            emit: in.emit,
             uses_context: false,
             uses_io: false,
             expression: in.started.expression,
@@ -23,6 +24,7 @@ export default function (in: Input): Output {
 
     if (in.prepared.is_not_null) {
         return {
+            emit: in.emit,
             uses_context: false,
             uses_io: false,
             action: HostAction.TaskWorker(in.prepared),
@@ -31,6 +33,7 @@ export default function (in: Input): Output {
     }
 
     return {
+        emit: in.emit,
         uses_context: false,
         uses_io: false
     }

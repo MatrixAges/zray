@@ -2,29 +2,33 @@ import { ExpressionKind } from "core/expression_table/kinds"
 import { Ownership } from "core/symbol_table/model"
 
 import { Layout } from "@/analysis/iteration/parameters/layout"
+import { emitOrigin, emitPublish } from "@/analysis/lower_state/emit"
 import { analyzeLoop } from "@/analysis/string_append"
 import { fresh } from "@/ast"
-import { effects, origin as readAstOrigin, publish as publishAstRows } from "@/ast/rows"
+import { effects } from "@/ast/rows"
 
 import type {
     Request as LoopRequest
 } from "@/analysis/iteration/workflow/execute"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Evaluation } from "../model"
 import type { HostOp, Pending, StringAppendSetup } from "./model"
 
 export type Input = {
-    eval: Evaluation.Omit("loop_mode", "resume"),
+    eval: Evaluation.Omit("emit", "loop_mode", "resume"),
+    emit: EmitState,
     pending: Pending,
     next: LoopRequest
 }
 
 export type Output = {
+    emit: EmitState,
     pending: Pending,
     op: HostOp
 }
 
 export default function (in: Input): Output {
-    const { eval, pending, next } = in
+    const { eval, emit, pending, next } = in
 
     const idx: u64 = eval.id
     const first: u64 = eval.expressions.lhs[idx]
@@ -58,6 +62,7 @@ export default function (in: Input): Output {
 
     if (!eligible) {
         return {
+            emit,
             pending: {
                 ...pending,
                 continuation: next.continuation,
@@ -90,6 +95,7 @@ export default function (in: Input): Output {
 
     if (analyzed.is_null) {
         return {
+            emit,
             pending: {
                 ...pending,
                 continuation: next.continuation,
@@ -104,7 +110,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const origin = readAstOrigin(eval.writer)
+    const origin = emitOrigin(emit)
     const empty_bytes: u8[][] = []
 
     const names = loop({
@@ -131,15 +137,15 @@ export default function (in: Input): Output {
         }
     })
 
-    const committed = publishAstRows([
-        eval.writer,
-        {
+    const committed = emitPublish({
+        state: emit,
+        publication: {
             effects: effects([
                 names.serial,
                 false
             ])
         }
-    ])
+    })
 
     const setup: StringAppendSetup = {
         state_symbol: param,
@@ -149,6 +155,7 @@ export default function (in: Input): Output {
     }
 
     return {
+        emit: committed.state,
         pending: {
             ...pending,
             continuation: next.continuation,

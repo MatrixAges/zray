@@ -1,48 +1,50 @@
-import { convertStateValue, StateValueMode } from "ast_rows"
+import { StateValueMode } from "ast_rows"
 
-import { collectSpans as collectAstSpans } from "@/ast/rows"
+import { convertStateValue } from "@/analysis/state/conversion"
+import { collectSpans } from "@/analysis/transform/execute/rows"
 
 import { finishStored } from "../../aggregate/execute"
 
-import type { AstWriter } from "ast_rows"
-import type { Lowering } from "lowering_host"
+import type { EmitState } from "@/analysis/lower_state/emit"
 
 export type Input = {
-    frame: Lowering,
-    writer: AstWriter,
+    emit: EmitState,
     type_id: u32,
     value: u32
 }
 
-export type Output = u32
+export type Output = {
+    emit: EmitState,
+    value: u32
+}
 
 export default function (in: Input): Output {
-    const { frame, writer, type_id, value } = in
+    const { emit, type_id, value } = in
 
-    const read =
-        convertStateValue(
-            writer,
-            type_id,
-            value,
-            StateValueMode.Value,
-            true,
-            null
-        )
+    const res = convertStateValue({
+        state: emit,
+        type_id,
+        value,
+        mode: StateValueMode.Value,
+        bind: true,
+        ownership: null
+    })
 
-    const span = collectAstSpans([
-        writer,
-        [],
-        [],
-        read.parts,
-        read.last,
-        true,
-        false
-    ])
+    const read = res.conversion
+
+    const spanned = collectSpans({
+        emit: res.state,
+        starts: [],
+        counts: [],
+        parts: read.parts,
+        last: read.last,
+        at_tail: true,
+        declarations: false
+    })
 
     return finishStored([
-        frame,
-        writer,
-        span,
+        spanned.emit,
+        spanned.span,
         read.root,
         null
     ])

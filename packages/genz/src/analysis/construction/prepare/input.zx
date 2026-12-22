@@ -1,13 +1,22 @@
-import type { Request } from "../execute/execute_model"
-import type { Output as Shape } from "../shape"
-import type { Input as Output } from "./model"
+import type { ExpressionsKind } from "ast_rows"
+import type { EmitState } from "@/analysis/lower_state/emit"
+import type { Input as Output, Request } from "./model"
 
-export type Input = [Request, Shape]
+export type Shape = {
+    is_tuple: bool,
+    arity: u64,
+    selected: bool,
+    origin: bool,
+    value_kind: ExpressionsKind
+}
+
+export type Input = [EmitState, Request, Shape]
 
 export default function (in: Input): Output {
-    const [request, shape] = in
+    const [state, request, shape] = in
 
     return {
+        state,
         ...request.omit("element_storage"),
         selected: shape.selected,
         borrow: {

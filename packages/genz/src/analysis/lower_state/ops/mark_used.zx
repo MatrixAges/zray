@@ -1,0 +1,13 @@
+import type { LowerState as Output } from "../model"
+import type { MarkUsedInput as Input } from "./model"
+
+export default function (in: Input): Output {
+    if (in.index >= in.state.used.length || in.state.used[in.index]) {
+        return in.state
+    }
+
+    return {
+        ...in.state,
+        used: in.state.used.with(in.index, true)
+    }
+}

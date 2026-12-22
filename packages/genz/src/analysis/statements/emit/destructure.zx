@@ -1,44 +1,40 @@
-import {
-    AstPayloadOwnership
-} from "ast_rows"
+import integers from "std:integer"
+import { AstPayloadOwnership } from "ast_rows"
 import { requireAllocation } from "memory"
 
-import {
-    astExpressionCount,
-    astStatementCount,
-    publish as publishAstRows
-} from "@/ast/rows"
+import { emitPublish } from "@/analysis/lower_state/emit"
+import { packSpan } from "@/ast/log"
 
-import { span as packSpan } from "../../node_headers/block"
 import { discard, finish, initialize, projectItems } from "../destructure"
 
+import type { EmitState } from "@/analysis/lower_state/emit"
+import type { SpanOutput as Output } from "../rows"
 import type { Context } from "../traversal/execute"
 
 export type Input = [
+    EmitState,
     Context,
     u64,
     u8[],
     u32
 ]
 
-export type Output = u64
-
 export default function (in: Input): Output {
     const [
+        emit,
         context,
         statement,
         name,
         operand
     ] = in
 
-    const { writer, control } = context
+    const { control } = context
 
     const payload: u64 = control.statement_payloads[statement]
     const first: u64 = control.destructure_first[payload]
     const count: u64 = control.destructure_count[payload]
 
     const state = initialize({
-        writer,
         name,
         value: operand,
         symbols: control.destructure_symbols,
@@ -46,7 +42,7 @@ export default function (in: Input): Output {
         count,
         names: context.names,
         used: context.used,
-        expression_base: astExpressionCount(writer)
+        expression_base: emit.log.expr_count
     })
 
     const projected = projectItems(state)
@@ -60,30 +56,33 @@ export default function (in: Input): Output {
 
     requireAllocation(built.valid)
 
-    const published_expressions = publishAstRows([
-        writer,
-        {
+    const published_expressions = emitPublish({
+        state: emit,
+        publication: {
             expression: {
                 source: built.expressions,
                 ownership: AstPayloadOwnership.Borrowed
             }
         }
-    ])
+    })
 
-    const start = astStatementCount(writer)
+    const start = published_expressions.state.log.stmt_count
 
-    const published_statements = publishAstRows([
-        writer,
-        {
+    const published_statements = emitPublish({
+        state: published_expressions.state,
+        publication: {
             statement: {
                 source: built.statements,
                 ownership: AstPayloadOwnership.Borrowed
             }
         }
-    ])
+    })
 
-    return packSpan([
-        start,
-        built.statements.tags.length
-    ])
+    return {
+        emit: published_statements.state,
+        span: packSpan({
+            start,
+            len: integers.narrow(built.statements.tags.length)
+        })
+    }
 }

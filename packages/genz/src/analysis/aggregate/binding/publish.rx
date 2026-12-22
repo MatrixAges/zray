@@ -2,7 +2,7 @@
     <Type from="publication" as="Binding" />
     <Type from="rows" as="AST" />
 
-    <Args in={Binding.Publication} out={u32} />
+    <Args in={Binding.Publication} out={Binding.ValueOutput} />
 
     <Call
         fn="break_rows"
@@ -20,70 +20,71 @@
         }}
     />
 
-    <If on={$in.body.is_not_null}>
-        <Call fn="@/ast/statements/empty" in={{}} />
-
-        <Call
-            fn="rows.appendStatementRows"
-            in={[
-                $in.writer,
-                {
-                    statement: {
-                        source: {
-                            ...$ctx.empty,
-                            ...$in.body
-                        },
-                        ownership: AST.AstPayloadOwnership.Borrowed
-                    }
-                }
-            ]}
-        />
-    </If>
-
     <Call
-        fn="rows.appendBreakRows"
-        in={[
-            $in.writer,
-            {
-                statement: {
-                    source: $ctx.break_rows,
-                    ownership: AST.AstPayloadOwnership.Borrowed
-                }
-            }
-        ]}
-    />
-
-    <Call
-        fn="rows.appendExpressionRows"
-        in={[
-            $in.writer,
-            {
-                expression: {
-                    source: $ctx.block_rows.block,
-                    forms: $ctx.block_rows.conditionals,
-                    ownership: AST.AstPayloadOwnership.Borrowed
-                }
-            }
-        ]}
-    />
-
-    <Call
-        fn="@/ast/rows/effects"
+        fn="rows.effects"
         in={[
             $in.plan.serial,
             $in.uses_allocator
         ]}
     />
 
+    <If on={$in.body.is_not_null}>
+        <Call fn="merge_body" in={$in.body} />
+
+        <Call
+            fn="@/analysis/lower_state/emit.emitPublish"
+            in={{
+                state: $in.emit,
+                publication: {
+                    statement: {
+                        source: $ctx.merge_body,
+                        ownership: AST.AstPayloadOwnership.Borrowed
+                    },
+                    body: {
+                        source: $ctx.break_rows,
+                        ownership: AST.AstPayloadOwnership.Borrowed
+                    },
+                    expression: {
+                        source: $ctx.block_rows.block,
+                        forms: $ctx.block_rows.conditionals,
+                        ownership: AST.AstPayloadOwnership.Borrowed
+                    },
+                    effects: $ctx.effects
+                }
+            }}
+        />
+
+        <Return
+            value={{
+                emit: $ctx.emitPublish.state,
+                value: $in.plan.root
+            }}
+        />
+    </If>
+
     <Call
-        fn="@/ast/rows/effects.publishAstRows"
-        in={[
-            $in.writer,
-            {
+        fn="@/analysis/lower_state/emit.emitPublish"
+        in={{
+            state: $in.emit,
+            publication: {
+                statement: {
+                    source: $ctx.break_rows,
+                    ownership: AST.AstPayloadOwnership.Borrowed
+                },
+                expression: {
+                    source: $ctx.block_rows.block,
+                    forms: $ctx.block_rows.conditionals,
+                    ownership: AST.AstPayloadOwnership.Borrowed
+                },
                 effects: $ctx.effects
             }
-        ]}
+        }}
     />
 
-    <Return value={$in.plan.root} />
+    <Return
+        value={{
+            emit: $ctx.emitPublish.state,
+            value: $in.plan.root
+        }}
+    />
 </Module>

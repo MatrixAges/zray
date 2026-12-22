@@ -1,4 +1,4 @@
-import type { AstWriter } from "ast_rows"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Input as Block } from "../../control/block_terminates"
 import type { CommitApply } from "./commit_apply_value"
 import type { Input as Policy } from "./policy"
@@ -14,5 +14,10 @@ export type Input = {
     eff_uses_process: bool,
     commit_apply?: CommitApply,
     body: Block,
-    writer: AstWriter,
+    emit: EmitState
+}
+
+export type Output = {
+    emit: EmitState,
+    span: u64
 }

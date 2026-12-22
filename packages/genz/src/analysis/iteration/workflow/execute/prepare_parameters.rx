@@ -9,8 +9,7 @@
         module="parameters"
         in={{
             ...$in[0].pick(
-                "frame",
-                "writer",
+                "emit",
                 "parameters",
                 "initial_plan",
                 "initial",
@@ -32,18 +31,19 @@
     <Call
         fn="continuation/make_body_run"
         in={[
-            $in[0],
+            $in[0].omit("emit"),
             $in[1],
-            $ctx.parameters
+            $ctx.parameters.outcome
         ]}
     />
 
-    <If on={$ctx.parameters.capacities.is_empty}>
+    <If on={$ctx.parameters.outcome.capacities.is_empty}>
         <Return
             value={{
+                emit: $ctx.parameters.emit,
                 next: {
-                    parameters: $ctx.parameters.binding,
-                    fields: $ctx.parameters.plan,
+                    parameters: $ctx.parameters.outcome.binding,
+                    fields: $ctx.parameters.outcome.plan,
                     capacities: null,
                     continuation: $ctx.make_body_run
                 }
@@ -51,16 +51,17 @@
         />
     </If>
 
-    <If on={$ctx.parameters.fields.is_null}>
+    <If on={$ctx.parameters.outcome.fields.is_null}>
         <Return
             value={{
+                emit: $ctx.parameters.emit,
                 next: {
-                    parameters: $ctx.parameters.binding,
-                    fields: $ctx.parameters.plan,
+                    parameters: $ctx.parameters.outcome.binding,
+                    fields: $ctx.parameters.outcome.plan,
                     capacities: {
                         type_id: $in[0].type_id,
                         seed_name: null,
-                        entries: $ctx.parameters.capacities
+                        entries: $ctx.parameters.outcome.capacities
                     },
                     continuation: $ctx.make_body_run
                 }
@@ -70,13 +71,14 @@
 
     <Return
         value={{
+            emit: $ctx.parameters.emit,
             next: {
-                parameters: $ctx.parameters.binding,
-                fields: $ctx.parameters.plan,
+                parameters: $ctx.parameters.outcome.binding,
+                fields: $ctx.parameters.outcome.plan,
                 capacities: {
                     type_id: $in[0].type_id,
-                    seed_name: $ctx.parameters.seed_name,
-                    entries: $ctx.parameters.capacities
+                    seed_name: $ctx.parameters.outcome.seed_name,
+                    entries: $ctx.parameters.outcome.capacities
                 },
                 continuation: $ctx.make_body_run
             }

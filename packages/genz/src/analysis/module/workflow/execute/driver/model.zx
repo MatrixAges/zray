@@ -1,0 +1,82 @@
+import type { ValueScopeFrame } from "@/analysis/functions/body/execute/driver"
+import type {
+    ActiveBody,
+    CaptureState,
+    ExpressionMap,
+    IterationContext,
+    ProgramContext,
+    ProgramEnv,
+    SymbolTables
+} from "@/analysis/lower_state"
+import type { EmitState } from "@/analysis/lower_state/emit"
+import type { State as EntryState } from "../entry_program"
+import type { State as FunctionState } from "../function_program"
+import type { State as Operation } from "../kind/operation"
+
+export type SavedFunctionScope = {
+    cache: ExpressionMap,
+    symbols: SymbolTables,
+    names: u8[][],
+    used: bool[],
+    cache_reads: u64[],
+    capture?: CaptureState,
+    iteration_stack: IterationContext[],
+    pending_name: string,
+    reference_storage: u64[],
+    serial: u64,
+    state_active: bool,
+    value_output: bool,
+    public_value_output: bool,
+    abi_state: bool,
+    thread_state: bool,
+    thread_return: bool,
+    borrow_input: bool,
+    may_grow: bool,
+    uses_allocator: bool,
+    allows_allocation: bool,
+    uses_io: bool,
+    uses_process: bool,
+    uses_context: bool,
+    uses_parallel: bool,
+    local_regular_function: bool,
+    loop_state_in_place: bool,
+    env: ProgramEnv
+}
+
+export type EntryLoopState = {
+    emit: EmitState,
+    program: ProgramContext,
+    body: ActiveBody,
+    entry_state?: EntryState,
+    reply: Operation,
+    view_scope?: ValueScopeFrame,
+    saved_parent_body?: ActiveBody,
+    saved_parent_scope?: SavedFunctionScope,
+    valid: bool,
+    running: bool
+}
+
+export type FunctionLoopState = {
+    emit: EmitState,
+    program: ProgramContext,
+    body: ActiveBody,
+    id: u32,
+    regular: bool,
+    thread_needed: bool[],
+    fn_state?: FunctionState,
+    reply: Operation,
+    valid: bool,
+    running: bool
+}
+
+export type BodyFlagsSaved = {
+    prior_public_value: bool,
+    prior_thread: bool
+}
+
+export type AdapterSaved = {
+    cache: ExpressionMap,
+    borrow_input: bool,
+    name0: u8[],
+    has_name0: bool
+}

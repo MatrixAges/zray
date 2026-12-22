@@ -4,31 +4,24 @@
 
     <Args in={Parallel.Emission} out={Parallel.Output} />
 
-    <Call fn="../../rows.readAstOrigin" in={$in.source.writer} />
+    <Call fn="../../rows.readAstOrigin" in={$in.emit} />
 
     <Call
         fn="../labels"
         in={[
-            $in.source,
+            {
+                ...$in.source,
+                emit: $in.emit
+            },
             $ctx.readAstOrigin
         ]}
     />
 
     <Call
-        fn="@/ast/rows/effects"
+        fn="../../rows.effects"
         in={[
             $ctx.labels.bases.serial,
             false
-        ]}
-    />
-
-    <Call
-        fn="@/ast/rows/effects.publishAstRows"
-        in={[
-            $in.source.writer,
-            {
-                effects: $ctx.effects
-            }
         ]}
     />
 
@@ -46,49 +39,32 @@
     <Call fn="../../rows.requireAllocation" in={$ctx.build.valid} />
 
     <Call
-        fn="../../rows.appendExpressionRows"
-        in={[
-            $in.source.writer,
-            {
+        fn="../../rows.emitPublish"
+        in={{
+            state: $ctx.labels.emit,
+            publication: {
+                effects: $ctx.effects,
                 expression: {
                     source: $ctx.build.expressions,
                     forms: $ctx.build.forms,
                     ownership: AST.AstPayloadOwnership.BorrowingText
-                }
-            }
-        ]}
-    />
-
-    <Call
-        fn="../../rows.appendAstFields"
-        in={[
-            $in.source.writer,
-            {
+                },
                 field: {
                     source: $ctx.build.fields,
                     borrow_text: true
-                }
-            }
-        ]}
-    />
-
-    <Call
-        fn="../../rows.appendStatementRows"
-        in={[
-            $in.source.writer,
-            {
+                },
                 statement: {
                     source: $ctx.build.statements,
                     ownership: AST.AstPayloadOwnership.Borrowed
                 }
             }
-        ]}
+        }}
     />
 
     <Call
         fn="result"
         in={{
-            writer: $in.source.writer,
+            emit: $ctx.emitPublish.state,
             type_id: $in.source.type_id,
             value: $ctx.build.root,
             construct: $ctx.build.construct
@@ -114,24 +90,23 @@
 
     <Call
         fn="../../rows.collectAstSpans"
-        in={[
-            $in.source.writer,
-            [],
-            [],
-            $ctx.record.parts,
-            $ctx.record.last,
-            true,
-            false
-        ]}
+        in={{
+            emit: $ctx.result.emit,
+            starts: [],
+            counts: [],
+            parts: $ctx.record.parts,
+            last: $ctx.record.last,
+            at_tail: true,
+            declarations: false
+        }}
     />
 
     <Call
         fn="@/analysis/aggregate/execute/finish_stored"
         in={[
-            $in.source.frame,
-            $in.source.writer,
-            $ctx.collectAstSpans,
-            $ctx.result,
+            $ctx.collectAstSpans.emit,
+            $ctx.collectAstSpans.span,
+            $ctx.result.value,
             null
         ]}
     />

@@ -6,15 +6,20 @@
     <Call module="../analyze" in={$in.analysis} />
 
     <If on={!$ctx.analyze.accepted}>
-        <Return value={{}} />
+        <Return
+            value={{
+                emit: $in.emit
+            }}
+        />
     </If>
 
     <Return
         value={{
+            emit: $in.emit,
             work: {
                 child: $ctx.analyze.candidate.source,
                 cursor: {
-                    input: $in,
+                    input: $in.omit("emit"),
                     analysis: $ctx.analyze
                 }
             }

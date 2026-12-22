@@ -1,0 +1,160 @@
+import { ValueMode } from "@/analysis/tasks/parallel/execute/model"
+
+import { exitGuard } from "./guards"
+import handleBufferedRequest from "./handle_buffered_request"
+import { NextAction } from "./model"
+import {
+    popBufferedFrame,
+    popTagFrame,
+    pushBufferedFrame
+} from "./modes"
+import { applyBufferedReady, applyCacheObserve } from "./plan"
+
+import type { ActiveBody, LowerState } from "@/analysis/lower_state"
+import type { BufferedFrame, FrameStack } from "./model"
+import type { BufferedNoEmit } from "./strip_buffered"
+
+export type Input = {
+    lower: LowerState,
+    frames: FrameStack,
+    output: BufferedNoEmit,
+    body: ActiveBody
+}
+
+export type Output = {
+    lower: LowerState,
+    frames: FrameStack,
+    next: NextAction
+}
+
+export default function (in: Input): Output {
+    const { lower, frames, output, body } = in
+
+    if (frames.entries.is_empty) {
+        return {
+            lower,
+            frames,
+            next: NextAction.ReturnValue(0)
+        }
+    }
+
+    const popped = popBufferedFrame(frames)
+    const rest = popped.frames
+    const buf = popped.frame
+
+    if (buf.is_null) {
+        return {
+            lower,
+            frames: popTagFrame(rest),
+            next: NextAction.ReturnValue(0)
+        }
+    }
+
+    const w = output.work
+
+    if (w.is_not_null) {
+        const obs_req = w.observe
+
+        if (obs_req.is_not_null) {
+            const obs = applyCacheObserve({
+                lower,
+                key: obs_req.key,
+                reference: obs_req.reference,
+                in_iter: true
+            })
+
+            const next_buf: BufferedFrame = { ...buf, work: w }
+
+            return {
+                lower: obs.lower,
+                frames: pushBufferedFrame({ frames: rest, buf: next_buf }),
+                next: NextAction.ResumeBuffered({
+                    receipt: 0,
+                    prior: obs.prior,
+                    cond_result: null,
+                    unpacked: null,
+                    call_result: null
+                })
+            }
+        }
+
+        if (w.layout) {
+            const next_buf: BufferedFrame = {
+                ...buf,
+                work: w,
+                restore_allow_pointer: false
+            }
+
+            return {
+                lower,
+                frames: pushBufferedFrame({ frames: rest, buf: next_buf }),
+                next: NextAction.StartValueMode({
+                    id: w.child,
+                    value_mode: ValueMode.Normal
+                })
+            }
+        }
+
+        const prev_ptr = lower.flags.allow_borrowed_pointer
+
+        const next_buf: BufferedFrame = {
+            ...buf,
+            work: w,
+            prev_allow_pointer: prev_ptr,
+            restore_allow_pointer: true
+        }
+
+        return {
+            lower: {
+                ...lower,
+                flags.allow_borrowed_pointer: w.allow_pointer.or_false
+            },
+            frames: pushBufferedFrame({ frames: rest, buf: next_buf }),
+            next: NextAction.StartEvalExpr({
+                id: w.child,
+                probe: { checked: false, value: null }
+            })
+        }
+    }
+
+    const req = output.request
+
+    if (req.is_not_null) {
+        const has_direct = req.regular.is_not_null || req.term.is_not_null
+
+        const has_sub = (
+            req.call.is_not_null ||
+                req.branches.is_not_null ||
+                req.unpack.is_not_null
+        )
+
+        if (has_direct || has_sub) {
+            return handleBufferedRequest({
+                lower,
+                frames: rest,
+                buf,
+                req
+            })
+        }
+    }
+
+    const ready = output.ready
+
+    const with_ready = match {
+        ready.is_not_null => applyBufferedReady({
+            lower,
+            id: buf.id,
+            ready,
+            expr_count: body.expressions.kinds.length
+        }),
+        _ => lower
+    }
+
+    const exited = exitGuard({ lower: with_ready, guard: buf.guard })
+
+    return {
+        lower: exited.lower,
+        frames: rest,
+        next: NextAction.ReturnValue(ready.is_not_null ? ready.expression : 0)
+    }
+}

@@ -1,0 +1,74 @@
+import { applyLoopBegin, initDriverLoopGuard } from "./loop_guard"
+import { NextAction } from "./model"
+import { pushRegularFrame } from "./modes"
+
+import type { LowerState } from "@/analysis/lower_state"
+import type { HostOp as LoopHostOp } from "@/analysis/tasks/parallel/execute/loop/model"
+import type {
+    PendingState,
+    TransformInput
+} from "@/analysis/tasks/parallel/execute/model"
+import type { FrameStack, RegularFrame } from "./model"
+
+export type Input = {
+    lower: LowerState,
+    frames: FrameStack,
+    reg: RegularFrame,
+    pending?: PendingState,
+    transform?: TransformInput,
+    op: LoopHostOp,
+    lhs: u32[],
+    extra: u32[]
+}
+
+export type Output = {
+    lower: LowerState,
+    frames: FrameStack,
+    next: NextAction
+}
+
+export default function (in: Input): Output {
+    const { op } = in
+
+    const existing_guard = in.reg.loop_guard
+
+    const ensured = match {
+        existing_guard.is_not_null =>
+            { lower: in.lower, guard: existing_guard },
+        _ => initDriverLoopGuard({
+            lower: in.lower,
+            lhs: in.lhs,
+            extra: in.extra,
+            expr_id: in.reg.id
+        })
+    }
+
+    const begun = applyLoopBegin({ lower: ensured.lower, guard: ensured.guard, op })
+
+    const next_reg: RegularFrame = {
+        ...in.reg,
+        loop_guard: begun.guard,
+        loop_pending_op: op,
+        loop_cap: begun.cap_progress ?? {
+            op,
+            entries: [],
+            index: 0,
+            last_source: null,
+            last_expr: 0,
+            has_last: false
+        },
+        loop_child_expr: null,
+        loop_child_in_place: null
+    }
+
+    return {
+        lower: begun.lower,
+        frames: pushRegularFrame({
+            frames: in.frames,
+            reg: next_reg,
+            pending: in.pending,
+            transform: in.transform
+        }),
+        next: NextAction.LoopCapNext
+    }
+}

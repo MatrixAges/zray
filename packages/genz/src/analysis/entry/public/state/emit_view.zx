@@ -1,0 +1,127 @@
+import { AstPayloadOwnership, StateValueMode } from "ast_rows"
+
+import {
+    emitMaterialize,
+    emitOrigin,
+    emitPublish
+} from "@/analysis/lower_state/emit"
+import { convertStateValue } from "@/analysis/state/conversion"
+import { bindOperand } from "@/analysis/state/conversion/emit"
+import { Representation } from "@/ast/builder/types"
+
+import viewArguments from "./arguments"
+import bodySpans from "./body_spans"
+import buildCall from "./call"
+import prepareView from "./prepare"
+
+import type { Input, Prepared as Output } from "./view_model"
+
+export default function (in: Input): Output {
+    const input_mat = emitMaterialize({
+        state: in.state,
+        type_id: in.input_type,
+        representation: Representation.ViewType
+    })
+
+    const origin0 = emitOrigin(input_mat.state)
+
+    const prepared = prepareView({
+        parameters: in.inner.parameters,
+        input_type: input_mat.id,
+        bases: {
+            ...origin0,
+            capture: null
+        }
+    })
+
+    const after_expr = emitPublish({
+        state: input_mat.state,
+        publication: {
+            expression: {
+                source: prepared.expressions,
+                ownership: AstPayloadOwnership.BorrowingText
+            }
+        }
+    }).state
+
+    const parameter_base = after_expr.log.field_count
+
+    const after_fields = emitPublish({
+        state: after_expr,
+        publication: {
+            field: {
+                source: prepared.parameters,
+                borrow_text: true
+            }
+        }
+    }).state
+
+    const input_conv = convertStateValue({
+        state: after_fields,
+        type_id: in.input_type,
+        value: prepared.arguments[1],
+        mode: StateValueMode.ViewValue,
+        bind: false,
+        ownership: null
+    })
+
+    const args = viewArguments([
+        prepared.arguments,
+        input_conv.conversion.root
+    ])
+
+    const origin1 = emitOrigin(input_conv.state)
+
+    const called = buildCall({
+        name: in.inner.name,
+        arguments: args,
+        bases: origin1
+    })
+
+    const after_call = emitPublish({
+        state: input_conv.state,
+        publication: {
+            expression: {
+                source: called.expressions,
+                ownership: AstPayloadOwnership.BorrowingText
+            }
+        }
+    }).state
+
+    const operand = bindOperand({
+        state: after_call,
+        value: called.root,
+        bind: true
+    })
+
+    const output_conv = convertStateValue({
+        state: operand.state,
+        type_id: in.output_type,
+        value: operand.root,
+        mode: StateValueMode.ViewLayout,
+        bind: false,
+        ownership: null
+    })
+
+    const output_mat = emitMaterialize({
+        state: output_conv.state,
+        type_id: in.output_type,
+        representation: Representation.ViewType
+    })
+
+    const body = bodySpans([
+        input_conv.conversion,
+        operand.span,
+        output_conv.conversion
+    ])
+
+    return {
+        state: output_mat.state,
+        source: in.omit("state"),
+        body,
+        root: output_conv.conversion.root,
+        layout: output_mat.id,
+        parameter_base,
+        parameter_count: prepared.parameters.name.length
+    }
+}

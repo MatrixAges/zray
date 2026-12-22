@@ -1,25 +1,42 @@
 <Module>
     <Type from="model" as="Execution" />
     <Type from="../../emit/model" as="Emit" />
+    <Type from="@/analysis/lower_state/emit" as="LowerState" />
 
-    <Args in={[Execution.ScopeWalk, Emit.Prepared]} out={Execution.ScopeWalk} />
+    <Args
+        in={{
+            emit: LowerState.EmitState,
+            walk: Execution.ScopeWalk,
+            prepared: Emit.Prepared
+        }}
+        out={Execution.ScopeRun}
+    />
 
-    <Call module="../../emit/run" in={$in[1]} />
+    <Call
+        module="../../emit/run"
+        in={{
+            emit: $in.emit,
+            prepared: $in.prepared
+        }}
+    />
 
     <If on={$ctx.run.work.is_not_null}>
         <Return
             value={{
-                ...$in[0],
-                pending: {
-                    ...$in[1].pick("prefix", "parallel", "uses_context"),
-                    body: $ctx.run.body,
-                    invocations: $ctx.run.invocations,
-                    store_write: $ctx.run.store_write,
-                    atomic_write: $ctx.run.atomic_write,
-                    sparse: $ctx.run.sparse
-                },
-                waiting: true,
-                step: Execution.ScopeStep.Work($ctx.run.work)
+                emit: $ctx.run.emit,
+                walk: {
+                    ...$in.walk,
+                    pending: {
+                        ...$in.prepared.pick("prefix", "parallel", "uses_context"),
+                        body: $ctx.run.body,
+                        invocations: $ctx.run.invocations,
+                        store_write: $ctx.run.store_write,
+                        atomic_write: $ctx.run.atomic_write,
+                        sparse: $ctx.run.sparse
+                    },
+                    waiting: true,
+                    step: Execution.ScopeStep.Work($ctx.run.work)
+                }
             }}
         />
     </If>
@@ -28,7 +45,7 @@
         fn="save_statement"
         in={[
             {
-                ...$in[0],
+                ...$in.walk,
                 pending: null,
                 waiting: false,
                 step: null
@@ -36,12 +53,17 @@
             $ctx.run.emitted,
             {
                 uses_context:
-                    $in[1].uses_context || ($ctx.run.uses_context.or_false),
-                uses_parallel: $in[1].parallel,
+                    $in.prepared.uses_context || ($ctx.run.uses_context.or_false),
+                uses_parallel: $in.prepared.parallel,
                 uses_io: $ctx.run.uses_io.or_false
             }
         ]}
     />
 
-    <Return value={$ctx.save_statement} />
+    <Return
+        value={{
+            emit: $ctx.run.emit,
+            walk: $ctx.save_statement
+        }}
+    />
 </Module>

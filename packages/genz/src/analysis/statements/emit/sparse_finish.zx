@@ -1,25 +1,25 @@
 import { AstPayloadOwnership } from "ast_rows"
 import { requireAllocation } from "memory"
 
-import { effects, publish as publishAstRows } from "@/ast/rows"
+import { emitPublish } from "@/analysis/lower_state/emit"
+import { effects } from "@/ast/rows"
 import { branch, close, publish } from "@/ast/statements/builder"
 
 import { span } from "../../node_headers/block"
 
-import type { AstWriter } from "ast_rows"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Output as Prepared } from "../../store/transaction/sparse/sparse_publish"
+import type { SpanOutput as Output } from "../rows"
 import type { Output as Setup } from "./sparse_setup"
 
 export type Input = {
-    writer: AstWriter,
-    setup: Setup,
-    edit: Prepared
+    emit: EmitState,
+    setup: Setup.Omit("emit"),
+    edit: Prepared.Omit("emit")
 }
 
-export type Output = u64
-
 export default function (in: Input): Output {
-    const { writer, setup, edit } = in
+    const { emit, setup, edit } = in
 
     const scopes = setup.scopes
 
@@ -54,31 +54,31 @@ export default function (in: Input): Output {
 
     requireAllocation(context.valid && rows.valid)
 
-    const published_expressions = publishAstRows([
-        writer,
-        {
+    const published_expressions = emitPublish({
+        state: emit,
+        publication: {
             expression: {
                 source: context.expressions,
                 forms: context.forms,
                 ownership: AstPayloadOwnership.BorrowingText
             }
         }
-    ])
+    })
 
-    const published_statements = publishAstRows([
-        writer,
-        {
+    const published_statements = emitPublish({
+        state: published_expressions.state,
+        publication: {
             statement: {
                 source: rows.statements,
                 variables: rows.variables,
                 ownership: AstPayloadOwnership.BorrowingText
             }
         }
-    ])
+    })
 
-    const published_fields = publishAstRows([
-        writer,
-        {
+    const published_fields = emitPublish({
+        state: published_statements.state,
+        publication: {
             field: {
                 source: edit.fields,
                 borrow_text: true
@@ -88,10 +88,13 @@ export default function (in: Input): Output {
                 true
             ])
         }
-    ])
+    })
 
-    return span([
-        closed.first,
-        closed.count
-    ])
+    return {
+        emit: published_fields.state,
+        span: span([
+            closed.first,
+            closed.count
+        ])
+    }
 }

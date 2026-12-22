@@ -16,18 +16,33 @@
         fn="lit_out"
         in={{
             prepare: $in.prepare,
-            output: $in.output
+            output: $in.output.omit("emit")
         }}
     />
 
     <If on={$ctx.lit_out.work.is_not_null}>
-        <Return value={$ctx.lit_out.work} />
+        <Return
+            value={{
+                emit: $in.output.emit,
+                work: $ctx.lit_out.work
+            }}
+        />
+    </If>
+
+    <If on={$ctx.lit_out.ready.is_not_null}>
+        <Return
+            value={{
+                emit: $in.output.emit,
+                ready: $ctx.lit_out.ready
+            }}
+        />
     </If>
 
     <If on={$ctx.lit_out.publication && $in.output.publication.is_not_null}>
         <Call
             module="../../iteration/literals/build"
             in={{
+                emit: $in.output.emit,
                 source: $in.source,
                 publication: $in.output.publication,
                 reads: $in.reads
@@ -36,6 +51,7 @@
 
         <Return
             value={{
+                emit: $ctx.build.emit,
                 ready: {
                     expression: $ctx.build.root.or_zero,
                     reused: false
@@ -46,6 +62,7 @@
 
     <Return
         value={{
+            emit: $in.output.emit,
             ready: {
                 expression: $in.output.root.or_zero,
                 reused: false

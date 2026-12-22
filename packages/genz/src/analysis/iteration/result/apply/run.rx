@@ -23,14 +23,25 @@
 
     <If on={!$ctx.analyze.primitive}>
         <Call
-            fn="@/ast/rows/publish"
-            in={[
-                $in.writer,
-                {
+            fn="@/analysis/lower_state/emit.emitPublish"
+            in={{
+                state: $in.emit,
+                publication: {
                     scoped_bindings: $ctx.analyze.projections
                 }
-            ]}
+            }}
         />
+
+        <Call
+            module="apply_plan"
+            in={{
+                ...$in.omit("cached", "row"),
+                emit: $ctx.emitPublish.state,
+                plan: $ctx.analyze
+            }}
+        />
+
+        <Return value={$ctx.apply_plan} />
     </If>
 
     <Call

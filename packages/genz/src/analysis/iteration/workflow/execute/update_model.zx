@@ -1,3 +1,4 @@
+import type { EmitState as LowerEmit } from "@/analysis/lower_state/emit"
 import type { Output as RenewalPlan } from "../../deferred/model"
 import type { Layout } from "../../parameters/layout"
 import type { Tracker } from "../../state/model"
@@ -5,14 +6,18 @@ import type { Output as StepPlan } from "../../step/model"
 import type { Input } from "./model"
 
 export type StorageInput = Input.Pick(
-    "frame",
-    "writer",
+    "emit",
     "conversion",
     "type_id",
     "initial",
     "initial_plan"
 ) & {
     initial_value: u32
+}
+
+export type StorageResult = {
+    emit: LowerEmit,
+    value: u32
 }
 
 export type Update = {
@@ -30,8 +35,7 @@ export type Renewals = Input.Pick("renewal_source") & {
 
 export type Evaluate =
     Input.Pick(
-        "frame",
-        "writer",
+        "emit",
         "type_id",
         "initial_plan"
     ) & {
@@ -44,15 +48,13 @@ export type Evaluate =
     }
 
 export type EvaluateState = Evaluate.Omit(
-    "frame",
-    "writer",
+    "emit",
     "type_id",
     "initial_plan"
 )
 
 export type Declaration = Evaluate.Pick(
-    "frame",
-    "writer",
+    "emit",
     "type_id",
     "initial_state",
     "changed_name"
@@ -60,4 +62,9 @@ export type Declaration = Evaluate.Pick(
     name: u8[],
     layout: Layout,
     mutable: bool
+}
+
+export type DeclarationResult = {
+    emit: LowerEmit,
+    mark?: Tracker
 }

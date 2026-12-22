@@ -1,0 +1,70 @@
+<Module>
+    <Type from="@/analysis/lower_state" as="Driver" />
+    <Type from="@/analysis/lower_state/emit" as="Emit" />
+    <Type from="../phase" as="Phase" />
+
+    <Args
+        in={{
+            emit: Emit.EmitState,
+            program: Driver.ProgramContext,
+            body: Driver.ActiveBody,
+            predicate: Phase.Predicate
+        }}
+        out={{
+            emit: Emit.EmitState,
+            predicate: u32
+        }}
+    />
+
+    <Call
+        fn="enter_predicate"
+        in={{
+            emit: $in.emit,
+            parent_body: $in.body,
+            row: $in.predicate.row
+        }}
+    />
+
+    <Call
+        fn="predicate_entry_input"
+        in={{
+            program: $in.program,
+            child_body: $ctx.enter_predicate.child_body
+        }}
+    />
+
+    <Call module="@/analysis/entry/analyze" />
+
+    <Call
+        fn="apply_predicate_flags"
+        in={{
+            body: $ctx.enter_predicate.child_body,
+            flags: $ctx.analyze
+        }}
+    />
+
+    <Call
+        module="@/analysis/expressions/driver/evaluate_expr"
+        in={{
+            emit: $ctx.enter_predicate.emit,
+            program: $in.program,
+            body: $ctx.apply_predicate_flags,
+            id: $in.predicate.expression
+        }}
+    />
+
+    <Call
+        fn="publish_predicate"
+        in={{
+            child_emit: $ctx.evaluate_expr.emit,
+            saved: $ctx.enter_predicate.saved
+        }}
+    />
+
+    <Return
+        value={{
+            emit: $ctx.publish_predicate,
+            predicate: $ctx.evaluate_expr.value
+        }}
+    />
+</Module>

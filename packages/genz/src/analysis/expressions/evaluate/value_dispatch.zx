@@ -1,11 +1,13 @@
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Plan as CapturePlan } from "../../capture"
 import type { Output as TupleOutput } from "../aggregate/execute"
 import type { Output as ConditionalOutput } from "./conditional"
 import type { Output } from "./value_model"
 
 export type Input = {
-    tuple?: TupleOutput,
-    conditional?: ConditionalOutput,
+    emit: EmitState,
+    tuple?: TupleOutput.Omit("emit"),
+    conditional?: ConditionalOutput.Omit("emit"),
     capture?: CapturePlan
 }
 
@@ -13,6 +15,7 @@ export default function (in: Input): Output {
     if (in.tuple.is_not_null) {
         if (in.tuple.work.is_not_null) {
             return {
+                emit: in.emit,
                 tuple: in.tuple.work.cursor,
                 work: {
                     expression: {
@@ -24,6 +27,7 @@ export default function (in: Input): Output {
         }
 
         return {
+            emit: in.emit,
             expression: in.tuple.expression
         }
     }
@@ -31,6 +35,7 @@ export default function (in: Input): Output {
     if (in.conditional.is_not_null) {
         if (in.conditional.operand.is_not_null) {
             return {
+                emit: in.emit,
                 conditional: in.conditional.pending,
                 work: {
                     expression: in.conditional.operand
@@ -39,12 +44,14 @@ export default function (in: Input): Output {
         }
 
         return {
+            emit: in.emit,
             expression: in.conditional.expression
         }
     }
 
     if (in.capture.is_not_null) {
         return {
+            emit: in.emit,
             capture: in.capture,
             work: {
                 expression: {
@@ -56,5 +63,7 @@ export default function (in: Input): Output {
         }
     }
 
-    return {}
+    return {
+        emit: in.emit
+    }
 }

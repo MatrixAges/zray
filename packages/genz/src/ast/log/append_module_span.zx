@@ -1,0 +1,23 @@
+import unpackSpan from "./unpack_span"
+
+import type { ModuleSpan } from "ast_rows"
+import type { AstLog } from "./model"
+
+export type Input = {
+    log: AstLog,
+    output: ModuleSpan
+}
+
+export type Output = AstLog
+
+export default function (in: Input): Output {
+    const { log, output } = in
+
+    const decoded = unpackSpan(output.span)
+
+    return {
+        ...log,
+        state.root_spans: log.state.root_spans.push(decoded).value,
+        uses_allocator: output.uses_allocator ?? log.uses_allocator
+    }
+}

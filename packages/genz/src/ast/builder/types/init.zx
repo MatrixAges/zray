@@ -1,4 +1,5 @@
 import type { Table as TypeTable } from "core/type_table/model"
+import type { Entry } from "@/analysis/types/shared"
 import type { TypeCache } from "./model"
 
 export type Input = {
@@ -6,25 +7,38 @@ export type Input = {
     names?: string[],
     selected: bool[],
     borrowed: bool[],
+    element_storage?: bool[],
+    unboxed?: bool[],
     keys: u8[]
 }
 
 export type Output = TypeCache
 
 export default function (in: Input): Output {
+    const empty_bools: bool[] = []
+    const empty_ids: u32[] = []
+    const empty_entries: Entry[] = []
+
     return {
         types: in.types,
         names: in.names,
         selected: in.selected,
         borrowed: in.borrowed,
+        element_storage: in.element_storage ?? empty_bools,
+        unboxed: in.unboxed ?? empty_bools,
         keys: in.keys,
-        abi_types: [],
-        abi_layouts: [],
-        state_types: [],
-        state_layouts: [],
-        view_types: [],
-        sparse_ids: [],
-        sparse_abi_types: [],
-        sparse_abi_layouts: []
+        abi_types: empty_ids,
+        abi_layouts: empty_ids,
+        state_types: empty_ids,
+        state_layouts: empty_ids,
+        view_types: empty_ids,
+        sparse_ids: empty_ids,
+        sparse_abi_types: empty_ids,
+        sparse_abi_layouts: empty_ids,
+        sparse_shared: empty_entries,
+        iteration_types: {
+            keys: empty_ids,
+            values: empty_ids
+        }
     }
 }

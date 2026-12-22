@@ -1,32 +1,30 @@
-import type { AstWriter } from "ast_rows"
 import type { Table } from "core/type_table/model"
-import type { Lowering } from "lowering_host"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Query } from "../../queries"
-import type { Types } from "../../resources/cache"
-import type { Input as Emission } from "../emit/model"
+import type { Emission } from "../emit"
 import type { Mode } from "../model"
 
 export type Source = {
-    frame: Lowering,
-    writer: AstWriter,
     types: Table,
     queries: Query[],
     selected: bool[],
     element_storage: bool[],
     referenced: bool[],
     unboxed: bool[],
-    tables: Types,
     shared: bool
 }
 
 export type Input = {
-    source: Source,
+    state: EmitState,
     type_id: u32,
     mode: Mode,
     check_view: bool,
     value: u32
 }
 
-export type Output = Emission?
+export type Output = {
+    state: EmitState,
+    emission?: Emission
+}
 
 export { Operation } from "../model"

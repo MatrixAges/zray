@@ -1,25 +1,25 @@
 import { initialize } from "@/ast/context"
 import { empty as emptyFields } from "@/ast/fields"
-import { astExpressionCount, astFieldCount } from "@/ast/rows"
 
 import permission from "../permission"
 import publishAst from "./publish_ast"
 
-import type { AstWriter } from "ast_rows"
+import type { EmitState } from "@/analysis/lower_state/emit"
+import type { Published } from "./execute_model"
 
 export type Input = {
-    writer: AstWriter,
-    value: u32,
+    state: EmitState,
+    value: u32
 }
 
-export type Output = u32
+export type Output = Published
 
 export default function (in: Input): Output {
     const context = initialize({
         capture: null,
-        expression_base: astExpressionCount(in.writer),
+        expression_base: in.state.log.expr_count,
         statement_base: 0,
-        field_base: astFieldCount(in.writer),
+        field_base: in.state.log.field_count,
         serial: 0
     })
 
@@ -29,7 +29,7 @@ export default function (in: Input): Output {
     })
 
     return publishAst({
-        writer: in.writer,
+        state: in.state,
         output: {
             expressions: result.state.expressions,
             forms: result.state.forms,

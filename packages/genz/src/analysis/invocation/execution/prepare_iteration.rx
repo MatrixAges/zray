@@ -1,19 +1,23 @@
 <Module>
     <Type from="iteration_model" as="Call" />
+    <Type from="@/analysis/lower_state/emit" as="Emit" />
 
     <Args
         in={{
+            emit: Emit.EmitState,
             iteration: Call.Iteration,
             operand_value: u32
         }}
-        out={Call.Prepared}
+        out={{
+            emit: Emit.EmitState,
+            prepared: Call.Prepared
+        }}
     />
 
     <Call
         fn="../../aggregate/execute/publish_operand"
         in={{
-            frame: $in.iteration.frame,
-            writer: $in.iteration.writer,
+            emit: $in.emit,
             value: $in.operand_value
         }}
     />
@@ -21,8 +25,7 @@
     <Call
         module="../../iteration/borrow/emit/execute"
         in={{
-            writer: $in.iteration.writer,
-            frame: $in.iteration.frame,
+            emit: $ctx.publish_operand.emit,
             value: $ctx.publish_operand.root,
             source: {
                 ...$in.iteration.borrow,
@@ -36,9 +39,14 @@
         in={[
             $in.iteration,
             $ctx.publish_operand,
-            $ctx.execute
+            $ctx.execute.value
         ]}
     />
 
-    <Return value={$ctx.set_argument} />
+    <Return
+        value={{
+            emit: $ctx.execute.emit,
+            prepared: $ctx.set_argument
+        }}
+    />
 </Module>

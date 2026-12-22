@@ -1,21 +1,59 @@
-import { publishBasic } from "@/ast/statements/publish"
+import { AstPayloadOwnership } from "ast_rows"
+
+import { emitPublish } from "@/analysis/lower_state/emit"
+import { packSpan } from "@/ast/log"
+import { empty as emptyStatements } from "@/ast/statements"
 
 import discard from "../../statements/basic/discard"
 
-import type { AstWriter } from "ast_rows"
+import type { EmitState } from "@/analysis/lower_state/emit"
 
 export type Input = {
-    writer: AstWriter,
+    emit: EmitState,
     value: u32
 }
 
-export type Output = u64
+export type Output = {
+    emit: EmitState,
+    span: u64
+}
 
 export default function (in: Input): Output {
-    return publishBasic([
-        in.writer,
-        discard({
-            value: in.value
+    const start = in.emit.log.stmt_count
+
+    const rows = discard({
+        value: in.value
+    })
+
+    const published = emitPublish({
+        state: in.emit,
+        publication: {
+            statement: {
+                source: {
+                    ...emptyStatements({}),
+                    ...rows.omit(
+                        "variable_name",
+                        "variable_type_expr",
+                        "variable_value",
+                        "variable_exported"
+                    )
+                },
+                variables: rows.pick(
+                    "variable_name",
+                    "variable_type_expr",
+                    "variable_value",
+                    "variable_exported"
+                ),
+                ownership: AstPayloadOwnership.Owned
+            }
+        }
+    })
+
+    return {
+        emit: published.state,
+        span: packSpan({
+            start,
+            len: 1
         })
-    ])
+    }
 }

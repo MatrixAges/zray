@@ -1,6 +1,10 @@
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Receipt, Request as Work } from "../../expressions/evaluate"
+import type { Input as TaskInput } from "../../tasks/start/execute/request"
 import type { Input as Scope, Prepared, Selected } from "./model"
 import type { BindingInput } from "./publish_binding"
+
+export type TaskMeta = TaskInput
 
 export type Request = Prepared.Pick("count", "type_id") & {
     source: Scope,
@@ -33,7 +37,13 @@ export type Cursor = Request & {
     reused?: u32,
     binding?: BindingInput,
     work?: Work,
+    task?: TaskMeta,
     receipt?: Receipt
+}
+
+export type Step = {
+    emit: EmitState,
+    cursor: Cursor
 }
 
 export { Action } from "./model"

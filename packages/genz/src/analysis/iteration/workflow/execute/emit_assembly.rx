@@ -3,45 +3,49 @@
     <Type from="emission_model" as="Loop" />
     <Type from="spans" as="Spans" />
 
-    <Args in={[Loop.Emit, u64, Spans.Snapshot]} out={Flow.Assembly} />
+    <Args in={[Loop.Emit, u64, Spans.Snapshot]} out={Flow.AssemblyPrepared} />
 
     <Call
         fn="@/analysis/statements/rows.collectAstSpans"
-        in={[
-            $in[0].writer,
-            [],
-            [],
-            $in[2].parts,
-            $in[2].last,
-            false,
-            false
-        ]}
+        in={{
+            emit: $in[0].emit,
+            starts: [],
+            counts: [],
+            parts: $in[2].parts,
+            last: $in[2].last,
+            at_tail: false,
+            declarations: false
+        }}
     />
 
     <Call
         module="assignment"
-        in={$in[0].pick(
-            "frame",
-            "writer",
-            "body",
-            "schedule",
-            "update",
-            "state",
-            "type_id",
-            "assignment_facts",
-            "ownership_facts",
-            "fields",
-            "scratch",
-            "state_active",
-            "expressions",
-            "environment"
-        )}
+        in={{
+            ...$in[0].pick(
+                "body",
+                "schedule",
+                "update",
+                "state",
+                "type_id",
+                "assignment_facts",
+                "ownership_facts",
+                "fields",
+                "scratch",
+                "state_active",
+                "expressions",
+                "environment"
+            ),
+            emit: $ctx.collectAstSpans.emit
+        }}
     />
 
     <Call
         fn="frame_input"
         in={[
-            $in[0],
+            {
+                ...$in[0].omit("emit"),
+                emit: $ctx.assignment.emit
+            },
             $in[1],
             $ctx.assignment
         ]}
@@ -53,13 +57,12 @@
         module="recover"
         in={{
             ...$in[0].pick(
-                "frame",
-                "writer",
                 "state",
                 "type_id",
                 "assignment_facts",
                 "fields"
             ),
+            emit: $ctx.build.emit,
             restore: $in[0].schedule.restore_projected
         }}
     />
@@ -67,18 +70,21 @@
     <Call
         fn="finish_input"
         in={[
-            $in[0],
+            $in[0].omit("emit"),
             $ctx.recover.value,
             $in[1],
-            $ctx.collectAstSpans,
-            $ctx.build
+            $ctx.collectAstSpans.span,
+            $ctx.build.span
         ]}
     />
 
     <Return
         value={{
-            source: $ctx.finish_input,
-            spans: $ctx.recover.spans
+            emit: $ctx.recover.emit,
+            assembly: {
+                source: $ctx.finish_input,
+                spans: $ctx.recover.spans
+            }
         }}
     />
 </Module>

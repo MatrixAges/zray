@@ -9,12 +9,13 @@
         fn="continuation/make_init"
         in={{
             phase: Flow.InitPhase.Seed,
-            body: $in
+            body: $in.omit("emit")
         }}
     />
 
     <Return
         value={{
+            emit: $in.emit,
             next: {
                 initial_scope: $in.initial_plan.evaluation == Initial.Evaluation.Deep,
                 restore_initial: $in.initial_plan.evaluation == Initial.Evaluation.Deep,

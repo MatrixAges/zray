@@ -1,0 +1,101 @@
+import { Names } from "@/analysis/binding/scope/model"
+import { emptyExpressionMap } from "@/analysis/lower_state"
+
+import reserveContext from "./reserve_context"
+
+import type { ActiveBody } from "@/analysis/lower_state"
+import type { EmitState } from "@/analysis/lower_state/emit"
+import type { PredicateSaved } from "./model"
+
+export type Input = {
+    emit: EmitState,
+    parent_body: ActiveBody,
+    row: u64
+}
+
+export type Output = {
+    emit: EmitState,
+    child_body: ActiveBody,
+    saved: PredicateSaved
+}
+
+export default function (in: Input): Output {
+    const lower = in.emit.lower
+    const flags = lower.flags
+    const pred_syms = in.parent_body.contracts.symbols[in.row]
+    const pred_exprs = in.parent_body.contracts.expressions[in.row]
+    const symbol_len = lower.used.length
+    const expr_len = lower.cache_reads.length
+
+    const saved: PredicateSaved = {
+        symbols: lower.symbols,
+        names: lower.names,
+        used: lower.used,
+        cache_reads: lower.cache_reads,
+        cache: lower.cache,
+        capture: lower.capture,
+        iteration_stack: lower.iteration_stack,
+        loop_fields: lower.loop_fields,
+        state_active: flags.state_active,
+        value_output: flags.value_output,
+        public_value_output: flags.public_value_output,
+        abi_state: flags.abi_state,
+        serial: lower.serial,
+        uses_allocator: flags.uses_allocator,
+        uses_io: flags.uses_io,
+        uses_process: flags.uses_process,
+        borrow_input: flags.borrow_input,
+        placement: lower.placement,
+        allows_allocation: flags.allows_allocation,
+        env: lower.env
+    }
+
+    const child_body: ActiveBody = {
+        ...in.parent_body,
+        symbols: pred_syms,
+        expressions: pred_exprs
+    }
+
+    const empty_bools: bool[] = []
+
+    const reserved = reserveContext({
+        lower: {
+            ...lower,
+            cache: emptyExpressionMap({}),
+            symbols: {
+                state_symbols: {
+                    count: 0,
+                    keys: [],
+                    buckets: []
+                },
+                stack_symbols: {
+                    count: 0,
+                    keys: [],
+                    buckets: []
+                },
+                borrowed_symbols: empty_bools,
+                mutable_symbols: empty_bools
+            },
+            iteration_stack: [],
+            loop_fields: null,
+            capture: null,
+            env.expression_types: pred_exprs.types,
+            flags.uses_allocator: false,
+            flags.uses_io: false
+        },
+        symbols: symbol_len,
+        expressions: expr_len,
+        program_expressions: pred_exprs.kinds.length,
+        name_source: Names.Input
+    })
+
+    return {
+        emit: {
+            log: in.emit.log,
+            cache: in.emit.cache,
+            lower: reserved
+        },
+        child_body,
+        saved
+    }
+}

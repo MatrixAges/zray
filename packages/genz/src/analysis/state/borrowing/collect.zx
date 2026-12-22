@@ -2,20 +2,25 @@ import { ExpressionKind } from "core/expression_table/kinds"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
+import collectEmbedded from "./collect_embedded"
 import { multi_site_constructions, repeated_constructions } from "./const"
 
-import type { Table } from "core/type_table/model"
+import type { Expressions } from "core/expression_table/model"
 import type { Boundaries, Program } from "../../model"
 
 export type Input = {
     program: Program,
     boundaries: Boundaries,
-    boxed: bool[]
+    boxed: bool[],
+    frozen: bool[]
 }
 
 export type Output = {
     counts: u32[],
     roots: u32[],
+    hard_roots: u32[],
+    public_input_roots: u32[],
+    constructed_any: bool[],
     embedded: bool[]
 }
 
@@ -24,23 +29,23 @@ export default function (in: Input): Output {
 
     const zero: u32 = 0
     const counts: u32[] = program.types.kinds.map(code => zero).value
+    const constructed_any: bool[] = Array.filled(program.types.kinds.length, false)
     const empty_u32: u32[] = []
 
-    const public_inputs = loop({
-        exported: in.boundaries.exported,
-        inputs: program.functions.input_types,
-        roots: [in.boundaries.input_type],
-        index: 0
-    }, {
-        while: state => state.index < state.exported.length,
-        next: state => {
-            const exported_fn: u64 = state.exported[state.index]
+    const public_inputs = collectExportedPorts(
+        in.boundaries.exported,
+        program.functions.input_types,
+        [in.boundaries.input_type]
+    )
 
-            state.roots = state.roots.push(state.inputs[exported_fn]).value
-            state.index += 1
-        },
-        return: state => state.roots
-    })
+    const exported_outputs = collectExportedPorts(
+        in.boundaries.exported,
+        program.functions.output_types,
+        [
+            program.output_type,
+            in.boundaries.output_type
+        ]
+    )
 
     const store_roots = loop({
         stores: program.functions.stores,
@@ -55,18 +60,9 @@ export default function (in: Input): Output {
         return: state => state.roots
     })
 
-    const initial = [program.output_type]
-        .concat(program.functions.output_types).value
-        .concat(
-            public_inputs
-        ).value
-        .concat(
-            store_roots
-        ).value
-
-    const roots = loop({
+    const container_roots = loop({
         types: program.types,
-        roots: initial,
+        roots: empty_u32,
         index: 0
     }, {
         while: state => state.index < state.types.kinds.length,
@@ -100,6 +96,21 @@ export default function (in: Input): Output {
         return: state => state.roots
     })
 
+    const initial = [program.output_type]
+        .concat(program.functions.output_types).value
+        .concat(
+            public_inputs
+        ).value
+        .concat(
+            store_roots
+        ).value
+
+    const roots = initial.concat(container_roots).value
+
+    const hard_roots = exported_outputs
+        .concat(store_roots).value
+        .concat(container_roots).value
+
     const embedded = collectEmbedded(program.types)
 
     const owners = 1 + program.functions.expressions.length
@@ -107,8 +118,12 @@ export default function (in: Input): Output {
     return loop({
         program,
         boxed: in.boxed,
+        frozen: in.frozen,
         counts,
+        constructed_any,
         roots,
+        hard_roots,
+        public_input_roots: public_inputs,
         embedded,
         constructed: empty_u32,
         repeated: false,
@@ -140,8 +155,26 @@ export default function (in: Input): Output {
                 } else {
                     const expr_kind = expressions.kinds[state.index]
                     const type_id: u64 = expressions.types[state.index]
+
                     if (
-                        expr_kind == ExpressionKind.Object && !state.boxed[type_id]
+                        type_id < state.constructed_any.length && marksConstructed({
+                            kind: expr_kind,
+                            expressions,
+                            index: state.index,
+                            externals: state.program.functions.externals
+                        })
+                    ) {
+                        state.constructed_any[type_id] = true
+
+                        if (state.frozen[type_id]) {
+                            state.hard_roots = state.hard_roots.push(
+                                expressions.types[state.index]
+                            ).value
+                        }
+                    }
+
+                    if (
+                        expr_kind == ExpressionKind.Object && !state.frozen[type_id]
                     ) {
                         const previous = state.counts[type_id]
 
@@ -222,65 +255,58 @@ export default function (in: Input): Output {
                 state.index = 0
             }
         },
-        return: state => state.pick("counts", "roots", "embedded")
+        return: state => state.pick(
+            "counts",
+            "roots",
+            "hard_roots",
+            "public_input_roots",
+            "constructed_any",
+            "embedded"
+        )
     })
 }
 
-function collectEmbedded(types: Table): bool[] {
-    const empty_flags: bool[] = Array.filled(types.kinds.length, false)
-
+function collectExportedPorts(exported: u32[], ports: u32[], seed: u32[]): u32[] {
     return loop({
-        types,
-        embedded: empty_flags,
+        exported,
+        ports,
+        roots: seed,
         index: 0
     }, {
-        while: state => state.index < state.types.kinds.length,
+        while: state => state.index < state.exported.length,
         next: state => {
-            const index = state.index
-            const target = kind(state.types.kinds[index])
-            const first: u64 = state.types.first[index]
-            const count: u64 = state.types.second[index]
+            const exported_fn: u64 = state.exported[state.index]
 
-            const has_fields = (
-                - target == Kind.Object
-                - or target == Kind.Tuple
-                - or target == Kind.TaggedUnion
-            )
-
-            if (target == Kind.Optional) {
-                if (first < state.embedded.length) {
-                    state.embedded[first] = true
-                }
-            } else if (has_fields) {
-                const is_tuple = target == Kind.Tuple
-
-                state.embedded = loop({
-                    types: state.types,
-                    embedded: state.embedded,
-                    is_tuple,
-                    pos: first,
-                    end: first + count
-                }, {
-                    while: step => step.pos < step.end,
-                    next: step => {
-                        const child = match {
-                            step.is_tuple => step.types.children[step.pos],
-                            _ => step.types.field_types[step.pos]
-                        }
-                        const child_idx: u64 = child
-
-                        if (child_idx < step.embedded.length) {
-                            step.embedded[child_idx] = true
-                        }
-
-                        step.pos += 1
-                    },
-                    return: step => step.embedded
-                })
-            }
-
+            state.roots = state.roots.push(state.ports[exported_fn]).value
             state.index += 1
         },
-        return: state => state.embedded
+        return: state => state.roots
     })
+}
+
+function marksConstructed(req: {
+    kind: ExpressionKind,
+    expressions: Expressions,
+    index: u64,
+    externals: u32?[]
+}): bool {
+    const { kind, expressions, index, externals } = req
+
+    if (kind == ExpressionKind.Call) {
+        const callee: u64 = expressions.extra[expressions.lhs[index]]
+
+        return callee < externals.length && externals[callee].is_not_null
+    }
+
+    return !match kind {
+        ExpressionKind.Reference => true,
+        ExpressionKind.Field => true,
+        ExpressionKind.TupleField => true,
+        ExpressionKind.OptionalValue => true,
+        ExpressionKind.Conditional => true,
+        ExpressionKind.Scope => true,
+        ExpressionKind.Match => true,
+        ExpressionKind.UnionMatch => true,
+        _ => false
+    }
 }

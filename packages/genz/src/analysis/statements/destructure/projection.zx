@@ -1,5 +1,4 @@
 import { header as expression } from "@/ast/expressions"
-import { retainText } from "@/ast/rows"
 import { header as statement } from "@/ast/statements"
 import { ExpressionsKind, StatementsKind } from "@/printer/model"
 import { integer } from "@/printer/text"
@@ -41,17 +40,12 @@ export default function (in: Input): Output {
         value: in.index
     })
 
-    const held = retainText([
-        state.source.writer,
-        name
-    ])
-
     return {
         ...state,
         expression_tags: field.tags,
         expression_offsets: field.offsets,
         field_target: state.field_target.push(state.reference).value,
-        field_name: state.field_name.push(held).value,
+        field_name: state.field_name.push(name).value,
         statement_tags: binding.tags,
         statement_offsets: binding.offsets,
         constant_name:

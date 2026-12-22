@@ -2,15 +2,25 @@ import { ExpressionKind } from "core/expression_table/kinds"
 
 import { layoutTuple, sequenceSource } from "../aggregate/execute"
 
-import type { Output } from "../aggregate/execute"
-import type { Input } from "./value_model"
+import type { Table } from "core/type_table/model"
+import type { EmitState } from "@/analysis/lower_state/emit"
+import type { Output, SequenceColumns } from "../aggregate/execute"
+
+export type Input = {
+    emit: EmitState,
+    expressions: SequenceColumns,
+    id: u32,
+    types: Table,
+    active: bool,
+    selected: bool[],
+    unboxed: bool[],
+    forced_tuple: bool
+}
 
 export default function (in: Input): Output {
-    const { frame, writer, expressions, id } = in
+    const { emit, expressions, id } = in
 
     const source = sequenceSource({
-        frame,
-        writer,
         expressions: expressions.pick(
             "types",
             "kinds",
@@ -28,6 +38,7 @@ export default function (in: Input): Output {
     })
 
     return layoutTuple({
+        emit,
         cursor: {
             source: {
                 ...source,

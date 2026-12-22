@@ -1,12 +1,12 @@
-import type { AstWriter } from "ast_rows"
 import type { Control } from "core/control_table/model"
 import type { StoreMode } from "core/function_table/complete"
 import type { Stores } from "core/store_table/model"
-import type { Lowering } from "lowering_host"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Query } from "@/analysis/state/queries"
 import type { Source as Placement } from "@/analysis/uniqueness/order"
 import type { Source as Errors } from "../../errors/query"
 import type { Input as Contracts } from "../../precondition/execute/model"
+import type { Block, Output, Signature } from "./result_model"
 
 export type TransactionSource = {
     raw_mode: StoreMode,
@@ -44,8 +44,7 @@ export type StatementsSource = {
 }
 
 export type Input = {
-    frame: Lowering,
-    writer: AstWriter,
+    emit: EmitState,
     name: u8[],
     input_id: u32,
     output_id: u32,
@@ -84,13 +83,17 @@ export type Prelude = {
 }
 
 export type Sections = {
-    writer: AstWriter,
+    emit: EmitState,
     spans: u64[]
 }
 
+export type BlockOutput = {
+    emit: EmitState,
+    block: Block
+}
+
 export type SignatureSource = Input.Pick(
-    "frame",
-    "writer",
+    "emit",
     "name",
     "input_id",
     "output_id",
@@ -113,6 +116,16 @@ export type SignatureSource = Input.Pick(
 export type SignatureRequest = {
     source: SignatureSource,
     errors?: u8[][]
+}
+
+export type SignatureOutput = {
+    emit: EmitState,
+    signature: Signature
+}
+
+export type FinishOutput = {
+    emit: EmitState,
+    output: Output
 }
 
 export { Block, Signature, Output } from "./result_model"

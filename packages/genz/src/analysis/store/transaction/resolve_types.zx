@@ -1,27 +1,37 @@
-import lowerType from "../../types/lowering/type_expression"
+import { requireAllocation } from "memory"
 
+import { emitMaterialize } from "@/analysis/lower_state/emit"
+import { Representation } from "@/ast/builder/types"
+
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Types as Input } from "./declare"
 
-export type Output = u32[]
+export type Output = {
+    emit: EmitState,
+    values: u32[]
+}
 
 export default function (in: Input): Output {
-    const empty: u32[] = []
+    const values_init: u32[] = []
 
     return loop({
+        emit: in.emit,
         index: 0,
-        values: empty
+        values: values_init
     }, {
         while: state => state.index < in.ids.length,
         next: state => {
-            state.values = state.values.push(
-                lowerType([
-                    in.frame,
-                    in.ids[state.index],
-                    false
-                ])
-            ).value
+            const mat = emitMaterialize({
+                state: state.emit,
+                type_id: in.ids[state.index],
+                representation: Representation.Type
+            })
+
+            requireAllocation(mat.valid)
+            state.emit = mat.state
+            state.values = state.values.push(mat.id).value
             state.index += 1
         },
-        return: state => state.values
+        return: state => state.pick("emit", "values")
     })
 }

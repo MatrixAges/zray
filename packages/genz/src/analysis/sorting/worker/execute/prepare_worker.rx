@@ -2,31 +2,30 @@
     <Type from="step_model" as="Step" />
     <Type from="../../rows" as="AST" />
 
-    <Args in={Step.Open} out={Step.Prepared} />
+    <Args in={Step.Open} out={Step.PreparedOutput} />
 
     <Call fn="comparator_source" in={$in.source} />
-    <Call fn="../../rows.astExpressionCount" in={$ctx.comparator_source.writer} />
 
     <Call
         fn="../prepare"
         in={{
-            base: $ctx.astExpressionCount
+            base: $in.emit.log.expr_count
         }}
     />
 
     <Call fn="../../rows.requireAllocation" in={$ctx.prepare.valid} />
 
     <Call
-        fn="../../rows.appendExpressionRows"
-        in={[
-            $ctx.comparator_source.writer,
-            {
+        fn="../../rows.emitPublish"
+        in={{
+            state: $in.emit,
+            publication: {
                 expression: {
                     source: $ctx.prepare.expressions,
                     ownership: AST.AstPayloadOwnership.BorrowingText
                 }
             }
-        ]}
+        }}
     />
 
     <Call
@@ -48,19 +47,22 @@
 
     <Return
         value={{
-            source: $ctx.comparator_source,
-            used: $in.used,
-            left: $ctx.prepare.left,
-            right: $ctx.prepare.right,
-            bindings: {
-                ...$ctx.ownedParameters,
-                symbols: $ctx.comparator_source.parameters,
-                names: [
-                    $ctx.prepare.left_name,
-                    $ctx.prepare.right_name,
-                    $ctx.prepare.environment_name
-                ],
-                restore: $ctx.capture_names
+            emit: $ctx.emitPublish.state,
+            prepared: {
+                source: $ctx.comparator_source,
+                used: $in.used,
+                left: $ctx.prepare.left,
+                right: $ctx.prepare.right,
+                bindings: {
+                    ...$ctx.ownedParameters,
+                    symbols: $ctx.comparator_source.parameters,
+                    names: [
+                        $ctx.prepare.left_name,
+                        $ctx.prepare.right_name,
+                        $ctx.prepare.environment_name
+                    ],
+                    restore: $ctx.capture_names
+                }
             }
         }}
     />

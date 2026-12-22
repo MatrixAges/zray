@@ -2,7 +2,7 @@
     <Type from="model" as="Transform" />
     <Type from="run_model" as="Run" />
 
-    <Args in={Run.ScalarReceipt} out={Run.Outcome} />
+    <Args in={Run.ScalarReceipt} out={Run.Dispatch} />
 
     <If on={$in.cursor.bound.is_not_null}>
         <If on={$in.cursor.callback.is_not_null}>
@@ -24,6 +24,7 @@
             <Call
                 fn="work/scalar"
                 in={{
+                    emit: $in.source.ast.emit,
                     child: $in.source.initial,
                     cursor: {
                         ...$in.cursor.pick(
@@ -92,7 +93,10 @@
         <Call
             fn="block_name"
             in={{
-                ast: $in.source.ast,
+                ast: {
+                    ...$in.source.ast,
+                    emit: $ctx.bind_source.emit
+                },
                 predicate: true
             }}
         />
@@ -100,6 +104,7 @@
         <Call
             fn="work/scalar"
             in={{
+                emit: $ctx.block_name.emit,
                 child: $in.source.body_expr,
                 cursor: {
                     scope: $in.cursor.scope,
@@ -109,7 +114,7 @@
                     },
                     raw_source: null,
                     source_extra_span: null,
-                    predicate_name: $ctx.block_name,
+                    predicate_name: $ctx.block_name.name,
                     callback: null,
                     layout: null
                 }
@@ -121,16 +126,17 @@
 
     <Call
         fn="rows.lowerType"
-        in={[
-            $in.source.ast.lower,
-            $in.cursor.scope.result_type,
-            false
-        ]}
+        in={{
+            emit: $ctx.bind_source.emit,
+            type_id: $in.cursor.scope.result_type,
+            iteration: false
+        }}
     />
 
     <Call
         fn="work/scalar"
         in={{
+            emit: $ctx.lowerType.emit,
             child: $in.source.body_expr,
             cursor: {
                 ...$in.cursor,
@@ -140,7 +146,7 @@
                 },
                 raw_source: $ctx.bind_source.raw_source,
                 source_extra_span: $ctx.bind_source.extra_span,
-                layout: $ctx.lowerType,
+                layout: $ctx.lowerType.id,
                 callback: null,
                 predicate_name: null
             }

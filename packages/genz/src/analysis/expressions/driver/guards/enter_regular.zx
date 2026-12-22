@@ -1,0 +1,116 @@
+import decodeOptional from "core/expression_table/decode/optional"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import { get as cacheGet, snapshot as cacheSnapshot } from "@/analysis/lower_state"
+
+import { emptyGuard } from "../modes"
+
+import type { Index as MemberIndex } from "core/integer/index/model"
+import type { ExpressionMap } from "@/analysis/lower_state"
+import type { CompactEvalMode, GuardRestore } from "../model"
+
+export type Input = {
+    allow_pointer: bool,
+    allow_thread_return: bool,
+    cache: ExpressionMap,
+    iter_symbols?: MemberIndex,
+    id: u32,
+    kind: ExpressionKind,
+    lhs: u32[],
+    rhs: u32[],
+    extra: u32[],
+    mode: CompactEvalMode
+}
+
+export type Output = {
+    next_thread: bool,
+    guard: GuardRestore,
+    allow_pointer: bool,
+    allow_thread_return: bool,
+    prev_thread_return: bool,
+    prev_allow_pointer: bool
+}
+
+export default function (in: Input): Output {
+    const { allow_pointer, allow_thread_return, cache, iter_symbols, id, kind, mode } = in
+
+    const normal_eval = mode.growth.is_null && mode.materialize.is_null
+    const is_obj = kind == ExpressionKind.Object && normal_eval
+
+    const eval_keys = match is_obj {
+        true => objectKeys({
+            lhs: in.lhs,
+            rhs: in.rhs,
+            extra: in.extra,
+            id
+        }),
+        _ => []
+    }
+
+    const saved_cache = match eval_keys.is_not_empty {
+        true => cacheSnapshot({ map: cache, keys: eval_keys }),
+        _ => []
+    }
+
+    const match_key: u32? = match kind == ExpressionKind.Match && normal_eval {
+        true => decodeOptional(in.extra[in.lhs[id]]),
+        _ => null
+    }
+
+    const mk = match_key
+
+    const prev_match: u32? = match {
+        mk.is_not_null => cacheGet({ map: cache, key: mk }),
+        _ => null
+    }
+
+    const next_thread = match {
+        is_obj && mode.value_mode.is_null => false,
+        _ => allow_thread_return
+    }
+
+    const save_iter_syms = mode.scope_iteration && iter_symbols.is_not_null
+
+    const guard: GuardRestore = {
+        ...emptyGuard({}),
+        restore_cache: eval_keys.is_not_empty,
+        cache_keys: eval_keys,
+        cache_values: saved_cache,
+        match_subject_key: match_key,
+        match_subject_prev: prev_match,
+        restore_iter_symbols: save_iter_syms,
+        prev_iter_symbols: match {
+            save_iter_syms => ({
+                count: iter_symbols.count,
+                keys: copy(iter_symbols.keys),
+                buckets: copy(iter_symbols.buckets)
+            }),
+            _ => { count: 0, keys: [], buckets: [] }
+        }
+    }
+
+    return {
+        next_thread,
+        guard,
+        allow_pointer,
+        allow_thread_return,
+        prev_thread_return: allow_thread_return,
+        prev_allow_pointer: allow_pointer
+    }
+}
+
+function objectKeys(
+    req: {
+        lhs: u32[],
+        rhs: u32[],
+        extra: u32[],
+        id: u32
+    }
+): u32[] {
+    const base: u64 = req.lhs[req.id]
+    const fields: u64 = req.rhs[req.id]
+    const start = base + 1 + 2 * fields
+    const count: u64 = req.extra[base]
+
+    return copy(req.extra.slice(start, start + count))
+}

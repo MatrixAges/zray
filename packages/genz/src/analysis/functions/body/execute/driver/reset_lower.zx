@@ -1,0 +1,35 @@
+import { ResetForm } from "./model"
+
+import type { EmitState } from "@/analysis/lower_state/emit"
+
+export type Input = {
+    emit: EmitState,
+    form: ResetForm
+}
+
+export type Output = EmitState
+
+export default function (in: Input): Output {
+    const effects = in.form != ResetForm.StateView
+    const allows_allocation = in.form == ResetForm.Adapter
+    const lower = in.emit.lower
+    const prev = lower.flags
+    const empty_refs: u64[] = []
+
+    return {
+        log: in.emit.log,
+        cache: in.emit.cache,
+        lower: {
+            ...lower,
+            reference_storage: empty_refs,
+            flags: {
+                ...prev,
+                uses_allocator: effects ? false : prev.uses_allocator,
+                uses_context: effects ? false : prev.uses_context,
+                uses_io: effects ? false : prev.uses_io,
+                uses_process: effects ? false : prev.uses_process,
+                allows_allocation
+            }
+        }
+    }
+}

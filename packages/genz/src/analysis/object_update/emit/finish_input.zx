@@ -1,0 +1,28 @@
+import type { Cursor, Finish } from "./update_model"
+
+export type Input = Cursor
+
+export type Output = Finish?
+
+export default function (in: Input): Output {
+    const { boxes, initial, suffixes } = in
+
+    if (boxes.is_null) {
+        return null
+    }
+
+    if (initial.is_null) {
+        return null
+    }
+
+    if (suffixes.is_null) {
+        return null
+    }
+
+    return {
+        cursor: in,
+        boxes,
+        initial,
+        suffixes
+    }
+}

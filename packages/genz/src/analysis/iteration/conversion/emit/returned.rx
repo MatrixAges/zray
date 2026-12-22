@@ -1,23 +1,23 @@
 <Module>
     <Type from="execute_model" as="Conversion" />
-    <Type from="../../resources/prepare/model" as="Preparation" />
+    <Type from="@/ast/builder/types" as="Types" />
 
     <Args in={Conversion.ReturnRequest} out={Conversion.Result} />
 
     <Call
-        fn="../../resources/prepare/model.materializeType"
-        in={[
-            $in.frame,
-            $in.source.root,
-            Preparation.StoredType.Layout
-        ]}
+        fn="@/analysis/lower_state/emit.emitMaterialize"
+        in={{
+            state: $in.emit,
+            type_id: $in.source.root,
+            representation: Types.Representation.Layout
+        }}
     />
 
     <Call
         module="../../resources/prepare/returned"
         in={{
-            frame: $in.frame,
-            root: $ctx.materializeType,
+            emit: $ctx.emitMaterialize.state,
+            root: $ctx.emitMaterialize.id,
             source: {
                 source: $in.source,
                 facts: $in.returned
@@ -25,25 +25,31 @@
         }}
     />
 
-    <If on={$ctx.returned.is_not_null}>
+    <If on={$ctx.returned.value.is_not_null}>
         <Call
             module="../output/execute"
             in={{
-                ...$in.pick("frame", "writer", "value"),
-                prepared: $ctx.returned
+                emit: $ctx.returned.emit,
+                value: $in.value,
+                prepared: $ctx.returned.value
             }}
         />
 
-        <Call
-            fn="@/ast/statements/published"
-            in={[
-                $ctx.execute,
-                0
-            ]}
+        <Return
+            value={{
+                emit: $ctx.execute.emit,
+                value: {
+                    root: $ctx.execute.value,
+                    span: 0
+                }
+            }}
         />
-
-        <Return value={$ctx.published} />
     </If>
 
-    <Return value={null} />
+    <Return
+        value={{
+            emit: $ctx.returned.emit,
+            value: null
+        }}
+    />
 </Module>

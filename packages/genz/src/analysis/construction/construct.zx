@@ -1,0 +1,128 @@
+import { emitOrigin } from "@/analysis/lower_state/emit"
+
+import buildInput from "./build_input"
+import heap from "./heap"
+import initialize from "./initialize"
+import layout from "./layout"
+import { Mode } from "./model"
+import { captureOrigin, readOriginAst } from "./origin"
+import policy from "./policy"
+import { borrowCheck, materialize } from "./prepare"
+import publish from "./publish"
+import publishRows from "./publish_rows"
+import reference from "./reference"
+import computeShape from "./shape"
+import valueStep from "./value"
+
+import type { EmitState } from "@/analysis/lower_state/emit"
+import type { Published, Request } from "./execute/execute_model"
+
+export type Input = {
+    state: EmitState,
+    type_id: u32,
+    value: u32
+}
+
+export type Output = Published
+
+export default function (in: Input): Output {
+    const { state, type_id, value } = in
+
+    if (!state.lower.env.has_construct) {
+        return {
+            state,
+            root: value
+        }
+    }
+
+    const preparation: Request = {
+        id: type_id,
+        active: state.lower.flags.state_active,
+        selected: state.cache.selected,
+        element_storage: state.cache.element_storage,
+        borrow: {
+            types: state.cache.types,
+            borrowed: state.cache.borrowed
+        },
+        target: null
+    }
+
+    const ast = readOriginAst(state.log)
+    const expr_base = state.log.expr_count
+
+    const shape = computeShape({
+        ...preparation.pick(
+            "id",
+            "active",
+            "selected",
+            "element_storage",
+            "borrow"
+        ),
+        tags: ast.tags,
+        value
+    })
+
+    const mode: Mode = policy({
+        active: preparation.active,
+        selected: shape.selected,
+        borrowed: borrowCheck([
+            {
+                ...preparation.borrow,
+                value_kind: shape.value_kind
+            },
+            preparation.id,
+            shape.selected
+        ])
+    })
+
+    const origin = captureOrigin([
+        {
+            base: expr_base,
+            ast,
+            value
+        },
+        shape,
+        mode
+    ])
+
+    const target = preparation.target
+    const mat_id = preparation.id
+
+    const materialized = materialize({
+        state,
+        id: mat_id,
+        target,
+        mode
+    })
+
+    const bases = emitOrigin(materialized.state)
+
+    const req = buildInput([
+        {
+            value,
+            target
+        },
+        materialized.prepared,
+        bases,
+        origin
+    ])
+
+    const initial = initialize(req)
+
+    const final_build = match {
+        req.target.is_not_null => layout({
+            state: initial,
+            target: req.target
+        }),
+        initial.source.mode == Mode.Heap => heap(initial),
+        initial.source.mode == Mode.Reference => reference(valueStep(initial)),
+        _ => valueStep(initial)
+    }
+
+    const built = publish(final_build)
+
+    return publishRows({
+        state: materialized.state,
+        output: built
+    })
+}

@@ -1,0 +1,25 @@
+import type { ModelColumns as Columns } from "@/ast/declarations"
+
+export type Input = {
+    prelude_names: u8[][],
+    declarations: Columns,
+    offsets: u32[]
+}
+
+export type Output = u8[][]
+
+export default function (in: Input): Output {
+    const names = in.declarations.constant_name
+    const prelude_count = in.prelude_names.length
+
+    return in.offsets.map(
+        offset => {
+            const index: u64 = offset
+
+            return match {
+                index < prelude_count => in.prelude_names[index],
+                _ => names[index - prelude_count]
+            }
+        }
+    ).value
+}

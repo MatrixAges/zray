@@ -1,0 +1,18 @@
+import { put as cachePut } from "@/analysis/lower_state"
+
+import type { LowerState } from "@/analysis/lower_state"
+
+export type Input = {
+    lower: LowerState,
+    key: u32,
+    reference: u32
+}
+
+export type Output = LowerState
+
+export default function (in: Input): Output {
+    return {
+        ...in.lower,
+        cache: cachePut({ map: in.lower.cache, key: in.key, value: in.reference })
+    }
+}

@@ -1,22 +1,21 @@
 import { AstPayloadOwnership } from "ast_rows"
-import host from "lowering_host"
-import { StoredType } from "lowering_host"
 
+import { emitMaterialize, emitPublish } from "@/analysis/lower_state/emit"
 import lowerType from "@/analysis/types/lowering/type_expression"
+import { Representation as StoredType } from "@/ast/builder/types"
 import { empty as emptyExpressions } from "@/ast/expressions"
 import emptyForms from "@/ast/expressions/forms/empty"
-import { astExpressionCount, publish as publishAstRows } from "@/ast/rows"
 import { ExpressionsKind, ExpressionsPrimitive } from "@/printer/model"
 
 import { mode as plan, Representation } from "../../signature"
 import wrapConstPointer from "./wrap_const_pointer"
 import wrapPointer from "./wrap_pointer"
 
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Input as Function } from "./model"
 
 export type Input = Function.Pick(
-    "frame",
-    "writer",
+    "emit",
     "input_id",
     "output_id",
     "value",
@@ -30,6 +29,7 @@ export type Input = Function.Pick(
 }
 
 export type Output = {
+    emit: EmitState,
     input_type: u32,
     output_type: u32
 }
@@ -38,17 +38,17 @@ export default function (in: Input): Output {
     const active = in.state_active == true
 
     if (in.thread) {
-        const layout = host.materializeType(
-            in.frame,
-            in.input_id,
-            active ? StoredType.StateLayout : StoredType.Layout
-        )
+        const layout = emitMaterialize({
+            state: in.emit,
+            type_id: in.input_id,
+            representation: active ? StoredType.StateLayout : StoredType.Layout
+        })
 
-        const base = astExpressionCount(in.writer)
+        const base = layout.state.log.expr_count
 
-        const published = publishAstRows([
-            in.writer,
-            {
+        const published = emitPublish({
+            state: layout.state,
+            publication: {
                 expression: {
                     source: {
                         ...emptyExpressions({}),
@@ -63,43 +63,45 @@ export default function (in: Input): Output {
                     },
                     forms: {
                         ...emptyForms({}),
-                        pointer: [layout],
+                        pointer: [layout.id],
                         primitive: [ExpressionsPrimitive.Void]
                     },
                     ownership: AstPayloadOwnership.Borrowed
                 }
             }
-        ])
+        })
 
         return {
+            emit: published.state,
             input_type: base,
             output_type: base + 1
         }
     }
 
     if (in.abi_state) {
-        const base_input_type =
-            host.materializeType(in.frame, in.input_id, StoredType.AbiType)
+        const base_in = emitMaterialize({
+            state: in.emit,
+            type_id: in.input_id,
+            representation: StoredType.AbiType
+        })
 
-        const input_type = match {
-            in.has_atomic == true => wrapPointer({
-                writer: in.writer,
-                value: base_input_type
-            }),
-            in.borrow_input => wrapConstPointer({
-                writer: in.writer,
-                value: base_input_type
-            }),
-            _ => base_input_type
-        }
+        const wrapped = wrapInput({
+            emit: base_in.state,
+            value: base_in.id,
+            has_atomic: in.has_atomic == true,
+            borrow_input: in.borrow_input
+        })
+
+        const out_type = emitMaterialize({
+            state: wrapped.emit,
+            type_id: in.output_id,
+            representation: StoredType.AbiType
+        })
 
         return {
-            input_type,
-            output_type: host.materializeType(
-                in.frame,
-                in.output_id,
-                StoredType.AbiType
-            )
+            emit: out_type.state,
+            input_type: wrapped.id,
+            output_type: out_type.id
         }
     }
 
@@ -108,56 +110,113 @@ export default function (in: Input): Output {
         public_value: in.public_value
     })
 
-    const base_input_type = match mode.input {
-        Representation.View =>
-            host.materializeType(in.frame, in.input_id, StoredType.ViewType),
-        _ => match {
-            active =>
-                host.materializeType(in.frame, in.input_id, StoredType.StateType),
-            _ => lowerType([
-                in.frame,
-                in.input_id,
-                false
-            ])
+    const base_in = resolveType({
+        emit: in.emit,
+        type_id: in.input_id,
+        representation: mode.input,
+        active
+    })
+
+    const wrapped = wrapInput({
+        emit: base_in.emit,
+        value: base_in.id,
+        has_atomic: in.has_atomic == true && mode.input != Representation.View,
+        borrow_input: in.borrow_input && mode.input != Representation.View
+    })
+
+    const out_type = resolveType({
+        emit: wrapped.emit,
+        type_id: in.output_id,
+        representation: mode.output,
+        active
+    })
+
+    return {
+        emit: out_type.emit,
+        input_type: wrapped.id,
+        output_type: out_type.id
+    }
+}
+
+function resolveType(spec: {
+    emit: EmitState,
+    type_id: u32,
+    representation: Representation,
+    active: bool
+}): { emit: EmitState, id: u32 } {
+    if (spec.representation == Representation.View) {
+        const res = emitMaterialize({
+            state: spec.emit,
+            type_id: spec.type_id,
+            representation: StoredType.ViewType
+        })
+
+        return {
+            emit: res.state,
+            id: res.id
         }
     }
 
-    const input_type = match {
-        in.has_atomic == true && mode.input != Representation.View =>
-            wrapPointer({
-                writer: in.writer,
-                value: base_input_type
-            }),
-        in.borrow_input && mode.input != Representation.View =>
-            wrapConstPointer({
-                writer: in.writer,
-                value: base_input_type
-            }),
-        _ => base_input_type
+    if (spec.representation == Representation.Layout) {
+        const res = emitMaterialize({
+            state: spec.emit,
+            type_id: spec.type_id,
+            representation: spec.active ? StoredType.StateLayout : StoredType.Layout
+        })
+
+        return {
+            emit: res.state,
+            id: res.id
+        }
     }
 
-    const output_type = match mode.output {
-        Representation.View =>
-            host.materializeType(in.frame, in.output_id, StoredType.ViewType),
-        Representation.Layout =>
-            host.materializeType(
-                in.frame,
-                in.output_id,
-                active ? StoredType.StateLayout : StoredType.Layout
-            ),
-        _ => match {
-            active =>
-                host.materializeType(in.frame, in.output_id, StoredType.StateType),
-            _ => lowerType([
-                in.frame,
-                in.output_id,
-                false
-            ])
+    if (spec.active) {
+        const res = emitMaterialize({
+            state: spec.emit,
+            type_id: spec.type_id,
+            representation: StoredType.StateType
+        })
+
+        return {
+            emit: res.state,
+            id: res.id
         }
+    }
+
+    const lowered = lowerType({
+        state: spec.emit,
+        type_id: spec.type_id,
+        iteration: false
+    })
+
+    return {
+        emit: lowered.state,
+        id: lowered.id
+    }
+}
+
+function wrapInput(spec: {
+    emit: EmitState,
+    value: u32,
+    has_atomic: bool,
+    borrow_input: bool
+}): { emit: EmitState, id: u32 } {
+    if (spec.has_atomic) {
+        return wrapPointer({
+            emit: spec.emit,
+            value: spec.value
+        })
+    }
+
+    if (spec.borrow_input) {
+        return wrapConstPointer({
+            emit: spec.emit,
+            value: spec.value
+        })
     }
 
     return {
-        input_type,
-        output_type
+        emit: spec.emit,
+        id: spec.value
     }
 }

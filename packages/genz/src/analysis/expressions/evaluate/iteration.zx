@@ -2,8 +2,7 @@ import { Route } from "../../iteration/evaluation/model"
 import { ReadAction, reference as readReference } from "../read"
 import requireRow from "../require_row"
 
-import type { AstWriter } from "ast_rows"
-import type { Lowering } from "lowering_host"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Output as Plan } from "../../iteration/evaluation/model"
 import type {
     Input as Read,
@@ -14,8 +13,7 @@ import type {
 } from "../read"
 
 export type Input = Plan & {
-    frame: Lowering,
-    writer: AstWriter,
+    emit: EmitState,
     references: References,
     expressions: ReadExpressions,
     members: Members,
@@ -26,29 +24,32 @@ export type Input = Plan & {
 }
 
 export type Output = {
+    emit: EmitState,
     used_symbol?: u32,
     expression?: u32,
-    read?: Read,
+    read?: Read.Omit("emit"),
     reused: bool
 }
 
 export default function (in: Input): Output {
-    const { frame, writer, expressions, id } = in
+    const { emit, expressions, id } = in
 
     if (in.route == Route.Reference) {
         const symbol =
             expressions.lhs[id]
 
+        const read = readReference({
+            emit,
+            environment: in.references,
+            symbol,
+            type_id: expressions.types[id],
+            iteration: true
+        })
+
         return {
+            emit: read.emit,
             used_symbol: symbol,
-            expression: readReference({
-                frame,
-                writer,
-                environment: in.references,
-                symbol,
-                type_id: expressions.types[id],
-                iteration: true
-            }),
+            expression: read.value,
             reused: false
         }
     }
@@ -57,6 +58,7 @@ export default function (in: Input): Output {
         const operand = in.route == Route.Argument ? in.argument : in.value
 
         return {
+            emit,
             expression: requireRow(operand),
             reused: in.route == Route.Cached
         }
@@ -73,9 +75,8 @@ export default function (in: Input): Output {
     }
 
     return {
+        emit,
         read: {
-            frame,
-            writer,
             members: in.members,
             splice: in.splice,
             expressions,

@@ -4,20 +4,23 @@
 
     <Args in={Flow.ProjectionDelivery} out={Flow.Outcome} />
 
-    <Switch on={$in.result}>
-        <Case value={Result.Dispatch.Work}>
+    <Switch on={$in.result.state}>
+        <Case value={Result.DispatchState.Work}>
             <Call
                 fn="await_projection_outcome"
                 in={[
                     $in.destination,
-                    $in.result.Work
+                    {
+                        emit: $in.result.emit,
+                        work: $in.result.state.Work
+                    }
                 ]}
             />
 
             <Return value={$ctx.await_projection_outcome} />
         </Case>
 
-        <Case value={Result.Dispatch.Applied}>
+        <Case value={Result.DispatchState.Applied}>
             <Switch on={$in.destination}>
                 <Case value={Flow.ProjectionDestination.Guard}>
                     <Call
@@ -32,7 +35,10 @@
                         module="guard_projected"
                         in={[
                             $ctx.unwrap_guard,
-                            $in.result.Applied
+                            {
+                                emit: $in.result.emit,
+                                ...$in.result.state.Applied
+                            }
                         ]}
                     />
 
@@ -51,7 +57,7 @@
                     <Call fn="../../transfer/history/empty" in={{}} />
 
                     <Call
-                        fn="result_input"
+                        fn="result_input_meta"
                         in={[
                             $ctx.unwrap_finish.assembly.source,
                             false,
@@ -63,16 +69,23 @@
                     <Call
                         module="../../result/finish/execute/finish_plan"
                         in={{
-                            source: $ctx.result_input,
+                            emit: $in.result.emit,
+                            source: $ctx.result_input_meta,
                             plan: $ctx.unwrap_finish.plan,
-                            projection: $in.result.Applied
+                            projection: $in.result.state.Applied
                         }}
                     />
 
                     <Call
                         module="finish_ready"
                         in={[
-                            $ctx.unwrap_finish.assembly,
+                            {
+                                source:
+                                    $ctx.unwrap_finish.assembly.source.omit("result"),
+                                result:
+                                    $ctx.unwrap_finish.assembly.source.result,
+                                spans: $ctx.unwrap_finish.assembly.spans
+                            },
                             $ctx.finish_plan
                         ]}
                     />
@@ -90,7 +103,7 @@
                     />
 
                     <Call
-                        fn="result_input"
+                        fn="result_input_meta"
                         in={[
                             $ctx.unwrap_skipped.finish.source,
                             true,
@@ -102,16 +115,22 @@
                     <Call
                         module="../../result/finish/execute/finish_plan"
                         in={{
-                            source: $ctx.result_input,
+                            emit: $in.result.emit,
+                            source: $ctx.result_input_meta,
                             plan: $ctx.unwrap_skipped.plan,
-                            projection: $in.result.Applied
+                            projection: $in.result.state.Applied
                         }}
                     />
 
                     <Call
                         module="skipped_ready"
                         in={[
-                            $ctx.unwrap_skipped.finish,
+                            {
+                                ...$ctx.unwrap_skipped.finish.omit("source"),
+                                source: $ctx.unwrap_skipped.finish.source.omit(
+                                    "result"
+                                )
+                            },
                             $ctx.finish_plan
                         ]}
                     />
@@ -121,8 +140,12 @@
             </Switch>
         </Case>
 
-        <Case value={Result.Dispatch.Empty}>
-            <Return value={{}} />
+        <Case value={Result.DispatchState.Empty}>
+            <Return
+                value={{
+                    emit: $in.result.emit
+                }}
+            />
         </Case>
     </Switch>
 </Module>

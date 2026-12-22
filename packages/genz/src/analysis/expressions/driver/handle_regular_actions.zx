@@ -1,0 +1,295 @@
+import { Mode as LoopMode } from "@/analysis/iteration/layout/model"
+import {
+    HostAction,
+    HostReply,
+    PendingState
+} from "@/analysis/tasks/parallel/execute/model"
+
+import { addIterLocals, applyScopeSetup } from "./guards"
+import handleRegularLoop from "./handle_regular_loop"
+import isTailThreadReturnWork from "./is_tail_thread_return_work"
+import { NextAction } from "./model"
+import { emptyMode, pushRegularFrame, pushWorkerFrame } from "./modes"
+import {
+    enterParallelMapWorker,
+    enterSortWorker,
+    enterTaskWorker
+} from "./workers"
+
+import type { Request as EvalWork } from "@/analysis/expressions/evaluate"
+import type { LowerState } from "@/analysis/lower_state"
+import type { ScopeSetup, TransformInput } from "@/analysis/tasks/parallel/execute/model"
+import type {
+    FrameStack,
+    GuardRestore,
+    RegularFrame,
+    SavedWorker
+} from "./model"
+
+export type InnerOutput = {
+    lower: LowerState,
+    frames: FrameStack,
+    next: NextAction
+}
+
+export type ActCtx = {
+    lower: LowerState,
+    frames: FrameStack,
+    reg: RegularFrame,
+    work?: EvalWork,
+    action?: HostAction,
+    pending?: PendingState,
+    forward_loop_state?: u32,
+    transform?: TransformInput
+}
+
+export type Input = {
+    ctx: ActCtx,
+    body_process: bool,
+    lhs: u32[],
+    extra: u32[]
+}
+
+export type Output = InnerOutput
+
+export default function (in: Input): Output {
+    const { ctx, body_process, lhs, extra } = in
+
+    if (ctx.work.is_not_null) {
+        return handleWork(ctx)
+    }
+
+    const action = ctx.action
+
+    if (action.is_null) {
+        return {
+            lower: ctx.lower,
+            frames: pushRegularFrame({
+                frames: ctx.frames,
+                reg: ctx.reg,
+                pending: ctx.pending,
+                transform: ctx.transform
+            }),
+            next: NextAction.ResumeRegular
+        }
+    }
+
+    return match action {
+        HostAction.Continue => continueFrame(ctx.lower, ctx),
+        HostAction.TransformScope(members) => actTransformScope(ctx, members),
+        HostAction.SortWorker(sw) => pushWorker(
+            ctx,
+            sw.worker.source.body_expr,
+            enterSortWorker({ parent: ctx.lower, sw })
+        ),
+        HostAction.ParallelMapWorker(pm) => pushWorker(
+            ctx,
+            pm.body_expr,
+            enterParallelMapWorker({ parent: ctx.lower, req: pm })
+        ),
+        HostAction.TaskWorker(tw) => pushWorker(
+            ctx,
+            tw.source.body_expr,
+            enterTaskWorker({
+                parent: ctx.lower,
+                prepared: tw,
+                body_process
+            })
+        ),
+        HostAction.ScopeSetup(setup) => actScopeSetup(ctx, setup),
+        HostAction.ScopeLocals(locals) =>
+            continueFrame(addIterLocals({ lower: ctx.lower, locals }), ctx),
+        HostAction.LoopStep(op) => handleRegularLoop({
+            lower: ctx.lower,
+            frames: ctx.frames,
+            reg: ctx.reg,
+            pending: ctx.pending,
+            transform: ctx.transform,
+            op,
+            lhs,
+            extra
+        }),
+        HostAction.LoopDereference => ({
+            lower: ctx.lower,
+            frames: pushRegularFrame({
+                frames: ctx.frames,
+                reg: { ...ctx.reg, waiting_loop_deref: true },
+                pending: ctx.pending,
+                transform: ctx.transform
+            }),
+            next: NextAction.StartRegular({
+                id: ctx.reg.id,
+                mode: {
+                    ...emptyMode({}),
+                    loop_mode: {
+                        mode: LoopMode.Reference,
+                        consumer: null
+                    }
+                },
+                has_transform: false
+            })
+        })
+    }
+}
+
+function continueFrame(lower: LowerState, ctx: ActCtx): InnerOutput {
+    return {
+        lower,
+        frames: pushRegularFrame({
+            frames: ctx.frames,
+            reg: { ...ctx.reg, action_reply: HostReply.Continue },
+            pending: ctx.pending,
+            transform: ctx.transform
+        }),
+        next: NextAction.ResumeRegular
+    }
+}
+
+function handleWork(ctx: ActCtx): InnerOutput {
+    const { lower, frames, reg, work, pending, forward_loop_state, transform } = ctx
+
+    if (work.is_null) {
+        return {
+            lower,
+            frames: pushRegularFrame({
+                frames,
+                reg,
+                pending,
+                transform
+            }),
+            next: NextAction.ResumeRegular
+        }
+    }
+
+    const is_scope = pending.is_not_null && match pending {
+        PendingState.Scope(_) => true,
+        _ => false
+    }
+
+    const prev_loop_sym = lower.loop_state_symbol
+    const prev_thread = lower.flags.thread_return
+
+    const next_loop_sym: u32? = match {
+        is_scope => forward_loop_state,
+        forward_loop_state.is_not_null => forward_loop_state,
+        _ => prev_loop_sym
+    }
+
+    const w_expr = work.expression
+
+    const clear_thread = match {
+        w_expr.is_not_null && w_expr.id != reg.id =>
+            !isTailThreadReturnWork({ pending, work_id: w_expr.id }),
+        _ => false
+    }
+
+    const next_reg: RegularFrame = {
+        ...reg,
+        waiting_child_thread: true,
+        child_prev_thread: prev_thread,
+        child_prev_loop_sym: prev_loop_sym,
+        child_restore_loop_sym: is_scope || forward_loop_state.is_not_null
+    }
+
+    return {
+        lower: {
+            ...lower,
+            loop_state_symbol: next_loop_sym,
+            flags.thread_return: clear_thread ? false : prev_thread
+        },
+        frames: pushRegularFrame({
+            frames,
+            reg: next_reg,
+            pending,
+            transform
+        }),
+        next: NextAction.StartResolve(work)
+    }
+}
+
+function actTransformScope(
+    ctx: ActCtx,
+    members: { count: u64, keys: u32[], buckets: u32[] }
+): InnerOutput {
+    const saved_guard: GuardRestore = {
+        ...ctx.reg.guard,
+        restore_state_symbols: true,
+        prev_state_symbols: ctx.lower.symbols.state_symbols
+    }
+
+    const next_reg: RegularFrame = {
+        ...ctx.reg,
+        guard: saved_guard,
+        action_reply: null
+    }
+
+    return {
+        lower: {
+            ...ctx.lower,
+            symbols.state_symbols: {
+                count: members.count,
+                keys: members.keys,
+                buckets: members.buckets
+            }
+        },
+        frames: pushRegularFrame({
+            frames: ctx.frames,
+            reg: next_reg,
+            pending: ctx.pending,
+            transform: ctx.transform
+        }),
+        next: NextAction.ResumeRegular
+    }
+}
+
+function pushWorker(
+    ctx: ActCtx,
+    body_expr: u32,
+    entered: { lower: LowerState, saved: SavedWorker }
+): InnerOutput {
+    const updated = pushRegularFrame({
+        frames: ctx.frames,
+        reg: ctx.reg,
+        pending: ctx.pending,
+        transform: ctx.transform
+    })
+
+    return {
+        lower: entered.lower,
+        frames: pushWorkerFrame({
+            frames: updated,
+            id: body_expr,
+            worker: entered.saved
+        }),
+        next: NextAction.StartEvalExpr({
+            id: body_expr,
+            probe: { checked: false, value: null }
+        })
+    }
+}
+
+function actScopeSetup(ctx: ActCtx, setup: ScopeSetup): InnerOutput {
+    const applied = applyScopeSetup({
+        lower: ctx.lower,
+        existing: ctx.reg.guard.scope_guard,
+        setup
+    })
+
+    const next_reg: RegularFrame = {
+        ...ctx.reg,
+        guard.restore_scope_guard: true,
+        guard.scope_guard: applied.guard,
+        action_reply: HostReply.Continue
+    }
+
+    return {
+        lower: applied.lower,
+        frames: pushRegularFrame({
+            frames: ctx.frames,
+            reg: next_reg,
+            pending: ctx.pending,
+            transform: ctx.transform
+        }),
+        next: NextAction.ResumeRegular
+    }
+}

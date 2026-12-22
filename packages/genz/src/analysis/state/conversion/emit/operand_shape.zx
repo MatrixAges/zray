@@ -3,7 +3,7 @@ import { ExpressionsBuiltinName, ExpressionsKind } from "@/printer/model"
 import rows from "./operand_rows"
 import publishedRows from "./published_rows"
 
-import type { AstProjectionRows } from "ast_rows"
+import type { AstProjectionSnapshot } from "@/ast/log"
 import type { Step } from "./model"
 
 export type Input = {
@@ -28,7 +28,7 @@ export default function describe(in: Input): Output {
     const base = state.context.source.expression_base
     const local = in.value >= base
 
-    const table: AstProjectionRows? = match {
+    const table: AstProjectionSnapshot? = match {
         local => rows(state),
         _ => publishedRows([
             source,

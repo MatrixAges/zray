@@ -1,34 +1,42 @@
 import lowerType from "@/analysis/types/lowering/type_expression"
 
-import type { Lowering } from "lowering_host"
+import type { EmitState } from "@/analysis/lower_state/emit"
 
 export type Input = {
-    frame: Lowering,
+    emit: EmitState,
     types: u32[],
     first: u64,
     count: u64
 }
 
-export type Output = u32[]
+export type Output = {
+    emit: EmitState,
+    values: u32[]
+}
 
 export default function (in: Input): Output {
     const empty: u32[] = []
 
     return loop({
         index: 0,
+        emit: in.emit,
         values: empty
     }, {
         while: state => state.index < in.count,
         next: state => {
-            const value = lowerType([
-                in.frame,
-                in.types[in.first + state.index],
-                false
-            ])
+            const lowered = lowerType({
+                state: state.emit,
+                type_id: in.types[in.first + state.index],
+                iteration: false
+            })
 
-            state.values = state.values.push(value).value
+            state.emit = lowered.state
+            state.values = state.values.push(lowered.id).value
             state.index += 1
         },
-        return: state => state.values
+        return: state => ({
+            emit: state.emit,
+            values: state.values
+        })
     })
 }

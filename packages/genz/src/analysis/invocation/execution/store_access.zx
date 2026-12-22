@@ -1,20 +1,15 @@
-import type { Input as StoreAdapter } from "../../store/adapter/execute"
 import type { Request, StoreAccess } from "./model"
 
-export type Input = Request.Pick("frame", "writer", "pointer") & {
+export type Input = Request.Pick("pointer") & {
     store: StoreAccess
 }
 
-export type Output = StoreAdapter?
+export type Output = StoreAccess?
 
 export default function (in: Input): Output {
     if (in.pointer.is_not_null || in.store.mapping.is_empty) {
         return null
     }
 
-    return {
-        ...in.store,
-        frame: in.frame,
-        writer: in.writer
-    }
+    return in.store
 }

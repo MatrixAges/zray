@@ -1,43 +1,35 @@
 <Module>
     <Type from="model" as="Parallel" />
 
-    <Args in={Parallel.Label} out={u8[]} />
+    <Args in={Parallel.Label} out={Parallel.NameOutput} />
 
-    <Call fn="@/analysis/tasks/rows.readAstOrigin" in={$in.writer} />
+    <Call fn="@/analysis/lower_state/emit.emitOrigin" in={$in.emit} />
 
     <Call
         fn="../label"
         in={[
-            $ctx.readAstOrigin.serial,
+            $ctx.emitOrigin.serial,
             $in.kind
         ]}
     />
 
     <Call
-        fn="@/analysis/tasks/rows.retainText"
-        in={[
-            $in.writer,
-            $ctx.label.name
-        ]}
-    />
-
-    <Call
-        fn="@/ast/rows/effects"
-        in={[
-            $ctx.label.serial,
-            false
-        ]}
-    />
-
-    <Call
-        fn="@/ast/rows/effects.publishAstRows"
-        in={[
-            $in.writer,
-            {
-                effects: $ctx.effects
+        fn="@/analysis/lower_state/emit.emitPublish"
+        in={{
+            state: $in.emit,
+            publication: {
+                effects: {
+                    serial: $ctx.label.serial,
+                    allocation: null
+                }
             }
-        ]}
+        }}
     />
 
-    <Return value={$ctx.retainText} />
+    <Return
+        value={{
+            emit: $ctx.emitPublish.state,
+            name: $ctx.label.name
+        }}
+    />
 </Module>

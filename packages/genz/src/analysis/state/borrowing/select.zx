@@ -17,8 +17,12 @@ import type { Table } from "core/type_table/model"
 export type Input = {
     types: Table,
     boxed: bool[],
+    frozen: bool[],
     counts: u32[],
     escaped: bool[],
+    hard_escaped: bool[],
+    from_public_input: bool[],
+    constructed_any: bool[],
     embedded: bool[]
 }
 
@@ -146,18 +150,25 @@ export default function (in: Input): Output {
             const count_value = in.counts[index]
             const safe_count =
                 count_value == 1 || count_value == multi_site_constructions
-            const single_managed = count_value == 1 && nested
-            const multi_embedded = safe_count && in.embedded[index]
-            const borrow_ok = single_managed || multi_embedded
+            const borrow_ok = safe_count && in.embedded[index]
+
+            const entry_readonly = (
+                - !in.constructed_any[index]
+                - and !in.hard_escaped[index]
+                - and in.from_public_input[index]
+                - and in.embedded[index]
+            )
+
+            const site_borrow = !in.frozen[index] && !in.escaped[index] && borrow_ok
+            const any_borrow = site_borrow || entry_readonly
 
             const borrowed =
                 (
                     - target == Kind.Object
                     - and !in.boxed[index]
-                    - and !in.escaped[index]
-                    - and borrow_ok
                     - and !is_atomic
                     - and width >= minimum_words
+                    - and any_borrow
                 )
 
             state.chosen = state.chosen.push(borrowed).value

@@ -1,9 +1,13 @@
 import { Continuation, GuardContinuation } from "../flow_model"
 import packBody from "./pack_body"
 
-import type { InitialGuard } from "../flow_model"
+import type { Body } from "../model"
 
-export type Input = InitialGuard
+export type Input = {
+    body: Body.Omit("emit"),
+    root: u32,
+    name: u8[]
+}
 
 export type Output = Continuation
 

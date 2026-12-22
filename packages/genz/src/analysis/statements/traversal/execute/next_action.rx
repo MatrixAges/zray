@@ -2,18 +2,19 @@
     <Type from="model" as="Execution" />
     <Type from="../model" as="Schedule" />
 
-    <Args in={Execution.ScheduleWalk} out={Execution.ScheduleWalk} />
+    <Args in={Execution.WalkRun} out={Execution.WalkRun} />
 
-    <If on={$in.plan.actions[$in.index] == Schedule.Action.Execute}>
-        <If on={$in.pause.is_not_null}>
-            <Switch on={$in.pause}>
+    <If on={$in.walk.plan.actions[$in.walk.index] == Schedule.Action.Execute}>
+        <If on={$in.walk.pause.is_not_null}>
+            <Switch on={$in.walk.pause}>
                 <Case value={Execution.SchedulePause.Rows}>
                     <Call
                         module="execute_rows"
-                        in={[
-                            $in.omit("pause", "effects"),
-                            $in.pause.Rows
-                        ]}
+                        in={{
+                            emit: $in.emit,
+                            walk: $in.walk.omit("pause", "effects"),
+                            rows: $in.walk.pause.Rows
+                        }}
                     />
 
                     <Return value={$ctx.execute_rows} />
@@ -24,36 +25,41 @@
         <Call
             fn="range"
             in={{
-                ...$in.pick("context"),
-                writes: $in.state.scope_writes[$in.plan.scopes[$in.index]],
-                effects: $in.effects,
-                first: $in.plan.offsets[$in.index],
-                count: $in.plan.counts[$in.index],
-                routes: $in.state.scope_routes[$in.plan.scopes[$in.index]],
-                scope_first: $in.state.scope_firsts[$in.plan.scopes[$in.index]],
-                scope_count: $in.state.scope_counts[$in.plan.scopes[$in.index]]
+                ...$in.walk.pick("context"),
+                writes:
+                    $in.walk.state.scope_writes[$in.walk.plan.scopes[$in.walk.index]],
+                effects: $in.walk.effects,
+                first: $in.walk.plan.offsets[$in.walk.index],
+                count: $in.walk.plan.counts[$in.walk.index],
+                routes:
+                    $in.walk.state.scope_routes[$in.walk.plan.scopes[$in.walk.index]],
+                scope_first:
+                    $in.walk.state.scope_firsts[$in.walk.plan.scopes[$in.walk.index]],
+                scope_count:
+                    $in.walk.state.scope_counts[$in.walk.plan.scopes[$in.walk.index]]
             }}
         />
 
         <Call
             module="execute_rows"
-            in={[
-                $in.omit("pause", "effects"),
-                $ctx.range
-            ]}
+            in={{
+                emit: $in.emit,
+                walk: $in.walk.omit("pause", "effects"),
+                rows: $ctx.range
+            }}
         />
 
         <Return value={$ctx.execute_rows} />
     </If>
 
-    <If on={$in.plan.actions[$in.index] == Schedule.Action.Open}>
+    <If on={$in.walk.plan.actions[$in.walk.index] == Schedule.Action.Open}>
         <Call
             module="locals/enter"
             in={{
-                context: $in.context,
-                symbols: $in.symbols,
-                first: $in.plan.offsets[$in.index],
-                count: $in.plan.counts[$in.index]
+                context: $in.walk.context,
+                symbols: $in.walk.symbols,
+                first: $in.walk.plan.offsets[$in.walk.index],
+                count: $in.walk.plan.counts[$in.walk.index]
             }}
         />
 
@@ -61,40 +67,53 @@
             module="resume_scope"
             in={{
                 cursor: {
-                    ...$in.omit("symbols"),
+                    ...$in.walk.omit("symbols"),
                     symbols: $ctx.enter.symbols
                 },
                 stack: {
                     keys: $ctx.enter.symbols.stack_keys,
                     buckets: $ctx.enter.symbols.stack_buckets,
                     ...$ctx.enter.checkpoint
-                }
+                },
+                reference_base: $in.emit.lower.reference_storage.length
             }}
         />
 
         <Return
             value={{
-                ...$ctx.resume_scope,
-                waiting: false
+                emit: $in.emit,
+                walk: {
+                    ...$ctx.resume_scope,
+                    waiting: false
+                }
             }}
         />
     </If>
 
-    <Call fn="action_input" in={$in} />
+    <Call fn="action_input" in={$in.walk} />
 
-    <Call module="step" />
+    <Call
+        module="step"
+        in={{
+            emit: $in.emit,
+            step: $ctx.action_input
+        }}
+    />
 
     <If on={$ctx.step.work.is_not_null}>
         <Return
             value={{
-                ...$in.omit("state"),
-                state: $ctx.step.state,
-                waiting: true,
-                pause: Execution.SchedulePause.Work({
-                    expression: $ctx.step.work
-                }),
-                pending_action: $ctx.step.pending_action,
-                operand: null
+                emit: $ctx.step.emit,
+                walk: {
+                    ...$in.walk.omit("state"),
+                    state: $ctx.step.state,
+                    waiting: true,
+                    pause: Execution.SchedulePause.Work({
+                        expression: $ctx.step.work
+                    }),
+                    pending_action: $ctx.step.pending_action,
+                    operand: null
+                }
             }}
         />
     </If>
@@ -103,7 +122,7 @@
         <Call
             fn="locals/close"
             in={{
-                symbols: $in.symbols,
+                symbols: $in.walk.symbols,
                 checkpoint: $ctx.step.state.scope_checkpoints[$ctx.action_input.scope]
             }}
         />
@@ -112,7 +131,7 @@
             fn="advance"
             in={[
                 {
-                    ...$in.omit("state", "symbols"),
+                    ...$in.walk.omit("state", "symbols"),
                     symbols: $ctx.close
                 },
                 $ctx.step.state,
@@ -121,13 +140,18 @@
             ]}
         />
 
-        <Return value={$ctx.advance} />
+        <Return
+            value={{
+                emit: $ctx.step.emit,
+                walk: $ctx.advance
+            }}
+        />
     </If>
 
     <Call
         fn="advance"
         in={[
-            $in.omit("state"),
+            $in.walk.omit("state"),
             $ctx.step.state,
             $ctx.step.child,
             $ctx.step.ok
@@ -137,12 +161,20 @@
     <If on={$ctx.step.binding.is_not_null}>
         <Return
             value={{
-                ...$ctx.advance,
-                waiting: true,
-                pause: Execution.SchedulePause.Binding($ctx.step.binding)
+                emit: $ctx.step.emit,
+                walk: {
+                    ...$ctx.advance,
+                    waiting: true,
+                    pause: Execution.SchedulePause.Binding($ctx.step.binding)
+                }
             }}
         />
     </If>
 
-    <Return value={$ctx.advance} />
+    <Return
+        value={{
+            emit: $ctx.step.emit,
+            walk: $ctx.advance
+        }}
+    />
 </Module>

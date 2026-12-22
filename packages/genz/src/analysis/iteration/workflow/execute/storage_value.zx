@@ -1,47 +1,64 @@
+import { StateValueMode } from "ast_rows"
+
 import { emitDereference } from "@/analysis/expressions/read"
-import { projectOwnership as projectStateOwnership } from "@/ast/rows"
+import { convertStateValue } from "@/analysis/state/conversion"
 import { withoutStatements } from "@/ast/statements"
 
 import { Storage } from "../../initial/model"
 
 import type { StateConversion } from "ast_rows"
+import type { EmitState as LowerEmit } from "@/analysis/lower_state/emit"
 import type { StorageInput } from "./update_model"
 
 export type Input =
     StorageInput.Pick(
-        "writer",
+        "emit",
         "initial_plan",
         "initial",
         "initial_value"
     )
 
-export type Output = StateConversion
+export type Output = {
+    emit: LowerEmit,
+    value: StateConversion
+}
 
 export default function (in: Input): Output {
-    const { writer, initial_plan, initial_value } = in
+    const { emit, initial_plan, initial_value } = in
 
     if (initial_plan.storage == Storage.Clip) {
-        const clipped =
-            projectStateOwnership([
-                writer,
-                in.initial,
-                initial_value,
-                null,
-                null
-            ])
+        const clipped = convertStateValue({
+            state: emit,
+            type_id: null,
+            value: initial_value,
+            mode: StateValueMode.ProjectOwnership,
+            bind: false,
+            ownership: {
+                origin: in.initial,
+                slot: null
+            }
+        })
 
         return {
-            root: clipped.root,
-            parts: [clipped.binding],
-            last: clipped.body
+            emit: clipped.state,
+            value: clipped.conversion
         }
     }
 
-    return match initial_plan.storage {
-        Storage.Dereference => withoutStatements(emitDereference({
-            writer,
+    if (initial_plan.storage == Storage.Dereference) {
+        const deref = emitDereference({
+            emit,
             value: initial_value
-        })),
-        _ => withoutStatements(initial_value)
+        })
+
+        return {
+            emit: deref.emit,
+            value: withoutStatements(deref.value)
+        }
+    }
+
+    return {
+        emit,
+        value: withoutStatements(initial_value)
     }
 }

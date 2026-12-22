@@ -1,0 +1,15 @@
+import { emitOrigin } from "@/analysis/lower_state/emit"
+
+import type { EmitState } from "@/analysis/lower_state/emit"
+import type { LogOrigin } from "@/ast/log"
+
+export type Input = EmitState
+
+export type Output = LogOrigin
+
+export default function (in: Input): Output {
+    return {
+        ...emitOrigin(in),
+        capture: null
+    }
+}

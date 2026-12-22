@@ -7,6 +7,7 @@
     <Call
         module="bind_argument"
         in={{
+            emit: $in.emit,
             ast: $in.cursor.operation.ast,
             value: $in.value,
             spans: $in.cursor.values.spans
@@ -21,7 +22,9 @@
         <Call
             module="write_element"
             in={{
-                ...$in.cursor.operation.pick("ast", "source_type"),
+                emit: $ctx.bind_argument.emit,
+                ast: $in.cursor.operation.ast,
+                source_type: $in.cursor.operation.source_type,
                 value: $ctx.bind_argument.root,
                 spans: $ctx.bind_argument.spans
             }}
@@ -37,7 +40,13 @@
             }}
         />
 
-        <Call module="arguments_next" />
+        <Call
+            module="arguments_next"
+            in={{
+                emit: $ctx.write_element.emit,
+                cursor: $ctx.record_argument
+            }}
+        />
 
         <Return value={$ctx.arguments_next} />
     </If>
@@ -50,7 +59,9 @@
         <Call
             fn="argument_items"
             in={{
-                ...$in.cursor.operation.pick("ast", "expression_types"),
+                emit: $ctx.bind_argument.emit,
+                ast: $in.cursor.operation.ast,
+                expression_types: $in.cursor.operation.expression_types,
                 origin: $in.cursor.operation.arguments[$in.cursor.index],
                 value: $ctx.bind_argument.root
             }}
@@ -60,12 +71,18 @@
             fn="record_argument"
             in={{
                 cursor: $in.cursor,
-                ...$ctx.argument_items,
+                ...$ctx.argument_items.omit("emit"),
                 spans: $ctx.bind_argument.spans
             }}
         />
 
-        <Call module="arguments_next" />
+        <Call
+            module="arguments_next"
+            in={{
+                emit: $ctx.argument_items.emit,
+                cursor: $ctx.record_argument
+            }}
+        />
 
         <Return value={$ctx.arguments_next} />
     </If>
@@ -80,7 +97,13 @@
         }}
     />
 
-    <Call module="arguments_next" />
+    <Call
+        module="arguments_next"
+        in={{
+            emit: $ctx.bind_argument.emit,
+            cursor: $ctx.record_argument
+        }}
+    />
 
     <Return value={$ctx.arguments_next} />
 </Module>

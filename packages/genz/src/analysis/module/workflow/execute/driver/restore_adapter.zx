@@ -1,0 +1,31 @@
+import type { EmitState } from "@/analysis/lower_state/emit"
+import type { AdapterSaved } from "./model"
+
+export type Input = {
+    emit: EmitState,
+    saved: AdapterSaved
+}
+
+export type Output = EmitState
+
+export default function (in: Input): Output {
+    const lower = in.emit.lower
+    const saved = in.saved
+
+    const names = match {
+        saved.has_name0 && lower.names.is_not_empty =>
+            copy(lower.names).with(0, saved.name0),
+        _ => lower.names
+    }
+
+    return {
+        log: in.emit.log,
+        cache: in.emit.cache,
+        lower: {
+            ...lower,
+            cache: saved.cache,
+            names,
+            flags.borrow_input: saved.borrow_input
+        }
+    }
+}

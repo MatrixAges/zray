@@ -1,38 +1,48 @@
 <Module>
     <Type from="publication" as="Literal" />
+    <Type from="@/analysis/lower_state/emit" as="Emit" />
 
-    <Args in={Literal.Source} out={u32} />
+    <Args
+        in={Literal.Source}
+        out={{
+            emit: Emit.EmitState,
+            root: u32
+        }}
+    />
 
     <Call fn="publication" in={$in} />
 
     <Call fn="../types/lowering/type_expression" />
 
-    <Call fn="../../ast/rows/counts.astExpressionCount" in={$in.writer} />
-
     <Call
         fn="../expressions/evaluate/literal"
         in={{
             ...$in.pick("expressions", "types", "id"),
-            type_expr: $ctx.type_expression,
-            base: $ctx.astExpressionCount
+            type_expr: $ctx.type_expression.id,
+            base: $ctx.type_expression.state.log.expr_count
         }}
     />
 
     <Call fn="publication.requireAllocation" in={$ctx.literal.valid} />
 
     <Call
-        fn="publication.appendExpressionRows"
-        in={[
-            $in.writer,
-            {
+        fn="publication.emitPublish"
+        in={{
+            state: $ctx.type_expression.state,
+            publication: {
                 expression: {
                     source: $ctx.literal.rows,
                     forms: $ctx.literal.forms,
                     ownership: Literal.AstPayloadOwnership.BorrowingText
                 }
             }
-        ]}
+        }}
     />
 
-    <Return value={$ctx.literal.root} />
+    <Return
+        value={{
+            emit: $ctx.emitPublish.state,
+            root: $ctx.literal.root
+        }}
+    />
 </Module>

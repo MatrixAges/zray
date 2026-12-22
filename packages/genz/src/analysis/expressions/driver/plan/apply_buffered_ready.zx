@@ -1,0 +1,100 @@
+import { markUsed } from "@/analysis/lower_state"
+
+import type { LowerState } from "@/analysis/lower_state"
+
+export type Ready = {
+    expression: u32,
+    reused: bool,
+    used_symbol?: u32,
+    declarations?: u64
+}
+
+export type Input = {
+    lower: LowerState,
+    id: u32,
+    ready: Ready,
+    expr_count: u64
+}
+
+export type Output = LowerState
+
+export default function (in: Input): Output {
+    const { lower, id, ready, expr_count } = in
+
+    const with_sym = applyUsedSymbol(lower, ready.used_symbol)
+
+    if (with_sym.iteration_stack.is_empty) {
+        return with_sym
+    }
+
+    const top = with_sym.iteration_stack.length - 1
+    const ctx = with_sym.iteration_stack[top]
+
+    const next_decls = appendDecl(ctx.declarations, ready.declarations)
+
+    const next_reads = match ready.reused {
+        true => bumpRead(ctx.reads, id, expr_count),
+        _ => ctx.reads
+    }
+
+    if (ready.declarations.is_null && !ready.reused) {
+        return with_sym
+    }
+
+    return {
+        ...with_sym,
+        iteration_stack: copy(with_sym.iteration_stack).with(top, {
+            ...ctx,
+            declarations: next_decls,
+            reads: next_reads
+        })
+    }
+}
+
+function appendDecl(declarations: u64[], next_decl: u64?): u64[] {
+    if (next_decl.is_null) {
+        return declarations
+    }
+
+    return copy(declarations).push(next_decl).value
+}
+
+function applyUsedSymbol(lower: LowerState, sym: u32?): LowerState {
+    if (sym.is_null) {
+        return lower
+    }
+
+    const idx: u64 = sym
+
+    if (idx >= lower.used.length || lower.used[idx]) {
+        return lower
+    }
+
+    return markUsed({
+        state: {
+            ...lower,
+            used: copy(lower.used)
+        },
+        index: idx
+    })
+}
+
+function bumpRead(reads: u64[], id: u32, expr_count: u64): u64[] {
+    const base = reads.is_empty ? zeroU64Slice(expr_count) : copy(reads)
+    const idx: u64 = id
+
+    return idx < base.length ? base.with(idx, base[idx] + 1) : base
+}
+
+function zeroU64Slice(count: u64): u64[] {
+    const empty: u64[] = []
+
+    return loop({ idx: 0, out: empty }, {
+        while: s => s.idx < count,
+        next: s => {
+            s.out = s.out.push(0).value
+            s.idx += 1
+        },
+        return: s => s.out
+    })
+}

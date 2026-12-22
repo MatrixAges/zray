@@ -1,0 +1,61 @@
+<Module>
+    <Type from="@/analysis/expressions/cache" as="Cache" />
+    <Type from="@/analysis/expressions/evaluate/buffered_model" as="Buffered" />
+    <Type from="@/analysis/expressions/evaluate/conditional_result" as="Cond" />
+    <Type from="@/analysis/invocation/execution/iteration_model" as="CallIter" />
+    <Type from="@/analysis/lower_state" as="Driver" />
+    <Type from="@/analysis/lower_state/emit" as="Emit" />
+
+    <Args
+        in={{
+            emit: Emit.EmitState,
+            program: Driver.ProgramContext,
+            body: Driver.ActiveBody,
+            id: u32,
+            probe: Cache.Probe,
+            allow_pointer: bool,
+            condition?: Cond.Condition,
+            unpacked?: u32,
+            call_resolved?: CallIter.Resolved,
+            receipt?: Buffered.Receipt
+        }}
+        out={Buffered.Output}
+    />
+
+    <Call fn="snapshot/lower" in={$in.emit.lower} />
+    <Call fn="snapshot/owned_iter_cache" in={$in.emit.lower} />
+
+    <Call
+        fn="buffered_args"
+        in={{
+            snapshot: $ctx.lower,
+            program: $in.program,
+            body: $in.body,
+            id: $in.id,
+            probe: $in.probe,
+            allow_pointer: $in.allow_pointer
+        }}
+    />
+
+    <Call
+        module="@/analysis/expressions/evaluate/buffered"
+        in={{
+            emit: $in.emit,
+            references: $ctx.buffered_args.references,
+            splice: $ctx.owned_iter_cache.splice,
+            id: $ctx.buffered_args.id,
+            types: $ctx.buffered_args.types,
+            shared: $ctx.buffered_args.shared,
+            buffered: $ctx.buffered_args.buffered,
+            cache: $ctx.owned_iter_cache.cache,
+            expressions: $ctx.buffered_args.expressions,
+            value_functions: $ctx.buffered_args.value_functions,
+            condition: $in.condition,
+            unpacked: $in.unpacked,
+            call_resolved: $in.call_resolved,
+            receipt: $in.receipt
+        }}
+    />
+
+    <Return value={$ctx.buffered} />
+</Module>

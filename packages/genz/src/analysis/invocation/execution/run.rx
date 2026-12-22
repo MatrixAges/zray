@@ -11,7 +11,8 @@
 
         <Return
             value={{
-                materialized: $ctx.run
+                emit: $ctx.run.emit,
+                materialized: $ctx.run.omit("emit")
             }}
         />
     </If>
@@ -20,7 +21,10 @@
         <Call
             module="prepare"
             in={{
-                plan: $in.resume.plan,
+                plan: {
+                    ...$in.resume.plan,
+                    emit: $in.emit
+                },
                 receipt: $in.resume.receipt,
                 local: $in.local.is_not_null
             }}
@@ -29,18 +33,41 @@
         <Return value={$ctx.prepare} />
     </If>
 
-    <Call module="resolve" in={$in} />
+    <Call module="resolve" in={$in.omit("emit")} />
 
     <If on={$ctx.resolve.is_not_null}>
         <If on={$ctx.resolve.bind.is_not_null}>
             <Call
                 fn="bind_argument"
                 in={{
-                    writer: $in.writer,
+                    emit: $in.emit,
                     operand: $ctx.resolve.operand,
                     name: $ctx.resolve.bind
                 }}
             />
+
+            <Call
+                fn="request"
+                in={{
+                    source: {
+                        ...$in.omit("emit"),
+                        emit: $ctx.bind_argument.emit
+                    },
+                    operation: $ctx.resolve
+                }}
+            />
+
+            <Call module="plan" />
+
+            <Call
+                module="prepare"
+                in={{
+                    plan: $ctx.plan,
+                    local: $in.local.is_not_null
+                }}
+            />
+
+            <Return value={$ctx.prepare} />
         </If>
 
         <Call
@@ -64,5 +91,9 @@
         <Return value={$ctx.prepare} />
     </If>
 
-    <Return value={{}} />
+    <Return
+        value={{
+            emit: $in.emit
+        }}
+    />
 </Module>

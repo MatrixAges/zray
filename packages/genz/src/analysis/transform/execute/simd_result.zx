@@ -1,18 +1,23 @@
 import { Outcome, WorkKind } from "./run_model"
 
 import type { Dispatch as Input } from "../../simd/execute/model"
-
-export type Output = Outcome
+import type { Dispatch as Output } from "./run_model"
 
 export default function (in: Input): Output {
     const work = in.work
 
     if (work.is_not_null) {
-        return Outcome.Work({
-            child: work.child,
-            kind: WorkKind.Simd(work)
-        })
+        return {
+            emit: in.emit,
+            outcome: Outcome.Work({
+                child: work.child,
+                kind: WorkKind.Simd(work)
+            })
+        }
     }
 
-    return Outcome.Root(in.root.or_zero)
+    return {
+        emit: in.emit,
+        outcome: Outcome.Root(in.root.or_zero)
+    }
 }

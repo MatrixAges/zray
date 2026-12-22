@@ -1,8 +1,9 @@
 <Module>
     <Type from="represented_model" as="Read" />
     <Type from="../../state/conversion/model" as="Conversion" />
+    <Type from="finish_represented" as="Finished" />
 
-    <Args in={Read.Input} out={u32} />
+    <Args in={Read.Input} out={Finished.Output} />
 
     <Call
         module="../../state/conversion/emit/execute"
@@ -16,9 +17,8 @@
     <Call
         fn="finish_represented"
         in={[
-            $in.source.frame,
-            $in.source.writer,
-            $ctx.execute
+            $ctx.execute.state,
+            $ctx.execute.pick("root", "parts", "last")
         ]}
     />
 

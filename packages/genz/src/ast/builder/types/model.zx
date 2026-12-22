@@ -1,4 +1,7 @@
 import type { Table as TypeTable } from "core/type_table/model"
+import type { Entry } from "@/analysis/types/shared"
+
+export const sparse_limit: u64 = 64
 
 export enum Representation {
     None,
@@ -7,8 +10,16 @@ export enum Representation {
     StateType,
     StateLayout,
     ViewType,
+    IterationType,
+    IterationItem,
     Layout,
-    Type
+    Type,
+    ActiveIterationType
+}
+
+export type IterationTypeCache = {
+    keys: u32[],
+    values: u32[]
 }
 
 export type TypeCache = {
@@ -16,6 +27,8 @@ export type TypeCache = {
     names?: string[],
     selected: bool[],
     borrowed: bool[],
+    element_storage: bool[],
+    unboxed: bool[],
     keys: u8[],
     abi_types: u32[],
     abi_layouts: u32[],
@@ -24,5 +37,7 @@ export type TypeCache = {
     view_types: u32[],
     sparse_ids: u32[],
     sparse_abi_types: u32[],
-    sparse_abi_layouts: u32[]
+    sparse_abi_layouts: u32[],
+    sparse_shared: Entry[],
+    iteration_types: IterationTypeCache
 }

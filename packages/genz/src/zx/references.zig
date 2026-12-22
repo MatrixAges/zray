@@ -2,7 +2,7 @@ const std = @import("std");
 const zx = @import("zx");
 const ir = zx.ir;
 const ExpressionKind = std.meta.Elem(@FieldType(ir.ExpressionTable, "kinds"));
-const failure = @import("construction/publication.zig").failure;
+const failure = @import("render.zig").mapFacadeError;
 
 comptime {
     std.debug.assert(@typeInfo(ir.FunctionId).@"enum".tag_type == u32);
@@ -10,7 +10,7 @@ comptime {
 }
 
 pub const Reachability = struct { needed: []const bool, count: usize };
-const Error = @import("lower.zig").Error;
+const Error = @import("render.zig").Error;
 const graph_op = zx.facade.Operation(@import("generated_genz_analysis_facade"), "ReferenceGraph", "reference_graph");
 const Req = zx.facade.DerefOne(graph_op.Input);
 

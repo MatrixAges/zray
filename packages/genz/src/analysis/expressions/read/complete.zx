@@ -4,41 +4,51 @@ import list from "./list"
 import member from "./member"
 import { ReadAction } from "./model"
 
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Prepared } from "./model"
 import type { Outcome as Output } from "./progress"
 
 export type Input = {
+    emit: EmitState,
     source: Prepared,
     value?: u32,
     raw: bool
 }
 
 export default function (in: Input): Output {
-    const { source, value, raw } = in
+    const { emit, source, value, raw } = in
 
     if (source.action == ReadAction.Field || source.action == ReadAction.TupleField) {
+        const res = member({
+            emit,
+            source,
+            value: requireRow(value),
+            raw
+        })
+
         return {
-            expression: member({
-                source,
-                value: requireRow(value),
-                raw
-            })
+            emit: res.emit,
+            expression: res.value
         }
     }
 
     if (source.action == ReadAction.Length || source.action == ReadAction.Index) {
         return list({
+            emit,
             source,
             value: requireRow(value),
             raw
         })
     }
 
+    const opt = emitOptional({
+        emit,
+        type_expr: source.result_type,
+        value
+    })
+
     return {
-        expression: emitOptional({
-            writer: source.writer,
-            type_expr: source.result_type,
-            value
-        })
+        emit: opt.emit,
+        expression: opt.value
     }
 }

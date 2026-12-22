@@ -2,13 +2,13 @@
     <Type from="iteration" as="Iteration" />
     <Type from="model" as="Scope" />
 
-    <Args in={Iteration.Cursor} out={Iteration.Cursor} />
+    <Args in={Iteration.Step} out={Iteration.Step} />
 
     <Call
         fn="next"
         in={[
-            $in.selection,
-            $in.remaining,
+            $in.cursor.selection,
+            $in.cursor.remaining,
             []
         ]}
     />
@@ -17,7 +17,8 @@
         <Call
             fn="iteration_complete"
             in={[
-                $in,
+                $in.emit,
+                $in.cursor,
                 $ctx.next,
                 null
             ]}
@@ -28,8 +29,11 @@
 
     <Return
         value={{
-            ...$in,
-            binding: $ctx.next
+            emit: $in.emit,
+            cursor: {
+                ...$in.cursor,
+                binding: $ctx.next
+            }
         }}
     />
 </Module>

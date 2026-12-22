@@ -4,7 +4,8 @@
     <Args
         in={{
             cursor: Execution.ScheduleWalk,
-            stack: Execution.StackView & Execution.ScopeCheckpoint
+            stack: Execution.StackView & Execution.ScopeCheckpoint,
+            reference_base: u64
         }}
         out={Execution.ScheduleWalk}
     />
@@ -23,7 +24,8 @@
         fn="save_scope"
         in={[
             $ctx.action_input,
-            $ctx.open_scope
+            $ctx.open_scope,
+            $in.reference_base
         ]}
     />
 

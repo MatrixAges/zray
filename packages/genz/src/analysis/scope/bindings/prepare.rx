@@ -1,10 +1,16 @@
 <Module>
     <Type from="step_model" as="Step" />
 
-    <Args in={Step.Prepare} out={Step.PreparedValue} />
+    <Args in={Step.PrepareRequest} out={Step.PreparedValue} />
 
-    <If on={$in.source.in_place_state.is_not_null}>
-        <Call fn="unit_result" in={$in.source} />
+    <If on={$in.bindings.source.in_place_state.is_not_null}>
+        <Call
+            fn="unit_result"
+            in={{
+                emit: $in.emit,
+                source: $in.bindings.source
+            }}
+        />
 
         <Return value={$ctx.unit_result} />
     </If>
@@ -12,44 +18,46 @@
     <Call
         fn="../result"
         in={{
-            ...$in.source.selection.pick("symbols", "values"),
-            types: $in.source.expressions.types,
-            result: $in.source.result
+            ...$in.bindings.source.selection.pick("symbols", "values"),
+            types: $in.bindings.source.expressions.types,
+            result: $in.bindings.source.result
         }}
     />
 
-    <If on={$in.receipt.is_not_null}>
-        <If on={$in.receipt.consumer.is_not_null}>
+    <If on={$in.bindings.receipt.is_not_null}>
+        <If on={$in.bindings.receipt.consumer.is_not_null}>
             <Call
                 fn="prepared_value"
                 in={{
-                    ...$in.source,
+                    ...$in.bindings.source,
                     plan: $ctx.result,
                     consumed: true,
-                    value: $in.receipt.consumer
+                    value: $in.bindings.receipt.consumer
                 }}
             />
 
             <Return
                 value={{
+                    emit: $in.emit,
                     value: $ctx.prepared_value
                 }}
             />
         </If>
 
-        <If on={$in.receipt.expression.is_not_null}>
+        <If on={$in.bindings.receipt.expression.is_not_null}>
             <Call
                 fn="prepared_value"
                 in={{
-                    ...$in.source,
+                    ...$in.bindings.source,
                     plan: $ctx.result,
                     consumed: false,
-                    value: $in.receipt.expression
+                    value: $in.bindings.receipt.expression
                 }}
             />
 
             <Return
                 value={{
+                    emit: $in.emit,
                     value: $ctx.prepared_value
                 }}
             />
@@ -57,14 +65,20 @@
 
         <Else>
             <If
-                on={!$in.source.selection.iteration && $ctx.result.candidate.is_not_null}
+                on={!$in.bindings.source.selection.iteration &&
+                    $ctx.result.candidate.is_not_null}
             >
                 <Return
                     value={{
+                        emit: $in.emit,
                         work: {
                             consumer: {
-                                ...$in.source.pick("types", "result", "layout"),
-                                table: $in.source.expressions,
+                                ...$in.bindings.source.pick(
+                                    "types",
+                                    "result",
+                                    "layout"
+                                ),
+                                table: $in.bindings.source.expressions,
                                 ...$ctx.result.candidate
                             }
                         }
@@ -76,10 +90,12 @@
 
     <Return
         value={{
+            emit: $in.emit,
             work: {
                 expression: {
-                    id: $in.source.result,
-                    layout: $in.source.layout && !$in.source.selection.iteration
+                    id: $in.bindings.source.result,
+                    layout: $in.bindings.source.layout &&
+                        !$in.bindings.source.selection.iteration
                 }
             }
         }}

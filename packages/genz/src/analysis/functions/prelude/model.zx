@@ -1,12 +1,12 @@
-import type { AstWriter } from "ast_rows"
 import type { StoreMode } from "core/function_table/complete"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Input as Bases, State as Context, Variables } from "@/ast/context"
 import type { ModelColumns as Declarations } from "@/ast/declarations"
 import type { Columns as Fields } from "@/ast/fields"
 import type {
     ExpressionsBinaryOperator,
-    ExpressionsKind,
     ExpressionsBuiltinName,
+    ExpressionsKind,
     StatementsKind
 } from "@/printer/model"
 
@@ -17,7 +17,12 @@ export type TaskInput = {
 }
 
 export type TaskRequest = TaskInput & {
-    writer: AstWriter
+    emit: EmitState
+}
+
+export type TaskOutput = {
+    emit: EmitState,
+    task_type?: u32
 }
 
 export type Input = {
@@ -104,9 +109,10 @@ export type Output = {
 }
 
 export type Request = Input.Omit("bases", "task_type") & {
-    writer: AstWriter
+    emit: EmitState
 }
 
 export type Published = Output.Pick("declarations", "uses_io") & {
+    emit: EmitState,
     span: u64
 }

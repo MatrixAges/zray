@@ -3,89 +3,133 @@
 
     <Args in={Update.Resume} out={Update.Output} />
 
-    <Call
-        fn="match_input"
-        in={{
-            environment: $in.environment,
-            id: $in.source.id
-        }}
-    />
-
-    <If on={$ctx.match_input.is_not_null}>
+    <If on={$in.observed.references.is_empty && $in.source.evaluation.is_not_empty}>
         <Call
-            fn="object_input"
-            in={[
-                $in.source,
-                $ctx.match_input
-            ]}
-        />
-
-        <Call module="../match/candidate" in={$ctx.match_input} />
-
-        <If on={$ctx.candidate.is_not_null}>
-            <Call
-                fn="in_place_candidate"
-                in={{
-                    enabled: $in.source.thread_return,
-                    expressions: $ctx.match_input.expressions,
-                    reference: $ctx.candidate.reference
-                }}
-            />
-
-            <Call
-                module="update"
-                in={{
-                    ...$ctx.object_input.pick(
-                        "frame",
-                        "writer",
-                        "fields",
-                        "field_indices",
-                        "field_names",
-                        "selected",
-                        "has_origin",
-                        "expression_types"
-                    ),
-                    change: $ctx.candidate,
-                    types: $ctx.match_input.types,
-                    in_place: $ctx.in_place_candidate
-                }}
-            />
-
-            <Call
-                module="update_result"
-                in={{
-                    source: $ctx.object_input,
-                    observed: $in.observed,
-                    step: $ctx.update
-                }}
-            />
-
-            <Return value={$ctx.update_result} />
-        </If>
-
-        <Call fn="field_source" in={$ctx.object_input} />
-
-        <Call
-            module="object_fields"
+            fn="match_input"
             in={{
-                source: $ctx.object_input,
-                observed: $in.observed,
-                field_source: $ctx.field_source,
-                fields: {
-                    values: [],
-                    spans: []
-                }
+                environment: $in.environment,
+                id: $in.source.id
             }}
         />
 
-        <Return value={$ctx.object_fields} />
+        <If on={$ctx.match_input.is_not_null}>
+            <Call
+                fn="object_input"
+                in={[
+                    $in.source,
+                    $ctx.match_input
+                ]}
+            />
+
+            <Call module="../match/candidate" in={$ctx.match_input} />
+
+            <If on={$ctx.candidate.is_not_null}>
+                <Call
+                    fn="in_place_candidate"
+                    in={{
+                        enabled: $in.source.thread_return,
+                        expressions: $ctx.match_input.expressions,
+                        reference: $ctx.candidate.reference
+                    }}
+                />
+
+                <Call
+                    fn="expand_nested"
+                    in={{
+                        in_place: $ctx.in_place_candidate,
+                        selected: $ctx.object_input.selected,
+                        environment: $ctx.match_input,
+                        fields: $ctx.object_input.fields,
+                        field_indices: $ctx.object_input.field_indices,
+                        change: $ctx.candidate
+                    }}
+                />
+
+                <If on={$ctx.expand_nested.is_not_null}>
+                    <Call
+                        module="update"
+                        in={{
+                            emit: $in.emit,
+                            ...$ctx.object_input.pick(
+                                "fields",
+                                "field_indices",
+                                "field_names",
+                                "selected",
+                                "has_origin",
+                                "expression_types"
+                            ),
+                            change: $ctx.candidate,
+                            types: $ctx.match_input.types,
+                            in_place: $ctx.in_place_candidate,
+                            nested: $ctx.expand_nested
+                        }}
+                    />
+
+                    <Call
+                        module="update_result"
+                        in={{
+                            source: {
+                                ...$ctx.object_input,
+                                evaluation: []
+                            },
+                            observed: $in.observed,
+                            step: $ctx.update
+                        }}
+                    />
+
+                    <Return value={$ctx.update_result} />
+                </If>
+            </If>
+        </If>
+
+        <Call
+            module="../../aggregate/operands/evaluate"
+            in={{
+                emit: $in.emit,
+                source: {
+                    operands: $in.source.evaluation,
+                    buffered: false,
+                    observe: true
+                },
+                progress: null
+            }}
+        />
+
+        <If on={$ctx.evaluate.complete.is_not_null}>
+            <Call
+                fn="../../expressions/aggregate/execute/object/operands"
+                in={{
+                    emit: $ctx.evaluate.emit,
+                    evaluated: $ctx.evaluate.complete
+                }}
+            />
+
+            <Call
+                module="resume_finish"
+                in={{
+                    emit: $ctx.operands.emit,
+                    source: $in.source,
+                    observed: $ctx.operands.pick(
+                        "references",
+                        "prior",
+                        "span"
+                    ),
+                    environment: $in.environment
+                }}
+            />
+
+            <Return value={$ctx.resume_finish} />
+        </If>
+
+        <Return
+            value={{
+                emit: $ctx.evaluate.emit,
+                operands: $ctx.evaluate.omit("emit")
+            }}
+        />
     </If>
 
-    <Call fn="../../expressions/require_row" in={null} />
+    <Call module="resume_finish" in={$in} />
 
-    <Return
-        value={{
-            expression: $ctx.require_row
-        }}
-    />
+    <Return value={$ctx.resume_finish} />
 </Module>

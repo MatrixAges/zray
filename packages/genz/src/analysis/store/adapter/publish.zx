@@ -1,0 +1,59 @@
+import { AstPayloadOwnership } from "ast_rows"
+
+import { emitPublish } from "@/analysis/lower_state/emit"
+import { emptyExtensions } from "@/ast/expressions"
+
+import type { EmitState } from "@/analysis/lower_state/emit"
+import type { Output as Finish } from "./model"
+
+export type Input = {
+    emit: EmitState,
+    finish: Finish
+}
+
+export type Output = EmitState
+
+export default function (in: Input): Output {
+    const { finish } = in
+
+    const body = emitPublish({
+        state: in.emit,
+        publication: {
+            expression: {
+                source: finish.expressions,
+                forms: finish.forms,
+                ownership: AstPayloadOwnership.BorrowingText,
+                details: {
+                    extensions: {
+                        ...emptyExtensions({}),
+                        ...finish.extra
+                    }
+                }
+            },
+            statement: {
+                source: finish.statements,
+                variables: finish.variables,
+                ownership: AstPayloadOwnership.Borrowed
+            },
+            field: {
+                source: finish.fields,
+                borrow_text: true
+            },
+            declaration: {
+                functions: finish.declarations
+            },
+            effects: {
+                serial: finish.serial
+            }
+        }
+    })
+
+    return emitPublish({
+        state: body.state,
+        publication: {
+            declaration: {
+                module_constants: finish.zx_namespace
+            }
+        }
+    }).state
+}

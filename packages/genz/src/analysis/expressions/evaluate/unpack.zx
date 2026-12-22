@@ -1,22 +1,21 @@
-import type { AstWriter } from "ast_rows"
-import type { Lowering } from "lowering_host"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Input as Conversion } from "../../iteration/conversion/model"
 
 export type Input = {
-    frame: Lowering,
-    writer: AstWriter,
+    emit: EmitState,
     id: u32,
     expression_types: u32[],
     source: Conversion.Omit("root"),
     lowered: u32
 }
 
-export type Bound = Input.Pick("frame", "writer") & {
+export type Bound = Input.Pick("emit") & {
     source: Conversion,
     value: u32
 }
 
 export type Result = {
+    emit: EmitState,
     root: u32,
     declarations?: u64
 }

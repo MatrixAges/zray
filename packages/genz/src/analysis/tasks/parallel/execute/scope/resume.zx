@@ -1,14 +1,20 @@
-import { Request } from "@/analysis/scope/bindings"
+import { borrowU32Range } from "memory"
+
+import { Outcome as ScopeOutcome, Request } from "@/analysis/scope/bindings"
 
 import type { Receipt } from "@/analysis/expressions/evaluate"
 import type {
+    LoopFields,
     Request as ScopeRequest,
-    Outcome as ScopeOutcome
+    SavedScope,
+    SavedSelected,
+    ScopeInput,
+    Selected as ScopeSelected
 } from "@/analysis/scope/bindings"
 import type { Evaluation, ScopePending, ScopeSource } from "../model"
 
 export type Input = {
-    evaluation: Evaluation,
+    evaluation: Evaluation.Omit("emit"),
     scope: ScopeSource,
     pending: ScopePending
 }
@@ -17,7 +23,7 @@ export type Output = ScopeRequest?
 
 export default function (in: Input): Output {
     const e = in.evaluation
-    const used = in.scope.used
+    const sc = in.scope
 
     const receipt: Receipt? = match {
         e.resume.is_not_null => e.resume.receipt,
@@ -25,14 +31,10 @@ export default function (in: Input): Output {
     }
 
     return match in.pending.step {
-        ScopeOutcome.Prepared(prep) =>
+        ScopeOutcome.Prepared(saved) =>
             Request.Bindings({
                 bindings: {
-                    source: {
-                        ...prep.bindings,
-                        names: e.references.names,
-                        selection.used: used
-                    },
+                    source: restoreScope(saved, e, sc),
                     selection: null,
                     receipt: null
                 },
@@ -41,14 +43,10 @@ export default function (in: Input): Output {
         ScopeOutcome.BindingsWork(bw) =>
             Request.Bindings({
                 bindings: {
-                    ...bw.bindings,
-                    source.names: e.references.names,
-                    source.selection.used: used,
+                    source: restoreScope(bw.bindings.source, e, sc),
                     selection: match {
-                        bw.bindings.selection.is_not_null => {
-                            ...bw.bindings.selection,
-                            used
-                        },
+                        bw.bindings.selection.is_not_null =>
+                            restoreSelected(bw.bindings.selection, e, sc),
                         _ => null
                     }
                 },
@@ -57,42 +55,104 @@ export default function (in: Input): Output {
         ScopeOutcome.CollectWork(cw) =>
             Request.Collect({
                 cursor: {
-                    ...cw.cursor,
-                    source.names: e.references.names,
-                    source.selection.used: used,
-                    selection.used: used
+                    ...cw.cursor.omit("source", "selection"),
+                    source: restoreScope(cw.cursor.source, e, sc),
+                    selection: restoreSelected(cw.cursor.selection, e, sc)
                 },
                 receipt
             }),
         ScopeOutcome.IterationWork(iw) =>
-            match {
-                receipt.is_not_null =>
-                    Request.Iteration({
-                        iteration: {
-                            ...iw.iteration,
-                            source.names: e.references.names,
-                            source.selection.used: used,
-                            selection.used: used
-                        },
-                        receipt
-                    }),
-                _ => Request.Iteration({
-                    iteration: iw.iteration,
-                    receipt: {
+            Request.Iteration({
+                iteration: {
+                    ...iw.iteration.omit("source", "selection"),
+                    source: restoreScope(iw.iteration.source, e, sc),
+                    selection: restoreSelected(iw.iteration.selection, e, sc)
+                },
+                receipt: match {
+                    receipt.is_not_null => receipt,
+                    _ => {
                         expression: 0
                     }
-                })
-            },
-        ScopeOutcome.Reused(cursor) =>
+                }
+            }),
+        ScopeOutcome.Reused(reused) =>
             Request.Collect({
                 cursor: {
-                    ...cursor,
-                    source.names: e.references.names,
-                    source.selection.used: used,
-                    selection.used: used
+                    ...reused.cursor.omit("source", "selection"),
+                    source: restoreScope(reused.cursor.source, e, sc),
+                    selection: restoreSelected(reused.cursor.selection, e, sc)
                 },
                 receipt: null
             }),
         _ => null
+    }
+}
+
+function restoreScope(
+    saved: SavedScope,
+    e: Evaluation.Omit("emit"),
+    sc: ScopeSource
+): ScopeInput {
+    const row: u64 = e.id
+    const first: u64 = e.expressions.lhs[row]
+    const count: u64 = e.expressions.rhs[row]
+
+    const loop_fields: LoopFields? = match {
+        sc.loop_symbols.is_not_null && e.object.projection_layout.is_not_null => {
+            symbols: sc.loop_symbols,
+            layout: e.object.projection_layout
+        },
+        _ => null
+    }
+
+    return {
+        ...saved.omit("selection"),
+        layout: sc.layout,
+        shared: e.update.shared,
+        types: e.types,
+        expressions: {
+            ...e.expressions.pick(
+                "kinds",
+                "types",
+                "lhs",
+                "rhs",
+                "extra",
+                "strings"
+            ),
+            spans: []
+        },
+        names: e.references.names,
+        symbol_types: e.object.symbol_types,
+        loop_fields,
+        selection: {
+            ...saved.selection,
+            symbols: borrowU32Range(e.expressions.extra, first + 1, count),
+            values: borrowU32Range(e.expressions.extra, first + 1 + count, count),
+            borrows: borrowU32Range(e.expressions.extra, first + 1 + 2 * count, count),
+            used: sc.used,
+            stack_keys: e.references.stack.keys,
+            stack_buckets: e.references.stack.buckets
+        }
+    }
+}
+
+function restoreSelected(
+    saved: SavedSelected,
+    e: Evaluation.Omit("emit"),
+    sc: ScopeSource
+): ScopeSelected {
+    const row: u64 = e.id
+    const first: u64 = e.expressions.lhs[row]
+    const count: u64 = e.expressions.rhs[row]
+
+    return {
+        ...saved,
+        symbols: borrowU32Range(e.expressions.extra, first + 1, count),
+        values: borrowU32Range(e.expressions.extra, first + 1 + count, count),
+        borrows: borrowU32Range(e.expressions.extra, first + 1 + 2 * count, count),
+        used: sc.used,
+        kinds: e.expressions.kinds,
+        types: e.expressions.types,
+        type_kinds: e.types.kinds
     }
 }

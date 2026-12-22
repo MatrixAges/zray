@@ -1,12 +1,14 @@
-import type { AstWriter } from "ast_rows"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type {
     Published as ConversionPublication
 } from "../../state/conversion/emit/lowering/execute_model"
 import type { Input } from "./model"
 
 export type Execute = {
-    writer: AstWriter,
+    emit: EmitState,
     pop: Input
 }
 
-export type Published = ConversionPublication
+export type Published = ConversionPublication & {
+    emit: EmitState
+}

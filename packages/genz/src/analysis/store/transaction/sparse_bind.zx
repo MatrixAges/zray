@@ -1,6 +1,5 @@
 import { fresh } from "@/ast"
 import { identifier } from "@/ast/context"
-import { retainText } from "@/ast/rows"
 import { binding } from "@/ast/statements/builder"
 
 import type { Emit } from "./sparse_model"
@@ -22,10 +21,7 @@ export default function (in: Input): Output {
         prefix: in.name
     })
 
-    const name = retainText([
-        in.writer,
-        generated.name
-    ])
+    const name = generated.name
 
     const saved = identifier({
         state: {
@@ -36,7 +32,7 @@ export default function (in: Input): Output {
     })
 
     return {
-        writer: in.writer,
+        emit: in.emit,
         context: saved.state,
         statements: binding({
             state: in.statements,

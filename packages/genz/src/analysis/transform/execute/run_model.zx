@@ -1,5 +1,6 @@
 import type { StatementValue } from "ast_rows"
 import type { Index } from "core/integer/index/model"
+import type { EmitState } from "../../lower_state/emit"
 import type { Work as Simd } from "../../simd/execute/model"
 import type {
     Prepared as SortPreparation,
@@ -10,9 +11,19 @@ import type {
     Prepared as SortWorkerPrepared
 } from "../../sorting/worker/execute/step_model"
 import type { WorkerState } from "../../tasks/worker/execute"
-import type { Collection, Input, Symbols } from "./model"
+import type { Ast, Collection, Input, Symbols } from "./model"
 
 export type { StatementValue } from "ast_rows"
+
+export type EmittedRoot = {
+    emit: EmitState,
+    root: u32
+}
+
+export type ContextSpan = {
+    emit: EmitState,
+    span: u64
+}
 
 export type SortWorker = {
     prepared: SortPreparation,
@@ -24,8 +35,12 @@ export type SortBody = SortWorker & {
     state: WorkerState
 }
 
+export type SavedCollection = Collection.Omit("ast") & {
+    ast: Ast.Omit("emit")
+}
+
 export type CollectionTail = {
-    source: Collection,
+    source: SavedCollection,
     map: bool,
     in_place?: bool,
     needs_allocator: bool,
@@ -33,6 +48,16 @@ export type CollectionTail = {
     result: u32,
     context: u64,
     statements: u64
+}
+
+export type CollectionPrepared = {
+    emit: EmitState,
+    tail: CollectionTail
+}
+
+export type FinishCollection = {
+    emit: EmitState,
+    tail: CollectionTail
 }
 
 export type Scope = {
@@ -110,4 +135,9 @@ export enum Outcome {
     Collection(CollectionTail),
     SortWorker(SortWorker),
     Work(Work)
+}
+
+export type Dispatch = {
+    emit: EmitState,
+    outcome: Outcome
 }

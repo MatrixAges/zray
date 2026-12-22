@@ -32,8 +32,7 @@ export default function (in: Input): Output {
     }
 
     const source = {
-        lowering: eval.frame,
-        writer: eval.writer,
+        emit: eval.emit,
         expressions: eval.expressions.pick(
             "kinds",
             "types",
@@ -41,7 +40,7 @@ export default function (in: Input): Output {
             "rhs",
             "extra"
         ),
-        cache: eval.splice.regular,
+        cache: eval.emit.lower.cache,
         value_functions: eval.projection.value_functions,
         constructed_outputs: mat.constructed_outputs,
         id: eval.id,
@@ -69,7 +68,7 @@ export default function (in: Input): Output {
         return {
             source,
             resolution: {
-                pending: in.pending,
+                pending: refreshPending(in.pending, eval.object.cache_reads),
                 receipt
             }
         }
@@ -78,5 +77,35 @@ export default function (in: Input): Output {
     return {
         source,
         resolution: null
+    }
+}
+
+function refreshPending(
+    pending: MaterializePending?,
+    cache_reads: u64[]
+): MaterializePending? {
+    if (pending.is_null) {
+        return null
+    }
+
+    const fields = pending.fields
+    const object = pending.object
+
+    return {
+        ...pending,
+        fields: match {
+            fields.is_not_null => {
+                ...fields,
+                observation.source.cache_reads: cache_reads
+            },
+            _ => null
+        },
+        object: match {
+            object.is_not_null => {
+                ...object,
+                source.cache_reads: cache_reads
+            },
+            _ => null
+        }
     }
 }

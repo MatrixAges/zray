@@ -1,83 +1,94 @@
 <Module>
+    <Type from="rows" as="Rows" />
     <Type from="run_model" as="Run" />
 
-    <Args in={Run.CollectionTail} out={u32} />
+    <Args in={Run.FinishCollection} out={Run.EmittedRoot} />
 
     <Call
         module="store_collection"
         in={{
-            ...$in.source.pick(
-                "ast",
+            ast: {
+                ...$in.tail.source.ast,
+                emit: $in.emit
+            },
+            ...$in.tail.source.pick(
                 "callback",
                 "result_type",
                 "element_name"
             ),
-            map: $in.map,
-            result: $in.result
+            map: $in.tail.map,
+            result: $in.tail.result
         }}
     />
 
     <Call
         module="capture_element"
         in={{
-            ast: $in.source.ast,
-            list: $in.source.source_type,
-            symbol: $in.source.element_symbol
+            ast: {
+                ...$in.tail.source.ast,
+                emit: $ctx.store_collection.emit
+            },
+            list: $in.tail.source.source_type,
+            symbol: $in.tail.source.element_symbol
         }}
     />
 
-    <Call
-        fn="rows.outerBlock"
-        in={[
-            $in.source.ast.writer,
-            [],
-            [],
-            [
-                $in.source.source.span,
-                $in.source.source_extra_span.or_zero,
-                $in.context,
-                $in.statements,
-                $ctx.store_collection.outer
-            ],
-            0,
-            false,
-            false
-        ]}
-    />
+    <Task name="outer_block" out={$ctx.collectSpans}>
+        <Call
+            fn="rows.collectSpans"
+            in={{
+                emit: $ctx.capture_element.state,
+                starts: [],
+                counts: [],
+                parts: [
+                    $in.tail.source.source.span,
+                    $in.tail.source.source_extra_span.or_zero,
+                    $in.tail.context,
+                    $in.tail.statements,
+                    $ctx.store_collection.outer
+                ],
+                last: 0,
+                at_tail: false,
+                declarations: false
+            }}
+        />
+    </Task>
 
-    <Call
-        fn="rows.elementBlock"
-        in={[
-            $in.source.ast.writer,
-            [],
-            [],
-            [
-                $ctx.capture_element.binding,
-                $ctx.capture_element.body,
-                $ctx.store_collection.callback_binding,
-                $ctx.store_collection.element_binding,
-                $ctx.store_collection.element_body
-            ],
-            0,
-            false,
-            false
-        ]}
-    />
+    <Task name="element_block" out={$ctx.collectSpans}>
+        <Call
+            fn="rows.collectSpans"
+            in={{
+                emit: $ctx.task.outer_block.emit,
+                starts: [],
+                counts: [],
+                parts: [
+                    $ctx.capture_element.binding,
+                    $ctx.capture_element.body,
+                    $ctx.store_collection.callback_binding,
+                    $ctx.store_collection.element_binding,
+                    $ctx.store_collection.element_body
+                ],
+                last: 0,
+                at_tail: false,
+                declarations: false
+            }}
+        />
+    </Task>
 
-    <Call fn="rows.outerRange" in={$ctx.outerBlock} />
-    <Call fn="rows.elementRange" in={$ctx.elementBlock} />
-    <Call fn="rows.refreshAstOrigin" in={$in.source.ast.writer} />
+    <Call fn="rows.outerRange" in={$ctx.task.outer_block.span} />
+    <Call fn="rows.elementRange" in={$ctx.task.element_block.span} />
+    <Call fn="rows.readOrigin" in={$ctx.task.element_block.emit} />
 
     <Call fn="rows.finalBases" />
 
     <Call
         fn="collect_input"
         in={[
-            $in.source,
+            $in.tail.source,
             $ctx.store_collection,
             $ctx.finalBases,
             $ctx.capture_element.name,
-            $in.name,
+            $in.tail.name,
             $ctx.elementRange,
             $ctx.outerRange
         ]}
@@ -88,42 +99,57 @@
     <Call
         fn="collect_publication"
         in={[
-            $in.source.ast.writer,
+            $ctx.task.element_block.emit,
             $ctx.publish,
-            $ctx.elementBlock,
-            $ctx.outerBlock
+            $ctx.task.element_block.span,
+            $ctx.task.outer_block.span
         ]}
     />
 
     <Call module="../publication/append" />
 
-    <If on={$in.needs_allocator}>
+    <If on={$in.tail.needs_allocator}>
         <Call
-            fn="@/ast/rows/effects"
-            in={[
-                null,
-                true
-            ]}
+            fn="rows.emitPublish"
+            in={{
+                state: $ctx.append,
+                publication: {
+                    effects: {
+                        allocation: Rows.AstAllocation.Required
+                    }
+                }
+            }}
         />
 
         <Call
-            fn="@/ast/rows/effects.publishAstRows"
-            in={[
-                $in.source.ast.writer,
-                {
-                    effects: $ctx.effects
-                }
-            ]}
+            fn="finish_collection"
+            in={{
+                ast: {
+                    ...$in.tail.source.ast,
+                    emit: $ctx.emitPublish.state
+                },
+                result_type: $in.tail.source.result_type,
+                result_selected: $in.tail.source.result_selected,
+                owned: $in.tail.source.scratch.is_null,
+                start: $ctx.publish.outer_start,
+                count: $ctx.publish.outer_count,
+                value: $ctx.publish.result
+            }}
         />
+
+        <Return value={$ctx.finish_collection} />
     </If>
 
     <Call
         fn="finish_collection"
         in={{
-            ast: $in.source.ast,
-            result_type: $in.source.result_type,
-            result_selected: $in.source.result_selected,
-            owned: $in.source.scratch.is_null,
+            ast: {
+                ...$in.tail.source.ast,
+                emit: $ctx.append
+            },
+            result_type: $in.tail.source.result_type,
+            result_selected: $in.tail.source.result_selected,
+            owned: $in.tail.source.scratch.is_null,
             start: $ctx.publish.outer_start,
             count: $ctx.publish.outer_count,
             value: $ctx.publish.result

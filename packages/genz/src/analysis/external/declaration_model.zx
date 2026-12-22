@@ -1,7 +1,6 @@
-import type { AstWriter } from "ast_rows"
 import type { Table as Signatures } from "core/signature_table/model"
 import type { Table } from "core/type_table/model"
-import type { Lowering } from "lowering_host"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Input as Body } from "./model"
 
 export type Rows = Signatures.Pick(
@@ -12,8 +11,7 @@ export type Rows = Signatures.Pick(
 )
 
 export type Source = {
-    frame: Lowering,
-    writer: AstWriter,
+    emit: EmitState,
     signatures: Rows,
     id: u32
 }
@@ -25,6 +23,7 @@ export type Declaration = Source & {
 }
 
 export type Published = {
+    emit: EmitState,
     span: u64,
     uses_allocator: bool
 }

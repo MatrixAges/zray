@@ -1,5 +1,5 @@
-import type { AstWriter, StateConversion } from "ast_rows"
-import type { LoopConsumer, Lowering } from "lowering_host"
+import type { StateConversion } from "ast_rows"
+import type { LoopConsumer } from "lowering_host"
 import type { State as Cache } from "@/analysis/expressions/cache"
 import type { State as History } from "@/analysis/iteration/transfer/history/model"
 import type {
@@ -8,14 +8,14 @@ import type {
     Snapshot,
     Target
 } from "@/analysis/iteration/workflow/execute"
-import type { Applied, Resources } from "../../apply/model"
+import type { EmitState } from "@/analysis/lower_state/emit"
+import type { AppliedState, Resources } from "../../apply/model"
 import type { Completion, Input as Facts, Output as Plan, Value } from "../model"
 
 export type Input = {
-    result: Resources,
+    result: Resources.Omit("emit"),
     consumer?: LoopConsumer,
-    frame: Lowering,
-    writer: AstWriter,
+    emit: EmitState,
     conversion: Conversion,
     state_active: bool,
     target: Target,
@@ -33,25 +33,37 @@ export type Input = {
 
 export type Complete = [Input, Completion, StateConversion]
 
+export type ValueOutput = {
+    emit: EmitState,
+    value: Value
+}
+
 export type Ready = {
-    request: Input,
+    emit: EmitState,
+    request: Input.Omit("emit"),
     value: Value,
     spans: Snapshot,
     history: History
 }
 
 export type Context = {
-    source: Input,
+    emit: EmitState,
+    source: Input.Omit("emit"),
     plan: Plan,
-    projection?: Applied
+    projection?: AppliedState
 }
 
 export type Pending = {
     plan: Plan
 }
 
+export type ProjectionState = Projection.Omit("resources") & {
+    resources: Resources.Omit("emit")
+}
+
 export type Dispatch = {
-    ready?: Ready,
+    emit: EmitState,
+    ready?: Ready.Omit("emit"),
     pending?: Pending,
-    projection?: Projection
+    projection?: ProjectionState
 }

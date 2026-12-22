@@ -1,9 +1,11 @@
 import { AstPayloadOwnership } from "ast_rows"
 import { requireAllocation } from "memory"
 
+import { emitOrigin, emitPublish } from "@/analysis/lower_state/emit"
 import { emitAppend } from "@/analysis/string_append"
-import { effects, origin as readAstOrigin, publish as publishAstRows } from "@/ast/rows"
+import { effects } from "@/ast/rows"
 
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Evaluation } from "../model"
 import type { Cursor } from "./model"
 
@@ -12,13 +14,16 @@ export type Input = {
     cursor: Cursor
 }
 
-export type Output = u32
+export type Output = {
+    emit: EmitState,
+    value: u32
+}
 
 export default function (in: Input): Output {
     const { eval, cursor } = in
 
     const out = emitAppend({
-        origin: readAstOrigin(eval.writer),
+        origin: emitOrigin(eval.emit),
         shared_types: eval.update.shared,
         buf_name: cursor.buf_name,
         init_name: cursor.init_name,
@@ -29,9 +34,9 @@ export default function (in: Input): Output {
 
     requireAllocation(out.valid)
 
-    const published = publishAstRows([
-        eval.writer,
-        {
+    const published = emitPublish({
+        state: eval.emit,
+        publication: {
             expression: {
                 source: out.expressions,
                 forms: out.forms,
@@ -47,7 +52,10 @@ export default function (in: Input): Output {
                 true
             ])
         }
-    ])
+    })
 
-    return out.root
+    return {
+        emit: published.state,
+        value: out.root
+    }
 }

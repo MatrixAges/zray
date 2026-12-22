@@ -1,8 +1,15 @@
 <Module>
     <Type from="conditional" as="Conditional" />
+    <Type from="@/analysis/lower_state/emit" as="Emit" />
     <Type from="../../tasks/parallel/execute/model" as="Parallel" />
 
-    <Args in={Conditional.Input} out={Parallel.Dispatch} />
+    <Args
+        in={Conditional.Input}
+        out={{
+            emit: Emit.EmitState,
+            dispatch: Parallel.Dispatch.Omit("emit")
+        }}
+    />
 
     <Call fn="conditional" in={$in} />
 
@@ -11,21 +18,27 @@
     >
         <Return
             value={{
-                pending: Parallel.PendingState.Conditional($ctx.conditional.pending),
-                work: {
-                    expression: $ctx.conditional.operand
-                },
-                uses_context: false,
-                uses_io: false
+                emit: $ctx.conditional.emit,
+                dispatch: {
+                    pending: Parallel.PendingState.Conditional($ctx.conditional.pending),
+                    work: {
+                        expression: $ctx.conditional.operand
+                    },
+                    uses_context: false,
+                    uses_io: false
+                }
             }}
         />
     </If>
 
     <Return
         value={{
-            expression: $ctx.conditional.expression,
-            uses_context: false,
-            uses_io: false
+            emit: $ctx.conditional.emit,
+            dispatch: {
+                expression: $ctx.conditional.expression,
+                uses_context: false,
+                uses_io: false
+            }
         }}
     />
 </Module>

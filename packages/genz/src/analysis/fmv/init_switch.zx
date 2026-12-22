@@ -2,10 +2,14 @@ import { Stage } from "../functions/body/execute/phase"
 import lowerMatch from "./lower_match"
 import { Form } from "./model"
 
-import type { Outcome, Resume } from "../functions/body/execute/phase"
+import type { Body, Outcome, Reply, State } from "../functions/body/execute/phase"
 import type { InitSwitch } from "./lower_model"
 
-export type Input = Resume
+export type Input = {
+    source: Body.Omit("emit"),
+    state: State,
+    reply: Reply
+}
 
 export type Output = InitSwitch
 
@@ -15,7 +19,7 @@ export default function (in: Input): Output {
     const sync = in.reply.stmt_sync
     const empty_spans: u64[] = []
 
-    const fallback: Outcome = {
+    const fallback: Outcome.Omit("emit") = {
         state: {
             ...in.state,
             stage: Stage.Prelude,

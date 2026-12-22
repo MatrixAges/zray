@@ -1,0 +1,176 @@
+import { LowerTerm } from "lowering_host"
+
+import { FrameKind, NextAction, OutcomeKind } from "./model"
+import {
+    emptyMode,
+    emptyReceipt,
+    pushTagFrame
+} from "./modes"
+import { planTerm, shouldFinishGrowth } from "./plan"
+import buildSortTransformInput from "./sort_transform_input"
+
+import type { Receipt } from "@/analysis/expressions/evaluate"
+import type { ActiveBody, LowerState, ProgramContext } from "@/analysis/lower_state"
+import type { EvalOutcome, FrameStack } from "./model"
+
+export type Output = {
+    lower: LowerState,
+    frames: FrameStack,
+    next: NextAction,
+    running: bool,
+    result_value: u32,
+    result_receipt: Receipt
+}
+
+export type Input = {
+    lower: LowerState,
+    frames: FrameStack,
+    id: u32,
+    next: NextAction,
+    program: ProgramContext,
+    body: ActiveBody,
+    is_eval_expr: bool
+}
+
+export default function (in: Input): Output {
+    if (in.is_eval_expr) {
+        return handleEvalExprReturn(in)
+    }
+
+    return handleFinishTerm(in)
+}
+
+function cont(lower: LowerState, frames: FrameStack, next: NextAction): Output {
+    return {
+        lower,
+        frames,
+        next,
+        running: true,
+        result_value: 0,
+        result_receipt: emptyReceipt({})
+    }
+}
+
+function resolvedValue(next: NextAction): u32 {
+    return match next {
+        NextAction.ReturnValue(val) => val,
+        NextAction.ReturnOutcome(out) => out.expression,
+        _ => 0
+    }
+}
+
+function handleDoneValue(lower: LowerState, frames: FrameStack, value: u32): Output {
+    if (frames.entries.is_not_empty) {
+        return cont(
+            lower,
+            frames,
+            NextAction.ReturnValue(value)
+        )
+    }
+
+    return {
+        lower,
+        frames,
+        next: NextAction.Done,
+        running: false,
+        result_value: value,
+        result_receipt: emptyReceipt({})
+    }
+}
+
+function handleEvalExprReturn(ctx: Input): Output {
+    const val = resolvedValue(ctx.next)
+
+    if (shouldFinishGrowth({
+        kind: ctx.body.expressions.kinds[ctx.id],
+        id: ctx.id,
+        ephemeral_getters: ctx.lower.placement.ephemeral_getters,
+        flags: ctx.body.plan.flags
+    })) {
+        return cont(
+            ctx.lower,
+            pushTagFrame({
+                frames: ctx.frames,
+                kind: FrameKind.ValueModeResult,
+                id: ctx.id
+            }),
+            NextAction.StartRegular({
+                id: ctx.id,
+                mode: { ...emptyMode({}), growth: val },
+                has_transform: false
+            })
+        )
+    }
+
+    return handleDoneValue(ctx.lower, ctx.frames, val)
+}
+
+function handleFinishTerm(ctx: Input): Output {
+    return match ctx.next {
+        NextAction.ReturnValue(val) => handleDoneValue(ctx.lower, ctx.frames, val),
+        NextAction.ReturnOutcome(out) => finishOutcome(ctx, out),
+        _ => handleDoneValue(ctx.lower, ctx.frames, 0)
+    }
+}
+
+function finishOutcome(ctx: Input, out: EvalOutcome): Output {
+    if (out.kind == OutcomeKind.Ready) {
+        return handleDoneValue(ctx.lower, ctx.frames, out.expression)
+    }
+
+    const term = out.term
+
+    if (out.kind == OutcomeKind.Term && term.is_not_null) {
+        const wrapped_frames = pushTagFrame({
+            frames: ctx.frames,
+            kind: FrameKind.ValueModeResult,
+            id: term.id
+        })
+
+        if (term.operation == LowerTerm.BufferedCollection) {
+            return cont(
+                ctx.lower,
+                wrapped_frames,
+                NextAction.MaterializeCollectionLayout(term.id)
+            )
+        }
+
+        const plan = planTerm({ id: term.id, op: term.operation })
+
+        if (plan.is_sort_transform) {
+            const t_in = buildSortTransformInput({
+                lower: ctx.lower,
+                program: ctx.program,
+                body: ctx.body,
+                id: plan.id
+            })
+
+            const frames_with_tr: FrameStack = {
+                ...wrapped_frames,
+                transforms: wrapped_frames.transforms.push(t_in).value
+            }
+
+            return cont(
+                ctx.lower,
+                frames_with_tr,
+                NextAction.StartRegular({
+                    id: plan.id,
+                    mode: plan.mode,
+                    has_transform: true
+                })
+            )
+        }
+
+        return cont(
+            ctx.lower,
+            wrapped_frames,
+            NextAction.StartRegular({
+                id: plan.id,
+                mode: plan.mode,
+                has_transform: false
+            })
+        )
+    }
+
+    return handleDoneValue(ctx.lower, ctx.frames, out.expression)
+}

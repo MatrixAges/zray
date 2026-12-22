@@ -1,0 +1,19 @@
+import { pushScope, ScopeKind } from "@/analysis/lower_state"
+
+import type { IterationContext, LowerState } from "@/analysis/lower_state"
+
+export type Input = {
+    lower: LowerState,
+    ctx: IterationContext
+}
+
+export type Output = LowerState
+
+export default function (in: Input): Output {
+    const pushed = pushScope({ state: in.lower, kind: ScopeKind.Iteration })
+
+    return {
+        ...pushed,
+        iteration_stack: copy(pushed.iteration_stack).push(in.ctx).value
+    }
+}

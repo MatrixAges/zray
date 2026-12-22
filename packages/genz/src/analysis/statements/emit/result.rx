@@ -10,7 +10,8 @@
             fn="thread_call_target"
             in={{
                 context: $in.statement.context,
-                source: $ctx.result_source.source
+                source: $ctx.result_source.source,
+                candidate: $ctx.result_source.candidate
             }}
         />
 
@@ -18,22 +19,25 @@
             <Call
                 module="@/analysis/functions/requests/reference/apply"
                 in={{
-                    writer: $in.statement.context.writer,
-                    target: $ctx.thread_call_target
+                    emit: $in.emit,
+                    target: $ctx.thread_call_target.omit("consumed_previous")
                 }}
             />
 
             <Call
                 fn="thread_call_emit"
                 in={{
+                    emit: $ctx.apply.emit,
                     context: $in.statement.context,
-                    callee: $ctx.apply
+                    callee: $ctx.apply.root,
+                    consumed_previous: $ctx.thread_call_target.consumed_previous
                 }}
             />
 
             <Return
                 value={{
-                    body: $ctx.thread_call_emit
+                    emit: $ctx.thread_call_emit.emit,
+                    body: $ctx.thread_call_emit.omit("emit")
                 }}
             />
         </If>
@@ -49,6 +53,7 @@
         <If on={$ctx.thread_plan.is_not_null && $in.receipt.is_null}>
             <Return
                 value={{
+                    emit: $in.emit,
                     work: {
                         expression: $ctx.thread_plan
                     }
@@ -59,6 +64,7 @@
         <Call
             fn="thread_return"
             in={{
+                emit: $in.emit,
                 context: $in.statement.context,
                 object:
                     $ctx.thread_plan.is_not_null &&
@@ -69,17 +75,25 @@
 
         <Return
             value={{
-                body: $ctx.thread_return
+                emit: $ctx.thread_return.emit,
+                body: $ctx.thread_return.omit("emit")
             }}
         />
     </If>
 
-    <Call fn="sparse_source" in={$in.statement} />
+    <Call
+        fn="sparse_source"
+        in={{
+            statement: $in.statement,
+            capture_active: $in.emit.log.capture.is_not_null
+        }}
+    />
 
     <If on={$ctx.sparse_source.is_not_null && !$ctx.result_source.is_error}>
         <Call
             module="sparse_return"
             in={{
+                emit: $in.emit,
                 context: $in.statement.context,
                 edit: $ctx.sparse_source,
                 result: $ctx.result_source.source,
@@ -96,6 +110,7 @@
         <If on={$in.receipt.is_null}>
             <Return
                 value={{
+                    emit: $in.emit,
                     work: {
                         expression: {
                             id: $ctx.result_source.source,
@@ -110,6 +125,7 @@
             <Call
                 fn="lower_result"
                 in={{
+                    emit: $in.emit,
                     context: $in.statement.context,
                     source: $ctx.result_source.source,
                     value: $in.receipt.expression,
@@ -120,7 +136,8 @@
 
             <Return
                 value={{
-                    body: $ctx.lower_result
+                    emit: $ctx.lower_result.emit,
+                    body: $ctx.lower_result.omit("emit")
                 }}
             />
         </If>
@@ -129,6 +146,7 @@
     <If on={$in.receipt.is_null && $ctx.result_source.candidate.is_not_null}>
         <Return
             value={{
+                emit: $in.emit,
                 work: {
                     consumer: {
                         types: $in.statement.context.types,
@@ -146,6 +164,7 @@
             <Call
                 fn="lower_result"
                 in={{
+                    emit: $in.emit,
                     context: $in.statement.context,
                     source: $ctx.result_source.source,
                     value: $in.receipt.consumer,
@@ -156,7 +175,8 @@
 
             <Return
                 value={{
-                    body: $ctx.lower_result
+                    emit: $ctx.lower_result.emit,
+                    body: $ctx.lower_result.omit("emit")
                 }}
             />
         </If>
@@ -165,6 +185,7 @@
             <Call
                 fn="lower_result"
                 in={{
+                    emit: $in.emit,
                     context: $in.statement.context,
                     source: $ctx.result_source.source,
                     value: $in.receipt.expression,
@@ -175,7 +196,8 @@
 
             <Return
                 value={{
-                    body: $ctx.lower_result
+                    emit: $ctx.lower_result.emit,
+                    body: $ctx.lower_result.omit("emit")
                 }}
             />
         </If>
@@ -184,6 +206,7 @@
     <If on={$ctx.result_source.source.is_not_null}>
         <Return
             value={{
+                emit: $in.emit,
                 work: {
                     expression: {
                         id: $ctx.result_source.source,
@@ -197,6 +220,7 @@
     <Call
         fn="lower_result"
         in={{
+            emit: $in.emit,
             context: $in.statement.context,
             source: null,
             value: null,
@@ -207,7 +231,8 @@
 
     <Return
         value={{
-            body: $ctx.lower_result
+            emit: $ctx.lower_result.emit,
+            body: $ctx.lower_result.omit("emit")
         }}
     />
 </Module>

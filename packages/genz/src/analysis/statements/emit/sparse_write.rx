@@ -23,26 +23,27 @@
     <Call
         fn="sparse_finish"
         in={{
-            writer: $in.context.writer,
-            setup: $ctx.sparse_setup,
-            edit: $ctx.sparse_publish
+            emit: $ctx.sparse_publish.emit,
+            setup: $ctx.sparse_setup.omit("emit"),
+            edit: $ctx.sparse_publish.omit("emit")
         }}
     />
 
     <Call
         fn="store_write"
         in={{
-            writer: $in.context.writer,
+            emit: $ctx.sparse_finish.emit,
             slot: $in.edit.slot
         }}
     />
 
     <Return
         value={{
+            emit: $ctx.store_write.emit,
             sparse: {
                 write: {
-                    target: $ctx.store_write,
-                    branch: $ctx.sparse_finish,
+                    target: $ctx.store_write.root,
+                    branch: $ctx.sparse_finish.span,
                     result: $ctx.sparse_setup.result
                 }
             },

@@ -1,20 +1,19 @@
 import { AstPayloadOwnership } from "ast_rows"
 
 import { builtin, empty } from "@/ast/expressions"
-import { astExpressionCount } from "@/ast/rows"
 import { ExpressionsBuiltinName } from "@/printer/model"
 
-import type { AstWriter } from "ast_rows"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Output } from "./value"
 
-export type Input = [AstWriter, u32, u32]
+export type Input = [EmitState, u32, u32]
 
 export default function (in: Input): Output {
-    const [writer, type_expr, value] = in
+    const [state, type_expr, value] = in
 
     const emitted = builtin({
         table: empty({}),
-        base: astExpressionCount(writer),
+        base: state.log.expr_count,
         name: ExpressionsBuiltinName.As,
         arguments: [
             type_expr,

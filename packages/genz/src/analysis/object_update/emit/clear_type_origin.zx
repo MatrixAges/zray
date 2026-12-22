@@ -1,0 +1,39 @@
+import { assignment, field, nullValue } from "@/ast/context"
+
+import { origin } from "../../types/state"
+
+import type { Table } from "core/type_table/model"
+import type { State as Context } from "@/ast/context"
+
+export type Input = {
+    context: Context,
+    types: Table,
+    type_id: u32,
+    target: u32
+}
+
+export type Output = Context
+
+export default function (in: Input): Output {
+    const type_id: u64 = in.type_id
+
+    const name = origin({
+        names: in.types.field_names,
+        start: in.types.first[type_id],
+        count: in.types.second[type_id]
+    })
+
+    const previous = field({
+        state: in.context,
+        target: in.target,
+        name: name.name
+    })
+
+    const cleared = nullValue(previous.state)
+
+    return assignment({
+        state: cleared.state,
+        target: previous.id,
+        value: cleared.id
+    })
+}

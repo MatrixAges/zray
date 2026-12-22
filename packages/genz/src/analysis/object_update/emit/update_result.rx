@@ -6,6 +6,7 @@
     <If on={$in.step.work.is_not_null}>
         <Return
             value={{
+                emit: $in.step.emit,
                 work: {
                     child: $in.step.work.child,
                     update: {
@@ -24,6 +25,7 @@
                 fn="../../expressions/aggregate/execute/lower_object"
                 in={{
                     ...$in.source,
+                    emit: $in.step.emit,
                     observed: $in.observed,
                     updated: $in.step.ready.conversion,
                     fields_output: {
@@ -38,25 +40,30 @@
             <Call
                 fn="assign_thread_return"
                 in={{
-                    frame: $in.source.frame,
-                    writer: $in.source.writer,
-                    value: $ctx.task.updated_object
+                    emit: $ctx.task.updated_object.emit,
+                    value: $ctx.task.updated_object.value
                 }}
             />
 
             <Return
                 value={{
-                    expression: $ctx.assign_thread_return
+                    emit: $ctx.assign_thread_return.emit,
+                    expression: $ctx.assign_thread_return.value
                 }}
             />
         </If>
 
         <Return
             value={{
-                expression: $ctx.task.updated_object
+                emit: $ctx.task.updated_object.emit,
+                expression: $ctx.task.updated_object.value
             }}
         />
     </If>
 
-    <Return value={{}} />
+    <Return
+        value={{
+            emit: $in.step.emit
+        }}
+    />
 </Module>

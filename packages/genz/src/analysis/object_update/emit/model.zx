@@ -5,6 +5,29 @@ import type { Columns as Forms } from "@/ast/expressions/forms/model"
 import type { Columns as Fields } from "@/ast/fields"
 import type { Columns as Statements } from "@/ast/statements"
 
+export type Changes = {
+    indices: u32[],
+    positions: u32[],
+    values: u32[]
+}
+
+export type NestedLeaf = {
+    path_types: u32[],
+    path_fields: u32[],
+    value_expr: u32
+}
+
+export type NestedClear = {
+    path_types: u32[],
+    path_fields: u32[],
+    type_id: u32
+}
+
+export type NestedPlan = {
+    leaves: NestedLeaf[],
+    origin_clears: NestedClear[]
+}
+
 export type Write = {
     types: Table,
     type_id: u32,
@@ -16,13 +39,13 @@ export type Write = {
     statement_base: u32,
     clear_origin: bool,
     in_place: bool,
-    changes?: Changes
+    changes?: Changes,
+    nested?: NestedPlan
 }
 
-export type Changes = {
-    indices: u32[],
-    positions: u32[],
-    values: u32[]
+export type Boxed = {
+    values: u32?[],
+    field_base: u32
 }
 
 export type Expression = {
@@ -31,11 +54,6 @@ export type Expression = {
     initial: u32,
     label: u8[],
     boxed?: Boxed
-}
-
-export type Boxed = {
-    values: u32?[],
-    field_base: u32
 }
 
 export type State = {

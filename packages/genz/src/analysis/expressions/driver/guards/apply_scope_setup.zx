@@ -1,0 +1,174 @@
+import applyNameUpdates from "./apply_name_updates"
+
+import type { LowerState } from "@/analysis/lower_state"
+import type { ScopeSetup } from "@/analysis/tasks/parallel/execute/model"
+import type { BorrowAliasRestore, ScopeGuardState } from "../model"
+
+export type AliasEntry = {
+    symbol: u32,
+    source: u32,
+    name: u8[],
+    borrowed: bool
+}
+
+export type Input = {
+    lower: LowerState,
+    existing?: ScopeGuardState,
+    setup: ScopeSetup
+}
+
+export type Output = {
+    lower: LowerState,
+    guard: ScopeGuardState
+}
+
+export default function (in: Input): Output {
+    const { lower, setup } = in
+
+    const existing = in.existing
+
+    const saved_state = match {
+        existing.is_not_null => existing.saved_state,
+        _ => lower.symbols.state_symbols
+    }
+
+    const saved_stack = match {
+        existing.is_not_null => existing.saved_stack,
+        _ => lower.symbols.stack_symbols
+    }
+
+    const storage = setup.storage
+
+    const next_state = match {
+        storage.is_not_null => {
+            count: storage.state_count,
+            keys: storage.state_keys,
+            buckets: storage.state_buckets
+        },
+        _ => lower.symbols.state_symbols
+    }
+
+    const next_stack = match {
+        storage.is_not_null => {
+            count: storage.stack_count,
+            keys: storage.stack_keys,
+            buckets: storage.stack_buckets
+        },
+        _ => lower.symbols.stack_symbols
+    }
+
+    const name_setup = setup.names
+
+    const with_names = match {
+        name_setup.is_not_null =>
+            applyNameUpdates({ names: lower.names, updates: name_setup.updates }),
+        _ => lower.names
+    }
+
+    const next_mutable = applyMutableFlags(
+        lower.symbols.mutable_symbols,
+        setup.mutable_apply
+    )
+
+    const alias_res = applyBorrowAliases(
+        with_names,
+        lower.symbols.borrowed_symbols,
+        setup.borrow_aliases
+    )
+
+    return {
+        lower: {
+            ...lower,
+            names: alias_res.names,
+            symbols.state_symbols: next_state,
+            symbols.stack_symbols: next_stack,
+            symbols.borrowed_symbols: alias_res.borrowed,
+            symbols.mutable_symbols: next_mutable,
+            flags.loop_state_in_place: setup.in_place_loop_state ||
+                lower.flags.loop_state_in_place
+        },
+        guard: {
+            has_symbols: true,
+            saved_state,
+            saved_stack,
+            mutable_restore: setup.mutable_restore,
+            names_restore: match {
+                name_setup.is_not_null => name_setup.restore,
+                _ => []
+            },
+            borrows_restore: alias_res.restore
+        }
+    }
+}
+
+function applyMutableFlags(mutable: bool[], indices: u32[]): bool[] {
+    if (indices.is_empty) {
+        return mutable
+    }
+
+    return loop({ idx: 0, items: copy(mutable) }, {
+        while: s => s.idx < indices.length,
+        next: s => {
+            const pos: u64 = indices[s.idx]
+
+            if (pos < s.items.length) {
+                s.items[pos] = true
+            }
+
+            s.idx += 1
+        },
+        return: s => s.items
+    })
+}
+
+function applyBorrowAliases(
+    names: u8[][],
+    borrowed: bool[],
+    aliases: { updates: AliasEntry[], restore: AliasEntry[] }?
+): { names: u8[][], borrowed: bool[], restore: BorrowAliasRestore[] } {
+    const empty_restore: BorrowAliasRestore[] = []
+
+    if (aliases.is_null) {
+        return { names, borrowed, restore: empty_restore }
+    }
+
+    const updates = aliases.updates
+    const restore_entries = aliases.restore
+
+    const upd = loop({ idx: 0, names: copy(names), borrowed: copy(borrowed) }, {
+        while: s => s.idx < updates.length,
+        next: s => {
+            const u = updates[s.idx]
+            const sym: u64 = u.symbol
+
+            if (sym < s.names.length) {
+                s.names[sym] = u.name
+            }
+
+            if (sym < s.borrowed.length) {
+                s.borrowed[sym] = u.borrowed
+            }
+
+            s.idx += 1
+        },
+        return: s => ({ names: s.names, borrowed: s.borrowed })
+    })
+
+    const restore = loop({ idx: 0, out: empty_restore }, {
+        while: s => s.idx < restore_entries.length,
+        next: s => {
+            const r = restore_entries[s.idx]
+
+            s.out = s.out.push({
+                symbol: r.symbol,
+                source: r.source,
+                name: r.name,
+                borrowed: r.borrowed
+            }).value
+            s.idx += 1
+        },
+        return: s => s.out
+    })
+
+    return { names: upd.names, borrowed: upd.borrowed, restore }
+}

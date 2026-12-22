@@ -4,7 +4,13 @@
     <Args in={Evaluation.Progress} out={Evaluation.Outcome} />
 
     <If on={$in.resolved.right.is_not_null}>
-        <Call fn="compare" in={$in.cursor} />
+        <Call
+            fn="compare"
+            in={{
+                emit: $in.emit,
+                cursor: $in.cursor
+            }}
+        />
 
         <Call
             module="../../expressions/evaluate/binary/resolved"
@@ -19,11 +25,17 @@
             fn="advance"
             in={[
                 $in.cursor,
-                $ctx.resolved
+                $ctx.resolved.value
             ]}
         />
 
-        <Call module="next" />
+        <Call
+            module="next"
+            in={{
+                emit: $ctx.resolved.emit,
+                cursor: $ctx.advance
+            }}
+        />
 
         <Return value={$ctx.next} />
     </If>
@@ -36,7 +48,13 @@
         ]}
     />
 
-    <Call module="next" />
+    <Call
+        module="next"
+        in={{
+            emit: $in.emit,
+            cursor: $ctx.advance
+        }}
+    />
 
     <Return value={$ctx.next} />
 </Module>

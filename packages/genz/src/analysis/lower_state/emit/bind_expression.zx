@@ -1,0 +1,35 @@
+import { putExpression } from "../ops"
+
+import type { EmitState } from "./model"
+
+export type Input = {
+    state: EmitState,
+    id: u32,
+    value: u32
+}
+
+export type Output = EmitState
+
+export default function (in: Input): Output {
+    const cache = in.state.lower.cache
+
+    const lower = putExpression({
+        state: {
+            ...in.state.lower,
+            cache: {
+                count: cache.count,
+                current_gen: cache.current_gen,
+                gens: copy(cache.gens),
+                values: copy(cache.values)
+            }
+        },
+        key: in.id,
+        value: in.value
+    })
+
+    return {
+        log: in.state.log,
+        cache: in.state.cache,
+        lower
+    }
+}

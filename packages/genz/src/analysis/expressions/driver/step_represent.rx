@@ -1,0 +1,55 @@
+<Module>
+    <Type from="@/analysis/lower_state" as="Driver" />
+    <Type from="@/analysis/lower_state/emit" as="Emit" />
+
+    <Args
+        in={{
+            emit: Emit.EmitState,
+            program: Driver.ProgramContext,
+            body: Driver.ActiveBody
+        }}
+        out={{
+            emit: Emit.EmitState,
+            repr_depth: u64
+        }}
+    />
+
+    <Call fn="snapshot/lower" in={$in.emit.lower} />
+
+    <Call
+        fn="snapshot/represent_facts"
+        in={[
+            $ctx.lower,
+            $in.program,
+            $in.body
+        ]}
+    />
+
+    <Call
+        module="@/analysis/state/entry/emit/execute"
+        in={{
+            state: $in.emit,
+            facts: $ctx.represent_facts
+        }}
+    />
+
+    <Call
+        fn="loop_guard/apply_represented_cache"
+        in={[
+            $ctx.execute.state.lower,
+            $ctx.execute.slots,
+            $ctx.execute.values
+        ]}
+    />
+
+    <Return
+        value={{
+            emit: {
+                log: $ctx.execute.state.log,
+                cache: $ctx.execute.state.cache,
+                lower: $ctx.apply_represented_cache.lower
+            },
+            repr_depth: $ctx.apply_represented_cache.repr_depth
+        }}
+    />
+</Module>

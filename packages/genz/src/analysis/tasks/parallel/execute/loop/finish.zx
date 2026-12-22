@@ -1,0 +1,84 @@
+import { PendingState } from "../model"
+import nextStep from "./next_step"
+import stepAction from "./step_action"
+import wrapSa from "./wrap_sa"
+
+import type {
+    Outcome as FlowOutcome
+} from "@/analysis/iteration/workflow/execute"
+import type { Dispatch, Evaluation } from "../model"
+import type { Pending } from "./model"
+
+export type Input = {
+    eval: Evaluation.Omit("emit", "loop_mode", "resume"),
+    pending: Pending,
+    outcome: FlowOutcome
+}
+
+export type Output = Dispatch
+
+export default function (in: Input): Output {
+    const { eval, pending, outcome } = in
+    const { emit, dereference, next, expression } = outcome
+
+    if (dereference.is_not_null && dereference) {
+        return {
+            emit,
+            uses_context: false,
+            uses_io: false,
+            pending: PendingState.Loop(pending),
+            action: stepAction({})
+        }
+    }
+
+    if (next.is_not_null) {
+        const stepped = nextStep({
+            eval,
+            emit,
+            pending,
+            next
+        })
+
+        return {
+            emit: stepped.emit,
+            uses_context: false,
+            uses_io: false,
+            pending: PendingState.Loop(stepped.pending),
+            action: stepAction({
+                op: stepped.op
+            })
+        }
+    }
+
+    if (expression.is_not_null) {
+        if (pending.string_append_used) {
+            const wrapped = wrapSa({
+                eval,
+                emit,
+                buf_names: pending.buf_names,
+                init_names: pending.init_names,
+                loop_expr: expression
+            })
+
+            return {
+                emit: wrapped.emit,
+                expression: wrapped.value,
+                uses_context: false,
+                uses_io: false
+            }
+        }
+
+        return {
+            emit,
+            expression,
+            uses_context: false,
+            uses_io: false
+        }
+    }
+
+    return {
+        emit,
+        uses_context: false,
+        uses_io: false
+    }
+}

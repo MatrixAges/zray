@@ -3,26 +3,22 @@ import { max_u32 } from "core/const"
 import { ExpressionKind } from "core/expression_table/kinds"
 import { requireAllocation } from "memory"
 
+import { emitPublish } from "@/analysis/lower_state/emit"
 import { empty as emptyExpressions } from "@/ast/expressions"
 import emptyForms from "@/ast/expressions/forms/empty"
-import { astExpressionCount, publish as publishAstRows } from "@/ast/rows"
 import { ExpressionsKind } from "@/printer/model"
 
 import anchorValue from "./anchor"
 import emitFieldPath from "./emit_field_path"
 import emitIndex from "./emit_index"
 import readList from "./items"
-import segment from "./segment"
 
-import type { AstWriter } from "ast_rows"
-import type { Lowering } from "lowering_host"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Anchors, Path } from "../../access/projection"
 import type { Operand } from "./model"
 
 export type Source = Path & {
     expression_types: u32[],
-    frame: Lowering,
-    writer: AstWriter,
     anchors: Anchors,
     proven_bounds: bool[],
     names?: u8[][]
@@ -35,6 +31,7 @@ export type Cursor = {
 }
 
 export type Output = {
+    emit: EmitState,
     cursor?: Cursor,
     request?: Operand,
     root?: u32,
@@ -42,17 +39,31 @@ export type Output = {
 }
 
 export type Input = {
+    emit: EmitState,
     source: Source,
     cursor?: Cursor,
     value?: u32
 }
 
+export type RootedValue = {
+    emit: EmitState,
+    value: u32
+}
+
+export type RootRequest = {
+    source: Source,
+    pending?: u32,
+    anchor: u32,
+    value: u32,
+    proven: bool
+}
+
 export default function (in: Input): Output {
-    const { source, cursor, value } = in
-    const { anchor, frame, writer, fields, keys, starts, ends } = source
+    const { emit, source, cursor, value } = in
+    const { anchor, fields, keys, starts, ends } = source
 
     if (anchor.is_null) {
-        return {}
+        return { emit }
     }
 
     if (value.is_null) {
@@ -62,21 +73,24 @@ export default function (in: Input): Output {
         if (!source.managed && is_ref) {
             if (names.is_not_null) {
                 const symbol = source.anchors.lhs[anchor]
-                const ref_root = emitDirectReference(writer, names[symbol])
+                const ref_res = emitDirectReference(emit, names[symbol])
 
                 if (source.first_key.is_not_null) {
+                    const seg = emitFieldPath({
+                        emit: ref_res.emit,
+                        target: ref_res.value,
+                        fields,
+                        start: source.first_start,
+                        end: source.first_end,
+                        owned_names: source.owned_names
+                    })
+
                     return {
+                        emit: seg.emit,
                         cursor: {
                             source,
                             remaining: keys.length,
-                            target: segment({
-                                writer,
-                                value: ref_root,
-                                fields,
-                                start: source.first_start,
-                                end: source.first_end,
-                                owned_names: source.owned_names
-                            })
+                            target: seg.value
                         },
                         request: {
                             id: source.first_key,
@@ -86,15 +100,18 @@ export default function (in: Input): Output {
                     }
                 }
 
+                const final = emitFieldPath({
+                    emit: ref_res.emit,
+                    target: ref_res.value,
+                    fields,
+                    start: 0,
+                    end: source.prefix,
+                    owned_names: source.owned_names
+                })
+
                 return {
-                    root: emitFieldPath({
-                        writer,
-                        target: ref_root,
-                        fields,
-                        start: 0,
-                        end: source.prefix,
-                        owned_names: source.owned_names
-                    }),
+                    emit: final.emit,
+                    root: final.value,
                     used_symbol: symbol
                 }
             }
@@ -115,6 +132,7 @@ export default function (in: Input): Output {
         }
 
         return {
+            emit,
             cursor: {
                 source,
                 remaining: keys.length
@@ -143,60 +161,67 @@ export default function (in: Input): Output {
     const in_bounds = step_index.is_not_null && step_row < source.proven_bounds.length
     const proven = in_bounds && source.proven_bounds[step_row]
 
-    const root = match {
-        pending.is_not_null => emitIndex({
-            frame,
-            writer,
-            values: pending,
-            position: value,
-            proven
-        }),
-        source.managed => readList([
-            writer,
-            source.expression_types[anchor],
-            value
-        ]),
-        _ => value
-    }
+    const rooted = resolveRoot(emit, {
+        source,
+        pending,
+        anchor,
+        value,
+        proven
+    })
 
     const remaining = cursor.is_null ? keys.length : cursor.remaining
+    const first_key = source.first_key
+    const has_first = pending.is_null && first_key.is_not_null
+    const has_more = !has_first && remaining.is_not_zero
 
-    if (pending.is_null && source.first_key.is_not_null) {
+    const position = match {
+        has_more => remaining - 1,
+        _ => 0
+    }
+
+    const seg_start = match {
+        has_first => source.first_start,
+        has_more => starts[position],
+        _ => 0
+    }
+
+    const seg_end = match {
+        has_first => source.first_end,
+        has_more => ends[position],
+        _ => source.prefix
+    }
+
+    const step = emitFieldPath({
+        emit: rooted.emit,
+        target: rooted.value,
+        fields,
+        start: seg_start,
+        end: seg_end,
+        owned_names: source.owned_names
+    })
+
+    if (has_first) {
         return {
+            emit: step.emit,
             cursor: {
                 source,
                 remaining,
-                target: segment({
-                    writer,
-                    value: root,
-                    fields,
-                    start: source.first_start,
-                    end: source.first_end,
-                    owned_names: source.owned_names
-                })
+                target: step.value
             },
             request: {
-                id: source.first_key,
+                id: first_key,
                 layout: false
             }
         }
     }
 
-    if (remaining.is_not_zero) {
-        const position = remaining - 1
-
+    if (has_more) {
         return {
+            emit: step.emit,
             cursor: {
                 source,
                 remaining: position,
-                target: segment({
-                    writer,
-                    value: root,
-                    fields,
-                    start: starts[position],
-                    end: ends[position],
-                    owned_names: source.owned_names
-                })
+                target: step.value
             },
             request: {
                 id: keys[position],
@@ -206,25 +231,43 @@ export default function (in: Input): Output {
     }
 
     return {
-        root: emitFieldPath({
-            writer,
-            target: root,
-            fields,
-            start: 0,
-            end: source.prefix,
-            owned_names: source.owned_names
-        })
+        emit: step.emit,
+        root: step.value
     }
 }
 
-function emitDirectReference(writer: AstWriter, name: u8[]): u32 {
-    const root = astExpressionCount(writer)
+function resolveRoot(emit: EmitState, req: RootRequest): RootedValue {
+    if (req.pending.is_not_null) {
+        return emitIndex({
+            emit,
+            values: req.pending,
+            position: req.value,
+            proven: req.proven
+        })
+    }
+
+    if (req.source.managed) {
+        return readList([
+            emit,
+            req.source.expression_types[req.anchor],
+            req.value
+        ])
+    }
+
+    return {
+        emit,
+        value: req.value
+    }
+}
+
+function emitDirectReference(emit: EmitState, name: u8[]): RootedValue {
+    const root = emit.log.expr_count
 
     requireAllocation(root < max_u32)
 
-    const published = publishAstRows([
-        writer,
-        {
+    const published = emitPublish({
+        state: emit,
+        publication: {
             expression: {
                 source: {
                     ...emptyExpressions({}),
@@ -236,7 +279,10 @@ function emitDirectReference(writer: AstWriter, name: u8[]): u32 {
                 ownership: AstPayloadOwnership.Borrowed
             }
         }
-    ])
+    })
 
-    return root
+    return {
+        emit: published.state,
+        value: root
+    }
 }

@@ -1,48 +1,57 @@
-import {
-    AstPayloadOwnership
-} from "ast_rows"
-import host from "lowering_host"
-import { StoredType } from "lowering_host"
+import { AstPayloadOwnership } from "ast_rows"
 import { requireAllocation } from "memory"
+
+import { emitMaterialize, emitPublish } from "@/analysis/lower_state/emit"
+import { Representation } from "@/ast/builder/types"
 
 import { empty as emptyExpressions } from "../../ast/expressions"
 import emptyForms from "../../ast/expressions/forms/empty"
-import { astExpressionCount, publish as publishAstRows } from "../../ast/rows"
 import emit from "./emit"
 
-import type { AstWriter } from "ast_rows"
 import type { Table } from "core/type_table/model"
-import type { Lowering } from "lowering_host"
+import type { EmitState } from "@/analysis/lower_state/emit"
 
 export type Input = {
-    frame: Lowering,
-    writer: AstWriter,
+    emit: EmitState,
     type_id: u32,
     types: Table,
     values: u32[]
 }
 
-export type Output = u32
+export type Output = {
+    emit: EmitState,
+    root: u32
+}
 
 export default function (in: Input): Output {
-    const { frame, writer, type_id, values } = in
+    const { type_id, values } = in
 
     const child = in.types.first[type_id]
-    const element = host.materializeType(frame, child, StoredType.Type)
-    const target = host.materializeType(frame, type_id, StoredType.AbiType)
+
+    const element = emitMaterialize({
+        state: in.emit,
+        type_id: child,
+        representation: Representation.Type
+    })
+
+    const target = emitMaterialize({
+        state: element.state,
+        type_id,
+        representation: Representation.AbiType
+    })
 
     const output = emit({
         values,
-        element,
-        target,
-        base: astExpressionCount(writer)
+        element: element.id,
+        target: target.id,
+        base: target.state.log.expr_count
     })
 
     requireAllocation(output.valid)
 
-    const published = publishAstRows([
-        writer,
-        {
+    const published = emitPublish({
+        state: target.state,
+        publication: {
             expression: {
                 source: {
                     ...emptyExpressions({}),
@@ -63,7 +72,10 @@ export default function (in: Input): Output {
                 ownership: AstPayloadOwnership.BorrowingText
             }
         }
-    ])
+    })
 
-    return output.root
+    return {
+        emit: published.state,
+        root: output.root
+    }
 }

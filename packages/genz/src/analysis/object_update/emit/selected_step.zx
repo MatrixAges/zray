@@ -16,13 +16,16 @@ export default function (in: Input): Output {
     const { positions } = source.change
 
     const selected_values = match {
-        value.is_not_null => copy(cursor.selected_values).push(value).value,
+        value.is_not_null => appendValue(cursor.selected_values, value),
         _ => cursor.selected_values
     }
 
     const row = selected_values.length
+    const nested = source.nested
 
     const child: u32? = match {
+        nested.is_not_null =>
+            row < nested.leaves.length ? nested.leaves[row].value_expr : null,
         source.selected && row < positions.length =>
             source.fields[positions[row]],
         _ => null
@@ -35,4 +38,11 @@ export default function (in: Input): Output {
         },
         child
     }
+}
+
+function appendValue(values: u32[], value: u32): u32[] {
+    const buf0: u32[] = Array.withCapacity(values.length + 1)
+    const buf1 = buf0.appendSliceAssumeCapacity(values)
+
+    return buf1.appendAssumeCapacity(value)
 }

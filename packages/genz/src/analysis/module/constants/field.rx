@@ -10,8 +10,7 @@
         <Call
             fn="emit_list"
             in={{
-                writer: $in.source.writer,
-                frame: $in.source.frame,
+                emit: $in.source.emit,
                 type_id: $ctx.read.type_id,
                 elem_type: $ctx.read.elem_type,
                 items: $ctx.read.items
@@ -21,9 +20,15 @@
         <Call
             fn="append"
             in={[
-                $in,
+                {
+                    ...$in,
+                    source: {
+                        ...$in.source,
+                        emit: $ctx.emit_list.emit
+                    }
+                },
                 $ctx.read.name,
-                $ctx.emit_list
+                $ctx.emit_list.root
             ]}
         />
 
@@ -33,57 +38,69 @@
             <Call
                 fn="value"
                 in={[
-                    $in.source.writer,
+                    $in.source.emit,
                     $ctx.read.literal
                 ]}
             />
 
             <Call fn="operations.requireAllocation" in={$ctx.value.valid} />
 
-            <Call
-                fn="operations.publishLiteral"
-                in={[
-                    $in.source.writer,
-                    {
-                        expression: $ctx.value.expression
-                    }
-                ]}
-            />
+            <Task name="after_lit" out={$ctx.emitPublish}>
+                <Call
+                    fn="operations.emitPublish"
+                    in={{
+                        state: $in.source.emit,
+                        publication: {
+                            expression: $ctx.value.expression
+                        }
+                    }}
+                />
+            </Task>
 
-            <Call
-                fn="operations.materializeType"
-                in={[
-                    $in.source.frame,
-                    $ctx.read.type_id,
-                    Operations.StoredType.Type
-                ]}
-            />
+            <Task name="mat_type" out={$ctx.emitMaterialize}>
+                <Call
+                    fn="operations.emitMaterialize"
+                    in={{
+                        state: $ctx.task.after_lit.state,
+                        type_id: $ctx.read.type_id,
+                        representation: Operations.Representation.Type
+                    }}
+                />
+            </Task>
 
             <Call
                 fn="cast"
                 in={[
-                    $in.source.writer,
-                    $ctx.materializeType,
+                    $ctx.task.mat_type.state,
+                    $ctx.task.mat_type.id,
                     $ctx.value.root
                 ]}
             />
 
             <Call fn="operations.requireAllocation" in={$ctx.cast.valid} />
 
-            <Call
-                fn="operations.publishCast"
-                in={[
-                    $in.source.writer,
-                    {
-                        expression: $ctx.cast.expression
-                    }
-                ]}
-            />
+            <Task name="after_cast" out={$ctx.emitPublish}>
+                <Call
+                    fn="operations.emitPublish"
+                    in={{
+                        state: $ctx.task.mat_type.state,
+                        publication: {
+                            expression: $ctx.cast.expression
+                        }
+                    }}
+                />
+            </Task>
 
             <Call
                 fn="append"
                 in={[
-                    $in,
+                    {
+                        ...$in,
+                        source: {
+                            ...$in.source,
+                            emit: $ctx.task.after_cast.state
+                        }
+                    },
                     $ctx.read.name,
                     $ctx.cast.root
                 ]}

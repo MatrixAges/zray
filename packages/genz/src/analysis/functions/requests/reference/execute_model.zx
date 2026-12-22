@@ -1,7 +1,5 @@
-import type { AstWriter } from "ast_rows"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Output, Source } from "./model"
-
-export { astExpressionCount } from "@/ast/rows"
 
 export type { Output } from "./model"
 
@@ -11,10 +9,15 @@ export type Plan = {
 }
 
 export type Execute = {
-    writer: AstWriter,
+    emit: EmitState,
     target: Source
 }
 
-export type Publish = Execute.Pick("writer") & {
+export type ExecuteOutput = {
+    emit: EmitState,
+    root: u32
+}
+
+export type Publish = Execute.Pick("emit") & {
     output: Output
 }

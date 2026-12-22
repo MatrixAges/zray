@@ -1,11 +1,14 @@
-import { Emission } from "./flow_model"
+import { EmissionState } from "./flow_model"
 
-import type { Assembly } from "./flow_model"
+import type { AssemblyPrepared, Emission } from "./flow_model"
 
-export type Input = Assembly
+export type Input = AssemblyPrepared
 
 export type Output = Emission
 
 export default function (in: Input): Output {
-    return Emission.Finish(in)
+    return {
+        emit: in.emit,
+        state: EmissionState.Finish(in.assembly)
+    }
 }

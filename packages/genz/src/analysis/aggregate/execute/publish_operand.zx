@@ -1,37 +1,32 @@
-import {
-    AstPayloadOwnership
-} from "ast_rows"
+import integers from "std:integer"
+import { AstPayloadOwnership } from "ast_rows"
 import { requireAllocation } from "memory"
 
-import {
-    effects,
-    origin as readAstOrigin,
-    publish as publishAstRows,
-    retainText
-} from "@/ast/rows"
-import { publishBinding } from "@/ast/statements/publish"
+import { emitOrigin, emitPublish } from "@/analysis/lower_state/emit"
+import { packSpan } from "@/ast/log"
+import { effects } from "@/ast/rows"
+import { bindingColumns } from "@/ast/statements"
 
 import { operandRows, reference } from "../binding"
 
-import type { AstWriter } from "ast_rows"
-import type { Lowering } from "lowering_host"
+import type { EmitState } from "@/analysis/lower_state/emit"
 
 export type Input = {
-    frame: Lowering,
-    writer: AstWriter,
+    emit: EmitState,
     value: u32
 }
 
 export type Output = {
+    emit: EmitState,
     root: u32,
     name: u8[],
     span: u64
 }
 
 export default function (in: Input): Output {
-    const { writer, value } = in
+    const { emit, value } = in
 
-    const current = readAstOrigin(writer)
+    const current = emitOrigin(emit)
 
     const bound = reference({
         expression_base: current.expression_base,
@@ -40,24 +35,39 @@ export default function (in: Input): Output {
 
     requireAllocation(bound.valid)
 
-    const name = retainText([
-        writer,
-        bound.name
-    ])
+    const name = bound.name
 
     const rows = operandRows({
         name,
         value
     })
 
-    const span = publishBinding({
-        writer,
-        rows: rows.statements
+    const columns = bindingColumns(rows.statements)
+    const start = emit.log.stmt_count
+    const count: u32 = integers.narrow(columns.rows.tags.length)
+
+    const published_binding = match {
+        count.is_not_zero => emitPublish({
+            state: emit,
+            publication: {
+                statement: {
+                    source: columns.rows,
+                    variables: columns.variables,
+                    ownership: AstPayloadOwnership.BorrowingText
+                }
+            }
+        }).state,
+        _ => emit
+    }
+
+    const span = packSpan({
+        start,
+        len: count
     })
 
-    const published = publishAstRows([
-        writer,
-        {
+    const published = emitPublish({
+        state: published_binding,
+        publication: {
             effects: effects([
                 bound.serial,
                 false
@@ -67,9 +77,10 @@ export default function (in: Input): Output {
                 ownership: AstPayloadOwnership.Borrowed
             }
         }
-    ])
+    })
 
     return {
+        emit: published.state,
         root: bound.root,
         name,
         span

@@ -2,6 +2,7 @@ import { AstPayloadOwnership } from "ast_rows"
 import { scalar_void } from "core/type_table/const"
 import { requireAllocation } from "memory"
 
+import { emitOrigin, emitPublish } from "@/analysis/lower_state/emit"
 import { fresh } from "@/ast"
 import {
     address,
@@ -19,7 +20,7 @@ import {
     unit,
     variable
 } from "@/ast/context"
-import { effects, origin as astOrigin, publish as publishAstRows } from "@/ast/rows"
+import { effects } from "@/ast/rows"
 import { branch, breakValue, header as statementHeader } from "@/ast/statements"
 import {
     ExpressionsBuiltinName,
@@ -30,22 +31,25 @@ import {
 
 import { cold_hint } from "../../intrinsics/index"
 
-import type { AstWriter } from "ast_rows"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Node, State as Context } from "@/ast/context"
 
 export type Input = {
-    writer: AstWriter,
+    emit: EmitState,
     type_id: u32,
     type_expr: u32,
     value: u32
 }
 
-export type Output = u32
+export type Output = {
+    emit: EmitState,
+    value: u32
+}
 
 export default function (in: Input): Output {
-    const { writer } = in
+    const { emit } = in
 
-    const origin = astOrigin(writer)
+    const origin = emitOrigin(emit)
     const start = initialize(origin)
 
     const label = fresh({
@@ -156,9 +160,9 @@ export default function (in: Input): Output {
 
     requireAllocation(wrapped.state.valid)
 
-    const published = publishAstRows([
-        writer,
-        {
+    const published = emitPublish({
+        state: emit,
+        publication: {
             expression: {
                 source: wrapped.state.expressions,
                 forms: wrapped.state.forms,
@@ -174,9 +178,12 @@ export default function (in: Input): Output {
                 false
             ])
         }
-    ])
+    })
 
-    return wrapped.id
+    return {
+        emit: published.state,
+        value: wrapped.id
+    }
 }
 
 function emitThrowBody(hinted: Context, value: u32): {

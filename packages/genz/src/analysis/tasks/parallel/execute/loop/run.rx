@@ -12,10 +12,16 @@
         out={Parallel.Dispatch}
     />
 
+    <Call fn="split_eval" in={$in.eval} />
+
     <Call
         fn="mode"
         in={{
-            eval: $in.eval,
+            id: $ctx.split_eval.meta.id,
+            value_mode: $ctx.split_eval.meta.value_mode,
+            loop_context: $ctx.split_eval.meta.loop_context,
+            layouts: $ctx.split_eval.meta.scope.layouts,
+            call: $ctx.split_eval.meta.call,
             override: $in.override
         }}
     />
@@ -31,7 +37,7 @@
     <Call
         fn="input"
         in={{
-            eval: $in.eval,
+            eval: $ctx.split_eval.meta,
             mode: $ctx.mode,
             dereferenced: $ctx.resume.dereferenced
         }}
@@ -41,85 +47,20 @@
         module="@/analysis/iteration/workflow/execute/run"
         in={{
             ...$ctx.input,
+            emit: $ctx.split_eval.emit,
             continuation: $ctx.resume.continuation,
             reply: $ctx.resume.receipt
         }}
     />
 
-    <If on={$ctx.run.dereference.is_not_null && $ctx.run.dereference}>
-        <Call fn="step_action" in={{}} />
-
-        <Return
-            value={{
-                uses_context: false,
-                uses_io: false,
-                pending: Parallel.PendingState.Loop($ctx.resume.pending),
-                action: $ctx.step_action
-            }}
-        />
-    </If>
-
-    <If on={$ctx.run.next.is_not_null}>
-        <Call
-            fn="next_step"
-            in={{
-                eval: $in.eval,
-                pending: $ctx.resume.pending,
-                next: $ctx.run.next
-            }}
-        />
-
-        <Call
-            fn="step_action"
-            in={{
-                op: $ctx.next_step.op
-            }}
-        />
-
-        <Return
-            value={{
-                uses_context: false,
-                uses_io: false,
-                pending: Parallel.PendingState.Loop($ctx.next_step.pending),
-                action: $ctx.step_action
-            }}
-        />
-    </If>
-
-    <If on={$ctx.run.expression.is_not_null}>
-        <If on={$ctx.resume.pending.string_append_used}>
-            <Call
-                fn="wrap_sa"
-                in={{
-                    eval: $in.eval,
-                    buf_names: $ctx.resume.pending.buf_names,
-                    init_names: $ctx.resume.pending.init_names,
-                    loop_expr: $ctx.run.expression
-                }}
-            />
-
-            <Return
-                value={{
-                    expression: $ctx.wrap_sa,
-                    uses_context: false,
-                    uses_io: false
-                }}
-            />
-        </If>
-
-        <Return
-            value={{
-                expression: $ctx.run.expression,
-                uses_context: false,
-                uses_io: false
-            }}
-        />
-    </If>
-
-    <Return
-        value={{
-            uses_context: false,
-            uses_io: false
+    <Call
+        fn="finish"
+        in={{
+            eval: $ctx.split_eval.meta,
+            pending: $ctx.resume.pending,
+            outcome: $ctx.run
         }}
     />
+
+    <Return value={$ctx.finish} />
 </Module>

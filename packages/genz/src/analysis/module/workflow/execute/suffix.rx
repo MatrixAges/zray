@@ -1,13 +1,14 @@
 <Module>
     <Type from="model" as="Workflow" />
     <Type from="kind/operation" as="Operation" />
+    <Type from="suffix_start" as="Suffix" />
 
-    <Args in={[Workflow.Finish, Operation.State]} out={u64} />
+    <Args in={[Workflow.Finish, Operation.State]} out={Suffix.SpanOutput} />
 
     <Call
         module="suffix_start"
         in={{
-            writer: $in[0].writer,
+            emit: $in[0].emit,
             function_file: $in[0].function_file,
             uses_parallel: $in[1].uses_parallel
         }}
@@ -17,7 +18,7 @@
         fn="comparison_cursor"
         in={[
             {
-                ...$in[0].pick("frame", "writer"),
+                emit: $ctx.suffix_start.emit,
                 ...$in[1].pick(
                     "comparisons",
                     "scalars",
@@ -33,15 +34,18 @@
         <Call module="comparison" />
     </Loop>
 
-    <Call fn="@/ast/rows/count/declarations" in={$in[0].writer} />
-
     <Call
         fn="declaration_span"
         in={[
-            $ctx.suffix_start,
-            $ctx.declarations
+            $ctx.suffix_start.start,
+            $ctx.comparison.emit.log.decl_count
         ]}
     />
 
-    <Return value={$ctx.declaration_span} />
+    <Return
+        value={{
+            emit: $ctx.comparison.emit,
+            start: $ctx.declaration_span
+        }}
+    />
 </Module>

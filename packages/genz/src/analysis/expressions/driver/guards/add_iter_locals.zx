@@ -1,0 +1,45 @@
+import insertMemberIdx from "@/analysis/members/add"
+
+import type { LowerState } from "@/analysis/lower_state"
+
+export type Input = {
+    lower: LowerState,
+    locals: u32[]
+}
+
+export type Output = LowerState
+
+export default function (in: Input): Output {
+    const { lower, locals } = in
+
+    if (lower.iteration_stack.is_empty || locals.is_empty) {
+        return lower
+    }
+
+    const top = lower.iteration_stack.length - 1
+    const ctx = lower.iteration_stack[top]
+
+    const next_syms = loop({
+        idx: 0,
+        syms: {
+            count: ctx.symbols.count,
+            keys: copy(ctx.symbols.keys),
+            buckets: copy(ctx.symbols.buckets)
+        }
+    }, {
+        while: s => s.idx < locals.length,
+        next: s => {
+            s.syms = insertMemberIdx({ index: s.syms, key: locals[s.idx] })
+            s.idx += 1
+        },
+        return: s => s.syms
+    })
+
+    return {
+        ...lower,
+        iteration_stack: copy(lower.iteration_stack).with(
+            top,
+            { ...ctx, symbols: next_syms }
+        )
+    }
+}

@@ -9,7 +9,6 @@ pub const ParserModules = struct {
     bindings: []const ModuleBinding,
     execution: *std.Build.Module,
     io: *std.Build.Module,
-    execution_host_bridge: *std.Build.Module,
     pub fn get(self: @This(), name: []const u8) *std.Build.Module {
         for (self.bindings) |binding| {
             if (std.mem.eql(u8, binding.metadata.entry.name, name)) return binding.module;
@@ -85,7 +84,6 @@ pub fn create(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.bui
     });
 
     genz.addImport("zxc_standard", parser.standard);
-    genz.addImport("execution_host_bridge", parser.execution_host_bridge);
     module.addImport("zxc_standard", parser.standard);
     module.addImport("generated_bootstrap_constants", parser.get("bootstrap_constants"));
     module.addImport("generated_execution_rx_facade", parser.get("execution_rx_facade"));
@@ -93,8 +91,6 @@ pub fn create(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.bui
     parser.execution.addImport("output_host", module);
     parser.execution.addImport("hardware_graph_host", module);
     genz.addImport("execution_abi", parser.execution.import_table.get("zxc_abi").?);
-    parser.execution.addImport("lowering_host", genz);
-    parser.execution.addImport("ast_rows", genz);
 
     for (parser.bindings) |binding| {
         if (binding.metadata.entry.owner == .compiler) module.addImport(binding.metadata.import_name, binding.module);

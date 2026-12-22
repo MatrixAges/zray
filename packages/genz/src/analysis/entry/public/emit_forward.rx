@@ -1,25 +1,39 @@
 <Module>
     <Type from="forward" as="Forward" />
 
-    <Args in={Forward.Execute} out={Forward.Output} />
+    <Args in={Forward.Execute} out={Forward.Emitted} />
 
     <Call fn="forward" in={$in.source} />
 
     <If on={$ctx.forward.is_not_null}>
         <Call
-            module="../../functions/requests/reference/apply"
+            module="../../functions/requests/reference/execute"
             in={{
-                writer: $in.writer,
                 target: {
                     ...$in.target,
                     id: $ctx.forward,
                     variant: Forward.Variant.Value
-                }
+                },
+                expression_base: $in.state.log.expr_count
             }}
         />
 
-        <Return value={$ctx.apply} />
+        <Call
+            fn="publish_forward"
+            in={{
+                state: $in.state,
+                id: $ctx.forward,
+                output: $ctx.execute
+            }}
+        />
+
+        <Return value={$ctx.publish_forward} />
     </If>
 
-    <Return value={null} />
+    <Return
+        value={{
+            state: $in.state,
+            root: null
+        }}
+    />
 </Module>

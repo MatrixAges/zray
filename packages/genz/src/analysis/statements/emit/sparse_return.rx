@@ -18,34 +18,35 @@
     >
         <Call
             fn="apply_store_write"
-            in={[
-                $in.context.writer,
-                $in.pending.write.target,
-                $in.value
-            ]}
+            in={{
+                emit: $in.emit,
+                target: $in.pending.write.target,
+                value: $in.value
+            }}
         />
 
         <If on={$in.fallthrough}>
             <Call
-                fn="@/ast/rows/collect_spans"
-                in={[
-                    $in.context.writer,
-                    [],
-                    [],
-                    [
+                fn="../rows.collectAstSpans"
+                in={{
+                    emit: $ctx.apply_store_write.emit,
+                    starts: [],
+                    counts: [],
+                    parts: [
                         $in.pending.write.branch,
-                        $ctx.apply_store_write
+                        $ctx.apply_store_write.span
                     ],
-                    0,
-                    true,
-                    false
-                ]}
+                    last: 0,
+                    at_tail: true,
+                    declarations: false
+                }}
             />
 
             <Return
                 value={{
+                    emit: $ctx.collectAstSpans.emit,
                     body: {
-                        span: $ctx.collect_spans,
+                        span: $ctx.collectAstSpans.span,
                         consumed_previous: false
                     }
                 }}
@@ -55,11 +56,12 @@
         <Call
             fn="result_publish"
             in={{
-                ...$in.context.pick("frame", "writer", "commit_apply"),
+                emit: $ctx.apply_store_write.emit,
+                commit_apply: $in.context.commit_apply,
                 transaction: true,
                 parts: [
                     $in.pending.write.branch,
-                    $ctx.apply_store_write
+                    $ctx.apply_store_write.span
                 ],
                 value: $in.pending.write.result
             }}
@@ -67,8 +69,9 @@
 
         <Return
             value={{
+                emit: $ctx.result_publish.emit,
                 body: {
-                    span: $ctx.result_publish,
+                    span: $ctx.result_publish.span,
                     consumed_previous: true
                 }
             }}
@@ -94,6 +97,7 @@
             <Call
                 module="sparse_write"
                 in={{
+                    emit: $in.emit,
                     ...$in.pick("context", "edit", "result"),
                     values: $ctx.sparse_operand_result.values
                 }}
@@ -102,7 +106,13 @@
             <Return value={$ctx.sparse_write} />
         </If>
 
-        <Call fn="request_sparse" in={$ctx.sparse_operand_result} />
+        <Call
+            fn="request_sparse"
+            in={[
+                $in.emit,
+                $ctx.sparse_operand_result
+            ]}
+        />
 
         <Return value={$ctx.request_sparse} />
     </If>
@@ -115,7 +125,13 @@
         ]}
     />
 
-    <Call fn="request_sparse" />
+    <Call
+        fn="request_sparse"
+        in={[
+            $in.emit,
+            $ctx.sparse_operands
+        ]}
+    />
 
     <Return value={$ctx.request_sparse} />
 </Module>

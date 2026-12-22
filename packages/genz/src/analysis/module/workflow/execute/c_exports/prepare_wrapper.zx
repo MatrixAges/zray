@@ -4,11 +4,9 @@ import { Kind } from "core/type_table/model"
 
 import lowerType from "@/analysis/types/lowering/type_expression"
 import { append as appendField, empty as emptyFields } from "@/ast/fields"
-import { retainText } from "@/ast/rows"
 
-import type { AstWriter } from "ast_rows"
 import type { Table } from "core/type_table/model"
-import type { Lowering } from "lowering_host"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type {
     CExportItem,
     FnSigInfo,
@@ -16,8 +14,7 @@ import type {
 } from "./model"
 
 export type Input = {
-    writer: AstWriter,
-    frame: Lowering,
+    emit: EmitState,
     types: Table,
     value_functions: bool[],
     input_types: u32[],
@@ -28,35 +25,37 @@ export type Input = {
 export default function (in: Input): Output {
     const { item, sig } = in
 
-    const parameters = loop({
+    const params = loop({
+        emit: in.emit,
         index: 0,
         table: emptyFields({})
     }, {
         while: state => state.index < item.param_names.length,
         next: state => {
-            const ptype_expr = lowerType([
-                in.frame,
-                item.param_types[state.index],
-                false
-            ])
+            const ptype = lowerType({
+                state: state.emit,
+                type_id: item.param_types[state.index],
+                iteration: false
+            })
 
+            state.emit = ptype.state
             state.table = appendField({
                 table: state.table,
                 name: item.param_names[state.index].bytes,
-                value: ptype_expr,
+                value: ptype.id,
                 default_value: null,
                 comptime_parameter: false
             })
             state.index += 1
         },
-        return: state => state.table
+        return: state => state.pick("emit", "table")
     })
 
-    const ret_expr = lowerType([
-        in.frame,
-        item.return_type,
-        false
-    ])
+    const ret = lowerType({
+        state: params.emit,
+        type_id: item.return_type,
+        iteration: false
+    })
 
     const ret_idx: u64 = item.return_type
     const ret_kind = kind(in.types.kinds[ret_idx])
@@ -73,22 +72,28 @@ export default function (in: Input): Output {
 
     const needs_in_type = item.param_names.length >= 2 && sig.takes_ptr
 
+    const in_res = match {
+        needs_in_type => lowerType({
+            state: ret.state,
+            type_id: in.input_types[fid],
+            iteration: false
+        }),
+        _ => {
+            state: ret.state,
+            id: 0
+        }
+    }
+
     const in_type_expr: u32? = match {
-        needs_in_type => lowerType([
-            in.frame,
-            in.input_types[fid],
-            false
-        ]),
+        needs_in_type => in_res.id,
         _ => null
     }
 
     return {
-        symbol_name: retainText([
-            in.writer,
-            item.symbol_name
-        ]),
-        parameters,
-        ret_expr,
+        emit: in_res.state,
+        symbol_name: item.symbol_name,
+        parameters: params.table,
+        ret_expr: ret.id,
         is_void,
         needs_arena,
         in_type_expr

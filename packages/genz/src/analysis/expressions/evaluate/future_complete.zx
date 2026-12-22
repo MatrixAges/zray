@@ -1,42 +1,38 @@
 import { AstPayloadOwnership } from "ast_rows"
 import { requireAllocation } from "memory"
 
-import {
-    collectSpans as collectAstSpans,
-    origin as readAstOrigin,
-    publish as publishAstRows
-} from "@/ast/rows"
-import { publishBasic } from "@/ast/statements/publish"
+import { emitOrigin, emitPublish } from "@/analysis/lower_state/emit"
+import { collectSpans, publishSpan } from "@/analysis/transform/execute/rows"
+import { empty as emptyStatements } from "@/ast/statements"
 
 import { finishStored } from "../../aggregate/execute"
-import emptyStatements from "../../statements/basic/empty"
 import { call as futureCall, cancelResult } from "../../tasks/future"
 
-import type { AstWriter } from "ast_rows"
-import type { Lowering } from "lowering_host"
+import type { EmitState } from "@/analysis/lower_state/emit"
 
 export type Input = [
-    Lowering,
-    AstWriter,
+    EmitState,
     u64,
     u32?,
     u8[]?,
     bool
 ]
 
-export type Output = u32
+export type Output = {
+    emit: EmitState,
+    value: u32
+}
 
 export default function (in: Input): Output {
     const [
-        frame,
-        writer,
+        emit,
         started,
         value,
         name,
         canceling
     ] = in
 
-    const current = readAstOrigin(writer)
+    const current = emitOrigin(emit)
 
     const called = futureCall({
         value,
@@ -62,45 +58,48 @@ export default function (in: Input): Output {
 
     requireAllocation(built.valid)
 
-    const published = publishAstRows([
-        writer,
-        {
+    const published = emitPublish({
+        state: emit,
+        publication: {
             expression: {
                 source: built.expressions,
                 ownership: AstPayloadOwnership.BorrowingText
             }
         }
-    ])
+    })
 
     if (!built.wrap) {
-        return built.root
+        return {
+            emit: published.state,
+            value: built.root
+        }
     }
 
-    const completed = publishBasic([
-        writer,
-        {
+    const completed = publishSpan({
+        emit: published.state,
+        rows: {
             ...emptyStatements({}),
             ...built.statements
-        }
-    ])
+        },
+        ownership: AstPayloadOwnership.Borrowed
+    })
 
-    const span = collectAstSpans([
-        writer,
-        [],
-        [],
-        [
+    const spanned = collectSpans({
+        emit: completed.emit,
+        starts: [],
+        counts: [],
+        parts: [
             started,
-            completed
+            completed.span
         ],
-        0,
-        true,
-        false
-    ])
+        last: 0,
+        at_tail: true,
+        declarations: false
+    })
 
     return finishStored([
-        frame,
-        writer,
-        span,
+        spanned.emit,
+        spanned.span,
         built.root,
         null
     ])

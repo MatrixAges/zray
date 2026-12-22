@@ -2,22 +2,23 @@
     <Type from="model" as="Execution" />
     <Type from="../model" as="Schedule" />
 
-    <Args in={Execution.Step} out={Execution.StepResult} />
+    <Args in={Execution.StepInput} out={Execution.StepResult} />
 
-    <If on={$in.action == Schedule.Action.EndSelection}>
+    <If on={$in.step.action == Schedule.Action.EndSelection}>
         <Call module="selection_finish" in={$in} />
 
         <Return value={$ctx.selection_finish} />
     </If>
 
-    <If on={$in.action == Schedule.Action.Selection}>
+    <If on={$in.step.action == Schedule.Action.Selection}>
         <Call module="selection_open" in={$in} />
 
         <Return value={$ctx.selection_open} />
     </If>
 
     <If
-        on={$in.action == Schedule.Action.Case || $in.action == Schedule.Action.SaveCase}
+        on={$in.step.action == Schedule.Action.Case ||
+            $in.step.action == Schedule.Action.SaveCase}
     >
         <Call module="case_step" in={$in} />
 

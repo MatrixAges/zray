@@ -1,0 +1,343 @@
+import encoding from "std:encoding"
+
+import {
+    addStackSymbol,
+    addStateSymbol,
+    LoopParamKind,
+    LoopStepScope,
+    pushScope,
+    ScopeKind
+} from "@/analysis/lower_state"
+import addMember from "@/analysis/members/add"
+
+import pushIterCtx from "./push_iter_ctx"
+import restoreUpdate from "./restore_update"
+import setPairNames from "./set_pair_names"
+
+import type {
+    IterationContext,
+    LowerState,
+    StringAppendLoop
+} from "@/analysis/lower_state"
+import type { HostOp as LoopHostOp } from "@/analysis/tasks/parallel/execute/loop/model"
+import type { LoopGuardFull } from "../model"
+
+export type Input = {
+    lower: LowerState,
+    guard: LoopGuardFull,
+    op: LoopHostOp,
+    symbol_types: u32[]
+}
+
+export type Output = {
+    lower: LowerState,
+    guard: LoopGuardFull
+}
+
+export default function (in: Input): Output {
+    const { op, symbol_types } = in
+
+    const base: Output = { lower: in.lower, guard: in.guard }
+
+    const after_p = match {
+        op.parameters.is_not_null => bindParameters(base, op),
+        _ => base
+    }
+
+    const rename = op.rename
+
+    const after_rename = match {
+        rename.is_not_null => {
+            lower: setPairNames({
+                lower: after_p.lower,
+                c_id: after_p.guard.state.c_id,
+                s_id: after_p.guard.state.s_id,
+                name: rename
+            }),
+            guard: after_p.guard
+        },
+        _ => after_p
+    }
+
+    const after_upd = applyStepUpdate(after_rename, op)
+
+    return applyStringAppend(after_upd, op, symbol_types)
+}
+
+function applyStepUpdate(state: Output, op: LoopHostOp): Output {
+    const { lower, guard } = state
+
+    const upd = op.update
+
+    if (upd.is_null) {
+        return state
+    }
+
+    const projected = upd.projected
+
+    if (projected.is_null) {
+        return restoreUpdate({ lower, guard })
+    }
+
+    if (projected) {
+        const pushed = pushScope({ state: lower, kind: ScopeKind.Projected })
+        const frame = pushed.scope_stack[pushed.scope_stack.length - 1]
+
+        return {
+            lower: { ...pushed, loop_fields: guard.state.fields },
+            guard: {
+                ...guard,
+                state.step_scope: LoopStepScope.Projected(frame)
+            }
+        }
+    }
+
+    const pushed = pushScope({ state: lower, kind: ScopeKind.Deferred })
+    const frame = pushed.scope_stack[pushed.scope_stack.length - 1]
+
+    return {
+        lower: {
+            ...pushed,
+            flags.deferred_lists: upd.delayed
+        },
+        guard: {
+            ...guard,
+            state.step_scope: LoopStepScope.Ordinary(frame)
+        }
+    }
+}
+
+function applyStringAppend(
+    state: Output,
+    op: LoopHostOp,
+    symbol_types: u32[]
+): Output {
+    const { lower, guard } = state
+
+    const sa = op.string_append
+
+    if (sa.is_null) {
+        return state
+    }
+
+    const sa_index = lower.string_appends.length
+    const sa_sym: u64 = sa.state_symbol
+
+    const state_name = match sa_sym < lower.names.length {
+        true => encoding.decodeUtf8(lower.names[sa_sym]),
+        _ => ""
+    }
+
+    const state_type_id = match sa_sym < symbol_types.length {
+        true => symbol_types[sa_sym],
+        _ => 0
+    }
+
+    const entry: StringAppendLoop = {
+        state_symbol: sa.state_symbol,
+        buf_names: sa.buf_names,
+        init_names: sa.init_names,
+        state_name,
+        state_type_id,
+        matches: sa.matches,
+        used: false
+    }
+
+    return {
+        lower: {
+            ...lower,
+            string_appends: copy(lower.string_appends).push(entry).value
+        },
+        guard: { ...guard, sa_index }
+    }
+}
+
+function bindParameters(state: Output, op: LoopHostOp): Output {
+    const { lower, guard } = state
+
+    const b = op.parameters
+
+    if (b.is_null) {
+        return state
+    }
+
+    const cid = guard.state.c_id
+    const sid = guard.state.s_id
+    const c_idx: u64 = cid
+    const s_idx: u64 = sid
+
+    const mut_c = c_idx < lower.symbols.mutable_symbols.length &&
+        lower.symbols.mutable_symbols[c_idx]
+
+    const mut_s = s_idx < lower.symbols.mutable_symbols.length &&
+        lower.symbols.mutable_symbols[s_idx]
+
+    const saved_state = {
+        count: lower.symbols.state_symbols.count,
+        keys: copy(lower.symbols.state_symbols.keys),
+        buckets: copy(lower.symbols.state_symbols.buckets)
+    }
+
+    const saved_stack = {
+        count: lower.symbols.stack_symbols.count,
+        keys: copy(lower.symbols.stack_symbols.keys),
+        buckets: copy(lower.symbols.stack_symbols.buckets)
+    }
+
+    const m1 = match c_idx < lower.symbols.mutable_symbols.length {
+        true => copy(lower.symbols.mutable_symbols).with(c_idx, true),
+        _ => lower.symbols.mutable_symbols
+    }
+
+    const m2 = match s_idx < m1.length {
+        true => copy(m1).with(s_idx, true),
+        _ => m1
+    }
+
+    const named = setPairNames({
+        lower: { ...lower, symbols.mutable_symbols: m2 },
+        c_id: cid,
+        s_id: sid,
+        name: b.name
+    })
+
+    const deep_depth = named.iteration_stack.length
+    const is_deep = guard.state.param_kind == LoopParamKind.Deep
+    const ctx = guard.state.context
+
+    const next_ctx: IterationContext? = match {
+        is_deep && ctx.is_not_null => updateDeepSymbols(
+            ctx,
+            {
+                cid,
+                sid,
+                add_cond: b.add_condition,
+                add_step: b.add_step
+            }
+        ),
+        _ => ctx
+    }
+
+    const with_ctx = match {
+        is_deep && next_ctx.is_not_null =>
+            pushIterCtx({ lower: named, ctx: next_ctx }),
+        _ => named
+    }
+
+    const next_lower = addLoopParamSymbols({
+        lower: with_ctx,
+        param_kind: guard.state.param_kind,
+        c_id: cid,
+        s_id: sid,
+        add_cond: b.add_condition,
+        add_step: b.add_step
+    })
+
+    return {
+        lower: next_lower,
+        guard: {
+            ...guard,
+            state.context: next_ctx,
+            params.bound: true,
+            params.prev_condition: b.previous_condition,
+            params.prev_step: b.previous_step,
+            params.saved_state: saved_state,
+            params.saved_stack: saved_stack,
+            params.mutable_c: mut_c,
+            params.mutable_s: mut_s,
+            params.has_deep_context: is_deep,
+            params.deep_depth: deep_depth
+        }
+    }
+}
+
+function addLoopParamSymbols(req: {
+    lower: LowerState,
+    param_kind: LoopParamKind,
+    c_id: u32,
+    s_id: u32,
+    add_cond: bool,
+    add_step: bool
+}): LowerState {
+    if (req.param_kind == LoopParamKind.State) {
+        if (!req.add_cond && !req.add_step) {
+            return req.lower
+        }
+
+        const owned_lower: LowerState = {
+            ...req.lower,
+            symbols.state_symbols: {
+                count: req.lower.symbols.state_symbols.count,
+                keys: copy(req.lower.symbols.state_symbols.keys),
+                buckets: copy(req.lower.symbols.state_symbols.buckets)
+            }
+        }
+
+        const w1 = match req.add_cond {
+            true => addStateSymbol({ state: owned_lower, key: req.c_id }),
+            _ => owned_lower
+        }
+
+        if (req.add_step) {
+            return addStateSymbol({ state: w1, key: req.s_id })
+        }
+
+        return w1
+    }
+
+    if (req.param_kind == LoopParamKind.Stack) {
+        if (!req.add_cond && !req.add_step) {
+            return req.lower
+        }
+
+        const owned_lower: LowerState = {
+            ...req.lower,
+            symbols.stack_symbols: {
+                count: req.lower.symbols.stack_symbols.count,
+                keys: copy(req.lower.symbols.stack_symbols.keys),
+                buckets: copy(req.lower.symbols.stack_symbols.buckets)
+            }
+        }
+
+        const w1 = match req.add_cond {
+            true => addStackSymbol({ state: owned_lower, key: req.c_id }),
+            _ => owned_lower
+        }
+
+        if (req.add_step) {
+            return addStackSymbol({ state: w1, key: req.s_id })
+        }
+
+        return w1
+    }
+
+    return req.lower
+}
+
+function updateDeepSymbols(
+    ctx: IterationContext,
+    req: {
+        cid: u32,
+        sid: u32,
+        add_cond: bool,
+        add_step: bool
+    }
+): IterationContext {
+    const base_syms = {
+        count: ctx.symbols.count,
+        keys: copy(ctx.symbols.keys),
+        buckets: copy(ctx.symbols.buckets)
+    }
+
+    const s1 = match req.add_cond {
+        true => addMember({ index: base_syms, key: req.cid }),
+        _ => base_syms
+    }
+
+    const s2 = match req.add_step {
+        true => addMember({ index: s1, key: req.sid }),
+        _ => s1
+    }
+
+    return { ...ctx, symbols: s2 }
+}

@@ -1,0 +1,24 @@
+import type { ActiveBody, ProgramContext } from "@/analysis/lower_state"
+
+export type Input = ProgramContext
+
+export type Output = ActiveBody
+
+export default function (in: Input): Output {
+    return {
+        self_function: null,
+        input_type: in.entry_input_type,
+        output_type: in.entry_output_type,
+        symbols: in.entry_symbols,
+        expressions: in.entry_expressions,
+        control: in.entry_control,
+        root: in.entry_root,
+        stores: in.entry_stores,
+        store_mode: in.entry_store_mode,
+        effective_store_mode: null,
+        contracts: in.entry_contracts,
+        plan: in.entry_plan,
+        entry_flags: in.entry_flags,
+        local_regular_function: false
+    }
+}

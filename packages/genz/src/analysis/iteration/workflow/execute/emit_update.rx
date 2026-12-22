@@ -5,29 +5,10 @@
     <Args in={[Flow.Prepared, Loop.Update]} out={Flow.Outcome} />
 
     <Call
-        fn="projection_resources"
-        in={{
-            ...$in[0].body.pick(
-                "frame",
-                "writer",
-                "conversion",
-                "expressions",
-                "ownership_facts",
-                "result_queries",
-                "result_element_storage",
-                "initial_plan"
-            ),
-            state_active:
-                $in[0].body.state_active || $in[0].body.initial_plan.state_scope
-        }}
-    />
-
-    <Call
         module="emit"
         in={{
             ...$in[0].body.pick(
-                "frame",
-                "writer",
+                "emit",
                 "conversion",
                 "consumer",
                 "scratch",
@@ -42,7 +23,6 @@
                 "expressions",
                 "environment"
             ),
-            result: $ctx.projection_resources,
             assignment_facts: {
                 ...$in[0].body.ownership_facts.pick("types", "selected"),
                 element_storage: $in[0].body.result_element_storage

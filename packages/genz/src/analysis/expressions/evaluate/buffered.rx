@@ -8,9 +8,8 @@
         <Call
             module="../../invocation/execution/iteration"
             in={{
+                emit: $in.emit,
                 source: {
-                    frame: $in.frame,
-                    writer: $in.writer,
                     call_id: $in.id,
                     value_call: $in.call_resolved.prepared.iteration.value_call,
                     inline_lists: $in.buffered.inline_lists,
@@ -27,6 +26,7 @@
         <If on={$ctx.iteration.result.is_not_null}>
             <Return
                 value={{
+                    emit: $ctx.iteration.emit,
                     ready: {
                         expression: $ctx.iteration.result.root,
                         declarations: $ctx.iteration.result.conversion_span,
@@ -35,15 +35,20 @@
                 }}
             />
         </If>
+
+        <Return
+            value={{
+                emit: $ctx.iteration.emit
+            }}
+        />
     </If>
 
     <If on={$in.receipt.is_not_null && $in.receipt.work.call.is_not_null}>
         <Call
             module="../../invocation/execution/iteration"
             in={{
+                emit: $in.emit,
                 source: {
-                    frame: $in.frame,
-                    writer: $in.writer,
                     call_id: $in.id,
                     value_call: $in.receipt.work.call,
                     inline_lists: $in.buffered.inline_lists,
@@ -59,6 +64,7 @@
 
         <Return
             value={{
+                emit: $ctx.iteration.emit,
                 request: {
                     call: $ctx.iteration.prepared
                 }
@@ -70,9 +76,8 @@
         <Call
             module="lit_step"
             in={{
+                emit: $in.emit,
                 source: {
-                    frame: $in.frame,
-                    writer: $in.writer,
                     types: $in.types,
                     expressions: $in.expressions.pick(
                         "kinds",
@@ -97,6 +102,7 @@
         <Call
             fn="../read/evaluate"
             in={{
+                emit: $in.emit,
                 cursor: $in.receipt.work.read,
                 value: $in.receipt.value
             }}
@@ -111,6 +117,7 @@
         <Call
             module="buffered_mutation"
             in={{
+                emit: $in.emit,
                 cursor: $in.receipt.work.mutation,
                 value: $in.receipt.value
             }}
@@ -134,27 +141,28 @@
         <If on={$ctx.throw_probe.matched}>
             <Call
                 fn="../../types/lowering/type_expression"
-                in={[
-                    $in.frame,
-                    $ctx.throw_probe.type_id,
-                    true
-                ]}
+                in={{
+                    state: $in.emit,
+                    type_id: $ctx.throw_probe.type_id,
+                    iteration: true
+                }}
             />
 
             <Call
                 fn="throw_result"
                 in={{
-                    writer: $in.writer,
+                    emit: $ctx.type_expression.state,
                     type_id: $ctx.throw_probe.type_id,
-                    type_expr: $ctx.type_expression,
+                    type_expr: $ctx.type_expression.id,
                     value: $in.receipt.value
                 }}
             />
 
             <Return
                 value={{
+                    emit: $ctx.throw_result.emit,
                     ready: {
-                        expression: $ctx.throw_result,
+                        expression: $ctx.throw_result.value,
                         reused: false
                     }
                 }}
@@ -166,15 +174,16 @@
         <Call
             fn="conditional_result"
             in={[
-                $in.writer,
+                $in.emit,
                 $in.condition
             ]}
         />
 
         <Return
             value={{
+                emit: $ctx.conditional_result.emit,
                 ready: {
-                    expression: $ctx.conditional_result,
+                    expression: $ctx.conditional_result.value,
                     reused: false
                 }
             }}
@@ -185,7 +194,8 @@
         <Call
             module="unpack_run"
             in={{
-                ...$in.pick("frame", "writer", "id"),
+                emit: $in.emit,
+                id: $in.id,
                 expression_types: $in.expressions.types,
                 source: {
                     types: $in.types,
@@ -198,6 +208,7 @@
 
         <Return
             value={{
+                emit: $ctx.unpack_run.emit,
                 ready: {
                     expression: $ctx.unpack_run.root,
                     reused: false,
@@ -243,6 +254,7 @@
     <If on={$ctx.buffered_request.is_not_null}>
         <Return
             value={{
+                emit: $in.emit,
                 request: $ctx.buffered_request
             }}
         />
@@ -255,13 +267,14 @@
                 shared: $in.shared,
                 type_kinds: $in.types.kinds,
                 expression_types: $in.expressions.types,
-                ...$in.pick("frame", "writer", "id"),
+                id: $in.id,
                 expressions: $in.expressions.pick("rhs", "lhs", "extra")
             }}
         />
 
         <Return
             value={{
+                emit: $in.emit,
                 request: {
                     branches: $ctx.conditional_operands
                 }
@@ -284,6 +297,7 @@
         <If on={$ctx.throw_probe.matched}>
             <Return
                 value={{
+                    emit: $in.emit,
                     work: {
                         child: $ctx.throw_probe.operand,
                         layout: false
@@ -294,6 +308,7 @@
 
         <Return
             value={{
+                emit: $in.emit,
                 request: {
                     unpack: $ctx.plan.probe
                 }
@@ -305,9 +320,8 @@
         <Call
             module="../../invocation/execution/iteration"
             in={{
+                emit: $in.emit,
                 source: {
-                    frame: $in.frame,
-                    writer: $in.writer,
                     call_id: $in.id,
                     value_call: $ctx.plan.value_call,
                     inline_lists: $in.buffered.inline_lists,
@@ -322,6 +336,7 @@
 
         <Return
             value={{
+                emit: $ctx.iteration.emit,
                 work: {
                     child: $ctx.iteration.operand.or_zero,
                     layout: false,
@@ -338,9 +353,8 @@
         <Call
             module="lit_step"
             in={{
+                emit: $in.emit,
                 source: {
-                    frame: $in.frame,
-                    writer: $in.writer,
                     types: $in.types,
                     expressions: $in.expressions.pick(
                         "kinds",
@@ -376,6 +390,7 @@
         <If on={$ctx.removed_operand.is_not_null}>
             <Return
                 value={{
+                    emit: $in.emit,
                     request: {
                         term: {
                             id: $ctx.removed_operand,
@@ -394,10 +409,9 @@
         <Call
             module="buffered_mutation"
             in={{
+                emit: $in.emit,
                 cursor: {
                     source: {
-                        lower: $in.frame,
-                        writer: $in.writer,
                         id: $in.id,
                         expressions: $in.expressions.pick(
                             "kinds",
@@ -420,8 +434,7 @@
         in={{
             ...$ctx.plan,
             ...$in.pick(
-                "frame",
-                "writer",
+                "emit",
                 "references",
                 "splice",
                 "id"
@@ -447,7 +460,13 @@
     />
 
     <If on={$ctx.iteration.read.is_not_null}>
-        <Call fn="../read/prepare" in={$ctx.iteration.read} />
+        <Call
+            fn="../read/prepare"
+            in={{
+                ...$ctx.iteration.read,
+                emit: $ctx.iteration.emit
+            }}
+        />
 
         <Call fn="buffered_read" />
 
@@ -457,6 +476,7 @@
     <If on={$ctx.iteration.expression.is_not_null}>
         <Return
             value={{
+                emit: $ctx.iteration.emit,
                 ready: {
                     expression: $ctx.iteration.expression,
                     used_symbol: $ctx.iteration.used_symbol,
@@ -466,5 +486,9 @@
         />
     </If>
 
-    <Return value={{}} />
+    <Return
+        value={{
+            emit: $ctx.iteration.emit
+        }}
+    />
 </Module>

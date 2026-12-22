@@ -1,5 +1,4 @@
-import type { AstWriter } from "ast_rows"
-import type { Lowering } from "lowering_host"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type {
     Outcome as ConsumerOutcome,
     Pending as ConsumerPending,
@@ -9,14 +8,16 @@ import type { Input as ListSelection } from "../../state/list"
 import type { Input as Analysis, Node, Output as Analyzed } from "../model"
 
 export type Input = {
-    frame: Lowering,
-    writer: AstWriter,
+    emit: EmitState,
     analysis: Analysis,
     result_type: u32,
     list_selection: ListSelection
 }
 
-export type Output = u32?
+export type Output = {
+    emit: EmitState,
+    root?: u32
+}
 
 export type Scoped = Input & {
     reusable?: bool,
@@ -32,25 +33,15 @@ export type Literals = {
 }
 
 export type Host = {
-    frame: Lowering,
-    writer: AstWriter,
+    emit: EmitState,
     state_active: bool,
     selected: bool[]
 }
 
-export type Request = {
-    simd?: Input,
-    consumer?: Progress,
-    host?: Host,
-    receipt?: Receipt
-}
-
-export type Response = Dispatch & {
-    consumer?: ConsumerOutcome
-}
+export type CursorInput = Scoped.Omit("emit")
 
 export type Cursor = {
-    input: Scoped,
+    input: CursorInput,
     analysis: Analyzed,
     source?: u32,
     element_type?: u32,
@@ -65,17 +56,32 @@ export type Work = {
 }
 
 export type Receipt = {
+    emit: EmitState,
     work: Work,
     value: u32
 }
 
 export type Dispatch = {
+    emit: EmitState,
     work?: Work,
     root?: u32
 }
 
+export type Request = {
+    emit: EmitState,
+    simd?: Input.Omit("emit"),
+    consumer?: Progress,
+    host?: Host.Omit("emit"),
+    receipt?: Receipt.Omit("emit")
+}
+
+export type Response = Dispatch & {
+    consumer?: ConsumerOutcome
+}
+
 export type Emit = {
-    input: Scoped,
+    emit: EmitState,
+    input: CursorInput,
     analysis: Analyzed,
     source: u32,
     element_type: u32,

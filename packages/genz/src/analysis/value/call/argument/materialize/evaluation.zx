@@ -1,26 +1,34 @@
-import {
-    convertStateValue,
-    StateValueMode
-} from "ast_rows"
+import { StateValueMode } from "ast_rows"
 
-import { publishOperand } from "@/analysis/aggregate/execute"
+import { convertStateValue } from "@/analysis/state/conversion"
+
+import { publishOperand } from "../rows"
 
 import type { StateConversion, StatementSpan } from "ast_rows"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { BorrowedOperand } from "../borrow/model"
-import type { ObservationCursor, Operand as Output } from "./model"
+import type { ObservationCursor, Operand } from "./model"
 
-export type Input = [ObservationCursor, BorrowedOperand]
+export type Input = {
+    emit: EmitState,
+    cursor: ObservationCursor,
+    value: BorrowedOperand
+}
+
+export type Output = {
+    emit: EmitState,
+    operand: Operand
+}
 
 export default function (in: Input): Output {
-    const [cursor, value] = in
+    const { cursor, value } = in
     const { source } = cursor
 
     const id = source.evaluation[cursor.index]
     const row: u64 = id
 
     const bound = publishOperand({
-        frame: source.lowering,
-        writer: source.writer,
+        emit: in.emit,
         value: value.root
     })
 
@@ -36,27 +44,50 @@ export default function (in: Input): Output {
 
     const prior = source.cache_reads[row]
 
-    const cached: StateConversion = match {
-        source.state_active => convertStateValue(
-            source.writer,
+    const converted: { emit: EmitState, conversion: StateConversion } = match {
+        source.state_active => convertEvaluationValue(
+            bound.emit,
             source.expression_types[row],
-            bound.root,
-            StateValueMode.Value,
-            false,
-            null
+            bound.root
         ),
         _ => {
-            root: bound.root,
-            parts: [],
-            last: 0
+            emit: bound.emit,
+            conversion: {
+                root: bound.root,
+                parts: [],
+                last: 0
+            }
         }
     }
 
     return {
-        id,
-        prior,
-        root: bound.root,
-        parts,
-        cached
+        emit: converted.emit,
+        operand: {
+            id,
+            prior,
+            root: bound.root,
+            parts,
+            cached: converted.conversion
+        }
+    }
+}
+
+function convertEvaluationValue(
+    emit: EmitState,
+    type_id: u32,
+    root: u32
+): { emit: EmitState, conversion: StateConversion } {
+    const res = convertStateValue({
+        state: emit,
+        type_id,
+        value: root,
+        mode: StateValueMode.Value,
+        bind: false,
+        ownership: null
+    })
+
+    return {
+        emit: res.state,
+        conversion: res.conversion
     }
 }

@@ -128,18 +128,7 @@ function checkDeclOpaque(
 function isBootstrapOpaque(owner: string, name: string): bool {
     const is_mem = owner == "memory" || owner == "zig:memory"
 
-    if (name == "AtomicRows" && is_mem) {
-        return true
-    }
-
-    const is_ast = owner == "ast_rows" || owner == "zig:ast_rows"
-
-    if (name == "AstSink" && is_ast) {
-        return true
-    }
-
-    return name == "Lowering" &&
-        (owner == "lowering_host" || owner == "zig:lowering_host")
+    return name == "AtomicRows" && is_mem
 }
 
 function issue(

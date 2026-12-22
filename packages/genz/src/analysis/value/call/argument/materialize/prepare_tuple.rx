@@ -1,38 +1,49 @@
 <Module>
     <Type from="model" as="Argument" />
     <Type from="../borrow/model" as="Borrow" />
+    <Type from="@/analysis/lower_state/emit" as="Emit" />
 
-    <Args in={Argument.TupleCursor} out={Argument.Outcome} />
+    <Args
+        in={{
+            emit: Emit.EmitState,
+            cursor: Argument.TupleCursor
+        }}
+        out={Argument.Outcome}
+    />
 
-    <If on={$in.running}>
+    <If on={$in.cursor.running}>
         <Return
             value={{
+                emit: $in.emit,
                 work: {
                     mode: Borrow.Mode.Auto,
-                    id: $in.source.items[$in.index]
+                    id: $in.cursor.source.items[$in.cursor.index]
                 },
                 pending: {
-                    tuple: $in
+                    tuple: $in.cursor
                 }
             }}
         />
+
+        <Else>
+            <Call fn="tuple_layout" in={$in} />
+
+            <Call module="../build" in={$ctx.tuple_layout.publication} />
+
+            <Call
+                fn="tuple_result"
+                in={[
+                    $ctx.build.value,
+                    $ctx.tuple_layout.parts
+                ]}
+            />
+
+            <Return
+                value={{
+                    emit: $ctx.build.emit,
+                    value: $ctx.tuple_result
+                }}
+            />
+        </Else>
     </If>
-
-    <Call fn="tuple_layout" in={$in} />
-
-    <Call module="../build" in={$ctx.tuple_layout.publication} />
-
-    <Call
-        fn="tuple_result"
-        in={[
-            $ctx.build,
-            $ctx.tuple_layout.parts
-        ]}
-    />
-
-    <Return
-        value={{
-            value: $ctx.tuple_result
-        }}
-    />
 </Module>

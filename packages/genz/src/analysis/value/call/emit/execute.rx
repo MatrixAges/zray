@@ -30,20 +30,32 @@
         />
 
         <Call
-            fn="@/analysis/functions/requests/enqueue.publishAstRows"
-            in={[
-                $in.writer,
-                {
+            fn="execute_model.emitPublish"
+            in={{
+                state: $in.emit,
+                publication: {
                     function_request: $ctx.enqueue
                 }
-            ]}
+            }}
         />
+
+        <Call
+            fn="publish_ast"
+            in={{
+                emit: $ctx.emitPublish.state,
+                has_body: $in.has_body,
+                output: $ctx.build
+            }}
+        />
+
+        <Return value={$ctx.publish_ast} />
     </If>
 
     <Call
         fn="publish_ast"
         in={{
-            ...$in.pick("writer", "has_body"),
+            emit: $in.emit,
+            has_body: $in.has_body,
             output: $ctx.build
         }}
     />

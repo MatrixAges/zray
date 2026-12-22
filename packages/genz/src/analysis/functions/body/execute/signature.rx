@@ -2,13 +2,12 @@
     <Type from="model" as="Function" />
     <Type from="@/analysis/statements/rows" as="AST" />
 
-    <Args in={Function.SignatureRequest} out={Function.Signature} />
+    <Args in={Function.SignatureRequest} out={Function.SignatureOutput} />
 
     <Call
         fn="resolve_types"
         in={$in.source.pick(
-            "frame",
-            "writer",
+            "emit",
             "input_id",
             "output_id",
             "value",
@@ -21,7 +20,7 @@
         )}
     />
 
-    <Call fn="@/analysis/statements/rows.readAstOrigin" in={$in.source.writer} />
+    <Call fn="@/analysis/statements/rows.readAstOrigin" in={$ctx.resolve_types.emit} />
 
     <Call
         fn="signature_request"
@@ -40,10 +39,10 @@
     <Call fn="@/ast/expressions/empty_extensions" in={{}} />
 
     <Call
-        fn="@/analysis/statements/rows.appendExpressionRows"
-        in={[
-            $in.source.writer,
-            {
+        fn="@/analysis/lower_state/emit.emitPublish"
+        in={{
+            state: $ctx.resolve_types.emit,
+            publication: {
                 expression: {
                     source: $ctx.build.expressions,
                     forms: {
@@ -59,13 +58,13 @@
                     }
                 }
             }
-        ]}
+        }}
     />
 
     <Call
         fn="signature_facts"
         in={{
-            writer: $in.source.writer,
+            emit: $ctx.emitPublish.state,
             parameters: $ctx.build.parameters,
             return_type: $ctx.build.return_type
         }}
@@ -73,14 +72,17 @@
 
     <Return
         value={{
-            ...$ctx.build.pick(
-                "name",
-                "parameters",
-                "return_type",
-                "exported",
-                "inlined"
-            ),
-            ...$ctx.signature_facts
+            emit: $ctx.emitPublish.state,
+            signature: {
+                ...$ctx.build.pick(
+                    "name",
+                    "parameters",
+                    "return_type",
+                    "exported",
+                    "inlined"
+                ),
+                ...$ctx.signature_facts
+            }
         }}
     />
 </Module>

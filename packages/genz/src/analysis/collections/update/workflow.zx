@@ -1,10 +1,11 @@
 import type { Expressions as TableExpressions } from "core/expression_table/model"
 import type { Table } from "core/type_table/model"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { State as Cache } from "../../expressions/cache"
-import type { Ast, BoundTarget, BoundValue, Spans } from "../workflow"
+import type { BoundTarget, BoundValue, SavedAst, Spans } from "../workflow"
 
 export type Evaluation = {
-    ast: Ast,
+    ast: SavedAst,
     represented: bool,
     fixed_array: bool,
     aligned_slice: bool,
@@ -43,6 +44,7 @@ export type FreshSource = Buffer.Pick("types", "table", "cache") & {
 }
 
 export type Input = Evaluation & {
+    emit: EmitState,
     buffer: Buffer
 }
 
@@ -70,17 +72,20 @@ export type Cursor = {
 }
 
 export type Receipt = {
+    emit: EmitState,
     cursor: Cursor,
     value: u32
 }
 
 export type Dispatch = {
+    emit: EmitState,
     cursor?: Cursor,
     child?: u32,
     expression?: u32
 }
 
 export type Completed = {
+    emit: EmitState,
     source: Evaluation,
     buffer: BufferPlan,
     evaluated: Evaluated & Spans

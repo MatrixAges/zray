@@ -1,0 +1,15 @@
+import { put } from "../expression_map"
+
+import type { LowerState as Output } from "../model"
+import type { ExpressionPutInput as Input } from "./model"
+
+export default function (in: Input): Output {
+    return {
+        ...in.state,
+        cache: put({
+            map: in.state.cache,
+            key: in.key,
+            value: in.value
+        })
+    }
+}

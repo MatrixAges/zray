@@ -1,19 +1,29 @@
 import { publishOperand as bind } from "../../aggregate/execute"
 
-import type { Initial as Output, Input as Update } from "./update_model"
+import type { EmitState } from "@/analysis/lower_state/emit"
+import type { Boxes, Initial, Input as Update } from "./update_model"
 
-export type { Initial as Output } from "./update_model"
+export type Input = Update.Pick("emit", "selected", "in_place") & {
+    boxes?: Boxes,
+    value: u32
+}
 
-export type Input = Update.Pick("frame", "writer", "selected") & {
-    value: u32,
-    in_place: bool
+export type Output = {
+    emit: EmitState,
+    initial: Initial
 }
 
 export default function (in: Input): Output {
-    if (in.in_place) {
+    const boxes = in.boxes
+    const in_place = boxes.is_not_null && in.in_place && boxes.boxed.is_null
+
+    if (in_place) {
         return {
-            root: 0,
-            span: 0
+            emit: in.emit,
+            initial: {
+                root: 0,
+                span: 0
+            }
         }
     }
 
@@ -21,14 +31,21 @@ export default function (in: Input): Output {
 
     if (in.selected) {
         return {
-            root: value,
-            span: 0
+            emit: in.emit,
+            initial: {
+                root: value,
+                span: 0
+            }
         }
     }
 
-    return bind({
-        frame: in.frame,
-        writer: in.writer,
+    const bound = bind({
+        emit: in.emit,
         value
-    }).pick("root", "span")
+    })
+
+    return {
+        emit: bound.emit,
+        initial: bound.pick("root", "span")
+    }
 }

@@ -1,0 +1,17 @@
+import { ScopeForm, ScopeKind } from "./model"
+
+export type Input = ScopeForm
+
+export type Output = ScopeKind
+
+export default function (in: Input): Output {
+    return match in {
+        ScopeForm.Represented => ScopeKind.Represented,
+        ScopeForm.Borrowed => ScopeKind.Borrowed,
+        ScopeForm.Adapter => ScopeKind.Adapter,
+        ScopeForm.Value => ScopeKind.Value,
+        ScopeForm.Iteration => ScopeKind.Iteration,
+        ScopeForm.Projected => ScopeKind.Projected,
+        _ => ScopeKind.Deferred
+    }
+}

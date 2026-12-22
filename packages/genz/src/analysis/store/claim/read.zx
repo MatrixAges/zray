@@ -1,33 +1,35 @@
 import { AstPayloadOwnership } from "ast_rows"
 import { requireAllocation } from "memory"
 
+import { emitOrigin, emitPublish } from "@/analysis/lower_state/emit"
 import { builtin, identifier, initialize } from "@/ast/context"
-import { origin, publish as publishAstRows } from "@/ast/rows"
 import { ExpressionsBuiltinName } from "@/printer/model"
 
 import { context_name } from "../const"
 import observe from "./observe_value"
 import slotPointer from "./slot_pointer"
 
-import type { AstWriter } from "ast_rows"
+import type { EmitState } from "@/analysis/lower_state/emit"
 
 export type Input = {
-    writer: AstWriter,
+    emit: EmitState,
     slot: u32,
     value: u32
 }
 
-export type Output = u32
+export type Output = {
+    emit: EmitState,
+    value: u32
+}
 
 export default function (in: Input): Output {
     const context = identifier({
-        state: initialize(origin(in.writer)),
+        state: initialize(emitOrigin(in.emit)),
         name: context_name.bytes
     })
 
     const slot = slotPointer({
         state: context.state,
-        writer: in.writer,
         context: context.id,
         slot: in.slot
     })
@@ -47,16 +49,19 @@ export default function (in: Input): Output {
 
     requireAllocation(result.state.valid)
 
-    const published = publishAstRows([
-        in.writer,
-        {
+    const published = emitPublish({
+        state: in.emit,
+        publication: {
             expression: {
                 source: result.state.expressions,
                 forms: result.state.forms,
                 ownership: AstPayloadOwnership.BorrowingText
             }
         }
-    ])
+    })
 
-    return result.id
+    return {
+        emit: published.state,
+        value: result.id
+    }
 }

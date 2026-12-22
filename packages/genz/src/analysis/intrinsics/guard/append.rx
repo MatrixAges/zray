@@ -1,36 +1,62 @@
 <Module>
     <Type from="state/model" as="Guard" />
+    <Type from="@/ast/rows" as="AST" />
+    <Type from="@/analysis/lower_state/emit" as="Emit" />
 
-    <Args in={Guard.Publication} out={u64} />
+    <Args
+        in={Guard.Publication}
+        out={{
+            emit: Emit.EmitState,
+            span: u64
+        }}
+    />
 
     <Call module="publish_children" in={$in} />
 
-    <Call fn="../../statements/basic/empty" in={{}} />
+    <Call fn="@/ast/statements/empty" in={{}} />
 
     <Call
-        fn="@/ast/statements/publish/publish_basic"
-        in={[
-            $in.writer,
-            {
-                ...$ctx.empty,
-                ...$in.fragment.roots.pick(
-                    "tags",
-                    "offsets",
-                    "discard",
-                    "assignment_target",
-                    "assignment_value",
-                    "branch_condition",
-                    "branch_yes_start",
-                    "branch_yes_len",
-                    "branch_no_start",
-                    "branch_no_len",
-                    "branch_capture",
-                    "branch_capture_reference",
-                    "branch_error_capture"
-                )
+        fn="@/analysis/lower_state/emit.emitPublish"
+        in={{
+            state: $ctx.publish_children.emit,
+            publication: {
+                statement: {
+                    source: {
+                        ...$ctx.empty,
+                        ...$in.fragment.roots.pick(
+                            "tags",
+                            "offsets",
+                            "discard",
+                            "assignment_target",
+                            "assignment_value",
+                            "branch_condition",
+                            "branch_yes_start",
+                            "branch_yes_len",
+                            "branch_no_start",
+                            "branch_no_len",
+                            "branch_capture",
+                            "branch_capture_reference",
+                            "branch_error_capture"
+                        )
+                    },
+                    ownership: AST.AstPayloadOwnership.Owned
+                }
             }
-        ]}
+        }}
     />
 
-    <Return value={$ctx.publish_basic} />
+    <Call
+        fn="@/ast/log/pack_span"
+        in={{
+            start: $ctx.publish_children.emit.log.stmt_count,
+            len: $in.fragment.roots.tags.length
+        }}
+    />
+
+    <Return
+        value={{
+            emit: $ctx.emitPublish.state,
+            span: $ctx.pack_span
+        }}
+    />
 </Module>

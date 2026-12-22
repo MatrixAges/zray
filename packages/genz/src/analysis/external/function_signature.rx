@@ -2,49 +2,64 @@
     <Type from="declaration_model" as="Native" />
     <Type from="prototype_model" as="Prototype" />
 
-    <Args in={Native.Source} out={Prototype.Output} />
+    <Args in={Native.Source} out={Prototype.Emitted} />
 
     <Call
         fn="signature_source"
         in={$in.pick("signatures", "id")}
     />
 
-    <Call
-        fn="../functions/body/execute/resolve_types"
-        in={{
-            frame: $in.frame,
-            writer: $in.writer,
-            input_id: $ctx.signature_source.input,
-            output_id: $ctx.signature_source.output,
-            value: false,
-            public_value: false,
-            thread: false,
-            borrow_input: false,
-            abi_state: false
-        }}
-    />
+    <Task name="input_type" out={$ctx.type_expression}>
+        <Call
+            fn="@/analysis/types/lowering/type_expression"
+            in={{
+                state: $in.emit,
+                type_id: $ctx.signature_source.input,
+                iteration: false
+            }}
+        />
+    </Task>
 
-    <Call fn="../../ast/rows/origin" in={$in.writer} />
+    <Task name="output_type" out={$ctx.type_expression}>
+        <Call
+            fn="@/analysis/types/lowering/type_expression"
+            in={{
+                state: $ctx.task.input_type.state,
+                type_id: $ctx.signature_source.output,
+                iteration: false
+            }}
+        />
+    </Task>
+
+    <Call fn="model.emitOrigin" in={$ctx.task.output_type.state} />
 
     <Call
         module="prototype"
         in={{
             ...$ctx.signature_source.omit("input", "output"),
             index: $in.id,
-            ...$ctx.resolve_types,
-            bases: $ctx.origin
+            input_type: $ctx.task.input_type.id,
+            output_type: $ctx.task.output_type.id,
+            bases: $ctx.emitOrigin
         }}
     />
 
     <Call fn="publish_prototype" />
 
-    <Call
-        fn="model.publishAstRows"
-        in={[
-            $in.writer,
-            $ctx.publish_prototype
-        ]}
-    />
+    <Task name="after_proto" out={$ctx.emitPublish}>
+        <Call
+            fn="model.emitPublish"
+            in={{
+                state: $ctx.task.output_type.state,
+                publication: $ctx.publish_prototype
+            }}
+        />
+    </Task>
 
-    <Return value={$ctx.prototype} />
+    <Return
+        value={{
+            emit: $ctx.task.after_proto.state,
+            signature: $ctx.prototype
+        }}
+    />
 </Module>

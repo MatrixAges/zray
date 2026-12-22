@@ -1,0 +1,31 @@
+import type { ActiveBody, ProgramContext } from "@/analysis/lower_state"
+
+export type Input = {
+    program: ProgramContext,
+    id: u32,
+    regular: bool
+}
+
+export type Output = ActiveBody
+
+export default function (in: Input): Output {
+    const idx: u64 = in.id
+    const fns = in.program.functions
+
+    return {
+        self_function: in.id,
+        input_type: fns.input_types[idx],
+        output_type: fns.output_types[idx],
+        symbols: in.program.target_symbol ?? in.program.function_symbols[idx],
+        expressions: fns.expressions[idx],
+        control: fns.control[idx],
+        root: fns.roots[idx],
+        stores: fns.stores[idx],
+        store_mode: in.program.function_store_modes[idx],
+        effective_store_mode: null,
+        contracts: fns.contracts[idx],
+        plan: in.program.target_plan ?? in.program.function_plans[idx],
+        entry_flags: in.program.entry_flags,
+        local_regular_function: in.regular
+    }
+}

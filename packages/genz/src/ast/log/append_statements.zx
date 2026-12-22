@@ -1,0 +1,43 @@
+import integers from "std:integer"
+
+import { commitStatementRows } from "@/ast/builder/commit"
+
+import type { AstLog, StatementChunk } from "./model"
+
+export type Input = {
+    log: AstLog,
+    chunk: StatementChunk,
+    selected?: bool
+}
+
+export type Output = AstLog
+
+export default function (in: Input): Output {
+    const { log, chunk } = in
+
+    if (chunk.rows.tags.is_empty) {
+        return log
+    }
+
+    const stmt_delta: u32 = integers.narrow(chunk.rows.tags.length)
+
+    const next_state = commitStatementRows({
+        state: log.state,
+        rows: chunk.rows,
+        variables: chunk.variables,
+        loops: match {
+            chunk.scopes.is_not_null => {
+                scope_start: chunk.scopes.starts,
+                scope_len: chunk.scopes.counts
+            },
+            _ => null
+        },
+        selected: in.selected.or_false
+    }).state
+
+    return {
+        ...log,
+        state: next_state,
+        stmt_count: log.stmt_count + stmt_delta
+    }
+}

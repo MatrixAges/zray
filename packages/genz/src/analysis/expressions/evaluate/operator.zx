@@ -7,16 +7,14 @@ import { materializeType } from "../../state/elements"
 import selectListType from "../../state/list/emit/select_type"
 import isCopyShallow from "./copy_shallow_check"
 
-import type { AstWriter } from "ast_rows"
 import type { Table } from "core/type_table/model"
-import type { Lowering } from "lowering_host"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { ArrayLayout } from "./allocate_array"
 import type { Input as Binary } from "./binary/model"
 import type { Expressions } from "./state/model"
 
 export type Input = {
-    frame: Lowering,
-    writer: AstWriter,
+    emit: EmitState,
     expressions: Expressions,
     types: Table,
     id: u32,
@@ -30,8 +28,6 @@ export type Input = {
 }
 
 export type Unary = {
-    frame: Lowering,
-    writer: AstWriter,
     operator: UnaryOperator,
     operand: u32,
     operand_type: u32,
@@ -49,13 +45,28 @@ export type Unary = {
 }
 
 export type Output = {
-    binary?: Binary,
+    emit: EmitState,
+    binary?: Binary.Omit("emit"),
     unary?: Unary,
     left?: u32
 }
 
+export type MaterializedArray = {
+    emit: EmitState,
+    array?: ArrayLayout
+}
+
+export type MaterializeArrayInput = {
+    emit: EmitState,
+    types: Table,
+    type_id: u32,
+    state_active: bool,
+    element_storage: bool[],
+    represented: bool[]
+}
+
 export default function (in: Input): Output {
-    const { frame, writer, expressions, types, id } = in
+    const { expressions, types, id } = in
 
     const type_id = expressions.types[id]
 
@@ -65,31 +76,24 @@ export default function (in: Input): Output {
         _ => decodeUnaryOperator(expressions.rhs[id]) == UnaryOperator.ArrayWithCapacity
     }
 
-    const array: ArrayLayout? = match {
-        creates_array => {
-            type_id,
-            selected: in.state_active && in.represented[type_id],
-            element: materializeType({
-                frame,
-                source: {
-                    types,
-                    active: in.state_active,
-                    selected: in.represented,
-                    element_storage: in.element_storage
-                },
-                list: type_id
-            })
-        },
-        _ => null
-    }
+    const resolved = resolveArray({
+        emit: in.emit,
+        types,
+        type_id,
+        state_active: in.state_active,
+        element_storage: in.element_storage,
+        represented: in.represented
+    }, creates_array)
+
+    const next_emit = resolved.emit
+    const array = resolved.array
 
     if (in.binary) {
         const base: u64 = expressions.lhs[id]
 
         return {
+            emit: next_emit,
             binary: {
-                frame,
-                writer,
                 array,
                 expressions: expressions.pick("kinds", "types"),
                 types,
@@ -134,9 +138,8 @@ export default function (in: Input): Output {
     }
 
     return {
+        emit: next_emit,
         unary: {
-            frame,
-            writer,
             array,
             operator,
             operand,
@@ -154,6 +157,42 @@ export default function (in: Input): Output {
             shared: in.shared,
             scratch: in.scratch,
             shallow
+        }
+    }
+}
+
+function resolveArray(
+    req: MaterializeArrayInput,
+    creates_array: bool
+): MaterializedArray {
+    if (!creates_array) {
+        return {
+            emit: req.emit,
+            array: null
+        }
+    }
+
+    return materializeArray(req)
+}
+
+function materializeArray(req: MaterializeArrayInput): MaterializedArray {
+    const materialized = materializeType({
+        state: req.emit,
+        source: {
+            types: req.types,
+            active: req.state_active,
+            selected: req.represented,
+            element_storage: req.element_storage
+        },
+        list: req.type_id
+    })
+
+    return {
+        emit: materialized.state,
+        array: {
+            type_id: req.type_id,
+            selected: req.state_active && req.represented[req.type_id],
+            element: materialized.id
         }
     }
 }

@@ -1,14 +1,30 @@
-import host from "lowering_host"
-import { StoredType } from "lowering_host"
+import { emitMaterialize } from "@/analysis/lower_state/emit"
+import { Representation } from "@/ast/builder/types"
 
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { RowLayout as Input } from "./model"
 
-export type Output = u32
+export type Output = {
+    emit: EmitState,
+    value: u32
+}
 
 export default function (in: Input): Output {
     if (!in.represented) {
-        return 0
+        return {
+            emit: in.emit,
+            value: 0
+        }
     }
 
-    return host.materializeType(in.ast.lower, in.source_type, StoredType.StateType)
+    const res = emitMaterialize({
+        state: in.emit,
+        type_id: in.source_type,
+        representation: Representation.StateType
+    })
+
+    return {
+        emit: res.state,
+        value: res.id
+    }
 }

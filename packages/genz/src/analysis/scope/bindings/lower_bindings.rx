@@ -2,9 +2,9 @@
     <Type from="model" as="Scope" />
     <Type from="step_model" as="Step" />
 
-    <Args in={Step.Prepare} out={Step.Outcome} />
+    <Args in={Step.PrepareRequest} out={Step.RunResult} />
 
-    <Call fn="stacked" in={$in} />
+    <Call fn="stacked" in={$in.bindings} />
 
     <Call module="prepare" in={$in} />
 
@@ -12,9 +12,10 @@
         <Call
             fn="outcome/bindings_work"
             in={{
+                emit: $ctx.prepare.emit,
                 work: $ctx.prepare.work,
                 bindings: {
-                    source: $in.source,
+                    source: $in.bindings.source,
                     selection: $ctx.stacked
                 }
             }}
@@ -26,17 +27,24 @@
     <If on={$ctx.prepare.value.is_not_null}>
         <Call
             module="emit_bindings"
-            in={[
-                $in.source,
-                $ctx.stacked,
-                $ctx.prepare.value
-            ]}
+            in={{
+                emit: $ctx.prepare.emit,
+                source: $in.bindings.source,
+                selection: $ctx.stacked,
+                prepared: $ctx.prepare.value
+            }}
         />
 
         <Return value={$ctx.emit_bindings} />
     </If>
 
-    <Call fn="outcome/expression" in={0} />
+    <Call
+        fn="outcome/expression"
+        in={{
+            emit: $ctx.prepare.emit,
+            value: 0
+        }}
+    />
 
     <Return value={$ctx.expression} />
 </Module>

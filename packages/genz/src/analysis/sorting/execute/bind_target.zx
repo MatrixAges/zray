@@ -1,38 +1,56 @@
-import { projectOwnership as projectStateOwnership } from "@/ast/rows"
+import { StateValueMode } from "ast_rows"
+
+import { convertStateValue } from "@/analysis/state/conversion"
 
 import { publishOperand } from "../../aggregate/execute"
 
-import type { ConvertedValue } from "ast_rows"
 import type { BoundTarget as Output, Target as Input } from "./model"
 
 export default function (in: Input): Output {
-    const { lower, writer, target, raw, selected } = in
+    const { emit, target, raw, selected } = in
 
-    const qualified: ConvertedValue = match selected {
-        true => projectStateOwnership([
-            writer,
-            target,
-            raw,
-            null,
-            null
-        ]),
-        _ => {
-            root: raw,
+    if (!selected) {
+        const bound = publishOperand({
+            emit,
+            value: raw
+        })
+
+        return {
+            emit: bound.emit,
+            root: bound.root,
             binding: 0,
-            body: 0
+            body: 0,
+            span: bound.span
         }
     }
 
-    const bound = publishOperand({
-        frame: lower,
-        writer,
-        value: qualified.root
+    const projected = convertStateValue({
+        state: emit,
+        type_id: null,
+        value: raw,
+        mode: StateValueMode.ProjectOwnership,
+        bind: false,
+        ownership: {
+            origin: target,
+            slot: null
+        }
     })
 
+    const bound = publishOperand({
+        emit: projected.state,
+        value: projected.conversion.root
+    })
+
+    const binding: u64 = match {
+        projected.conversion.parts.is_not_empty => projected.conversion.parts[0],
+        _ => 0
+    }
+
     return {
+        emit: bound.emit,
         root: bound.root,
-        binding: qualified.binding,
-        body: qualified.body,
+        binding,
+        body: projected.conversion.last,
         span: bound.span
     }
 }

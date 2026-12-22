@@ -1,11 +1,10 @@
 import {
     AstPayloadOwnership
 } from "ast_rows"
-import host from "lowering_host"
 import { requireAllocation } from "memory"
 
+import { emitPublish } from "@/analysis/lower_state/emit"
 import { empty as emptyExpressions } from "@/ast/expressions"
-import { astExpressionCount, publish as publishAstRows } from "@/ast/rows"
 
 import { Result, result as selectResult } from "../../access/projection"
 import {
@@ -17,6 +16,7 @@ import emitBorrowed from "../../state/list/emit/emit_borrowed"
 import { ReadAction } from "./model"
 import readRepresented from "./represented"
 
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { LoopFields, Member } from "./model"
 
 export type Input = Member & {
@@ -24,11 +24,14 @@ export type Input = Member & {
     raw: bool
 }
 
-export type Output = u32
+export type Output = {
+    emit: EmitState,
+    value: u32
+}
 
 export default function (in: Input): Output {
     const { source, raw } = in
-    const { frame, writer, projection, members, type_id, target_type, index } = in
+    const { emit, projection, members, type_id, target_type, index } = in
 
     const active = projection.is_not_null && !in.iteration && projection.active
     const target_index: u64 = target_type
@@ -42,7 +45,10 @@ export default function (in: Input): Output {
     )
 
     if (unboxed) {
-        return source
+        return {
+            emit,
+            value: source
+        }
     }
 
     const tuple = in.action == ReadAction.TupleField
@@ -71,15 +77,15 @@ export default function (in: Input): Output {
     const built = emitField({
         target: source,
         name,
-        base: astExpressionCount(writer),
+        base: emit.log.expr_count,
         dereference
     })
 
     requireAllocation(built.valid)
 
-    const published = publishAstRows([
-        writer,
-        {
+    const published = emitPublish({
+        state: emit,
+        publication: {
             expression: {
                 source: {
                     ...emptyExpressions({}),
@@ -91,10 +97,13 @@ export default function (in: Input): Output {
                 }
             }
         }
-    ])
+    })
 
     if (projection.is_null || in.iteration) {
-        return built.root
+        return {
+            emit: published.state,
+            value: built.root
+        }
     }
 
     const route = selectResult({
@@ -107,19 +116,29 @@ export default function (in: Input): Output {
         field: true
     })
 
-    return match route {
-        Result.Borrowed => emitBorrowed({
-            lower: frame,
-            writer,
+    if (route == Result.Borrowed) {
+        const borrowed = emitBorrowed({
+            state: published.state,
             type_id,
             value: built.root
-        }),
-        Result.Value => readRepresented({
-            frame,
-            writer,
-            type_id: type_id,
+        })
+
+        return {
+            emit: borrowed.state,
+            value: borrowed.root
+        }
+    }
+
+    if (route == Result.Value) {
+        return readRepresented({
+            emit: published.state,
+            type_id,
             value: built.root
-        }),
-        _ => built.root
+        })
+    }
+
+    return {
+        emit: published.state,
+        value: built.root
     }
 }

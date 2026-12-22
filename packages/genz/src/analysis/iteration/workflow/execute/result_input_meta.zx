@@ -1,0 +1,62 @@
+import { Target } from "./spans"
+
+import type { State as Cache } from "@/analysis/expressions/cache"
+import type { Input as ResultInput } from "../../result/finish/execute/model"
+import type { State as History } from "../../transfer/history/model"
+import type { FinishMeta } from "./emission_model"
+
+export type Input = [
+    FinishMeta,
+    bool,
+    History,
+    Cache
+]
+
+export type Output = ResultInput.Omit("emit")
+
+export default function (in: Input): Output {
+    const [
+        source,
+        skipped,
+        history,
+        cached
+    ] = in
+
+    const { consumer, discard, initial_plan, result } = source
+
+    const target = match {
+        skipped => Target.Skipped,
+        source.projected => Target.Projected,
+        _ => Target.Body
+    }
+
+    return {
+        consumer,
+        result,
+        conversion: {
+            state: result.conversion,
+            layouts: source.layouts
+        },
+        state_active: result.active,
+        target,
+        changed_name: source.changed_name.or_empty,
+        type_id: source.type_id,
+        state: skipped ? source.seed : source.state,
+        initial: source.initial_value,
+        renewals: skipped ? 0 : source.renewal_span,
+        declarations: skipped ? 0 : source.declaration_span,
+        frame_span: skipped ? 0 : source.frame_span,
+        history: copy(history),
+        cached,
+        facts: {
+            consumer: consumer.is_not_null,
+            deep: initial_plan.deep,
+            inline_lists: initial_plan.buffered,
+            converted: initial_plan.state_scope,
+            discard,
+            by_value: initial_plan.by_value,
+            local: initial_plan.local,
+            selected: initial_plan.selected_state
+        }
+    }
+}

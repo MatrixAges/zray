@@ -1,6 +1,7 @@
 import type { StoreMode } from "core/function_table/complete"
 import type { Receipt, Request as Work } from "@/analysis/expressions/evaluate"
 import type { Plan as FmvPlan } from "@/analysis/fmv/model"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Effects } from "@/analysis/statements/emit/set_effects"
 import type {
     SelectionBinding,
@@ -41,7 +42,7 @@ export type TransactionPlan = {
 }
 
 export type PreludeState = Prelude.Omit(
-    "writer",
+    "emit",
     "exported",
     "needs_io",
     "needs_process",
@@ -132,7 +133,13 @@ export type LowerWithPlan = Lower.Omit("tx_plan") & {
     tx_plan: TransactionPlan
 }
 
+export type Predicate = {
+    row: u64,
+    expression: u32
+}
+
 export type Outcome = {
+    emit: EmitState,
     state?: State,
     result?: Output,
     effects?: Effects,
@@ -143,9 +150,4 @@ export type Outcome = {
     open_predicate?: Predicate,
     read_prelude?: bool,
     publish?: Published
-}
-
-export type Predicate = {
-    row: u64,
-    expression: u32
 }

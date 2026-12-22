@@ -17,7 +17,7 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const { transaction, writer, store_count } = in.source
+    const { transaction, emit, store_count } = in.source
 
     const plan = in.plan
 
@@ -29,7 +29,7 @@ export default function (in: Input): Output {
             control: transaction.control,
             first: transaction.first,
             count: transaction.count,
-            writer,
+            emit,
             store_count
         },
         fallthrough: {
@@ -46,7 +46,7 @@ export default function (in: Input): Output {
             eff_uses_process: plan.eff_uses_process,
             commit_apply: plan.commit_apply,
             body: transaction.pick("control", "block"),
-            writer
+            emit
         },
         skip_body: plan.tx_op.is_not_zero && plan.tx_op != 4
     }

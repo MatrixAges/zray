@@ -1,17 +1,21 @@
-import { collectSpans } from "@/ast/rows"
+import { emitPublish } from "@/analysis/lower_state/emit"
 
+import { layout, word_radix } from "../../node_headers/block"
 import advance from "./advance"
 
-import type { Branch, Cursor } from "./collect"
+import type { EmitState } from "@/analysis/lower_state/emit"
+import type { LayoutRequest } from "../../node_headers/block"
+import type { Branch, Cursor, Step } from "./collect"
 
 export type Input = {
+    emit: EmitState,
     cursor: Cursor,
     branch: Branch,
     span: u64,
     previous: u32
 }
 
-export type Output = Cursor
+export type Output = Step
 
 export default function (in: Input): Output {
     const cursor: Cursor = {
@@ -25,45 +29,99 @@ export default function (in: Input): Output {
     if (sibling.is_null) {
         const subject = in.branch.subject
 
-        const span = match {
-            subject.is_null => in.span,
-            _ => collectSpans([
-                cursor.source.writer,
-                [],
-                [],
-                [subject.span],
-                in.span,
-                true,
-                false
-            ])
+        if (subject.is_null) {
+            if (cursor.parents.is_not_empty) {
+                return {
+                    emit: in.emit,
+                    cursor: {
+                        ...cursor,
+                        branch: cursor.parents[cursor.parents.length - 1],
+                        parents: cursor.parents.slice(0, cursor.parents.length - 1),
+                        nested_span: in.span
+                    }
+                }
+            }
+
+            return {
+                emit: in.emit,
+                cursor: {
+                    ...advance([
+                        cursor,
+                        cursor.remaining - 1,
+                        in.span
+                    ]),
+                    reused: in.previous
+                }
+            }
         }
+
+        const span_request: LayoutRequest = {
+            starts: [],
+            counts: [],
+            parts: [subject.span],
+            last: in.span,
+            end: in.emit.log.stmt_count,
+            at_tail: true
+        }
+
+        const block = layout(span_request)
+
+        const next_emit = match {
+            block.append => emitPublish({
+                state: in.emit,
+                publication: {
+                    span: {
+                        ...span_request.pick(
+                            "starts",
+                            "counts",
+                            "parts",
+                            "last"
+                        ),
+                        count: block.count,
+                        declarations: false
+                    }
+                }
+            }).state,
+            _ => in.emit
+        }
+
+        const span = block.start * word_radix + block.count
 
         if (cursor.parents.is_not_empty) {
             return {
-                ...cursor,
-                branch: cursor.parents[cursor.parents.length - 1],
-                parents: cursor.parents.slice(0, cursor.parents.length - 1),
-                nested_span: span
+                emit: next_emit,
+                cursor: {
+                    ...cursor,
+                    branch: cursor.parents[cursor.parents.length - 1],
+                    parents: cursor.parents.slice(0, cursor.parents.length - 1),
+                    nested_span: span
+                }
             }
         }
 
         return {
-            ...advance([
-                cursor,
-                cursor.remaining - 1,
-                span
-            ]),
-            reused: in.previous
+            emit: next_emit,
+            cursor: {
+                ...advance([
+                    cursor,
+                    cursor.remaining - 1,
+                    span
+                ]),
+                reused: in.previous
+            }
         }
     }
 
     return {
-        ...cursor,
-        branch: {
-            id: in.branch.id,
-            index: sibling,
-            subject: in.branch.subject,
-            tail: in.span
+        emit: in.emit,
+        cursor: {
+            ...cursor,
+            branch: {
+                id: in.branch.id,
+                index: sibling,
+                subject: in.branch.subject,
+                tail: in.span
+            }
         }
     }
 }

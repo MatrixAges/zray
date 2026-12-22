@@ -8,7 +8,7 @@
         <Call
             module="@/analysis/state/elements/execute"
             in={{
-                source: $in.conversion,
+                state: $in.emit,
                 list: $in.list_type,
                 operation: Element.Operation.Read,
                 active: $in.state_active,
@@ -19,24 +19,27 @@
         />
 
         <Call
-            fn="rows.collectAstSpans"
-            in={[
-                $in.worker_writer,
-                [],
-                [],
-                [$ctx.execute.binding],
-                $ctx.execute.body,
-                false,
-                false
-            ]}
+            fn="rows.collectSpans"
+            in={{
+                emit: $ctx.execute.state,
+                starts: [],
+                counts: [],
+                parts: [$ctx.execute.binding],
+                last: $ctx.execute.body,
+                at_tail: false,
+                declarations: false
+            }}
         />
 
         <Call
             fn="advance_operand"
             in={[
-                $in,
+                {
+                    ...$in,
+                    emit: $ctx.collectSpans.emit
+                },
                 $ctx.execute.root,
-                $ctx.collectAstSpans
+                $ctx.collectSpans.span
             ]}
         />
 

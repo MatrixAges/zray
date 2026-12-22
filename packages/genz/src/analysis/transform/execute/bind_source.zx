@@ -1,7 +1,8 @@
-import { publishOperand } from "../../aggregate/execute"
 import { items as readList } from "../../expressions/read"
+import { publishOperand } from "./rows"
 
 import type { StatementValue } from "ast_rows"
+import type { EmitState } from "../../lower_state/emit"
 import type { Ast } from "./model"
 
 export type Input = {
@@ -13,6 +14,7 @@ export type Input = {
 }
 
 export type Output = StatementValue & {
+    emit: EmitState,
     extra_span: u64,
     raw_source?: u32
 }
@@ -22,24 +24,23 @@ export default function (in: Input): Output {
 
     if (in.selected_in_place) {
         const raw = publishOperand({
-            frame: ast.lower,
-            writer: ast.writer,
+            emit: ast.emit,
             value: in.value
         })
 
         const items = readList([
-            ast.writer,
+            raw.emit,
             in.source_type,
             raw.root
         ])
 
         const bound = publishOperand({
-            frame: ast.lower,
-            writer: ast.writer,
-            value: items
+            emit: items.emit,
+            value: items.value
         })
 
         return {
+            emit: bound.emit,
             root: bound.root,
             span: raw.span,
             extra_span: bound.span,
@@ -47,19 +48,19 @@ export default function (in: Input): Output {
         }
     }
 
-    const value = readList([
-        ast.writer,
+    const items = readList([
+        ast.emit,
         in.source_type,
         in.value
     ])
 
     const bound = publishOperand({
-        frame: ast.lower,
-        writer: ast.writer,
-        value
+        emit: items.emit,
+        value: items.value
     })
 
     return {
+        emit: bound.emit,
         ...bound.pick("root", "span"),
         extra_span: 0,
         raw_source: null

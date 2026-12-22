@@ -4,19 +4,22 @@ import type { Result as Input } from "@/analysis/consumer/read/model"
 import type { ProjectOutcome as Output } from "./model"
 
 export default function (in: Input): Output {
+    const emit = in.emit
     const child = in.child
     const cursor = in.cursor
 
     if (child.is_not_null && cursor.is_not_null) {
         return {
+            emit,
             work: {
                 child,
-                progress: ProjectProgress.Consumer(cursor)
+                progress: ProjectProgress.Consumer(cursor.omit("emit"))
             }
         }
     }
 
     return {
+        emit,
         value: in.root
     }
 }

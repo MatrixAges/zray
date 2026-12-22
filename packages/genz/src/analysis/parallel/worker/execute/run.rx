@@ -1,52 +1,57 @@
 <Module>
     <Type from="model" as="Worker" />
-    <Type from="@/analysis/tasks/rows" as="AST" />
+    <Type from="@/ast/rows" as="AST" />
 
     <Args in={Worker.Input} out={Worker.Output} />
 
     <Call
         fn="types.lowerInputType"
-        in={[
-            $in.frame,
-            $in.input_type,
-            false
-        ]}
+        in={{
+            state: $in.emit,
+            type_id: $in.input_type,
+            iteration: false
+        }}
     />
 
     <Call
         fn="types.lowerOutputType"
-        in={[
-            $in.frame,
-            $in.output_type,
-            false
-        ]}
+        in={{
+            state: $ctx.lowerInputType.state,
+            type_id: $in.output_type,
+            iteration: false
+        }}
     />
 
-    <Call fn="@/ast/rows/uncaptured_origin" in={$in.writer} />
-    <Call fn="@/analysis/tasks/rows.astDeclarationCount" in={$in.writer} />
+    <Call
+        fn="@/analysis/lower_state/emit.emitOrigin"
+        in={$ctx.lowerOutputType.state}
+    />
 
     <Call
         module="../build"
         in={{
-            input_type: $ctx.lowerInputType,
-            output_type: $ctx.lowerOutputType,
+            input_type: $ctx.lowerInputType.id,
+            output_type: $ctx.lowerOutputType.id,
             callee: $in.callee,
             context_name: $in.context_name,
             uses_io: $in.uses_io,
             borrow_input: $in.borrow_input,
-            declaration_base: $ctx.astDeclarationCount,
-            bases: $ctx.uncaptured_origin
+            declaration_base: $ctx.lowerOutputType.state.log.decl_count,
+            bases: {
+                ...$ctx.emitOrigin,
+                capture: null
+            }
         }}
     />
 
-    <Call fn="@/analysis/tasks/rows.requireAllocation" in={$ctx.build.valid} />
+    <Call fn="model.requireAllocation" in={$ctx.build.valid} />
     <Call fn="extensions" in={$ctx.build.extra} />
 
     <Call
-        fn="@/analysis/tasks/rows.appendExpressionRows"
-        in={[
-            $in.writer,
-            {
+        fn="@/analysis/lower_state/emit.emitPublish"
+        in={{
+            state: $ctx.lowerOutputType.state,
+            publication: {
                 expression: {
                     source: $ctx.build.expressions,
                     forms: $ctx.build.forms,
@@ -54,48 +59,26 @@
                     details: {
                         extensions: $ctx.extensions
                     }
-                }
-            }
-        ]}
-    />
-
-    <Call
-        fn="@/analysis/tasks/rows.appendStatementRows"
-        in={[
-            $in.writer,
-            {
+                },
                 statement: {
                     source: $ctx.build.statements,
                     ownership: AST.AstPayloadOwnership.BorrowingText
-                }
-            }
-        ]}
-    />
-
-    <Call
-        fn="@/analysis/tasks/rows.publishAstDeclarations"
-        in={[
-            $in.writer,
-            {
+                },
                 declaration: {
                     functions: $ctx.build.declarations
-                }
-            }
-        ]}
-    />
-
-    <Call
-        fn="@/analysis/tasks/rows.appendAstFields"
-        in={[
-            $in.writer,
-            {
+                },
                 field: {
                     source: $ctx.build.fields,
                     borrow_text: true
                 }
             }
-        ]}
+        }}
     />
 
-    <Return value={$ctx.build.root} />
+    <Return
+        value={{
+            emit: $ctx.emitPublish.state,
+            root: $ctx.build.root
+        }}
+    />
 </Module>

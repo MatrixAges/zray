@@ -1,16 +1,16 @@
 import integers from "std:integer"
 import { AstPayloadOwnership } from "ast_rows"
 
-import { astExpressionCount, literalColumns } from "@/ast/rows"
+import { literalColumns } from "@/ast/rows"
 import { ExpressionsBuiltinName, ExpressionsKind } from "@/printer/model"
 
 import { emit } from "../../literals"
 
-import type { AstWriter } from "ast_rows"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { ExpressionPublication } from "@/ast/rows"
 import type { Literal } from "../../literals"
 
-export type Input = [AstWriter, Literal]
+export type Input = [EmitState, Literal]
 
 export type Output = {
     expression: ExpressionPublication,
@@ -19,9 +19,9 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const [writer, literal] = in
+    const [state, literal] = in
 
-    const base = astExpressionCount(writer)
+    const base = state.log.expr_count
 
     const emitted = emit({
         literal,

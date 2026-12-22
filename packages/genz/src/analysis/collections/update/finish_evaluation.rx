@@ -6,6 +6,7 @@
     <Call
         fn="prepare_input"
         in={{
+            emit: $in.emit,
             ...$in.source.pick(
                 "ast",
                 "represented",
@@ -23,8 +24,8 @@
     <Call
         module="execute"
         in={{
-            writer: $in.source.ast.writer,
-            update: $ctx.prepare_input
+            emit: $ctx.prepare_input.emit,
+            update: $ctx.prepare_input.update
         }}
     />
 
@@ -39,8 +40,7 @@
     <Call
         module="../workflow/finish_block"
         in={{
-            frame: $in.source.ast.lower,
-            writer: $in.source.ast.writer,
+            emit: $ctx.execute.emit,
             value: $ctx.execute.root,
             spans: $ctx.append_spans
         }}
@@ -48,7 +48,8 @@
 
     <Return
         value={{
-            expression: $ctx.finish_block
+            emit: $ctx.finish_block.emit,
+            expression: $ctx.finish_block.value
         }}
     />
 </Module>

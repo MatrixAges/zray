@@ -4,12 +4,12 @@
 
     <Args in={Start.Input} out={Start.Output} />
 
-    <Call fn="../../rows.readAstOrigin" in={$in.writer} />
+    <Call fn="../../rows.readAstOrigin" in={$in.emit} />
 
     <Call
         module="../build"
         in={{
-            ...$in.omit("writer"),
+            ...$in.omit("emit"),
             bases: $ctx.readAstOrigin
         }}
     />
@@ -17,27 +17,27 @@
     <Call fn="../../rows.requireAllocation" in={$ctx.build.valid} />
 
     <Call
-        fn="../../rows.appendExpressionRows"
-        in={[
-            $in.writer,
-            {
+        fn="../../rows.emitPublish"
+        in={{
+            state: $in.emit,
+            publication: {
                 expression: {
                     source: $ctx.build.expressions,
                     forms: $ctx.build.forms,
                     ownership: AST.AstPayloadOwnership.BorrowingText
                 }
             }
-        ]}
+        }}
     />
 
     <If on={$ctx.build.binding.is_not_null}>
         <Call fn="@/analysis/statements/basic/empty" in={{}} />
 
         <Call
-            fn="@/ast/statements/publish/publish_basic"
-            in={[
-                $in.writer,
-                {
+            fn="@/analysis/statements/rows.publishBasic"
+            in={{
+                emit: $ctx.emitPublish.state,
+                basic: {
                     ...$ctx.empty,
                     ...$ctx.build.binding.statements.pick(
                         "tags",
@@ -51,11 +51,12 @@
                         "defer_scope_len"
                     )
                 }
-            ]}
+            }}
         />
 
         <Return
             value={{
+                emit: $ctx.publishBasic.emit,
                 value: $ctx.build.root,
                 first: $ctx.build.binding.first,
                 count: $ctx.build.binding.count
@@ -65,6 +66,7 @@
 
     <Return
         value={{
+            emit: $ctx.emitPublish.state,
             value: $ctx.build.root,
             first: 0,
             count: 0

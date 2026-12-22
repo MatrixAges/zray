@@ -1,7 +1,8 @@
 <Module>
     <Type from="model" as="Transform" />
+    <Type from="run_model" as="Flow" />
 
-    <Args in={Transform.Renewal} out={u64} />
+    <Args in={Transform.Renewal} out={Flow.ContextSpan} />
 
     <If on={$in.renewal_source.is_not_null}>
         <Call
@@ -18,8 +19,7 @@
             <Call
                 fn="../../growth/delivery/renewal_request"
                 in={{
-                    frame: $in.ast.lower,
-                    writer: $in.ast.writer,
+                    emit: $in.ast.emit,
                     source: $in.renewal_source,
                     plan: $ctx.check,
                     type_id: $in.result_type,
@@ -38,9 +38,19 @@
                 fn="../../growth/delivery/span"
             />
 
-            <Return value={$ctx.span} />
+            <Return
+                value={{
+                    emit: $ctx.execute.emit,
+                    span: $ctx.span
+                }}
+            />
         </If>
     </If>
 
-    <Return value={0} />
+    <Return
+        value={{
+            emit: $in.ast.emit,
+            span: 0
+        }}
+    />
 </Module>

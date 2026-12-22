@@ -1,0 +1,33 @@
+import { appendPublication } from "@/ast/log"
+
+import type { EmitState } from "@/analysis/lower_state/emit"
+
+export type Input = {
+    state: EmitState,
+    text: u8[]
+}
+
+export type Output = {
+    state: EmitState,
+    name: u8[]
+}
+
+export default function (in: Input): Output {
+    const retained = appendPublication({
+        log: in.state.log,
+        publication: {
+            fresh_name: {
+                text: in.text
+            }
+        }
+    })
+
+    return {
+        state: {
+            log: retained.log,
+            cache: in.state.cache,
+            lower: in.state.lower
+        },
+        name: retained.name
+    }
+}

@@ -1,11 +1,29 @@
+import saveCollect from "../save_collect"
 import { Outcome } from "../step_model"
 
-import type { CollectWork } from "../step_model"
+import type { Request as Work } from "@/analysis/expressions/evaluate"
+import type { EmitState } from "@/analysis/lower_state/emit"
+import type { Cursor, TaskMeta } from "../collect"
+import type { RunResult } from "../step_model"
 
-export type Input = CollectWork
+export type Input = {
+    emit: EmitState,
+    work?: Work,
+    task?: TaskMeta,
+    forward_loop_state?: u32,
+    cursor: Cursor
+}
 
-export type Output = Outcome
+export type Output = RunResult
 
 export default function (in: Input): Output {
-    return Outcome.CollectWork(in)
+    return {
+        emit: in.emit,
+        work: in.work,
+        task: in.task,
+        forward_loop_state: in.forward_loop_state,
+        outcome: Outcome.CollectWork({
+            cursor: saveCollect(in.cursor)
+        })
+    }
 }

@@ -1,14 +1,18 @@
 <Module>
     <Type from="request" as="Update" />
 
-    <Args in={Update.FieldCursor} out={Update.Output} />
+    <Args in={Update.FieldStep} out={Update.Output} />
 
-    <If on={$in.fields.values.length < $in.field_source.fields.length}>
+    <If
+        on={$in.cursor.fields.values.length < $in.cursor.field_source.fields.length}
+    >
         <Return
             value={{
+                emit: $in.emit,
                 work: {
-                    fields: $in,
-                    child: $in.field_source.fields[$in.fields.values.length]
+                    fields: $in.cursor,
+                    child:
+                        $in.cursor.field_source.fields[$in.cursor.fields.values.length]
                 }
             }}
         />
@@ -17,31 +21,34 @@
     <Call
         fn="../../expressions/aggregate/execute/lower_object"
         in={{
-            ...$in.source,
-            observed: $in.observed,
-            fields_output: $in.fields
+            ...$in.cursor.source,
+            emit: $in.emit,
+            observed: $in.cursor.observed,
+            fields_output: $in.cursor.fields
         }}
     />
 
-    <If on={$in.source.thread_return}>
+    <If on={$in.cursor.source.thread_return}>
         <Call
             fn="assign_thread_return"
             in={{
-                ...$in.source.pick("frame", "writer"),
-                value: $ctx.lower_object
+                emit: $ctx.lower_object.emit,
+                value: $ctx.lower_object.value
             }}
         />
 
         <Return
             value={{
-                expression: $ctx.assign_thread_return
+                emit: $ctx.assign_thread_return.emit,
+                expression: $ctx.assign_thread_return.value
             }}
         />
     </If>
 
     <Return
         value={{
-            expression: $ctx.lower_object
+            emit: $ctx.lower_object.emit,
+            expression: $ctx.lower_object.value
         }}
     />
 </Module>

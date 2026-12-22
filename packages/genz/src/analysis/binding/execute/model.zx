@@ -1,13 +1,11 @@
-import type { AstWriter } from "ast_rows"
-import type { Lowering } from "lowering_host"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Input as Policy } from "../after"
 import type { TypeMode } from "../model"
 
 export type Input = {
-    writer: AstWriter,
+    emit: EmitState,
     parts: u64[],
     last: u64,
-    frame: Lowering,
     policy: Policy,
     name: u8[],
     value: u32,
@@ -15,4 +13,14 @@ export type Input = {
     loop_layout?: u32
 }
 
+export type Output = {
+    emit: EmitState,
+    span: u64
+}
+
 export type Type = [Input, TypeMode]
+
+export type TypeOutput = {
+    emit: EmitState,
+    id?: u32
+}

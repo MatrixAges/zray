@@ -1,19 +1,35 @@
-import { materializeType, StoredType } from "lowering_host"
+import { emitMaterialize } from "@/analysis/lower_state/emit"
+import { Representation } from "@/ast/builder/types"
 
-import type { Lowering } from "lowering_host"
+import type { EmitState } from "@/analysis/lower_state/emit"
 
 export type Input = {
-    frame: Lowering,
+    emit: EmitState,
     operand_type: u32,
     enabled: bool
 }
 
-export type Output = u32?
+export type Output = {
+    emit: EmitState,
+    id?: u32
+}
 
 export default function (in: Input): Output {
     if (!in.enabled) {
-        return null
+        return {
+            emit: in.emit,
+            id: null
+        }
     }
 
-    return materializeType(in.frame, in.operand_type, StoredType.AbiLayout)
+    const res = emitMaterialize({
+        state: in.emit,
+        type_id: in.operand_type,
+        representation: Representation.AbiLayout
+    })
+
+    return {
+        emit: res.state,
+        id: res.id
+    }
 }

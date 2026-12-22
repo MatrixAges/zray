@@ -1,9 +1,8 @@
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
-import type { AstWriter } from "ast_rows"
 import type { Table } from "core/type_table/model"
-import type { Lowering } from "lowering_host"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Source as Access } from "../../access"
 import type { Source as Conversion } from "../../state/conversion/prepare/model"
 import type { Input as Read } from "../../store/claim"
@@ -12,13 +11,12 @@ import type { Expressions, StoreContext } from "./state/model"
 export { AstPayloadOwnership } from "ast_rows"
 export { requireAllocation } from "memory"
 
-export { publish as publishAstRows } from "@/ast/rows"
+export { emitPublish } from "@/analysis/lower_state/emit"
 
 export { Result } from "../../access"
 
 export type Input = {
-    frame: Lowering,
-    writer: AstWriter,
+    emit: EmitState,
     store: StoreContext,
     conversion: Conversion,
     types: Table,
@@ -57,8 +55,8 @@ export default function (in: Input): Output {
         slot,
         ephemeral,
         access: {
-            writer: in.writer,
-            slot: slot,
+            emit: in.emit,
+            slot,
             type_kind,
             query: context.queries[type_index],
             active: context.active,

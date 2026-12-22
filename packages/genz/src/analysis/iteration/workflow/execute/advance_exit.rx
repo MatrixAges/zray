@@ -1,0 +1,114 @@
+<Module>
+    <Type from="flow_model" as="Flow" />
+    <Type from="model" as="Loop" />
+
+    <Args
+        in={{
+            source: Loop.BaseInput,
+            exit: Flow.ExitContinuation,
+            receipt: Flow.Reply
+        }}
+        out={Flow.Outcome}
+    />
+
+    <Switch on={$in.exit}>
+        <Case value={Flow.ExitContinuation.Projection}>
+            <If on={$in.receipt.expression.is_not_null}>
+                <Call
+                    module="../../result/apply/resume"
+                    in={{
+                        emit: $in.source.emit,
+                        shared: {
+                            conversion: $in.source.conversion.state,
+                            types: $in.source.ownership_facts.types,
+                            table: $in.source.expressions,
+                            selected: $in.source.ownership_facts.selected,
+                            queries: $in.source.result_queries,
+                            element_storage: $in.source.result_element_storage,
+                            active: $in.source.state_active
+                        },
+                        pending: $in.exit.Projection.pending,
+                        value: $in.receipt.expression
+                    }}
+                />
+
+                <Call
+                    module="projection_delivery"
+                    in={{
+                        source: $in.source.omit("emit"),
+                        destination: $in.exit.Projection.destination,
+                        result: $ctx.resume
+                    }}
+                />
+
+                <Return value={$ctx.projection_delivery} />
+
+                <Else>
+                    <Return
+                        value={{
+                            emit: $in.source.emit
+                        }}
+                    />
+                </Else>
+            </If>
+        </Case>
+
+        <Case value={Flow.ExitContinuation.Skipped}>
+            <Call
+                fn="continuation/unwrap_exit_skipped"
+                in={[
+                    $in.source,
+                    $in.exit.Skipped
+                ]}
+            />
+
+            <Call
+                module="skipped_result"
+                in={[
+                    $in.source.omit("emit"),
+                    $ctx.unwrap_exit_skipped,
+                    $in.receipt.cache
+                ]}
+            />
+
+            <Return value={$ctx.skipped_result} />
+        </Case>
+
+        <Case value={Flow.ExitContinuation.Outer}>
+            <If on={$in.receipt.spans.is_not_null}>
+                <Call
+                    fn="continuation/unwrap_exit_outer"
+                    in={[
+                        $in.source,
+                        $in.exit.Outer
+                    ]}
+                />
+
+                <Call
+                    fn="finish_value"
+                    in={[
+                        $ctx.unwrap_exit_outer.source,
+                        $ctx.unwrap_exit_outer.value,
+                        $ctx.unwrap_exit_outer.skipped,
+                        $in.receipt.spans
+                    ]}
+                />
+
+                <Return
+                    value={{
+                        emit: $ctx.finish_value.emit,
+                        expression: $ctx.finish_value.value
+                    }}
+                />
+
+                <Else>
+                    <Return
+                        value={{
+                            emit: $in.source.emit
+                        }}
+                    />
+                </Else>
+            </If>
+        </Case>
+    </Switch>
+</Module>

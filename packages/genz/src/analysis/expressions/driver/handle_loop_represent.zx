@@ -1,0 +1,84 @@
+import { HostReply } from "@/analysis/tasks/parallel/execute/model"
+
+import { finalizeLoopReply } from "./loop_guard"
+import { NextAction } from "./model"
+import { popRegularFrame, pushRegularFrame } from "./modes"
+
+import type { LowerState } from "@/analysis/lower_state"
+import type { FrameStack, LoopGuardFull, RegularFrame } from "./model"
+
+export type Input = {
+    lower: LowerState,
+    frames: FrameStack,
+    repr_depth: u64
+}
+
+export type Output = {
+    lower: LowerState,
+    frames: FrameStack,
+    next: NextAction
+}
+
+export default function (in: Input): Output {
+    const popped = popRegularFrame(in.frames)
+    const rest = popped.frames
+    const reg = popped.frame
+    const pending = popped.pending
+    const transform = popped.transform
+
+    if (reg.is_null) {
+        return {
+            lower: in.lower,
+            frames: rest,
+            next: NextAction.ResumeRegular
+        }
+    }
+
+    const lg = reg.loop_guard
+    const op = reg.loop_pending_op
+
+    if (lg.is_null || op.is_null) {
+        return {
+            lower: in.lower,
+            frames: pushRegularFrame({
+                frames: rest,
+                reg,
+                pending,
+                transform
+            }),
+            next: NextAction.ResumeRegular
+        }
+    }
+
+    const next_guard: LoopGuardFull = {
+        ...lg,
+        has_representation: true,
+        repr_depth: in.repr_depth
+    }
+
+    const fin = finalizeLoopReply({
+        lower: in.lower,
+        guard: next_guard,
+        op,
+        child_expr: reg.loop_child_expr,
+        in_place: reg.loop_child_in_place
+    })
+
+    const next_reg: RegularFrame = {
+        ...reg,
+        loop_guard: fin.guard,
+        loop_pending_op: null,
+        action_reply: HostReply.Loop(fin.reply)
+    }
+
+    return {
+        lower: fin.lower,
+        frames: pushRegularFrame({
+            frames: rest,
+            reg: next_reg,
+            pending,
+            transform
+        }),
+        next: NextAction.ResumeRegular
+    }
+}

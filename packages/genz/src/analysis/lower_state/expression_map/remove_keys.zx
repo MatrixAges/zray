@@ -1,0 +1,24 @@
+import remove from "./remove"
+
+import type { ExpressionMap as Output, KeysInput as Input } from "./model"
+
+export default function (in: Input): Output {
+    if (in.map.count.is_zero || in.keys.is_empty) {
+        return in.map
+    }
+
+    return loop({
+        map: in.map,
+        index: 0
+    }, {
+        while: s => s.map.count.is_not_zero && s.index < in.keys.length,
+        next: s => {
+            s.map = remove({
+                map: s.map,
+                key: in.keys[s.index]
+            }).map
+            s.index += 1
+        },
+        return: s => s.map
+    })
+}

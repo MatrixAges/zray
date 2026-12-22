@@ -1,0 +1,180 @@
+<Module>
+    <Type from="model" as="Parallel" />
+    <Type from="value_run" as="ValueRun" />
+
+    <Args
+        in={{
+            eval: Parallel.Evaluation.Omit("emit"),
+            value_run: ValueRun.Output
+        }}
+        out={Parallel.Dispatch}
+    />
+
+    <If on={$in.value_run.term.is_not_null}>
+        <Switch on={$in.value_run.term.operation}>
+            <Case value={Parallel.LowerTerm.Transform}>
+                <Call
+                    fn="@/analysis/parallel_map/prepare"
+                    in={{
+                        id: $in.value_run.term.id,
+                        expr_types: $in.eval.expressions.types,
+                        lhs: $in.eval.expressions.lhs,
+                        rhs: $in.eval.expressions.rhs,
+                        extra: $in.eval.expressions.extra,
+                        type_first: $in.eval.types.first
+                    }}
+                />
+
+                <If on={$ctx.prepare.cursor.is_not_null}>
+                    <If on={$ctx.prepare.next_expression.is_not_null}>
+                        <Return
+                            value={{
+                                emit: $in.value_run.emit,
+                                uses_context: false,
+                                uses_io: false,
+                                pending: Parallel.PendingState.ParallelMap(
+                                    $ctx.prepare.cursor
+                                ),
+                                work: {
+                                    expression: {
+                                        id: $ctx.prepare.next_expression,
+                                        layout: false
+                                    }
+                                }
+                            }}
+                        />
+
+                        <Else>
+                            <Call fn="value_finish" in={$in.value_run} />
+
+                            <Return value={$ctx.value_finish} />
+                        </Else>
+                    </If>
+
+                    <Else>
+                        <Call fn="value_finish" in={$in.value_run} />
+
+                        <Return value={$ctx.value_finish} />
+                    </Else>
+                </If>
+            </Case>
+
+            <Case value={Parallel.LowerTerm.CollectionLayout}>
+                <Call
+                    fn="map/check"
+                    in={{
+                        kinds: $in.eval.expressions.kinds,
+                        expr_types: $in.eval.expressions.types,
+                        lhs: $in.eval.expressions.lhs,
+                        rhs: $in.eval.expressions.rhs,
+                        extra: $in.eval.expressions.extra,
+                        type_kinds: $in.eval.types.kinds,
+                        id: $in.value_run.term.id
+                    }}
+                />
+
+                <If on={$ctx.check.is_not_null}>
+                    <Call
+                        module="map/run"
+                        in={{
+                            eval: {
+                                ...$in.eval.omit("resume"),
+                                emit: $in.value_run.emit
+                            },
+                            cursor: {
+                                ...$ctx.check,
+                                pos: 0,
+                                lowered: []
+                            }
+                        }}
+                    />
+
+                    <Return value={$ctx.run} />
+
+                    <Else>
+                        <Call
+                            fn="model.header"
+                            in={{
+                                ...$in.eval.expressions.pick("kinds", "types"),
+                                id: $in.value_run.term.id
+                            }}
+                        />
+
+                        <Call
+                            fn="@/analysis/types/lowering/layout_expression"
+                            in={{
+                                state: $in.value_run.emit,
+                                type_id: $ctx.header.type_id,
+                                state_active: $in.eval.store.active
+                            }}
+                        />
+
+                        <Call
+                            module="@/analysis/collections/workflow/lower"
+                            in={{
+                                emit: $ctx.layout_expression.state,
+                                proven_bounds: $in.eval.projection.proven_bounds,
+                                id: $in.value_run.term.id,
+                                ast: {
+                                    conversion: $in.eval.conversion,
+                                    elements: {
+                                        types: $in.eval.types,
+                                        active: $in.eval.store.active,
+                                        selected: $in.eval.projection.selected,
+                                        element_storage:
+                                            $in.eval.projection.element_storage
+                                    }
+                                },
+                                rows: $in.eval.expressions.pick(
+                                    "types",
+                                    "lhs",
+                                    "extra",
+                                    "rhs"
+                                ),
+                                flags: $in.eval.projection.flags,
+                                loop_fields: $in.eval.collection_loop,
+                                loop_capacities: $in.eval.loop_capacities,
+                                store_backed: $in.eval.update.store_backed,
+                                shared: $in.eval.update.shared,
+                                removed_only: false,
+                                scratch: $in.eval.scratch,
+                                named: $in.eval.named,
+                                layout: $ctx.layout_expression.id
+                            }}
+                        />
+
+                        <Call
+                            fn="@/analysis/collections/workflow/dispatch"
+                            in={{
+                                outcome: $ctx.lower,
+                                comparisons: $in.eval.comparisons
+                            }}
+                        />
+
+                        <Call
+                            fn="with_scratch"
+                            in={[
+                                $ctx.dispatch,
+                                $in.eval.scratch
+                            ]}
+                        />
+
+                        <Return value={$ctx.with_scratch} />
+                    </Else>
+                </If>
+            </Case>
+
+            <Default>
+                <Call fn="value_finish" in={$in.value_run} />
+
+                <Return value={$ctx.value_finish} />
+            </Default>
+        </Switch>
+
+        <Else>
+            <Call fn="value_finish" in={$in.value_run} />
+
+            <Return value={$ctx.value_finish} />
+        </Else>
+    </If>
+</Module>

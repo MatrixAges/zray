@@ -1,12 +1,11 @@
 import type { Finish, FinishState } from "../emission_model"
 
-export type Input = Finish
+export type Input = Finish.Omit("result")
 
 export type Output = FinishState
 
 export default function (in: Input): Output {
     return in.omit(
-        "result",
         "layouts",
         "consumer",
         "discard",

@@ -1,7 +1,7 @@
 <Module>
     <Type from="model" as="Evaluation" />
 
-    <Args in={Evaluation.Cursor} out={Evaluation.Cursor} />
+    <Args in={Evaluation.Step} out={Evaluation.Step} />
 
     <Call fn="label" in={$in} />
 
@@ -10,10 +10,15 @@
     <Call
         fn="advance"
         in={[
-            $in,
-            $ctx.publish
+            $in.cursor,
+            $ctx.publish.root
         ]}
     />
 
-    <Return value={$ctx.advance} />
+    <Return
+        value={{
+            emit: $ctx.publish.emit,
+            cursor: $ctx.advance
+        }}
+    />
 </Module>

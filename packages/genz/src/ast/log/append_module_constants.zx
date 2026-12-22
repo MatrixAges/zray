@@ -1,0 +1,34 @@
+import integers from "std:integer"
+
+import { commitConstants } from "@/ast/builder/commit"
+
+import type { ModuleConstantRows } from "ast_rows"
+import type { AstLog } from "./model"
+
+export type Input = {
+    log: AstLog,
+    rows: ModuleConstantRows
+}
+
+export type Output = AstLog
+
+export default function (in: Input): Output {
+    const { log, rows } = in
+
+    if (rows.tags.is_empty) {
+        return log
+    }
+
+    const decl_delta: u32 = integers.narrow(rows.tags.length)
+
+    const next_state = commitConstants({
+        state: log.state,
+        constants: rows
+    })
+
+    return {
+        ...log,
+        state: next_state,
+        decl_count: log.decl_count + decl_delta
+    }
+}

@@ -1,46 +1,54 @@
-import { AstPayloadOwnership, convertStateValue, StateValueMode } from "ast_rows"
-import { materializeType, StoredType } from "lowering_host"
+import { AstPayloadOwnership, StateValueMode } from "ast_rows"
 
+import { emitMaterialize, emitPublish } from "@/analysis/lower_state/emit"
+import { convertStateValue } from "@/analysis/state/conversion"
+import { Representation } from "@/ast/builder/types"
 import { empty as emptyExpressions } from "@/ast/expressions"
 import emptyForms from "@/ast/expressions/forms/empty"
-import { astExpressionCount, astFieldCount, publish as publishAstRows } from "@/ast/rows"
 import { ExpressionsKind } from "@/printer/model"
 
 import emitPayload from "./emit_payload"
 
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { ValueCursor } from "./model"
 
 export type Input = {
+    emit: EmitState,
     cursor: ValueCursor,
     payload?: u32
 }
 
-export type Output = u32
+export type Output = {
+    emit: EmitState,
+    value: u32
+}
 
 export default function (in: Input): Output {
-    const { cursor } = in
-    const { frame, writer } = cursor
+    const { emit, cursor } = in
 
-    const payload_id = emitPayload({
-        frame,
-        writer,
+    const emitted_payload = emitPayload({
+        emit,
         state_active: cursor.state_active,
         payload_type: cursor.payload_type,
         payload: in.payload
     })
 
-    const type_expr = materializeType(frame, cursor.type_id, StoredType.Layout)
+    const type_res = emitMaterialize({
+        state: emitted_payload.emit,
+        type_id: cursor.type_id,
+        representation: Representation.Layout
+    })
 
-    const field_base = astFieldCount(writer)
-    const obj_base = astExpressionCount(writer)
+    const field_base = type_res.state.log.field_count
+    const obj_base = type_res.state.log.expr_count
 
-    const published = publishAstRows([
-        writer,
-        {
+    const published = emitPublish({
+        state: type_res.state,
+        publication: {
             field: {
                 source: {
                     name: [cursor.variant_name],
-                    value: [payload_id],
+                    value: [emitted_payload.value],
                     default_value: [null],
                     comptime_parameter: [false]
                 },
@@ -54,25 +62,33 @@ export default function (in: Input): Output {
                 },
                 forms: {
                     ...emptyForms({}),
-                    object_type_expr: [type_expr],
+                    object_type_expr: [type_res.id],
                     object_fields_start: [field_base],
                     object_fields_len: [1]
                 },
                 ownership: AstPayloadOwnership.Borrowed
             }
         }
-    ])
+    })
 
     if (cursor.layout) {
-        return obj_base
+        return {
+            emit: published.state,
+            value: obj_base
+        }
     }
 
-    return convertStateValue(
-        writer,
-        cursor.type_id,
-        obj_base,
-        StateValueMode.Construct,
-        false,
-        null
-    ).root
+    const converted = convertStateValue({
+        state: published.state,
+        type_id: cursor.type_id,
+        value: obj_base,
+        mode: StateValueMode.Construct,
+        bind: false,
+        ownership: null
+    })
+
+    return {
+        emit: converted.state,
+        value: converted.conversion.root
+    }
 }

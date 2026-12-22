@@ -1,0 +1,89 @@
+<Module>
+    <Type from="@/analysis/consumer/execute" as="Consumer" />
+    <Type from="@/analysis/lower_state" as="Driver" />
+    <Type from="@/analysis/lower_state/emit" as="Emit" />
+    <Type from="@/analysis/simd/execute/model" as="SIMD" />
+
+    <Args
+        in={{
+            emit: Emit.EmitState,
+            program: Driver.ProgramContext,
+            body: Driver.ActiveBody,
+            source: Consumer.Input,
+            resolved?: Consumer.Resolved,
+            simd_work?: SIMD.Work,
+            simd_value?: u32
+        }}
+        out={{
+            emit: Emit.EmitState,
+            consumer?: Consumer.Outcome,
+            simd_work?: SIMD.Work
+        }}
+    />
+
+    <Call fn="snapshot/lower" in={$in.emit.lower} />
+
+    <Call
+        fn="snapshot/consumer_facts"
+        in={[
+            $ctx.lower,
+            $in.body
+        ]}
+    />
+
+    <If on={$in.simd_work.is_not_null && $in.simd_value.is_not_null}>
+        <Call
+            module="@/analysis/simd/execute/run"
+            in={{
+                emit: $in.emit,
+                simd: null,
+                consumer: {
+                    source: $in.source,
+                    facts: $ctx.consumer_facts,
+                    resolved: $in.resolved
+                },
+                host: null,
+                receipt: {
+                    work: $in.simd_work,
+                    value: $in.simd_value
+                }
+            }}
+        />
+
+        <Return
+            value={{
+                emit: $ctx.run.emit,
+                consumer: $ctx.run.consumer,
+                simd_work: $ctx.run.work
+            }}
+        />
+
+        <Else>
+            <Call
+                module="@/analysis/simd/execute/run"
+                in={{
+                    emit: $in.emit,
+                    simd: null,
+                    consumer: {
+                        source: $in.source,
+                        facts: $ctx.consumer_facts,
+                        resolved: $in.resolved
+                    },
+                    host: {
+                        state_active: $ctx.lower.flags.state_active,
+                        selected: $in.program.state_plan.selected
+                    },
+                    receipt: null
+                }}
+            />
+
+            <Return
+                value={{
+                    emit: $ctx.run.emit,
+                    consumer: $ctx.run.consumer,
+                    simd_work: $ctx.run.work
+                }}
+            />
+        </Else>
+    </If>
+</Module>

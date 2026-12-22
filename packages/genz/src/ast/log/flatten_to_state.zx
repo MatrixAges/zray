@@ -1,0 +1,16 @@
+import type { AstState } from "@/ast/builder/state"
+import type { AstLog } from "./model"
+
+export type Input = AstLog
+
+export type Output = AstState
+
+export default function (in: Input): Output {
+    return {
+        ...in.state,
+        serial: in.serial,
+        uses_allocator: in.uses_allocator,
+        uses_io: in.uses_io,
+        uses_process: in.uses_process
+    }
+}

@@ -1,0 +1,30 @@
+import type { FrameStack, SavedWorker } from "../model"
+
+export type Input = FrameStack
+
+export type Output = {
+    frames: FrameStack,
+    worker?: SavedWorker
+}
+
+export default function (in: Input): Output {
+    if (in.entries.is_empty) {
+        return { frames: in, worker: null }
+    }
+
+    const ep = in.entries.pop()
+
+    if (in.workers.is_not_empty) {
+        const wp = in.workers.pop()
+
+        return {
+            frames: { ...in, entries: ep[0], workers: wp[0] },
+            worker: wp[1]
+        }
+    }
+
+    return {
+        frames: { ...in, entries: ep[0] },
+        worker: null
+    }
+}

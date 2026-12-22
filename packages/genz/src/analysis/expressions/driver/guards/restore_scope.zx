@@ -1,0 +1,87 @@
+import applyNameUpdates from "./apply_name_updates"
+
+import type { LowerState } from "@/analysis/lower_state"
+import type { ScopeGuardState } from "../model"
+
+export type Input = {
+    lower: LowerState,
+    guard: ScopeGuardState
+}
+
+export type Output = LowerState
+
+export default function (in: Input): Output {
+    const { lower, guard } = in
+
+    const with_mutable = loop({
+        idx: 0,
+        items: copy(lower.symbols.mutable_symbols)
+    }, {
+        while: s => s.idx < guard.mutable_restore.length,
+        next: s => {
+            const entry = guard.mutable_restore[s.idx]
+
+            if (entry.symbol < s.items.length) {
+                s.items[entry.symbol] = entry.value
+            }
+
+            s.idx += 1
+        },
+        return: s => s.items
+    })
+
+    const restored = loop({
+        idx: 0,
+        used: copy(lower.used),
+        names: copy(lower.names),
+        borrowed: copy(lower.symbols.borrowed_symbols)
+    }, {
+        while: s => s.idx < guard.borrows_restore.length,
+        next: s => {
+            const it = guard.borrows_restore[s.idx]
+
+            const copy_used = (
+                it.symbol < s.used.length &&
+                    s.used[it.symbol] &&
+                    it.source < s.used.length
+            )
+
+            if (copy_used) {
+                s.used[it.source] = true
+            }
+
+            if (it.symbol < s.names.length) {
+                s.names[it.symbol] = it.name
+            }
+
+            if (it.symbol < s.borrowed.length) {
+                s.borrowed[it.symbol] = it.borrowed
+            }
+
+            s.idx += 1
+        },
+        return: s => ({
+            used: s.used,
+            names: s.names,
+            borrowed: s.borrowed
+        })
+    })
+
+    return {
+        ...lower,
+        used: restored.used,
+        names: applyNameUpdates(
+            { names: restored.names, updates: guard.names_restore }
+        ),
+        symbols.state_symbols: match guard.has_symbols {
+            true => guard.saved_state,
+            _ => lower.symbols.state_symbols
+        },
+        symbols.stack_symbols: match guard.has_symbols {
+            true => guard.saved_stack,
+            _ => lower.symbols.stack_symbols
+        },
+        symbols.borrowed_symbols: restored.borrowed,
+        symbols.mutable_symbols: with_mutable
+    }
+}

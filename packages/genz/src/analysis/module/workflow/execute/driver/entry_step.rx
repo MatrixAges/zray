@@ -1,0 +1,74 @@
+<Module>
+    <Type from="model" as="Driver" />
+
+    <Args in={Driver.EntryLoopState} out={Driver.EntryLoopState} />
+
+    <If on={$in.entry_state.is_not_null}>
+        <Call
+            fn="build_entry_input"
+            in={{
+                emit: $in.emit,
+                program: $in.program,
+                resume: {
+                    state: $in.entry_state,
+                    reply: $in.reply
+                }
+            }}
+        />
+
+        <Call module="../entry" />
+
+        <Call
+            module="entry_dispatch"
+            in={{
+                state: {
+                    program: $in.program,
+                    body: $in.body,
+                    entry_state: $in.entry_state,
+                    reply: $in.reply,
+                    view_scope: $in.view_scope,
+                    saved_parent_body: $in.saved_parent_body,
+                    saved_parent_scope: $in.saved_parent_scope,
+                    valid: $in.valid,
+                    running: $in.running
+                },
+                step: $ctx.entry
+            }}
+        />
+
+        <Return value={$ctx.entry_dispatch} />
+
+        <Else>
+            <Call
+                fn="build_entry_input"
+                in={{
+                    emit: $in.emit,
+                    program: $in.program,
+                    resume: null
+                }}
+            />
+
+            <Call module="../entry" />
+
+            <Call
+                module="entry_dispatch"
+                in={{
+                    state: {
+                        program: $in.program,
+                        body: $in.body,
+                        entry_state: $in.entry_state,
+                        reply: $in.reply,
+                        view_scope: $in.view_scope,
+                        saved_parent_body: $in.saved_parent_body,
+                        saved_parent_scope: $in.saved_parent_scope,
+                        valid: $in.valid,
+                        running: $in.running
+                    },
+                    step: $ctx.entry
+                }}
+            />
+
+            <Return value={$ctx.entry_dispatch} />
+        </Else>
+    </If>
+</Module>

@@ -4,15 +4,13 @@
 
     <Args in={Fields.Input} out={Endianness.Output} />
 
-    <Call fn="endianness/recognize" in={$in.omit("writer")} />
+    <Call fn="endianness/recognize" in={$in.omit("emit")} />
 
     <If on={$ctx.recognize.is_not_null}>
-        <Call fn="@/ast/rows/counts.astExpressionCount" in={$in.writer} />
-
         <Call
             fn="endianness/rows"
             in={{
-                base: $ctx.astExpressionCount,
+                base: $in.emit.log.expr_count,
                 comparison: $ctx.recognize
             }}
         />
@@ -20,21 +18,31 @@
         <Call fn="lower_endianness.requireAllocation" in={$ctx.rows.valid} />
 
         <Call
-            fn="lower_endianness.publishAstRows"
-            in={[
-                $in.writer,
-                {
+            fn="lower_endianness.emitPublish"
+            in={{
+                state: $in.emit,
+                publication: {
                     expression: {
                         source: $ctx.rows.rows,
                         forms: $ctx.rows.forms,
                         ownership: Endianness.AstPayloadOwnership.BorrowingText
                     }
                 }
-            ]}
+            }}
         />
 
-        <Return value={$ctx.rows.root} />
+        <Return
+            value={{
+                emit: $ctx.emitPublish.state,
+                value: $ctx.rows.root
+            }}
+        />
     </If>
 
-    <Return value={null} />
+    <Return
+        value={{
+            emit: $in.emit,
+            value: null
+        }}
+    />
 </Module>

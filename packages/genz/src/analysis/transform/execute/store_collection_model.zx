@@ -1,8 +1,9 @@
 import type { StatementSpan } from "ast_rows"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Publish } from "../collect/model"
 import type { Collection } from "./model"
 
-export { publishOperand as bindCallback } from "../../aggregate/execute"
+export { publishOperand as bindCallback } from "./rows"
 
 export type Input =
     Collection.Pick(
@@ -16,6 +17,7 @@ export type Input =
     }
 
 export type Output = Publish.Pick("result", "value", "index") & {
+    emit: EmitState,
     outer: StatementSpan,
     callback_binding: StatementSpan,
     element_binding: StatementSpan,

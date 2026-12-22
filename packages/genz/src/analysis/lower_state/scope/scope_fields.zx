@@ -1,0 +1,23 @@
+import stateScope from "../../state/entry/scope"
+import { ScopeField, ScopeForm, ScopeKind } from "./model"
+
+import type { ScopeFieldPlan as Output } from "./model"
+
+export type Input = ScopeKind
+
+export default function (in: Input): Output {
+    return match in {
+        ScopeKind.Represented => stateScope(ScopeForm.Represented),
+        ScopeKind.Borrowed => stateScope(ScopeForm.Borrowed),
+        ScopeKind.Adapter => stateScope(ScopeForm.Adapter),
+        ScopeKind.Value => stateScope(ScopeForm.Value),
+        ScopeKind.Iteration => stateScope(ScopeForm.Iteration),
+        ScopeKind.Projected => stateScope(ScopeForm.Projected),
+        ScopeKind.Deferred => stateScope(ScopeForm.Deferred),
+        _ => ({
+            first: ScopeField.StateActive,
+            second: ScopeField.Cache,
+            if_inactive: false
+        })
+    }
+}

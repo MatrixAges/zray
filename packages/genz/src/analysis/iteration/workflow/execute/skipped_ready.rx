@@ -1,13 +1,28 @@
 <Module>
+    <Type from="emission_model" as="Emission" />
     <Type from="flow_model" as="Flow" />
     <Type from="../../result/finish/execute/model" as="Result" />
+    <Type from="../../transfer/history/model" as="History" />
 
-    <Args in={[Flow.FinishResult, Result.Ready]} out={Flow.Outcome} />
+    <Args
+        in={[
+            {
+                source: Emission.Finish.Omit("result"),
+                value: u32,
+                history: History.State
+            },
+            Result.Ready
+        ]}
+        out={Flow.Outcome}
+    />
 
     <Call
         fn="../../result/finish/execute/publish"
         in={[
-            $in[1].request,
+            {
+                ...$in[1].request,
+                emit: $in[1].emit
+            },
             $in[1].value,
             $in[1].spans
         ]}
@@ -18,12 +33,13 @@
         in={{
             source: $in[0].source,
             value: $in[0].value,
-            skipped: $ctx.publish
+            skipped: $ctx.publish.value
         }}
     />
 
     <Return
         value={{
+            emit: $ctx.publish.emit,
             next: {
                 drain: true,
                 continuation: $ctx.make_exit_outer

@@ -1,0 +1,103 @@
+import { emptyExpressionMap } from "@/analysis/lower_state"
+
+import { WorkerKind } from "../model"
+
+import type { LowerState } from "@/analysis/lower_state"
+import type {
+    SortWorker as TransformSortWorker
+} from "@/analysis/transform/execute/run_model"
+import type { SavedWorker } from "../model"
+
+export type Input = {
+    parent: LowerState,
+    sw: TransformSortWorker
+}
+
+export type Output = {
+    lower: LowerState,
+    saved: SavedWorker
+}
+
+export default function (in: Input): Output {
+    const { parent, sw } = in
+
+    const b = sw.worker.bindings
+    const with_names = applyBindings(parent.names, b.symbols, b.names)
+
+    const worker_lower: LowerState = {
+        ...parent,
+        cache: emptyExpressionMap({}),
+        symbols: {
+            state_symbols: { count: b.count, keys: b.keys, buckets: b.buckets },
+            stack_symbols: { count: 0, keys: [], buckets: [] },
+            borrowed_symbols: fillBool(parent.used.length),
+            mutable_symbols: parent.symbols.mutable_symbols
+        },
+        names: with_names,
+        used: fillBool(parent.used.length),
+        cache_reads: fillU64(parent.cache_reads.length),
+        reference_storage: [],
+        flags.abi_state: false,
+        flags.borrow_input: false,
+        flags.thread_state: false,
+        flags.thread_return: false,
+        flags.allows_allocation: true,
+        flags.uses_allocator: false,
+        flags.uses_io: false,
+        flags.uses_process: false,
+        placement.used: 0
+    }
+
+    return {
+        lower: worker_lower,
+        saved: {
+            kind: WorkerKind.Sort,
+            saved_lower: parent,
+            restore_names: b.restore,
+            auxiliary_base: parent.auxiliary.tags.length,
+            pm_syms: null
+        }
+    }
+}
+
+function applyBindings(names: u8[][], syms: u32[], vals: u8[][]): u8[][] {
+    return loop({ idx: 0, out: copy(names) }, {
+        while: s => s.idx < syms.length && s.idx < vals.length,
+        next: s => {
+            const sym: u64 = syms[s.idx]
+
+            if (sym < s.out.length) {
+                s.out[sym] = vals[s.idx]
+            }
+
+            s.idx += 1
+        },
+        return: s => s.out
+    })
+}
+
+function fillBool(count: u64): bool[] {
+    const empty: bool[] = []
+
+    return loop({ idx: 0, out: empty }, {
+        while: s => s.idx < count,
+        next: s => {
+            s.out = s.out.push(false).value
+            s.idx += 1
+        },
+        return: s => s.out
+    })
+}
+
+function fillU64(count: u64): u64[] {
+    const empty: u64[] = []
+
+    return loop({ idx: 0, out: empty }, {
+        while: s => s.idx < count,
+        next: s => {
+            s.out = s.out.push(0).value
+            s.idx += 1
+        },
+        return: s => s.out
+    })
+}

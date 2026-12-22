@@ -1,0 +1,26 @@
+import { publishBinding } from "@/analysis/lower_state/emit"
+
+import type { BindingRows } from "ast_rows"
+import type {
+    EmitState,
+    PublishBindingOutput as Output
+} from "@/analysis/lower_state/emit"
+
+export type Input = {
+    emit: EmitState,
+    rows?: BindingRows
+}
+
+export default function (in: Input): Output {
+    if (in.rows.is_null) {
+        return {
+            emit: in.emit,
+            span: 0
+        }
+    }
+
+    return publishBinding({
+        emit: in.emit,
+        rows: in.rows
+    })
+}

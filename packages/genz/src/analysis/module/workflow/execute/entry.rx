@@ -16,14 +16,14 @@
         <Return value={$ctx.entry_resume} />
     </If>
 
-    <Call fn="@/ast/rows/origin" in={$in.writer} />
+    <Call fn="@/analysis/lower_state/emit/origin" in={$in.emit} />
 
     <Call fn="../../standard" />
 
     <Call
         module="../../exports/rows"
         in={{
-            writer: $in.writer,
+            emit: $in.emit,
             rows: $ctx.standard
         }}
     />
@@ -31,7 +31,7 @@
     <Call
         module="native_imports/import_modules"
         in={{
-            writer: $in.writer,
+            emit: $ctx.rows,
             origin: $ctx.origin,
             standard: $ctx.standard,
             modules: $in.native_modules,
@@ -43,11 +43,12 @@
 
     <Return
         value={{
+            emit: $ctx.import_modules.emit,
             valid: true,
             next: {
                 operation: $ctx.submit,
                 state: {
-                    aliases: $ctx.import_modules,
+                    aliases: $ctx.import_modules.aliases,
                     stage: Program.Stage.Types
                 }
             }

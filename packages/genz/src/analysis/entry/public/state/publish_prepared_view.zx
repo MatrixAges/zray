@@ -1,0 +1,57 @@
+import { collectSpans } from "@/analysis/lower_state/emit"
+
+import publishViewRows from "./publish_view_rows"
+import viewPublication from "./view_publication"
+
+import type { Publication as Input, Published as Output } from "./view_model"
+
+export default function (in: Input): Output {
+    const start_state = in.state
+
+    const refs = collectSpans({
+        emit: start_state,
+        starts: [],
+        counts: [],
+        parts: in.references,
+        last: 0,
+        at_tail: false,
+        declarations: false
+    })
+
+    const body = collectSpans({
+        emit: refs.emit,
+        starts: [],
+        counts: [],
+        parts: in.view.body.parts,
+        last: in.view.body.last,
+        at_tail: false,
+        declarations: false
+    })
+
+    const joined = collectSpans({
+        emit: body.emit,
+        starts: [],
+        counts: [],
+        parts: [
+            refs.span,
+            body.span
+        ],
+        last: 0,
+        at_tail: true,
+        declarations: false
+    })
+
+    const pub = viewPublication([
+        {
+            state: joined.emit,
+            inner: in.view.source.inner
+        },
+        in.view.root,
+        in.view.layout,
+        in.view.parameter_base,
+        in.view.parameter_count,
+        joined.span
+    ])
+
+    return publishViewRows(pub)
+}

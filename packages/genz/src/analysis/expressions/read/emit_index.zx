@@ -3,8 +3,9 @@ import {
 } from "ast_rows"
 import { requireAllocation } from "memory"
 
+import { emitOrigin, emitPublish } from "@/analysis/lower_state/emit"
 import { builtin, field, initialize, subscript } from "@/ast/context"
-import { effects, origin as readAstOrigin, publish as publishAstRows } from "@/ast/rows"
+import { effects } from "@/ast/rows"
 import { ExpressionsBuiltinName } from "@/printer/model"
 
 import { failure } from "../../intrinsics/guard"
@@ -16,23 +17,24 @@ import {
     value as indexValue
 } from "../../intrinsics/index"
 
-import type { AstWriter } from "ast_rows"
-import type { Lowering } from "lowering_host"
+import type { EmitState } from "@/analysis/lower_state/emit"
 
 export type Input = {
-    frame: Lowering,
-    writer: AstWriter,
+    emit: EmitState,
     values: u32,
     position: u32,
     proven?: bool
 }
 
-export type Output = u32
+export type Output = {
+    emit: EmitState,
+    value: u32
+}
 
 export default function (in: Input): Output {
-    const { writer, values, position } = in
+    const { emit, values, position } = in
 
-    const current = readAstOrigin(writer)
+    const current = emitOrigin(emit)
 
     if (in.proven == true) {
         const ptr = field({
@@ -55,9 +57,9 @@ export default function (in: Input): Output {
 
         requireAllocation(indexed.state.valid)
 
-        const published = publishAstRows([
-            writer,
-            {
+        const published = emitPublish({
+            state: emit,
+            publication: {
                 effects: effects([
                     indexed.state.serial,
                     false
@@ -68,9 +70,12 @@ export default function (in: Input): Output {
                     ownership: AstPayloadOwnership.Owned
                 }
             }
-        ])
+        })
 
-        return indexed.id
+        return {
+            emit: published.state,
+            value: indexed.id
+        }
     }
 
     const bound = bind({
@@ -98,20 +103,20 @@ export default function (in: Input): Output {
 
     requireAllocation(output.valid)
 
-    const published_expressions = publishAstRows([
-        writer,
-        {
+    const published_expressions = emitPublish({
+        state: emit,
+        publication: {
             expression: {
                 source: output.expressions,
                 forms: output.forms,
                 ownership: AstPayloadOwnership.Owned
             }
         }
-    ])
+    })
 
-    const published_statements = publishAstRows([
-        writer,
-        {
+    const published_statements = emitPublish({
+        state: published_expressions.state,
+        publication: {
             effects: effects([
                 output.serial,
                 false
@@ -121,7 +126,10 @@ export default function (in: Input): Output {
                 ownership: AstPayloadOwnership.Owned
             }
         }
-    ])
+    })
 
-    return output.root
+    return {
+        emit: published_statements.state,
+        value: output.root
+    }
 }

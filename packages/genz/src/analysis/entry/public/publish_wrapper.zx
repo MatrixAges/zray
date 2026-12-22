@@ -1,31 +1,36 @@
-import { publish as publishAstRows } from "@/ast/rows"
-import { declarations as count } from "@/ast/rows/count"
+import { emitPublish } from "@/analysis/lower_state/emit"
 
 import { word_radix } from "../../node_headers/block"
 
-import type { AstWriter } from "ast_rows"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { FunctionColumns as Columns } from "@/ast/declarations"
 
 export type Input = {
-    writer: AstWriter,
+    state: EmitState,
     declarations: Columns
 }
 
-export type Output = u64
+export type Output = {
+    state: EmitState,
+    span: u64
+}
 
 export default function (in: Input): Output {
-    const first = count(in.writer)
+    const first = in.state.log.decl_count
 
-    const published = publishAstRows([
-        in.writer,
-        {
+    const published = emitPublish({
+        state: in.state,
+        publication: {
             declaration: {
                 functions: in.declarations
             }
         }
-    ])
+    })
 
     const first_u64: u64 = first
 
-    return first_u64 * word_radix + in.declarations.tags.length
+    return {
+        state: published.state,
+        span: first_u64 * word_radix + in.declarations.tags.length
+    }
 }

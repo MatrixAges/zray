@@ -1,10 +1,10 @@
+import { emitOrigin, emitPublish } from "@/analysis/lower_state/emit"
 import { initialize } from "@/ast/context"
-import { astExpressionCount, origin, publish as publishAstRows } from "@/ast/rows"
 
 import { invoke, publish } from "../../vector_runtime"
 import publication from "./conditional_publication"
 
-import type { AstWriter } from "ast_rows"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Input as Branches } from "../../selection/conditional"
 
 export type Condition = Branches & {
@@ -12,31 +12,42 @@ export type Condition = Branches & {
     vector_select: bool
 }
 
-export type Input = [AstWriter, Condition]
+export type Input = [EmitState, Condition]
 
-export type Output = u32
+export type Output = {
+    emit: EmitState,
+    value: u32
+}
 
 export default function (in: Input): Output {
-    const [writer, branches] = in
+    const [emit, branches] = in
 
     if (branches.vector_select) {
-        return publish([
-            writer,
-            invoke({
-                state: initialize(origin(writer)),
+        const published = publish({
+            emit,
+            node: invoke({
+                state: initialize(emitOrigin(emit)),
                 shared: branches.shared,
                 method: "select",
                 args: [branches.condition, branches.yes, branches.no]
             })
-        ])
+        })
+
+        return {
+            emit: published.emit,
+            value: published.root
+        }
     }
 
-    const root = astExpressionCount(writer)
+    const root = emit.log.expr_count
 
-    const published = publishAstRows([
-        writer,
-        publication(branches.pick("condition", "yes", "no"))
-    ])
+    const published = emitPublish({
+        state: emit,
+        publication: publication(branches.pick("condition", "yes", "no"))
+    })
 
-    return root
+    return {
+        emit: published.state,
+        value: root
+    }
 }

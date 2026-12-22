@@ -1,0 +1,60 @@
+import integers from "std:integer"
+
+import { commitExpressionRows } from "@/ast/builder/commit"
+
+import type { AstState } from "@/ast/builder/state"
+import type { AstLog, ExpressionChunk } from "./model"
+
+export type Input = {
+    log: AstLog,
+    chunk: ExpressionChunk
+}
+
+export type Output = AstLog
+
+export default function (in: Input): Output {
+    const arm_delta: u32 = match {
+        in.chunk.arms.is_not_null => integers.narrow(in.chunk.arms.result.length),
+        _ => 0
+    }
+
+    if (in.chunk.source.tags.is_empty && arm_delta.is_zero) {
+        return in.log
+    }
+
+    const with_arms: AstState = match {
+        in.chunk.arms.is_not_null => {
+            ...in.log.state,
+            arms: {
+                value: in.log.state.arms.value.concat(in.chunk.arms.value).value,
+                capture: in.log.state.arms.capture.concat(in.chunk.arms.capture).value,
+                result: in.log.state.arms.result.concat(in.chunk.arms.result).value
+            }
+        },
+        _ => in.log.state
+    }
+
+    const next_state = commitExpressionRows({
+        state: with_arms,
+        source: in.chunk.source,
+        forms: in.chunk.forms,
+        details: in.chunk.details
+    })
+
+    const expr_delta: u32 = integers.narrow(in.chunk.source.tags.length)
+
+    return {
+        state: next_state,
+        iteration_spans: in.log.iteration_spans,
+        expr_count: in.log.expr_count + expr_delta,
+        stmt_count: in.log.stmt_count,
+        field_count: in.log.field_count,
+        decl_count: in.log.decl_count,
+        arm_count: in.log.arm_count + arm_delta,
+        serial: in.log.serial,
+        uses_allocator: in.log.uses_allocator,
+        uses_io: in.log.uses_io,
+        uses_process: in.log.uses_process,
+        capture: in.log.capture
+    }
+}

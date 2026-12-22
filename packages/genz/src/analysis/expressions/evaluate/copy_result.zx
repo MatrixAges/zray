@@ -1,25 +1,31 @@
 import { AstPayloadOwnership } from "ast_rows"
 import { requireAllocation } from "memory"
 
+import { emitOrigin, emitPublish } from "@/analysis/lower_state/emit"
 import { boolean, call, identifier, initialize } from "@/ast/context"
-import { effects, origin as astOrigin, publish as publishAstRows } from "@/ast/rows"
+import { effects } from "@/ast/rows"
 
 import { resultOwner } from "../../allocator"
 import { copy_name, copy_shallow_name } from "../../growth"
 import runtimeRef from "../../runtime/ref"
 
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Unary } from "./operator"
 
 export type Input = Unary.Omit("operand") & {
+    emit: EmitState,
     value: u32
 }
 
-export type Output = u32
+export type Output = {
+    emit: EmitState,
+    value: u32
+}
 
 export default function (in: Input): Output {
-    const { writer } = in
+    const { emit } = in
 
-    const origin = astOrigin(writer)
+    const origin = emitOrigin(emit)
     const ctx0 = initialize(origin)
 
     const alloc_id = identifier({
@@ -52,9 +58,9 @@ export default function (in: Input): Output {
 
     requireAllocation(invoked.state.valid)
 
-    const published = publishAstRows([
-        writer,
-        {
+    const published = emitPublish({
+        state: emit,
+        publication: {
             effects: effects([
                 invoked.state.serial,
                 in.scratch.is_null
@@ -65,7 +71,10 @@ export default function (in: Input): Output {
                 ownership: AstPayloadOwnership.Owned
             }
         }
-    ])
+    })
 
-    return invoked.id
+    return {
+        emit: published.state,
+        value: invoked.id
+    }
 }

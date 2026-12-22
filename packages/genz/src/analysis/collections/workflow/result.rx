@@ -1,14 +1,13 @@
 <Module>
     <Type from="model" as="Flow" />
 
-    <Args in={Flow.Outcome} out={u32} />
+    <Args in={Flow.Outcome} out={Flow.ValueOutput} />
 
     <If on={$in.removed_only}>
         <Call
             module="finish_block"
             in={{
-                frame: $in.ast.lower,
-                writer: $in.ast.writer,
+                emit: $in.emit,
                 value: $in.result,
                 spans: $in.spans
             }}
@@ -23,7 +22,7 @@
         <Call
             module="apply_work"
             in={{
-                writer: $in.ast.writer,
+                emit: $ctx.convert.emit,
                 result_type: $in.result_type,
                 result_selected: $in.result_selected,
                 value: $ctx.convert.root,
@@ -34,9 +33,8 @@
         <Call
             module="finish_block"
             in={{
-                frame: $in.ast.lower,
-                writer: $in.ast.writer,
-                value: $ctx.apply_work,
+                emit: $ctx.apply_work.emit,
+                value: $ctx.apply_work.value,
                 spans: $ctx.convert.spans
             }}
         />
@@ -46,22 +44,21 @@
 
     <Call
         fn="model.convertStateValue"
-        in={[
-            $in.ast.writer,
-            $in.result_type,
-            $ctx.convert.root,
-            Flow.StateValueMode.Construct,
-            false,
-            null
-        ]}
+        in={{
+            state: $ctx.convert.emit,
+            type_id: $in.result_type,
+            value: $ctx.convert.root,
+            mode: Flow.StateValueMode.Construct,
+            bind: false,
+            ownership: null
+        }}
     />
 
     <Call
         module="finish_block"
         in={{
-            frame: $in.ast.lower,
-            writer: $in.ast.writer,
-            value: $ctx.convertStateValue.root,
+            emit: $ctx.convertStateValue.state,
+            value: $ctx.convertStateValue.conversion.root,
             spans: $ctx.convert.spans
         }}
     />

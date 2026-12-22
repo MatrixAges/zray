@@ -4,21 +4,25 @@ import { Outcome as ScopeOutcome } from "@/analysis/scope/bindings"
 
 import { HostAction, PendingState } from "../model"
 
-import type { Outcome as ScopeOutcomeType } from "@/analysis/scope/bindings"
-import type { Preparation } from "@/analysis/scope/bindings/step_model"
+import type { EmitState } from "@/analysis/lower_state/emit"
+import type {
+    Outcome as ScopeOutcomeType,
+    RunResult as ScopeRunResult
+} from "@/analysis/scope/bindings"
 import type { Dispatch, Evaluation } from "../model"
-import type { MutableRestore } from "../stage_model"
+import type { MutableRestore, ScopeSetup } from "../stage_model"
 
 export type Input = {
-    evaluation: Evaluation,
+    run: ScopeRunResult,
+    evaluation: Evaluation.Omit("emit"),
     result: u32,
-    in_place_loop_state: bool,
-    outcome: ScopeOutcomeType
+    in_place_loop_state: bool
 }
 
 export type Output = Dispatch
 
 export default function (in: Input): Output {
+    const emit = in.run.emit
     const e = in.evaluation
     const sc = e.scope
     const result = in.result
@@ -36,109 +40,159 @@ export default function (in: Input): Output {
         - and is_scope
     )
 
-    return match in.outcome {
-        ScopeOutcome.Expression(expr) => {
+    const prep = in.run.preparation
+    const work = in.run.work
+    const expr = work.is_not_null ? work.expression : null
+
+    return match in.run.outcome {
+        ScopeOutcome.Expression(res) => {
+            emit,
             uses_context: false,
             uses_io: false,
-            expression: expr
+            expression: res.value
         },
-        ScopeOutcome.Prepared(prep) =>
+        ScopeOutcome.Prepared(saved) =>
             match {
-                prep.locals.is_not_null => {
+                prep.is_not_null && prep.locals.is_not_null => {
+                    emit,
                     uses_context: false,
                     uses_io: false,
                     action: HostAction.ScopeLocals(prep.locals),
                     pending: PendingState.Scope({
                         result,
                         in_place_loop_state: prep.in_place_loop_state,
-                        step: in.outcome
+                        step: ScopeOutcome.Prepared(saved)
                     })
                 },
-                _ => dispatchPrepared({
-                    prep,
+                prep.is_not_null => dispatchPrepared({
+                    emit,
+                    setup: {
+                        storage: prep.storage,
+                        names: match {
+                            prep.names.is_not_null =>
+                                prep.names.pick("updates", "restore"),
+                            _ => null
+                        },
+                        mutable_apply: [],
+                        mutable_restore: [],
+                        borrow_aliases: prep.borrow_aliases,
+                        in_place_loop_state: prep.in_place_loop_state
+                    },
+                    alias_sources: match {
+                        prep.names.is_not_null => prep.names.alias_sources,
+                        _ => null
+                    },
                     mutable: sc.mutable_symbols,
                     result,
-                    outcome: in.outcome
+                    outcome: ScopeOutcome.Prepared(saved)
+                }),
+                _ => dispatchPrepared({
+                    emit,
+                    setup: {
+                        mutable_apply: [],
+                        mutable_restore: [],
+                        in_place_loop_state: in_place
+                    },
+                    mutable: sc.mutable_symbols,
+                    result,
+                    outcome: ScopeOutcome.Prepared(saved)
                 })
             },
         ScopeOutcome.BindingsWork(bw) => {
+            emit,
             uses_context: false,
             uses_io: false,
             forward_loop_state: match {
-                can_forward &&
-                    bw.work.expression.is_not_null &&
-                    bw.work.expression.id == result => symbol,
+                can_forward && expr.is_not_null && expr.id == result => symbol,
                 _ => null
             },
-            work: bw.work,
+            work,
             pending: PendingState.Scope({
                 result,
                 in_place_loop_state: in_place,
-                step: in.outcome
+                step: ScopeOutcome.BindingsWork(bw)
             })
         },
-        ScopeOutcome.CollectWork(cw) => {
-            uses_context: false,
-            uses_io: false,
-            work: cw.work,
-            forward_loop_state: cw.forward_loop_state,
-            pending: PendingState.Scope({
-                result,
-                in_place_loop_state: in_place,
-                step: in.outcome
-            })
-        },
+        ScopeOutcome.CollectWork(cw) =>
+            match {
+                in.run.task.is_not_null => {
+                    emit,
+                    uses_context: false,
+                    uses_io: false,
+                    work: {
+                        task: in.run.task
+                    },
+                    forward_loop_state: in.run.forward_loop_state,
+                    pending: PendingState.Scope({
+                        result,
+                        in_place_loop_state: in_place,
+                        step: ScopeOutcome.CollectWork(cw)
+                    })
+                },
+                _ => {
+                    emit,
+                    uses_context: false,
+                    uses_io: false,
+                    work: in.run.work,
+                    forward_loop_state: in.run.forward_loop_state,
+                    pending: PendingState.Scope({
+                        result,
+                        in_place_loop_state: in_place,
+                        step: ScopeOutcome.CollectWork(cw)
+                    })
+                }
+            },
         ScopeOutcome.IterationWork(iw) => {
+            emit,
             uses_context: false,
             uses_io: false,
-            work: iw.work,
+            work: in.run.work,
             pending: PendingState.Scope({
                 result,
                 in_place_loop_state: in_place,
-                step: in.outcome
+                step: ScopeOutcome.IterationWork(iw)
             })
         },
-        ScopeOutcome.Reused(cursor) => {
+        ScopeOutcome.Reused(reused) => {
+            emit,
             uses_context: false,
             uses_io: false,
-            used_symbol: cursor.reused,
+            used_symbol: in.run.used_symbol,
             action: HostAction.Continue,
             pending: PendingState.Scope({
                 result,
                 in_place_loop_state: in_place,
-                step: in.outcome
+                step: ScopeOutcome.Reused(reused)
             })
         }
     }
 }
 
 function dispatchPrepared(req: {
-    prep: Preparation,
+    emit: EmitState,
+    setup: ScopeSetup,
+    alias_sources?: u32[],
     mutable: bool[],
     result: u32,
     outcome: ScopeOutcomeType
 }): Dispatch {
-    const { prep } = req
-
     const mut = planMutable({
-        sources: prep.names.is_not_null ? prep.names.alias_sources : null,
+        sources: req.alias_sources,
         mutable: req.mutable
     })
 
     return {
+        emit: req.emit,
         uses_context: false,
         uses_io: false,
         action: HostAction.ScopeSetup({
-            storage: prep.storage,
-            names: prep.names.is_not_null ? prep.names.pick("updates", "restore") : null,
+            ...req.setup,
             mutable_apply: mut.apply,
-            mutable_restore: mut.restore,
-            borrow_aliases: prep.borrow_aliases,
-            in_place_loop_state: prep.in_place_loop_state
+            mutable_restore: mut.restore
         }),
         pending: PendingState.Scope({
             result: req.result,
-            in_place_loop_state: prep.in_place_loop_state,
+            in_place_loop_state: req.setup.in_place_loop_state,
             step: req.outcome
         })
     }

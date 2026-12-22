@@ -1,15 +1,13 @@
 <Module>
     <Type from="execute_model" as="Reference" />
 
-    <Args in={Reference.Execute} out={u32} />
-
-    <Call fn="execute_model.astExpressionCount" in={$in.writer} />
+    <Args in={Reference.Execute} out={Reference.ExecuteOutput} />
 
     <Call
         module="execute"
         in={{
             target: $in.target,
-            expression_base: $ctx.astExpressionCount
+            expression_base: $in.emit.log.expr_count
         }}
     />
 
@@ -23,20 +21,30 @@
         />
 
         <Call
-            fn="../enqueue.publishAstRows"
-            in={[
-                $in.writer,
-                {
+            fn="../enqueue.emitPublish"
+            in={{
+                state: $in.emit,
+                publication: {
                     function_request: $ctx.enqueue
                 }
-            ]}
+            }}
         />
+
+        <Call
+            fn="publish"
+            in={{
+                emit: $ctx.emitPublish.state,
+                output: $ctx.execute
+            }}
+        />
+
+        <Return value={$ctx.publish} />
     </If>
 
     <Call
         fn="publish"
         in={{
-            writer: $in.writer,
+            emit: $in.emit,
             output: $ctx.execute
         }}
     />

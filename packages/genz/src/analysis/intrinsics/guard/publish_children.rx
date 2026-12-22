@@ -1,35 +1,38 @@
 <Module>
     <Type from="state/model" as="Guard" />
-    <Type from="../../statements/rows" as="AST" />
+    <Type from="@/ast/rows" as="AST" />
+    <Type from="@/analysis/lower_state/emit" as="Emit" />
 
-    <Args in={Guard.Publication} out={void} />
+    <Args
+        in={Guard.Publication}
+        out={{
+            emit: Emit.EmitState
+        }}
+    />
 
-    <Call fn="../../statements/rows.requireAllocation" in={$in.fragment.valid} />
+    <Call fn="state/model.requireAllocation" in={$in.fragment.valid} />
 
     <Call
-        fn="../../statements/rows.appendExpressionRows"
-        in={[
-            $in.writer,
-            {
+        fn="@/analysis/lower_state/emit.emitPublish"
+        in={{
+            state: $in.emit,
+            publication: {
                 expression: {
                     source: $in.fragment.expressions,
                     forms: $in.fragment.forms,
                     ownership: AST.AstPayloadOwnership.BorrowingText
-                }
-            }
-        ]}
-    />
-
-    <Call
-        fn="../../statements/rows.appendStatementRows"
-        in={[
-            $in.writer,
-            {
+                },
                 statement: {
                     source: $in.fragment.statements,
                     ownership: AST.AstPayloadOwnership.BorrowingText
                 }
             }
-        ]}
+        }}
+    />
+
+    <Return
+        value={{
+            emit: $ctx.emitPublish.state
+        }}
     />
 </Module>

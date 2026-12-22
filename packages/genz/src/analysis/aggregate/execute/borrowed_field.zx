@@ -1,16 +1,9 @@
 import integers from "std:integer"
-import {
-    AstPayloadOwnership
-} from "ast_rows"
+import { AstPayloadOwnership } from "ast_rows"
 import { requireAllocation } from "memory"
 
-import {
-    addressColumns,
-    effects,
-    origin as readAstOrigin,
-    publish as publishAstRows,
-    retainText
-} from "@/ast/rows"
+import { emitOrigin, emitPublish } from "@/analysis/lower_state/emit"
+import { addressColumns, effects } from "@/ast/rows"
 import { empty as emptyStatements } from "@/ast/statements"
 import { ExpressionsKind } from "@/printer/model"
 
@@ -18,21 +11,24 @@ import discard from "../../statements/basic/discard"
 import { blockRows, breakRows, plan } from "../binding"
 import pointer from "../layout/borrowed/pointer"
 
-import type { AstWriter } from "ast_rows"
+import type { EmitState } from "@/analysis/lower_state/emit"
 
 export type Input = {
-    writer: AstWriter,
+    emit: EmitState,
     seed: u32,
     name: string,
     evaluated: u32
 }
 
-export type Output = u32
+export type Output = {
+    emit: EmitState,
+    value: u32
+}
 
 export default function (in: Input): Output {
-    const { writer, seed, name, evaluated } = in
+    const { emit, seed, name, evaluated } = in
 
-    const current = readAstOrigin(writer)
+    const current = emitOrigin(emit)
 
     const address = pointer({
         seed,
@@ -65,23 +61,19 @@ export default function (in: Input): Output {
 
     requireAllocation(planned.valid)
 
-    const label = retainText([
-        writer,
-        planned.name
-    ])
-
+    const label = planned.name
     const columns = addressColumns(nodes)
 
-    const published_rows = publishAstRows([
-        writer,
-        {
+    const published_rows = emitPublish({
+        state: emit,
+        publication: {
             expression: {
                 source: columns.rows,
                 forms: columns.forms,
                 ownership: AstPayloadOwnership.Borrowed
             }
         }
-    ])
+    })
 
     const break_statements = breakRows({
         name: label,
@@ -94,9 +86,9 @@ export default function (in: Input): Output {
         guard: null
     })
 
-    const published_statement = publishAstRows([
-        writer,
-        {
+    const published_statement = emitPublish({
+        state: published_rows.state,
+        publication: {
             statement: {
                 source: {
                     ...emptyStatements({}),
@@ -105,21 +97,21 @@ export default function (in: Input): Output {
                 ownership: AstPayloadOwnership.Borrowed
             }
         }
-    ])
+    })
 
-    const published_break_statements = publishAstRows([
-        writer,
-        {
+    const published_break_statements = emitPublish({
+        state: published_statement.state,
+        publication: {
             statement: {
                 source: break_statements,
                 ownership: AstPayloadOwnership.Borrowed
             }
         }
-    ])
+    })
 
-    const published_block = publishAstRows([
-        writer,
-        {
+    const published_block = emitPublish({
+        state: published_break_statements.state,
+        publication: {
             effects: effects([
                 planned.serial,
                 false
@@ -130,7 +122,10 @@ export default function (in: Input): Output {
                 ownership: AstPayloadOwnership.Borrowed
             }
         }
-    ])
+    })
 
-    return planned.root
+    return {
+        emit: published_block.state,
+        value: planned.root
+    }
 }

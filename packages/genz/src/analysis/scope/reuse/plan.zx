@@ -4,10 +4,15 @@ import verifyInPlace from "./verify_in_place"
 import type { Work as Input, Plan as Output } from "./model"
 
 export default function (in: Input): Output {
-    const planned = runPlan(copy(in))
     const target = in.source.in_place_state
 
-    if (!planned.in_place_loop_state || target.is_null) {
+    if (target.is_null) {
+        return runPlan(in)
+    }
+
+    const planned = runPlan(copy(in))
+
+    if (!planned.in_place_loop_state) {
         return planned
     }
 

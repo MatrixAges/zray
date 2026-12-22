@@ -1,4 +1,4 @@
-import type { AstOrigin } from "ast_rows"
+import type { LogOrigin } from "@/ast/log"
 import type { Input as Output } from "../../signature"
 import type { SignatureSource as Body } from "./model"
 import type { Output as Types } from "./resolve_types"
@@ -7,7 +7,7 @@ export type Input = [
     Body,
     Types,
     u8[][]?,
-    AstOrigin
+    LogOrigin
 ]
 
 export default function (in: Input): Output {
@@ -29,7 +29,7 @@ export default function (in: Input): Output {
             "inlined",
             "thread"
         ),
-        ...types,
+        ...types.pick("input_type", "output_type"),
         errors,
         bases: {
             ...bases,

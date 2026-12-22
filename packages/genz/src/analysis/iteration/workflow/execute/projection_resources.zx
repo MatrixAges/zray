@@ -2,8 +2,7 @@ import type { Resources as Output } from "../../result/apply/model"
 import type { Input as Loop } from "./model"
 
 export type Input = Loop.Pick(
-    "frame",
-    "writer",
+    "emit",
     "conversion",
     "expressions",
     "ownership_facts",
@@ -15,8 +14,7 @@ export type Input = Loop.Pick(
 
 export default function (in: Input): Output {
     return {
-        lower: in.frame,
-        writer: in.writer,
+        emit: in.emit,
         conversion: in.conversion.state,
         types: in.ownership_facts.types,
         table: in.expressions,

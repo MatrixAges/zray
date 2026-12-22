@@ -1,6 +1,6 @@
-import { Dispatch, Stage } from "./model"
+import { DispatchState, Stage } from "./model"
 
-import type { TransferCursor as Input } from "./model"
+import type { Dispatch, TransferCursor as Input } from "./model"
 
 export type Output = Dispatch
 
@@ -8,13 +8,31 @@ export default function (in: Input): Output {
     const pending = in.pending
 
     if (pending.is_not_null) {
-        return Dispatch.Work({
-            id: pending.child,
-            layout: false,
-            stage: Stage.Transfers(in),
-            progress: pending.progress
-        })
+        return {
+            emit: in.emit,
+            state: DispatchState.Work({
+                id: pending.child,
+                layout: false,
+                stage: Stage.Transfers(
+                    in.omit(
+                        "emit",
+                        "pending",
+                        "conversion",
+                        "types",
+                        "table",
+                        "selected",
+                        "queries",
+                        "element_storage",
+                        "active"
+                    )
+                ),
+                progress: pending.progress
+            })
+        }
     }
 
-    return Dispatch.Empty
+    return {
+        emit: in.emit,
+        state: DispatchState.Empty
+    }
 }

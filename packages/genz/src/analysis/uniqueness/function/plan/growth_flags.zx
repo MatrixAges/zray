@@ -3,11 +3,11 @@ import { max_u32 } from "core/const"
 
 import { lacks } from "../../level"
 import { slot_stride } from "../../renewals"
-import { value_renewal, query, value } from "../levels"
+import { value_renewal, queryReuse, value } from "../levels"
 import { get } from "../levels/growth"
 import { normalize_flag, renew_flag } from "./const"
 
-import type { GrowthRows } from "../levels"
+import type { GrowthRows, VisitFrame } from "../levels"
 import type { Input as Source, Working } from "./model"
 
 export type Input = {
@@ -20,9 +20,12 @@ export type Input = {
 export type Output = Working
 
 export default function (in: Input): Output {
+    const empty_frames: VisitFrame[] = []
+
     return loop({
         index: 0,
-        working: in.working
+        working: in.working,
+        frames: empty_frames
     }, {
         while: state => state.index < in.entries.count,
         next: state => {
@@ -41,13 +44,14 @@ export default function (in: Input): Output {
                     const want = value(entry.value)
 
                     if (in.normalized || want.unique) {
-                        const result = query({
+                        const result = queryReuse({
                             context: in.source.context,
                             state: {
                                 known: state.working.known,
                                 carried: in.source.state.carried,
                                 reads: state.working.reads
                             },
+                            frames: state.frames,
                             request: {
                                 node: integers.narrow(node),
                                 slot: integers.narrow(slot),
@@ -65,6 +69,7 @@ export default function (in: Input): Output {
 
                         state.working.known = result.known
                         state.working.reads = result.reads
+                        state.frames = result.frames
 
                         if (active) {
                             state.working.flags = state.working.flags.with(

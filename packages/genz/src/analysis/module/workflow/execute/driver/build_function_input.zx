@@ -1,0 +1,59 @@
+import type { ProgramContext } from "@/analysis/lower_state"
+import type { EmitState } from "@/analysis/lower_state/emit"
+import type {
+    Input as FunctionInput,
+    Resume as FunctionResume
+} from "../function_program"
+
+export type Input = {
+    emit: EmitState,
+    program: ProgramContext,
+    id: u32,
+    regular: bool,
+    thread_needed: bool[],
+    resume?: FunctionResume
+}
+
+export type Output = FunctionInput
+
+export default function (in: Input): Output {
+    const program = in.program
+    const idx: u64 = in.id
+    const fn_exprs = program.functions.expressions[idx]
+    const ext = program.functions.externals[idx]
+
+    const native_module: u32? = match {
+        ext.is_not_null => program.functions.external.modules[ext],
+        _ => null
+    }
+
+    const empty_errors: string[] = []
+
+    const errors: string[] = match {
+        program.function_errors.is_not_null =>
+            program.function_errors[idx] ?? empty_errors,
+        _ => empty_errors
+    }
+
+    return {
+        resume: in.resume,
+        emit: in.emit,
+        value_function: program.value_functions[idx],
+        pointer_variant: in.regular,
+        thread_needed: in.thread_needed,
+        native_modules: program.native_modules.import_names,
+        native_module,
+        native_signatures: program.native_signatures,
+        native_types: program.types,
+        store_types: program.functions.stores[idx].types,
+        pending_name: program.pending_name,
+        id: in.id,
+        contracts: program.functions.contracts[idx].kinds.is_not_empty,
+        queries: program.state_plan.queries,
+        adapter_argument: {
+            kinds: fn_exprs.kinds,
+            lhs: fn_exprs.lhs,
+            errors
+        }
+    }
+}

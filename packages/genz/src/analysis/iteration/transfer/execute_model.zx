@@ -1,21 +1,20 @@
-import type { AstWriter } from "ast_rows"
 import type { Table } from "core/type_table/model"
-import type { Lowering } from "lowering_host"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Record, State as History } from "./history/model"
 import type { Output } from "./model"
 
 export type Execute = {
-    frame: Lowering,
-    writer: AstWriter,
+    emit: EmitState,
     type_id: u32,
     value: u32,
     types: Table,
     history: History
 }
 
-export type PublishAst = [AstWriter, Output]
+export type PublishAst = [EmitState, Output]
 
 export type Published = {
+    emit: EmitState,
     root: u32,
     cached: u32,
     record: Record,

@@ -27,13 +27,16 @@
             module="@/analysis/statements/traversal/execute/run"
         />
 
-        <Call fn="outcome" />
+        <Call fn="outcome" in={$ctx.run.outcome} />
 
         <If on={$ctx.outcome.done.is_not_null}>
             <Call
                 module="../contracts"
                 in={{
-                    source: $in.source,
+                    source: {
+                        ...$in.source,
+                        emit: $ctx.run.emit
+                    },
                     state: {
                         ...$in.state,
                         stage: Phase.Stage.Contracts,
@@ -50,9 +53,10 @@
 
         <Return
             value={{
+                emit: $ctx.run.emit,
                 state: {
                     ...$in.state,
-                    stmt: $ctx.run
+                    stmt: $ctx.run.outcome
                 },
                 stmt_work: $ctx.outcome.work,
                 stmt_binding: $ctx.outcome.binding

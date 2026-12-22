@@ -1,4 +1,5 @@
 import type { LoweringTermRequest } from "lowering_host"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { State as Cache, Probe } from "../cache"
 import type { Cursor as ReadCursor } from "../read"
 
@@ -34,9 +35,31 @@ export type Buffered = Plan.Pick(
     reads: u64[]
 }
 
+export type LiteralCursor = {
+    prepare: LiteralPrepared,
+    operands?: Exchange,
+    field_work?: FieldWork
+}
+
+export type Work = {
+    child: u32,
+    layout: bool,
+    allow_pointer?: bool,
+    mutation?: MutationCursor,
+    read?: ReadCursor,
+    observe?: Observe,
+    literal?: LiteralCursor,
+    call?: bool
+}
+
+export type Receipt = {
+    work: Work,
+    value: u32,
+    prior?: u64
+}
+
 export type Input = Regular.Pick(
-    "frame",
-    "writer",
+    "emit",
     "references",
     "splice",
     "id",
@@ -69,30 +92,8 @@ export type Request = {
 }
 
 export type Output = {
+    emit: EmitState,
     ready?: Ready,
     request?: Request,
     work?: Work
-}
-
-export type LiteralCursor = {
-    prepare: LiteralPrepared,
-    operands?: Exchange,
-    field_work?: FieldWork
-}
-
-export type Receipt = {
-    work: Work,
-    value: u32,
-    prior?: u64
-}
-
-export type Work = {
-    child: u32,
-    layout: bool,
-    allow_pointer?: bool,
-    mutation?: MutationCursor,
-    read?: ReadCursor,
-    observe?: Observe,
-    literal?: LiteralCursor,
-    call?: bool
 }

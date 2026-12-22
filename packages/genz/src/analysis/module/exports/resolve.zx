@@ -1,19 +1,25 @@
 import readU32 from "core/column_view/u32"
-import { StoredType, materializeType } from "lowering_host"
 import { readTextColumn } from "memory"
 
+import { emitMaterialize } from "@/analysis/lower_state/emit"
+import { Representation } from "@/ast/builder/types"
+
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Input as Exports } from "./model"
 import type { Source } from "./source"
 
 export type Input = Source
 
-export type Output = Exports.Pick("names", "values")
+export type Output = Exports.Pick("names", "values") & {
+    emit: EmitState
+}
 
 export default function (in: Input): Output {
     const names: u8[][] = []
     const values: u32[] = []
 
     return loop({
+        emit: in.emit,
         names,
         values,
         row: 0
@@ -27,12 +33,17 @@ export default function (in: Input): Output {
             })
 
             const name = readTextColumn(in.names, row, false).or_empty.bytes
-            const value = materializeType(in.frame, type_id, StoredType.Type)
+            const mat = emitMaterialize({
+                state: current.emit,
+                type_id,
+                representation: Representation.Type
+            })
 
+            current.emit = mat.state
             current.names = current.names.push(name).value
-            current.values = current.values.push(value).value
+            current.values = current.values.push(mat.id).value
             current.row += 1
         },
-        return: current => current.pick("names", "values")
+        return: current => current.pick("emit", "names", "values")
     })
 }

@@ -1,9 +1,8 @@
-import host from "lowering_host"
-import { StoredType } from "lowering_host"
+import { emitMaterialize, emitOrigin } from "@/analysis/lower_state/emit"
+import { Representation } from "@/ast/builder/types"
 
-import { origin as readAstOrigin } from "@/ast/rows"
-
-import type { Input as Output } from "./model"
+import type { EmitState } from "@/analysis/lower_state/emit"
+import type { Input as UpdateInput } from "./model"
 import type { BufferPlan, Evaluated, Evaluation } from "./workflow"
 
 export type Input = Evaluation.Pick(
@@ -15,34 +14,47 @@ export type Input = Evaluation.Pick(
     "exact",
     "shared"
 ) & BufferPlan & {
+    emit: EmitState,
     evaluated: Evaluated
 }
 
+export type Output = {
+    emit: EmitState,
+    update: UpdateInput
+}
+
 export default function (in: Input): Output {
-    const layout: u32 = match {
-        in.represented => host.materializeType(
-            in.ast.lower,
-            in.source_type,
-            StoredType.StateType
-        ),
-        _ => 0
+    const layout_res = match {
+        in.represented => emitMaterialize({
+            state: in.emit,
+            type_id: in.source_type,
+            representation: Representation.StateType
+        }),
+        _ => ({
+            state: in.emit,
+            id: 0,
+            valid: true
+        })
     }
 
-    const current = readAstOrigin(in.ast.writer)
+    const current = emitOrigin(layout_res.state)
 
     return {
-        bases: current,
-        ...in.evaluated,
-        layout,
-        selected: in.represented,
-        fixed_array: in.fixed_array,
-        aligned_slice: in.aligned_slice,
-        deferred: in.deferred,
-        in_place: in.in_place,
-        transfer: in.transfer,
-        direct: in.direct,
-        grow: in.grow,
-        exact: in.exact,
-        shared: in.shared
+        emit: layout_res.state,
+        update: {
+            bases: current,
+            ...in.evaluated,
+            layout: layout_res.id,
+            selected: in.represented,
+            fixed_array: in.fixed_array,
+            aligned_slice: in.aligned_slice,
+            deferred: in.deferred,
+            in_place: in.in_place,
+            transfer: in.transfer,
+            direct: in.direct,
+            grow: in.grow,
+            exact: in.exact,
+            shared: in.shared
+        }
     }
 }

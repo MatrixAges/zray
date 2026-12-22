@@ -1,29 +1,36 @@
 <Module>
     <Type from="source" as="Exports" />
+    <Type from="@/analysis/lower_state/emit" as="Emit" />
 
-    <Args in={Exports.Publication} out={void} />
+    <Args in={Exports.Publication} out={Emit.EmitState} />
 
     <Call fn="source.requireAllocation" in={$in.rows.valid} />
     <Call fn="publication" in={$in.rows} />
 
-    <Call
-        fn="source.publishAstRows"
-        in={[
-            $in.writer,
-            $ctx.publication
-        ]}
-    />
+    <Task name="after_expr" out={$ctx.emitPublish}>
+        <Call
+            fn="source.emitPublish"
+            in={{
+                state: $in.emit,
+                publication: $ctx.publication
+            }}
+        />
+    </Task>
 
-    <Call
-        fn="@/ast/rows/publish"
-        in={[
-            $in.writer,
-            {
-                module_declarations: {
-                    rows: $in.rows.declarations,
-                    borrow_text: true
+    <Task name="after_decl" out={$ctx.emitPublish}>
+        <Call
+            fn="source.emitPublish"
+            in={{
+                state: $ctx.task.after_expr.state,
+                publication: {
+                    module_declarations: {
+                        rows: $in.rows.declarations,
+                        borrow_text: true
+                    }
                 }
-            }
-        ]}
-    />
+            }}
+        />
+    </Task>
+
+    <Return value={$ctx.task.after_decl.state} />
 </Module>

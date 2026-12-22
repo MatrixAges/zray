@@ -1,0 +1,26 @@
+import type { LowerState } from "@/analysis/lower_state"
+import type { StatementsSync } from "../phase"
+
+export type Input = LowerState
+
+export type Output = StatementsSync
+
+export default function (in: Input): Output {
+    const st = in.symbols.state_symbols
+    const sk = in.symbols.stack_symbols
+
+    return {
+        names: in.names,
+        used: in.used,
+        symbols: {
+            state_count: st.count,
+            state_keys: st.keys,
+            state_buckets: st.buckets,
+            stack_count: sk.count,
+            stack_keys: sk.keys,
+            stack_buckets: sk.buckets,
+            aliases: null,
+            projected: null
+        }
+    }
+}

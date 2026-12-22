@@ -1,0 +1,72 @@
+import {
+    initLoopGuard,
+    pushIterationSpanFrame,
+    pushScopedBindings
+} from "@/analysis/lower_state"
+
+import type { LowerState } from "@/analysis/lower_state"
+import type { LoopGuardFull, LoopParamsState } from "../model"
+
+export type Input = {
+    lower: LowerState,
+    lhs: u32[],
+    extra: u32[],
+    expr_id: u32
+}
+
+export type Output = {
+    lower: LowerState,
+    guard: LoopGuardFull
+}
+
+export default function (in: Input): Output {
+    const { lower, lhs, extra, expr_id } = in
+
+    const first: u64 = lhs[expr_id]
+    const c_id = extra[first + 1]
+    const s_id = extra[first + 2]
+    const body_id = extra[first + 5]
+    const prev_spans_depth = lower.iteration_spans.length
+    const prev_bindings_depth = lower.scoped_bindings.length
+
+    const state = initLoopGuard({
+        c_id,
+        s_id,
+        body_id,
+        previous_spans_depth: prev_spans_depth,
+        previous_bindings_depth: prev_bindings_depth
+    })
+
+    const with_spans = pushIterationSpanFrame(lower)
+    const with_bindings = pushScopedBindings({ state: with_spans, keys: [] })
+
+    const params: LoopParamsState = {
+        bound: false,
+        prev_condition: [],
+        prev_step: [],
+        saved_state: { count: 0, keys: [], buckets: [] },
+        saved_stack: { count: 0, keys: [], buckets: [] },
+        mutable_c: false,
+        mutable_s: false,
+        guard_name: null,
+        has_deep_context: false,
+        deep_depth: 0
+    }
+
+    return {
+        lower: with_bindings,
+        guard: {
+            state,
+            params,
+            initial_depth: 0,
+            has_initial_scope: false,
+            paused_iterations: null,
+            has_representation: false,
+            repr_depth: 0,
+            sa_index: null,
+            spans_frame_depth: with_spans.iteration_spans.length,
+            bindings_frame_depth: with_bindings.scoped_bindings.length,
+            owns: true
+        }
+    }
+}

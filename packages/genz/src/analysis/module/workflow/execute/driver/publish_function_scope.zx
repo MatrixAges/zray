@@ -1,0 +1,72 @@
+import { effects as scopeEffects } from "@/analysis/functions/context"
+
+import type { EmitState } from "@/analysis/lower_state/emit"
+import type { SavedFunctionScope } from "./model"
+
+export type Input = {
+    child_emit: EmitState,
+    saved: SavedFunctionScope
+}
+
+export type Output = EmitState
+
+export default function (in: Input): Output {
+    const child = in.child_emit.lower
+    const saved = in.saved
+
+    const eff = scopeEffects({
+        parent: {
+            input: false,
+            uses_allocator: saved.uses_allocator,
+            uses_io: saved.uses_io,
+            uses_parallel: saved.uses_parallel
+        },
+        child: {
+            input: false,
+            uses_allocator: child.flags.uses_allocator,
+            uses_io: child.flags.uses_io,
+            uses_parallel: child.flags.uses_parallel
+        },
+        publish: {
+            input: false,
+            uses_allocator: false,
+            uses_io: false,
+            uses_parallel: true
+        }
+    })
+
+    return {
+        log: in.child_emit.log,
+        cache: in.child_emit.cache,
+        lower: {
+            ...child,
+            cache: saved.cache,
+            symbols: saved.symbols,
+            names: saved.names,
+            used: saved.used,
+            cache_reads: saved.cache_reads,
+            capture: saved.capture,
+            iteration_stack: saved.iteration_stack,
+            pending_name: saved.pending_name,
+            reference_storage: saved.reference_storage,
+            serial: saved.serial,
+            env: saved.env,
+            flags.state_active: saved.state_active,
+            flags.value_output: saved.value_output,
+            flags.public_value_output: saved.public_value_output,
+            flags.abi_state: saved.abi_state,
+            flags.thread_state: saved.thread_state,
+            flags.thread_return: saved.thread_return,
+            flags.borrow_input: saved.borrow_input,
+            flags.may_grow: saved.may_grow,
+            flags.uses_allocator: saved.uses_allocator,
+            flags.allows_allocation: saved.allows_allocation,
+            flags.uses_io: saved.uses_io,
+            flags.uses_process: saved.uses_process,
+            flags.uses_context: saved.uses_context,
+            flags.uses_parallel: eff.uses_parallel,
+            flags.local_regular_function: saved.local_regular_function,
+            flags.loop_state_in_place: saved.loop_state_in_place
+        }
+    }
+}

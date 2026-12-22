@@ -1,13 +1,11 @@
-import type { AstWriter, StatementSpan } from "ast_rows"
+import type { StatementSpan } from "ast_rows"
 import type { Expressions } from "core/expression_table/model"
-import type { Lowering } from "lowering_host"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { WithSpan } from "@/ast/statements"
 import type { Output as Bound } from "../../aggregate/execute"
 import type { Input as BorrowSource } from "../../iteration/borrow/model"
 
 export type IterationSource = {
-    frame: Lowering,
-    writer: AstWriter,
     call_id: u32,
     value_call: bool,
     inline_lists: bool,
@@ -19,12 +17,6 @@ export type Iteration = IterationSource.Omit("expressions") & {
     operand: u32,
     operand_type: u32,
     result_type: u32
-}
-
-export type IterationRequest = {
-    source: IterationSource,
-    operand_value?: u32,
-    resolved?: Resolved
 }
 
 export type Prepared = {
@@ -40,18 +32,28 @@ export type Resolved = {
     result: u32
 }
 
-export type IterationOutcome = {
-    operand?: u32,
-    prepared?: Prepared,
-    result?: IterationResult
+export type IterationRequest = {
+    emit: EmitState,
+    source: IterationSource,
+    operand_value?: u32,
+    resolved?: Resolved
 }
 
 export type IterationResult = {
+    emit: EmitState,
     root: u32,
     conversion_span?: StatementSpan
 }
 
+export type IterationOutcome = {
+    emit: EmitState,
+    operand?: u32,
+    prepared?: Prepared,
+    result?: IterationResult.Omit("emit")
+}
+
 export type Conversion = {
+    emit: EmitState,
     request: Iteration,
     value: u32,
     argument: StatementSpan,
@@ -59,8 +61,7 @@ export type Conversion = {
 }
 
 export type IterationSpans = Conversion.Pick("argument", "borrowed") & {
-    frame: Lowering,
-    writer: AstWriter,
+    emit: EmitState,
     invocation: Bound,
     converted?: WithSpan
 }

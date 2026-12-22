@@ -1,0 +1,173 @@
+<Module>
+    <Type from="model" as="Parallel" />
+
+    <Args in={Parallel.Evaluation} out={Parallel.Dispatch} />
+
+    <Call
+        fn="model.header"
+        in={{
+            ...$in.expressions.pick("kinds", "types"),
+            id: $in.id
+        }}
+    />
+
+    <If on={$ctx.header.kind == Parallel.ExpressionKind.SystemOp}>
+        <Call
+            module="system_op/run"
+            in={{
+                eval: $in.omit("resume")
+            }}
+        />
+
+        <Return value={$ctx.run} />
+    </If>
+
+    <If on={$ctx.header.kind == Parallel.ExpressionKind.Transform}>
+        <Call fn="transform/direct" in={$in.omit("emit")} />
+
+        <If on={$ctx.direct.is_not_null}>
+            <Call
+                module="transform/run"
+                in={{
+                    eval: $in.omit("transform"),
+                    transform: $ctx.direct
+                }}
+            />
+
+            <Call
+                fn="with_scratch"
+                in={[
+                    $ctx.run,
+                    $in.scratch
+                ]}
+            />
+
+            <Return value={$ctx.with_scratch} />
+
+            <Else>
+                <Call
+                    fn="@/analysis/parallel_map/prepare"
+                    in={{
+                        id: $in.id,
+                        expr_types: $in.expressions.types,
+                        lhs: $in.expressions.lhs,
+                        rhs: $in.expressions.rhs,
+                        extra: $in.expressions.extra,
+                        type_first: $in.types.first
+                    }}
+                />
+
+                <If on={$ctx.prepare.cursor.is_not_null}>
+                    <If on={$ctx.prepare.next_expression.is_not_null}>
+                        <Return
+                            value={{
+                                emit: $in.emit,
+                                uses_context: false,
+                                uses_io: false,
+                                pending: Parallel.PendingState.ParallelMap(
+                                    $ctx.prepare.cursor
+                                ),
+                                work: {
+                                    expression: {
+                                        id: $ctx.prepare.next_expression,
+                                        layout: false
+                                    }
+                                }
+                            }}
+                        />
+
+                        <Else>
+                            <Return
+                                value={{
+                                    emit: $in.emit,
+                                    term: {
+                                        id: $in.id,
+                                        operation: Parallel.LowerTerm.Transform
+                                    },
+                                    uses_context: false,
+                                    uses_io: false
+                                }}
+                            />
+                        </Else>
+                    </If>
+
+                    <Else>
+                        <Return
+                            value={{
+                                emit: $in.emit,
+                                term: {
+                                    id: $in.id,
+                                    operation: Parallel.LowerTerm.Transform
+                                },
+                                uses_context: false,
+                                uses_io: false
+                            }}
+                        />
+                    </Else>
+                </If>
+            </Else>
+        </If>
+    </If>
+
+    <If on={$ctx.header.kind == Parallel.ExpressionKind.Scope}>
+        <Call module="scope/run" in={$in} />
+
+        <Return value={$ctx.run} />
+    </If>
+
+    <If on={$ctx.header.kind == Parallel.ExpressionKind.Iteration}>
+        <Call
+            module="loop/run"
+            in={{
+                eval: $in.omit("loop_mode", "resume")
+            }}
+        />
+
+        <Return value={$ctx.run} />
+    </If>
+
+    <If on={$ctx.header.kind == Parallel.ExpressionKind.Match}>
+        <Call
+            module="match_run"
+            in={{
+                ...$in,
+                match_layout: false
+            }}
+        />
+
+        <Return value={$ctx.match_run} />
+    </If>
+
+    <If on={$ctx.header.kind == Parallel.ExpressionKind.Call}>
+        <Call
+            module="call/run"
+            in={{
+                eval: $in.omit("call", "resume"),
+                call: $in.call,
+                use_override: false
+            }}
+        />
+
+        <If on={$in.call.operation.is_null && $in.call.local.is_null}>
+            <Call
+                fn="with_scratch"
+                in={[
+                    $ctx.run,
+                    $in.scratch
+                ]}
+            />
+
+            <Return value={$ctx.with_scratch} />
+        </If>
+
+        <Return value={$ctx.run} />
+    </If>
+
+    <Return
+        value={{
+            emit: $in.emit,
+            uses_context: false,
+            uses_io: false
+        }}
+    />
+</Module>

@@ -3,8 +3,9 @@ import {
 } from "ast_rows"
 import { requireAllocation } from "memory"
 
+import { emitOrigin, emitPublish } from "@/analysis/lower_state/emit"
 import { builtin, initialize, integer, subscript } from "@/ast/context"
-import { effects, origin as readAstOrigin, publish as publishAstRows } from "@/ast/rows"
+import { effects } from "@/ast/rows"
 import { ExpressionsBuiltinName } from "@/printer/model"
 
 import { failure } from "../../intrinsics/guard"
@@ -20,12 +21,13 @@ import { ReadAction } from "./model"
 import type { Input, Outcome as Output } from "./progress"
 
 export default function (in: Input): Output {
-    const { cursor, value } = in
+    const { emit, cursor, value } = in
     const { source, index_target } = cursor
-    const { action, writer, members, target_type } = source
+    const { action, members, target_type } = source
 
     if (value.is_null) {
         return {
+            emit,
             work: {
                 cursor,
                 operand: { id: source.operand, layout: false }
@@ -35,6 +37,7 @@ export default function (in: Input): Output {
 
     if (action == ReadAction.Index && index_target.is_null) {
         return {
+            emit,
             work: {
                 cursor: { ...cursor, index_target: value },
                 operand: { id: requireRow(source.detail), layout: false }
@@ -42,7 +45,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const current = readAstOrigin(writer)
+    const current = emitOrigin(emit)
 
     if (index_target.is_not_null && source.proven) {
         const index = builtin({
@@ -51,15 +54,18 @@ export default function (in: Input): Output {
             arguments: [value]
         })
 
+        const published = publish({
+            emit,
+            node: subscript({
+                state: index.state,
+                target: index_target,
+                index: index.id
+            })
+        })
+
         return {
-            expression: publish([
-                writer,
-                subscript({
-                    state: index.state,
-                    target: index_target,
-                    index: index.id
-                })
-            ])
+            emit: published.emit,
+            expression: published.root
         }
     }
 
@@ -104,20 +110,20 @@ export default function (in: Input): Output {
 
         requireAllocation(valid)
 
-        const published_exprs = publishAstRows([
-            writer,
-            {
+        const published_exprs = emitPublish({
+            state: emit,
+            publication: {
                 expression: {
                     source: out.state.expressions,
                     forms: out.state.forms,
                     ownership: AstPayloadOwnership.Owned
                 }
             }
-        ])
+        })
 
-        const published_stmts = publishAstRows([
-            writer,
-            {
+        const published_stmts = emitPublish({
+            state: published_exprs.state,
+            publication: {
                 effects: effects([
                     out.state.serial,
                     false
@@ -127,9 +133,10 @@ export default function (in: Input): Output {
                     ownership: AstPayloadOwnership.Owned
                 }
             }
-        ])
+        })
 
         return {
+            emit: published_stmts.state,
             expression: out.id
         }
     }
@@ -137,14 +144,17 @@ export default function (in: Input): Output {
     const state = initialize(current)
     const count = integer({ state, value: members.type_second[target_type] })
 
+    const published = publish({
+        emit,
+        node: builtin({
+            state: count.state,
+            name: ExpressionsBuiltinName.As,
+            arguments: [requireRow(source.result_type), count.id]
+        })
+    })
+
     return {
-        expression: publish([
-            writer,
-            builtin({
-                state: count.state,
-                name: ExpressionsBuiltinName.As,
-                arguments: [requireRow(source.result_type), count.id]
-            })
-        ])
+        emit: published.emit,
+        expression: published.root
     }
 }

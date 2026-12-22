@@ -1,0 +1,29 @@
+import type { LowerState } from "@/analysis/lower_state"
+
+export type Input = {
+    lower: LowerState,
+    c_id: u32,
+    s_id: u32,
+    name: u8[]
+}
+
+export type Output = LowerState
+
+export default function (in: Input): Output {
+    const { lower, c_id, s_id, name } = in
+
+    const c_idx: u64 = c_id
+    const s_idx: u64 = s_id
+
+    const n1 = match c_idx < lower.names.length {
+        true => copy(lower.names).with(c_idx, name),
+        _ => lower.names
+    }
+
+    const n2 = match s_idx < n1.length {
+        true => copy(n1).with(s_idx, name),
+        _ => n1
+    }
+
+    return { ...lower, names: n2 }
+}

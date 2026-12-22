@@ -1,17 +1,53 @@
-import { Role } from "../../expressions/fresh_name"
-import reserve from "../../expressions/fresh_name"
+import { emitOrigin, emitPublish } from "@/analysis/lower_state/emit"
+import { fresh } from "@/ast"
+import { operand_prefix } from "@/ast/context"
 
-import type { Cursor as Input, Prepared as Output } from "./lowering/evaluation"
+import type { EmitState } from "@/analysis/lower_state/emit"
+import type { Cursor, Prepared } from "./lowering/evaluation"
+
+export type Input = {
+    emit: EmitState,
+    cursor: Cursor
+}
+
+export type Output = {
+    emit: EmitState,
+    prepared: Prepared
+}
 
 export default function (in: Input): Output {
+    const key = in.cursor.operands[in.cursor.row]
+
+    if (in.cursor.buffered) {
+        return {
+            emit: in.emit,
+            prepared: {
+                key,
+                name: null
+            }
+        }
+    }
+
+    const generated = fresh({
+        serial: emitOrigin(in.emit).serial,
+        prefix: operand_prefix
+    })
+
+    const published = emitPublish({
+        state: in.emit,
+        publication: {
+            fresh_name: {
+                text: generated.name,
+                serial: generated.serial
+            }
+        }
+    })
+
     return {
-        key: in.operands[in.row],
-        name: match {
-            in.buffered => null,
-            _ => reserve([
-                in.writer,
-                Role.Operand
-            ])
+        emit: published.state,
+        prepared: {
+            key,
+            name: published.name
         }
     }
 }

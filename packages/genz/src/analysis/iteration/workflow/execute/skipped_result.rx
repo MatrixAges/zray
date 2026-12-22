@@ -3,7 +3,10 @@
     <Type from="flow_model" as="Flow" />
     <Type from="@/analysis/expressions/cache/model" as="Cache" />
 
-    <Args in={[Loop.BaseInput, Flow.FinishResult, Cache.State]} out={Flow.Outcome} />
+    <Args
+        in={[Loop.BaseInput.Omit("emit"), Flow.FinishResult, Cache.State]}
+        out={Flow.Outcome}
+    />
 
     <Call
         fn="result_input"
@@ -21,8 +24,14 @@
         <Call
             module="skipped_ready"
             in={[
-                $in[1],
-                $ctx.run.ready
+                {
+                    ...$in[1].omit("source"),
+                    source: $in[1].source.omit("result")
+                },
+                {
+                    ...$ctx.run.ready,
+                    emit: $ctx.run.emit
+                }
             ]}
         />
 
@@ -33,13 +42,25 @@
                 <Call
                     fn="destination/skipped"
                     in={[
-                        $in[1],
+                        {
+                            ...$in[1].omit("source"),
+                            source: $in[1].source.omit("result")
+                        },
                         $ctx.run.pending.plan,
                         $in[2]
                     ]}
                 />
 
-                <Call module="project" in={$ctx.run.projection} />
+                <Call
+                    module="project"
+                    in={{
+                        ...$ctx.run.projection.omit("resources"),
+                        resources: {
+                            ...$ctx.run.projection.resources,
+                            emit: $ctx.run.emit
+                        }
+                    }}
+                />
 
                 <Call
                     module="projection_delivery"
@@ -53,7 +74,11 @@
                 <Return value={$ctx.projection_delivery} />
 
                 <Else>
-                    <Return value={{}} />
+                    <Return
+                        value={{
+                            emit: $ctx.run.emit
+                        }}
+                    />
                 </Else>
             </If>
         </Else>

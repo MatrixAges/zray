@@ -4,7 +4,7 @@ import type { StatementSpan } from "ast_rows"
 import type { Invocation as Input, Invocation as Output } from "./model"
 
 export default function (in: Input): Output {
-    const { value, uses_context } = in
+    const { emit, value, uses_context } = in
 
     const parts: StatementSpan[] = []
 
@@ -39,6 +39,7 @@ export default function (in: Input): Output {
     })
 
     return {
+        emit,
         value: compacted,
         uses_context
     }

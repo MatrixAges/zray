@@ -1,0 +1,16 @@
+import type { Output as BodyResult } from "@/analysis/functions/body/execute/result_model"
+import type { State as Operation } from "../kind/operation"
+
+export type Input = {
+    op: Operation,
+    body: BodyResult
+}
+
+export type Output = Operation
+
+export default function (in: Input): Output {
+    return {
+        ...in.op,
+        body: in.body
+    }
+}

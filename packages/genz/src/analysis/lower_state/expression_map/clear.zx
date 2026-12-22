@@ -1,0 +1,31 @@
+import { max_u32 } from "core/const"
+
+import empty from "./empty"
+
+import type { ExpressionMap } from "./model"
+
+export type Input = ExpressionMap
+
+export type Output = ExpressionMap
+
+export default function (in: Input): Output {
+    if (in.gens.is_empty) {
+        return empty({})
+    }
+
+    if (in.current_gen < max_u32) {
+        return {
+            count: 0,
+            current_gen: in.current_gen + 1,
+            gens: in.gens,
+            values: in.values
+        }
+    }
+
+    return {
+        count: 0,
+        current_gen: 1,
+        gens: Array.filled(in.gens.length, 0),
+        values: in.values
+    }
+}

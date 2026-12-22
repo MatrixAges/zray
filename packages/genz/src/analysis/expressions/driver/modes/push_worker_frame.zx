@@ -1,0 +1,23 @@
+import { FrameKind } from "../model"
+
+import type { FrameStack, SavedWorker } from "../model"
+
+export type Input = {
+    frames: FrameStack,
+    id: u32,
+    worker: SavedWorker
+}
+
+export type Output = FrameStack
+
+export default function (in: Input): Output {
+    return {
+        ...in.frames,
+        entries: in.frames.entries.push({
+            kind: FrameKind.Worker,
+            id: in.id,
+            flags: 0
+        }).value,
+        workers: in.frames.workers.push(in.worker).value
+    }
+}

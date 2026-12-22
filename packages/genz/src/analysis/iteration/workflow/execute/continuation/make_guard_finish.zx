@@ -1,9 +1,16 @@
 import { Continuation, GuardContinuation } from "../flow_model"
 import packBody from "./pack_body"
 
-import type { GuardResult } from "../flow_model"
+import type { Body } from "../model"
 
-export type Input = GuardResult
+export type Input = {
+    source: {
+        body: Body.Omit("emit"),
+        root: u32,
+        name: u8[]
+    },
+    span: u64
+}
 
 export type Output = Continuation
 

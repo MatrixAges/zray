@@ -18,8 +18,7 @@
                 <Call
                     fn="@/analysis/parallel_map/finish"
                     in={{
-                        frame: $in.eval.frame,
-                        writer: $in.eval.writer,
+                        emit: $in.eval.emit,
                         auxiliary_base:
                             $in.action.ParallelMapBody.auxiliary_base,
                         state_active: $in.eval.store.active,
@@ -31,6 +30,7 @@
 
                 <Return
                     value={{
+                        emit: $ctx.finish.emit,
                         expression: $ctx.finish.expression,
                         uses_context: false,
                         uses_io: false
@@ -43,7 +43,7 @@
     <Call
         fn="@/analysis/parallel_map/advance"
         in={{
-            writer: $in.eval.writer,
+            emit: $in.eval.emit,
             state_active: $in.eval.store.active,
             cursor: $in.cursor,
             receipt: $in.receipt.or_zero
@@ -54,6 +54,7 @@
         <If on={$ctx.advance.next_expression.is_not_null}>
             <Return
                 value={{
+                    emit: $ctx.advance.emit,
                     uses_context: false,
                     uses_io: false,
                     pending: Parallel.PendingState.ParallelMap(
@@ -72,6 +73,7 @@
         <If on={$ctx.advance.worker_request.is_not_null}>
             <Return
                 value={{
+                    emit: $ctx.advance.emit,
                     uses_context: false,
                     uses_io: false,
                     pending: Parallel.PendingState.ParallelMap(
@@ -87,6 +89,7 @@
 
     <Return
         value={{
+            emit: $ctx.advance.emit,
             uses_context: false,
             uses_io: false
         }}

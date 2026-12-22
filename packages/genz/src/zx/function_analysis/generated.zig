@@ -6,13 +6,13 @@ const generated = zx.facade.Operation(@import("generated_genz_analysis_facade"),
 const Input = zx.facade.DerefOne(generated.Input);
 const Collected = zx.facade.DerefOne(generated.Output);
 const retain = @import("generated_genz_exports").function_facts_retain;
-const failure = @import("../construction/publication.zig").failure;
+const failure = @import("../render.zig").mapFacadeError;
 const Program = zx.facade.DerefField(Input, "program");
 const Boundaries = zx.facade.DerefField(Input, "boundaries");
 const Analysis = @import("../function_analysis.zig");
 const Summary = @FieldType(Analysis, "value");
 const State = @FieldType(Summary, "state");
-const Error = @import("../lower.zig").Error;
+const Error = @import("../render.zig").Error;
 
 pub const ProgramView = struct {
     const Functions = zx.facade.DerefField(Program, "functions");
@@ -73,8 +73,34 @@ pub fn summarize(allocator: std.mem.Allocator, program: ir.Program) Error!Summar
     return toSummary(try runFacts(allocator, backing, &program, &.{}, @import("generated_genz_exports").function_facts_summarize));
 }
 
+fn Joined(comptime Left: type, comptime Right: type) type {
+    const left = @typeInfo(Left).@"struct".field_names;
+    const right = @typeInfo(Right).@"struct".field_names;
+    const names = left ++ right;
+    var types: [names.len]type = undefined;
+
+    for (left, 0..) |name, index| types[index] = @FieldType(Left, name);
+
+    for (right, left.len..) |name, index| {
+        if (@hasField(Left, name)) @compileError("AST column views overlap");
+
+        types[index] = @FieldType(Right, name);
+    }
+
+    return @Struct(.auto, null, names, &types, &@splat(.{}));
+}
+
+fn join(left: anytype, right: anytype) Joined(@TypeOf(left), @TypeOf(right)) {
+    var result: Joined(@TypeOf(left), @TypeOf(right)) = undefined;
+
+    inline for (@typeInfo(@TypeOf(left)).@"struct".field_names) |name| @field(result, name) = @field(left, name);
+    inline for (@typeInfo(@TypeOf(right)).@"struct".field_names) |name| @field(result, name) = @field(right, name);
+
+    return result;
+}
+
 fn toSummary(retained: anytype) Summary {
-    const state = @import("../../node/view.zig").join(zx.facade.val(retained.value.state), .{ .keys = std.mem.bytesAsSlice([32]u8, retained.keys) });
+    const state = join(zx.facade.val(retained.value.state), .{ .keys = std.mem.bytesAsSlice([32]u8, retained.keys) });
 
     return .{ .pure = retained.value.pure, .local = retained.value.local, .values = retained.value.values, .state = columns.view(State, state) };
 }

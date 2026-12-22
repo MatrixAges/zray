@@ -1,0 +1,33 @@
+import index from "./slot_index"
+import visit from "./visit_levels"
+
+import type { Input as BaseInput } from "./model"
+import type { Frame, Output } from "./visit_levels"
+
+export type Input = BaseInput & {
+    frames: Frame[]
+}
+
+export default function (in: Input): Output {
+    const destination = match {
+        in.request.raw => null,
+        _ => index({
+            first: in.context.body.facts.usage.slot_first,
+            symbols: in.context.body.symbols,
+            node: in.request.node,
+            slot: in.request.slot
+        })
+    }
+
+    return visit({
+        environment: {
+            context: in.context,
+            carried: in.state.carried
+        },
+        known: in.state.known,
+        reads: in.state.reads,
+        frames: in.frames,
+        request: in.request,
+        destination
+    })
+}

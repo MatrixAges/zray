@@ -1,0 +1,25 @@
+import saveScope from "./save_scope"
+import saveSelected from "./save_selected"
+
+import type { Cursor } from "./collect"
+import type { SavedCollectCursor } from "./step_model"
+
+export type Input = Cursor
+
+export type Output = SavedCollectCursor
+
+export default function (in: Input): Output {
+    return {
+        ...in.omit(
+            "source",
+            "selection",
+            "work",
+            "task",
+            "receipt",
+            "reused",
+            "forward_loop_state"
+        ),
+        source: saveScope(in.source),
+        selection: saveSelected(in.selection)
+    }
+}

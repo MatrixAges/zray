@@ -10,17 +10,20 @@ import kindOf from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
 import { Definition } from "../../order"
-import { objectMember, prefix, query, value } from "../levels"
+import { objectMember, prefix, queryReuse, value } from "../levels"
 import { no_flags } from "./const"
 import updateFlags from "./update_flags"
 
-import type { Body } from "../levels"
+import type { Body, VisitFrame } from "../levels"
 import type { Stage as Input, Working as Output } from "./model"
 
 export default function (in: Input): Output {
+    const empty_frames: VisitFrame[] = []
+
     return loop({
         index: 0,
-        working: in.working
+        working: in.working,
+        frames: empty_frames
     }, {
         while: state => state.index < in.source.operations.length,
         next: state => {
@@ -57,13 +60,14 @@ export default function (in: Input): Output {
                     _ => expressions.extra[lhs + 1]
                 }
 
-                const result = query({
+                const result = queryReuse({
                     context: source.context,
                     state: {
                         known: state.working.known,
                         carried: source.state.carried,
                         reads: state.working.reads
                     },
+                    frames: state.frames,
                     request: {
                         node: target,
                         slot: 0,
@@ -120,6 +124,7 @@ export default function (in: Input): Output {
 
                 state.working.known = result.known
                 state.working.reads = result.reads
+                state.frames = result.frames
                 state.working.flags = state.working.flags.with(
                     node,
                     integers.orBits(previous, flag)

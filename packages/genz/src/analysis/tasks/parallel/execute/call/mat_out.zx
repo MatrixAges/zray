@@ -12,6 +12,7 @@ export type Output = Dispatch
 export default function (in: Input): Output {
     if (in.work.is_not_null && in.pending.is_not_null) {
         return {
+            emit: in.emit,
             uses_context: false,
             uses_io: false,
             work: {
@@ -23,6 +24,7 @@ export default function (in: Input): Output {
 
     if (in.expression.is_not_null && in.pending.is_not_null) {
         return {
+            emit: in.emit,
             uses_context: false,
             uses_io: false,
             work: {
@@ -34,6 +36,7 @@ export default function (in: Input): Output {
 
     if (in.value.is_not_null) {
         return {
+            emit: in.emit,
             uses_context: false,
             uses_io: false,
             converted: in.value
@@ -41,6 +44,7 @@ export default function (in: Input): Output {
     }
 
     return {
+        emit: in.emit,
         uses_context: false,
         uses_io: false
     }

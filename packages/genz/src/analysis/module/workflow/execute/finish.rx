@@ -1,8 +1,15 @@
 <Module>
     <Type from="model" as="Workflow" />
     <Type from="kind/operation" as="Operation" />
+    <Type from="@/analysis/lower_state/emit" as="Emit" />
 
-    <Args in={[Workflow.Finish, Operation.State]} out={Operation.State} />
+    <Args
+        in={[Workflow.Finish, Operation.State]}
+        out={{
+            emit: Emit.EmitState,
+            operation: Operation.State
+        }}
+    />
 
     <Call module="suffix" in={$in} />
 
@@ -10,8 +17,11 @@
 
     <Return
         value={{
-            ...$ctx.submit,
-            suffix: $ctx.suffix
+            emit: $ctx.suffix.emit,
+            operation: {
+                ...$ctx.submit,
+                suffix: $ctx.suffix.start
+            }
         }}
     />
 </Module>

@@ -6,21 +6,22 @@
     <If on={$in.convert.is_not_null}>
         <Call
             fn="state_value.convertStateValue"
-            in={[
-                $in.writer,
-                $in.output_type,
-                $in.call.root,
-                $in.convert,
-                $in.target.value.is_null,
-                null
-            ]}
+            in={{
+                state: $in.emit,
+                type_id: $in.output_type,
+                value: $in.call.root,
+                mode: $in.convert,
+                bind: $in.target.value.is_null,
+                ownership: null
+            }}
         />
 
         <Call
             module="finish_spans"
             in={{
                 ...$in,
-                converted: $ctx.convertStateValue
+                emit: $ctx.convertStateValue.state,
+                converted: $ctx.convertStateValue.conversion
             }}
         />
 
@@ -30,6 +31,7 @@
     <Call
         fn="finished"
         in={[
+            $in.emit,
             $in.call.root,
             $in.uses_context
         ]}
@@ -39,6 +41,7 @@
         module="finish_spans"
         in={{
             ...$in,
+            emit: $ctx.finished.emit,
             converted: $ctx.finished.value
         }}
     />

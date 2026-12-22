@@ -1,9 +1,9 @@
 import { ExpressionKind } from "core/expression_table/kinds"
 
-import type { Expressions } from "core/expression_table/model"
-
 export type Input = {
-    table: Expressions,
+    kinds: ExpressionKind[],
+    lhs: u32[],
+    extra: u32[],
     node: u32
 }
 
@@ -11,10 +11,10 @@ export type Output = u32
 
 export default function (in: Input): Output {
     const node: u64 = in.node
-    const lhs: u64 = in.table.lhs[node]
+    const lhs: u64 = in.lhs[node]
 
-    return match in.table.kinds[node] {
-        ExpressionKind.Conditional => in.table.extra[lhs + 1],
-        _ => in.table.extra[lhs + 1]
+    return match in.kinds[node] {
+        ExpressionKind.Conditional => in.extra[lhs + 1],
+        _ => in.extra[lhs + 1]
     }
 }

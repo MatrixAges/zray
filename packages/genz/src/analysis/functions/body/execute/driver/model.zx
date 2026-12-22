@@ -1,0 +1,111 @@
+import type { Index as MemberIndex } from "core/integer/index/model"
+import type { FrameStack, NextAction } from "@/analysis/expressions/driver"
+import type { Receipt } from "@/analysis/expressions/evaluate"
+import type { FieldPlan } from "@/analysis/iteration/fields/model"
+import type { Binding, ExpressionMap } from "@/analysis/lower_state"
+import type {
+    ActiveBody,
+    CaptureState,
+    IterationContext,
+    PlacementState,
+    ProgramContext,
+    ProgramEnv,
+    SymbolTables
+} from "@/analysis/lower_state"
+import type { EmitState } from "@/analysis/lower_state/emit"
+import type { Reply as PhaseReply, State as PhaseState } from "../phase"
+import type { Output as BodyResult } from "../result_model"
+
+export enum ResetForm {
+    Body,
+    Adapter,
+    StateView
+}
+
+export type BodyDriverRequest = {
+    name: u8[],
+    exported: bool,
+    internal: bool,
+    prototype_only: bool,
+    aggregate: bool,
+    errors?: u8[][],
+    adapter?: u32
+}
+
+export type Input = {
+    emit: EmitState,
+    program: ProgramContext,
+    body: ActiveBody,
+    request: BodyDriverRequest
+}
+
+export type Output = {
+    emit: EmitState,
+    body: ActiveBody,
+    result: BodyResult
+}
+
+export type ValueScopeFrame = {
+    prior_abi_state: bool,
+    has_abi_state: bool,
+    has_represented: bool,
+    saved_state_active: bool,
+    saved_cache: ExpressionMap,
+    has_saved_state_sym: bool,
+    saved_state_sym: MemberIndex,
+    has_output: bool,
+    prior_value_output: bool
+}
+
+export type SavedSymbols = {
+    state_symbols: MemberIndex,
+    stack_symbols: MemberIndex
+}
+
+export type PredicateSaved = {
+    symbols: SymbolTables,
+    names: u8[][],
+    used: bool[],
+    cache_reads: u64[],
+    cache: ExpressionMap,
+    capture?: CaptureState,
+    iteration_stack: IterationContext[],
+    loop_fields?: FieldPlan,
+    state_active: bool,
+    value_output: bool,
+    public_value_output: bool,
+    abi_state: bool,
+    serial: u64,
+    uses_allocator: bool,
+    uses_io: bool,
+    uses_process: bool,
+    borrow_input: bool,
+    placement: PlacementState,
+    allows_allocation: bool,
+    env: ProgramEnv
+}
+
+export type LoopState = {
+    emit: EmitState,
+    program: ProgramContext,
+    body: ActiveBody,
+    request: BodyDriverRequest,
+    stmt_plain: bool,
+    store_handles: u8[][],
+    store_paths: u8[][],
+    symbol_names: u8[][],
+    expr_frames: FrameStack,
+    expr_running: bool,
+    expr_next: NextAction,
+    expr_value: u32,
+    expr_receipt: Receipt,
+    prior_borrow: bool,
+    value_scope: ValueScopeFrame,
+    saved_symbols?: SavedSymbols,
+    synced_symbols: bool,
+    selections: Binding[],
+    phase_state?: PhaseState,
+    reply: PhaseReply,
+    result?: BodyResult,
+    running: bool
+}

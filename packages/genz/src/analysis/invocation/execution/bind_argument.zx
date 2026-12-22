@@ -1,31 +1,41 @@
 import { AstPayloadOwnership } from "ast_rows"
 
-import { astExpressionCount, publish as publishAstRows } from "@/ast/rows"
+import { emitBindExpression, emitPublish } from "@/analysis/lower_state/emit"
 
 import { identifierRows } from "../../aggregate/binding"
 
-import type { AstWriter } from "ast_rows"
+import type { EmitState } from "@/analysis/lower_state/emit"
 
 export type Input = {
-    writer: AstWriter,
+    emit: EmitState,
     operand: u32,
     name: u8[]
 }
 
-export type Output = u8[]
+export type Output = {
+    emit: EmitState,
+    name: u8[]
+}
 
 export default function (in: Input): Output {
-    return publishAstRows([
-        in.writer,
-        {
-            expression_binding: {
-                id: in.operand,
-                value: astExpressionCount(in.writer)
-            },
+    const bound = emitBindExpression({
+        state: in.emit,
+        id: in.operand,
+        value: in.emit.log.expr_count
+    })
+
+    const published = emitPublish({
+        state: bound,
+        publication: {
             expression: {
                 source: identifierRows(in.name),
                 ownership: AstPayloadOwnership.BorrowingText
             }
         }
-    ])
+    })
+
+    return {
+        emit: published.state,
+        name: published.name
+    }
 }

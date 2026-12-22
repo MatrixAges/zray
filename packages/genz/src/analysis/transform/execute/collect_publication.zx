@@ -1,11 +1,11 @@
 import { AstPayloadOwnership } from "ast_rows"
 
-import type { AstWriter } from "ast_rows"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Output as Collected } from "../collect/model"
 import type { Input as Output } from "../publication/model"
 
 export type Input = [
-    AstWriter,
+    EmitState,
     Collected,
     u64,
     u64
@@ -13,7 +13,7 @@ export type Input = [
 
 export default function (in: Input): Output {
     const [
-        writer,
+        emit,
         collected,
         element,
         outer
@@ -22,7 +22,7 @@ export default function (in: Input): Output {
     const { context, branch_body, update, valid } = collected
 
     return {
-        writer,
+        emit,
         expressions: context.expressions,
         forms: context.forms,
         prelude: branch_body,

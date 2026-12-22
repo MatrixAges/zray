@@ -1,9 +1,11 @@
 <Module>
     <Type from="buffered_model" as="Buffered" />
     <Type from="../../iteration/literals/evaluate_model" as="Literal" />
+    <Type from="@/analysis/lower_state/emit" as="Emit" />
 
     <Args
         in={{
+            emit: Emit.EmitState,
             source: Literal.Source,
             reads: u64[],
             cursor?: Buffered.LiteralCursor,
@@ -17,6 +19,7 @@
         <Call
             fn="lit_next"
             in={{
+                emit: $in.emit,
                 source: $in.source,
                 cursor: $in.cursor,
                 value: $in.value.or_zero,
@@ -42,6 +45,7 @@
     <Call
         module="../../iteration/literals/build"
         in={{
+            emit: $in.emit,
             source: $in.source
         }}
     />
@@ -50,6 +54,7 @@
         <Call
             module="lit_run"
             in={{
+                emit: $ctx.build.emit,
                 source: $in.source,
                 reads: $in.reads,
                 prepare: $ctx.build.prepare
@@ -61,6 +66,7 @@
 
     <Return
         value={{
+            emit: $ctx.build.emit,
             ready: {
                 expression: $ctx.build.root.or_zero,
                 reused: false

@@ -1,8 +1,8 @@
 import type { Receipt } from "@/analysis/expressions/evaluate"
 import type {
     Dispatch as CallDispatch,
-    Input as InvocationPlan,
-    Resume as CallResume
+    Resume as CallResume,
+    SavedPlan as InvocationPlan
 } from "@/analysis/invocation/execution/model"
 import type { Facts as OwnershipFacts } from "@/analysis/state/ownership"
 import type { CallInput, Evaluation } from "../model"
@@ -63,11 +63,10 @@ export default function (in: Input): Output {
     }
 
     return {
-        frame: eval.frame,
-        writer: eval.writer,
+        emit: eval.emit,
         source: {
             types: eval.types,
-            cache: eval.splice.regular,
+            cache: eval.emit.lower.cache,
             signatures: {
                 input_types: call.input_types,
                 output_types: call.output_types,

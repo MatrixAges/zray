@@ -21,21 +21,21 @@ import collection from "./collection"
 import control from "./control"
 import reference from "./reference"
 
-import type { Body, Request } from "../model"
+import type { Environment, Request } from "../model"
 import type { Resolution as Output } from "./model"
 
 export type Input = {
-    body: Body,
-    function_index: u32,
+    environment: Environment,
     request: Request
 }
 
 export default function (in: Input): Output {
-    const body = in.body
     const request = in.request
-    const expressions = body.expressions
+    const kinds = in.environment.context.body.expressions.kinds
+    const lhs = in.environment.context.body.expressions.lhs
+    const rhs = in.environment.context.body.expressions.rhs
     const node: u64 = request.node
-    const kind = expressions.kinds[node]
+    const kind = kinds[node]
 
     const base: Output = {
         operation: Operation.Pass,
@@ -55,10 +55,10 @@ export default function (in: Input): Output {
 
     if (kind == ExpressionKind.Field || kind == ExpressionKind.TupleField) {
         const selected = projection({
-            body,
+            body: in.environment.context.body,
             slot: request.slot,
-            target: expressions.lhs[node],
-            index: expressions.rhs[node]
+            target: lhs[node],
+            index: rhs[node]
         })
 
         if (selected.is_null) {
@@ -75,27 +75,28 @@ export default function (in: Input): Output {
     if (kind == ExpressionKind.OptionalValue) {
         return {
             ...base,
-            child_node: expressions.lhs[node]
+            child_node: lhs[node]
         }
     }
 
     if (kind == ExpressionKind.Reference) {
         return reference({
-            ...in,
+            environment: in.environment,
+            request,
             base
         })
     }
 
     const current = {
         ...base,
-        linear_root: integers.narrow(body.symbols + node),
+        linear_root: integers.narrow(in.environment.context.body.symbols + node),
         empty: (kind == ExpressionKind.List || kind == ExpressionKind.Map) &&
-            expressions.rhs[node].is_zero
+            rhs[node].is_zero
     }
 
     if (kind == ExpressionKind.Object || kind == ExpressionKind.Tuple) {
         const selected = aggregate({
-            body,
+            body: in.environment.context.body,
             node: request.node,
             slot: request.slot
         })
@@ -112,7 +113,7 @@ export default function (in: Input): Output {
 
     if (
         kind == ExpressionKind.Binary &&
-            decodeBinaryOperator(expressions.rhs[node]) == BinaryOperator.ArrayFilled
+            decodeBinaryOperator(rhs[node]) == BinaryOperator.ArrayFilled
     ) {
         return {
             ...current,
@@ -134,7 +135,7 @@ export default function (in: Input): Output {
             }
 
         case ExpressionKind.Unary:
-            const unary_op = decodeUnaryOperator(expressions.rhs[node])
+            const unary_op = decodeUnaryOperator(rhs[node])
 
             if (unary_op == UnaryOperator.ArrayWithCapacity) {
                 return {
@@ -162,15 +163,15 @@ export default function (in: Input): Output {
             return current
 
         case ExpressionKind.Call:
-            if (body.output_lengths.count.is_zero) {
+            if (in.environment.context.body.output_lengths.count.is_zero) {
                 return current
             }
 
-            const callee = expressions.extra[expressions.lhs[node]]
+            const callee = in.environment.context.body.expressions.extra[lhs[node]]
 
             return match {
                 request.slot >= memory.readColumnIndex(
-                    body.output_lengths,
+                    in.environment.context.body.output_lengths,
                     callee
                 ) => current,
                 _ => {
@@ -182,15 +183,20 @@ export default function (in: Input): Output {
 
         case ExpressionKind.ListOperation:
             return collection({
-                body,
+                environment: in.environment,
                 request,
                 base: current
             })
 
         case ExpressionKind.ListUpdate:
-            const update_target = expressions.rhs[node]
+            const update_target = rhs[node]
 
-            if (body.counts[expressions.types[update_target]].is_zero) {
+            if (
+                in.environment.context.body
+                    .counts[
+                        in.environment.context.body.expressions.types[update_target]
+                    ].is_zero
+            ) {
                 return current
             }
 
@@ -204,15 +210,20 @@ export default function (in: Input): Output {
         case ExpressionKind.Some:
             return {
                 ...current,
-                child_node: expressions.lhs[node]
+                child_node: lhs[node]
             }
 
         case ExpressionKind.UnionValue:
-            const variant: u64 = expressions.lhs[node]
-            const payload = decodeOptional(expressions.rhs[node])
-            const owner: u64 = body.layout.unwrapped[expressions.types[node]]
-            const offsets = body.layout.offsets[owner]
-            const members = body.layout.members[owner]
+            const variant: u64 = lhs[node]
+            const payload = decodeOptional(rhs[node])
+
+            const owner: u64 = in.environment.context.body.layout
+                .unwrapped[
+                    in.environment.context.body.expressions.types[node]
+                ]
+
+            const offsets = in.environment.context.body.layout.offsets[owner]
+            const members = in.environment.context.body.layout.members[owner]
 
             const has_variant =
                 payload.is_not_null &&
@@ -222,7 +233,11 @@ export default function (in: Input): Output {
             if (has_variant) {
                 const v_off = offsets[variant]
                 const v_type: u64 = members[variant]
-                const v_cnt = v_type.is_not_zero ? body.counts[v_type] : 0
+
+                const v_cnt = match {
+                    v_type.is_not_zero => in.environment.context.body.counts[v_type],
+                    _ => 0
+                }
 
                 if (request.slot >= v_off && request.slot < v_off + v_cnt) {
                     return {
@@ -242,8 +257,7 @@ export default function (in: Input): Output {
         case ExpressionKind.Scope:
             return {
                 ...current,
-                child_node: expressions
-                    .extra[expressions.lhs[node]]
+                child_node: in.environment.context.body.expressions.extra[lhs[node]]
             }
 
         case ExpressionKind.None:
@@ -269,7 +283,7 @@ export default function (in: Input): Output {
 
         case ExpressionKind.SystemOp:
             const sys_op = decodeSystemOpKind(
-                expressions.extra[expressions.lhs[node]]
+                in.environment.context.body.expressions.extra[lhs[node]]
             )
 
             const unique_sys =
@@ -294,7 +308,7 @@ export default function (in: Input): Output {
 
             return match {
                 branching => control({
-                    body,
+                    environment: in.environment,
                     request,
                     base: current
                 }),

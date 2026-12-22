@@ -1,0 +1,54 @@
+import { observe as cacheObserve } from "@/analysis/lower_state"
+
+import type { LowerState } from "@/analysis/lower_state"
+
+export type Input = {
+    lower: LowerState,
+    key: u32,
+    reference: u32,
+    in_iter: bool
+}
+
+export type Output = {
+    lower: LowerState,
+    prior: u64
+}
+
+export default function (in: Input): Output {
+    const { lower, key, reference, in_iter } = in
+
+    if (in_iter && lower.iteration_stack.is_not_empty) {
+        const top = lower.iteration_stack.length - 1
+        const ctx = lower.iteration_stack[top]
+
+        const res = cacheObserve({
+            map: ctx.cache,
+            key,
+            value: reference,
+            reads: ctx.reads
+        })
+
+        return {
+            lower: {
+                ...lower,
+                iteration_stack: copy(lower.iteration_stack).with(top, {
+                    ...ctx,
+                    cache: res.map
+                })
+            },
+            prior: res.prior
+        }
+    }
+
+    const res = cacheObserve({
+        map: lower.cache,
+        key,
+        value: reference,
+        reads: lower.cache_reads
+    })
+
+    return {
+        lower: { ...lower, cache: res.map },
+        prior: res.prior
+    }
+}

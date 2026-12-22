@@ -1,51 +1,52 @@
 <Module>
     <Type from="collect" as="Collect" />
     <Type from="publish_binding" as="Binding" />
+    <Type from="@/analysis/lower_state/emit" as="Emit" />
 
-    <Args in={[Collect.Cursor, Binding.Resolved, u32]} out={Collect.Cursor} />
+    <Args
+        in={[
+            Emit.EmitState,
+            Collect.Cursor,
+            Binding.Resolved,
+            u32
+        ]}
+        out={Collect.Step}
+    />
 
     <Call
         fn="publish_binding"
         in={[
-            $in[1],
-            $in[2]
+            $in[1].source,
+            $in[2],
+            $in[3]
         ]}
     />
 
-    <If on={$ctx.publish_binding.publication.is_not_null}>
-        <Call
-            module="../../binding/execute/write_binding"
-            in={$ctx.publish_binding.publication}
-        />
-
-        <Call
-            fn="advance"
-            in={[
-                {
-                    ...$in[0],
-                    binding: null,
-                    receipt: null
-                },
-                $in[1].request.binding.position,
-                $ctx.write_binding
-            ]}
-        />
-
-        <Return value={$ctx.advance} />
-    </If>
+    <Call
+        module="../../binding/execute/write_binding"
+        in={{
+            ...$ctx.publish_binding,
+            emit: $in[0]
+        }}
+    />
 
     <Call
         fn="advance"
         in={[
             {
-                ...$in[0],
+                ...$in[1],
                 binding: null,
                 receipt: null
             },
-            $in[1].request.binding.position,
-            0
+            $in[2].request.binding.position,
+            $ctx.write_binding.span
         ]}
     />
 
-    <Return value={$ctx.advance} />
+    <Return
+        value={{
+            emit: $ctx.write_binding.emit,
+            cursor: $ctx.advance
+        }}
+    />
 </Module>

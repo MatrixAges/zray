@@ -1,12 +1,12 @@
 <Module>
     <Type from="model" as="Sort" />
 
-    <Args in={Sort.Input} out={Sort.Prepared} />
+    <Args in={Sort.PrepareInput} out={Sort.PrepareOutput} />
 
     <Call
         module="reserve_slot"
         in={[
-            $in.writer,
+            $in.emit,
             $in.auxiliary_base
         ]}
     />
@@ -14,7 +14,7 @@
     <Call
         fn="../../state/elements/materialize_type"
         in={{
-            frame: $in.lower,
+            state: $ctx.reserve_slot.emit,
             source: $in.elements,
             list: $in.list_type
         }}
@@ -22,9 +22,12 @@
 
     <Return
         value={{
-            source: $in,
-            name: $ctx.reserve_slot,
-            child: $ctx.materialize_type
+            emit: $ctx.materialize_type.state,
+            prepared: {
+                source: $in.omit("emit"),
+                name: $ctx.reserve_slot.value,
+                child: $ctx.materialize_type.id
+            }
         }}
     />
 </Module>

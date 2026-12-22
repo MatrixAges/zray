@@ -1,4 +1,4 @@
-import { collectSpans as collectAstSpans } from "@/ast/rows"
+import { collectAstSpans } from "@/analysis/statements/rows"
 
 import { finishStored } from "../../aggregate/execute"
 
@@ -8,7 +8,7 @@ import type {
 } from "./iteration_model"
 
 export default function (in: Input): Output {
-    const { frame, writer, invocation, converted } = in
+    const { emit, invocation, converted } = in
 
     const borrowed = in.borrowed
 
@@ -20,24 +20,26 @@ export default function (in: Input): Output {
         ]
     }
 
-    const body = collectAstSpans([
-        writer,
-        [],
-        [],
-        spans,
-        invocation.span,
-        true,
-        false
+    const body = collectAstSpans({
+        emit,
+        starts: [],
+        counts: [],
+        parts: spans,
+        last: invocation.span,
+        at_tail: true,
+        declarations: false
+    })
+
+    const finished = finishStored([
+        body.emit,
+        body.span,
+        converted.is_null ? invocation.root : converted.root,
+        null
     ])
 
     return {
-        root: finishStored([
-            frame,
-            writer,
-            body,
-            converted.is_null ? invocation.root : converted.root,
-            null
-        ]),
+        emit: finished.emit,
+        root: finished.value,
         conversion_span: converted.is_null ? null : converted.span
     }
 }

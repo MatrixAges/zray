@@ -1,5 +1,5 @@
+import { emitOrigin } from "@/analysis/lower_state/emit"
 import { builtin, initialize, integer, subscript } from "@/ast/context"
-import { origin } from "@/ast/rows"
 import { ExpressionsBuiltinName } from "@/printer/model"
 
 import { invoke, publish } from "../../vector_runtime"
@@ -9,12 +9,13 @@ import { ReadAction } from "./model"
 import type { Input, Outcome as Output } from "./progress"
 
 export default function (in: Input): Output {
-    const { cursor, value } = in
+    const { emit, cursor, value } = in
     const { source, index_target } = cursor
-    const { action, writer, members, target_type } = source
+    const { action, members, target_type } = source
 
     if (value.is_null) {
         return {
+            emit,
             work: {
                 cursor,
                 operand: { id: source.operand, layout: false }
@@ -24,6 +25,7 @@ export default function (in: Input): Output {
 
     if (action == ReadAction.Index && index_target.is_null) {
         return {
+            emit,
             work: {
                 cursor: { ...cursor, index_target: value },
                 operand: { id: requireRow(source.detail), layout: false }
@@ -31,7 +33,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const state = initialize(origin(writer))
+    const state = initialize(emitOrigin(emit))
 
     if (index_target.is_not_null && source.proven) {
         const index = builtin({
@@ -40,58 +42,70 @@ export default function (in: Input): Output {
             arguments: [value]
         })
 
+        const published = publish({
+            emit,
+            node: subscript({
+                state: index.state,
+                target: index_target,
+                index: index.id
+            })
+        })
+
         return {
-            expression: publish([
-                writer,
-                subscript({
-                    state: index.state,
-                    target: index_target,
-                    index: index.id
-                })
-            ])
+            emit: published.emit,
+            expression: published.root
         }
     }
 
     if (index_target.is_not_null) {
+        const published = publish({
+            emit,
+            node: invoke({
+                state,
+                shared: members.shared,
+                method: "get",
+                args: [index_target, value],
+                checked: true
+            })
+        })
+
         return {
-            expression: publish([
-                writer,
-                invoke({
-                    state,
-                    shared: members.shared,
-                    method: "get",
-                    args: [index_target, value],
-                    checked: true
-                })
-            ])
+            emit: published.emit,
+            expression: published.root
         }
     }
 
     if (action == ReadAction.Length) {
         const count = integer({ state, value: members.type_second[target_type] })
 
+        const published = publish({
+            emit,
+            node: builtin({
+                state: count.state,
+                name: ExpressionsBuiltinName.As,
+                arguments: [requireRow(source.result_type), count.id]
+            })
+        })
+
         return {
-            expression: publish([
-                writer,
-                builtin({
-                    state: count.state,
-                    name: ExpressionsBuiltinName.As,
-                    arguments: [requireRow(source.result_type), count.id]
-                })
-            ])
+            emit: published.emit,
+            expression: published.root
         }
     }
 
     const position = integer({ state, value: requireRow(source.detail) })
 
+    const published = publish({
+        emit,
+        node: subscript({
+            state: position.state,
+            target: value,
+            index: position.id
+        })
+    })
+
     return {
-        expression: publish([
-            writer,
-            subscript({
-                state: position.state,
-                target: value,
-                index: position.id
-            })
-        ])
+        emit: published.emit,
+        expression: published.root
     }
 }

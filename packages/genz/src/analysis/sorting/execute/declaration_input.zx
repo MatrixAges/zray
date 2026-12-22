@@ -1,9 +1,9 @@
-import type { AstWriter } from "ast_rows"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { ExecuteOutput as Functions } from "../functions/model"
 import type { Declaration as Output } from "./model"
 
 export type Input = [
-    AstWriter,
+    EmitState,
     u64,
     u8[],
     u32,
@@ -12,7 +12,7 @@ export type Input = [
 
 export default function (in: Input): Output {
     const [
-        writer,
+        emit,
         slot,
         name,
         comparator,
@@ -20,7 +20,7 @@ export default function (in: Input): Output {
     ] = in
 
     return {
-        writer,
+        emit,
         slot,
         name,
         comparator,

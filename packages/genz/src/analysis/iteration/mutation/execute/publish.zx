@@ -1,69 +1,58 @@
-import {
-    AstPayloadOwnership
-} from "ast_rows"
+import { AstAllocation, AstPayloadOwnership } from "ast_rows"
 import { requireAllocation } from "memory"
 
-import { effects, publish as publishAstRows, retainText } from "@/ast/rows"
+import { emitPublish } from "@/analysis/lower_state/emit"
 
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Publication as Input } from "./model"
 
-export type Output = u32
+export type Output = {
+    emit: EmitState,
+    expression: u32
+}
 
 export default function (in: Input): Output {
-    const { writer, built } = in
+    const { emit, built } = in
 
     requireAllocation(built.valid)
 
-    const published_expression = publishAstRows([
-        writer,
-        {
+    const after_expr = emitPublish({
+        state: emit,
+        publication: {
             expression: {
-                source: {
-                    ...built.expressions,
-                    block_label: built.expressions.block_label.map(label =>
-                        retainText([
-                            writer,
-                            label
-                        ])
-                    ).value
-                },
+                source: built.expressions,
                 forms: built.forms,
                 ownership: AstPayloadOwnership.BorrowingText
             }
         }
-    ])
+    }).state
 
-    const published_statement = publishAstRows([
-        writer,
-        {
+    const after_stmt = emitPublish({
+        state: after_expr,
+        publication: {
             statement: {
-                source: {
-                    ...built.statements,
-                    break_value_label: built.statements.break_value_label.map(label =>
-                        retainText([
-                            writer,
-                            label
-                        ])
-                    ).value
-                },
+                source: built.statements,
                 ownership: AstPayloadOwnership.Borrowed
             }
         }
-    ])
+    }).state
 
-    const published_fields = publishAstRows([
-        writer,
-        {
-            effects: effects([
-                built.serial,
-                built.uses_allocator
-            ]),
+    const after_fields = emitPublish({
+        state: after_stmt,
+        publication: {
+            effects: {
+                serial: built.serial,
+                allocation: built.uses_allocator ? AstAllocation.Required : null
+            },
             field: {
                 source: built.fields,
                 borrow_text: true
             }
         }
-    ])
+    }).state
 
-    return built.root
+    return {
+        emit: after_fields,
+        expression: built.root
+    }
 }

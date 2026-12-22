@@ -1,0 +1,82 @@
+import { addStateSymbol } from "@/analysis/lower_state"
+
+import { ResetForm } from "./model"
+import resetLower from "./reset_lower"
+
+import type { EmitState } from "@/analysis/lower_state/emit"
+import type { ValueScope } from "../phase"
+import type { ValueScopeFrame } from "./model"
+
+export type OpenedValue = {
+    emit: EmitState,
+    scope: ValueScopeFrame
+}
+
+export type Input = {
+    opened: OpenedValue,
+    value: ValueScope
+}
+
+export type Output = OpenedValue
+
+export default function (in: Input): Output {
+    const mode = in.value.mode
+    const emit0 = in.opened.emit
+    const scope0 = in.opened.scope
+    const lower0 = emit0.lower
+    const prior_value_output = lower0.flags.value_output
+
+    const saved_sym = match {
+        mode.bind_input => {
+            count: lower0.symbols.state_symbols.count,
+            keys: copy(lower0.symbols.state_symbols.keys),
+            buckets: copy(lower0.symbols.state_symbols.buckets)
+        },
+        _ => scope0.saved_state_sym
+    }
+
+    const with_sym = match {
+        mode.bind_input => addStateSymbol({
+            state: lower0,
+            key: 0
+        }),
+        _ => lower0
+    }
+
+    const scope1: ValueScopeFrame = {
+        ...scope0,
+        has_saved_state_sym: mode.bind_input || scope0.has_saved_state_sym,
+        saved_state_sym: saved_sym,
+        has_output: true,
+        prior_value_output
+    }
+
+    const emit1: EmitState = {
+        log: emit0.log,
+        cache: emit0.cache,
+        lower: {
+            ...with_sym,
+            flags.value_output: mode.value_output
+        }
+    }
+
+    const emit2 = match {
+        in.value.reset => resetLower({
+            emit: emit1,
+            form: ResetForm.Body
+        }),
+        _ => emit1
+    }
+
+    return {
+        emit: {
+            log: emit2.log,
+            cache: emit2.cache,
+            lower: {
+                ...emit2.lower,
+                flags.borrow_input: in.value.borrow_input
+            }
+        },
+        scope: scope1
+    }
+}

@@ -27,6 +27,7 @@
     <Call
         fn="lower_request"
         in={{
+            emit: $in.emit,
             source: $in.source,
             abi_state: $in.state.abi_state,
             statements: $in.statements,
@@ -42,13 +43,15 @@
 
     <Call
         fn="@/analysis/functions/body/execute/statements/outcome"
+        in={$ctx.run.outcome}
     />
 
     <If on={$ctx.outcome.done.is_not_null}>
         <Call
             fn="finish_switch_arm"
             in={{
-                cursor: $in,
+                emit: $ctx.run.emit,
+                cursor: $in.omit("emit"),
                 done: $ctx.outcome.done
             }}
         />
@@ -58,14 +61,15 @@
 
     <Return
         value={{
-            ...$in,
+            ...$in.omit("emit"),
+            emit: $ctx.run.emit,
             running: false,
             outcome: {
                 state: {
                     ...$in.state,
                     fmv: {
                         ...$in.fmv,
-                        stmt: $ctx.run
+                        stmt: $ctx.run.outcome
                     }
                 },
                 stmt_work: $ctx.outcome.work,

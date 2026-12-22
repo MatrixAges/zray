@@ -1,18 +1,17 @@
 import { publishOperand } from "../../aggregate/execute"
 
-import type { StatementValue } from "ast_rows"
-import type { Environment as Input } from "./model"
-
-export type Output = StatementValue
+import type { Environment as Input, StatementValueOutput as Output } from "./model"
 
 export default function (in: Input): Output {
-    const { lower, writer, value } = in
+    const { emit, value } = in
 
     const bound = publishOperand({
-        frame: lower,
-        writer,
+        emit,
         value
     })
 
-    return bound.pick("root", "span")
+    return {
+        emit: bound.emit,
+        value: bound.pick("root", "span")
+    }
 }

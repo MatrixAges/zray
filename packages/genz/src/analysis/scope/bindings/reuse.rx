@@ -1,17 +1,24 @@
 <Module>
     <Type from="model" as="Scope" />
-    <Type from="../../statements/rows" as="AST" />
+    <Type from="@/ast/rows" as="AST" />
+    <Type from="@/analysis/lower_state/emit" as="Emit" />
 
-    <Args in={Scope.Reuse} out={u64} />
+    <Args
+        in={Scope.Reuse}
+        out={{
+            emit: Emit.EmitState,
+            span: u64
+        }}
+    />
 
     <Call
         fn="../../transform/execute/fresh_name"
         in={{
-            writer: $in.writer
+            emit: $in.emit
         }}
     />
 
-    <Call fn="workflow.readAstOrigin" in={$in.writer} />
+    <Call fn="workflow.emitOrigin" in={$ctx.fresh_name.emit} />
 
     <Call
         module="../../object_update/emit/statements"
@@ -19,41 +26,49 @@
             ...$in.pick("types"),
             ...$in.change.pick("type_id", "field"),
             target_name: $in.change.target_name,
-            value_name: $ctx.fresh_name,
+            value_name: $ctx.fresh_name.name,
             value: $in.value,
-            expression_base: $ctx.readAstOrigin.expression_base,
-            statement_base: $ctx.readAstOrigin.statement_base,
+            expression_base: $ctx.emitOrigin.expression_base,
+            statement_base: $ctx.emitOrigin.statement_base,
             clear_origin: $in.change.clear_origin,
             in_place: false,
             changes: null
         }}
     />
 
-    <Call fn="../../statements/rows.requireAllocation" in={$ctx.statements.valid} />
+    <Call fn="workflow.requireAllocation" in={$ctx.statements.valid} />
 
     <Call
-        fn="../../statements/rows.appendExpressionRows"
-        in={[
-            $in.writer,
-            {
+        fn="workflow.emitPublish"
+        in={{
+            state: $ctx.fresh_name.emit,
+            publication: {
                 expression: {
                     source: $ctx.statements.expressions,
                     forms: $ctx.statements.forms,
                     ownership: AST.AstPayloadOwnership.Owned
+                },
+                statement: {
+                    source: $ctx.statements.statements,
+                    variables: $ctx.statements.variables,
+                    ownership: AST.AstPayloadOwnership.Borrowed
                 }
             }
-        ]}
-    />
-
-    <Call
-        fn="@/ast/statements/publish/publish_span"
-        in={{
-            writer: $in.writer,
-            rows: $ctx.statements.statements,
-            variables: $ctx.statements.variables,
-            ownership: AST.AstPayloadOwnership.Borrowed
         }}
     />
 
-    <Return value={$ctx.publish_span} />
+    <Call
+        fn="@/ast/log/pack_span"
+        in={{
+            start: $ctx.fresh_name.emit.log.stmt_count,
+            len: $ctx.statements.statements.tags.length
+        }}
+    />
+
+    <Return
+        value={{
+            emit: $ctx.emitPublish.state,
+            span: $ctx.pack_span
+        }}
+    />
 </Module>

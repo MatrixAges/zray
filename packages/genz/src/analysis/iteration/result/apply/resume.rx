@@ -6,18 +6,19 @@
     <Switch on={$in.pending.stage}>
         <Case value={Application.Stage.Final}>
             <Call
-                fn="@/ast/rows/publish"
-                in={[
-                    $in.pending.stage.Final.writer,
-                    {
+                fn="@/analysis/lower_state/emit.emitPublish"
+                in={{
+                    state: $in.emit,
+                    publication: {
                         scoped_bindings: []
                     }
-                ]}
+                }}
             />
 
             <Call
                 fn="final_dispatch"
                 in={[
+                    $ctx.emitPublish.state,
                     $in.pending.stage.Final,
                     $in.value
                 ]}
@@ -31,6 +32,7 @@
                 <Call
                     module="project_resume"
                     in={{
+                        emit: $in.emit,
                         progress: $in.pending.progress,
                         value: $in.value
                     }}
@@ -45,6 +47,12 @@
                 />
 
                 <Return value={$ctx.direct_result} />
+
+                <Else>
+                    <Call fn="empty_dispatch" in={$in.emit} />
+
+                    <Return value={$ctx.empty_dispatch} />
+                </Else>
             </If>
         </Case>
 
@@ -53,6 +61,7 @@
                 <Call
                     module="project_resume"
                     in={{
+                        emit: $in.emit,
                         progress: $in.pending.progress,
                         value: $in.value
                     }}
@@ -61,7 +70,23 @@
                 <Call
                     module="finish_read"
                     in={{
-                        cursor: $in.pending.stage.Reads,
+                        cursor: {
+                            inline_lists: $in.pending.stage.Reads.inline_lists,
+                            consumer: $in.pending.stage.Reads.consumer,
+                            state: $in.pending.stage.Reads.state,
+                            buffered: $in.pending.stage.Reads.buffered,
+                            history: $in.pending.stage.Reads.history,
+                            ids: $in.pending.stage.Reads.ids,
+                            row: $in.pending.stage.Reads.row,
+                            running: $in.pending.stage.Reads.running,
+                            conversion: $in.shared.conversion,
+                            types: $in.shared.types,
+                            table: $in.shared.table,
+                            selected: $in.shared.selected,
+                            queries: $in.shared.queries,
+                            element_storage: $in.shared.element_storage,
+                            active: $in.shared.active
+                        },
                         result: $ctx.project_resume
                     }}
                 />
@@ -69,6 +94,12 @@
                 <Call module="read_rows" />
 
                 <Return value={$ctx.read_rows} />
+
+                <Else>
+                    <Call fn="empty_dispatch" in={$in.emit} />
+
+                    <Return value={$ctx.empty_dispatch} />
+                </Else>
             </If>
         </Case>
 
@@ -77,6 +108,7 @@
                 <Call
                     module="project_resume"
                     in={{
+                        emit: $in.emit,
                         progress: $in.pending.progress,
                         value: $in.value
                     }}
@@ -85,7 +117,24 @@
                 <Call
                     module="finish_transfer"
                     in={{
-                        cursor: $in.pending.stage.Transfers,
+                        cursor: {
+                            inline_lists: $in.pending.stage.Transfers.inline_lists,
+                            consumer: $in.pending.stage.Transfers.consumer,
+                            state: $in.pending.stage.Transfers.state,
+                            buffered: $in.pending.stage.Transfers.buffered,
+                            history: $in.pending.stage.Transfers.history,
+                            plan: $in.pending.stage.Transfers.plan,
+                            slots: $in.pending.stage.Transfers.slots,
+                            row: $in.pending.stage.Transfers.row,
+                            running: $in.pending.stage.Transfers.running,
+                            conversion: $in.shared.conversion,
+                            types: $in.shared.types,
+                            table: $in.shared.table,
+                            selected: $in.shared.selected,
+                            queries: $in.shared.queries,
+                            element_storage: $in.shared.element_storage,
+                            active: $in.shared.active
+                        },
                         result: $ctx.project_resume
                     }}
                 />
@@ -93,11 +142,13 @@
                 <Call module="transfer_rows" />
 
                 <Return value={$ctx.transfer_rows} />
+
+                <Else>
+                    <Call fn="empty_dispatch" in={$in.emit} />
+
+                    <Return value={$ctx.empty_dispatch} />
+                </Else>
             </If>
         </Case>
     </Switch>
-
-    <Call fn="empty_dispatch" in={{}} />
-
-    <Return value={$ctx.empty_dispatch} />
 </Module>

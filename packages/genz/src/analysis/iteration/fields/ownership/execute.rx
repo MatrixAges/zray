@@ -7,33 +7,37 @@
     <Call fn="publish" in={$in.expressions} />
 
     <Call
-        fn="@/analysis/statements/rows.appendExpressionRows"
-        in={[
-            $in.writer,
-            {
+        fn="@/analysis/lower_state/emit.emitPublish"
+        in={{
+            state: $in.emit,
+            publication: {
                 expression: {
                     source: $ctx.publish,
                     ownership: AST.AstPayloadOwnership.Borrowed
                 }
             }
-        ]}
+        }}
     />
 
     <Call
         fn="apply"
-        in={$in.pick(
-            "writer",
-            "origin",
-            "requests",
-            "values"
-        )}
+        in={{
+            ...$in.pick(
+                "origin",
+                "requests",
+                "values"
+            ),
+            emit: $ctx.emitPublish.state
+        }}
     />
 
     <Call
         fn="rebuild"
         in={{
-            ...$in.pick("frame", "type_id", "layout"),
-            ...$ctx.apply
+            ...$in.pick("type_id", "layout"),
+            emit: $ctx.apply.emit,
+            replacements: $ctx.apply.replacements,
+            spans: $ctx.apply.spans
         }}
     />
 

@@ -1,0 +1,22 @@
+import { stateToPrinterAst } from "@/ast/builder/state"
+
+import flattenLogToState from "./flatten_to_state"
+
+import type { AstBundle } from "@/ast/builder/state"
+import type { AstLog } from "./model"
+
+export type Input = AstLog
+
+export type Output = AstBundle
+
+export default function (in: Input): Output {
+    const state = flattenLogToState(in)
+    const range_starts = state.root_spans.map(span => span.start).value
+    const range_lens = state.root_spans.map(span => span.len).value
+
+    return {
+        ast: stateToPrinterAst(state),
+        range_starts,
+        range_lens
+    }
+}

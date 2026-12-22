@@ -1,0 +1,70 @@
+import { Mode as BorrowMode } from "@/analysis/value/call/argument/borrow/model"
+
+import { emptyMode } from "../modes"
+
+import type {
+    Request as BorrowRequest
+} from "@/analysis/value/call/argument/borrow/model"
+import type { CompactEvalMode } from "../model"
+
+export type Input = BorrowRequest
+
+export type Output = {
+    mode: CompactEvalMode,
+    needs_object_snap: bool,
+    needs_bind_scope: bool
+}
+
+export default function (in: Input): Output {
+    return match in.mode {
+        BorrowMode.Local => {
+            mode: {
+                ...emptyMode({}),
+                call: {
+                    borrowed: true,
+                    pointer: false,
+                    local: {
+                        value: in.id,
+                        boundary: in.boundary.or_zero,
+                        symbol: in.bound.or_zero,
+                        used: [],
+                        flags: [],
+                        scalar: false,
+                        tasks: false
+                    },
+                    op: null
+                }
+            },
+            needs_object_snap: false,
+            needs_bind_scope: false
+        },
+        BorrowMode.Auto => {
+            mode: { ...emptyMode({}), materialize: { evaluation: null } },
+            needs_object_snap: false,
+            needs_bind_scope: false
+        },
+        BorrowMode.Object => {
+            mode: { ...emptyMode({}), materialize: { evaluation: [] } },
+            needs_object_snap: true,
+            needs_bind_scope: false
+        },
+        BorrowMode.BindCall => {
+            mode: {
+                ...emptyMode({}),
+                call: {
+                    borrowed: true,
+                    pointer: false,
+                    local: null,
+                    op: null
+                }
+            },
+            needs_object_snap: false,
+            needs_bind_scope: true
+        },
+        _ => {
+            mode: { ...emptyMode({}), materialize: { evaluation: null } },
+            needs_object_snap: false,
+            needs_bind_scope: false
+        }
+    }
+}

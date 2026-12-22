@@ -1,12 +1,12 @@
-import type { AstWriter } from "ast_rows"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type {
     Body as WorkerBody,
     Open as WorkerOpen,
-    Prepared as WorkerPrepared
+    Prepared as WorkerPrepared,
+    TaskSource
 } from "../../worker/execute"
 
 export type Input = {
-    writer: AstWriter,
     task: u32,
     concurrent: bool,
     name?: u8[]
@@ -40,13 +40,28 @@ export type StartContext = {
     buckets: u32[]
 }
 
-export type Request = {
-    open: WorkerOpen,
-    body?: WorkerBody,
-    start?: StartContext
+export type OpenRequest = {
+    source: TaskSource.Omit("emit"),
+    names: u8[][]
+}
+
+export type CompleteRequest = {
+    body: WorkerBody.Omit("emit"),
+    start: StartContext
+}
+
+export enum Request {
+    Open(OpenRequest),
+    Complete(CompleteRequest)
+}
+
+export type RunInput = {
+    emit: EmitState,
+    request: Request
 }
 
 export type Outcome = {
+    emit: EmitState,
     prepared?: WorkerPrepared,
     started?: Started,
     captures?: u32[]

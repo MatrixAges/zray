@@ -1,0 +1,346 @@
+import { ExpressionKind } from "core/expression_table/kinds"
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import { lookup } from "../../expressions/cache"
+import plain from "../match/plain"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Table } from "core/type_table/model"
+import type { MatchInput } from "./update_model"
+
+export type ExpandItem = {
+    expr: u32,
+    path_types: u32[],
+    path_fields: u32[],
+    expected_type: u32
+}
+
+export type ChildItem = {
+    field_idx: u32,
+    value_expr: u32,
+    expected_type: u32
+}
+
+export type Input = {
+    environment: MatchInput,
+    root_ref: u32,
+    item: ExpandItem
+}
+
+export type Output = {
+    child_type: u32,
+    origin_type?: u32,
+    children: ChildItem[]
+}?
+
+export default function (in: Input): Output {
+    const { environment, root_ref, item } = in
+    const { expressions, types } = environment
+
+    if (item.path_fields.length >= 16) {
+        return null
+    }
+
+    const node: u64 = item.expr
+
+    if (expressions.kinds[node] != ExpressionKind.Object) {
+        return null
+    }
+
+    const child_type = expressions.types[node]
+
+    if (child_type != item.expected_type) {
+        return null
+    }
+
+    const type_idx: u64 = child_type
+
+    if (kind(types.kinds[type_idx]) != Kind.Object) {
+        return null
+    }
+
+    const is_selected = flagAt(environment.selected, type_idx)
+
+    const excluded =
+        flagAt(environment.borrowed, type_idx) || flagAt(environment.unboxed, type_idx)
+
+    if (!is_selected || excluded) {
+        return null
+    }
+
+    if (!plain({ flags: environment.flags, id: item.expr })) {
+        return null
+    }
+
+    const cached = lookup({
+        ...environment.cache.omit("values"),
+        key: item.expr
+    })
+
+    if (cached.is_not_null) {
+        return null
+    }
+
+    const base: u64 = expressions.lhs[node]
+    const first = base + 1
+    const count: u64 = expressions.rhs[node]
+    const expected: u64 = types.second[type_idx]
+
+    if (count < 2 || count != expected) {
+        return null
+    }
+
+    const scanned = scanChildren({
+        environment,
+        root_ref,
+        child_type,
+        path_fields: item.path_fields,
+        first,
+        count
+    })
+
+    if (scanned.is_null) {
+        return null
+    }
+
+    const eval_start = first + 2 * count
+    const eval_count: u64 = expressions.extra[base]
+
+    const eval_ok = checkEvaluation({
+        expressions,
+        flags: environment.flags,
+        root_ref,
+        path_fields: item.path_fields,
+        children: scanned.children,
+        unchanged: scanned.unchanged,
+        start: eval_start,
+        end: eval_start + eval_count
+    })
+
+    if (!eval_ok) {
+        return null
+    }
+
+    const pruned = flagAt(environment.element_storage, type_idx)
+    const origin_type: u32? = pruned ? null : child_type
+
+    return {
+        child_type,
+        origin_type,
+        children: scanned.children
+    }
+}
+
+function fieldType(types: Table, parent_type: u32, field_idx: u32): u32 {
+    const parent: u64 = parent_type
+    const offset: u64 = field_idx
+    const first: u64 = types.first[parent]
+
+    return types.field_types[first + offset]
+}
+
+function scanChildren(req: {
+    environment: MatchInput,
+    root_ref: u32,
+    child_type: u32,
+    path_fields: u32[],
+    first: u64,
+    count: u64
+}): {
+    children: ChildItem[],
+    unchanged: u32[]
+}? {
+    const { expressions, types } = req.environment
+
+    const empty: ChildItem[] = []
+    const empty_unchanged: u32[] = []
+
+    return loop({
+        index: 0,
+        unchanged: empty_unchanged,
+        children: empty,
+        valid: true
+    }, {
+        while: cur => cur.valid && cur.index < req.count,
+        next: cur => {
+            const sub_field_idx = expressions.extra[req.first + cur.index]
+            const sub_val = expressions.extra[req.first + req.count + cur.index]
+            const sub_node: u64 = sub_val
+
+            const is_field = expressions.kinds[sub_node] == ExpressionKind.Field
+            const same_field = is_field && expressions.rhs[sub_node] == sub_field_idx
+            const sub_target = is_field ? expressions.lhs[sub_node] : 0
+            const is_plain = plain({ flags: req.environment.flags, id: sub_val })
+            const same_type = is_field && expressions.types[sub_target] == req.child_type
+            const maybe_unchanged = same_field && is_plain && same_type
+
+            const is_unchanged = maybe_unchanged && matchesPath({
+                expressions,
+                flags: req.environment.flags,
+                expr_id: sub_target,
+                root_ref: req.root_ref,
+                path_fields: req.path_fields,
+                allow_prefix: false
+            })
+
+            if (is_unchanged) {
+                cur.unchanged = cur.unchanged.push(sub_val).value
+            } else {
+                const sub_type = fieldType(types, req.child_type, sub_field_idx)
+
+                if (isBorrowedField(types, req.environment.borrowed, sub_type)) {
+                    cur.valid = false
+                } else {
+                    cur.children = cur.children.push({
+                        field_idx: sub_field_idx,
+                        value_expr: sub_val,
+                        expected_type: sub_type
+                    }).value
+                }
+            }
+
+            cur.index += 1
+        },
+        return: cur => {
+            const ok = cur.valid && cur.unchanged.is_not_empty
+
+            return match {
+                ok && cur.children.is_not_empty => {
+                    children: cur.children,
+                    unchanged: cur.unchanged
+                },
+                _ => null
+            }
+        }
+    })
+}
+
+function checkEvaluation(req: {
+    expressions: Expressions,
+    flags: u8[],
+    root_ref: u32,
+    path_fields: u32[],
+    children: ChildItem[],
+    unchanged: u32[],
+    start: u64,
+    end: u64
+}): bool {
+    return loop({
+        pos: req.start,
+        ok: true
+    }, {
+        while: cur => cur.ok && cur.pos < req.end,
+        next: cur => {
+            const expr_id = req.expressions.extra[cur.pos]
+
+            const is_path = matchesPath({
+                expressions: req.expressions,
+                flags: req.flags,
+                expr_id,
+                root_ref: req.root_ref,
+                path_fields: req.path_fields,
+                allow_prefix: true
+            })
+
+            const is_unchanged = req.unchanged.includes(expr_id)
+            const is_child = req.children.some(c => c.value_expr == expr_id)
+
+            cur.ok = is_path || is_unchanged || is_child
+            cur.pos += 1
+        },
+        return: cur => cur.ok
+    })
+}
+
+function matchesPath(req: {
+    expressions: Expressions,
+    flags: u8[],
+    expr_id: u32,
+    root_ref: u32,
+    path_fields: u32[],
+    allow_prefix: bool
+}): bool {
+    const { expressions, flags, path_fields } = req
+
+    const max_depth = path_fields.length
+
+    const measured = loop({
+        cur: req.expr_id,
+        depth: 0,
+        ok: true,
+        done: false
+    }, {
+        while: s => s.ok && !s.done,
+        next: s => {
+            if (!plain({ flags, id: s.cur })) {
+                s.ok = false
+            } else {
+                const node: u64 = s.cur
+
+                if (expressions.kinds[node] == ExpressionKind.Field) {
+                    s.depth += 1
+                    s.ok = s.depth <= max_depth
+                    s.cur = expressions.lhs[node]
+                } else {
+                    const is_ref = expressions.kinds[node] == ExpressionKind.Reference
+                    const same_root =
+                        expressions.lhs[node] == expressions.lhs[req.root_ref]
+
+                    s.ok = is_ref && same_root
+                    s.done = true
+                }
+            }
+        }
+    })
+
+    if (!measured.ok) {
+        return false
+    }
+
+    if (!req.allow_prefix && measured.depth != max_depth) {
+        return false
+    }
+
+    return loop({
+        cur: req.expr_id,
+        remaining: measured.depth,
+        ok: true
+    }, {
+        while: s => s.ok && s.remaining.is_positive,
+        next: s => {
+            const node: u64 = s.cur
+
+            s.ok = expressions.rhs[node] == path_fields[s.remaining - 1]
+            s.cur = expressions.lhs[node]
+            s.remaining -= 1
+        },
+        return: s => s.ok
+    })
+}
+
+function isBorrowedField(types: Table, borrowed: bool[], type_id: u32): bool {
+    return loop({
+        cur: type_id,
+        found: false,
+        done: false
+    }, {
+        while: s => !s.found && !s.done,
+        next: s => {
+            const idx: u64 = s.cur
+
+            if (flagAt(borrowed, idx)) {
+                s.found = true
+            } else if (kind(types.kinds[idx]) == Kind.Optional) {
+                s.cur = types.first[idx]
+            } else {
+                s.done = true
+            }
+        },
+        return: s => s.found
+    })
+}
+
+function flagAt(values: bool[], index: u64): bool {
+    return index < values.length && values[index]
+}

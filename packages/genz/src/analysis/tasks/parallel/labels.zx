@@ -1,23 +1,25 @@
 import { none_id } from "core/expression_table/const"
 
-import { retainText } from "@/ast/rows"
+import { emitPublish } from "@/analysis/lower_state/emit"
 
 import { label, Kind } from "../future"
 
-import type { AstOrigin } from "ast_rows"
+import type { EmitState } from "@/analysis/lower_state/emit"
+import type { LogOrigin } from "@/ast/log"
 import type { Input as Parallel } from "./execute/model"
 
-export type Input = [Parallel, AstOrigin]
+export type Input = [Parallel, LogOrigin]
 
 export type Output = {
-    bases: AstOrigin,
+    emit: EmitState,
+    bases: LogOrigin,
     results: u8[][],
     values: u8[][]
 }
 
 export default function (in: Input): Output {
     const [source, bases] = in
-    const { writer, fields, field_first, tasks } = source
+    const { emit: initial_emit, fields, field_first, tasks } = source
 
     const count = tasks.length
 
@@ -26,6 +28,7 @@ export default function (in: Input): Output {
     const empty_name: u8[] = []
 
     const first = loop({
+        emit: initial_emit,
         serial: bases.serial,
         items: empty_results,
         index: 0
@@ -37,12 +40,18 @@ export default function (in: Input): Output {
                 kind: Kind.Result
             })
 
-            const retained = retainText([
-                writer,
-                generated.name
-            ])
+            const retained = emitPublish({
+                state: current.emit,
+                publication: {
+                    fresh_name: {
+                        text: generated.name,
+                        serial: generated.serial
+                    }
+                }
+            })
 
-            current.items = current.items.push(retained).value
+            current.emit = retained.state
+            current.items = current.items.push(retained.name).value
             current.serial = generated.serial
             current.index += 1
         },
@@ -50,6 +59,7 @@ export default function (in: Input): Output {
     })
 
     const second = loop({
+        emit: first.emit,
         serial: first.serial,
         items: empty_values,
         index: 0
@@ -62,12 +72,18 @@ export default function (in: Input): Output {
                     kind: Kind.Value
                 })
 
-                const retained = retainText([
-                    writer,
-                    generated.name
-                ])
+                const retained = emitPublish({
+                    state: current.emit,
+                    publication: {
+                        fresh_name: {
+                            text: generated.name,
+                            serial: generated.serial
+                        }
+                    }
+                })
 
-                current.items = current.items.push(retained).value
+                current.emit = retained.state
+                current.items = current.items.push(retained.name).value
                 current.serial = generated.serial
             } else {
                 current.items = current.items.push(empty_name).value
@@ -79,6 +95,7 @@ export default function (in: Input): Output {
     })
 
     return {
+        emit: second.emit,
         bases: {
             ...bases,
             serial: second.serial

@@ -1,9 +1,12 @@
 import { assignment, field, identifier } from "@/ast/context"
 
 import clearOrigin from "./clear_origin"
+import clearTypeOrigin from "./clear_type_origin"
 import valueName from "./value_name"
 
-import type { State as Input, State as Output } from "./model"
+import type { Table } from "core/type_table/model"
+import type { State as Context } from "@/ast/context"
+import type { NestedPlan, State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
     const changes = in.source.changes
@@ -16,6 +19,18 @@ export default function (in: Input): Output {
         state: in.context,
         name: in.source.in_place ? "in" : in.source.target_name
     })
+
+    const nested = in.source.nested
+
+    if (nested.is_not_null) {
+        return writeNested({
+            source: in,
+            context: target.state,
+            target_id: target.id,
+            nested,
+            value_count: changes.values.length
+        })
+    }
 
     const type_id: u64 = in.source.type_id
     const fields: u64 = in.source.types.first[type_id]
@@ -56,5 +71,124 @@ export default function (in: Input): Output {
             context: current.context,
             target: target.id
         })
+    })
+}
+
+function writeNested(req: {
+    source: Input,
+    context: Context,
+    target_id: u32,
+    nested: NestedPlan,
+    value_count: u64
+}): Output {
+    const { source, nested } = req
+
+    const types = source.source.types
+
+    const with_leaves = loop({
+        context: req.context,
+        index: 0
+    }, {
+        while: current => current.index < req.value_count,
+        next: current => {
+            const leaf = nested.leaves[current.index]
+
+            const value = identifier({
+                state: current.context,
+                name: valueName({
+                    target_name: source.source.target_name,
+                    index: current.index
+                })
+            })
+
+            const member = walkFieldPath({
+                context: value.state,
+                types,
+                target: req.target_id,
+                path_types: leaf.path_types,
+                path_fields: leaf.path_fields
+            })
+
+            current.context = assignment({
+                state: member.context,
+                target: member.target,
+                value: value.id
+            })
+
+            current.index += 1
+        },
+        return: current => current.context
+    })
+
+    const with_origins = loop({
+        context: with_leaves,
+        index: 0
+    }, {
+        while: current => current.index < nested.origin_clears.length,
+        next: current => {
+            const item = nested.origin_clears[current.index]
+
+            const owner = walkFieldPath({
+                context: current.context,
+                types,
+                target: req.target_id,
+                path_types: item.path_types,
+                path_fields: item.path_fields
+            })
+
+            current.context = clearTypeOrigin({
+                context: owner.context,
+                types,
+                type_id: item.type_id,
+                target: owner.target
+            })
+
+            current.index += 1
+        },
+        return: current => current.context
+    })
+
+    return clearOrigin({
+        ...source,
+        context: with_origins,
+        target: req.target_id
+    })
+}
+
+function walkFieldPath(req: {
+    context: Context,
+    types: Table,
+    target: u32,
+    path_types: u32[],
+    path_fields: u32[]
+}): {
+    context: Context,
+    target: u32
+} {
+    return loop({
+        context: req.context,
+        target: req.target,
+        step: 0
+    }, {
+        while: cur => cur.step < req.path_fields.length,
+        next: cur => {
+            const owner: u64 = req.path_types[cur.step]
+            const offset: u64 = req.path_fields[cur.step]
+            const field_pos = req.types.first[owner] + offset
+
+            const next_field = field({
+                state: cur.context,
+                target: cur.target,
+                name: req.types.field_names[field_pos].bytes
+            })
+
+            cur.context = next_field.state
+            cur.target = next_field.id
+            cur.step += 1
+        },
+        return: cur => {
+            context: cur.context,
+            target: cur.target
+        }
     })
 }

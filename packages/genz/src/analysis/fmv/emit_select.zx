@@ -2,6 +2,11 @@ import integers from "std:integer"
 import { AstPayloadOwnership } from "ast_rows"
 import { requireAllocation } from "memory"
 
+import {
+    emitOrigin,
+    emitPublish,
+    publishSpan
+} from "@/analysis/lower_state/emit"
 import { reference as unpackSpan } from "@/analysis/tasks/worker/execute"
 import {
     address,
@@ -16,45 +21,37 @@ import {
 } from "@/ast/context"
 import { appendFunction } from "@/ast/declarations"
 import { empty as emptyExpressions, selection } from "@/ast/expressions"
-import {
-    astExpressionCount,
-    astFieldCount,
-    origin as readAstOrigin,
-    publish as publishAstRows
-} from "@/ast/rows"
-import { arms as astArmCount } from "@/ast/rows/count"
-import { publishSpan } from "@/ast/statements/publish"
 import { ExpressionsBuiltinName, ExpressionsKind } from "@/printer/model"
 
 import { simd_tier_count } from "./model"
 import tierName from "./tier_name"
 
-import type { AstWriter } from "ast_rows"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { State } from "@/ast/context"
 import type { FunctionColumns } from "@/ast/declarations"
 import type { Arm } from "./model"
 
 export type Input = {
-    writer: AstWriter,
+    emit: EmitState,
     functions: FunctionColumns,
     arms: Arm[],
     arm_names: u8[][]
 }
 
-export type Output = FunctionColumns
+export type Output = {
+    emit: EmitState,
+    functions: FunctionColumns
+}
 
 export default function (in: Input): Output {
-    const { writer, arms, arm_names } = in
+    const { arms, arm_names } = in
 
-    const s0 = initialize(readAstOrigin(writer))
+    const s0 = initialize(emitOrigin(in.emit))
 
     const simd_fn = importPath({
         state: s0,
         module: "zxc_standard",
-        path: [
-            "os",
-            "simdTier"
-        ]
+        path: ["os", "simdTier"]
     })
 
     const simd_call = call({
@@ -91,17 +88,17 @@ export default function (in: Input): Output {
         name: "tier".bytes
     })
 
-    const empty_val: u32?[] = []
-    const empty_cap: u8[]?[] = []
-    const empty_res: u32[] = []
+    const val_init: u32?[] = []
+    const cap_init: u8[]?[] = []
+    const res_init: u32[] = []
     const no_fallback: u64? = null
 
     const built_arms = loop({
         idx: 0,
         state: tier_ref.state,
-        arm_values: empty_val,
-        arm_captures: empty_cap,
-        arm_results: empty_res,
+        arm_values: val_init,
+        arm_captures: cap_init,
+        arm_results: res_init,
         fallback_arm: no_fallback
     }, {
         while: s => s.idx < arms.length,
@@ -172,22 +169,22 @@ export default function (in: Input): Output {
 
     requireAllocation(with_else.state.valid)
 
-    const published_exprs = publishAstRows([
-        writer,
-        {
+    const e1 = emitPublish({
+        state: in.emit,
+        publication: {
             expression: {
                 source: with_else.state.expressions,
                 forms: with_else.state.forms,
                 ownership: AstPayloadOwnership.BorrowingText
             }
         }
-    ])
+    }).state
 
-    const select_param_start = integers.narrow(astFieldCount(writer))
+    const select_param_start = e1.log.field_count
 
-    const published_param = publishAstRows([
-        writer,
-        {
+    const e2 = emitPublish({
+        state: e1,
+        publication: {
             field: {
                 source: {
                     name: ["tier".bytes],
@@ -198,10 +195,10 @@ export default function (in: Input): Output {
                 borrow_text: true
             }
         }
-    ])
+    }).state
 
-    const sel_base = integers.narrow(astExpressionCount(writer))
-    const arm_base = integers.narrow(astArmCount(writer))
+    const sel_base = e2.log.expr_count
+    const arm_base = e2.log.arm_count
 
     const sel = selection({
         table: {
@@ -219,9 +216,9 @@ export default function (in: Input): Output {
 
     requireAllocation(sel.valid)
 
-    const published_sel = publishAstRows([
-        writer,
-        {
+    const e3 = emitPublish({
+        state: e2,
+        publication: {
             expression: {
                 source: {
                     ...emptyExpressions({}),
@@ -240,23 +237,23 @@ export default function (in: Input): Output {
                 }
             }
         }
-    ])
+    }).state
 
     const body_ctx = result({
-        state: initialize(readAstOrigin(writer)),
+        state: initialize(emitOrigin(e3)),
         value: sel.id
     })
 
     requireAllocation(body_ctx.valid)
 
-    const body_span = publishSpan({
-        writer,
+    const body = publishSpan({
+        emit: e3,
         rows: body_ctx.statements,
         variables: body_ctx.variables,
         ownership: AstPayloadOwnership.BorrowingText
     })
 
-    const body_block = unpackSpan(body_span)
+    const body_block = unpackSpan(body.span)
 
     const appended = appendFunction({
         table: in.functions,
@@ -278,7 +275,10 @@ export default function (in: Input): Output {
 
     requireAllocation(appended.valid)
 
-    return appended.table
+    return {
+        emit: body.emit,
+        functions: appended.table
+    }
 }
 
 function appendFallbackArm(spec: {

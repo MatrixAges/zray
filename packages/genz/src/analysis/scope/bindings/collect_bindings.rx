@@ -2,56 +2,65 @@
     <Type from="collect" as="Collect" />
     <Type from="step_model" as="Step" />
 
-    <Args in={Collect.Cursor} out={Step.Outcome} />
+    <Args in={Collect.Step} out={Step.RunResult} />
 
-    <Loop on={$in.running && $in.reused.is_null && $in.work.is_null}>
+    <Loop
+        on={(
+            - $in.cursor.running
+            - and $in.cursor.reused.is_null
+            - and $in.cursor.work.is_null
+            - and $in.cursor.task.is_null
+        )}
+    >
         <Call module="collect_binding" in={$in} />
     </Loop>
 
-    <If on={$ctx.collect_binding.work.is_not_null}>
+    <If
+        on={$ctx.collect_binding.cursor.work.is_not_null ||
+            $ctx.collect_binding.cursor.task.is_not_null}
+    >
         <Call
             fn="outcome/collect_work"
             in={{
-                work: $ctx.collect_binding.work,
-                forward_loop_state: $ctx.collect_binding.forward_loop_state,
-                cursor: $ctx.collect_binding
+                emit: $ctx.collect_binding.emit,
+                work: $ctx.collect_binding.cursor.work,
+                task: $ctx.collect_binding.cursor.task,
+                forward_loop_state: $ctx.collect_binding.cursor.forward_loop_state,
+                cursor: $ctx.collect_binding.cursor
             }}
         />
 
         <Return value={$ctx.collect_work} />
     </If>
 
-    <If on={$ctx.collect_binding.reused.is_not_null}>
-        <Call fn="outcome/reused" in={$ctx.collect_binding} />
+    <If on={$ctx.collect_binding.cursor.reused.is_not_null}>
+        <Call
+            fn="outcome/reused"
+            in={{
+                emit: $ctx.collect_binding.emit,
+                cursor: $ctx.collect_binding.cursor
+            }}
+        />
 
         <Return value={$ctx.reused} />
     </If>
 
     <Call
-        fn="workflow.collectAstSpans"
-        in={[
-            $in.source.writer,
-            [],
-            [],
-            $ctx.collect_binding.spans,
-            0,
-            true,
-            false
-        ]}
+        fn="../../aggregate/execute/finish_spans"
+        in={{
+            emit: $ctx.collect_binding.emit,
+            value: $in.cursor.value,
+            spans: $ctx.collect_binding.cursor.spans
+        }}
     />
 
     <Call
-        fn="../../aggregate/execute/finish_stored"
-        in={[
-            $in.source.frame,
-            $in.source.writer,
-            $ctx.collectAstSpans,
-            $in.value,
-            null
-        ]}
+        fn="outcome/expression"
+        in={{
+            emit: $ctx.finish_spans.emit,
+            value: $ctx.finish_spans.value
+        }}
     />
-
-    <Call fn="outcome/expression" />
 
     <Return value={$ctx.expression} />
 </Module>

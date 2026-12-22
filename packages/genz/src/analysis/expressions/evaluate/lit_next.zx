@@ -1,3 +1,4 @@
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Progress } from "../../aggregate/operands/lowering/evaluation"
 import type {
     Request as LiteralRequest,
@@ -6,6 +7,7 @@ import type {
 import type { LiteralCursor } from "./buffered_model"
 
 export type Input = {
+    emit: EmitState,
     source: Source,
     cursor: LiteralCursor,
     value: u32,
@@ -15,10 +17,11 @@ export type Input = {
 export type Output = LiteralRequest
 
 export default function (in: Input): Output {
-    const { source, cursor, value, prior } = in
+    const { emit, source, cursor, value, prior } = in
 
     if (cursor.field_work.is_not_null) {
         return {
+            emit,
             source,
             prepare: cursor.prepare,
             receipt: {
@@ -34,6 +37,7 @@ export default function (in: Input): Output {
         if (op.cursor.is_not_null) {
             if (op.prepared.is_not_null) {
                 return {
+                    emit,
                     source,
                     prepare: cursor.prepare,
                     operands: {
@@ -45,6 +49,7 @@ export default function (in: Input): Output {
             }
 
             return {
+                emit,
                 source,
                 prepare: cursor.prepare,
                 operands: {
@@ -57,6 +62,7 @@ export default function (in: Input): Output {
     }
 
     return {
+        emit,
         source,
         prepare: cursor.prepare
     }

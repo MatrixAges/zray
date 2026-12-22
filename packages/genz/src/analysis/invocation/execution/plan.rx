@@ -44,19 +44,19 @@
             />
 
             <Call
-                fn="store_access"
+                fn="tuple"
                 in={{
-                    ...$in.pick("frame", "writer", "pointer"),
-                    store: $ctx.access_request
+                    emit: $in.emit,
+                    operand_type: $ctx.policy.operand_type,
+                    enabled: $ctx.select.regular.tuple
                 }}
             />
 
             <Call
-                fn="tuple"
+                fn="store_access"
                 in={{
-                    frame: $in.frame,
-                    operand_type: $ctx.policy.operand_type,
-                    enabled: $ctx.select.regular.tuple
+                    pointer: $in.pointer,
+                    store: $ctx.access_request
                 }}
             />
 
@@ -78,7 +78,7 @@
 
             <Return
                 value={{
-                    ...$in.pick("frame", "writer"),
+                    emit: $ctx.tuple.emit,
                     operand: $in.operand,
                     operand_type: $ctx.policy.operand_type,
                     input_type: $ctx.policy.policy.input,
@@ -93,7 +93,7 @@
                     },
                     argument: $ctx.argument_mode,
                     inline_object: false,
-                    tuple: $ctx.tuple,
+                    tuple: $ctx.tuple.id,
                     adapt: $ctx.select.regular.adapt,
                     clip: false,
                     ...$ctx.borrow_plan,
@@ -146,7 +146,7 @@
 
     <Return
         value={{
-            ...$in.pick("frame", "writer"),
+            ...$in.pick("emit"),
             operand: $in.operand,
             operand_type: $ctx.policy.operand_type,
             input_type: $ctx.policy.policy.input,

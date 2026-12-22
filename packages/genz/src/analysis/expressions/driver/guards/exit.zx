@@ -1,0 +1,208 @@
+import {
+    get as cacheGet,
+    restoreBinding,
+    restoreEntry,
+    restoreSnapshot
+} from "@/analysis/lower_state"
+
+import restoreScope from "./restore_scope"
+
+import type {
+    ExpressionMap,
+    IterationContext,
+    LowerState,
+    StringAppendLoop
+} from "@/analysis/lower_state"
+import type { GuardRestore } from "../model"
+
+export type Input = {
+    lower: LowerState,
+    guard: GuardRestore
+}
+
+export type Output = {
+    lower: LowerState,
+    capture_unused?: bool
+}
+
+export default function (in: Input): Output {
+    const { lower, guard } = in
+
+    const with_bind = restoreCaches(lower.cache, guard)
+
+    const cap_sym = guard.capture_symbol
+
+    const cap_unused: bool? = match {
+        cap_sym.is_not_null &&
+            cap_sym < lower.used.length =>
+            !lower.used[cap_sym],
+        _ => null
+    }
+
+    const with_used = match {
+        cap_sym.is_not_null &&
+            cap_sym < lower.used.length =>
+            copy(lower.used).with(
+                cap_sym,
+                guard.capture_prev_used || lower.used[cap_sym]
+            ),
+        _ => lower.used
+    }
+
+    const base_lower: LowerState = {
+        ...lower,
+        cache: with_bind,
+        iteration_stack: restoreIterFields(lower.iteration_stack, guard),
+        used: with_used,
+        capture: guard.restore_capture ? guard.prev_capture : lower.capture,
+        loop_state_symbol: match guard.restore_loop_state_symbol {
+            true => guard.prev_loop_state_symbol,
+            _ => lower.loop_state_symbol
+        },
+        loop_capacities: match guard.restore_loop_capacities {
+            true => guard.prev_loop_capacities,
+            _ => lower.loop_capacities
+        },
+        string_appends: match guard.restore_string_appends_depth {
+            true =>
+                trimStringAppends(lower.string_appends, guard.prev_string_appends_depth),
+            _ => lower.string_appends
+        },
+        symbols.state_symbols: match guard.restore_state_symbols {
+            true => guard.prev_state_symbols,
+            _ => lower.symbols.state_symbols
+        },
+        flags.thread_return: match guard.restore_thread_return {
+            true => guard.prev_thread_return,
+            _ => lower.flags.thread_return
+        },
+        flags.allow_borrowed_pointer: match guard.restore_allow_pointer {
+            true => guard.prev_allow_pointer,
+            _ => lower.flags.allow_borrowed_pointer
+        },
+        flags.loop_state_in_place: match guard.restore_loop_state_in_place {
+            true => guard.prev_loop_state_in_place,
+            _ => lower.flags.loop_state_in_place
+        },
+        flags.state_active: match guard.restore_borrow_scope {
+            true => guard.prev_state_active,
+            _ => lower.flags.state_active
+        }
+    }
+
+    const scope_guard = guard.scope_guard
+
+    const final_lower = match {
+        guard.restore_scope_guard && scope_guard.is_not_null =>
+            restoreScope({ lower: base_lower, guard: scope_guard }),
+        _ => base_lower
+    }
+
+    return {
+        lower: final_lower,
+        capture_unused: cap_unused
+    }
+}
+
+function restoreCaches(cache: ExpressionMap, guard: GuardRestore): ExpressionMap {
+    const match_subject_key = guard.match_subject_key
+    const prev_bind = guard.prev_bind_cache
+    const has_bind = guard.restore_bind_cache && prev_bind.is_not_null
+
+    const touches_cache = (
+        - guard.restore_cache
+        - or match_subject_key.is_not_null
+        - or has_bind
+    )
+
+    if (!touches_cache) {
+        return cache
+    }
+
+    const with_cache = match guard.restore_cache {
+        true => restoreSnapshot({
+            map: cache,
+            keys: guard.cache_keys,
+            values: guard.cache_values
+        }),
+        _ => cache
+    }
+
+    const with_match = match {
+        match_subject_key.is_not_null => restoreMatch(
+            with_cache,
+            match_subject_key,
+            guard.match_subject_prev
+        ),
+        _ => with_cache
+    }
+
+    return match {
+        guard.restore_bind_cache && prev_bind.is_not_null =>
+            restoreBinding({ map: with_match, binding: prev_bind }),
+        _ => with_match
+    }
+}
+
+function restoreMatch(
+    map: ExpressionMap,
+    key: u32,
+    prev: u32?
+): ExpressionMap {
+    const cur = cacheGet({ map, key })
+
+    if (cur != prev) {
+        return restoreEntry({ map, key, previous: prev })
+    }
+
+    return map
+}
+
+function restoreIterFields(
+    stack: IterationContext[],
+    guard: GuardRestore
+): IterationContext[] {
+    const no_restore = (
+        !guard.restore_iter_cache &&
+            !guard.restore_iter_symbols &&
+            !guard.restore_iter_arg
+    )
+
+    if (stack.is_empty || no_restore) {
+        return stack
+    }
+
+    const top = stack.length - 1
+    const ctx = stack[top]
+
+    const next_cache = match guard.restore_iter_cache {
+        true => restoreSnapshot({
+            map: ctx.cache,
+            keys: guard.iter_cache_keys,
+            values: guard.iter_cache_values
+        }),
+        _ => ctx.cache
+    }
+
+    return copy(stack).with(top, {
+        ...ctx,
+        cache: next_cache,
+        symbols: guard.restore_iter_symbols ? guard.prev_iter_symbols : ctx.symbols,
+        argument: guard.restore_iter_arg ? guard.prev_iter_arg : ctx.argument
+    })
+}
+
+function trimStringAppends(
+    items: StringAppendLoop[],
+    depth: u64
+): StringAppendLoop[] {
+    return loop({
+        st: copy(items)
+    }, {
+        while: s => s.st.length > depth,
+        next: s => {
+            s.st = s.st.pop().value
+        },
+        return: s => s.st
+    })
+}

@@ -1,0 +1,98 @@
+import {
+    fillBools,
+    fillU64s,
+    ResetForm,
+    resetLower
+} from "@/analysis/functions/body/execute/driver"
+import { emptyExpressionMap } from "@/analysis/lower_state"
+
+import type { EmitState } from "@/analysis/lower_state/emit"
+import type { BodyRequest } from "../kind/operation"
+import type { AdapterSaved } from "./model"
+
+export type Input = {
+    emit: EmitState,
+    req: BodyRequest
+}
+
+export type Output = {
+    emit: EmitState,
+    saved: AdapterSaved,
+    bind?: u8[]
+}
+
+export default function (in: Input): Output {
+    const lower = in.emit.lower
+    const has_name0 = lower.names.is_not_empty
+    const empty_bytes: u8[] = []
+    const name0 = has_name0 ? lower.names[0] : empty_bytes
+
+    const saved: AdapterSaved = {
+        cache: lower.cache,
+        borrow_input: lower.flags.borrow_input,
+        name0,
+        has_name0
+    }
+
+    const reset_emit = resetLower({
+        emit: {
+            log: in.emit.log,
+            cache: in.emit.cache,
+            lower: {
+                ...lower,
+                cache: emptyExpressionMap({})
+            }
+        },
+        form: ResetForm.Adapter
+    })
+
+    const rl = reset_emit.lower
+
+    const base_used = fillBools({
+        count: rl.used.length,
+        value: false
+    })
+
+    const used = match {
+        base_used.is_not_empty => base_used.with(0, true),
+        _ => base_used
+    }
+
+    const names = match {
+        in.req.borrow_input && rl.names.is_not_empty =>
+            copy(rl.names).with(0, "in".bytes),
+        _ => rl.names
+    }
+
+    const bind: u8[]? = match {
+        in.req.borrow_input => null,
+        _ => "in".bytes
+    }
+
+    return {
+        emit: {
+            log: reset_emit.log,
+            cache: reset_emit.cache,
+            lower: {
+                ...rl,
+                names,
+                used,
+                cache_reads: fillU64s({
+                    count: rl.cache_reads.length,
+                    value: 0
+                }),
+                symbols.borrowed_symbols: fillBools({
+                    count: rl.symbols.borrowed_symbols.length,
+                    value: false
+                }),
+                symbols.mutable_symbols: fillBools({
+                    count: rl.symbols.mutable_symbols.length,
+                    value: false
+                }),
+                flags.borrow_input: in.req.borrow_input
+            }
+        },
+        saved,
+        bind
+    }
+}

@@ -3,10 +3,10 @@ import materialize from "./materialize"
 import { Operation } from "./model"
 import unique from "./unique"
 
-import type { Context, Request, TrackedOutput as Output } from "./model"
+import type { Environment, Request, TrackedOutput as Output } from "./model"
 
 export type Input = Output & {
-    context: Context,
+    environment: Environment,
     request: Request,
     destination?: u64,
     operation: Operation,
@@ -20,7 +20,7 @@ export default function (in: Input): Output {
     const raw = match {
         unchanged => in.value,
         _ => finish({
-            context: in.context,
+            environment: in.environment,
             ...in.pick("operation", "linear_root", "empty"),
             slot: in.request.slot,
             value: in.value
@@ -28,11 +28,14 @@ export default function (in: Input): Output {
     }
 
     const demanded = !in.request.raw &&
-        (in.context.normalized.count.is_not_zero || in.context.renewed.count.is_not_zero)
+        (
+            in.environment.context.normalized.count.is_not_zero ||
+                in.environment.context.renewed.count.is_not_zero
+        )
 
     const value = match {
         demanded => materialize({
-            context: in.context,
+            environment: in.environment,
             ...in.request.pick("node", "slot"),
             value: raw
         }),

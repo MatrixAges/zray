@@ -1,32 +1,34 @@
-import host from "lowering_host"
-import { StoredType } from "lowering_host"
-
+import { emitMaterialize } from "@/analysis/lower_state/emit"
+import { Representation } from "@/ast/builder/types"
 import { initialize } from "@/ast/context"
 import { empty as emptyFields } from "@/ast/fields"
-import { astExpressionCount, astFieldCount } from "@/ast/rows"
 
 import construct from "../construct"
 import publishAst from "./publish_ast"
 
-import type { AstWriter } from "ast_rows"
-import type { Lowering } from "lowering_host"
+import type { EmitState } from "@/analysis/lower_state/emit"
+import type { Published } from "./execute_model"
 
 export type Input = {
-    lower: Lowering,
-    writer: AstWriter,
+    state: EmitState,
     type_id: u32,
     value: u32
 }
 
-export type Output = u32
+export type Output = Published
 
 export default function (in: Input): Output {
-    const layout = host.materializeType(in.lower, in.type_id, StoredType.StateType)
+    const materialized = emitMaterialize({
+        state: in.state,
+        type_id: in.type_id,
+        representation: Representation.StateType
+    })
 
-    const field_base = astFieldCount(in.writer)
+    const next_state = materialized.state
+    const field_base = next_state.log.field_count
 
     const context = initialize({
-        expression_base: astExpressionCount(in.writer),
+        expression_base: next_state.log.expr_count,
         statement_base: 0,
         field_base,
         serial: 0
@@ -36,13 +38,13 @@ export default function (in: Input): Output {
         context,
         fields: emptyFields({}),
         first: field_base,
-        layout,
+        layout: materialized.id,
         value: in.value,
         owned: false
     })
 
     return publishAst({
-        writer: in.writer,
+        state: next_state,
         output: {
             expressions: constructed.context.expressions,
             forms: constructed.context.forms,

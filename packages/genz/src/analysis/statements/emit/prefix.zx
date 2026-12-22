@@ -2,12 +2,12 @@ import integers from "std:integer"
 
 import { store_route } from "../block/const"
 
-import type { Input } from "./model"
+import type { PrefixInput as Input } from "./model"
 
 export type Output = bool
 
 export default function (in: Input): Output {
-    const bits: u64 = in.route
+    const bits: u64 = in.statement.route
 
     return integers.andBits(bits, store_route).is_not_zero
 }

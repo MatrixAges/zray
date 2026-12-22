@@ -1,7 +1,10 @@
 <Module>
     <Type from="model" as="Collection" />
 
-    <Args in={Collection.BoundOperand & Collection.Spans} out={Collection.BoundValue} />
+    <Args
+        in={Collection.BoundOperand & Collection.Spans}
+        out={Collection.BoundValueOutput}
+    />
 
     <Call fn="../../aggregate/execute/publish_operand" in={$in.omit("spans")} />
 
@@ -15,6 +18,7 @@
 
     <Return
         value={{
+            emit: $ctx.publish_operand.emit,
             root: $ctx.publish_operand.root,
             spans: $ctx.append_spans
         }}

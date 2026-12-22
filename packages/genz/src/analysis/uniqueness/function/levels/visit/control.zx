@@ -13,20 +13,21 @@ import { Knowledge } from "../model"
 import type { Input, Output } from "./model"
 
 export default function (in: Input): Output {
-    const expressions = in.body.expressions
+    const kinds = in.environment.context.body.expressions.kinds
+    const lhs_table = in.environment.context.body.expressions.lhs
+    const rhs_table = in.environment.context.body.expressions.rhs
+    const extra = in.environment.context.body.expressions.extra
     const node: u64 = in.request.node
-    const kind = expressions.kinds[node]
+    const kind = kinds[node]
 
     if (kind == ExpressionKind.Binary) {
-        if (
-            decodeBinaryOperator(expressions.rhs[node]) != BinaryOperator.Coalesce
-        ) {
+        if (decodeBinaryOperator(rhs_table[node]) != BinaryOperator.Coalesce) {
             return in.base
         }
 
         return {
             ...in.base,
-            child_node: expressions.extra[expressions.lhs[node]],
+            child_node: extra[lhs_table[node]],
             paired: true
         }
     }
@@ -34,34 +35,34 @@ export default function (in: Input): Output {
     if (kind == ExpressionKind.Conditional) {
         return {
             ...in.base,
-            child_node: expressions.extra[expressions.lhs[node]],
+            child_node: extra[lhs_table[node]],
             paired: true
         }
     }
 
     if (kind == ExpressionKind.Match) {
-        const lhs: u64 = expressions.lhs[node]
+        const lhs: u64 = lhs_table[node]
         const first: u64 = lhs + 2
-        const count: u64 = expressions.rhs[node]
+        const count: u64 = rhs_table[node]
 
         return {
             ...in.base,
-            child_node: expressions.extra[lhs + 1],
+            child_node: extra[lhs + 1],
             arms_first: first + count,
             arms_count: count
         }
     }
 
     if (kind == ExpressionKind.UnionMatch) {
-        const lhs: u64 = expressions.lhs[node]
+        const lhs: u64 = lhs_table[node]
         const first: u64 = lhs + 2
-        const count: u64 = expressions.rhs[node]
+        const count: u64 = rhs_table[node]
 
-        const fallback = decodeOptional(expressions.extra[lhs + 1])
+        const fallback = decodeOptional(extra[lhs + 1])
 
         return {
             ...in.base,
-            child_node: fallback ?? expressions.extra[first + 2 * count],
+            child_node: fallback ?? extra[first + 2 * count],
             arms_first: fallback.is_null ? first + 2 * count + 1 : first + 2 * count,
             arms_count: fallback.is_null ? count - 1 : count
         }
@@ -75,10 +76,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const operation =
-        decodeTransformKind(
-            expressions.extra[expressions.lhs[node]]
-        )
+    const operation = decodeTransformKind(extra[lhs_table[node]])
 
     if (operation != TransformKind.Reduce) {
         return {
@@ -93,8 +91,8 @@ export default function (in: Input): Output {
         }
     }
 
-    const lhs: u64 = expressions.lhs[node]
-    const initial = decodeOptional(expressions.extra[lhs + 3])
+    const lhs: u64 = lhs_table[node]
+    const initial = decodeOptional(extra[lhs + 3])
 
     return match {
         initial.is_null => in.base,

@@ -7,10 +7,9 @@
 
     <If on={$in.map}>
         <Call
-            fn="../../aggregate/execute/publish_operand"
+            fn="rows.publishOperand"
             in={{
-                frame: $in.ast.lower,
-                writer: $in.ast.writer,
+                emit: $in.ast.emit,
                 value: $in.result
             }}
         />
@@ -18,15 +17,14 @@
         <Call
             fn="fresh_name"
             in={{
-                writer: $in.ast.writer
+                emit: $ctx.publishOperand.emit
             }}
         />
 
         <Call
             fn="store_collection_model.bindCallback"
             in={{
-                frame: $in.ast.lower,
-                writer: $in.ast.writer,
+                emit: $ctx.fresh_name.emit,
                 value: $in.callback
             }}
         />
@@ -34,7 +32,7 @@
         <Call
             module="../../state/elements/execute"
             in={{
-                source: $in.ast.conversion,
+                state: $ctx.bindCallback.emit,
                 list: $in.result_type,
                 operation: Element.Operation.Write,
                 active: $in.ast.elements.active,
@@ -46,10 +44,11 @@
 
         <Return
             value={{
-                result: $ctx.publish_operand.root,
+                emit: $ctx.execute.state,
+                result: $ctx.publishOperand.root,
                 value: $ctx.execute.root,
-                index: $ctx.fresh_name,
-                outer: $ctx.publish_operand.span,
+                index: $ctx.fresh_name.name,
+                outer: $ctx.publishOperand.span,
                 callback_binding: $ctx.bindCallback.span,
                 element_binding: $ctx.execute.binding,
                 element_body: $ctx.execute.body
@@ -57,37 +56,37 @@
         />
     </If>
 
-    <Call fn="@/ast/rows/count/expressions" in={$in.ast.writer} />
     <Call fn="../../aggregate/binding/identifier_rows" in={$in.element_name} />
 
     <Call
-        fn="@/ast/rows/effects.publishAstRows"
-        in={[
-            $in.ast.writer,
-            {
+        fn="rows.emitPublish"
+        in={{
+            state: $in.ast.emit,
+            publication: {
                 expression: {
                     source: $ctx.identifier_rows,
                     ownership: AST.AstPayloadOwnership.Borrowed
                 }
             }
-        ]}
+        }}
     />
 
     <Call
         module="../../state/elements/execute"
         in={{
-            source: $in.ast.conversion,
+            state: $ctx.emitPublish.state,
             list: $in.result_type,
             operation: Element.Operation.Write,
             active: $in.ast.elements.active,
             used: false,
-            value: $ctx.expressions,
+            value: $in.ast.emit.log.expr_count,
             name: []
         }}
     />
 
     <Return
         value={{
+            emit: $ctx.execute.state,
             result: $in.result,
             value: $ctx.execute.root,
             index: null,

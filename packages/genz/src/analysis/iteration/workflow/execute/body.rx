@@ -11,8 +11,7 @@
         module="storage"
         in={{
             ...$in[0].pick(
-                "frame",
-                "writer",
+                "emit",
                 "conversion",
                 "type_id",
                 "initial",
@@ -49,7 +48,7 @@
     <Call
         fn="omit_changed"
         in={{
-            same_storage: $ctx.storage == $in[1].value,
+            same_storage: $ctx.storage.value == $in[1].value,
             state_scope: $in[0].initial_plan.state_scope,
             deep: $in[0].initial_plan.deep,
             types: $in[0].conversion.state.types,
@@ -63,25 +62,23 @@
         <Call
             module="evaluate"
             in={{
-                body: $in[0],
+                body: {
+                    ...$in[0].omit("emit"),
+                    emit: $ctx.storage.emit
+                },
                 initial: $in[1],
                 parameters: {
                     ...$in[2],
                     changed_name: null
                 },
                 source: {
-                    ...$in[0].pick(
-                        "frame",
-                        "writer",
-                        "type_id",
-                        "initial_plan"
-                    ),
+                    ...$in[0].pick("type_id", "initial_plan"),
                     schedule: $ctx.plan,
                     renewals: $ctx.renewals,
                     name: $in[1].name,
                     seed_name: $in[2].seed_name,
                     changed_name: null,
-                    initial_state: $ctx.storage
+                    initial_state: $ctx.storage.value
                 }
             }}
         />
@@ -92,22 +89,20 @@
     <Call
         module="evaluate"
         in={{
-            body: $in[0],
+            body: {
+                ...$in[0].omit("emit"),
+                emit: $ctx.storage.emit
+            },
             initial: $in[1],
             parameters: $in[2],
             source: {
-                ...$in[0].pick(
-                    "frame",
-                    "writer",
-                    "type_id",
-                    "initial_plan"
-                ),
+                ...$in[0].pick("type_id", "initial_plan"),
                 schedule: $ctx.plan,
                 renewals: $ctx.renewals,
                 name: $in[1].name,
                 seed_name: $in[2].seed_name,
                 changed_name: $in[2].changed_name,
-                initial_state: $ctx.storage
+                initial_state: $ctx.storage.value
             }
         }}
     />

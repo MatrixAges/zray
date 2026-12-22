@@ -1,4 +1,6 @@
-import type { Capacity } from "../../fields/model"
+import type { Capacity, FieldPlan, FieldProjection } from "../../fields/model"
+
+export type { FieldPlan, FieldProjection } from "../../fields/model"
 
 export enum Target {
     Body,
@@ -12,21 +14,8 @@ export type Snapshot = {
     last: u64
 }
 
-export type FieldProjection = {
-    borrowed: bool[],
-    layout: u32
-}
-
 export type CapacityPlan = {
     type_id: u32,
     seed_name?: u8[],
     entries: Capacity[]
-}
-
-export type FieldPlan = FieldProjection & {
-    states: bool[],
-    symbols: bool[],
-    capacities: Capacity[],
-    type_id: u32,
-    seed: u32
 }

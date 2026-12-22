@@ -1,0 +1,32 @@
+import unpackSpan from "./unpack_span"
+
+import type { IterationSpans } from "ast_rows"
+import type { AstLog } from "./model"
+
+export type Input = {
+    log: AstLog,
+    fragment: IterationSpans
+}
+
+export type Output = AstLog
+
+export default function (in: Input): Output {
+    const { log, fragment } = in
+
+    const appended = loop({
+        index: 0,
+        spans: log.iteration_spans
+    }, {
+        while: s => s.index < fragment.parts.length,
+        next: s => {
+            s.spans = s.spans.push(unpackSpan(fragment.parts[s.index])).value
+            s.index += 1
+        },
+        return: s => s.spans
+    })
+
+    return {
+        ...log,
+        iteration_spans: appended.push(unpackSpan(fragment.last)).value
+    }
+}

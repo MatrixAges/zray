@@ -30,6 +30,7 @@
     <If on={$ctx.advance.next_id.is_not_null}>
         <Return
             value={{
+                emit: $in.eval.emit,
                 uses_context: false,
                 uses_io: false,
                 pending: Parallel.PendingState.StringAppend($ctx.advance.cursor),
@@ -53,7 +54,8 @@
 
     <Return
         value={{
-            expression: $ctx.emit,
+            emit: $ctx.emit.emit,
+            expression: $ctx.emit.value,
             uses_context: false,
             uses_io: false
         }}

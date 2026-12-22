@@ -1,0 +1,38 @@
+import type { EmitState } from "@/analysis/lower_state/emit"
+import type { Facts as EntryFacts } from "@/analysis/state/entry/model"
+import type { ValueScopeFrame } from "./model"
+
+export type Input = {
+    emit: EmitState,
+    expression_types: u32[],
+    scope: ValueScopeFrame
+}
+
+export type Output = {
+    facts: EntryFacts,
+    scope: ValueScopeFrame
+}
+
+export default function (in: Input): Output {
+    const lower = in.emit.lower
+    const map = lower.cache
+
+    return {
+        facts: {
+            count: map.count,
+            current_gen: map.current_gen,
+            gens: map.gens,
+            values: map.values,
+            types: in.expression_types,
+            queries: lower.env.queries
+        },
+        scope: {
+            ...in.scope,
+            prior_abi_state: lower.flags.abi_state,
+            has_abi_state: true,
+            has_represented: true,
+            saved_state_active: lower.flags.state_active,
+            saved_cache: map
+        }
+    }
+}

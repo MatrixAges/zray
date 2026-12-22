@@ -1,27 +1,38 @@
 <Module>
     <Type from="model" as="Argument" />
+    <Type from="@/analysis/lower_state/emit" as="Emit" />
 
-    <Args in={Argument.Fields} out={Argument.Outcome} />
+    <Args
+        in={{
+            emit: Emit.EmitState,
+            cursor: Argument.Fields
+        }}
+        out={Argument.Outcome}
+    />
 
-    <If on={$in.index < $in.observation.source.fields.length}>
+    <If on={$in.cursor.index < $in.cursor.observation.source.fields.length}>
         <Return
             value={{
+                emit: $in.emit,
                 expression: {
-                    id: $in.observation.source.fields[$in.index],
+                    id: $in.cursor.observation.source.fields[$in.cursor.index],
                     layout: false
                 },
                 pending: {
-                    fields: $in
+                    fields: $in.cursor
                 }
             }}
         />
+
+        <Else>
+            <Call module="object" in={$in} />
+
+            <Return
+                value={{
+                    emit: $ctx.object.emit,
+                    value: $ctx.object.conversion
+                }}
+            />
+        </Else>
     </If>
-
-    <Call module="object" in={$in} />
-
-    <Return
-        value={{
-            value: $ctx.object
-        }}
-    />
 </Module>

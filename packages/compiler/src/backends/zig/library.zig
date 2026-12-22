@@ -233,11 +233,11 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
                         .name = found.name,
                         .key = found.key,
                         .fetched = fetched,
-                        .source = if (fetched.source == null) try entry_batch.generate(worker_output, scratch.allocator(), .entry, null) else null,
+                        .source = if (fetched.source == null) try entry_batch.generate(worker_output, scratch.allocator(), .entry) else null,
                     };
                 } else {
                     self.slots[index] = .{
-                        .source = try entry_batch.generate(worker_output, scratch.allocator(), .entry, null),
+                        .source = try entry_batch.generate(worker_output, scratch.allocator(), .entry),
                     };
                 }
             }
@@ -302,12 +302,8 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
 
         defer entry_scratch.deinit();
 
-        var entry_types: @import("genz").zx.modules.TypeScratch = .init(allocator);
-
-        defer entry_types.deinit();
-
         for (entries.modules, entries.batches) |*facade, *entry_batch| {
-            facade.file.source = try entry_batch.emitWithScratch(owned, entry_scratch.allocator(), &entry_types, .entry);
+            facade.file.source = try entry_batch.emitWith(owned, entry_scratch.allocator(), .entry);
             facade.file.imports = try ensureStandardImport(owned, facade.file.source, facade.file.imports);
 
             entry_scratch.reset(8 << 20);
@@ -666,10 +662,6 @@ pub const InitializerPublication = struct {
 
         defer emit_scratch.deinit();
 
-        var emit_types: @import("genz").zx.modules.TypeScratch = .init(batch.backing);
-
-        defer emit_types.deinit();
-
         for (planned, files, entries) |row, *file, *entry| {
             const identity = try Identity.pack(allocator, row.identity, row.prefix, row.digest);
             var scratch = std.heap.ArenaAllocator.init(batch.backing);
@@ -687,7 +679,7 @@ pub const InitializerPublication = struct {
             try local.analysis.value.reentry(scratch.allocator(), local.backing, local.program);
 
             const imports = if (local.program.expressions.kinds.len == 0 and local.program.contracts.expressions.len == 0) &.{} else try references.imports(allocator, local.backing, local.program.expressions, local.program.contracts, local.names.functions, &.{});
-            const source = try local.emitWithScratch(allocator, emit_scratch.allocator(), &emit_types, .entry);
+            const source = try local.emitWith(allocator, emit_scratch.allocator(), .entry);
 
             file.* = .{ .name = identity.module, .source = source, .imports = try ensureStandardImport(allocator, source, imports) };
             entry.* = .{ .identity = identity.identity, .schema_version = row.schema_version, .module_name = identity.module, .type_name = local.names.types[@backingInt(local.program.output_type)] };
@@ -700,10 +692,9 @@ pub const InitializerPublication = struct {
 };
 
 pub const Gateway = struct {
-    const generating = @import("genz");
     const File = modules.File;
     pub const Options = struct { routes: []const Route, listen: []const u8, protocol: []const u8 = "http", security: []const u8 = "none", max_header_bytes: u32, max_body_bytes: u32 };
-    pub const Route = generating.gateway.Route;
+    pub const Route = struct { method: ?[]const u8, path: []const u8, service: u64, timeout_ms: u32 = 0 };
     const RouteError = HostError || error{MissingGatewayService};
 
     /// Gateway analysis and library linking both publish services in input order.

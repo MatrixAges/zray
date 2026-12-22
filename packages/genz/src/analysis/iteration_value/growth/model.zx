@@ -1,13 +1,11 @@
-import type { AstWriter } from "ast_rows"
 import type { Table } from "core/type_table/model"
-import type { Lowering } from "lowering_host"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Renewals } from "../../uniqueness/renewals"
 
-export { materializeType } from "lowering_host"
+export { emitMaterialize } from "@/analysis/lower_state/emit"
 
 export type Input = {
-    frame: Lowering,
-    writer: AstWriter,
+    emit: EmitState,
     types: Table,
     records: Renewals,
     selected: bool[],
@@ -20,4 +18,9 @@ export type Input = {
     may_grow: bool,
     state_active: bool,
     shared: bool
+}
+
+export type Output = {
+    emit: EmitState,
+    root: u32
 }

@@ -1,0 +1,42 @@
+import type { Input as EntryInput } from "@/analysis/entry/model"
+import type { ActiveBody, ProgramContext } from "@/analysis/lower_state"
+
+export type Input = {
+    program: ProgramContext,
+    child_body: ActiveBody
+}
+
+export type Output = EntryInput
+
+export default function (in: Input): Output {
+    const program = in.program
+    const child_body = in.child_body
+    const self_fn = child_body.self_function
+
+    const self_function: u64? = match {
+        self_fn.is_not_null => widenU32(self_fn),
+        _ => null
+    }
+
+    return {
+        types: program.types,
+        stores: child_body.stores,
+        expressions: child_body.expressions,
+        contracts: child_body.contracts,
+        control: child_body.control,
+        root: child_body.root,
+        input_type: child_body.input_type,
+        output_type: child_body.output_type,
+        self_function,
+        local: program.local_functions,
+        pure: program.pure_functions,
+        io: program.io_functions,
+        process: program.process_functions,
+        tasks: program.task_functions,
+        state_queries: program.state_plan.queries
+    }
+}
+
+function widenU32(value: u32): u64 {
+    return value
+}

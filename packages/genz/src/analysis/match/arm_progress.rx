@@ -4,11 +4,18 @@
     <Args in={Lower.Arms} out={Lower.Evaluated} />
 
     <If on={$in.progress.is_not_null}>
-        <Call module="evaluation/run" in={$in.progress.omit("plan")} />
+        <Call
+            module="evaluation/run"
+            in={{
+                emit: $in.emit,
+                cursor: $in.progress.cursor,
+                resolved: $in.progress.resolved
+            }}
+        />
 
         <Return
             value={{
-                ...$in.omit("progress"),
+                emit: $ctx.run.emit,
                 plan: $in.progress.plan,
                 evaluated: $ctx.run.cursor,
                 children: $ctx.run.children
@@ -35,8 +42,6 @@
             operations: $ctx.plan.operations,
             first: $ctx.plan.first,
             second: $ctx.plan.second,
-            frame: $in.source.frame,
-            writer: $in.source.writer,
             binary_expressions: $in.source.binary_expressions,
             labels: $in.source.source.expressions,
             types: $in.source.source.types,
@@ -44,11 +49,17 @@
         }}
     />
 
-    <Call module="evaluation/next" />
+    <Call
+        module="evaluation/next"
+        in={{
+            emit: $in.emit,
+            cursor: $ctx.evaluate
+        }}
+    />
 
     <Return
         value={{
-            ...$in.omit("progress"),
+            emit: $ctx.next.emit,
             plan: $ctx.plan,
             evaluated: $ctx.next.cursor,
             children: $ctx.next.children

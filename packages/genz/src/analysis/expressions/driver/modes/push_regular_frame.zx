@@ -1,0 +1,112 @@
+import { FrameKind } from "../model"
+import {
+    flag_guard,
+    flag_loop_cap,
+    flag_loop_guard,
+    flag_loop_op,
+    flag_pending,
+    flag_reply,
+    flag_transform
+} from "./const"
+import guardHasAny from "./guard_has_any"
+
+import type {
+    PendingState,
+    TransformInput
+} from "@/analysis/tasks/parallel/execute/model"
+import type {
+    CompactRegularFrame,
+    FrameStack,
+    RegularFrame
+} from "../model"
+
+export type Input = {
+    frames: FrameStack,
+    reg: RegularFrame,
+    pending?: PendingState,
+    transform?: TransformInput
+}
+
+export type Output = FrameStack
+
+export default function (in: Input): Output {
+    const has_guard = guardHasAny(in.reg.guard)
+    const tr = in.transform
+    const pd = in.pending
+    const rp = in.reg.action_reply
+    const lg = in.reg.loop_guard
+    const lc = in.reg.loop_cap
+    const lo = in.reg.loop_pending_op
+
+    const flags: u32 = (
+        (has_guard ? flag_guard : 0) |
+            (tr.is_not_null ? flag_transform : 0) |
+            (pd.is_not_null ? flag_pending : 0) |
+            (rp.is_not_null ? flag_reply : 0) |
+            (lg.is_not_null ? flag_loop_guard : 0) |
+            (lc.is_not_null ? flag_loop_cap : 0) |
+            (lo.is_not_null ? flag_loop_op : 0)
+    )
+
+    const compact: CompactRegularFrame = {
+        id: in.reg.id,
+        mode: in.reg.mode,
+        receipt: in.reg.receipt,
+        child_saved_loop_sym: in.reg.child_saved_loop_sym,
+        child_saved_loop_ip: in.reg.child_saved_loop_ip,
+        child_saved_sa_depth: in.reg.child_saved_sa_depth,
+        child_saved_caps: in.reg.child_saved_caps,
+        child_eligible: in.reg.child_eligible,
+        child_has_guard: in.reg.child_has_guard,
+        waiting_child_thread: in.reg.waiting_child_thread,
+        child_prev_thread: in.reg.child_prev_thread,
+        child_prev_loop_sym: in.reg.child_prev_loop_sym,
+        child_restore_loop_sym: in.reg.child_restore_loop_sym,
+        loop_child_expr: in.reg.loop_child_expr,
+        loop_child_in_place: in.reg.loop_child_in_place,
+        loop_after_child: in.reg.loop_after_child,
+        waiting_loop_deref: in.reg.waiting_loop_deref,
+        waiting_worker: in.reg.waiting_worker,
+        worker_id: in.reg.worker_id,
+        prev_thread_return: in.reg.prev_thread_return,
+        prev_allow_pointer: in.reg.prev_allow_pointer
+    }
+
+    return {
+        entries: in.frames.entries.push({
+            kind: FrameKind.Regular,
+            id: in.reg.id,
+            flags
+        }).value,
+        regulars: in.frames.regulars.push(compact).value,
+        dispatch_pendings: match {
+            pd.is_not_null => in.frames.dispatch_pendings.push(pd).value,
+            _ => in.frames.dispatch_pendings
+        },
+        action_replies: match {
+            rp.is_not_null => in.frames.action_replies.push(rp).value,
+            _ => in.frames.action_replies
+        },
+        loop_guards: match {
+            lg.is_not_null => in.frames.loop_guards.push(lg).value,
+            _ => in.frames.loop_guards
+        },
+        loop_caps: match {
+            lc.is_not_null => in.frames.loop_caps.push(lc).value,
+            _ => in.frames.loop_caps
+        },
+        loop_ops: match {
+            lo.is_not_null => in.frames.loop_ops.push(lo).value,
+            _ => in.frames.loop_ops
+        },
+        buffereds: in.frames.buffereds,
+        buffered_works: in.frames.buffered_works,
+        consumers: in.frames.consumers,
+        workers: in.frames.workers,
+        guards: has_guard ? in.frames.guards.push(in.reg.guard).value : in.frames.guards,
+        transforms: match {
+            tr.is_not_null => in.frames.transforms.push(tr).value,
+            _ => in.frames.transforms
+        }
+    }
+}

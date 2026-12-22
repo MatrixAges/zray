@@ -1,0 +1,55 @@
+import { FrameKind } from "../model"
+import { flag_buffered_work, flag_guard } from "./const"
+import guardHasAny from "./guard_has_any"
+
+import type { BufferedFrame, CompactBufferedFrame, FrameStack } from "../model"
+
+export type Input = {
+    frames: FrameStack,
+    buf: BufferedFrame
+}
+
+export type Output = FrameStack
+
+export default function (in: Input): Output {
+    return pushCompact(in.frames, in.buf)
+}
+
+function pushCompact(frames: FrameStack, buf: BufferedFrame): FrameStack {
+    const has_guard = guardHasAny(buf.guard)
+    const wk = buf.work
+
+    const flags: u32 = (
+        (has_guard ? flag_guard : 0) |
+            (wk.is_not_null ? flag_buffered_work : 0)
+    )
+
+    const compact: CompactBufferedFrame = {
+        id: buf.id,
+        probe: buf.probe,
+        request: buf.request,
+        cond_shared: buf.cond_shared,
+        cond_vector_select: buf.cond_vector_select,
+        cond_test: buf.cond_test,
+        cond_yes: buf.cond_yes,
+        cond_step: buf.cond_step,
+        call_prepared: buf.call_prepared,
+        prev_allow_pointer: buf.prev_allow_pointer,
+        restore_allow_pointer: buf.restore_allow_pointer
+    }
+
+    return {
+        ...frames,
+        entries: frames.entries.push({
+            kind: FrameKind.Buffered,
+            id: buf.id,
+            flags
+        }).value,
+        buffereds: frames.buffereds.push(compact).value,
+        buffered_works: match {
+            wk.is_not_null => frames.buffered_works.push(wk).value,
+            _ => frames.buffered_works
+        },
+        guards: has_guard ? frames.guards.push(buf.guard).value : frames.guards
+    }
+}

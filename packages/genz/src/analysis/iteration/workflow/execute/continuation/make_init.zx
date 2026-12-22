@@ -1,9 +1,13 @@
 import { Continuation } from "../flow_model"
 import packBody from "./pack_body"
 
-import type { InitStep } from "../flow_model"
+import type { InitPhase } from "../flow_model"
+import type { Body } from "../model"
 
-export type Input = InitStep
+export type Input = {
+    phase: InitPhase,
+    body: Body.Omit("emit")
+}
 
 export type Output = Continuation
 

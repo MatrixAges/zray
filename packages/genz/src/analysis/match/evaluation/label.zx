@@ -1,24 +1,25 @@
-import type { AstWriter } from "ast_rows"
 import type { Table } from "core/type_table/model"
-import type { Lowering } from "lowering_host"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Expressions } from "../../literals"
-import type { Cursor as Input } from "./model"
+import type { Step as Input } from "./model"
 
 export type Output = {
-    frame: Lowering,
-    writer: AstWriter,
+    emit: EmitState,
     expressions: Expressions,
     types: Table,
     id: u32
 }
 
 export default function (in: Input): Output {
+    const { emit, cursor } = in
+
     return {
-        ...in.pick("frame", "writer", "types"),
+        emit,
+        types: cursor.types,
         expressions: {
-            ...in.labels,
+            ...cursor.labels,
             strings: []
         },
-        id: in.first[in.index]
+        id: cursor.first[cursor.index]
     }
 }

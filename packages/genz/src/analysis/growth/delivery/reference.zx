@@ -1,48 +1,52 @@
 import { AstPayloadOwnership } from "ast_rows"
 
+import { emitOrigin, emitPublish } from "@/analysis/lower_state/emit"
 import { fresh } from "@/ast"
-import { origin, publish as publishAstRows } from "@/ast/rows"
 
 import { identifierRows } from "../../aggregate/binding"
 import { renewed_prefix } from "../const"
 
-import type { AstWriter as Input } from "ast_rows"
+import type { EmitState } from "@/analysis/lower_state/emit"
+
+export type Input = EmitState
 
 export type Output = {
+    emit: EmitState,
     root: u32,
     name: u8[]
 }
 
 export default function (in: Input): Output {
-    const current = origin(in)
+    const current = emitOrigin(in)
 
     const next = fresh({
         serial: current.serial,
         prefix: renewed_prefix
     })
 
-    const name = publishAstRows([
-        in,
-        {
+    const named = emitPublish({
+        state: in,
+        publication: {
             fresh_name: {
                 text: next.name,
                 serial: next.serial
             }
         }
-    ])
+    })
 
-    const published = publishAstRows([
-        in,
-        {
+    const published = emitPublish({
+        state: named.state,
+        publication: {
             expression: {
-                source: identifierRows(name),
+                source: identifierRows(named.name),
                 ownership: AstPayloadOwnership.Borrowed
             }
         }
-    ])
+    })
 
     return {
+        emit: published.state,
         root: current.expression_base,
-        name
+        name: named.name
     }
 }

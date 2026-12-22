@@ -1,27 +1,28 @@
-import {
-    AstPayloadOwnership
-} from "ast_rows"
+import { AstPayloadOwnership } from "ast_rows"
 
+import { emitPublish } from "@/analysis/lower_state/emit"
 import { empty as emptyExpressions } from "@/ast/expressions"
 import emptyForms from "@/ast/expressions/forms/empty"
-import { astExpressionCount, publish as publishAstRows } from "@/ast/rows"
 import { ExpressionsKind } from "@/printer/model"
 
-import type { AstWriter } from "ast_rows"
+import type { EmitState } from "@/analysis/lower_state/emit"
 
 export type Input = {
-    writer: AstWriter,
+    emit: EmitState,
     value: bool
 }
 
-export type Output = u32
+export type Output = {
+    emit: EmitState,
+    value: u32
+}
 
 export default function (in: Input): Output {
-    const base = astExpressionCount(in.writer)
+    const base = in.emit.log.expr_count
 
-    const published = publishAstRows([
-        in.writer,
-        {
+    const published = emitPublish({
+        state: in.emit,
+        publication: {
             expression: {
                 source: {
                     ...emptyExpressions({}),
@@ -35,7 +36,10 @@ export default function (in: Input): Output {
                 ownership: AstPayloadOwnership.Borrowed
             }
         }
-    ])
+    })
 
-    return base
+    return {
+        emit: published.state,
+        value: base
+    }
 }

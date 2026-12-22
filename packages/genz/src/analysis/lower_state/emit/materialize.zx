@@ -1,0 +1,63 @@
+import { materializeTypeRows, Representation } from "@/ast/builder/types"
+import { appendTypeExpressions } from "@/ast/log"
+
+import materializeIteration from "./materialize_iteration"
+
+import type {
+    EmitMaterializeInput as Input,
+    EmitMaterializeOutput as Output
+} from "./model"
+
+export default function (in: Input): Output {
+    const is_iter = match in.representation {
+        Representation.IterationType => true,
+        Representation.IterationItem => true,
+        Representation.ActiveIterationType => true,
+        _ => false
+    }
+
+    if (is_iter) {
+        return materializeIteration({
+            state: in.state,
+            type_id: in.type_id,
+            item: in.representation == Representation.IterationItem
+        })
+    }
+
+    const res = materializeTypeRows({
+        cache: in.state.cache,
+        base: in.state.log.expr_count,
+        type_id: in.type_id,
+        representation: in.representation,
+        state_active: in.state.lower.flags.state_active
+    })
+
+    if (!res.valid) {
+        return {
+            state: {
+                ...in.state,
+                cache: res.cache
+            },
+            id: 0,
+            valid: false
+        }
+    }
+
+    const next_log = match {
+        res.expressions.is_not_null => appendTypeExpressions({
+            log: in.state.log,
+            expressions: res.expressions
+        }),
+        _ => in.state.log
+    }
+
+    return {
+        state: {
+            log: next_log,
+            cache: res.cache,
+            lower: in.state.lower
+        },
+        id: res.id,
+        valid: true
+    }
+}

@@ -1,0 +1,53 @@
+import { LoopStepScope, popScope } from "@/analysis/lower_state"
+
+import trimIterations from "./trim_iterations"
+
+import type { LowerState } from "@/analysis/lower_state"
+import type { LoopGuardFull } from "../model"
+
+export type Input = {
+    lower: LowerState,
+    guard: LoopGuardFull
+}
+
+export type Output = {
+    lower: LowerState,
+    guard: LoopGuardFull
+}
+
+export default function (in: Input): Output {
+    const { lower, guard } = in
+
+    const updated_lower = match guard.state.step_scope {
+        LoopStepScope.None => lower,
+        LoopStepScope.Projected(_) => popScope(lower).state,
+        LoopStepScope.Ordinary(_) => restoreOrdinary(
+            lower,
+            guard.params.has_deep_context,
+            guard.params.deep_depth
+        )
+    }
+
+    return {
+        lower: updated_lower,
+        guard: {
+            ...guard,
+            state.step_scope: LoopStepScope.None,
+            params.has_deep_context: false
+        }
+    }
+}
+
+function restoreOrdinary(
+    lower: LowerState,
+    has_deep: bool,
+    deep_depth: u64
+): LowerState {
+    const after_def = popScope(lower).state
+
+    if (has_deep) {
+        return trimIterations({ lower: after_def, depth: deep_depth })
+    }
+
+    return after_def
+}

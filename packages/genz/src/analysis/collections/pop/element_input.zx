@@ -1,11 +1,12 @@
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Choice, Input as Element } from "../../state/elements"
-import type { Source as Request } from "./request"
 
 export type Input = {
-    source: Request,
+    emit: EmitState,
     choice: Choice
 }
 
-export type Output = Element?
-
-export { StoredType, materializeType } from "lowering_host"
+export type Output = {
+    emit: EmitState,
+    element?: Element
+}

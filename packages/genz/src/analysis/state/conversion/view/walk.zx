@@ -3,45 +3,66 @@ import enter from "./enter"
 import initialize from "./initialize"
 import satisfy from "./satisfy"
 
-import type { Lowering } from "lowering_host"
-import type { Plan as Output } from "../model"
-import type { Input as Source } from "./model"
+import type { EmitState } from "@/analysis/lower_state/emit"
+import type { Input as Conversion, Plan } from "../model"
 
 export type Input = {
-    frame: Lowering,
-    source: Source
+    state: EmitState,
+    conversion: Conversion
+}
+
+export type Output = {
+    state: EmitState,
+    plan: Plan
 }
 
 export default function (in: Input): Output {
-    const source = in.source
+    const initial = initialize(in.conversion.pick("root", "mode"))
 
-    const initial = initialize(source.source.pick("root", "mode"))
-
-    return loop(initial, {
-        while: state => !state.complete,
-        next: state => {
-            if (state.waiting) {
-                const decision = satisfy({
-                    frame: in.frame,
-                    source,
-                    type_id: state.pending.type_id,
-                    mode: state.pending.mode
+    return loop({
+        emit: in.state,
+        walk: initial
+    }, {
+        while: current => !current.walk.complete,
+        next: current => {
+            if (current.walk.waiting) {
+                const satisfied = satisfy({
+                    state: current.emit,
+                    conversion: in.conversion,
+                    type_id: current.walk.pending.type_id,
+                    mode: current.walk.pending.mode
                 })
 
-                state = enter({
+                const next_walk = enter({
                     step: {
-                        source,
-                        state
+                        source: {
+                            source: in.conversion,
+                            states: satisfied.state.cache.state_types,
+                            views: satisfied.state.cache.view_types,
+                            sparse_shared: satisfied.state.cache.sparse_shared
+                        },
+                        state: current.walk
                     },
-                    decision
+                    decision: satisfied.decision
                 })
+
+                current.emit = satisfied.state
+                current.walk = next_walk
             } else {
-                state = advance({
-                    source,
-                    state
+                current.walk = advance({
+                    source: {
+                        source: in.conversion,
+                        states: current.emit.cache.state_types,
+                        views: current.emit.cache.view_types,
+                        sparse_shared: current.emit.cache.sparse_shared
+                    },
+                    state: current.walk
                 })
             }
         },
-        return: state => state.plan
+        return: current => ({
+            state: current.emit,
+            plan: current.walk.plan
+        })
     })
 }

@@ -5,13 +5,11 @@
 
     <If on={$in.capacity.is_not_null}>
         <If on={$in.capacity.operation == $in.operation}>
-            <Call fn="model.astExpressionCount" in={$in.writer} />
-
             <Call
                 fn="capacity_length"
                 in={{
                     ...$in.pick(
-                        "writer",
+                        "emit",
                         "types",
                         "type_id",
                         "target_name",
@@ -19,7 +17,7 @@
                         "selected"
                     ),
                     capacity: $in.capacity,
-                    expression_base: $ctx.astExpressionCount
+                    expression_base: $in.emit.log.expr_count
                 }}
             />
 
@@ -27,5 +25,10 @@
         </If>
     </If>
 
-    <Return value={null} />
+    <Return
+        value={{
+            emit: $in.emit,
+            value: null
+        }}
+    />
 </Module>

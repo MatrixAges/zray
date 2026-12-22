@@ -1,4 +1,5 @@
-import type { AstWriter, FieldRows } from "ast_rows"
+import type { FieldRows } from "ast_rows"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Input as Bases, State as Context } from "@/ast/context"
 import type { FunctionColumns as Functions } from "@/ast/declarations"
 import type { ModelColumns as Expressions } from "@/ast/expressions"
@@ -15,8 +16,13 @@ export type Input = {
 }
 
 export type Arena = {
-    writer: AstWriter,
+    state: EmitState,
     inner: Input.Pick("name", "parameters", "return_type")
+}
+
+export type ArenaResult = {
+    state: EmitState,
+    span: u64
 }
 
 export type Extra = {

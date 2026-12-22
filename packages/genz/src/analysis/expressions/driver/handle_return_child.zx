@@ -1,0 +1,216 @@
+import { HostReply } from "@/analysis/tasks/parallel/execute/model"
+
+import { recordLoopCapValue } from "./loop_guard"
+import { NextAction } from "./model"
+import {
+    emptyReceipt,
+    popRegularFrame,
+    pushRegularFrame
+} from "./modes"
+import { exitWorker } from "./workers"
+
+import type { Receipt } from "@/analysis/expressions/evaluate"
+import type { LowerState } from "@/analysis/lower_state"
+import type {
+    PendingState,
+    TransformInput
+} from "@/analysis/tasks/parallel/execute/model"
+import type {
+    FrameStack,
+    RegularFrame,
+    SavedWorker
+} from "./model"
+
+export type Input = {
+    lower: LowerState,
+    frames: FrameStack,
+    reg?: RegularFrame,
+    pending?: PendingState,
+    transform?: TransformInput,
+    worker?: SavedWorker,
+    next: NextAction,
+    is_worker: bool
+}
+
+export type Output = {
+    lower: LowerState,
+    frames: FrameStack,
+    next: NextAction,
+    running: bool,
+    result_value: u32,
+    result_receipt: Receipt
+}
+
+export default function (in: Input): Output {
+    if (in.is_worker) {
+        return handleWorkerReturn(in)
+    }
+
+    return handleRegularChildReturn(in)
+}
+
+function cont(lower: LowerState, frames: FrameStack, next: NextAction): Output {
+    return {
+        lower,
+        frames,
+        next,
+        running: true,
+        result_value: 0,
+        result_receipt: emptyReceipt({})
+    }
+}
+
+function resolvedValue(next: NextAction): u32 {
+    return match next {
+        NextAction.ReturnValue(val) => val,
+        NextAction.ReturnOutcome(out) => out.expression,
+        _ => 0
+    }
+}
+
+function receiptOf(next: NextAction, fallback_val: u32): Receipt {
+    return match next {
+        NextAction.ReturnReceipt(rec) => rec,
+        _ => { ...emptyReceipt({}), expression: fallback_val }
+    }
+}
+
+function handleRegularChildReturn(ctx: Input): Output {
+    const { lower, frames: rest, reg, pending, transform, next } = ctx
+
+    if (reg.is_null) {
+        return cont(lower, rest, NextAction.ResumeRegular)
+    }
+
+    const val = resolvedValue(next)
+    const lc = reg.loop_cap
+    const lop = reg.loop_pending_op
+
+    if (lc.is_not_null && lop.is_not_null) {
+        const next_cap = recordLoopCapValue({
+            cap: lc,
+            op: lop,
+            value: val
+        })
+
+        const next_reg: RegularFrame = { ...reg, loop_cap: next_cap }
+
+        return cont(
+            lower,
+            pushRegularFrame({
+                frames: rest,
+                reg: next_reg,
+                pending,
+                transform
+            }),
+            NextAction.LoopCapNext
+        )
+    }
+
+    if (reg.loop_after_child) {
+        const next_reg: RegularFrame = { ...reg, loop_child_expr: val }
+
+        return cont(
+            lower,
+            pushRegularFrame({
+                frames: rest,
+                reg: next_reg,
+                pending,
+                transform
+            }),
+            NextAction.LoopAfterChild
+        )
+    }
+
+    if (reg.waiting_loop_deref) {
+        const next_reg: RegularFrame = {
+            ...reg,
+            waiting_loop_deref: false,
+            action_reply: HostReply.LoopDereferenced(val)
+        }
+
+        return cont(
+            lower,
+            pushRegularFrame({
+                frames: rest,
+                reg: next_reg,
+                pending,
+                transform
+            }),
+            NextAction.ResumeRegular
+        )
+    }
+
+    const next_loop_sym = match reg.child_restore_loop_sym {
+        true => reg.child_prev_loop_sym,
+        _ => lower.loop_state_symbol
+    }
+
+    const restored_lower: LowerState = match reg.waiting_child_thread {
+        true => {
+            ...lower,
+            loop_state_symbol: next_loop_sym,
+            flags.thread_return: reg.child_prev_thread
+        },
+        _ => lower
+    }
+
+    const rec = receiptOf(next, val)
+
+    const next_reg: RegularFrame = {
+        ...reg,
+        receipt: rec,
+        action_reply: null,
+        waiting_child_thread: false
+    }
+
+    return cont(
+        restored_lower,
+        pushRegularFrame({
+            frames: rest,
+            reg: next_reg,
+            pending,
+            transform
+        }),
+        NextAction.ResumeRegular
+    )
+}
+
+function handleWorkerReturn(ctx: Input): Output {
+    const saved = ctx.worker
+
+    if (saved.is_null || ctx.frames.entries.is_empty) {
+        return cont(ctx.lower, ctx.frames, NextAction.ResumeRegular)
+    }
+
+    const exited = exitWorker({
+        worker_lower: ctx.lower,
+        saved,
+        value: resolvedValue(ctx.next)
+    })
+
+    const popped = popRegularFrame(ctx.frames)
+    const rest = popped.frames
+    const parent_reg = popped.frame
+
+    if (parent_reg.is_null) {
+        return cont(
+            exited.lower,
+            rest,
+            NextAction.ResumeRegular
+        )
+    }
+
+    const next_reg: RegularFrame = { ...parent_reg, action_reply: exited.reply }
+
+    return cont(
+        exited.lower,
+        pushRegularFrame({
+            frames: rest,
+            reg: next_reg,
+            pending: popped.pending,
+            transform: popped.transform
+        }),
+        NextAction.ResumeRegular
+    )
+}

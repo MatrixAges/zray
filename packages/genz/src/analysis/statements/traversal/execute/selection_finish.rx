@@ -2,17 +2,19 @@
     <Type from="model" as="Execution" />
     <Type from="../../rows" as="AST" />
 
-    <Args in={Execution.Step} out={Execution.StepResult} />
+    <Args in={Execution.StepInput} out={Execution.StepResult} />
 
-    <Call fn="@/ast/rows/count/arms" in={$in.context.writer} />
-    <Call fn="@/ast/rows/uncaptured_origin" in={$in.context.writer} />
+    <Call fn="@/analysis/lower_state/emit.emitOrigin" in={$in.emit} />
 
     <Call
         fn="selection_finish"
         in={[
-            $in,
-            $ctx.arms,
-            $ctx.uncaptured_origin
+            $in.step,
+            $in.emit.log.arm_count,
+            {
+                ...$ctx.emitOrigin,
+                capture: null
+            }
         ]}
     />
 
@@ -20,61 +22,66 @@
 
     <Call fn="../../rows.requireAllocation" in={$ctx.build.valid} />
 
-    <Call
-        fn="../../rows.appendExpressionRows"
-        in={[
-            $in.context.writer,
-            {
-                expression: {
-                    source: $ctx.build.expressions,
-                    ownership: AST.AstPayloadOwnership.BorrowingText,
-                    details: {
-                        selection: {
-                            columns: $ctx.build.extra,
-                            arms: $ctx.build.arms
+    <Task name="expr" out={$ctx.emitPublish}>
+        <Call
+            fn="@/analysis/lower_state/emit.emitPublish"
+            in={{
+                state: $in.emit,
+                publication: {
+                    expression: {
+                        source: $ctx.build.expressions,
+                        ownership: AST.AstPayloadOwnership.BorrowingText,
+                        details: {
+                            selection: {
+                                columns: $ctx.build.extra,
+                                arms: $ctx.build.arms
+                            }
                         }
                     }
                 }
-            }
-        ]}
-    />
+            }}
+        />
+    </Task>
 
-    <Call
-        fn="../../rows.appendStatementRows"
-        in={[
-            $in.context.writer,
-            {
-                statement: {
-                    source: {
-                        ...$ctx.build.statements.omit("tags", "offsets"),
-                        ...$ctx.build.children
-                    },
-                    ownership: AST.AstPayloadOwnership.Selected
+    <Task name="children" out={$ctx.emitPublish}>
+        <Call
+            fn="@/analysis/lower_state/emit.emitPublish"
+            in={{
+                state: $ctx.task.expr.state,
+                publication: {
+                    statement: {
+                        source: {
+                            ...$ctx.build.statements.omit("tags", "offsets"),
+                            ...$ctx.build.children
+                        },
+                        ownership: AST.AstPayloadOwnership.Selected
+                    }
                 }
-            }
-        ]}
-    />
-
-    <Call fn="../../rows.astStatementCount" in={$in.context.writer} />
+            }}
+        />
+    </Task>
 
     <Call
-        fn="../../rows.appendSelectionRows"
-        in={[
-            $in.context.writer,
-            {
+        fn="@/analysis/lower_state/emit.emitPublish"
+        in={{
+            state: $ctx.task.children.state,
+            publication: {
                 statement: {
                     source: $ctx.build.statements,
                     ownership: AST.AstPayloadOwnership.SelectedBorrowingText
                 }
             }
-        ]}
+        }}
     />
 
     <Call
         fn="selection_publish"
         in={[
-            $in,
-            $ctx.astStatementCount,
+            {
+                emit: $ctx.emitPublish.state,
+                step: $in.step
+            },
+            $ctx.task.children.state.log.stmt_count,
             $ctx.build.statements.tags.length,
             $ctx.build.tail
         ]}

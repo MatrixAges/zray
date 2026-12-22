@@ -1,12 +1,18 @@
 <Module>
     <Type from="model" as="Scope" />
+    <Type from="../../aggregate/binding/publication" as="Binding" />
 
-    <Args in={Scope.Input} out={u32} />
+    <Args in={Scope.Input} out={Binding.ValueOutput} />
 
     <Call fn="collect" in={$in.pick("bindings")} />
 
     <If on={$ctx.collect.tags.is_empty}>
-        <Return value={$in.result} />
+        <Return
+            value={{
+                emit: $in.emit,
+                value: $in.result
+            }}
+        />
     </If>
 
     <Call
@@ -20,19 +26,11 @@
     <Call fn="../../aggregate/binding/rows.requireAllocation" in={$ctx.plan.valid} />
 
     <Call
-        fn="../../aggregate/binding/rows.retainText"
-        in={[
-            $in.writer,
-            $ctx.plan.name
-        ]}
-    />
-
-    <Call
         fn="../../aggregate/binding/publish_request"
         in={[
-            $in.pick("frame", "writer"),
+            $in.pick("emit"),
             $ctx.plan,
-            $ctx.retainText,
+            $ctx.plan.name,
             $ctx.collect,
             null,
             false

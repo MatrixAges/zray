@@ -1,9 +1,9 @@
-import type { AstWriter } from "ast_rows"
 import type { Expressions } from "core/expression_table/model"
 import type { Table } from "core/type_table/model"
-import type { LoopConsumer, Lowering } from "lowering_host"
+import type { LoopConsumer } from "lowering_host"
 import type { Cursor as Consumer } from "@/analysis/consumer/read/model"
 import type { State as Cache } from "@/analysis/expressions/cache"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Source as Conversion } from "@/analysis/state/conversion/prepare/model"
 import type { Query } from "@/analysis/state/queries"
 import type { Progress as Buffered } from "../../projection/prepare/model"
@@ -11,8 +11,7 @@ import type { State as History } from "../../transfer/history/model"
 import type { Output as Plan } from "../model"
 
 export type Resources = {
-    lower: Lowering,
-    writer: AstWriter,
+    emit: EmitState,
     conversion: Conversion,
     types: Table,
     table: Expressions,
@@ -40,11 +39,29 @@ export type Application = Projection & {
 }
 
 export type Applied = {
+    emit: EmitState,
+    value: u32,
+    history: History
+}
+
+export type AppliedState = {
     value: u32,
     history: History
 }
 
 export type Project = [Projection, u32]
+
+export type ConsumerState = Consumer.Omit("emit")
+
+export enum ProjectProgress {
+    Consumer(ConsumerState),
+    Buffered(Buffered)
+}
+
+export type ProjectWork = {
+    progress: ProjectProgress,
+    child: u32
+}
 
 export type ReadCursor = Projection & {
     ids: u32[],
@@ -61,36 +78,77 @@ export type TransferCursor = Projection & {
     pending?: ProjectWork
 }
 
-export enum ProjectProgress {
-    Consumer(Consumer),
-    Buffered(Buffered)
-}
-
-export type ProjectWork = {
-    progress: ProjectProgress,
-    child: u32
-}
-
 export type ProjectOutcome = {
+    emit: EmitState,
     value?: u32,
     work?: ProjectWork
 }
 
 export type ProjectReceipt = {
+    emit: EmitState,
     progress: ProjectProgress,
     value: u32
 }
 
 export type Final = {
-    writer: AstWriter,
+    emit: EmitState,
     history: History
 }
 
+export type SharedResources = Resources.Pick(
+    "conversion",
+    "types",
+    "table",
+    "selected",
+    "queries",
+    "element_storage",
+    "active"
+)
+
+export type ProjectionState = Projection.Omit(
+    "emit",
+    "conversion",
+    "types",
+    "table",
+    "selected",
+    "queries",
+    "element_storage",
+    "active"
+)
+
+export type ReadCursorMeta = ReadCursor.Omit("emit", "pending")
+
+export type TransferCursorMeta = TransferCursor.Omit("emit", "pending")
+
+export type ReadCursorState = ReadCursor.Omit(
+    "emit",
+    "pending",
+    "conversion",
+    "types",
+    "table",
+    "selected",
+    "queries",
+    "element_storage",
+    "active"
+)
+
+export type TransferCursorState = TransferCursor.Omit(
+    "emit",
+    "pending",
+    "conversion",
+    "types",
+    "table",
+    "selected",
+    "queries",
+    "element_storage",
+    "active"
+)
+
 export enum Stage {
-    Direct(Projection),
-    Reads(ReadCursor),
-    Transfers(TransferCursor),
-    Final(Final)
+    Direct(ProjectionState),
+    Reads(ReadCursorState),
+    Transfers(TransferCursorState),
+    Final(History)
 }
 
 export type ProjectionWork = {
@@ -100,23 +158,35 @@ export type ProjectionWork = {
     progress?: ProjectProgress
 }
 
-export enum Dispatch {
-    Applied(Applied),
+export type Suspended = {
+    emit: EmitState,
+    work: ProjectionWork
+}
+
+export enum DispatchState {
+    Applied(AppliedState),
     Work(ProjectionWork),
     Empty
 }
 
+export type Dispatch = {
+    emit: EmitState,
+    state: DispatchState
+}
+
 export type Receipt = {
+    emit: EmitState,
+    shared: SharedResources,
     pending: ProjectionWork,
     value: u32
 }
 
 export type CompleteRead = {
-    cursor: ReadCursor,
+    cursor: ReadCursorMeta,
     result: ProjectOutcome
 }
 
 export type CompleteTransfer = {
-    cursor: TransferCursor,
+    cursor: TransferCursorMeta,
     result: ProjectOutcome
 }

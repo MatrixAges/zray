@@ -1,24 +1,27 @@
 <Module>
     <Type from="source" as="Exports" />
+    <Type from="@/analysis/lower_state/emit" as="Emit" />
 
-    <Args in={Exports.Contract} out={void} />
+    <Args in={Exports.Contract} out={Emit.EmitState} />
 
     <Call fn="contract_types" in={$in} />
-
-    <Call fn="../aliases" />
-
+    <Call fn="../aliases" in={$ctx.contract_types.aliases} />
     <Call fn="source.requireAllocation" in={$ctx.aliases.valid} />
 
-    <Call
-        fn="@/ast/rows/publish"
-        in={[
-            $in.writer,
-            {
-                module_declarations: {
-                    rows: $ctx.aliases.table,
-                    borrow_text: true
+    <Task name="after_decl" out={$ctx.emitPublish}>
+        <Call
+            fn="source.emitPublish"
+            in={{
+                state: $ctx.contract_types.emit,
+                publication: {
+                    module_declarations: {
+                        rows: $ctx.aliases.table,
+                        borrow_text: true
+                    }
                 }
-            }
-        ]}
-    />
+            }}
+        />
+    </Task>
+
+    <Return value={$ctx.task.after_decl.state} />
 </Module>

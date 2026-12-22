@@ -1,37 +1,40 @@
-import integers from "std:integer"
 import { AstPayloadOwnership } from "ast_rows"
 import { requireAllocation } from "memory"
 
+import { emitPublish } from "@/analysis/lower_state/emit"
 import { reference as unpackSpan } from "@/analysis/tasks/worker/execute"
 import { block, empty as emptyExpressions } from "@/ast/expressions"
-import { astExpressionCount, publish as publishAstRows } from "@/ast/rows"
 
-import type { AstWriter } from "ast_rows"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Arm } from "./model"
 
 export type Input = {
-    writer: AstWriter,
+    emit: EmitState,
     arms: Arm[],
     block_spans: u64[],
     trailing_unreach: bool,
     existing_results: u32[]
 }
 
-export type Output = u32[]
+export type Output = {
+    emit: EmitState,
+    values: u32[]
+}
 
 export default function (in: Input): Output {
-    const { writer, arms, block_spans, trailing_unreach, existing_results } = in
+    const { arms, block_spans, trailing_unreach, existing_results } = in
 
-    const empty_res: u32[] = []
+    const res_init: u32[] = []
 
     const literal_limit =
         trailing_unreach ? existing_results.length - 1 : existing_results.length
 
     const blocks = loop({
+        emit: in.emit,
         idx: 0,
         fb_span: 0,
         has_fb: false,
-        res: empty_res
+        res: res_init
     }, {
         while: s => s.idx < arms.length,
         next: s => {
@@ -42,7 +45,7 @@ export default function (in: Input): Output {
                 s.has_fb = true
             } else {
                 const blk = unpackSpan(block_spans[s.idx])
-                const base = integers.narrow(astExpressionCount(writer))
+                const base = s.emit.log.expr_count
 
                 const b = block({
                     table: emptyExpressions({}),
@@ -54,15 +57,15 @@ export default function (in: Input): Output {
 
                 requireAllocation(b.valid)
 
-                const published = publishAstRows([
-                    writer,
-                    {
+                s.emit = emitPublish({
+                    state: s.emit,
+                    publication: {
                         expression: {
                             source: b.table,
                             ownership: AstPayloadOwnership.BorrowingText
                         }
                     }
-                ])
+                }).state
 
                 s.res = s.res.push(b.id).value
             }
@@ -74,7 +77,7 @@ export default function (in: Input): Output {
 
     if (blocks.has_fb) {
         const fb_blk = unpackSpan(blocks.fb_span)
-        const base = integers.narrow(astExpressionCount(writer))
+        const base = blocks.emit.log.expr_count
 
         const b = block({
             table: emptyExpressions({}),
@@ -86,22 +89,31 @@ export default function (in: Input): Output {
 
         requireAllocation(b.valid)
 
-        const published = publishAstRows([
-            writer,
-            {
+        const published = emitPublish({
+            state: blocks.emit,
+            publication: {
                 expression: {
                     source: b.table,
                     ownership: AstPayloadOwnership.BorrowingText
                 }
             }
-        ])
+        })
 
-        return blocks.res.push(b.id).value
+        return {
+            emit: published.state,
+            values: blocks.res.push(b.id).value
+        }
     }
 
     if (trailing_unreach) {
-        return blocks.res.push(existing_results[literal_limit]).value
+        return {
+            emit: blocks.emit,
+            values: blocks.res.push(existing_results[literal_limit]).value
+        }
     }
 
-    return blocks.res
+    return {
+        emit: blocks.emit,
+        values: blocks.res
+    }
 }

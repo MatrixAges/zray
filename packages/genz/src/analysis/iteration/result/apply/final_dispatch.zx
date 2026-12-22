@@ -1,16 +1,21 @@
-import { Dispatch } from "./model"
+import { DispatchState } from "./model"
 
-import type { Final } from "./model"
+import type { EmitState } from "@/analysis/lower_state/emit"
+import type { State as History } from "../../transfer/history/model"
+import type { Dispatch } from "./model"
 
-export type Input = [Final, u32]
+export type Input = [EmitState, History, u32]
 
 export type Output = Dispatch
 
 export default function (in: Input): Output {
-    const [final, value] = in
+    const [emit, history, value] = in
 
-    return Dispatch.Applied({
-        value,
-        history: final.history
-    })
+    return {
+        emit,
+        state: DispatchState.Applied({
+            value,
+            history
+        })
+    }
 }

@@ -1,66 +1,19 @@
 <Module>
-    <Type from="../state/view_model" as="Entry" />
     <Type from="model" as="Arena" />
 
-    <Args in={Arena.Arena} out={u64} />
+    <Args in={Arena.Arena} out={Arena.ArenaResult} />
 
-    <Call fn="@/ast/rows/uncaptured_origin" in={$in.writer} />
-    <Call fn="@/ast/rows/count/declarations" in={$in.writer} />
+    <Call fn="prepare_input" in={$in} />
+
+    <Call module="build" />
 
     <Call
-        module="build"
+        fn="publish_rows"
         in={{
-            ...$in.inner.pick("name", "parameters", "return_type"),
-            bases: $ctx.uncaptured_origin,
-            declaration_base: $ctx.declarations
+            state: $in.state,
+            output: $ctx.build
         }}
     />
 
-    <Call fn="publish" />
-
-    <Call
-        fn="../state/view_model.publishExpressions"
-        in={[
-            $in.writer,
-            {
-                expression: $ctx.publish
-            }
-        ]}
-    />
-
-    <Call
-        fn="../state/view_model.publishFields"
-        in={[
-            $in.writer,
-            {
-                field: {
-                    source: $ctx.build.parameters,
-                    borrow_text: false
-                }
-            }
-        ]}
-    />
-
-    <Call
-        fn="../state/view_model.publishStatements"
-        in={[
-            $in.writer,
-            {
-                statement: {
-                    source: $ctx.build.statements,
-                    ownership: Entry.AstPayloadOwnership.BorrowingText
-                }
-            }
-        ]}
-    />
-
-    <Call
-        fn="../publish_wrapper"
-        in={{
-            writer: $in.writer,
-            declarations: $ctx.build.declarations
-        }}
-    />
-
-    <Return value={$ctx.publish_wrapper} />
+    <Return value={$ctx.publish_rows} />
 </Module>

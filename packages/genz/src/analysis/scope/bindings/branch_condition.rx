@@ -2,19 +2,19 @@
     <Type from="branch_step" as="Step" />
     <Type from="../../expressions/evaluate/binary/model" as="Binary" />
     <Type from="core/expression_table/kinds" as="IR" />
+    <Type from="@/analysis/lower_state/emit" as="Emit" />
 
     <Args
         in={Binary.Input.Pick(
-            "frame",
-            "writer",
             "types",
             "expressions",
             "shared"
         ) & {
+            emit: Emit.EmitState,
             step: Step.Output,
             value: u32
         }}
-        out={u32}
+        out={Binary.Output}
     />
 
     <If on={$in.step.branch.subject.is_not_null && $in.step.condition.is_not_null}>
@@ -23,8 +23,7 @@
             in={{
                 source: {
                     ...$in.pick(
-                        "frame",
-                        "writer",
+                        "emit",
                         "types",
                         "expressions",
                         "shared"
@@ -41,5 +40,10 @@
         <Return value={$ctx.resolved} />
     </If>
 
-    <Return value={$in.value} />
+    <Return
+        value={{
+            emit: $in.emit,
+            value: $in.value
+        }}
+    />
 </Module>

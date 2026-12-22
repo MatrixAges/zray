@@ -1,14 +1,20 @@
-import type { SparseOperands as Input } from "../traversal/execute"
+import type { EmitState } from "@/analysis/lower_state/emit"
+import type { SparseOperands } from "../traversal/execute"
 import type { ResultOutcome as Output } from "./model"
 
+export type Input = [EmitState, SparseOperands]
+
 export default function (in: Input): Output {
+    const [emit, operands] = in
+
     return {
+        emit,
         sparse: {
-            operands: in
+            operands
         },
         work: {
             expression: {
-                id: in.ids[in.values.length],
+                id: operands.ids[operands.values.length],
                 layout: false
             }
         }

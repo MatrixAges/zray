@@ -1,0 +1,78 @@
+<Module>
+    <Type from="@/analysis/lower_state" as="Driver" />
+    <Type from="@/analysis/lower_state/emit" as="Emit" />
+    <Type from="@/analysis/tasks/parallel/execute/model" as="Parallel" />
+    <Type from="model" as="D" />
+
+    <Args
+        in={{
+            emit: Emit.EmitState,
+            program: Driver.ProgramContext,
+            body: Driver.ActiveBody,
+            id: u32,
+            mode: D.CompactEvalMode,
+            transform?: Parallel.TransformInput,
+            allow_thread_return: bool,
+            allow_pointer: bool
+        }}
+        out={Parallel.Dispatch}
+    />
+
+    <Call
+        fn="regular_args"
+        in={{
+            lower: $in.emit.lower,
+            program: $in.program,
+            body: $in.body,
+            id: $in.id,
+            mode: $in.mode,
+            transform: $in.transform,
+            allow_thread_return: $in.allow_thread_return,
+            allow_pointer: $in.allow_pointer,
+            resume: null
+        }}
+    />
+
+    <Call
+        module="@/analysis/tasks/parallel/execute/run"
+        in={{
+            emit: $in.emit,
+            conversion: $ctx.regular_args.conversion,
+            references: $ctx.regular_args.references,
+            store: $ctx.regular_args.store,
+            projection: $ctx.regular_args.projection,
+            types: $ctx.regular_args.types,
+            id: $ctx.regular_args.id,
+            expressions: $ctx.regular_args.expressions,
+            core_expressions: $ctx.regular_args.core_expressions,
+            functions: $ctx.regular_args.functions,
+            native_names: $ctx.regular_args.native_names,
+            renewals: $ctx.regular_args.renewals,
+            used: $ctx.regular_args.used,
+            inline_lists: $ctx.regular_args.inline_lists,
+            scratch: $ctx.regular_args.scratch,
+            resume: $ctx.regular_args.resume,
+            update: $ctx.regular_args.update,
+            collection_loop: $ctx.regular_args.collection_loop,
+            loop_capacities: $ctx.regular_args.loop_capacities,
+            collection_layout: $ctx.regular_args.collection_layout,
+            collection_removed: $ctx.regular_args.collection_removed,
+            named: $ctx.regular_args.named,
+            comparisons: $ctx.regular_args.comparisons,
+            object: $ctx.regular_args.object,
+            value_mode: $ctx.regular_args.value_mode,
+            match_layout: $ctx.regular_args.match_layout,
+            transform: $ctx.regular_args.transform,
+            scope: $ctx.regular_args.scope,
+            task_start: $ctx.regular_args.task_start,
+            call: $ctx.regular_args.call,
+            materialize: $ctx.regular_args.materialize,
+            growth: $ctx.regular_args.growth,
+            string_append_loops: $ctx.regular_args.string_append_loops,
+            loop_mode: $ctx.regular_args.loop_mode,
+            loop_context: $ctx.regular_args.loop_context
+        }}
+    />
+
+    <Return value={$ctx.run} />
+</Module>

@@ -11,7 +11,7 @@
             <Call
                 fn="emit_cast"
                 in={{
-                    writer: $in.bound.ast.writer,
+                    emit: $ctx.operation.emit,
                     layout: $in.bound.layout,
                     value: $ctx.operation.root
                 }}
@@ -20,16 +20,16 @@
             <Call
                 module="finish_block"
                 in={{
-                    frame: $in.bound.ast.lower,
-                    writer: $in.bound.ast.writer,
-                    value: $ctx.emit_cast,
+                    emit: $ctx.emit_cast.emit,
+                    value: $ctx.emit_cast.value,
                     spans: $ctx.operation.spans
                 }}
             />
 
             <Return
                 value={{
-                    root: $ctx.finish_block
+                    emit: $ctx.finish_block.emit,
+                    root: $ctx.finish_block.value
                 }}
             />
         </If>
@@ -37,8 +37,7 @@
         <Call
             module="finish_block"
             in={{
-                frame: $in.bound.ast.lower,
-                writer: $in.bound.ast.writer,
+                emit: $ctx.operation.emit,
                 value: $ctx.operation.root,
                 spans: $ctx.operation.spans
             }}
@@ -46,7 +45,8 @@
 
         <Return
             value={{
-                root: $ctx.finish_block
+                emit: $ctx.finish_block.emit,
+                root: $ctx.finish_block.value
             }}
         />
     </If>
@@ -54,6 +54,7 @@
     <Call
         module="result"
         in={{
+            emit: $ctx.operation.emit,
             ast: $in.bound.ast,
             result: $ctx.operation.root,
             spans: $ctx.operation.spans,
@@ -68,7 +69,8 @@
 
     <Return
         value={{
-            root: $ctx.result,
+            emit: $ctx.result.emit,
+            root: $ctx.result.value,
             comparison: $ctx.operation.comparison
         }}
     />

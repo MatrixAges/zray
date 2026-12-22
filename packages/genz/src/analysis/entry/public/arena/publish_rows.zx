@@ -1,0 +1,65 @@
+import { AstPayloadOwnership } from "ast_rows"
+
+import { emitPublish } from "@/analysis/lower_state/emit"
+import { word_radix } from "@/analysis/node_headers/block"
+
+import publish from "./publish"
+
+import type { EmitState } from "@/analysis/lower_state/emit"
+import type { ArenaResult, Output as Built } from "./model"
+
+export type Input = {
+    state: EmitState,
+    output: Built
+}
+
+export type Output = ArenaResult
+
+export default function (in: Input): Output {
+    const { state, output } = in
+
+    const after_expr = emitPublish({
+        state,
+        publication: {
+            expression: publish(output)
+        }
+    }).state
+
+    const after_fields = emitPublish({
+        state: after_expr,
+        publication: {
+            field: {
+                source: output.parameters,
+                borrow_text: false
+            }
+        }
+    }).state
+
+    const after_stmts = emitPublish({
+        state: after_fields,
+        publication: {
+            statement: {
+                source: output.statements,
+                ownership: AstPayloadOwnership.BorrowingText
+            }
+        }
+    }).state
+
+    const first = after_stmts.log.decl_count
+
+    const final_state = emitPublish({
+        state: after_stmts,
+        publication: {
+            declaration: {
+                functions: output.declarations
+            }
+        }
+    }).state
+
+    const first_u64: u64 = first
+
+    return {
+        state: final_state,
+        span: first_u64 * word_radix + output.declarations.tags.length
+    }
+}

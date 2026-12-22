@@ -8,13 +8,15 @@
             module="publish_literal"
             in={{
                 ...$in.publication,
+                emit: $in.emit,
                 reads: $in.reads
             }}
         />
 
         <Return
             value={{
-                root: $ctx.publish_literal
+                emit: $ctx.publish_literal.emit,
+                root: $ctx.publish_literal.value
             }}
         />
     </If>
@@ -23,6 +25,7 @@
         <Call
             module="finish_fields"
             in={{
+                emit: $in.emit,
                 prepared: $in.prepare,
                 evaluated: $in.receipt.work.evaluated,
                 cursor: $in.receipt.work.cursor,
@@ -37,8 +40,9 @@
         <Call
             module="../../aggregate/operands/evaluate"
             in={{
+                emit: $in.emit,
                 source: {
-                    ...$in.prepare.literal.pick("frame", "writer", "operands"),
+                    operands: $in.prepare.literal.operands,
                     buffered: true,
                     observe: $in.prepare.literal.mode == Literal.Mode.Object
                 },
@@ -50,6 +54,7 @@
             <Call
                 module="finish_fields"
                 in={{
+                    emit: $ctx.evaluate.emit,
                     prepared: $in.prepare,
                     evaluated: $ctx.evaluate.complete,
                     cursor: {
@@ -64,7 +69,8 @@
 
         <Return
             value={{
-                operands: $ctx.evaluate
+                emit: $ctx.evaluate.emit,
+                operands: $ctx.evaluate.omit("emit")
             }}
         />
     </If>
@@ -73,16 +79,19 @@
 
     <Call
         fn="prepare_layout"
-        in={$ctx.select_literal.pick(
-            "frame",
-            "mode",
-            "types",
-            "type_id"
-        )}
+        in={{
+            emit: $in.emit,
+            ...$ctx.select_literal.pick(
+                "mode",
+                "types",
+                "type_id"
+            )
+        }}
     />
 
     <Return
         value={{
+            emit: $ctx.prepare_layout.emit,
             prepare: {
                 literal: $ctx.select_literal,
                 layout: $ctx.prepare_layout.layout,

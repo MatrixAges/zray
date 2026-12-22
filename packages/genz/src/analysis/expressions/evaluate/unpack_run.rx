@@ -6,10 +6,9 @@
     <Call fn="unpack" in={$in} />
 
     <Call
-        module="../../aggregate/binding/operand"
+        fn="@/analysis/aggregate/execute/publish_operand"
         in={{
-            frame: $in.frame,
-            writer: $in.writer,
+            emit: $in.emit,
             value: $in.lowered
         }}
     />
@@ -17,34 +16,33 @@
     <Call
         module="unpack_value"
         in={{
-            ...$in.pick("frame", "writer"),
+            emit: $ctx.publish_operand.emit,
             source: {
                 ...$in.source,
                 root: $ctx.unpack
             },
-            value: $ctx.operand.root
+            value: $ctx.publish_operand.root
         }}
     />
 
     <Call
-        fn="@/ast/rows/collect_spans"
-        in={[
-            $in.writer,
-            [],
-            [],
-            [$ctx.operand.span],
-            0,
-            true,
-            false
-        ]}
+        fn="@/analysis/lower_state/emit.collectSpans"
+        in={{
+            emit: $ctx.unpack_value.emit,
+            starts: [],
+            counts: [],
+            parts: [$ctx.publish_operand.span],
+            last: 0,
+            at_tail: true,
+            declarations: false
+        }}
     />
 
     <Call
         fn="../../aggregate/execute/finish_stored"
         in={[
-            $in.frame,
-            $in.writer,
-            $ctx.collect_spans,
+            $ctx.collectSpans.emit,
+            $ctx.collectSpans.span,
             $ctx.unpack_value.root,
             null
         ]}
@@ -52,7 +50,8 @@
 
     <Return
         value={{
-            root: $ctx.finish_stored,
+            emit: $ctx.finish_stored.emit,
+            root: $ctx.finish_stored.value,
             declarations: $ctx.unpack_value.declarations
         }}
     />

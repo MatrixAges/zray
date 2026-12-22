@@ -5,35 +5,53 @@
 
     <Switch on={$in.continuation}>
         <Case value={Flow.Continuation.Init}>
-            <Call
-                fn="continuation/unwrap_init"
-                in={[
-                    $in.source,
-                    $in.continuation.Init
-                ]}
-            />
-
-            <If on={$ctx.unwrap_init.phase == Flow.InitPhase.Initial}>
-                <Call module="request_initial" in={$ctx.unwrap_init.body} />
-
-                <Return value={$ctx.request_initial} />
-            </If>
-
-            <If
-                on={
-                $ctx.unwrap_init.phase == Flow.InitPhase.Seed &&
-                    $in.receipt.expression.is_not_null
-                }
-            >
+            <If on={$in.continuation.Init.phase == Flow.InitPhase.Initial}>
                 <Call
-                    module="initial_value"
+                    fn="continuation/unwrap_init"
                     in={[
-                        $ctx.unwrap_init.body,
-                        $in.receipt.expression
+                        $in.source,
+                        $in.continuation.Init
                     ]}
                 />
 
-                <Return value={$ctx.initial_value} />
+                <Call module="request_initial" in={$ctx.unwrap_init.body} />
+
+                <Return value={$ctx.request_initial} />
+
+                <Else>
+                    <If
+                        on={
+                        $in.continuation.Init.phase == Flow.InitPhase.Seed &&
+                            $in.receipt.expression.is_not_null
+                        }
+                    >
+                        <Call
+                            fn="continuation/unwrap_init"
+                            in={[
+                                $in.source,
+                                $in.continuation.Init
+                            ]}
+                        />
+
+                        <Call
+                            module="initial_value"
+                            in={[
+                                $ctx.unwrap_init.body,
+                                $in.receipt.expression
+                            ]}
+                        />
+
+                        <Return value={$ctx.initial_value} />
+
+                        <Else>
+                            <Return
+                                value={{
+                                    emit: $in.source.emit
+                                }}
+                            />
+                        </Else>
+                    </If>
+                </Else>
             </If>
         </Case>
 
@@ -58,6 +76,14 @@
                         />
 
                         <Return value={$ctx.guard_start} />
+
+                        <Else>
+                            <Return
+                                value={{
+                                    emit: $in.source.emit
+                                }}
+                            />
+                        </Else>
                     </If>
                 </Case>
 
@@ -81,6 +107,14 @@
                         />
 
                         <Return value={$ctx.guard_finish} />
+
+                        <Else>
+                            <Return
+                                value={{
+                                    emit: $in.source.emit
+                                }}
+                            />
+                        </Else>
                     </If>
                 </Case>
             </Switch>
@@ -127,75 +161,15 @@
 
         <Case value={Flow.Continuation.Step}>
             <Call
-                fn="continuation/unwrap_step"
-                in={[
-                    $in.source,
-                    $in.continuation.Step
-                ]}
+                module="advance_step"
+                in={{
+                    source: $in.source,
+                    step: $in.continuation.Step,
+                    receipt: $in.receipt
+                }}
             />
 
-            <Switch on={$ctx.unwrap_step.phase}>
-                <Case value={Flow.StepPhase.Condition}>
-                    <If on={$in.receipt.expression.is_not_null}>
-                        <Call
-                            module="condition_request"
-                            in={{
-                                ...$ctx.unwrap_step.step,
-                                first: $in.receipt.expression
-                            }}
-                        />
-
-                        <Return value={$ctx.condition_request} />
-                    </If>
-                </Case>
-
-                <Case value={Flow.StepPhase.Step}>
-                    <If on={$in.receipt.expression.is_not_null}>
-                        <Call
-                            module="evaluate_step"
-                            in={[
-                                $ctx.unwrap_step.step,
-                                $in.receipt.expression
-                            ]}
-                        />
-
-                        <Return value={$ctx.evaluate_step} />
-                    </If>
-                </Case>
-
-                <Case value={Flow.StepPhase.Update}>
-                    <If on={$in.receipt.expression.is_not_null}>
-                        <Call
-                            fn="continuation/make_step"
-                            in={{
-                                phase: Flow.StepPhase.EmitValue,
-                                step: {
-                                    ...$ctx.unwrap_step.step,
-                                    value: $in.receipt.expression,
-                                    in_place: $in.receipt.in_place
-                                }
-                            }}
-                        />
-
-                        <Return
-                            value={{
-                                next: {
-                                    update: {
-                                        delayed: false
-                                    },
-                                    continuation: $ctx.make_step
-                                }
-                            }}
-                        />
-                    </If>
-                </Case>
-
-                <Case value={Flow.StepPhase.EmitValue}>
-                    <Call module="step_result" in={$ctx.unwrap_step.step} />
-
-                    <Return value={$ctx.step_result} />
-                </Case>
-            </Switch>
+            <Return value={$ctx.advance_step} />
         </Case>
 
         <Case value={Flow.Continuation.Emit}>
@@ -212,7 +186,7 @@
                     <Call
                         module="finish"
                         in={[
-                            $in.source,
+                            $in.source.omit("emit"),
                             $ctx.unwrap_emit_finish,
                             $in.receipt.cache
                         ]}
@@ -240,6 +214,14 @@
                         />
 
                         <Return value={$ctx.finish_result} />
+
+                        <Else>
+                            <Return
+                                value={{
+                                    emit: $in.source.emit
+                                }}
+                            />
+                        </Else>
                     </If>
                 </Case>
 
@@ -262,97 +244,43 @@
                             ]}
                         />
 
-                        <Call fn="continuation/make_emit_finish" />
+                        <Call
+                            fn="continuation/make_emit_finish"
+                            in={$ctx.emit_assembly.assembly}
+                        />
 
                         <Return
                             value={{
+                                emit: $ctx.emit_assembly.emit,
                                 next: {
                                     continuation: $ctx.make_emit_finish
                                 }
                             }}
                         />
+
+                        <Else>
+                            <Return
+                                value={{
+                                    emit: $in.source.emit
+                                }}
+                            />
+                        </Else>
                     </If>
                 </Case>
             </Switch>
         </Case>
 
         <Case value={Flow.Continuation.Exit}>
-            <Switch on={$in.continuation.Exit}>
-                <Case value={Flow.ExitContinuation.Projection}>
-                    <If on={$in.receipt.expression.is_not_null}>
-                        <Call
-                            module="../../result/apply/resume"
-                            in={{
-                                pending: $in.continuation.Exit.Projection.pending,
-                                value: $in.receipt.expression
-                            }}
-                        />
+            <Call
+                module="advance_exit"
+                in={{
+                    source: $in.source,
+                    exit: $in.continuation.Exit,
+                    receipt: $in.receipt
+                }}
+            />
 
-                        <Call
-                            module="projection_delivery"
-                            in={{
-                                source: $in.source,
-                                destination:
-                                    $in.continuation.Exit.Projection.destination,
-                                result: $ctx.resume
-                            }}
-                        />
-
-                        <Return value={$ctx.projection_delivery} />
-                    </If>
-                </Case>
-
-                <Case value={Flow.ExitContinuation.Skipped}>
-                    <Call
-                        fn="continuation/unwrap_exit_skipped"
-                        in={[
-                            $in.source,
-                            $in.continuation.Exit.Skipped
-                        ]}
-                    />
-
-                    <Call
-                        module="skipped_result"
-                        in={[
-                            $in.source,
-                            $ctx.unwrap_exit_skipped,
-                            $in.receipt.cache
-                        ]}
-                    />
-
-                    <Return value={$ctx.skipped_result} />
-                </Case>
-
-                <Case value={Flow.ExitContinuation.Outer}>
-                    <If on={$in.receipt.spans.is_not_null}>
-                        <Call
-                            fn="continuation/unwrap_exit_outer"
-                            in={[
-                                $in.source,
-                                $in.continuation.Exit.Outer
-                            ]}
-                        />
-
-                        <Call
-                            fn="finish_value"
-                            in={[
-                                $ctx.unwrap_exit_outer.source,
-                                $ctx.unwrap_exit_outer.value,
-                                $ctx.unwrap_exit_outer.skipped,
-                                $in.receipt.spans
-                            ]}
-                        />
-
-                        <Return
-                            value={{
-                                expression: $ctx.finish_value
-                            }}
-                        />
-                    </If>
-                </Case>
-            </Switch>
+            <Return value={$ctx.advance_exit} />
         </Case>
     </Switch>
-
-    <Return value={{}} />
 </Module>

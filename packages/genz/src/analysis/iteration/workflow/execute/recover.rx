@@ -1,28 +1,29 @@
 <Module>
     <Type from="emission_model" as="Loop" />
-    <Type from="model" as="Types" />
+    <Type from="@/ast/builder/types" as="Types" />
     <Type from="../../fields/projection/model" as="Projection" />
 
     <Args in={Loop.Recovery} out={Loop.FieldResult} />
 
     <If on={$in.restore && $in.fields.is_not_null}>
         <Call
-            fn="model.materializeType"
-            in={[
-                $in.frame,
-                $in.type_id,
-                Types.StoredType.Layout
-            ]}
+            fn="@/analysis/lower_state/emit.emitMaterialize"
+            in={{
+                state: $in.emit,
+                type_id: $in.type_id,
+                representation: Types.Representation.Layout
+            }}
         />
 
         <Call
             module="project_fields"
             in={{
-                ...$in.pick("frame", "writer", "type_id"),
+                ...$in.pick("type_id"),
+                emit: $ctx.emitMaterialize.state,
                 fields: $in.fields,
                 facts: $in.assignment_facts.pick("types", "selected"),
                 value: $in.state,
-                layout: $ctx.materializeType,
+                layout: $ctx.emitMaterialize.id,
                 mode: Projection.Mode.Restore,
                 fields_update: {
                     values: [],
@@ -35,13 +36,14 @@
         <Call
             module="@/analysis/aggregate/binding/operand"
             in={{
-                ...$in.pick("frame", "writer"),
-                value: $ctx.project_fields
+                emit: $ctx.project_fields.emit,
+                value: $ctx.project_fields.value
             }}
         />
 
         <Return
             value={{
+                emit: $ctx.operand.emit,
                 value: $ctx.operand.root,
                 spans: {
                     parts: [],
@@ -53,6 +55,7 @@
 
     <Return
         value={{
+            emit: $in.emit,
             value: $in.state,
             spans: {
                 parts: [],

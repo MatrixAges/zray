@@ -1,4 +1,4 @@
-import { origin as readAstOrigin } from "@/ast/rows"
+import { emitOrigin } from "@/analysis/lower_state/emit"
 
 import { selected } from "../../state/list"
 
@@ -12,7 +12,7 @@ export default function (in: Input): Output {
     const selected_in_place = in_place && selected(in.input.list_selection)
 
     return {
-        ...readAstOrigin(in.input.writer),
+        ...emitOrigin(in.emit),
         nodes: in.analysis.expression.nodes,
         uses_element: in.analysis.expression.uses_element,
         source: in.source,

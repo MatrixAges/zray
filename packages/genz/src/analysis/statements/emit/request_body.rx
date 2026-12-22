@@ -1,18 +1,26 @@
 <Module>
     <Type from="model" as="Emit" />
+    <Type from="@/analysis/lower_state/emit" as="State" />
     <Type from="../traversal/execute/statement_plan" as="Statement" />
 
-    <Args in={Statement.Body} out={Emit.Outcome} />
+    <Args
+        in={{
+            emit: State.EmitState,
+            body: Statement.Body
+        }}
+        out={Emit.Outcome}
+    />
 
     <Return
         value={{
-            body: $in,
+            emit: $in.emit,
+            body: $in.body,
             work: {
                 expression: {
-                    id: $in.id,
+                    id: $in.body.id,
                     layout: false,
-                    forced_capture: $in.forced_capture,
-                    discard: $in.discard
+                    forced_capture: $in.body.forced_capture,
+                    discard: $in.body.discard
                 }
             }
         }}

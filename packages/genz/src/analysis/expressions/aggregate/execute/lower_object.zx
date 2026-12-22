@@ -1,6 +1,4 @@
-import { convertStateValue, StateValueMode } from "ast_rows"
-import host from "lowering_host"
-import { StoredType } from "lowering_host"
+import { StateValueMode } from "ast_rows"
 import { requireAllocation } from "memory"
 
 import {
@@ -10,23 +8,30 @@ import {
     retireOperands
 } from "@/analysis/aggregate/execute"
 import layoutPlan from "@/analysis/aggregate/layout/plan"
-import { collectSpans as collectAstSpans } from "@/ast/rows"
+import { emitMaterialize } from "@/analysis/lower_state/emit"
+import { convertStateValue } from "@/analysis/state/conversion"
+import { collectSpans } from "@/analysis/transform/execute/rows"
+import { Representation } from "@/ast/builder/types"
 
 import requireRow from "../../require_row"
 
 import type { StateConversion, StatementSpan } from "ast_rows"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Output as Fields, Input as ObjectInput, Observed } from "./object"
 
 export type Input = ObjectInput & {
     observed: Observed,
     updated?: StateConversion,
-    fields_output: Fields
+    fields_output: Fields.Omit("emit")
 }
 
-export type Output = u32
+export type Output = {
+    emit: EmitState,
+    value: u32
+}
 
 export default function (in: Input): Output {
-    const { frame, writer, observed, updated } = in
+    const { emit, observed, updated } = in
 
     const layout = layoutPlan({
         expression: in.id,
@@ -51,7 +56,7 @@ export default function (in: Input): Output {
     requireAllocation(retired.valid)
 
     const retired_span = publishRetired({
-        writer,
+        emit,
         rows: retired.rows
     })
 
@@ -63,33 +68,22 @@ export default function (in: Input): Output {
         - and fields.values.is_single
     )
 
-    const result = match {
-        updated.is_not_null => updated.root,
-        unbox => fields.values[0],
-        _ => objectLiteral({
-            writer,
-            type_expr: match {
-                layout.project => requireRow(in.projection_layout),
-                _ => host.materializeType(frame, in.type_id, StoredType.Layout)
-            },
-            names: in.field_names,
-            indices: in.field_indices,
+    const lit_res = resolveLiteral(
+        in,
+        retired_span.emit,
+        {
+            updated,
+            unbox,
+            project: layout.project,
             values: fields.values
-        })
-    }
+        }
+    )
 
-    const constructed = match {
-        !unbox && layout.construct =>
-            convertStateValue(
-                writer,
-                in.type_id,
-                result,
-                StateValueMode.Construct,
-                false,
-                null
-            ).root,
-        _ => result
-    }
+    const final_res = maybeConstruct(
+        lit_res,
+        in.type_id,
+        !unbox && layout.construct
+    )
 
     const first: StatementSpan[] = [observed.span]
 
@@ -98,21 +92,109 @@ export default function (in: Input): Output {
         _ => first.concat(fields.spans).value
     }
 
-    const span = collectAstSpans([
-        writer,
-        [],
-        [],
+    const spanned = collectSpans({
+        emit: final_res.emit,
+        starts: [],
+        counts: [],
         parts,
-        retired_span,
-        true,
-        false
-    ])
+        last: retired_span.value,
+        at_tail: true,
+        declarations: false
+    })
 
     return finishStored([
-        frame,
-        writer,
-        span,
-        constructed,
+        spanned.emit,
+        spanned.span,
+        final_res.value,
         null
     ])
+}
+
+function resolveLiteral(
+    req: Input,
+    emit: EmitState,
+    ctx: {
+        updated?: StateConversion,
+        unbox: bool,
+        project: bool,
+        values: u32[]
+    }
+): Output {
+    if (ctx.updated.is_not_null) {
+        return {
+            emit,
+            value: ctx.updated.root
+        }
+    }
+
+    if (ctx.unbox) {
+        return {
+            emit,
+            value: ctx.values[0]
+        }
+    }
+
+    if (ctx.project) {
+        return objectLiteral({
+            emit,
+            type_expr: requireRow(req.projection_layout),
+            names: req.field_names,
+            indices: req.field_indices,
+            values: ctx.values
+        })
+    }
+
+    return emitObjectWithLayout({
+        emit,
+        type_id: req.type_id,
+        names: req.field_names,
+        indices: req.field_indices,
+        values: ctx.values
+    })
+}
+
+function maybeConstruct(
+    lit: Output,
+    type_id: u32,
+    enabled: bool
+): Output {
+    if (!enabled) {
+        return lit
+    }
+
+    const converted = convertStateValue({
+        state: lit.emit,
+        type_id,
+        value: lit.value,
+        mode: StateValueMode.Construct,
+        bind: false,
+        ownership: null
+    })
+
+    return {
+        emit: converted.state,
+        value: converted.conversion.root
+    }
+}
+
+function emitObjectWithLayout(req: {
+    emit: EmitState,
+    type_id: u32,
+    names: string[],
+    indices: u32[],
+    values: u32[]
+}): Output {
+    const materialized = emitMaterialize({
+        state: req.emit,
+        type_id: req.type_id,
+        representation: Representation.Layout
+    })
+
+    return objectLiteral({
+        emit: materialized.state,
+        type_expr: materialized.id,
+        names: req.names,
+        indices: req.indices,
+        values: req.values
+    })
 }

@@ -1,0 +1,107 @@
+import type { Taken, Variant } from "../../functions/requests"
+import type { Binding, Probe } from "../expression_map"
+import type { LowerState } from "../model"
+import type { ScopeFrame, ScopeKind } from "../scope"
+
+export type ExpressionPutInput = {
+    state: LowerState,
+    key: u32,
+    value: u32
+}
+
+export type BindExpressionOutput = {
+    state: LowerState,
+    binding: Binding
+}
+
+export type RestoreExpressionBindingInput = {
+    state: LowerState,
+    binding: Binding
+}
+
+export type ReadExpressionInput = {
+    state: LowerState,
+    key: u32,
+    probe: Probe
+}
+
+export type ReadExpressionOutput = {
+    state: LowerState,
+    value?: u32
+}
+
+export type ScopedBindingsInput = {
+    state: LowerState,
+    keys: u32[]
+}
+
+export type PopScopedBindingsOutput = {
+    state: LowerState,
+    removed: u32[]
+}
+
+export type PushFunctionRequestInput = {
+    state: LowerState,
+    id: u32,
+    variant: Variant
+}
+
+export type TakeFunctionRequestInput = {
+    state: LowerState,
+    externals: u32?[]
+}
+
+export type TakeFunctionRequestOutput = {
+    state: LowerState,
+    taken: Taken
+}
+
+export type SymbolKeyInput = {
+    state: LowerState,
+    key: u32
+}
+
+export type IterationSpansInput = {
+    state: LowerState,
+    spans: u64[]
+}
+
+export type PopIterationSpansOutput = {
+    state: LowerState,
+    spans: u64[]
+}
+
+export type ComparisonInput = {
+    state: LowerState,
+    type_id: u32
+}
+
+export type MarkUsedInput = {
+    state: LowerState,
+    index: u64
+}
+
+export type ScratchSiteInput = {
+    state: LowerState,
+    expr_id?: u32
+}
+
+export type ScratchSiteOutput = {
+    state: LowerState,
+    iteration?: bool
+}
+
+export type PushScopeInput = {
+    state: LowerState,
+    kind: ScopeKind
+}
+
+export type PopScopeOutput = {
+    state: LowerState,
+    frame?: ScopeFrame
+}
+
+export type NextSerialOutput = {
+    state: LowerState,
+    serial: u64
+}

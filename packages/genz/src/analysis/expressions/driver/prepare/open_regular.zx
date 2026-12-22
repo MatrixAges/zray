@@ -1,0 +1,103 @@
+import { enterRegularGuards } from "../guards"
+import { emptyMode } from "../modes"
+
+import type { ExpressionKind } from "core/expression_table/kinds"
+import type { Index as MemberIndex } from "core/integer/index/model"
+import type { LowerState } from "@/analysis/lower_state"
+import type { TransformInput } from "@/analysis/tasks/parallel/execute/model"
+import type {
+    CompactEvalMode,
+    FrameStack,
+    RegularStart,
+    StartRegularAction
+} from "../model"
+
+export type Input = {
+    lower: LowerState,
+    frames: FrameStack,
+    action: StartRegularAction,
+    kinds: ExpressionKind[],
+    lhs: u32[],
+    rhs: u32[],
+    extra: u32[]
+}
+
+export type Output = {
+    lower: LowerState,
+    frames: FrameStack,
+    start: RegularStart,
+    id: u32,
+    mode: CompactEvalMode,
+    transform?: TransformInput,
+    allow_thread_return: bool,
+    allow_pointer: bool
+}
+
+export default function (in: Input): Output {
+    const id = in.action.id
+    const mode = in.action.mode ?? emptyMode({})
+    const allow_pointer = in.lower.flags.allow_borrowed_pointer
+    const allow_thread_return = in.lower.flags.thread_return
+    const iter_stack = in.lower.iteration_stack
+
+    const popped = match in.action.has_transform && in.frames.transforms.is_not_empty {
+        true => popTransform(in.frames),
+        _ => { frames: in.frames, transform: null }
+    }
+
+    const iter_symbols: MemberIndex? = match {
+        iter_stack.is_not_empty =>
+            iter_stack[iter_stack.length - 1].symbols,
+        _ => null
+    }
+
+    const guarded = enterRegularGuards({
+        allow_pointer,
+        allow_thread_return,
+        cache: in.lower.cache,
+        iter_symbols,
+        id,
+        kind: in.kinds[id],
+        lhs: in.lhs,
+        rhs: in.rhs,
+        extra: in.extra,
+        mode
+    })
+
+    const next_lower: LowerState = {
+        ...in.lower,
+        flags.allow_borrowed_pointer: false,
+        flags.thread_return: guarded.next_thread
+    }
+
+    const start: RegularStart = {
+        id,
+        mode,
+        guard: guarded.guard,
+        prev_thread_return: guarded.prev_thread_return,
+        prev_allow_pointer: guarded.prev_allow_pointer
+    }
+
+    return {
+        lower: next_lower,
+        frames: popped.frames,
+        start,
+        id,
+        mode,
+        transform: popped.transform,
+        allow_thread_return: guarded.allow_thread_return,
+        allow_pointer: guarded.allow_pointer
+    }
+}
+
+function popTransform(frames: FrameStack): {
+    frames: FrameStack,
+    transform?: TransformInput
+} {
+    const p = frames.transforms.pop()
+
+    return {
+        frames: { ...frames, transforms: p[0] },
+        transform: p[1]
+    }
+}

@@ -10,47 +10,43 @@
     />
 
     <If on={$ctx.collect.is_empty}>
-        <Return value={null} />
+        <Return
+            value={{
+                emit: $in.emit,
+                span: null
+            }}
+        />
     </If>
 
-    <Call fn="../rows.readAstOrigin" in={$in.writer} />
+    <Call fn="../rows.readOrigin" in={$in.emit} />
 
     <Call
         fn="emit"
         in={[
             $ctx.collect,
-            $ctx.readAstOrigin
+            $ctx.readOrigin
         ]}
     />
 
     <Call fn="../rows.requireAllocation" in={$ctx.emit.valid} />
 
     <Call
-        fn="../rows.appendExpressionRows"
-        in={[
-            $in.writer,
-            {
+        fn="../rows.emitPublish"
+        in={{
+            state: $in.emit,
+            publication: {
                 expression: {
                     source: $ctx.emit.expressions,
                     forms: $ctx.emit.forms,
                     ownership: AST.AstPayloadOwnership.Owned
-                }
-            }
-        ]}
-    />
-
-    <Call
-        fn="../rows.appendStatementRows"
-        in={[
-            $in.writer,
-            {
+                },
                 statement: {
                     source: $ctx.emit.statements,
                     variables: $ctx.emit.variables,
                     ownership: AST.AstPayloadOwnership.Borrowed
                 }
             }
-        ]}
+        }}
     />
 
     <Call
@@ -61,5 +57,10 @@
         ]}
     />
 
-    <Return value={$ctx.span} />
+    <Return
+        value={{
+            emit: $ctx.emitPublish.state,
+            span: $ctx.span
+        }}
+    />
 </Module>

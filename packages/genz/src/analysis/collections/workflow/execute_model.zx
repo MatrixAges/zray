@@ -1,18 +1,17 @@
-import type { AstWriter } from "ast_rows"
-import type { Lowering } from "lowering_host"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { WithSpan } from "@/ast/statements"
 import type { Input, Output } from "./emission"
 
 export type Execute = {
-    frame: Lowering,
-    writer: AstWriter,
+    emit: EmitState,
     rows: Input
 }
 
 export type PublishAst = {
-    frame: Lowering,
-    writer: AstWriter,
+    emit: EmitState,
     output: Output
 }
 
-export type Published = WithSpan
+export type Published = WithSpan & {
+    emit: EmitState
+}

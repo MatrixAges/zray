@@ -1,27 +1,15 @@
-import index from "./slot_index"
-import visit from "./visit_levels"
+import queryReuse from "./query_reuse"
 
 import type { Input, Output } from "./model"
+import type { Frame } from "./visit_levels"
 
 export default function (in: Input): Output {
-    const destination = match {
-        in.request.raw => null,
-        _ => index({
-            first: in.context.body.facts.usage.slot_first,
-            symbols: in.context.body.symbols,
-            node: in.request.node,
-            slot: in.request.slot
-        })
-    }
+    const empty_frames: Frame[] = []
 
-    return visit({
-        environment: {
-            context: in.context,
-            carried: in.state.carried
-        },
-        known: in.state.known,
-        reads: in.state.reads,
-        request: in.request,
-        destination
-    })
+    return queryReuse({
+        context: in.context,
+        state: in.state,
+        frames: empty_frames,
+        request: in.request
+    }).pick("known", "reads", "value")
 }

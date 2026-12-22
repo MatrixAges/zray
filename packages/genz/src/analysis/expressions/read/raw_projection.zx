@@ -1,13 +1,9 @@
 import { planPath as plan, raw as allowsRaw } from "../../access/projection"
 
-import type { AstWriter } from "ast_rows"
-import type { Lowering } from "lowering_host"
 import type { Projection } from "./model"
 import type { Source as Path } from "./path"
 
 export type Input = {
-    frame: Lowering,
-    writer: AstWriter,
     projection: Projection,
     operand: u32,
     type_id: u32,
@@ -17,7 +13,7 @@ export type Input = {
 export type Output = Path?
 
 export default function (in: Input): Output {
-    const { frame, writer, projection, operand, type_id, nested } = in
+    const { projection, operand, type_id, nested } = in
 
     if (!allowsRaw({
         storage: projection.storage,
@@ -42,8 +38,6 @@ export default function (in: Input): Output {
 
     return {
         ...path,
-        frame,
-        writer,
         anchors: projection.anchors,
         expression_types: projection.path.types,
         proven_bounds: projection.proven_bounds,

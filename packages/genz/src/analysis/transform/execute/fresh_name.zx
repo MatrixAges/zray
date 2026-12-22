@@ -1,34 +1,42 @@
+import { emitOrigin, emitPublish } from "@/analysis/lower_state/emit"
 import { fresh } from "@/ast"
-import { origin as readAstOrigin, publish as publishAstRows } from "@/ast/rows"
 
 import { index } from "./const"
 
-import type { AstWriter } from "ast_rows"
+import type { EmitState } from "@/analysis/lower_state/emit"
 
 export type Input = {
-    writer: AstWriter,
+    emit: EmitState,
     prefix?: string
 }
 
-export type Output = u8[]
+export type Output = {
+    emit: EmitState,
+    name: u8[]
+}
 
 export default function (in: Input): Output {
-    const { writer, prefix } = in
+    const { emit, prefix } = in
 
-    const current = readAstOrigin(writer)
+    const current = emitOrigin(emit)
 
     const generated = fresh({
         serial: current.serial,
         prefix: prefix ?? index
     })
 
-    return publishAstRows([
-        writer,
-        {
+    const published = emitPublish({
+        state: emit,
+        publication: {
             fresh_name: {
                 text: generated.name,
                 serial: generated.serial
             }
         }
-    ])
+    })
+
+    return {
+        emit: published.state,
+        name: published.name
+    }
 }

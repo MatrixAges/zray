@@ -1,21 +1,24 @@
 import advanceBranch from "./advance_branch"
 
-import type { Output as Step } from "./branch_step"
-import type { Cursor } from "./collect"
+import type { EmitState } from "@/analysis/lower_state/emit"
+import type { Output as BranchStep } from "./branch_step"
+import type { Cursor, Step } from "./collect"
 
 export type Input = {
+    emit: EmitState,
     cursor: Cursor,
-    step: Step,
+    step: BranchStep,
     span: u64
 }
 
-export type Output = Cursor
+export type Output = Step
 
 export default function (in: Input): Output {
-    const { cursor, step, span } = in
+    const { emit, cursor, step, span } = in
 
     if (step.condition.is_null) {
         return advanceBranch({
+            emit,
             cursor,
             branch: step.branch,
             span,
@@ -24,16 +27,19 @@ export default function (in: Input): Output {
     }
 
     return {
-        ...cursor,
-        receipt: null,
-        branch: {
-            ...step.branch,
-            yes: span
-        },
-        work: {
-            expression: {
-                id: step.condition,
-                layout: false
+        emit,
+        cursor: {
+            ...cursor,
+            receipt: null,
+            branch: {
+                ...step.branch,
+                yes: span
+            },
+            work: {
+                expression: {
+                    id: step.condition,
+                    layout: false
+                }
             }
         }
     }

@@ -1,0 +1,249 @@
+import { exitGuard } from "./guards"
+import { FrameKind, NextAction, OutcomeKind } from "./model"
+import {
+    emptyGuard,
+    emptyMode,
+    pushBufferedFrame,
+    pushGuardFrame,
+    pushTagFrame
+} from "./modes"
+import { applyCacheBind, applyCacheRead } from "./plan"
+
+import type {
+    BufferedModelRequest as BufferedRequest
+} from "@/analysis/expressions/evaluate"
+import type { ArgumentBinding, LowerState } from "@/analysis/lower_state"
+import type { BufferedFrame, FrameStack } from "./model"
+
+export type Input = {
+    lower: LowerState,
+    frames: FrameStack,
+    buf: BufferedFrame,
+    req: BufferedRequest
+}
+
+export type Result = {
+    lower: LowerState,
+    frames: FrameStack,
+    next: NextAction
+}
+
+export type Output = Result
+
+export default function (in: Input): Output {
+    const { lower, frames, buf, req } = in
+
+    const reg_probe = req.regular
+
+    if (reg_probe.is_not_null) {
+        const read = applyCacheRead({ lower, id: buf.id, probe: reg_probe })
+        const exited = exitGuard({ lower: read.lower, guard: buf.guard })
+        const read_val = read.value
+
+        if (read_val.is_not_null) {
+            return {
+                lower: exited.lower,
+                frames,
+                next: NextAction.ReturnValue(read_val)
+            }
+        }
+
+        return {
+            lower: exited.lower,
+            frames,
+            next: NextAction.StartRegular({
+                id: buf.id,
+                mode: emptyMode({}),
+                has_transform: false
+            })
+        }
+    }
+
+    const term = req.term
+
+    if (term.is_not_null) {
+        const exited = exitGuard({ lower, guard: buf.guard })
+
+        return {
+            lower: exited.lower,
+            frames,
+            next: NextAction.ReturnOutcome({
+                kind: OutcomeKind.Term,
+                expression: 0,
+                probe: null,
+                term,
+                task_started: null,
+                converted: null
+            })
+        }
+    }
+
+    const prep = req.call
+
+    if (prep.is_not_null) {
+        const bound = applyCacheBind({
+            lower,
+            key: prep.operand,
+            value: prep.value
+        })
+
+        const has_iter = bound.lower.iteration_stack.is_not_empty
+        const top_i: u64 = has_iter ? bound.lower.iteration_stack.length - 1 : 0
+
+        const prev_arg: ArgumentBinding? = match {
+            has_iter => bound.lower.iteration_stack[top_i].argument,
+            _ => null
+        }
+
+        const next_stack = match {
+            has_iter => copy(bound.lower.iteration_stack).with(top_i, {
+                ...bound.lower.iteration_stack[top_i],
+                argument: { id: prep.operand, value: prep.value }
+            }),
+            _ => bound.lower.iteration_stack
+        }
+
+        const next_buf: BufferedFrame = {
+            ...buf,
+            request: req,
+            call_prepared: prep
+        }
+
+        const lower_with_stack: LowerState = {
+            ...bound.lower,
+            iteration_stack: next_stack
+        }
+
+        const replaced = pushBufferedFrame({
+            frames,
+            buf: next_buf
+        })
+
+        const frames_with_guard = pushGuardFrame({
+            frames: replaced,
+            kind: FrameKind.GuardOnly,
+            id: buf.id,
+            guard: {
+                ...emptyGuard({}),
+                restore_bind_cache: true,
+                prev_bind_cache: bound.binding,
+                restore_iter_arg: has_iter,
+                prev_iter_arg: prev_arg
+            }
+        })
+
+        if (prep.iteration.value_call) {
+            return {
+                lower: lower_with_stack,
+                frames: frames_with_guard,
+                next: NextAction.StartRegular({
+                    id: buf.id,
+                    mode: {
+                        ...emptyMode({}),
+                        call: {
+                            borrowed: false,
+                            pointer: false,
+                            local: null,
+                            op: null
+                        }
+                    },
+                    has_transform: false
+                })
+            }
+        }
+
+        const read = applyCacheRead({
+            lower: lower_with_stack,
+            id: buf.id,
+            probe: { checked: false, value: null }
+        })
+
+        const read_val = read.value
+
+        if (read_val.is_not_null) {
+            return {
+                lower: read.lower,
+                frames: frames_with_guard,
+                next: NextAction.ReturnValue(read_val)
+            }
+        }
+
+        return {
+            lower: read.lower,
+            frames: pushTagFrame({
+                frames: frames_with_guard,
+                kind: FrameKind.FinishTerm,
+                id: buf.id
+            }),
+            next: NextAction.StartRegular({
+                id: buf.id,
+                mode: emptyMode({}),
+                has_transform: false
+            })
+        }
+    }
+
+    const b = req.branches
+
+    if (b.is_not_null) {
+        const next_buf: BufferedFrame = {
+            ...buf,
+            request: req,
+            cond_shared: b.shared,
+            cond_vector_select: b.vector_select,
+            cond_step: 1
+        }
+
+        return {
+            lower,
+            frames: pushBufferedFrame({ frames, buf: next_buf }),
+            next: NextAction.StartEvalExpr({
+                id: b.test,
+                probe: { checked: false, value: null }
+            })
+        }
+    }
+
+    const unpack = req.unpack
+
+    if (unpack.is_not_null) {
+        const read = applyCacheRead({ lower, id: buf.id, probe: unpack })
+        const read_val = read.value
+        const next_buf: BufferedFrame = { ...buf, request: req }
+        const replaced = pushBufferedFrame({ frames, buf: next_buf })
+
+        if (read_val.is_not_null) {
+            return {
+                lower: read.lower,
+                frames: replaced,
+                next: NextAction.ResumeBuffered({
+                    receipt: null,
+                    prior: null,
+                    cond_result: null,
+                    unpacked: read_val,
+                    call_result: null
+                })
+            }
+        }
+
+        return {
+            lower: read.lower,
+            frames: pushTagFrame({
+                frames: replaced,
+                kind: FrameKind.FinishTerm,
+                id: buf.id
+            }),
+            next: NextAction.StartRegular({
+                id: buf.id,
+                mode: emptyMode({}),
+                has_transform: false
+            })
+        }
+    }
+
+    return {
+        lower,
+        frames,
+        next: NextAction.ReturnValue(0)
+    }
+}

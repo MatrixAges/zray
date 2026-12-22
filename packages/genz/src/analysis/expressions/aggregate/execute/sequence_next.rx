@@ -1,57 +1,79 @@
 <Module>
     <Type from="sequence_run_model" as="Sequence" />
 
-    <Args in={Sequence.Cursor} out={Sequence.Dispatch} />
+    <Args in={Sequence.NextInput} out={Sequence.Dispatch} />
 
-    <If on={$in.index < $in.source.item_count}>
+    <If on={$in.cursor.index < $in.cursor.source.item_count}>
         <Return
             value={{
-                progress: $in,
-                child: $in.source.items[$in.source.first_item + $in.index]
+                emit: $in.emit,
+                progress: $in.cursor,
+                child:
+                    $in.cursor.source
+                    .items[$in.cursor.source.first_item + $in.cursor.index]
             }}
         />
     </If>
 
-    <If on={$in.static_list}>
+    <If on={$in.cursor.static_list}>
         <Call
             fn="@/analysis/static_list/lower"
             in={{
-                ...$in.source.pick(
-                    "frame",
-                    "writer",
+                emit: $in.emit,
+                ...$in.cursor.source.pick(
                     "type_id",
                     "types"
                 ),
-                values: $in.values
+                values: $in.cursor.values
             }}
         />
 
         <Call
-            module="@/analysis/state/list/wrap"
+            fn="@/analysis/state/list/emit/select_type"
             in={{
-                lower: $in.source.frame,
-                writer: $in.source.writer,
-                type_id: $in.source.type_id,
-                state_active: $in.source.state_active,
-                represented: $in.conversion.selected,
-                type_kinds: $in.source.types.kinds,
-                value: $ctx.lower
+                type_id: $in.cursor.source.type_id,
+                state_active: $in.cursor.source.state_active,
+                represented: $in.cursor.conversion.selected,
+                type_kinds: $in.cursor.source.types.kinds
+            }}
+        />
+
+        <If on={!$ctx.select_type}>
+            <Return
+                value={{
+                    emit: $ctx.lower.emit,
+                    expression: $ctx.lower.root
+                }}
+            />
+        </If>
+
+        <Call
+            fn="@/analysis/state/list/emit/emit_borrowed"
+            in={{
+                state: $ctx.lower.emit,
+                type_id: $in.cursor.source.type_id,
+                value: $ctx.lower.root
             }}
         />
 
         <Return
             value={{
-                expression: $ctx.wrap
+                emit: $ctx.emit_borrowed.state,
+                expression: $ctx.emit_borrowed.root
             }}
         />
     </If>
 
-    <If on={$in.source.kind == Sequence.ExpressionKind.List && !$in.source.fixed_array}>
+    <If
+        on={$in.cursor.source.kind == Sequence.ExpressionKind.List &&
+            !$in.cursor.source.fixed_array}
+    >
         <Call module="sequence_list" in={$in} />
 
         <Return
             value={{
-                expression: $ctx.sequence_list
+                emit: $ctx.sequence_list.emit,
+                expression: $ctx.sequence_list.value
             }}
         />
     </If>
@@ -59,9 +81,10 @@
     <Call
         fn="sequence"
         in={{
-            source: $in.source,
-            values: $in.values,
-            spans: $in.spans
+            emit: $in.emit,
+            source: $in.cursor.source,
+            values: $in.cursor.values,
+            spans: $in.cursor.spans
         }}
     />
 
@@ -69,23 +92,25 @@
         <Call
             module="sequence_template"
             in={[
-                $in.source,
-                $ctx.sequence.expressions
+                $in.cursor.source,
+                $ctx.sequence.expressions,
+                $ctx.sequence.emit
             ]}
         />
 
         <Call
             fn="@/analysis/aggregate/execute/finish_spans"
             in={{
-                ...$in.source.pick("frame", "writer"),
-                value: $ctx.sequence_template,
+                emit: $ctx.sequence_template.emit,
+                value: $ctx.sequence_template.value,
                 spans: $ctx.sequence.spans
             }}
         />
 
         <Return
             value={{
-                expression: $ctx.finish_spans
+                emit: $ctx.finish_spans.emit,
+                expression: $ctx.finish_spans.value
             }}
         />
     </If>
@@ -93,25 +118,28 @@
     <Call
         fn="sequence_value"
         in={{
-            writer: $in.source.writer,
-            type_id: $in.source.type_id,
+            emit: $ctx.sequence.emit,
+            type_id: $in.cursor.source.type_id,
             value: $ctx.sequence.root,
-            unboxed: $in.source.vector || $in.source.fixed_array || $in.source.unboxed
+            unboxed:
+                $in.cursor.source.vector || $in.cursor.source.fixed_array ||
+                $in.cursor.source.unboxed
         }}
     />
 
     <Call
         fn="@/analysis/aggregate/execute/finish_spans"
         in={{
-            ...$in.source.pick("frame", "writer"),
-            value: $ctx.sequence_value,
+            emit: $ctx.sequence_value.emit,
+            value: $ctx.sequence_value.value,
             spans: $ctx.sequence.spans
         }}
     />
 
     <Return
         value={{
-            expression: $ctx.finish_spans
+            emit: $ctx.finish_spans.emit,
+            expression: $ctx.finish_spans.value
         }}
     />
 </Module>

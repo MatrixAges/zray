@@ -2,27 +2,23 @@ import columns from "memory/columns"
 
 import lowerType from "../../types/lowering/type_expression"
 
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Prepare as Input, Cursor as Output } from "./model"
 
+export type LengthType = {
+    emit: EmitState,
+    id?: u32
+}
+
 export default function (in: Input): Output {
-    const { frame, writer, table, plan, state } = in
+    const { emit, table, plan, state } = in
 
     columns.requireColumnBounds(plan.valid)
 
-    const type_id = plan.length_type
-
-    const length_type: u32? = match {
-        type_id.is_null => null,
-        _ => lowerType([
-            frame,
-            type_id,
-            false
-        ])
-    }
+    const resolved = resolveLengthType(emit, plan.length_type)
 
     return {
-        frame,
-        writer,
+        emit: resolved.emit,
         conversion: in.conversion,
         table,
         members: in.members,
@@ -31,7 +27,27 @@ export default function (in: Input): Output {
         state,
         rows: plan.rows,
         representations: plan.representations,
-        length_type,
+        length_type: resolved.id,
         index: plan.rows.length
+    }
+}
+
+function resolveLengthType(emit: EmitState, type_id: u32?): LengthType {
+    if (type_id.is_null) {
+        return {
+            emit,
+            id: null
+        }
+    }
+
+    const lowered = lowerType({
+        state: emit,
+        type_id,
+        iteration: false
+    })
+
+    return {
+        emit: lowered.state,
+        id: lowered.id
     }
 }

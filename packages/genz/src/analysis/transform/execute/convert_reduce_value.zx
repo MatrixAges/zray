@@ -1,30 +1,57 @@
-import { projectOwnership as projectStateOwnership } from "@/ast/rows"
+import { StateValueMode } from "ast_rows"
 
-import type { AstWriter, ConvertedValue } from "ast_rows"
+import { convertStateValue } from "@/analysis/state/conversion"
+
+import type { ConvertedValue } from "ast_rows"
+import type { EmitState } from "@/analysis/lower_state/emit"
 
 export type Input = {
-    writer: AstWriter,
+    emit: EmitState,
     result_type: u32,
     value: u32,
     active: bool
 }
 
-export type Output = ConvertedValue
+export type Output = {
+    emit: EmitState,
+    value: ConvertedValue
+}
 
 export default function (in: Input): Output {
     if (!in.active) {
         return {
-            root: in.value,
-            binding: 0,
-            body: 0
+            emit: in.emit,
+            value: {
+                root: in.value,
+                binding: 0,
+                body: 0
+            }
         }
     }
 
-    return projectStateOwnership([
-        in.writer,
-        null,
-        in.value,
-        in.result_type,
-        null
-    ])
+    const projected = convertStateValue({
+        state: in.emit,
+        type_id: in.result_type,
+        value: in.value,
+        mode: StateValueMode.ProjectOwnership,
+        bind: false,
+        ownership: {
+            origin: null,
+            slot: null
+        }
+    })
+
+    const binding: u64 = match {
+        projected.conversion.parts.is_not_empty => projected.conversion.parts[0],
+        _ => 0
+    }
+
+    return {
+        emit: projected.state,
+        value: {
+            root: projected.conversion.root,
+            binding,
+            body: projected.conversion.last
+        }
+    }
 }

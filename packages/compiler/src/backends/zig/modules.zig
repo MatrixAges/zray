@@ -289,10 +289,10 @@ pub const Batch = struct {
     pub const Lookup = struct { name: []const u8, key: [32]u8, source: ?[]const u8 };
 
     pub fn emit(self: *const Batch, owned: std.mem.Allocator, unit: generating.Unit) generating.Error![]const u8 {
-        return self.emitWithScratch(owned, default_backing, null, unit);
+        return self.emitWith(owned, default_backing, unit);
     }
-    pub fn emitWithScratch(self: *const Batch, owned: std.mem.Allocator, backing: std.mem.Allocator, type_scratch: ?*generating.TypeScratch, unit: generating.Unit) generating.Error![]const u8 {
-        if (self.cache == null) return self.generate(owned, backing, unit, type_scratch);
+    pub fn emitWith(self: *const Batch, owned: std.mem.Allocator, backing: std.mem.Allocator, unit: generating.Unit) generating.Error![]const u8 {
+        if (self.cache == null) return self.generate(owned, backing, unit);
 
         var scratch = std.heap.ArenaAllocator.init(backing);
 
@@ -302,7 +302,7 @@ pub const Batch = struct {
 
         if (found.source) |source| return owned.dupe(u8, source);
 
-        const source = try self.generate(owned, backing, unit, type_scratch);
+        const source = try self.generate(owned, backing, unit);
 
         errdefer owned.free(source);
 
@@ -335,10 +335,10 @@ pub const Batch = struct {
         return .{ .name = identity.name.?, .key = identity.digest, .source = null };
     }
     /// Pure generation of one unit; threads may share a batch when each passes its own `owned` and a thread-safe `backing`.
-    pub fn generate(self: *const Batch, owned: std.mem.Allocator, backing: std.mem.Allocator, unit: generating.Unit, scratch: ?*generating.TypeScratch) generating.Error![]u8 {
+    pub fn generate(self: *const Batch, owned: std.mem.Allocator, backing: std.mem.Allocator, unit: generating.Unit) generating.Error![]u8 {
         if (unit == .entry and self.public_members.len != 0) return generating.publicEntry(owned, backing, self.program, self.names, self.analysis.value, self.public_members);
 
-        return generating.analyzedWithThread(owned, backing, self.program, self.names, unit, self.analysis.value, scratch, self.thread_needed);
+        return generating.analyzedWithThread(owned, backing, self.program, self.names, unit, self.analysis.value, self.thread_needed);
     }
     fn needsThread(self: *const Batch, unit: generating.Unit) ?bool {
         return switch (unit) {
@@ -429,7 +429,6 @@ pub const Sources = struct {
         pending: ?[]const u64,
         results: []Publication.Result,
         scratches: ?[]zx.Arena = null,
-        type_scratches: []generating.TypeScratch,
         next: std.atomic.Value(usize) = .init(0),
         failure: std.atomic.Value(u32) = .init(0),
         fn run(self: *Work, participant: usize, arena: *zx.Arena) void {
@@ -439,7 +438,6 @@ pub const Sources = struct {
                 .task = self,
                 .output = arena.allocator(),
                 .scratch = scratch,
-                .types = &self.type_scratches[participant],
             };
 
             runWorker(self, &context, self.results.len, self.offset, self.pending, 1);
@@ -449,13 +447,12 @@ pub const Sources = struct {
         task: *Work,
         output: std.mem.Allocator,
         scratch: *zx.Arena,
-        types: *generating.TypeScratch,
         fn step(self: *RenderWorker, row: usize, job: Job) generating.Error!void {
             const direct_smp = job.batch.cache != null and !job.batch.cache.?.pack_sources;
 
-            defer self.scratch.reset(128 << 10);
+            defer self.scratch.reset(2 << 20);
 
-            const source = try job.batch.generate(if (direct_smp) std.heap.smp_allocator else self.output, self.scratch.allocator(), job.unit, self.types);
+            const source = try job.batch.generate(if (direct_smp) std.heap.smp_allocator else self.output, self.scratch.allocator(), job.unit);
 
             self.task.results[row] = if (direct_smp) .{ .source = source, .owned = source } else .{ .source = source };
         }
@@ -464,7 +461,6 @@ pub const Sources = struct {
     const Workers = struct {
         arenas: []zx.Arena,
         scratches: ?[]zx.Arena,
-        type_scratches: []generating.TypeScratch,
         fn init(allocator: std.mem.Allocator, count: usize, direct_smp: bool) std.mem.Allocator.Error!@This() {
             const worker_count: usize = @min(count, zx.parallel.width(), 16);
             const arenas = try allocator.alloc(zx.Arena, worker_count);
@@ -482,19 +478,9 @@ pub const Sources = struct {
                 break :blk list;
             } else null;
 
-            errdefer if (scratches) |list| allocator.free(list);
-
-            const type_scratches = try allocator.alloc(generating.TypeScratch, arenas.len);
-
-            for (type_scratches) |*item| item.* = .init(std.heap.page_allocator);
-
-            return .{ .arenas = arenas, .scratches = scratches, .type_scratches = type_scratches };
+            return .{ .arenas = arenas, .scratches = scratches };
         }
         fn deinit(self: *@This(), allocator: std.mem.Allocator) void {
-            for (self.type_scratches) |*item| item.deinit();
-
-            allocator.free(self.type_scratches);
-
             if (self.scratches) |list| {
                 for (list) |*item| item.deinit();
 
@@ -520,11 +506,10 @@ pub const Sources = struct {
         const worker_count = @min(count, workers.arenas.len);
         const arenas = workers.arenas[0..worker_count];
         const scratches: ?[]zx.Arena = if (workers.scratches) |list| list[0..worker_count] else null;
-        const type_scratches = workers.type_scratches[0..worker_count];
 
         defer for (arenas) |*arena| arena.reset(512 << 10);
 
-        var frame: Frame = .{ .owned = owned, .temporary = temporary, .jobs = &jobs, .arenas = arenas, .scratches = scratches, .type_scratches = type_scratches, .sources = sources };
+        var frame: Frame = .{ .owned = owned, .temporary = temporary, .jobs = &jobs, .arenas = arenas, .scratches = scratches, .sources = sources };
 
         errdefer frame.release();
 
@@ -647,7 +632,6 @@ pub const Sources = struct {
         jobs: *const Jobs,
         arenas: []zx.Arena,
         scratches: ?[]zx.Arena,
-        type_scratches: []generating.TypeScratch,
         sources: [][]const u8,
         cached: ?CacheWork = null,
         results: []Publication.Result = &.{},
@@ -694,14 +678,14 @@ pub const Sources = struct {
         fn generatePendingBatch(self: *Frame, pending: []const u64, results: []Publication.Result) generating.Error!void {
             self.results = results;
 
-            var work: Work = .{ .jobs = self.jobs, .offset = 0, .pending = pending, .results = results, .scratches = self.scratches, .type_scratches = self.type_scratches };
+            var work: Work = .{ .jobs = self.jobs, .offset = 0, .pending = pending, .results = results, .scratches = self.scratches };
 
             return spread(Work, &work, self.arenas[0..@min(self.arenas.len, pending.len)]);
         }
         fn generateBatch(self: *Frame, offset: usize, results: []Publication.Result) generating.Error!void {
             self.results = results;
 
-            var work: Work = .{ .jobs = self.jobs, .offset = offset, .pending = null, .results = results, .scratches = self.scratches, .type_scratches = self.type_scratches };
+            var work: Work = .{ .jobs = self.jobs, .offset = offset, .pending = null, .results = results, .scratches = self.scratches };
 
             return spread(Work, &work, self.arenas[0..@min(self.arenas.len, results.len)]);
         }

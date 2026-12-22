@@ -4,55 +4,68 @@
     <Args in={Body.Publication} out={Body.Published} />
 
     <If on={$in.body.is_not_null}>
-        <Call fn="@/ast/rows/count/fields" in={$in.writer} />
-        <Call fn="@/ast/rows/count/declarations" in={$in.writer} />
-
         <Call
             fn="body_declaration"
             in={[
                 $in.body,
-                $ctx.declarations,
-                $ctx.fields,
+                $in.emit.log.decl_count,
+                $in.emit.log.field_count,
                 $in.publish_exported
             ]}
         />
 
         <Call fn="body_declaration.requireAllocation" in={$ctx.body_declaration.valid} />
 
-        <Call
-            fn="@/ast/rows/publish"
-            in={[
-                $in.writer,
-                {
-                    field: {
-                        source: $in.body.parameters,
-                        borrow_text: true
+        <Task name="after_fields" out={$ctx.emitPublish}>
+            <Call
+                fn="body_declaration.emitPublish"
+                in={{
+                    state: $in.emit,
+                    publication: {
+                        field: {
+                            source: $in.body.parameters,
+                            borrow_text: true
+                        }
                     }
-                }
-            ]}
-        />
+                }}
+            />
+        </Task>
 
         <Call
             fn="@/analysis/entry/public/publish_wrapper"
             in={{
-                writer: $in.writer,
+                state: $ctx.task.after_fields.state,
                 declarations: $ctx.body_declaration.table
             }}
         />
 
-        <Call
-            fn="@/ast/rows/effects.publishAstRows"
-            in={[
-                $in.writer,
-                {
-                    module_span: {
-                        span: $ctx.publish_wrapper,
-                        uses_allocator: null
+        <Task name="after_span" out={$ctx.emitPublish}>
+            <Call
+                fn="body_declaration.emitPublish"
+                in={{
+                    state: $ctx.publish_wrapper.state,
+                    publication: {
+                        module_span: {
+                            span: $ctx.publish_wrapper.span,
+                            uses_allocator: null
+                        }
                     }
-                }
-            ]}
+                }}
+            />
+        </Task>
+
+        <Return
+            value={{
+                emit: $ctx.task.after_span.state,
+                body: $in.body
+            }}
         />
     </If>
 
-    <Return value={$in.body} />
+    <Return
+        value={{
+            emit: $in.emit,
+            body: null
+        }}
+    />
 </Module>

@@ -1,0 +1,110 @@
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import { LoopParamKind, LoopStepScope } from "@/analysis/lower_state"
+
+import applyParams from "./apply_params"
+
+import type { LoopCapacity } from "@/analysis/iteration/fields/projection/model"
+import type { LoopCapacityScope, LowerState } from "@/analysis/lower_state"
+import type { HostOp as LoopHostOp } from "@/analysis/tasks/parallel/execute/loop/model"
+import type { LoopGuardFull } from "../model"
+
+export type Input = {
+    lower: LowerState,
+    guard: LoopGuardFull,
+    op: LoopHostOp,
+    cap_entries?: LoopCapacity[],
+    symbol_types: u32[],
+    kinds: ExpressionKind[]
+}
+
+export type Output = {
+    lower: LowerState,
+    guard: LoopGuardFull,
+    eligible: bool,
+    saved_loop_sym?: u32,
+    saved_loop_ip: bool,
+    saved_sa_depth: u64,
+    saved_caps?: LoopCapacityScope
+}
+
+export default function (in: Input): Output {
+    const { op } = in
+
+    const cap = op.capacities
+    const cap_entries = in.cap_entries
+
+    const with_caps_guard: LoopGuardFull = match {
+        cap.is_not_null && cap_entries.is_not_null => {
+            ...in.guard,
+            state.capacities: {
+                type_id: cap.type_id,
+                state_symbol: in.guard.state.s_id,
+                seed_name: cap.seed_name,
+                entries: cap_entries
+            }
+        },
+        _ => in.guard
+    }
+
+    const after_sa = applyParams({
+        lower: in.lower,
+        guard: with_caps_guard,
+        op,
+        symbol_types: in.symbol_types
+    })
+
+    const saved_loop_sym = after_sa.lower.loop_state_symbol
+    const saved_loop_ip = after_sa.lower.flags.loop_state_in_place
+    const saved_sa_depth = after_sa.lower.string_appends.length
+    const saved_caps = after_sa.lower.loop_capacities
+
+    const is_ordinary = match after_sa.guard.state.step_scope {
+        LoopStepScope.Ordinary(_) => true,
+        _ => false
+    }
+
+    const child = op.child
+    const child_id: u32 = child.is_not_null ? child.id : 0
+    const child_idx: u64 = child_id
+
+    const st = after_sa.guard.state
+    const no_fields = st.fields.is_null
+    const not_deep = st.param_kind != LoopParamKind.Deep
+    const no_iter = after_sa.lower.iteration_stack.is_empty
+    const no_loop_fields = after_sa.lower.loop_fields.is_null
+    const is_body = child_id == st.body_id
+
+    const is_scope = child_idx < in.kinds.length &&
+        in.kinds[child_idx] == ExpressionKind.Scope
+
+    const eligible_state = no_fields && not_deep && no_iter
+    const eligible_target = is_ordinary && no_loop_fields && is_body
+    const eligible_core = eligible_state && eligible_target
+    const eligible = child.is_not_null && eligible_core && is_scope
+
+    const use_loop_caps = (
+        child_id == after_sa.guard.state.body_id &&
+            after_sa.guard.state.capacities.is_not_null
+    )
+
+    const child_lower: LowerState = match {
+        child.is_not_null => {
+            ...after_sa.lower,
+            loop_state_symbol: eligible ? after_sa.guard.state.s_id : null,
+            loop_capacities: use_loop_caps ? after_sa.guard.state.capacities : saved_caps,
+            flags.loop_state_in_place: false
+        },
+        _ => after_sa.lower
+    }
+
+    return {
+        lower: child_lower,
+        guard: after_sa.guard,
+        eligible,
+        saved_loop_sym,
+        saved_loop_ip,
+        saved_sa_depth,
+        saved_caps
+    }
+}

@@ -1,9 +1,19 @@
 import { packBody } from "../continuation"
 import { ProjectionDestination } from "../flow_model"
 
-import type { GuardFinish } from "../flow_model"
+import type { State as Cache } from "@/analysis/expressions/cache"
+import type { Body } from "../model"
 
-export type Input = GuardFinish
+export type Input = {
+    source: {
+        body: Body.Omit("emit"),
+        root: u32,
+        name: u8[]
+    },
+    span: u64,
+    condition: u32,
+    cached: Cache
+}
 
 export type Output = ProjectionDestination
 

@@ -16,6 +16,7 @@ export default function (in: Input): Output {
 
     if (outcome.work.is_not_null) {
         return {
+            emit: outcome.emit,
             pending: PendingState.Collection(outcome.work),
             work: {
                 expression: {
@@ -37,6 +38,7 @@ export default function (in: Input): Output {
     }
 
     return {
+        emit: outcome.emit,
         expression: outcome.root,
         comparison,
         uses_context: false,

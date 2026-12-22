@@ -6,6 +6,7 @@
     <If on={$in.outcome.child.is_not_null}>
         <Return
             value={{
+                emit: $in.outcome.emit,
                 invocations: $in.outcome.pending,
                 work: {
                     expression: $in.outcome.child
@@ -18,9 +19,9 @@
         <Call
             fn="publish"
             in={[
-                $in.source.statement.context.writer,
-                $in.source.statement.index,
-                $in.source.prefix,
+                $in.outcome.emit,
+                $in.index,
+                $in.prefix,
                 $in.outcome.span,
                 false
             ]}
@@ -28,12 +29,17 @@
 
         <Return
             value={{
-                emitted: $ctx.publish,
+                emit: $ctx.publish.emit,
+                emitted: $ctx.publish.committed,
                 uses_context: $in.outcome.uses_context,
                 uses_io: $in.outcome.uses_io
             }}
         />
     </If>
 
-    <Return value={{}} />
+    <Return
+        value={{
+            emit: $in.outcome.emit
+        }}
+    />
 </Module>

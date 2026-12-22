@@ -1,20 +1,13 @@
-import type { State as Cache } from "@/analysis/expressions/cache"
-import type { Capacity } from "../../fields/model"
-import type { Captured, Output as ParameterPlan } from "../../parameters/model"
-import type { FieldPlan } from "./spans"
-
-export { materializeType, StoredType } from "lowering_host"
-
-import type { AstWriter } from "ast_rows"
 import type { Expressions } from "core/expression_table/model"
 import type {
     LoopConsumer,
-    LoopProjection,
-    Lowering
+    LoopProjection
 } from "lowering_host"
+import type { State as Cache } from "@/analysis/expressions/cache"
 import type {
     Environment
 } from "@/analysis/functions/requests/reference/model"
+import type { EmitState as LowerEmit } from "@/analysis/lower_state/emit"
 import type {
     Source as StateConversion
 } from "@/analysis/state/conversion/prepare/model"
@@ -22,9 +15,12 @@ import type { Facts as OwnershipFacts } from "@/analysis/state/ownership"
 import type { Query } from "@/analysis/state/queries"
 import type { Layout } from "@/analysis/types"
 import type { Source as RenewalSource } from "../../deferred/model"
+import type { Capacity } from "../../fields/model"
 import type { Output as InitialPlan } from "../../initial/model"
 import type { Request as LayoutRequest } from "../../layout/lowering/execute_model"
+import type { Captured, Output as ParameterPlan } from "../../parameters/model"
 import type { Membership, View } from "../../parameters/model"
+import type { FieldPlan } from "./spans"
 
 export { Admission } from "../../layout/model"
 
@@ -46,8 +42,7 @@ export type Conversion = {
 }
 
 export type Input = {
-    frame: Lowering,
-    writer: AstWriter,
+    emit: LowerEmit,
     conversion: Conversion,
     consumer?: LoopConsumer,
     ownership_facts: OwnershipFacts,
@@ -113,8 +108,7 @@ export type InitialValue = {
 
 export type Parameters =
     Input.Pick(
-        "frame",
-        "writer",
+        "emit",
         "parameters",
         "initial_plan",
         "initial",
@@ -132,6 +126,10 @@ export type Parameters =
         cache: Cache
     }
 
+export type Binding = Captured & ParameterPlan & {
+    name: u8[]
+}
+
 export type ParametersOutcome = {
     seed: u32,
     seed_name: u8[],
@@ -146,11 +144,26 @@ export type PrepareFields = Parameters.Omit("name", "membership") & {
     seed: u32
 }
 
-export type Binding = Captured & ParameterPlan & {
-    name: u8[]
-}
-
 export type ProjectedFields = {
     projection: LoopProjection,
     plan: FieldPlan
+}
+
+export type PrepareFieldsResult = {
+    emit: LowerEmit,
+    projected?: ProjectedFields
+}
+
+export type PrepareCapacitiesInput = PrepareFields & {
+    skip: bool
+}
+
+export type PrepareCapacitiesResult = {
+    emit: LowerEmit,
+    capacities: Capacity[]
+}
+
+export type ParametersResult = {
+    emit: LowerEmit,
+    outcome: ParametersOutcome
 }

@@ -1,0 +1,16 @@
+import type { FrameStack } from "../model"
+
+export type Input = FrameStack
+
+export type Output = FrameStack
+
+export default function (in: Input): Output {
+    if (in.entries.is_empty) {
+        return in
+    }
+
+    return {
+        ...in,
+        entries: in.entries.pop().value
+    }
+}

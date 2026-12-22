@@ -1,0 +1,93 @@
+import emptyExpressions from "core/expression_table/empty"
+import emptyTypes from "core/type_table/empty"
+
+import { popConsumerFrame, pushConsumerFrame } from "../modes"
+
+import type {
+    Input as ConsumerInput,
+    Resolved as ConsumerResolved
+} from "@/analysis/consumer/execute"
+import type { Work as SimdWork } from "@/analysis/simd/execute/model"
+import type { ConsumerFrame, FrameStack, ResumeConsumerAction } from "../model"
+
+export type Input = [FrameStack, ResumeConsumerAction]
+
+export type Output = {
+    frames: FrameStack,
+    source: ConsumerInput,
+    resolved?: ConsumerResolved,
+    simd_work?: SimdWork,
+    simd_value?: u32
+}
+
+export default function (in: Input): Output {
+    const frames = in[0]
+    const next = in[1]
+    const popped = popConsumerFrame(frames)
+    const rest = popped.frames
+    const cf = popped.frame
+
+    if (cf.is_null) {
+        return emptyOutput(rest)
+    }
+
+    const source = cf.source
+    const prev_resolved = cf.resolved
+    const simd_val = next.simd_receipt
+    const simd_w = cf.simd_work
+
+    if (simd_val.is_not_null && simd_w.is_not_null) {
+        const next_cf: ConsumerFrame = { ...cf, simd_work: null }
+
+        return {
+            frames: pushConsumerFrame({ frames: rest, cf: next_cf }),
+            source,
+            resolved: prev_resolved,
+            simd_work: simd_w,
+            simd_value: simd_val
+        }
+    }
+
+    const pending = cf.pending
+
+    const resolved: ConsumerResolved? = match {
+        pending.is_not_null => {
+            cursor: pending.cursor,
+            choice: pending.choice,
+            root: next.root
+        },
+        _ => prev_resolved
+    }
+
+    const next_cf: ConsumerFrame = {
+        ...cf,
+        resolved,
+        pending: null,
+        simd_work: null
+    }
+
+    return {
+        frames: pushConsumerFrame({ frames: rest, cf: next_cf }),
+        source,
+        resolved,
+        simd_work: null,
+        simd_value: null
+    }
+}
+
+function emptyOutput(frames: FrameStack): Output {
+    return {
+        frames,
+        source: {
+            types: emptyTypes({}),
+            table: emptyExpressions(),
+            symbol: 0,
+            value: 0,
+            result: 0,
+            layout: false
+        },
+        resolved: null,
+        simd_work: null,
+        simd_value: null
+    }
+}

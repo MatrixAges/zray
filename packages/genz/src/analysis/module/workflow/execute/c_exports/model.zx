@@ -1,7 +1,6 @@
-import type { AstWriter } from "ast_rows"
 import type { Table } from "core/type_table/model"
-import type { Lowering } from "lowering_host"
 import type { ReadColumn, TextColumn } from "memory"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Variables } from "@/ast/context"
 import type { FunctionColumns } from "@/ast/declarations"
 import type { ModelColumns as Expressions } from "@/ast/expressions"
@@ -13,10 +12,7 @@ import type { Body, BodySignature } from "../kind/operation"
 export { AstPayloadOwnership } from "ast_rows"
 export { requireAllocation } from "memory"
 
-export {
-    publish as publishAstRows,
-    publish as publishFields
-} from "@/ast/rows"
+export { emitOrigin, emitPublish } from "@/analysis/lower_state/emit"
 
 export type CExports = {
     symbol_names: TextColumn,
@@ -52,6 +48,7 @@ export type FnSigInfo = {
 }
 
 export type PreparedWrapper = {
+    emit: EmitState,
     symbol_name: u8[],
     parameters: Fields,
     ret_expr: u32,
@@ -79,7 +76,7 @@ export type WrapperOutput = {
 }
 
 export type EnqueueInput = {
-    writer: AstWriter,
+    emit: EmitState,
     c_exports?: CExports
 }
 
@@ -93,8 +90,7 @@ export type RecordInput = {
 }
 
 export type EmitInput = {
-    writer: AstWriter,
-    frame: Lowering,
+    emit: EmitState,
     c_exports?: CExports,
     types: Table,
     value_functions: bool[],

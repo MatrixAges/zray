@@ -1,0 +1,96 @@
+import { create as createAuxiliary } from "@/ast/declarations/table"
+
+import { create as createRequests } from "../functions/requests"
+import emptyFlags from "./empty_flags"
+import emptyPlacement from "./empty_placement"
+import emptySymbols from "./empty_symbols"
+import { empty as emptyMap } from "./expression_map"
+
+import type {
+    LowerFlags,
+    LowerState,
+    PlacementState,
+    ProgramEnv,
+    StringAppendLoop
+} from "./model"
+import type { IterationContext, ScopeFrame } from "./scope"
+
+export type Input = {
+    function_count?: u64,
+    names?: string[],
+    used?: bool[],
+    borrowed_symbols?: bool[],
+    mutable_symbols?: bool[],
+    cache_reads?: u64[],
+    placement?: PlacementState,
+    env?: ProgramEnv,
+    flags?: LowerFlags,
+    pending_name?: string
+}
+
+export type Output = LowerState
+
+export default function (in: Input): Output {
+    const base_symbols = emptySymbols({})
+    const empty_names: u8[][] = []
+
+    const names = match {
+        in.names.is_not_null => toBytesList(in.names),
+        _ => empty_names
+    }
+
+    return {
+        cache: emptyMap({}),
+        scoped_bindings: [],
+        scope_stack: [],
+        symbols: {
+            state_symbols: base_symbols.state_symbols,
+            stack_symbols: base_symbols.stack_symbols,
+            borrowed_symbols: in.borrowed_symbols.or_empty,
+            mutable_symbols: in.mutable_symbols.or_empty
+        },
+        auxiliary: createAuxiliary({}),
+        function_requests: createRequests(in.function_count.or_zero),
+        comparisons: [],
+        names,
+        used: in.used.or_empty,
+        cache_reads: in.cache_reads.or_empty,
+        iteration_spans: [],
+        iteration_stack: [],
+        loop_state_symbol: null,
+        loop_fields: null,
+        loop_capacities: null,
+        string_appends: [],
+        placement: in.placement ?? emptyPlacement({}),
+        capture: null,
+        serial: 0,
+        pending_name: in.pending_name ?? "zx_pending",
+        reference_storage: [],
+        env: in.env ?? {
+            queries: [],
+            expression_types: [],
+            has_construct: false
+        },
+        flags: in.flags ?? emptyFlags({})
+    }
+}
+
+function toBytesList(items: string[]): u8[][] {
+    if (items.is_empty) {
+        return []
+    }
+
+    const init: u8[][] = Array.withCapacity(items.length)
+
+    return loop({
+        idx: 0,
+        out: init
+    }, {
+        while: s => s.idx < items.length,
+        next: s => {
+            s.out = s.out.push(items[s.idx].bytes).value
+            s.idx += 1
+        },
+        return: s => s.out
+    })
+}

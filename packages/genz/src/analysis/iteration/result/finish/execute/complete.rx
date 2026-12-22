@@ -2,7 +2,7 @@
     <Type from="model" as="Completion" />
     <Type from="../model" as="Result" />
 
-    <Args in={Completion.Complete} out={Result.Value} />
+    <Args in={Completion.Complete} out={Completion.ValueOutput} />
 
     <Call
         fn="completion/guard"
@@ -16,8 +16,7 @@
         <Call
             module="@/analysis/iteration/conversion/emit/returned"
             in={{
-                frame: $in[0].frame,
-                writer: $in[0].writer,
+                emit: $ctx.guard.emit,
                 source: {
                     types: $in[0].conversion.state.types,
                     layouts: $in[0].conversion.layouts,
@@ -36,9 +35,10 @@
         <Call
             fn="completion/value"
             in={[
+                $ctx.returned.emit,
                 $in,
-                $ctx.guard,
-                $ctx.returned.is_null ? null : $ctx.returned.root
+                $ctx.guard.condition,
+                $ctx.returned.value.is_null ? null : $ctx.returned.value.root
             ]}
         />
 
@@ -48,8 +48,9 @@
     <Call
         fn="completion/value"
         in={[
+            $ctx.guard.emit,
             $in,
-            $ctx.guard,
+            $ctx.guard.condition,
             null
         ]}
     />

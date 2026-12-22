@@ -1,0 +1,28 @@
+import get from "./get"
+
+import type { KeysInput as Input } from "./model"
+
+export type Output = u32?[]
+
+export default function (in: Input): Output {
+    if (in.keys.is_empty) {
+        return []
+    }
+
+    const empty_values: u32?[] = []
+
+    return loop({
+        values: empty_values,
+        index: 0
+    }, {
+        while: s => s.index < in.keys.length,
+        next: s => {
+            s.values = s.values.push(get({
+                map: in.map,
+                key: in.keys[s.index]
+            })).value
+            s.index += 1
+        },
+        return: s => s.values
+    })
+}

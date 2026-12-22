@@ -11,17 +11,19 @@
         }}
     />
 
-    <If on={$ctx.operand.is_not_null}>
+    <If on={$ctx.operand.value.is_not_null}>
         <Return
             value={{
-                root: $ctx.operand.root,
-                declarations: $ctx.operand.span
+                emit: $ctx.operand.emit,
+                root: $ctx.operand.value.root,
+                declarations: $ctx.operand.value.span
             }}
         />
     </If>
 
     <Return
         value={{
+            emit: $ctx.operand.emit,
             root: $in.value
         }}
     />

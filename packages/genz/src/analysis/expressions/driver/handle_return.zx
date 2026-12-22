@@ -1,0 +1,91 @@
+import handleReturnFast from "./handle_return_fast"
+import handleReturnTerm from "./handle_return_term"
+import { FrameKind, NextAction } from "./model"
+import { emptyReceipt, popTagFrame, topFrameEntry } from "./modes"
+
+import type { Receipt } from "@/analysis/expressions/evaluate"
+import type { ActiveBody, LowerState, ProgramContext } from "@/analysis/lower_state"
+import type { FrameStack } from "./model"
+
+export type Input = {
+    lower: LowerState,
+    frames: FrameStack,
+    next: NextAction,
+    program: ProgramContext,
+    body: ActiveBody
+}
+
+export type Output = {
+    lower: LowerState,
+    frames: FrameStack,
+    next: NextAction,
+    running: bool,
+    result_value: u32,
+    result_receipt: Receipt
+}
+
+export default function (in: Input): Output {
+    const fast = handleReturnFast({
+        lower: in.lower,
+        frames: in.frames,
+        next: in.next
+    })
+
+    if (fast.handled) {
+        return {
+            lower: fast.lower,
+            frames: fast.frames,
+            next: fast.next,
+            running: fast.running,
+            result_value: fast.result_value,
+            result_receipt: fast.result_receipt
+        }
+    }
+
+    const entry = topFrameEntry(fast.frames)
+
+    if (entry.is_null) {
+        return {
+            lower: fast.lower,
+            frames: fast.frames,
+            next: NextAction.Done,
+            running: false,
+            result_value: 0,
+            result_receipt: emptyReceipt({})
+        }
+    }
+
+    switch (entry.kind) {
+        case FrameKind.EvalExpr:
+            return handleReturnTerm({
+                lower: fast.lower,
+                frames: popTagFrame(fast.frames),
+                id: entry.id,
+                next: fast.next,
+                program: in.program,
+                body: in.body,
+                is_eval_expr: true
+            })
+
+        case FrameKind.FinishTerm:
+            return handleReturnTerm({
+                lower: fast.lower,
+                frames: popTagFrame(fast.frames),
+                id: entry.id,
+                next: fast.next,
+                program: in.program,
+                body: in.body,
+                is_eval_expr: false
+            })
+
+        default:
+            return {
+                lower: fast.lower,
+                frames: fast.frames,
+                next: fast.next,
+                running: true,
+                result_value: 0,
+                result_receipt: emptyReceipt({})
+            }
+    }
+}

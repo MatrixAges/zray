@@ -1,27 +1,28 @@
 import { AstPayloadOwnership } from "ast_rows"
 import { requireAllocation } from "memory"
 
+import { emitOrigin, emitPublish } from "@/analysis/lower_state/emit"
 import { assignment, dereference, identifier, initialize } from "@/ast/context"
-import { origin, publish as publishAstRows } from "@/ast/rows"
 import { empty as emptyStatements } from "@/ast/statements"
-import { publishSpan } from "@/ast/statements/publish"
 import { StatementsKind } from "@/printer/model"
 
 import { policy as transactionMode } from "../../store/transaction"
+import { publishSpan } from "../rows"
 import resultPublish from "./result_publish"
 
-import type { Body, Input as Emit } from "./model"
+import type { EmitState } from "@/analysis/lower_state/emit"
+import type { BodyEmit, Input as Emit } from "./model"
 
 export type Input = Emit.Pick("context") & {
+    emit: EmitState,
     value?: u32,
     object: bool
 }
 
-export type Output = Body
+export type Output = BodyEmit
 
 export default function (in: Input): Output {
-    const { context, value } = in
-    const { frame, writer } = context
+    const { emit, context, value } = in
 
     const transaction = transactionMode([
         context.store_mode,
@@ -29,22 +30,24 @@ export default function (in: Input): Output {
     ])
 
     if (value.is_null) {
+        const res = resultPublish({
+            emit,
+            parts: [],
+            transaction,
+            commit_apply: context.commit_apply,
+            value: null
+        })
+
         return {
-            span: resultPublish({
-                frame,
-                writer,
-                parts: [],
-                transaction,
-                commit_apply: context.commit_apply,
-                value: null
-            }),
+            emit: res.emit,
+            span: res.span,
             consumed_previous: false
         }
     }
 
     if (in.object) {
-        const span = publishSpan({
-            writer,
+        const spanned = publishSpan({
+            emit,
             rows: {
                 ...emptyStatements({}),
                 tags: [StatementsKind.Discard],
@@ -55,20 +58,22 @@ export default function (in: Input): Output {
             ownership: AstPayloadOwnership.Owned
         })
 
+        const res = resultPublish({
+            emit: spanned.emit,
+            parts: [spanned.span],
+            transaction,
+            commit_apply: context.commit_apply,
+            value: null
+        })
+
         return {
-            span: resultPublish({
-                frame,
-                writer,
-                parts: [span],
-                transaction,
-                commit_apply: context.commit_apply,
-                value: null
-            }),
+            emit: res.emit,
+            span: res.span,
             consumed_previous: false
         }
     }
 
-    const bases = origin(writer)
+    const bases = emitOrigin(emit)
 
     const base_state = initialize({
         capture: null,
@@ -96,33 +101,35 @@ export default function (in: Input): Output {
 
     requireAllocation(written.valid)
 
-    const published_expr = publishAstRows([
-        writer,
-        {
+    const published_expr = emitPublish({
+        state: emit,
+        publication: {
             expression: {
                 source: written.expressions,
                 forms: written.forms,
                 ownership: AstPayloadOwnership.Owned
             }
         }
-    ])
+    })
 
-    const span = publishSpan({
-        writer,
+    const spanned = publishSpan({
+        emit: published_expr.state,
         rows: written.statements,
         variables: null,
         ownership: AstPayloadOwnership.Owned
     })
 
+    const res = resultPublish({
+        emit: spanned.emit,
+        parts: [spanned.span],
+        transaction,
+        commit_apply: context.commit_apply,
+        value: null
+    })
+
     return {
-        span: resultPublish({
-            frame,
-            writer,
-            parts: [span],
-            transaction,
-            commit_apply: context.commit_apply,
-            value: null
-        }),
+        emit: res.emit,
+        span: res.span,
         consumed_previous: false
     }
 }

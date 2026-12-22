@@ -1,0 +1,63 @@
+import {
+    bindExpression,
+    restoreExpressionBinding
+} from "@/analysis/lower_state"
+
+import readSync from "./read_sync"
+
+import type { Binding } from "@/analysis/lower_state"
+import type { EmitState } from "@/analysis/lower_state/emit"
+import type { SelectionBinding } from "@/analysis/statements/traversal/execute"
+import type { StatementsSync } from "../phase"
+
+export type Input = {
+    emit: EmitState,
+    selections: Binding[],
+    binding: SelectionBinding
+}
+
+export type Output = {
+    emit: EmitState,
+    selections: Binding[],
+    stmt_sync: StatementsSync
+}
+
+export default function (in: Input): Output {
+    const ref_id = in.binding.reference
+
+    if (ref_id.is_not_null) {
+        const bound = bindExpression({
+            state: in.emit.lower,
+            key: in.binding.subject,
+            value: ref_id
+        })
+
+        return {
+            emit: {
+                log: in.emit.log,
+                cache: in.emit.cache,
+                lower: bound.state
+            },
+            selections: in.selections.push(bound.binding).value,
+            stmt_sync: readSync(bound.state)
+        }
+    }
+
+    const last_idx = in.selections.length - 1
+    const popped = in.selections[last_idx]
+
+    const restored = restoreExpressionBinding({
+        state: in.emit.lower,
+        binding: popped
+    })
+
+    return {
+        emit: {
+            log: in.emit.log,
+            cache: in.emit.cache,
+            lower: restored
+        },
+        selections: in.selections.slice(0, last_idx),
+        stmt_sync: readSync(restored)
+    }
+}

@@ -4,7 +4,7 @@ import type { OperandCursor } from "./model"
 
 export type Input =
     OperandCursor.Pick(
-        "worker_writer",
+        "emit",
         "conversion",
         "state_active",
         "list_type"
@@ -18,10 +18,10 @@ export type Input =
 export type Output = OperandCursor
 
 export default function (in: Input): Output {
-    const { worker_writer, parameters, list_type, used_symbols, left, right } = in
+    const { emit, parameters, list_type, used_symbols, left, right } = in
 
     return {
-        worker_writer,
+        emit,
         conversion: in.conversion,
         state_active: in.state_active,
         list_type,

@@ -1,35 +1,59 @@
-import { collectSpans as collectAstSpans } from "@/ast/rows"
+import { emitPublish } from "@/analysis/lower_state/emit"
+import { layout, word_radix } from "@/analysis/node_headers/block"
 
 import finishStored from "./finish_stored"
 
-import type { AstWriter } from "ast_rows"
-import type { Lowering } from "lowering_host"
+import type { EmitState } from "@/analysis/lower_state/emit"
+import type { LayoutRequest } from "@/analysis/node_headers/block"
 
 export type Input = {
-    frame: Lowering,
-    writer: AstWriter,
+    emit: EmitState,
     value: u32,
     spans: u64[]
 }
 
-export type Output = u32
+export type Output = {
+    emit: EmitState,
+    value: u32
+}
 
 export default function (in: Input): Output {
-    const { writer, frame, value, spans } = in
+    const { emit, value, spans } = in
 
-    const span = collectAstSpans([
-        writer,
-        [],
-        [],
-        spans,
-        0,
-        true,
-        false
-    ])
+    const request: LayoutRequest = {
+        starts: [],
+        counts: [],
+        parts: spans,
+        last: 0,
+        end: emit.log.stmt_count,
+        at_tail: true
+    }
+
+    const block = layout(request)
+
+    const next_emit = match {
+        block.append => emitPublish({
+            state: emit,
+            publication: {
+                span: {
+                    ...request.pick(
+                        "starts",
+                        "counts",
+                        "parts",
+                        "last"
+                    ),
+                    count: block.count,
+                    declarations: false
+                }
+            }
+        }).state,
+        _ => emit
+    }
+
+    const span = block.start * word_radix + block.count
 
     return finishStored([
-        frame,
-        writer,
+        next_emit,
         span,
         value,
         null

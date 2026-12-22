@@ -1,7 +1,8 @@
 <Module>
     <Type from="model" as="Publication" />
+    <Type from="@/analysis/lower_state/emit" as="Emit" />
 
-    <Args in={Publication.Input} out={void} />
+    <Args in={Publication.Input} out={Emit.EmitState} />
 
     <Call fn="rows.requireAllocation" in={$in.valid} />
 
@@ -11,99 +12,12 @@
     />
 
     <Call
-        fn="rows.appendExpressionRows"
-        in={[
-            $in.writer,
-            {
-                expression: {
-                    source: $in.expressions,
-                    forms: $in.forms,
-                    ownership: $in.ownership
-                }
-            }
-        ]}
+        fn="publish_optional"
+        in={{
+            input: $in,
+            spans: $ctx.spans
+        }}
     />
 
-    <If on={$in.prelude.is_not_null}>
-        <Call
-            fn="rows.appendPrelude"
-            in={[
-                $in.writer,
-                {
-                    statement: {
-                        source: $in.prelude,
-                        ownership: $in.ownership
-                    }
-                }
-            ]}
-        />
-    </If>
-
-    <Call
-        fn="rows.appendElement"
-        in={[
-            $in.writer,
-            [],
-            [],
-            $ctx.spans.element,
-            0,
-            true,
-            false
-        ]}
-    />
-
-    <Call
-        fn="rows.appendStep"
-        in={[
-            $in.writer,
-            {
-                statement: {
-                    source: $in.step,
-                    ownership: $in.ownership
-                }
-            }
-        ]}
-    />
-
-    <If on={$in.remainder.is_not_null}>
-        <Call
-            fn="rows.appendRemainder"
-            in={[
-                $in.writer,
-                [],
-                [],
-                $ctx.spans.remainder,
-                0,
-                true,
-                false
-            ]}
-        />
-    </If>
-
-    <Call
-        fn="rows.appendOuter"
-        in={[
-            $in.writer,
-            [],
-            [],
-            $ctx.spans.outer,
-            0,
-            true,
-            false
-        ]}
-    />
-
-    <Call
-        fn="rows.appendResult"
-        in={[
-            $in.writer,
-            {
-                statement: {
-                    source: $in.result,
-                    variables: $in.variables,
-                    ownership: $in.ownership
-                }
-            }
-        ]}
-    />
+    <Return value={$ctx.publish_optional} />
 </Module>

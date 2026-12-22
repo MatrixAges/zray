@@ -1,0 +1,16 @@
+import type { EmitState } from "@/analysis/lower_state/emit"
+import type { Evaluation } from "../model"
+
+export type Input = Evaluation.Omit("loop_mode", "resume")
+
+export type Output = {
+    meta: Evaluation.Omit("emit", "loop_mode", "resume"),
+    emit: EmitState
+}
+
+export default function (in: Input): Output {
+    return {
+        meta: in.omit("emit"),
+        emit: in.emit
+    }
+}

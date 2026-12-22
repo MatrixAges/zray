@@ -7,8 +7,7 @@
         module="target"
         in={{
             ...$in.pick(
-                "frame",
-                "writer",
+                "emit",
                 "target",
                 "store"
             ),
@@ -20,7 +19,8 @@
         module="finish"
         in={{
             ...$in,
-            call: $ctx.target
+            emit: $ctx.target.emit,
+            call: $ctx.target.pick("root", "span")
         }}
     />
 

@@ -2,21 +2,16 @@
     <Type from="model" as="Execution" />
     <Type from="outcome_model" as="Outcome" />
 
-    <Args
-        in={Execution.Planned & {
-            checkpoint: Execution.ScopeCheckpoint
-        }}
-        out={Outcome.Outcome}
-    />
+    <Args in={Execution.FlatInput} out={Outcome.OutcomeEnvelope} />
 
     <Call
         fn="open_scope"
         in={{
-            ...$in.pick("context", "first", "count"),
+            ...$in.planned.pick("context", "first", "count"),
             stack: {
-                keys: $in.symbols.stack_keys,
-                buckets: $in.symbols.stack_buckets,
-                ...$in.checkpoint
+                keys: $in.planned.symbols.stack_keys,
+                buckets: $in.planned.symbols.stack_buckets,
+                ...$in.planned.checkpoint
             }
         }}
     />
@@ -24,19 +19,20 @@
     <Call
         fn="range"
         in={{
-            ...$in.pick("context", "first", "count"),
+            ...$in.planned.pick("context", "first", "count"),
             writes: [],
-            effects: $in.effects,
+            effects: $in.planned.effects,
             routes: $ctx.open_scope.routes,
-            scope_first: $in.first,
-            scope_count: $in.count
+            scope_first: $in.planned.first,
+            scope_count: $in.planned.count
         }}
     />
 
     <Call
         module="flat_rows"
         in={{
-            flat: $in.omit("checkpoint"),
+            emit: $in.emit,
+            flat: $in.planned.omit("checkpoint"),
             stack: $ctx.open_scope.checkpoint,
             rows: $ctx.range
         }}

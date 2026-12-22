@@ -3,7 +3,7 @@ const zx = @import("zx");
 const ir = zx.ir;
 pub const Uniqueness = @import("uniqueness/root.zig");
 const Self = @This();
-pub const LayoutType = std.meta.Elem(@FieldType(zx.facade.DerefField(zx.facade.DerefOne(zx.facade.Operation(@import("generated_execution_genz_facade"), "LowerParallel", "lower_parallel").Input), "scope"), "layouts"));
+pub const LayoutType = std.meta.Elem(@FieldType(zx.facade.DerefField(zx.facade.DerefOne(zx.facade.Operation(@import("generated_execution_genz_facade"), "LowerEntryDeclarations", "lower_entry_declarations").Input), "program"), "layout_types"));
 
 pub const Entry = struct {
     pub const Flags = zx.facade.DerefOne(zx.facade.Operation(@import("generated_execution_genz_facade"), "AnalysisReentry", "analysis_reentry").Output);
@@ -15,7 +15,7 @@ pub const Entry = struct {
         io: []const bool,
         process: []const bool,
         tasks: []const bool,
-        state_queries: @FieldType(@import("state_value/analysis.zig"), "queries"),
+        state_queries: @FieldType(@import("state_value/root.zig").Analysis, "queries"),
     };
     pub fn analyze(workspace: std.mem.Allocator, program: ir.Program, functions: Functions) Uniqueness.Error!Flags {
         const generated = zx.facade.Operation(@import("generated_execution_genz_facade"), "AnalysisReentry", "analysis_reentry");
@@ -44,13 +44,15 @@ pub const Entry = struct {
             .state_queries = zx.columns.slice(@typeInfo(@FieldType(Input, "state_queries")).optional.child, functions.state_queries),
         };
 
-        const output = zx.columns.invoke(generated.executeValue, scratch.allocator(), &input) catch |err| return @import("construction/publication.zig").failure(err);
+        const output = zx.columns.invoke(generated.executeValue, scratch.allocator(), &input) catch |err| return @import("render.zig").mapFacadeError(err);
 
         return zx.columns.view(Flags, output);
     }
 };
 
-value: @import("value_call/analysis.zig").Summary,
+pub const Summary = struct { pure: []const bool, local: []const bool, values: []const bool, state: @import("state_value/root.zig").Analysis };
+
+value: Summary,
 entry_flags: Entry.Flags,
 io: []const bool,
 process: []const bool,

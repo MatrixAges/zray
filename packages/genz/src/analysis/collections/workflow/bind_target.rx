@@ -1,18 +1,22 @@
 <Module>
     <Type from="model" as="Flow" />
 
-    <Args in={Flow.TargetBinding} out={Flow.BoundTarget} />
+    <Args in={Flow.TargetBinding} out={Flow.BoundTargetOutput} />
 
     <If on={$in.clip}>
         <Call
-            fn="@/ast/rows/project_ownership"
-            in={[
-                $in.ast.writer,
-                $in.target,
-                $in.evaluated,
-                null,
-                null
-            ]}
+            fn="model.convertStateValue"
+            in={{
+                state: $in.emit,
+                type_id: null,
+                value: $in.evaluated,
+                mode: Flow.StateValueMode.ProjectOwnership,
+                bind: false,
+                ownership: {
+                    origin: $in.target,
+                    slot: null
+                }
+            }}
         />
 
         <Call
@@ -20,8 +24,8 @@
             in={[
                 $in.spans,
                 [
-                    $ctx.project_ownership.binding,
-                    $ctx.project_ownership.body
+                    $ctx.convertStateValue.conversion.parts.first.or_zero,
+                    $ctx.convertStateValue.conversion.last
                 ]
             ]}
         />
@@ -29,9 +33,8 @@
         <Call
             module="bind_operand"
             in={{
-                frame: $in.ast.lower,
-                writer: $in.ast.writer,
-                value: $ctx.project_ownership.root,
+                emit: $ctx.convertStateValue.state,
+                value: $ctx.convertStateValue.conversion.root,
                 spans: $ctx.append_spans
             }}
         />
@@ -39,7 +42,7 @@
         <Call
             fn="../../state/list/emit/bound_items"
             in={{
-                writer: $in.ast.writer,
+                state: $ctx.bind_operand.emit,
                 value: $ctx.bind_operand.root,
                 represented: true
             }}
@@ -47,8 +50,9 @@
 
         <Return
             value={{
+                emit: $ctx.bound_items.state,
                 value: $ctx.bind_operand.root,
-                items: $ctx.bound_items,
+                items: $ctx.bound_items.root,
                 spans: $ctx.bind_operand.spans,
                 represented: true
             }}
@@ -58,8 +62,7 @@
     <Call
         module="bind_operand"
         in={{
-            frame: $in.ast.lower,
-            writer: $in.ast.writer,
+            emit: $in.emit,
             value: $in.evaluated,
             spans: $in.spans
         }}
@@ -68,7 +71,7 @@
     <Call
         fn="../../state/list/emit/bound_items"
         in={{
-            writer: $in.ast.writer,
+            state: $ctx.bind_operand.emit,
             value: $ctx.bind_operand.root,
             represented: $in.represented
         }}
@@ -76,8 +79,9 @@
 
     <Return
         value={{
+            emit: $ctx.bound_items.state,
             value: $ctx.bind_operand.root,
-            items: $ctx.bound_items,
+            items: $ctx.bound_items.root,
             spans: $ctx.bind_operand.spans,
             represented: $in.represented
         }}

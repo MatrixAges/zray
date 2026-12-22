@@ -1,15 +1,14 @@
 import { AstPayloadOwnership } from "ast_rows"
 import { requireAllocation } from "memory"
 
-import { publish as publishAstRows } from "@/ast/rows"
+import { emitPublish } from "@/analysis/lower_state/emit"
 
-import type { AstWriter } from "ast_rows"
-import type { Output as Initial } from "./initial"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Output as Fragment } from "./model"
-import type { Output as UpdateOutput } from "./update_model"
+import type { Initial, Output as UpdateOutput } from "./update_model"
 
 export type Input = [
-    AstWriter,
+    EmitState,
     Fragment,
     Initial,
     u64[],
@@ -20,7 +19,7 @@ export type Output = UpdateOutput
 
 export default function (in: Input): Output {
     const [
-        writer,
+        emit,
         output,
         initial,
         spans,
@@ -29,41 +28,30 @@ export default function (in: Input): Output {
 
     requireAllocation(output.valid)
 
-    const expressions = publishAstRows([
-        writer,
-        {
+    const fields = output.fields
+
+    const published = emitPublish({
+        state: emit,
+        publication: {
             expression: {
                 source: output.expressions,
                 forms: output.forms,
                 ownership: AstPayloadOwnership.Owned
-            }
-        }
-    ])
-
-    const statements = publishAstRows([
-        writer,
-        {
+            },
             statement: {
                 source: output.statements,
                 variables: output.variables,
                 ownership: AstPayloadOwnership.Owned
-            }
-        }
-    ])
-
-    const fields = output.fields
-
-    if (fields.is_not_null) {
-        const published = publishAstRows([
-            writer,
-            {
-                field: {
+            },
+            field: match {
+                fields.is_not_null => {
                     source: fields,
                     borrow_text: false
-                }
+                },
+                _ => null
             }
-        ])
-    }
+        }
+    })
 
     const prefix: u64[] = match {
         initial.span.is_not_zero => [initial.span],
@@ -71,6 +59,7 @@ export default function (in: Input): Output {
     }
 
     return {
+        emit: published.state,
         conversion: {
             root: output.root,
             parts: prefix.concat(spans).value,

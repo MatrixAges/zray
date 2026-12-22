@@ -1,76 +1,83 @@
 <Module>
     <Type from="emit_model" as="AST" />
 
-    <Args in={AST.Input} out={u32} />
+    <Args in={AST.Input} out={AST.Output} />
 
-    <Call fn="../../ast/rows/uncaptured_origin" in={$in.writer} />
-    <Call fn="../../ast/rows/count/declarations" in={$in.writer} />
+    <Call fn="emit_model.emitOrigin" in={$in.emit} />
 
     <Call
         module="build"
         in={{
             with_io: $in.with_io,
-            bases: $ctx.uncaptured_origin,
-            declaration_base: $ctx.declarations
+            bases: {
+                ...$ctx.emitOrigin,
+                capture: null
+            },
+            declaration_base: $in.emit.log.decl_count
         }}
     />
 
     <Call fn="emit_model.requireAllocation" in={$ctx.build.valid} />
     <Call fn="publish" in={$ctx.build} />
 
-    <Task name="expressions">
+    <Task name="expressions" out={$ctx.emitPublish}>
         <Call
-            fn="emit_model.publishAstRows"
-            in={[
-                $in.writer,
-                {
+            fn="emit_model.emitPublish"
+            in={{
+                state: $in.emit,
+                publication: {
                     expression: $ctx.publish
                 }
-            ]}
+            }}
         />
     </Task>
 
-    <Task name="statements">
+    <Task name="statements" out={$ctx.emitPublish}>
         <Call
-            fn="emit_model.publishAstRows"
-            in={[
-                $in.writer,
-                {
+            fn="emit_model.emitPublish"
+            in={{
+                state: $ctx.task.expressions.state,
+                publication: {
                     statement: {
                         source: $ctx.build.statements,
                         ownership: AST.AstPayloadOwnership.BorrowingText
                     }
                 }
-            ]}
+            }}
         />
     </Task>
 
-    <Task name="functions">
+    <Task name="functions" out={$ctx.emitPublish}>
         <Call
-            fn="emit_model.publishAstRows"
-            in={[
-                $in.writer,
-                {
+            fn="emit_model.emitPublish"
+            in={{
+                state: $ctx.task.statements.state,
+                publication: {
                     declaration: {
                         functions: $ctx.build.declarations
                     }
                 }
-            ]}
+            }}
         />
     </Task>
 
     <Call
-        fn="emit_model.publishAstRows"
-        in={[
-            $in.writer,
-            {
+        fn="emit_model.emitPublish"
+        in={{
+            state: $ctx.task.functions.state,
+            publication: {
                 field: {
                     source: $ctx.build.fields,
                     borrow_text: true
                 }
             }
-        ]}
+        }}
     />
 
-    <Return value={$ctx.build.root} />
+    <Return
+        value={{
+            emit: $ctx.emitPublish.state,
+            root: $ctx.build.root
+        }}
+    />
 </Module>

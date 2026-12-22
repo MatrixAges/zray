@@ -1,10 +1,10 @@
 import integers from "std:integer"
 import memory from "memory"
 
-import { encode, Knowledge, visit } from "../levels"
+import { encode, Knowledge, visitLevels } from "../levels"
 import publish from "./publish"
 
-import type { Output as VisitOutput } from "../levels"
+import type { VisitFrame, VisitLevelsOutput } from "../levels"
 import type { Pending } from "../updates/state/model"
 import type {
     ArgumentStage as Input,
@@ -35,9 +35,12 @@ export default function (in: Input): Output {
     const inputs = in.source.inputs
     const input_lengths = in.source.input_lengths
 
+    const empty_frames: VisitFrame[] = []
+
     const loop_initial = {
         known: in.working.known,
         reads: in.working.reads,
+        frames: empty_frames,
         index: 0,
         passed,
         pending
@@ -79,6 +82,7 @@ export default function (in: Input): Output {
             const row_initial = {
                 known: state.known,
                 reads: state.reads,
+                frames: state.frames,
                 pending: state.pending,
                 levels,
                 slot: 0
@@ -112,13 +116,14 @@ export default function (in: Input): Output {
                         _ => current.known[arg_dest]
                     }
 
-                    const result: VisitOutput = match {
+                    const result: VisitLevelsOutput = match {
                         cached != Knowledge.Unknown => {
                             known: current.known,
                             reads: current.reads,
+                            frames: current.frames,
                             value: cached
                         },
-                        _ => visit({
+                        _ => visitLevels({
                             environment: {
                                 context: match {
                                     current.pending.updates.is_empty =>
@@ -132,6 +137,7 @@ export default function (in: Input): Output {
                             },
                             known: current.known,
                             reads: current.reads,
+                            frames: current.frames,
                             request: {
                                 node: row_scope.argument,
                                 slot: slot_u32,
@@ -143,6 +149,7 @@ export default function (in: Input): Output {
 
                     current.known = result.known
                     current.reads = result.reads
+                    current.frames = result.frames
                     current.levels = current.levels.push(encode(result.value)).value
 
                     if (!row_scope.deferred) {
@@ -161,6 +168,7 @@ export default function (in: Input): Output {
 
             state.known = row.known
             state.reads = row.reads
+            state.frames = row.frames
             state.pending = row.pending
             state.passed.callees = state.passed.callees.push(callee).value
             state.passed.guarantees = state.passed.guarantees.push(row.levels).value

@@ -1,8 +1,7 @@
-import type { AstWriter } from "ast_rows"
 import type { ContractKind } from "core/contract_table/model"
+import type { EmitState } from "@/analysis/lower_state/emit"
 
 export type Input = {
-    writer: AstWriter,
     kinds: ContractKind[],
     predicates: u32[]
 }
@@ -15,6 +14,11 @@ export type Walk = {
 }
 
 export type Lower = {
-    writer: AstWriter,
+    emit: EmitState,
     expression: u32
+}
+
+export type LowerOutput = {
+    emit: EmitState,
+    span: u64
 }

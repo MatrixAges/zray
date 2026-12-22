@@ -1,11 +1,30 @@
+import saveScope from "../save_scope"
+import saveSelected from "../save_selected"
 import { Outcome } from "../step_model"
 
-import type { IterationWork } from "../step_model"
+import type { Request as Work } from "@/analysis/expressions/evaluate"
+import type { EmitState } from "@/analysis/lower_state/emit"
+import type { Cursor as Iteration } from "../iteration"
+import type { RunResult } from "../step_model"
 
-export type Input = IterationWork
+export type Input = {
+    emit: EmitState,
+    work: Work,
+    iteration: Iteration
+}
 
-export type Output = Outcome
+export type Output = RunResult
 
 export default function (in: Input): Output {
-    return Outcome.IterationWork(in)
+    return {
+        emit: in.emit,
+        work: in.work,
+        outcome: Outcome.IterationWork({
+            iteration: {
+                ...in.iteration.omit("source", "selection"),
+                source: saveScope(in.iteration.source),
+                selection: saveSelected(in.iteration.selection)
+            }
+        })
+    }
 }

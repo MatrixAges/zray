@@ -1,0 +1,38 @@
+import type { ProgramContext } from "@/analysis/lower_state"
+import type { EmitState } from "@/analysis/lower_state/emit"
+import type { State as Operation } from "../kind/operation"
+
+export type Input = {
+    emit: EmitState,
+    program: ProgramContext,
+    op: Operation
+}
+
+export type Output = {
+    emit: EmitState,
+    reply: Operation
+}
+
+export default function (in: Input): Output {
+    const lower = in.emit.lower
+    const empty_u32s: u32[] = []
+
+    return {
+        emit: {
+            log: in.emit.log,
+            cache: in.emit.cache,
+            lower: {
+                ...lower,
+                comparisons: empty_u32s
+            }
+        },
+        reply: {
+            ...in.op,
+            uses_parallel: lower.flags.uses_parallel,
+            comparisons: lower.comparisons,
+            scalars: in.program.types.first,
+            named: in.program.type_names.is_not_null,
+            shared: in.program.shared_types
+        }
+    }
+}

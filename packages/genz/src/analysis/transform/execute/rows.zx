@@ -1,23 +1,25 @@
+export { AstAllocation, AstPayloadOwnership } from "ast_rows"
 export { requireAllocation } from "memory"
 
+export { publishOperand } from "@/analysis/aggregate/binding"
 export {
-    collectSpans as collectAstSpans,
-    collectSpans as outerBlock,
-    collectSpans as elementBlock,
-    collectSpans as callbackBlock,
-    origin as readAstOrigin,
-    origin as refreshAstOrigin
-} from "@/ast/rows"
+    collectSpans,
+    emitOrigin,
+    emitOrigin as readOrigin,
+    emitPublish,
+    publishBinding,
+    publishSpan
+} from "@/analysis/lower_state/emit"
 
 export {
     reference as reduceElementRange,
     reference as reduceCallbackRange
 } from "../../tasks/worker/execute"
-export { default as lowerType } from "../../types/lowering/type_expression"
 export {
     default as convertInitial,
     default as convertCallback
 } from "./convert_reduce_value"
+export { default as lowerType } from "./lower_type"
 export {
     default as elementRange,
     default as outerRange,

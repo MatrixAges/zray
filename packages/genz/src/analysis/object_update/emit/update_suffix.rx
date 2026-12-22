@@ -1,16 +1,24 @@
 <Module>
     <Type from="update_model" as="Update" />
+    <Type from="@/analysis/lower_state/emit" as="Emit" />
 
-    <Args in={Update.Cursor} out={Update.Step} />
+    <Args
+        in={{
+            emit: Emit.EmitState,
+            cursor: Update.Cursor
+        }}
+        out={Update.Step}
+    />
 
-    <Call fn="suffixes" in={$in.source.writer} />
+    <Call fn="suffixes" in={$in.emit} />
 
     <Call
         module="update_selected"
         in={{
+            emit: $ctx.suffixes.emit,
             cursor: {
-                ...$in,
-                suffixes: $ctx.suffixes
+                ...$in.cursor,
+                suffixes: $ctx.suffixes.omit("emit")
             }
         }}
     />

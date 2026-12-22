@@ -18,14 +18,14 @@ export default function (in: Input): Output {
     const index: u64 = in.request.id
 
     const value = match in.request.mode {
-        Mode.Abi => in.source.abi.cached[index],
-        Mode.State => in.source.states[index],
-        _ => in.source.views[index]
+        Mode.Abi => readDense(in.source.abi.cached, index),
+        Mode.State => readDense(in.source.states, index),
+        _ => readDense(in.source.views, index)
     }
 
     const layout = match in.request.mode {
-        Mode.Abi => in.source.abi_layouts[index],
-        Mode.State => in.source.state_layouts[index],
+        Mode.Abi => readDense(in.source.abi_layouts, index),
+        Mode.State => readDense(in.source.state_layouts, index),
         _ => value
     }
 
@@ -34,6 +34,41 @@ export default function (in: Input): Output {
             found: true,
             value,
             layout
+        }
+    }
+
+    if (in.request.mode == Mode.Abi) {
+        const sparse_ids = in.source.sparse_abi_ids
+        const sparse_values = in.source.sparse_abi_values
+        const sparse_layouts = in.source.sparse_abi_layouts
+
+        const has_sparse_abi = (
+            - sparse_ids.is_not_null
+            - and sparse_values.is_not_null
+            - and sparse_layouts.is_not_null
+        )
+
+        if (has_sparse_abi) {
+            const sparse = lookupSparseAbi({
+                ids: sparse_ids,
+                values: sparse_values,
+                layouts: sparse_layouts,
+                id: in.request.id
+            })
+
+            if (sparse.found) {
+                return sparse
+            }
+        }
+    } else {
+        const sparse_entries = in.source.sparse_shared
+
+        if (sparse_entries.is_not_null) {
+            const sparse = lookupSparseShared(sparse_entries, in.request)
+
+            if (sparse.found) {
+                return sparse
+            }
         }
     }
 
@@ -90,4 +125,81 @@ export default function (in: Input): Output {
         value: in.entries[entry].value,
         layout: in.entries[entry].layout
     }
+}
+
+function readDense(items: u32[], index: u64): u32 {
+    if (index < items.length) {
+        return items[index]
+    }
+
+    return max_u32
+}
+
+function lookupSparseAbi(spec: {
+    ids: u32[],
+    values: u32[],
+    layouts: u32[],
+    id: u32
+}): Lookup {
+    const zero_u32: u32 = 0
+
+    return loop({
+        pos: 0,
+        found: false,
+        value: zero_u32,
+        layout: zero_u32
+    }, {
+        while: scan => (
+            - !scan.found
+            - and scan.pos < spec.ids.length
+            - and scan.pos < spec.values.length
+            - and scan.pos < spec.layouts.length
+        ),
+        next: scan => {
+            if (spec.ids[scan.pos] == spec.id) {
+                scan.found = true
+                scan.value = spec.values[scan.pos]
+                scan.layout = spec.layouts[scan.pos]
+            }
+
+            scan.pos += 1
+        },
+        return: scan => ({
+            found: scan.found,
+            value: scan.value,
+            layout: scan.layout
+        })
+    })
+}
+
+function lookupSparseShared(entries: Entry[], request: Request): Lookup {
+    const zero_u32: u32 = 0
+
+    return loop({
+        pos: 0,
+        found: false,
+        value: zero_u32,
+        layout: zero_u32
+    }, {
+        while: scan => !scan.found && scan.pos < entries.length,
+        next: scan => {
+            const entry = entries[scan.pos]
+
+            if (
+                entry.request.id == request.id &&
+                    entry.request.mode == request.mode
+            ) {
+                scan.found = true
+                scan.value = entry.value
+                scan.layout = entry.layout
+            }
+
+            scan.pos += 1
+        },
+        return: scan => ({
+            found: scan.found,
+            value: scan.value,
+            layout: scan.layout
+        })
+    })
 }

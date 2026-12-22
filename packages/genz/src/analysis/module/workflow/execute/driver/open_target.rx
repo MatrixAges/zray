@@ -1,0 +1,54 @@
+<Module>
+    <Type from="@/analysis/lower_state" as="Driver" />
+    <Type from="@/analysis/lower_state/emit" as="Emit" />
+    <Type from="../kind/operation" as="Op" />
+
+    <Args
+        in={{
+            emit: Emit.EmitState,
+            program: Driver.ProgramContext,
+            id: u32,
+            regular: bool,
+            return_adapter_flags: bool
+        }}
+        out={{
+            emit: Emit.EmitState,
+            body: Driver.ActiveBody,
+            adapter_flags?: Op.AdapterFlags
+        }}
+    />
+
+    <Call
+        fn="install_function_body"
+        in={{
+            program: $in.program,
+            id: $in.id,
+            regular: $in.regular
+        }}
+    />
+
+    <Call
+        fn="entry_analyze_input"
+        in={{
+            program: $in.program,
+            body: $ctx.install_function_body
+        }}
+    />
+
+    <Call module="@/analysis/entry/analyze" />
+
+    <Call
+        fn="finalize_target"
+        in={{
+            emit: $in.emit,
+            program: $in.program,
+            body: $ctx.install_function_body,
+            flags: $ctx.analyze,
+            id: $in.id,
+            regular: $in.regular,
+            return_adapter_flags: $in.return_adapter_flags
+        }}
+    />
+
+    <Return value={$ctx.finalize_target} />
+</Module>

@@ -27,13 +27,12 @@
             module="declare_state"
             in={{
                 ...$in.prepared.source.pick(
-                    "frame",
-                    "writer",
                     "type_id",
                     "name",
                     "initial_state",
                     "changed_name"
                 ),
+                emit: $in.prepared.body.emit,
                 layout: $in.prepared.source.initial_plan.parameters,
                 mutable: true
             }}
@@ -42,13 +41,19 @@
         <Call
             module="emit_update"
             in={[
-                $in.prepared,
+                {
+                    ...$in.prepared,
+                    body: {
+                        ...$in.prepared.body.omit("emit"),
+                        emit: $ctx.declare_state.emit
+                    }
+                },
                 {
                     condition: $in.condition,
                     value: $in.value,
                     in_place: $in.in_place,
                     first: $in.first,
-                    mark: $ctx.declare_state
+                    mark: $ctx.declare_state.mark
                 }
             ]}
         />
@@ -56,5 +61,9 @@
         <Return value={$ctx.emit_update} />
     </If>
 
-    <Return value={{}} />
+    <Return
+        value={{
+            emit: $in.prepared.body.emit
+        }}
+    />
 </Module>

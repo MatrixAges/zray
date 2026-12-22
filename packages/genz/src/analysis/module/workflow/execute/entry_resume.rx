@@ -23,25 +23,35 @@
                     module="@/analysis/public_exports/build"
                     in={{
                         ...$in.source.public_exports,
-                        writer: $in.source.writer
+                        emit: $ctx.entry_sections.emit
                     }}
                 />
 
-                <Call
-                    fn="@/ast/rows/publish"
-                    in={[
-                        $in.source.writer,
-                        {
-                            module_span: {
-                                span: $ctx.build
+                <Task name="after_span" out={$ctx.publish}>
+                    <Call
+                        fn="@/analysis/lower_state/emit/publish"
+                        in={{
+                            state: $ctx.build.emit,
+                            publication: {
+                                module_span: {
+                                    span: $ctx.build.span
+                                }
                             }
-                        }
-                    ]}
+                        }}
+                    />
+                </Task>
+
+                <Return
+                    value={{
+                        emit: $ctx.task.after_span.state,
+                        valid: true
+                    }}
                 />
             </If>
 
             <Return
                 value={{
+                    emit: $ctx.entry_sections.emit,
                     valid: true
                 }}
             />
@@ -53,20 +63,50 @@
                     module="@/analysis/public_exports/build"
                     in={{
                         ...$in.source.public_exports,
-                        writer: $in.source.writer
+                        emit: $in.source.emit
                     }}
                 />
 
-                <Call
-                    fn="@/ast/rows/publish"
-                    in={[
-                        $in.source.writer,
-                        {
-                            module_span: {
-                                span: $ctx.build
+                <Task name="after_span" out={$ctx.publish}>
+                    <Call
+                        fn="@/analysis/lower_state/emit/publish"
+                        in={{
+                            state: $ctx.build.emit,
+                            publication: {
+                                module_span: {
+                                    span: $ctx.build.span
+                                }
                             }
-                        }
-                    ]}
+                        }}
+                    />
+                </Task>
+
+                <If on={$in.source.c_exports.is_not_null}>
+                    <Call
+                        module="c_exports/emit"
+                        in={{
+                            emit: $ctx.task.after_span.state,
+                            c_exports: $in.source.c_exports,
+                            types: $in.source.shape.types,
+                            value_functions: $in.source.forward.values,
+                            input_types: $in.source.native_signatures.input_types,
+                            emitted_sigs: $in.resume.state.stage.Auxiliary
+                        }}
+                    />
+
+                    <Return
+                        value={{
+                            emit: $ctx.emit,
+                            valid: true
+                        }}
+                    />
+                </If>
+
+                <Return
+                    value={{
+                        emit: $ctx.task.after_span.state,
+                        valid: true
+                    }}
                 />
             </If>
 
@@ -74,8 +114,7 @@
                 <Call
                     module="c_exports/emit"
                     in={{
-                        writer: $in.source.writer,
-                        frame: $in.source.frame,
+                        emit: $in.source.emit,
                         c_exports: $in.source.c_exports,
                         types: $in.source.shape.types,
                         value_functions: $in.source.forward.values,
@@ -83,10 +122,18 @@
                         emitted_sigs: $in.resume.state.stage.Auxiliary
                     }}
                 />
+
+                <Return
+                    value={{
+                        emit: $ctx.emit,
+                        valid: true
+                    }}
+                />
             </If>
 
             <Return
                 value={{
+                    emit: $in.source.emit,
                     valid: true
                 }}
             />
@@ -127,8 +174,7 @@
                 module="requests"
                 in={{
                     source: {
-                        writer: $in.source.writer,
-                        frame: $in.source.frame,
+                        emit: $in.source.emit,
                         native_signatures: $in.source.native_signatures,
                         native_types: $in.source.shape.types,
                         function_stores: $in.source.function_stores,
@@ -143,8 +189,9 @@
 
             <Return
                 value={{
+                    emit: $ctx.requests.emit,
                     valid: true,
-                    next: $ctx.requests
+                    next: $ctx.requests.next
                 }}
             />
         </Case>
@@ -163,8 +210,9 @@
 
             <Return
                 value={{
+                    emit: $ctx.requested_body.emit,
                     valid: true,
-                    next: $ctx.requested_body
+                    next: $ctx.requested_body.next
                 }}
             />
         </Case>
@@ -173,7 +221,7 @@
             <Call
                 module="publish_body"
                 in={{
-                    writer: $in.source.writer,
+                    emit: $in.source.emit,
                     publish_exported: false,
                     body: $in.resume.reply.body
                 }}
@@ -194,6 +242,7 @@
 
             <Return
                 value={{
+                    emit: $ctx.publish_body.emit,
                     valid: true,
                     next: {
                         operation: $ctx.submit,
@@ -214,6 +263,7 @@
 
             <Return
                 value={{
+                    emit: $in.source.emit,
                     valid: true,
                     next: {
                         operation: $ctx.submit,
@@ -233,8 +283,7 @@
                 module="finish"
                 in={[
                     {
-                        writer: $in.source.writer,
-                        frame: $in.source.frame,
+                        emit: $in.source.emit,
                         function_file: false
                     },
                     $in.resume.reply
@@ -243,9 +292,10 @@
 
             <Return
                 value={{
+                    emit: $ctx.finish.emit,
                     valid: true,
                     next: {
-                        operation: $ctx.finish,
+                        operation: $ctx.finish.operation,
                         state: {
                             aliases: $in.resume.state.aliases,
                             stage: Program.Stage.Auxiliary(

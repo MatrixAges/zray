@@ -1,4 +1,4 @@
-import { Target } from "./spans"
+import resultInputMeta from "./result_input_meta"
 
 import type { State as Cache } from "@/analysis/expressions/cache"
 import type { Input as Output } from "../../result/finish/execute/model"
@@ -20,43 +20,18 @@ export default function (in: Input): Output {
         cached
     ] = in
 
-    const { consumer, discard, initial_plan, result } = source
-
-    const target = match {
-        skipped => Target.Skipped,
-        source.projected => Target.Projected,
-        _ => Target.Body
-    }
+    const emit = source.result.emit
 
     return {
-        consumer,
-        result,
-        frame: result.lower,
-        writer: result.writer,
-        conversion: {
-            state: result.conversion,
-            layouts: source.layouts
-        },
-        state_active: result.active,
-        target,
-        changed_name: source.changed_name.or_empty,
-        type_id: source.type_id,
-        state: skipped ? source.seed : source.state,
-        initial: source.initial_value,
-        renewals: skipped ? 0 : source.renewal_span,
-        declarations: skipped ? 0 : source.declaration_span,
-        frame_span: skipped ? 0 : source.frame_span,
-        history: copy(history),
-        cached,
-        facts: {
-            consumer: consumer.is_not_null,
-            deep: initial_plan.deep,
-            inline_lists: initial_plan.buffered,
-            converted: initial_plan.state_scope,
-            discard,
-            by_value: initial_plan.by_value,
-            local: initial_plan.local,
-            selected: initial_plan.selected_state
-        }
+        ...resultInputMeta([
+            {
+                ...source,
+                result: source.result.omit("emit")
+            },
+            skipped,
+            history,
+            cached
+        ]),
+        emit
     }
 }

@@ -1,21 +1,18 @@
 import type { ExpressionsKind } from "ast_rows"
-import type { Contracts } from "core/contract_table/model"
-import type { Expressions } from "core/expression_table/model"
-import type { Stores } from "core/store_table/model"
 import type { Table } from "core/type_table/model"
-import type { Lowering } from "lowering_host"
-import type { Functions } from "../../model"
-import type { Input as Construction } from "../model"
+import type { EmitState } from "@/analysis/lower_state/emit"
+import type { Input as Construction, Mode } from "../model"
 
-export { materializeType, StoredType } from "lowering_host"
-
-export { default as lowerType } from "../../types/lowering/type_expression"
 export { Mode } from "../model"
 
-import type { Mode } from "../model"
+export type Borrow = {
+    types: Table,
+    value_kind: ExpressionsKind,
+    borrowed: bool[]
+}
 
 export type Input = {
-    frame: Lowering,
+    state: EmitState,
     id: u32,
     active: bool,
     selected: bool,
@@ -23,32 +20,27 @@ export type Input = {
     target?: u32
 }
 
-export type Materialization = Input.Pick("frame", "id", "target") & {
+export type Materialization = {
+    state: EmitState,
+    id: u32,
+    target?: u32,
     mode: Mode
 }
 
-export type Borrow = {
-    types: Table,
-    functions: Functions.Pick(
-        "output_types",
-        "externals",
-        "expressions",
-        "stores",
-        "contracts"
-    ),
-    expressions: Expressions,
-    stores: Stores,
-    contracts: Contracts,
-    output_type: u32,
-    function_limit: u64,
-    value_kind: ExpressionsKind,
-    iteration: bool,
-    borrowed: bool[]
-}
-
-export type Output = Construction.Pick(
+export type Prepared = Construction.Pick(
     "mode",
     "layout",
     "type_expr",
     "storage_layout"
 )
+
+export type Request = Input.Omit("state", "selected", "borrow") & {
+    selected: bool[],
+    element_storage: bool[],
+    borrow: Borrow.Omit("value_kind")
+}
+
+export type Output = {
+    state: EmitState,
+    prepared: Prepared
+}

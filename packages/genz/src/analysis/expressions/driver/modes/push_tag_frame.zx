@@ -1,0 +1,18 @@
+import type { FrameKind, FrameStack } from "../model"
+
+export type Input = {
+    frames: FrameStack,
+    kind: FrameKind,
+    id: u32
+}
+
+export type Output = FrameStack
+
+export default function (in: Input): Output {
+    return {
+        ...in.frames,
+        entries: in.frames.entries.push(
+            { kind: in.kind, id: in.id, flags: 0 }
+        ).value
+    }
+}

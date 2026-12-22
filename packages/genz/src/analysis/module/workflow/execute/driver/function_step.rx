@@ -1,0 +1,80 @@
+<Module>
+    <Type from="model" as="Driver" />
+
+    <Args in={Driver.FunctionLoopState} out={Driver.FunctionLoopState} />
+
+    <If on={$in.fn_state.is_not_null}>
+        <Call
+            fn="build_function_input"
+            in={{
+                emit: $in.emit,
+                program: $in.program,
+                id: $in.id,
+                regular: $in.regular,
+                thread_needed: $in.thread_needed,
+                resume: {
+                    state: $in.fn_state,
+                    reply: $in.reply
+                }
+            }}
+        />
+
+        <Call module="../function_declarations" />
+
+        <Call
+            module="function_dispatch"
+            in={{
+                state: {
+                    program: $in.program,
+                    body: $in.body,
+                    id: $in.id,
+                    regular: $in.regular,
+                    thread_needed: $in.thread_needed,
+                    fn_state: $in.fn_state,
+                    reply: $in.reply,
+                    valid: $in.valid,
+                    running: $in.running
+                },
+                step: $ctx.function_declarations
+            }}
+        />
+
+        <Return value={$ctx.function_dispatch} />
+
+        <Else>
+            <Call
+                fn="build_function_input"
+                in={{
+                    emit: $in.emit,
+                    program: $in.program,
+                    id: $in.id,
+                    regular: $in.regular,
+                    thread_needed: $in.thread_needed,
+                    resume: null
+                }}
+            />
+
+            <Call module="../function_declarations" />
+
+            <Call
+                module="function_dispatch"
+                in={{
+                    state: {
+                        program: $in.program,
+                        body: $in.body,
+                        id: $in.id,
+                        regular: $in.regular,
+                        thread_needed: $in.thread_needed,
+                        fn_state: $in.fn_state,
+                        reply: $in.reply,
+                        valid: $in.valid,
+                        running: $in.running
+                    },
+                    step: $ctx.function_declarations
+                }}
+            />
+
+            <Return value={$ctx.function_dispatch} />
+        </Else>
+    </If>
+</Module>

@@ -7,9 +7,12 @@ export type Output = Cursor
 export default function (in: Input): Output {
     const [cursor, value] = in
 
+    const buf0: u32[] = Array.withCapacity(cursor.values.length + 1)
+    const buf1 = buf0.appendSliceAssumeCapacity(cursor.values)
+
     return {
         ...cursor,
         index: cursor.index + 1,
-        values: copy(cursor.values).push(value).value
+        values: buf1.appendAssumeCapacity(value)
     }
 }

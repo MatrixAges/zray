@@ -3,13 +3,13 @@
 
     <Args in={External.Source} out={External.Published} />
 
-    <Call fn="../../ast/rows/origin" in={$in.writer} />
+    <Call fn="model.emitOrigin" in={$in.emit} />
 
     <Call
         fn="callee"
         in={[
             $in,
-            $ctx.origin
+            $ctx.emitOrigin
         ]}
     />
 
@@ -20,34 +20,11 @@
     <Call fn="model.requireAllocation" in={$ctx.finish.valid} />
 
     <Call
-        fn="model.publishAstRows"
-        in={[
-            $in.writer,
-            {
-                expression: {
-                    source: $ctx.finish.expressions,
-                    forms: $ctx.finish.forms,
-                    ownership: External.AstPayloadOwnership.Owned
-                }
-            }
-        ]}
-    />
-
-    <Call
-        fn="../../ast/statements/publish/publish_span"
-        in={{
-            writer: $in.writer,
-            rows: $ctx.finish.statements,
-            ownership: External.AstPayloadOwnership.BorrowingText
-        }}
-    />
-
-    <Call
         fn="publication"
-        in={[
-            $ctx.publish_span,
-            $ctx.finish.uses_allocator
-        ]}
+        in={{
+            emit: $in.emit,
+            output: $ctx.finish
+        }}
     />
 
     <Return value={$ctx.publication} />

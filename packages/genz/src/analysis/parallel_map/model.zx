@@ -1,5 +1,4 @@
-import type { AstWriter } from "ast_rows"
-import type { Lowering } from "lowering_host"
+import type { EmitState } from "@/analysis/lower_state/emit"
 
 export enum Stage {
     Target,
@@ -55,15 +54,14 @@ export type StartInput = {
 }
 
 export type StepInput = {
-    writer: AstWriter,
+    emit: EmitState,
     state_active: bool,
     cursor: Cursor,
     receipt: u32
 }
 
 export type FinishInput = {
-    frame: Lowering,
-    writer: AstWriter,
+    emit: EmitState,
     auxiliary_base: u64,
     state_active: bool,
     shared: bool,
@@ -71,7 +69,13 @@ export type FinishInput = {
     reply: WorkerReply
 }
 
+export type StartOutput = {
+    next_expression?: u32,
+    cursor?: Cursor
+}
+
 export type StepOutput = {
+    emit: EmitState,
     next_expression?: u32,
     worker_request?: WorkerRequest,
     cursor?: Cursor,

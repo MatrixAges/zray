@@ -2,11 +2,11 @@
     <Type from="request" as="Pop" />
     <Type from="execute_model" as="Execute" />
 
-    <Args in={Pop.Source} out={Execute.Published} />
+    <Args in={Pop.RunInput} out={Execute.Published} />
 
     <Call
         fn="layout"
-        in={$in.pick("ast", "represented", "source_type")}
+        in={$in.pick("emit", "represented", "source_type")}
     />
 
     <Call
@@ -26,27 +26,30 @@
     <Call
         module="prepare_element"
         in={{
-            source: $in,
+            emit: $ctx.layout.emit,
             choice: $ctx.query
         }}
     />
 
-    <Call fn="@/ast/rows/origin" in={$in.ast.writer} />
+    <Call
+        fn="@/analysis/lower_state/emit.emitOrigin"
+        in={$ctx.prepare_element.emit}
+    />
 
     <Call
         fn="request"
         in={[
-            $in,
-            $ctx.layout,
-            $ctx.prepare_element,
-            $ctx.origin
+            $in.omit("emit"),
+            $ctx.layout.value,
+            $ctx.prepare_element.element,
+            $ctx.emitOrigin
         ]}
     />
 
     <Call
         module="execute"
         in={{
-            writer: $in.ast.writer,
+            emit: $ctx.prepare_element.emit,
             pop: $ctx.request
         }}
     />

@@ -1,0 +1,129 @@
+import fillBools from "./fill_bools"
+import fillU64s from "./fill_u64s"
+import readSync from "./read_sync"
+import saveSymbols from "./save_symbols"
+
+import type { ActiveBody, LowerState } from "@/analysis/lower_state"
+import type { EmitState } from "@/analysis/lower_state/emit"
+import type { Preparation, StatementsSync } from "../phase"
+import type { SavedSymbols } from "./model"
+
+export type Input = {
+    emit: EmitState,
+    body: ActiveBody,
+    prepare: Preparation,
+    save_symbols: bool,
+    prev_saved_symbols?: SavedSymbols
+}
+
+export type Output = {
+    emit: EmitState,
+    body: ActiveBody,
+    saved_symbols?: SavedSymbols,
+    stmt_sync?: StatementsSync
+}
+
+export default function (in: Input): Output {
+    const prep = in.prepare
+    const lower = in.emit.lower
+    const flags = lower.flags
+
+    const base_used = fillBools({
+        count: lower.used.length,
+        value: prep.used_fill
+    })
+
+    const used = match {
+        prep.txn_sym.is_not_null => markTxnSym(base_used, prep.txn_sym),
+        _ => base_used
+    }
+
+    const borrowed = fillBools({
+        count: lower.symbols.borrowed_symbols.length,
+        value: false
+    })
+
+    const mutable = fillBools({
+        count: lower.symbols.mutable_symbols.length,
+        value: false
+    })
+
+    const reads = fillU64s({
+        count: lower.cache_reads.length,
+        value: prep.read_fill
+    })
+
+    const next_lower: LowerState = {
+        ...lower,
+        names: toBytesList(prep.names),
+        used,
+        cache_reads: reads,
+        placement: {
+            scratch_sites: prep.placement.sites,
+            scratch_loops: prep.placement.iterations,
+            store_backed: prep.placement.store_backed,
+            ephemeral_getters: prep.placement.ephemeral_getters,
+            proven_bounds: prep.proven_bounds,
+            used: 0
+        },
+        symbols.borrowed_symbols: borrowed,
+        symbols.mutable_symbols: mutable,
+        flags.borrow_input: prep.borrow_input,
+        flags.allows_allocation: prep.allows_allocation
+    }
+
+    const next_body: ActiveBody = {
+        ...in.body,
+        effective_store_mode: prep.store_mode
+    }
+
+    const next_emit: EmitState = {
+        log: in.emit.log,
+        cache: in.emit.cache,
+        lower: next_lower
+    }
+
+    if (in.save_symbols) {
+        return {
+            emit: next_emit,
+            body: next_body,
+            saved_symbols: saveSymbols(next_lower),
+            stmt_sync: readSync(next_lower)
+        }
+    }
+
+    return {
+        emit: next_emit,
+        body: next_body,
+        saved_symbols: in.prev_saved_symbols,
+        stmt_sync: null
+    }
+}
+
+function markTxnSym(used: bool[], sym: u64): bool[] {
+    if (sym >= used.length) {
+        return used
+    }
+
+    return used.with(sym, true)
+}
+
+function toBytesList(items: string[]): u8[][] {
+    if (items.is_empty) {
+        return []
+    }
+
+    const init: u8[][] = Array.withCapacity(items.length)
+
+    return loop({
+        idx: 0,
+        out: init
+    }, {
+        while: s => s.idx < items.length,
+        next: s => {
+            s.out = s.out.push(items[s.idx].bytes).value
+            s.idx += 1
+        },
+        return: s => s.out
+    })
+}

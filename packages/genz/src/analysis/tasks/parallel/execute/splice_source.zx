@@ -1,0 +1,19 @@
+import type { SpliceSource } from "@/analysis/expressions/read"
+import type { ExpressionMap, LowerState } from "@/analysis/lower_state"
+
+export type Input = LowerState
+
+export type Output = SpliceSource
+
+export default function (in: Input): Output {
+    const iteration: ExpressionMap? = match {
+        in.iteration_stack.is_not_empty =>
+            in.iteration_stack[in.iteration_stack.length - 1].cache,
+        _ => null
+    }
+
+    return {
+        regular: in.cache,
+        iteration
+    }
+}

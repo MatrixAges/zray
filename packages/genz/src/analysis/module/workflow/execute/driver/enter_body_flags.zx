@@ -1,0 +1,37 @@
+import type { EmitState } from "@/analysis/lower_state/emit"
+import type { BodyRequest } from "../kind/operation"
+import type { BodyFlagsSaved } from "./model"
+
+export type Input = {
+    emit: EmitState,
+    req: BodyRequest
+}
+
+export type Output = {
+    emit: EmitState,
+    saved: BodyFlagsSaved
+}
+
+export default function (in: Input): Output {
+    const lower = in.emit.lower
+    const prev = lower.flags
+
+    return {
+        emit: {
+            log: in.emit.log,
+            cache: in.emit.cache,
+            lower: {
+                ...lower,
+                flags: {
+                    ...prev,
+                    public_value_output: in.req.public_value_output,
+                    thread_state: in.req.thread
+                }
+            }
+        },
+        saved: {
+            prior_public_value: prev.public_value_output,
+            prior_thread: prev.thread_state
+        }
+    }
+}

@@ -1,0 +1,19 @@
+import type { EmitState } from "@/analysis/lower_state/emit"
+import type { State as Operation } from "../kind/operation"
+
+export type Input = {
+    emit: EmitState,
+    op: Operation
+}
+
+export type Output = Operation
+
+export default function (in: Input): Output {
+    const queue = in.emit.lower.function_requests
+
+    return {
+        ...in.op,
+        queued_ids: copy(queue.ids),
+        queued_forms: copy(queue.forms)
+    }
+}

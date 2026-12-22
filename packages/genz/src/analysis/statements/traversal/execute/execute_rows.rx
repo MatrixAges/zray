@@ -1,23 +1,26 @@
 <Module>
     <Type from="model" as="Execution" />
 
-    <Args
-        in={[
-            Execution.ScheduleWalk.Omit("pause", "effects"),
-            Execution.ScopeWalk
-        ]}
-        out={Execution.ScheduleWalk}
+    <Args in={Execution.ExecuteRowsInput} out={Execution.WalkRun} />
+
+    <Call
+        module="scope"
+        in={{
+            emit: $in.emit,
+            walk: $in.rows
+        }}
     />
 
-    <Call module="scope" in={$in[1]} />
-
-    <If on={$ctx.scope.waiting}>
+    <If on={$ctx.scope.walk.waiting}>
         <Return
             value={{
-                ...$in[0],
-                effects: $ctx.scope.effects,
-                pause: Execution.SchedulePause.Rows($ctx.scope),
-                waiting: true
+                emit: $ctx.scope.emit,
+                walk: {
+                    ...$in.walk,
+                    effects: $ctx.scope.walk.effects,
+                    pause: Execution.SchedulePause.Rows($ctx.scope.walk),
+                    waiting: true
+                }
             }}
         />
     </If>
@@ -25,9 +28,9 @@
     <Call
         fn="save_scope_writes"
         in={[
-            $in[0].state,
-            $in[0].plan.scopes[$in[0].index],
-            $ctx.scope.writes
+            $in.walk.state,
+            $in.walk.plan.scopes[$in.walk.index],
+            $ctx.scope.walk.writes
         ]}
     />
 
@@ -35,15 +38,20 @@
         fn="advance"
         in={[
             {
-                ...$in[0].omit("state"),
-                effects: $ctx.scope.effects,
+                ...$in.walk.omit("state"),
+                effects: $ctx.scope.walk.effects,
                 pause: null
             },
             $ctx.save_scope_writes,
-            $in[0].child,
-            $ctx.scope.valid
+            $in.walk.child,
+            $ctx.scope.walk.valid
         ]}
     />
 
-    <Return value={$ctx.advance} />
+    <Return
+        value={{
+            emit: $ctx.scope.emit,
+            walk: $ctx.advance
+        }}
+    />
 </Module>

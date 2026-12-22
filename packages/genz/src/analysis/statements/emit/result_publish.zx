@@ -1,96 +1,88 @@
 import { AstPayloadOwnership } from "ast_rows"
 import { requireAllocation } from "memory"
 
-import {
-    collectSpans as collectAstSpans,
-    effects,
-    origin as readAstOrigin,
-    publish as publishAstRows
-} from "@/ast/rows"
-import { publishSpan } from "@/ast/statements/publish"
+import { emitOrigin, emitPublish } from "@/analysis/lower_state/emit"
+import { effects } from "@/ast/rows"
 
 import { commit, finish, initialize, ordinary, save } from "../result"
+import { collectAstSpans, publishSpan } from "../rows"
 
-import type { AstWriter, StatementSpan } from "ast_rows"
-import type { Lowering } from "lowering_host"
+import type { StatementSpan } from "ast_rows"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { CommitApply } from "../../store/transaction"
+import type { SpanOutput as Output } from "../rows"
 
 export type Input = {
-    frame: Lowering,
-    writer: AstWriter,
+    emit: EmitState,
     parts: StatementSpan[],
     transaction: bool,
     commit_apply?: CommitApply,
     value?: u32
 }
 
-export type Output = StatementSpan
-
 export default function (in: Input): Output {
-    const { frame, writer, parts, transaction, commit_apply, value } = in
+    const { emit, parts, transaction, commit_apply, value } = in
 
-    const bases = readAstOrigin(writer)
+    const bases = emitOrigin(emit)
 
     const built = match {
         !transaction => ordinary({
-            frame,
             value,
             transaction,
             bases
         }),
-        _ => finish(commit(save([
+        _ => finish(commit(save(
             initialize({
-                frame,
                 value,
                 transaction,
                 commit_apply,
                 bases
-            }),
-            writer
-        ])))
+            })
+        )))
     }
 
     requireAllocation(built.valid)
 
     const expressions = built.expressions
 
-    if (expressions.is_not_null) {
-        const published = publishAstRows([
-            writer,
-            {
+    const after_expr: EmitState = match {
+        expressions.is_not_null => emitPublish({
+            state: emit,
+            publication: {
                 expression: {
                     source: expressions,
                     forms: built.forms,
                     ownership: AstPayloadOwnership.Owned
                 }
             }
-        ])
+        }).state,
+        _ => emit
     }
 
-    const span = publishSpan({
-        writer,
+    const spanned = publishSpan({
+        emit: after_expr,
         rows: built.statements,
         variables: null,
         ownership: AstPayloadOwnership.Owned
     })
 
-    const published_effects = publishAstRows([
-        writer,
-        {
+    const after_effects = emitPublish({
+        state: spanned.emit,
+        publication: {
             effects: effects([
                 built.serial,
                 false
             ])
         }
-    ])
+    })
 
-    return collectAstSpans([
-        writer,
-        [],
-        [],
+    return collectAstSpans({
+        emit: after_effects.state,
+        starts: [],
+        counts: [],
         parts,
-        span,
-        true,
-        false
-    ])
+        last: spanned.span,
+        at_tail: true,
+        declarations: false
+    })
 }

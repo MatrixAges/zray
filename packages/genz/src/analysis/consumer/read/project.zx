@@ -9,12 +9,12 @@ import {
 } from "../../expressions/read"
 import requireRow from "../../expressions/require_row"
 
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Cursor as Source } from "./model"
 
 export type Input =
     Source.Pick(
-        "frame",
-        "writer",
+        "emit",
         "table",
         "members",
         "length_type",
@@ -30,36 +30,42 @@ export type Input =
     }
 
 export type Output = {
+    emit: EmitState,
     value?: u32,
     child?: u32,
     target?: u32
 }
 
 export default function (in: Input): Output {
-    const { frame, writer, table, members, kind, payload, value } = in
+    const { emit, table, members, kind, payload, value } = in
 
     if (kind == ExpressionKind.Index) {
         const { target, position } = in
 
         if (target.is_not_null && position.is_not_null) {
+            const indexed = emitIndex({
+                emit,
+                values: target,
+                position
+            })
+
             return {
-                value: emitIndex({
-                    frame,
-                    writer,
-                    values: target,
-                    position
-                })
+                emit: indexed.emit,
+                value: indexed.value
             }
         }
 
         const operand = table.lhs[payload]
 
+        const list_items = readList([
+            emit,
+            table.types[operand],
+            value
+        ])
+
         return {
-            target: readList([
-                writer,
-                table.types[operand],
-                value
-            ]),
+            emit: list_items.emit,
+            target: list_items.value,
             child: table.rhs[payload]
         }
     }
@@ -67,20 +73,22 @@ export default function (in: Input): Output {
     if (kind == ExpressionKind.Length) {
         const operand = table.lhs[payload]
 
-        const items =
-            readList([
-                writer,
-                table.types[operand],
-                value
-            ])
+        const items = readList([
+            emit,
+            table.types[operand],
+            value
+        ])
+
+        const measured = emitLength({
+            emit: items.emit,
+            source: items.value,
+            type_expr: requireRow(in.length_type),
+            buffered: false
+        })
 
         return {
-            value: emitLength({
-                writer,
-                source: items,
-                type_expr: requireRow(in.length_type),
-                buffered: false
-            })
+            emit: measured.emit,
+            value: measured.value
         }
     }
 
@@ -100,6 +108,7 @@ export default function (in: Input): Output {
 
     if (unboxed) {
         return {
+            emit,
             value
         }
     }
@@ -111,12 +120,15 @@ export default function (in: Input): Output {
         tuple
     })
 
+    const field_out = emitField({
+        emit,
+        target: value,
+        name,
+        owned_name: tuple
+    })
+
     return {
-        value: emitField({
-            writer,
-            target: value,
-            name,
-            owned_name: tuple
-        })
+        emit: field_out.emit,
+        value: field_out.value
     }
 }

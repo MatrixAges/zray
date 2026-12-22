@@ -1,9 +1,17 @@
-import { projectOwnership } from "@/ast/rows"
+import { StateValueMode } from "ast_rows"
 
-import type { ConvertedValue as Output } from "ast_rows"
+import { convertStateValue } from "@/analysis/state/conversion"
+
+import type { ConvertedValue } from "ast_rows"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Continuation as Request } from "./execute_model"
 
 export type Input = [Request, bool]
+
+export type Output = {
+    emit: EmitState,
+    value: ConvertedValue
+}
 
 export default function (in: Input): Output {
     const [request, project] = in
@@ -11,17 +19,38 @@ export default function (in: Input): Output {
 
     if (!project) {
         return {
-            root: value,
-            binding: 0,
-            body: 0
+            emit: request.emit,
+            value: {
+                root: value,
+                binding: 0,
+                body: 0
+            }
         }
     }
 
-    return projectOwnership([
-        request.writer,
-        owner,
-        value,
+    const projected = convertStateValue({
+        state: request.emit,
         type_id,
-        null
-    ])
+        value,
+        mode: StateValueMode.ProjectOwnership,
+        bind: false,
+        ownership: {
+            origin: owner,
+            slot: null
+        }
+    })
+
+    const binding: u64 = match {
+        projected.conversion.parts.is_not_empty => projected.conversion.parts[0],
+        _ => 0
+    }
+
+    return {
+        emit: projected.state,
+        value: {
+            root: projected.conversion.root,
+            binding,
+            body: projected.conversion.last
+        }
+    }
 }

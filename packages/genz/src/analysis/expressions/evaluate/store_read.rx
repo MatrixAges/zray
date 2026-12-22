@@ -1,7 +1,8 @@
 <Module>
     <Type from="store_source" as="Store" />
+    <Type from="../read/finish_represented" as="Finished" />
 
-    <Args in={Store.Input} out={u32} />
+    <Args in={Store.Input} out={Finished.Output} />
 
     <Call fn="store_source" in={$in} />
 
@@ -13,23 +14,23 @@
     <Call fn="store_source.requireAllocation" in={$ctx.store.valid} />
 
     <Call
-        fn="store_source.publishAstRows"
-        in={[
-            $in.writer,
-            {
+        fn="store_source.emitPublish"
+        in={{
+            state: $in.emit,
+            publication: {
                 expression: {
                     source: $ctx.store.nodes,
                     forms: $ctx.store.forms,
                     ownership: Store.AstPayloadOwnership.BorrowingText
                 }
             }
-        ]}
+        }}
     />
 
     <Call
         module="store_observe"
         in={{
-            writer: $in.writer,
+            emit: $ctx.emitPublish.state,
             slot: $ctx.store_source.slot,
             ephemeral: $ctx.store_source.ephemeral,
             value: $ctx.store.root
@@ -44,22 +45,26 @@
         <Call
             fn="../../state/list/emit/emit_borrowed"
             in={{
-                lower: $in.frame,
-                writer: $in.writer,
+                state: $ctx.store_observe.emit,
                 type_id: $in.type_id,
-                value: $ctx.store_observe
+                value: $ctx.store_observe.value
             }}
         />
 
-        <Return value={$ctx.emit_borrowed} />
+        <Return
+            value={{
+                emit: $ctx.emit_borrowed.state,
+                value: $ctx.emit_borrowed.root
+            }}
+        />
     </If>
 
     <Call
         module="../read/convert_represented"
         in={{
-            source: $in.conversion,
+            state: $ctx.store_observe.emit,
             type_id: $in.type_id,
-            value: $ctx.store_observe
+            value: $ctx.store_observe.value
         }}
     />
 

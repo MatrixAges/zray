@@ -1,22 +1,26 @@
-import { collectSpans as collectAstSpans } from "@/ast/rows"
-
 import { reference as unpackSpan } from "../../tasks/worker/execute"
+import { collectAstSpans } from "../rows"
 import commit from "../traversal/commit"
 
-import type { AstWriter } from "ast_rows"
-import type { Output } from "../traversal/commit"
+import type { EmitState } from "@/analysis/lower_state/emit"
+import type { Output as Committed } from "../traversal/commit"
 
 export type Input = [
-    AstWriter,
+    EmitState,
     u64,
     u64,
     u64,
     bool
 ]
 
+export type Output = {
+    emit: EmitState,
+    committed: Committed
+}
+
 export default function (in: Input): Output {
     const [
-        writer,
+        emit,
         index,
         prefix_span,
         emitted,
@@ -26,27 +30,33 @@ export default function (in: Input): Output {
     const prefix = unpackSpan(prefix_span)
 
     const combined = match {
-        prefix.count.is_not_zero => collectAstSpans([
-            writer,
-            [],
-            [],
-            [
+        prefix.count.is_not_zero => collectAstSpans({
+            emit,
+            starts: [],
+            counts: [],
+            parts: [
                 prefix_span,
                 emitted
             ],
-            0,
-            true,
-            false
-        ]),
-        _ => emitted
+            last: 0,
+            at_tail: true,
+            declarations: false
+        }),
+        _ => ({
+            emit,
+            span: emitted
+        })
     }
 
-    const span = unpackSpan(combined)
+    const span = unpackSpan(combined.span)
 
-    return commit({
-        row: index,
-        start: span.start,
-        count: span.count,
-        consumed_previous
-    })
+    return {
+        emit: combined.emit,
+        committed: commit({
+            row: index,
+            start: span.start,
+            count: span.count,
+            consumed_previous
+        })
+    }
 }

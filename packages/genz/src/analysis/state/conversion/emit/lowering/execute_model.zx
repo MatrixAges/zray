@@ -1,18 +1,11 @@
 import type {
-    AstWriter,
     OwnershipRequest,
     StateConversion,
     StatementValue
 } from "ast_rows"
 import type { Ast as OriginAst } from "@/analysis/construction"
-import type {
-    Execute as ConstructionExecute
-} from "@/analysis/construction/execute/execute_model"
-import type {
-    Converted as EntryConverted,
-    Execute as EntryExecute
-} from "../../../entry/emit/execute_model"
-import type { Input as Preparation } from "../../prepare/model"
+import type { EmitState } from "@/analysis/lower_state/emit"
+import type { Mode } from "../../model"
 import type { Output } from "../model"
 
 export type ProjectionExtra = {
@@ -26,7 +19,11 @@ export type ProjectionExtra = {
     declaration_base: u32
 }
 
-export type Execute = Preparation.Omit("check_view") & {
+export type Execute = {
+    state: EmitState,
+    type_id: u32,
+    mode: Mode,
+    value: u32,
     bind: bool,
     state_active?: bool,
     list_items?: bool,
@@ -34,28 +31,21 @@ export type Execute = Preparation.Omit("check_view") & {
     projection?: ProjectionExtra
 }
 
-export type Request = {
-    conversion?: Execute,
-    construct?: ConstructionExecute,
-    entry?: EntryExecute
+export type Bound = StatementValue & {
+    state: EmitState
 }
 
-export type Bound = StatementValue
-
-export type Emitted = StateConversion
-
-export type Dispatch = {
-    conversion?: Emitted,
-    construct?: u32,
-    entry?: EntryConverted
+export type Emitted = StateConversion & {
+    state: EmitState
 }
 
 export type PublishAst = {
-    writer: AstWriter,
+    state: EmitState,
     output: Output
 }
 
 export type Published = {
+    state: EmitState,
     root: u32,
     binding: u64,
     body: u64

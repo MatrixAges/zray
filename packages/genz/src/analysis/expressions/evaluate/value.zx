@@ -2,8 +2,10 @@ import integers from "std:integer"
 import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
 import { ExpressionKind, UnaryOperator } from "core/expression_table/kinds"
 import { scalar_void } from "core/type_table/const"
-import host from "lowering_host"
-import { LowerTerm, StoredType } from "lowering_host"
+import { LowerTerm } from "lowering_host"
+
+import { emitMaterialize } from "@/analysis/lower_state/emit"
+import { Representation } from "@/ast/builder/types"
 
 import { lower as lowerCapture, publish as publishCapture } from "../../capture"
 import { normalize_flag, renew_flag } from "../../uniqueness/function/plan"
@@ -15,14 +17,23 @@ import conditionalOperands from "./conditional_operands"
 import endianness from "./lower_endianness"
 import throwResult from "./throw_result"
 import dispatchResult from "./value_dispatch"
+import finishRoute from "./value_route"
 import valueTuple from "./value_tuple"
 
-import type { Input, Output } from "./value_model"
+import type { EmitState } from "@/analysis/lower_state/emit"
+import type { Output as TupleOutput } from "../aggregate/execute"
+import type { Output as ConditionalOutput } from "./conditional"
+import type { Input, Output, Resume } from "./value_model"
 
 export type { Input, Output } from "./value_model"
 
+export type ThrowType = {
+    emit: EmitState,
+    type_expr: u32
+}
+
 export default function (in: Input): Output {
-    const { frame, writer, expressions, id } = in
+    const { expressions, id } = in
 
     const row: u64 = id
     const kind = expressions.kinds[row]
@@ -31,211 +42,284 @@ export default function (in: Input): Output {
         kind == ExpressionKind.Unary &&
             decodeUnaryOperator(expressions.rhs[row]) == UnaryOperator.Throw
     ) {
-        if (in.resume.is_not_null && in.resume.receipt.expression.is_not_null) {
-            const throw_type = expressions.types[row]
+        return lowerThrow(in, row)
+    }
 
-            const type_expr = match {
-                throw_type == scalar_void => 0,
-                _ => host.materializeType(frame, throw_type, StoredType.Layout)
+    if (in.resume.is_not_null) {
+        return resumeValue(in.emit, in.resume)
+    }
+
+    return startValue(in, row)
+}
+
+function lowerThrow(req: Input, row: u64): Output {
+    const { emit, expressions } = req
+
+    if (req.resume.is_not_null && req.resume.receipt.expression.is_not_null) {
+        const throw_type = expressions.types[row]
+        const resolved = materializeThrowType(emit, throw_type)
+
+        const thrown = throwResult({
+            emit: resolved.emit,
+            type_id: throw_type,
+            type_expr: resolved.type_expr,
+            value: req.resume.receipt.expression
+        })
+
+        return {
+            emit: thrown.emit,
+            expression: thrown.value
+        }
+    }
+
+    return {
+        emit,
+        work: {
+            expression: {
+                id: expressions.lhs[row],
+                layout: false
             }
+        }
+    }
+}
+
+function resumeValue(emit: EmitState, resumed: Resume): Output {
+    const { state, receipt } = resumed
+
+    if (state.tuple.is_not_null && receipt.expression.is_not_null) {
+        return emitTuple(
+            layoutTuple({
+                emit,
+                cursor: state.tuple,
+                value: receipt.expression
+            })
+        )
+    }
+
+    if (state.conditional.is_not_null && receipt.expression.is_not_null) {
+        return emitConditional(
+            conditional({
+                emit,
+                pending: state.conditional,
+                value: receipt.expression
+            })
+        )
+    }
+
+    if (state.capture.is_not_null && receipt.expression.is_not_null) {
+        const captured = publishCapture({
+            emit,
+            plan: state.capture,
+            value: receipt.expression
+        })
+
+        return {
+            emit: captured.emit,
+            expression: captured.value
+        }
+    }
+
+    if (state.dereference.is_not_null && receipt.expression.is_not_null) {
+        if (state.dereference) {
+            const deref = emitDereference({
+                emit,
+                value: receipt.expression
+            })
 
             return {
-                expression: throwResult({
-                    writer,
-                    type_id: throw_type,
-                    type_expr,
-                    value: in.resume.receipt.expression
-                })
+                emit: deref.emit,
+                expression: deref.value
             }
         }
 
         return {
-            work: {
-                expression: {
-                    id: expressions.lhs[row],
-                    layout: false
-                }
-            }
+            emit,
+            expression: receipt.expression
         }
     }
 
-    if (in.resume.is_not_null) {
-        const { state, receipt } = in.resume
+    return {
+        emit
+    }
+}
 
-        if (state.tuple.is_not_null && receipt.expression.is_not_null) {
-            return dispatchResult({
-                tuple: layoutTuple({
-                    cursor: state.tuple,
-                    value: receipt.expression
-                })
-            })
-        }
+function startValue(req: Input, row: u64): Output {
+    const { expressions, id } = req
 
-        if (state.conditional.is_not_null && receipt.expression.is_not_null) {
-            return dispatchResult({
-                conditional: conditional({
-                    pending: state.conditional,
-                    value: receipt.expression
-                })
-            })
-        }
+    const kind = expressions.kinds[row]
 
-        if (state.capture.is_not_null && receipt.expression.is_not_null) {
-            return {
-                expression: publishCapture({
-                    plan: state.capture,
-                    value: receipt.expression
-                })
-            }
-        }
+    if (req.forced_tuple) {
+        return runTuple(req.emit, req)
+    }
 
-        if (state.dereference.is_not_null && receipt.expression.is_not_null) {
-            if (state.dereference) {
-                return {
-                    expression: emitDereference({
-                        writer,
-                        value: receipt.expression
-                    })
-                }
-            }
+    const folded = resolveEndianness(req, kind)
 
-            return {
-                expression: receipt.expression
-            }
+    if (folded.value.is_not_null) {
+        return {
+            emit: folded.emit,
+            expression: folded.value
         }
     }
 
-    if (in.forced_tuple) {
-        return dispatchResult({
-            tuple: valueTuple(in)
-        })
-    }
-
+    const next_emit = folded.emit
     const type_id: u64 = expressions.types[row]
-
-    if (kind == ExpressionKind.Binary) {
-        const folded = endianness({
-            writer,
-            expressions: expressions.pick(
-                "kinds",
-                "strings",
-                "lhs",
-                "rhs",
-                "extra"
-            ),
-            functions: in.functions,
-            native_names: in.native_names,
-            id
-        })
-
-        if (folded.is_not_null) {
-            return {
-                expression: folded
-            }
-        }
-    }
 
     const value_function = match kind {
         ExpressionKind.Call =>
-            in
+            req
             .value_functions[expressions.extra[expressions.lhs[row]]],
         _ => false
     }
 
-    const flags: u64 = row < in.flags.length ? in.flags[row] : 0
+    const flags: u64 = row < req.flags.length ? req.flags[row] : 0
 
     const routed = dispatch({
-        active: in.active,
+        active: req.active,
         cache: {
-            state: in.cache,
+            state: req.cache,
             key: id
         },
         normalize: integers.andBits(flags, normalize_flag).is_not_zero,
         renew: integers.andBits(flags, renew_flag).is_not_zero,
         kind,
-        type_kind: in.types.kinds[type_id],
-        query: in.queries[type_id],
+        type_kind: req.types.kinds[type_id],
+        query: req.queries[type_id],
         value_function
     })
 
     const { probe } = routed
 
-    const route = in.forced_capture ? Expression.Capture : routed.route
+    const route = req.forced_capture ? Expression.Capture : routed.route
 
-    switch (route) {
-        case Expression.Value: return {
-            dereference: false,
-            work: {
-                expression: {
-                    id,
-                    layout: false,
-                    probe
-                }
-            }
-        }
-        case Expression.Dereference: return {
-            dereference: true,
-            work: {
-                expression: {
-                    id,
-                    layout: false,
-                    probe
-                }
-            }
-        }
-        case Expression.Object: return {
-            term: LowerTerm.ValueObject
-        }
-        case Expression.Capture: return dispatchResult({
-            capture: lowerCapture({
-                frame,
-                writer,
-                id,
-                types: in.types,
-                expressions: expressions.pick("types", "lhs"),
-                by_value: true
-            })
+    if (route == Expression.Capture) {
+        const capture = lowerCapture({
+            emit: next_emit,
+            id,
+            types: req.types,
+            expressions: expressions.pick("types", "lhs"),
+            by_value: true
         })
-        case Expression.Tuple: return dispatchResult({
-            tuple: valueTuple(in)
+
+        return dispatchResult({
+            emit: capture.emit,
+            capture: capture.plan
         })
-        case Expression.Collection: return {
-            term: LowerTerm.CollectionLayout
-        }
-        case Expression.Scope: return {
-            term: LowerTerm.ValueScope
-        }
-        case Expression.Iteration: return {
-            term: LowerTerm.ValueIteration
-        }
-        case Expression.Match: return {
-            term: LowerTerm.ValueMatch
-        }
-        case Expression.UnionValue: return {
-            term: LowerTerm.ValueUnionValue
-        }
-        case Expression.UnionMatch: return {
-            term: LowerTerm.ValueUnionMatch
-        }
-        case Expression.Conditional: return dispatchResult({
-            conditional: conditional({
+    }
+
+    if (route == Expression.Tuple) {
+        return runTuple(next_emit, req)
+    }
+
+    if (route == Expression.Conditional) {
+        return emitConditional(
+            conditional({
+                emit: next_emit,
                 pending: {
-                    writer,
                     layout: true,
                     branches: conditionalOperands({
-                        shared: in.shared,
-                        type_kinds: in.types.kinds,
+                        shared: req.shared,
+                        type_kinds: req.types.kinds,
                         expression_types: expressions.types,
-                        frame,
-                        writer,
                         expressions: expressions.pick("rhs", "lhs", "extra"),
                         id
                     })
                 }
             })
+        )
+    }
+
+    return finishRoute({
+        emit: next_emit,
+        route,
+        id,
+        probe
+    })
+}
+
+function runTuple(emit: EmitState, req: Input): Output {
+    return emitTuple(
+        valueTuple({
+            emit,
+            expressions: req.expressions.pick(
+                "types",
+                "kinds",
+                "lhs",
+                "rhs",
+                "extra"
+            ),
+            id: req.id,
+            types: req.types,
+            active: req.active,
+            selected: req.selected,
+            unboxed: req.unboxed,
+            forced_tuple: req.forced_tuple
         })
-        case Expression.Invocation: return {
-            term: LowerTerm.ValueCall
+    )
+}
+
+function emitTuple(tuple: TupleOutput): Output {
+    return dispatchResult({
+        emit: tuple.emit,
+        tuple: {
+            work: tuple.work,
+            expression: tuple.expression
         }
+    })
+}
+
+function emitConditional(cond: ConditionalOutput): Output {
+    return dispatchResult({
+        emit: cond.emit,
+        conditional: {
+            pending: cond.pending,
+            operand: cond.operand,
+            expression: cond.expression
+        }
+    })
+}
+
+function resolveEndianness(
+    req: Input,
+    kind: ExpressionKind
+): { emit: EmitState, value?: u32 } {
+    if (kind != ExpressionKind.Binary) {
+        return {
+            emit: req.emit,
+            value: null
+        }
+    }
+
+    return endianness({
+        emit: req.emit,
+        expressions: req.expressions.pick(
+            "kinds",
+            "strings",
+            "lhs",
+            "rhs",
+            "extra"
+        ),
+        functions: req.functions,
+        native_names: req.native_names,
+        id: req.id
+    })
+}
+
+function materializeThrowType(emit: EmitState, type_id: u32): ThrowType {
+    if (type_id == scalar_void) {
+        return {
+            emit,
+            type_expr: 0
+        }
+    }
+
+    const mat = emitMaterialize({
+        state: emit,
+        type_id,
+        representation: Representation.Layout
+    })
+
+    return {
+        emit: mat.state,
+        type_expr: mat.id
     }
 }

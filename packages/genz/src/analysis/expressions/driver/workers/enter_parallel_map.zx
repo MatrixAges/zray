@@ -1,0 +1,121 @@
+import { emptyExpressionMap } from "@/analysis/lower_state"
+
+import { WorkerKind } from "../model"
+
+import type { LowerState } from "@/analysis/lower_state"
+import type { ParallelMapWorkerRequest } from "@/analysis/tasks/parallel/execute/model"
+import type { SavedWorker } from "../model"
+
+export type Input = {
+    parent: LowerState,
+    req: ParallelMapWorkerRequest
+}
+
+export type Output = {
+    lower: LowerState,
+    saved: SavedWorker
+}
+
+export default function (in: Input): Output {
+    const { parent, req } = in
+
+    const empty_bytes: u8[] = []
+
+    const prev_elem = match req.elem_sym < parent.names.length {
+        true => parent.names[req.elem_sym],
+        _ => empty_bytes
+    }
+
+    const prev_idx = match req.idx_sym < parent.names.length {
+        true => parent.names[req.idx_sym],
+        _ => empty_bytes
+    }
+
+    const prev_ctx = match req.ctx_sym < parent.names.length {
+        true => parent.names[req.ctx_sym],
+        _ => empty_bytes
+    }
+
+    const names1 = setName(parent.names, req.elem_sym, "__zx_pm_item".bytes)
+    const names2 = setName(names1, req.idx_sym, "__zx_pm_idx".bytes)
+    const names3 = setName(names2, req.ctx_sym, "__zx_pm_ctx".bytes)
+
+    const worker_lower: LowerState = {
+        ...parent,
+        cache: emptyExpressionMap({}),
+        symbols: {
+            state_symbols: { count: 0, keys: [], buckets: [] },
+            stack_symbols: { count: 0, keys: [], buckets: [] },
+            borrowed_symbols: fillBool(parent.used.length),
+            mutable_symbols: parent.symbols.mutable_symbols
+        },
+        names: names3,
+        used: fillBool(parent.used.length),
+        cache_reads: fillU64(parent.cache_reads.length),
+        reference_storage: [],
+        flags.state_active: false,
+        flags.value_output: false,
+        flags.public_value_output: false,
+        flags.abi_state: false,
+        flags.borrow_input: false,
+        flags.thread_state: false,
+        flags.thread_return: false,
+        flags.allows_allocation: true,
+        flags.uses_allocator: false,
+        placement.used: 0
+    }
+
+    return {
+        lower: worker_lower,
+        saved: {
+            kind: WorkerKind.ParallelMap,
+            saved_lower: parent,
+            restore_names: [],
+            auxiliary_base: parent.auxiliary.tags.length,
+            pm_syms: {
+                elem_sym: req.elem_sym,
+                idx_sym: req.idx_sym,
+                ctx_sym: req.ctx_sym,
+                prev_elem,
+                prev_idx,
+                prev_ctx
+            }
+        }
+    }
+}
+
+function setName(names: u8[][], sym: u32, val: u8[]): u8[][] {
+    const idx: u64 = sym
+
+    if (idx < names.length) {
+        return copy(names).with(idx, val)
+    }
+
+    return names
+}
+
+function fillBool(count: u64): bool[] {
+    const empty: bool[] = []
+
+    return loop({ idx: 0, out: empty }, {
+        while: s => s.idx < count,
+        next: s => {
+            s.out = s.out.push(false).value
+            s.idx += 1
+        },
+        return: s => s.out
+    })
+}
+
+function fillU64(count: u64): u64[] {
+    const empty: u64[] = []
+
+    return loop({ idx: 0, out: empty }, {
+        while: s => s.idx < count,
+        next: s => {
+            s.out = s.out.push(0).value
+            s.idx += 1
+        },
+        return: s => s.out
+    })
+}

@@ -4,120 +4,159 @@
     <Args in={SIMD.Request} out={SIMD.Response} />
 
     <If on={$in.receipt.is_not_null}>
-        <Call module="resume" in={$in.receipt} />
+        <Call
+            module="resume"
+            in={{
+                emit: $in.emit,
+                work: $in.receipt.work,
+                value: $in.receipt.value
+            }}
+        />
 
         <If on={$ctx.resume.work.is_not_null}>
             <Return
                 value={{
+                    emit: $ctx.resume.emit,
                     work: {
                         ...$ctx.resume.work,
                         consumer_pending: $in.receipt.work.consumer_pending
                     }
                 }}
             />
+
+            <Else>
+                <If
+                    on={$in.receipt.work.consumer_pending.is_not_null &&
+                        $in.consumer.is_not_null}
+                >
+                    <Call
+                        module="../../consumer/execute/run"
+                        in={{
+                            source: $in.consumer.source,
+                            facts: $in.consumer.facts,
+                            resolved: {
+                                cursor: $in.receipt.work.consumer_pending.cursor,
+                                choice: $in.receipt.work.consumer_pending.choice,
+                                root: $ctx.resume.root
+                            }
+                        }}
+                    />
+
+                    <Return
+                        value={{
+                            emit: $ctx.resume.emit,
+                            consumer: $ctx.run
+                        }}
+                    />
+
+                    <Else>
+                        <Return
+                            value={{
+                                ...$ctx.resume
+                            }}
+                        />
+                    </Else>
+                </If>
+            </Else>
         </If>
 
-        <If
-            on={$in.receipt.work.consumer_pending.is_not_null && $in.consumer.is_not_null}
-        >
-            <Call
-                module="../../consumer/execute/run"
-                in={{
-                    source: $in.consumer.source,
-                    facts: $in.consumer.facts,
-                    resolved: {
-                        cursor: $in.receipt.work.consumer_pending.cursor,
-                        choice: $in.receipt.work.consumer_pending.choice,
-                        root: $ctx.resume.root
-                    }
-                }}
-            />
+        <Else>
+            <If on={$in.consumer.is_not_null}>
+                <Call module="../../consumer/execute/run" in={$in.consumer} />
 
-            <Return
-                value={{
-                    consumer: $ctx.run
-                }}
-            />
-        </If>
+                <If
+                    on={$ctx.run.pending.is_not_null &&
+                        $ctx.run.pending.attempt.simd &&
+                        $in.host.is_not_null}
+                >
+                    <Call
+                        fn="from_consumer"
+                        in={{
+                            host: {
+                                emit: $in.emit,
+                                state_active: $in.host.state_active,
+                                selected: $in.host.selected
+                            },
+                            source: $in.consumer.source,
+                            attempt: $ctx.run.pending.attempt
+                        }}
+                    />
 
-        <Return
-            value={{
-                ...$ctx.resume
-            }}
-        />
-    </If>
+                    <Call module="scoped" />
 
-    <If on={$in.consumer.is_not_null}>
-        <Call module="../../consumer/execute/run" in={$in.consumer} />
+                    <If on={$ctx.scoped.work.is_not_null}>
+                        <Return
+                            value={{
+                                emit: $ctx.scoped.emit,
+                                work: {
+                                    ...$ctx.scoped.work,
+                                    consumer_pending: $ctx.run.pending
+                                }
+                            }}
+                        />
 
-        <If
-            on={$ctx.run.pending.is_not_null && $ctx.run.pending.attempt.simd &&
-                $in.host.is_not_null}
-        >
-            <Call
-                fn="from_consumer"
-                in={{
-                    host: $in.host,
-                    source: $in.consumer.source,
-                    attempt: $ctx.run.pending.attempt
-                }}
-            />
+                        <Else>
+                            <Call
+                                module="consumer_continue"
+                                in={{
+                                    source: $in.consumer.source,
+                                    facts: $in.consumer.facts,
+                                    resolved: {
+                                        cursor: $ctx.run.pending.cursor,
+                                        choice: $ctx.run.pending.choice,
+                                        root: $ctx.scoped.root
+                                    }
+                                }}
+                            />
 
-            <Call module="scoped" />
+                            <Return
+                                value={{
+                                    emit: $ctx.scoped.emit,
+                                    consumer: $ctx.consumer_continue
+                                }}
+                            />
+                        </Else>
+                    </If>
 
-            <If on={$ctx.scoped.work.is_not_null}>
-                <Return
-                    value={{
-                        work: {
-                            ...$ctx.scoped.work,
-                            consumer_pending: $ctx.run.pending
-                        }
-                    }}
-                />
+                    <Else>
+                        <Return
+                            value={{
+                                emit: $in.emit,
+                                consumer: $ctx.run
+                            }}
+                        />
+                    </Else>
+                </If>
+
+                <Else>
+                    <If on={$in.simd.is_not_null}>
+                        <Call
+                            module="scoped"
+                            in={{
+                                emit: $in.emit,
+                                analysis: $in.simd.analysis,
+                                result_type: $in.simd.result_type,
+                                list_selection: $in.simd.list_selection,
+                                scratch: null
+                            }}
+                        />
+
+                        <Return
+                            value={{
+                                ...$ctx.scoped
+                            }}
+                        />
+
+                        <Else>
+                            <Return
+                                value={{
+                                    emit: $in.emit
+                                }}
+                            />
+                        </Else>
+                    </If>
+                </Else>
             </If>
-
-            <Call
-                module="consumer_continue"
-                in={{
-                    source: $in.consumer.source,
-                    facts: $in.consumer.facts,
-                    resolved: {
-                        cursor: $ctx.run.pending.cursor,
-                        choice: $ctx.run.pending.choice,
-                        root: $ctx.scoped.root
-                    }
-                }}
-            />
-
-            <Return
-                value={{
-                    consumer: $ctx.consumer_continue
-                }}
-            />
-        </If>
-
-        <Return
-            value={{
-                consumer: $ctx.run
-            }}
-        />
+        </Else>
     </If>
-
-    <If on={$in.simd.is_not_null}>
-        <Call
-            module="scoped"
-            in={{
-                ...$in.simd,
-                scratch: null
-            }}
-        />
-
-        <Return
-            value={{
-                ...$ctx.scoped
-            }}
-        />
-    </If>
-
-    <Return value={{}} />
 </Module>

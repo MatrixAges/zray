@@ -1,10 +1,11 @@
-import { convertStateValue, StateValueMode } from "ast_rows"
+import { StateValueMode } from "ast_rows"
 
-import { collectSpans as collectAstSpans } from "@/ast/rows"
+import { collectSpans } from "@/analysis/lower_state/emit"
+import { convertStateValue } from "@/analysis/state/conversion"
 
 import { Stage } from "./model"
 
-import type { AstWriter } from "ast_rows"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { StepInput as Input, StepOutput as Output } from "./model"
 
 export default function (in: Input): Output {
@@ -12,43 +13,54 @@ export default function (in: Input): Output {
         Stage.Target => advanceTarget(in),
         Stage.Context => advanceContext(in),
         _ => {
+            emit: in.emit,
             cursor: in.cursor
         }
     }
 }
 
 function advanceTarget(step: Input): Output {
-    const { writer, state_active, cursor, receipt } = step
+    const { state_active, cursor, receipt } = step
 
     const empty_span: u64? = null
 
-    const [target_expr, target_span] = match {
-        state_active => convertLayout(writer, cursor.target_type, receipt),
-        _ => [receipt, empty_span]
+    const conv = match {
+        state_active => convertLayout(step.emit, cursor.target_type, receipt),
+        _ => {
+            emit: step.emit,
+            root: receipt,
+            span: empty_span
+        }
     }
 
     return {
+        emit: conv.emit,
         next_expression: cursor.ctx_id,
         cursor: {
             ...cursor,
             stage: Stage.Context,
-            target_expr,
-            target_span
+            target_expr: conv.root,
+            target_span: conv.span
         }
     }
 }
 
 function advanceContext(step: Input): Output {
-    const { writer, state_active, cursor, receipt } = step
+    const { state_active, cursor, receipt } = step
 
     const empty_span: u64? = null
 
-    const [ctx_expr, ctx_span] = match {
-        state_active => convertLayout(writer, cursor.ctx_type, receipt),
-        _ => [receipt, empty_span]
+    const conv = match {
+        state_active => convertLayout(step.emit, cursor.ctx_type, receipt),
+        _ => {
+            emit: step.emit,
+            root: receipt,
+            span: empty_span
+        }
     }
 
     return {
+        emit: conv.emit,
         worker_request: {
             body_expr: cursor.body_expr,
             elem_sym: cursor.elem_sym,
@@ -58,38 +70,39 @@ function advanceContext(step: Input): Output {
         cursor: {
             ...cursor,
             stage: Stage.Worker,
-            ctx_expr,
-            ctx_span
+            ctx_expr: conv.root,
+            ctx_span: conv.span
         }
     }
 }
 
 function convertLayout(
-    writer: AstWriter,
+    emit: EmitState,
     type_id: u32,
     raw_expr: u32
-): [u32, u64?] {
-    const conv = convertStateValue(
-        writer,
+): { emit: EmitState, root: u32, span?: u64 } {
+    const converted = convertStateValue({
+        state: emit,
         type_id,
-        raw_expr,
-        StateValueMode.Layout,
-        false,
-        null
-    )
+        value: raw_expr,
+        mode: StateValueMode.Layout,
+        bind: false,
+        ownership: null
+    })
 
-    const span = collectAstSpans([
-        writer,
-        [],
-        [],
-        conv.parts,
-        conv.last,
-        false,
-        false
-    ])
+    const collected = collectSpans({
+        emit: converted.state,
+        starts: [],
+        counts: [],
+        parts: converted.conversion.parts,
+        last: converted.conversion.last,
+        at_tail: false,
+        declarations: false
+    })
 
-    return [
-        conv.root,
-        span.is_not_zero ? span : null
-    ]
+    return {
+        emit: collected.emit,
+        root: converted.conversion.root,
+        span: collected.span.is_not_zero ? collected.span : null
+    }
 }

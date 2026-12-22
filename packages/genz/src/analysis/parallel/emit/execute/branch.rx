@@ -2,25 +2,37 @@
     <Type from="model" as="Parallel" />
     <Type from="../label" as="Label" />
 
-    <Args in={Parallel.Resolved} out={Parallel.Branch} />
+    <Args in={Parallel.Resolved} out={Parallel.BranchOutcome} />
 
-    <Call fn="function_reference" in={$in.pending.active.cursor} />
+    <Call
+        fn="function_reference"
+        in={[
+            $in.pending.active.cursor,
+            $in.emit
+        ]}
+    />
 
     <Call module="@/analysis/functions/requests/reference/apply" />
 
-    <Call fn="store_adapter_input" in={$in.pending.active.cursor} />
+    <Call
+        fn="store_adapter_input"
+        in={$in.pending.active.cursor}
+    />
 
     <If on={$ctx.store_adapter_input.is_not_null}>
         <Call
             module="@/analysis/store/adapter/build"
-            in={$ctx.store_adapter_input}
+            in={{
+                ...$ctx.store_adapter_input,
+                emit: $ctx.apply.emit
+            }}
         />
 
         <Task name="context_name" out={$ctx.name}>
             <Call
                 module="name"
                 in={{
-                    writer: $in.pending.active.source.writer,
+                    emit: $ctx.build.emit,
                     kind: Label.Kind.Context
                 }}
             />
@@ -30,8 +42,9 @@
             fn="worker_input"
             in={[
                 $in.pending.active.cursor,
-                $ctx.apply,
-                $ctx.task.context_name
+                $ctx.task.context_name.emit,
+                $ctx.apply.root,
+                $ctx.task.context_name.name
             ]}
         />
 
@@ -40,7 +53,7 @@
         <Call
             module="name"
             in={{
-                writer: $in.pending.active.source.writer,
+                emit: $ctx.run.emit,
                 kind: Label.Kind.Thread
             }}
         />
@@ -50,22 +63,28 @@
             in={[
                 $in.pending.active.cursor,
                 $in.value,
-                $ctx.run,
+                $ctx.run.root,
                 $in.pending.lead,
-                $ctx.name,
+                $ctx.name.name,
                 $ctx.build.expression,
-                $ctx.task.context_name
+                $ctx.task.context_name.name
             ]}
         />
 
-        <Return value={$ctx.append_branch} />
+        <Return
+            value={{
+                emit: $ctx.name.emit,
+                cursor: $ctx.append_branch
+            }}
+        />
     </If>
 
     <Call
         fn="worker_input"
         in={[
             $in.pending.active.cursor,
-            $ctx.apply,
+            $ctx.apply.emit,
+            $ctx.apply.root,
             null
         ]}
     />
@@ -75,7 +94,7 @@
     <Call
         module="name"
         in={{
-            writer: $in.pending.active.source.writer,
+            emit: $ctx.run.emit,
             kind: Label.Kind.Thread
         }}
     />
@@ -85,13 +104,18 @@
         in={[
             $in.pending.active.cursor,
             $in.value,
-            $ctx.run,
+            $ctx.run.root,
             $in.pending.lead,
-            $ctx.name,
+            $ctx.name.name,
             null,
             null
         ]}
     />
 
-    <Return value={$ctx.append_branch} />
+    <Return
+        value={{
+            emit: $ctx.name.emit,
+            cursor: $ctx.append_branch
+        }}
+    />
 </Module>

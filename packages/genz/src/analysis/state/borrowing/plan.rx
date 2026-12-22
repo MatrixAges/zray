@@ -12,28 +12,57 @@
         in={{
             program: $in.program,
             boundaries: $in.boundaries,
-            boxed: $in.boxed
+            boxed: $in.boxed,
+            frozen: $in.frozen
         }}
     />
 
     <Call fn="../../types/unmarked" in={$in.program.types} />
 
-    <Call
-        fn="../../types/closure"
-        in={{
-            types: $in.program.types,
-            boxed: $ctx.unmarked,
-            roots: $ctx.collect.roots
-        }}
-    />
+    <Task name="escaped" out={$ctx.closure}>
+        <Call
+            fn="../../types/closure"
+            in={{
+                types: $in.program.types,
+                boxed: $ctx.unmarked,
+                roots: $ctx.collect.roots
+            }}
+        />
+    </Task>
+
+    <Task name="hard_escaped" out={$ctx.closure}>
+        <Call
+            fn="../../types/closure"
+            in={{
+                types: $in.program.types,
+                boxed: $ctx.unmarked,
+                roots: $ctx.collect.hard_roots
+            }}
+        />
+    </Task>
+
+    <Task name="from_public_input" out={$ctx.closure}>
+        <Call
+            fn="../../types/closure"
+            in={{
+                types: $in.program.types,
+                boxed: $ctx.unmarked,
+                roots: $ctx.collect.public_input_roots
+            }}
+        />
+    </Task>
 
     <Call
         fn="select"
         in={{
             types: $in.program.types,
             boxed: $in.boxed,
+            frozen: $in.frozen,
             counts: $ctx.collect.counts,
-            escaped: $ctx.closure,
+            escaped: $ctx.task.escaped,
+            hard_escaped: $ctx.task.hard_escaped,
+            from_public_input: $ctx.task.from_public_input,
+            constructed_any: $ctx.collect.constructed_any,
             embedded: $ctx.collect.embedded
         }}
     />

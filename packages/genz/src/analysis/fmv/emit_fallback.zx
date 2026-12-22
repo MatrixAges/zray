@@ -2,6 +2,12 @@ import integers from "std:integer"
 import { AstPayloadOwnership } from "ast_rows"
 import { requireAllocation } from "memory"
 
+import {
+    collectSpans,
+    emitOrigin,
+    emitPublish,
+    publishSpan
+} from "@/analysis/lower_state/emit"
 import { reference as unpackSpan } from "@/analysis/tasks/worker/execute"
 import {
     call,
@@ -16,56 +22,48 @@ import {
     empty as emptyExpressions,
     selection
 } from "@/ast/expressions"
-import {
-    astExpressionCount,
-    collectSpans as collectAstSpans,
-    origin as readAstOrigin,
-    publish as publishAstRows
-} from "@/ast/rows"
-import { arms as astArmCount } from "@/ast/rows/count"
-import { publishSpan } from "@/ast/statements/publish"
 import { ExpressionsKind } from "@/printer/model"
 
 import emitFallbackBlocks from "./emit_fallback_blocks"
 import { Form, simd_tier_count } from "./model"
 import tierName from "./tier_name"
 
-import type { AstWriter } from "ast_rows"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { State } from "@/ast/context"
 import type { Block } from "../functions/body/execute/model"
 import type { Plan } from "./model"
 
 export type Input = {
-    writer: AstWriter,
+    emit: EmitState,
     prelude_span: u64,
     references: u64[],
     fmv: Plan
 }
 
-export type Output = Block
+export type Output = {
+    emit: EmitState,
+    block: Block
+}
 
 export default function (in: Input): Output {
-    const { writer, prelude_span, references, fmv } = in
+    const { prelude_span, references, fmv } = in
 
-    const refs_span = collectAstSpans([
-        writer,
-        [],
-        [],
-        references,
-        0,
-        false,
-        false
-    ])
+    const refs = collectSpans({
+        emit: in.emit,
+        starts: [],
+        counts: [],
+        parts: references,
+        last: 0,
+        at_tail: false,
+        declarations: false
+    })
 
-    const s0 = initialize(readAstOrigin(writer))
+    const s0 = initialize(emitOrigin(refs.emit))
 
     const simd_fn = importPath({
         state: s0,
         module: "zxc_standard",
-        path: [
-            "os",
-            "simdTier"
-        ]
+        path: ["os", "simdTier"]
     })
 
     const simd_call = call({
@@ -75,17 +73,17 @@ export default function (in: Input): Output {
         fallible: false
     })
 
-    const empty_val: u32?[] = []
-    const empty_cap: u8[]?[] = []
-    const empty_res: u32[] = []
+    const val_init: u32?[] = []
+    const cap_init: u8[]?[] = []
+    const res_init: u32[] = []
     const no_fallback: u64? = null
 
     const built_lits = loop({
         idx: 0,
         state: simd_call.state,
-        arm_values: empty_val,
-        arm_captures: empty_cap,
-        arm_results: empty_res,
+        arm_values: val_init,
+        arm_captures: cap_init,
+        arm_results: res_init,
         fallback_arm: no_fallback
     }, {
         while: s => s.idx < fmv.arms.length,
@@ -150,21 +148,24 @@ export default function (in: Input): Output {
 
     requireAllocation(with_else.state.valid)
 
-    const published_lits = publishAstRows([
-        writer,
-        {
+    const e1 = emitPublish({
+        state: refs.emit,
+        publication: {
             expression: {
                 source: with_else.state.expressions,
                 forms: with_else.state.forms,
                 ownership: AstPayloadOwnership.BorrowingText
             }
         }
-    ])
+    }).state
 
-    const final_results = match fmv.form {
-        Form.Match => with_else.arm_results,
+    const final_res = match fmv.form {
+        Form.Match => {
+            emit: e1,
+            values: with_else.arm_results
+        },
         _ => emitFallbackBlocks({
-            writer,
+            emit: e1,
             arms: fmv.arms,
             block_spans: fmv.block_spans,
             trailing_unreach:
@@ -174,8 +175,8 @@ export default function (in: Input): Output {
         }),
     }
 
-    const sel_base = integers.narrow(astExpressionCount(writer))
-    const arm_base = integers.narrow(astArmCount(writer))
+    const sel_base = final_res.emit.log.expr_count
+    const arm_base = final_res.emit.log.arm_count
 
     const sel = selection({
         table: {
@@ -193,9 +194,9 @@ export default function (in: Input): Output {
 
     requireAllocation(sel.valid)
 
-    const published_sel = publishAstRows([
-        writer,
-        {
+    const e2 = emitPublish({
+        state: final_res.emit,
+        publication: {
             expression: {
                 source: {
                     ...emptyExpressions({}),
@@ -208,15 +209,15 @@ export default function (in: Input): Output {
                         arms: {
                             value: with_else.arm_values,
                             capture: with_else.arm_captures,
-                            result: final_results
+                            result: final_res.values
                         }
                     }
                 }
             }
         }
-    ])
+    }).state
 
-    const stmt_init = initialize(readAstOrigin(writer))
+    const stmt_init = initialize(emitOrigin(e2))
 
     const stmt_ctx = match fmv.form {
         Form.Match => result({
@@ -231,28 +232,27 @@ export default function (in: Input): Output {
 
     requireAllocation(stmt_ctx.valid)
 
-    const outer_span = publishSpan({
-        writer,
+    const outer = publishSpan({
+        emit: e2,
         rows: stmt_ctx.statements,
         variables: stmt_ctx.variables,
         ownership: AstPayloadOwnership.BorrowingText
     })
 
-    const total_span = collectAstSpans([
-        writer,
-        [],
-        [],
-        [
-            prelude_span,
-            refs_span,
-            outer_span
-        ],
-        0,
-        false,
-        false
-    ])
+    const total = collectSpans({
+        emit: outer.emit,
+        starts: [],
+        counts: [],
+        parts: [prelude_span, refs.span, outer.span],
+        last: 0,
+        at_tail: false,
+        declarations: false
+    })
 
-    return unpackSpan(total_span)
+    return {
+        emit: total.emit,
+        block: unpackSpan(total.span)
+    }
 }
 
 function appendFallbackResult(spec: {

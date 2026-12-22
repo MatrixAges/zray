@@ -1,14 +1,18 @@
 import { initialize } from "@/ast/context"
-import { astExpressionCount } from "@/ast/rows"
 
 import { Mode } from "../model"
 import normalize from "./tuple"
 
-import type { Execute } from "../execute/execute_model"
-import type { Origin } from "../model"
+import type { Ast, Origin } from "../model"
 import type { Output as Shape } from "../shape"
 
-export type Input = [Execute, Shape, Mode]
+export type Source = {
+    base: u32,
+    ast: Ast,
+    value: u32
+}
+
+export type Input = [Source, Shape, Mode]
 
 export type Output = Origin?
 
@@ -25,7 +29,7 @@ export default function (in: Input): Output {
         return null
     }
 
-    const base = astExpressionCount(source.writer)
+    const base = source.base
 
     const context = initialize({
         expression_base: base,

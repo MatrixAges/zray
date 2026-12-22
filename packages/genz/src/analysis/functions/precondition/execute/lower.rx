@@ -1,14 +1,14 @@
 <Module>
     <Type from="model" as="Contract" />
 
-    <Args in={Contract.Lower} out={u64} />
+    <Args in={Contract.Lower} out={Contract.LowerOutput} />
 
-    <Call fn="@/ast/rows/origin" in={$in.writer} />
+    <Call fn="@/analysis/lower_state/emit.emitOrigin" in={$in.emit} />
 
     <Call
         module="../build"
         in={[
-            $ctx.origin,
+            $ctx.emitOrigin,
             $in.expression
         ]}
     />
@@ -16,7 +16,7 @@
     <Call
         module="@/analysis/intrinsics/guard/append"
         in={{
-            writer: $in.writer,
+            emit: $in.emit,
             fragment: $ctx.build
         }}
     />

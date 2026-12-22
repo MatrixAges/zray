@@ -13,22 +13,20 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const { value, ids } = in
-
     const values = match {
-        value.is_not_null => copy(in.values).push(value).value,
+        in.value.is_not_null => in.values.push(in.value).value,
         _ => in.values
     }
 
     const next: u32? = match {
-        ids.is_not_null && values.length < ids.length => ids[values.length],
+        in.ids.is_not_null && values.length < in.ids.length => in.ids[values.length],
         _ => null
     }
 
     return {
         cursor: {
             values,
-            ids
+            ids: in.ids
         },
         child: next
     }

@@ -1,0 +1,68 @@
+import { layout, word_radix } from "@/analysis/node_headers/block"
+
+import emitPublish from "./publish"
+
+import type { LayoutRequest } from "@/analysis/node_headers/block"
+import type { EmitState } from "./model"
+
+export type Input = {
+    emit: EmitState,
+    starts: u32[],
+    counts: u32[],
+    parts: u64[],
+    last: u64,
+    at_tail: bool,
+    declarations: bool
+}
+
+export type Output = {
+    emit: EmitState,
+    span: u64
+}
+
+export default function (in: Input): Output {
+    const request: LayoutRequest = match {
+        in.declarations => {
+            starts: in.starts,
+            counts: in.counts,
+            parts: [],
+            last: 0,
+            end: in.emit.log.decl_count,
+            at_tail: false
+        },
+        _ => {
+            starts: in.starts,
+            counts: in.counts,
+            parts: in.parts,
+            last: in.last,
+            end: in.emit.log.stmt_count,
+            at_tail: in.at_tail
+        }
+    }
+
+    const block = layout(request)
+
+    const next_emit: EmitState = match {
+        block.append => emitPublish({
+            state: in.emit,
+            publication: {
+                span: {
+                    ...request.pick(
+                        "starts",
+                        "counts",
+                        "parts",
+                        "last"
+                    ),
+                    count: block.count,
+                    declarations: in.declarations
+                }
+            }
+        }).state,
+        _ => in.emit
+    }
+
+    return {
+        emit: next_emit,
+        span: block.start * word_radix + block.count
+    }
+}

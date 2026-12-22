@@ -5,7 +5,7 @@
 
     <Call
         fn="sequence_source"
-        in={$in.omit("conversion", "element_storage")}
+        in={$in.omit("emit", "conversion", "element_storage")}
     />
 
     <If
@@ -29,12 +29,15 @@
             <Call
                 module="sequence_next"
                 in={{
-                    source: $ctx.sequence_source,
-                    conversion: $in.conversion,
-                    static_list: true,
-                    index: 0,
-                    values: [],
-                    spans: []
+                    emit: $in.emit,
+                    cursor: {
+                        source: $ctx.sequence_source,
+                        conversion: $in.conversion,
+                        static_list: true,
+                        index: 0,
+                        values: [],
+                        spans: []
+                    }
                 }}
             />
 
@@ -45,12 +48,15 @@
     <Call
         module="sequence_next"
         in={{
-            source: $ctx.sequence_source,
-            conversion: $in.conversion,
-            static_list: false,
-            index: 0,
-            values: [],
-            spans: []
+            emit: $in.emit,
+            cursor: {
+                source: $ctx.sequence_source,
+                conversion: $in.conversion,
+                static_list: false,
+                index: 0,
+                values: [],
+                spans: []
+            }
         }}
     />
 

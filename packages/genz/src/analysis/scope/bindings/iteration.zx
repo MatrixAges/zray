@@ -1,3 +1,4 @@
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Bindings } from "../../iteration/scope/model"
 import type { Binding, Input as Scope, Prepared, Selected } from "./model"
 
@@ -10,11 +11,17 @@ export type Cursor = {
     binding?: Binding
 }
 
+export type Step = {
+    emit: EmitState,
+    cursor: Cursor
+}
+
 export type Input = [Scope, Selected, Prepared]
 
 export type Output = Cursor
 
 export type Resume = {
+    emit: EmitState,
     cursor: Cursor,
     value?: u32
 }

@@ -1,29 +1,52 @@
 <Module>
     <Type from="model" as="Scope" />
     <Type from="step_model" as="Step" />
+    <Type from="@/analysis/lower_state/emit" as="Emit" />
 
-    <Args in={[Scope.Input, Scope.Selected, Scope.Prepared]} out={Step.Outcome} />
+    <Args
+        in={{
+            emit: Emit.EmitState,
+            source: Scope.Input,
+            selection: Scope.Selected,
+            prepared: Scope.Prepared
+        }}
+        out={Step.RunResult}
+    />
 
-    <If on={!$in[0].selection.iteration}>
+    <If on={!$in.source.selection.iteration}>
         <Call
             fn="collect"
             in={[
-                $in[0],
-                $in[1],
-                $in[2]
+                $in.source,
+                $in.selection,
+                $in.prepared
             ]}
         />
 
-        <Call module="collect_bindings" />
+        <Call
+            module="collect_bindings"
+            in={{
+                emit: $in.emit,
+                cursor: $ctx.collect
+            }}
+        />
 
         <Return value={$ctx.collect_bindings} />
     </If>
 
-    <Call fn="iteration" in={$in} />
+    <Call
+        fn="iteration"
+        in={[
+            $in.source,
+            $in.selection,
+            $in.prepared
+        ]}
+    />
 
     <Call
         module="iteration_bindings"
         in={{
+            emit: $in.emit,
             cursor: $ctx.iteration
         }}
     />

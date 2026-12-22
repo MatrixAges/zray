@@ -2,6 +2,7 @@ import { finishStored } from "../../aggregate/execute"
 import { word_radix } from "../../node_headers/block"
 import emitOwned from "../../state/list/emit/emit_owned"
 
+import type { EmitState } from "../../lower_state/emit"
 import type { Ast } from "./model"
 
 export type Input = {
@@ -14,14 +15,16 @@ export type Input = {
     value: u32
 }
 
-export type Output = u32
+export type Output = {
+    emit: EmitState,
+    root: u32
+}
 
 export default function (in: Input): Output {
     const { ast } = in
 
     const owned = emitOwned({
-        lower: ast.lower,
-        writer: ast.writer,
+        state: ast.emit,
         type_id: in.result_type,
         selected: in.result_selected,
         value: in.value,
@@ -31,11 +34,15 @@ export default function (in: Input): Output {
     const start: u64 = in.start
     const span = start * word_radix + in.count
 
-    return finishStored([
-        ast.lower,
-        ast.writer,
+    const finished = finishStored([
+        owned.state,
         span,
-        owned,
+        owned.root,
         null
     ])
+
+    return {
+        emit: finished.emit,
+        root: finished.value
+    }
 }

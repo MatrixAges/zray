@@ -1,28 +1,46 @@
-import host from "lowering_host"
-import { StoredType } from "lowering_host"
-
+import { emitMaterialize } from "@/analysis/lower_state/emit"
 import lowerType from "@/analysis/types/lowering/type_expression"
+import { Representation } from "@/ast/builder/types"
 
 import { Layout } from "../../parameters/layout"
 
+import type { EmitState as LowerEmit } from "@/analysis/lower_state/emit"
 import type { Declaration } from "./update_model"
 
-export type Input = Declaration.Pick("frame", "type_id", "layout")
+export type Input = Declaration.Pick("emit", "type_id", "layout")
 
-export type Output = u32
+export type Output = {
+    emit: LowerEmit,
+    id: u32
+}
 
 export default function (in: Input): Output {
-    return match in.layout {
-        Layout.Plain => lowerType([
-            in.frame,
-            in.type_id,
-            false
-        ]),
-        Layout.Deep => host.materializeType(
-            in.frame,
-            in.type_id,
-            StoredType.IterationType
-        ),
-        _ => host.materializeType(in.frame, in.type_id, StoredType.Layout)
+    if (in.layout == Layout.Plain) {
+        const lowered = lowerType({
+            state: in.emit,
+            type_id: in.type_id,
+            iteration: false
+        })
+
+        return {
+            emit: lowered.state,
+            id: lowered.id
+        }
+    }
+
+    const representation = match {
+        in.layout == Layout.Deep => Representation.IterationType,
+        _ => Representation.Layout
+    }
+
+    const mat = emitMaterialize({
+        state: in.emit,
+        type_id: in.type_id,
+        representation
+    })
+
+    return {
+        emit: mat.state,
+        id: mat.id
     }
 }

@@ -1,15 +1,17 @@
-import type { AstWriter } from "ast_rows"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Source } from "./types"
 
-export {
-    publish as publishDeclarations,
-    publish as publishExpressions
-} from "../../ast/rows"
+export { emitPublish } from "@/analysis/lower_state/emit"
 
 export { requireAllocation } from "memory"
 
 export type { Item, Output, Positioned, Source, State } from "./types"
 
 export type Input = Source & {
-    writer: AstWriter
+    emit: EmitState
+}
+
+export type Result = {
+    emit: EmitState,
+    span: u64
 }

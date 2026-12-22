@@ -1,11 +1,10 @@
-import type { Lowering } from "lowering_host"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Input as Fragment } from "./model"
 
-export type Input = Fragment.Omit("bases", "declaration_base") & {
-    frame: Lowering
-}
+export type Input = Fragment.Omit("bases", "declaration_base")
 
 export type Output = {
+    emit: EmitState,
     expression: u32,
     uses_context: bool
 }

@@ -1,15 +1,17 @@
 import type { State as Cache } from "@/analysis/expressions/cache"
 import type { Expression } from "@/analysis/expressions/evaluate"
+import type { EmitState as LowerEmit } from "@/analysis/lower_state/emit"
 import type { Output as InitialPlan } from "../../initial/model"
 import type {
     Dispatch as ProjectionOutcome,
-    ProjectionWork
+    ProjectionWork,
+    Suspended as ProjectionSuspended
 } from "../../result/apply/model"
 import type { Value as ResultValue } from "../../result/finish/model"
 import type { Output as FinishPlan } from "../../result/finish/model"
 import type { Tracker } from "../../state/model"
 import type { State as History } from "../../transfer/history/model"
-import type { Emit, EmitState, Finish, FinishState } from "./emission_model"
+import type { Emit, EmitState, Finish, FinishMeta, FinishState } from "./emission_model"
 import type {
     BaseInput,
     Binding,
@@ -42,9 +44,19 @@ export type DrainState = {
     growth: u64
 }
 
-export enum Emission {
-    Finish(Assembly),
-    Drain(Drain)
+export type AssemblyPrepared = {
+    emit: LowerEmit,
+    assembly: AssemblyState
+}
+
+export enum EmissionState {
+    Finish(AssemblyState),
+    Drain(DrainState)
+}
+
+export type Emission = {
+    emit: LowerEmit,
+    state: EmissionState
 }
 
 export type InitialGuard = {
@@ -93,7 +105,7 @@ export type Prepared = {
     body: Body,
     initial: InitialValue,
     parameters: ParametersOutcome,
-    source: Evaluate
+    source: Evaluate.Omit("emit")
 }
 
 export type PreparedState = {
@@ -205,6 +217,29 @@ export enum EmitContinuation {
     Finish(AssemblyState)
 }
 
+export type ProjectionFinishState = {
+    assembly: AssemblyState,
+    plan: FinishPlan,
+    cached: Cache
+}
+
+export type ProjectionSkippedState = {
+    finish: FinishResultState,
+    plan: FinishPlan,
+    cached: Cache
+}
+
+export enum ProjectionDestination {
+    Guard(GuardFinishState),
+    Finish(ProjectionFinishState),
+    Skipped(ProjectionSkippedState)
+}
+
+export type AwaitProjection = {
+    pending: ProjectionWork,
+    destination: ProjectionDestination
+}
+
 export enum ExitContinuation {
     Skipped(FinishResultState),
     Outer(FinishOuterState),
@@ -250,6 +285,7 @@ export type Reply = {
 }
 
 export type Outcome = {
+    emit: LowerEmit,
     expression?: u32,
     dereference?: bool,
     next?: Request
@@ -266,43 +302,38 @@ export type Advance = {
     receipt: Reply
 }
 
-export enum ProjectionDestination {
-    Guard(GuardFinishState),
-    Finish(ProjectionFinishState),
-    Skipped(ProjectionSkippedState)
-}
-
-export type ProjectionFinish = {
-    assembly: Assembly,
-    plan: FinishPlan,
-    cached: Cache
-}
-
-export type ProjectionFinishState = {
-    assembly: AssemblyState,
-    plan: FinishPlan,
-    cached: Cache
-}
-
-export type ProjectionSkipped = {
-    finish: FinishResult,
-    plan: FinishPlan,
-    cached: Cache
-}
-
-export type ProjectionSkippedState = {
-    finish: FinishResultState,
-    plan: FinishPlan,
-    cached: Cache
-}
-
 export type ProjectionDelivery = {
-    source: BaseInput,
+    source: BaseInput.Omit("emit"),
     destination: ProjectionDestination,
     result: ProjectionOutcome
 }
 
-export type AwaitProjection = {
-    pending: ProjectionWork,
-    destination: ProjectionDestination
+export type GuardFinishMeta = {
+    source: {
+        body: Body.Omit("emit"),
+        root: u32,
+        name: u8[]
+    },
+    span: u64,
+    condition: u32,
+    cached: Cache
+}
+
+export type ProjectionFinishMeta = {
+    assembly: {
+        source: FinishMeta,
+        spans: Snapshot
+    },
+    plan: FinishPlan,
+    cached: Cache
+}
+
+export type ProjectionSkippedMeta = {
+    finish: {
+        source: FinishMeta,
+        value: u32,
+        history: History
+    },
+    plan: FinishPlan,
+    cached: Cache
 }

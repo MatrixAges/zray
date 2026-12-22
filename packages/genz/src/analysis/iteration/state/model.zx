@@ -1,4 +1,4 @@
-import type { AstWriter } from "ast_rows"
+import type { EmitState } from "@/analysis/lower_state/emit"
 
 export type Declaration = {
     name: u8[],
@@ -8,14 +8,14 @@ export type Declaration = {
 }
 
 export type Input = {
-    writer: AstWriter,
+    emit: EmitState,
     declaration: Declaration,
     tracking?: u8[],
     expression_base: u32
 }
 
 export type Tracking = {
-    writer: AstWriter,
+    emit: EmitState,
     name: u8[],
     expression_base: u32
 }
@@ -26,6 +26,7 @@ export type Tracker = {
 }
 
 export type Output = {
+    emit: EmitState,
     mark?: Tracker,
     spans: u64[]
 }

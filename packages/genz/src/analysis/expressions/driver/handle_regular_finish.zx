@@ -1,0 +1,160 @@
+import { applyRegularFinishEffects, exitGuard, markCapturesUsed } from "./guards"
+import { deinitLoopGuard } from "./loop_guard"
+import { NextAction, OutcomeKind } from "./model"
+
+import type { StateConversion } from "ast_rows"
+import type { LoweringTermRequest } from "lowering_host"
+import type { LowerState } from "@/analysis/lower_state"
+import type { TaskStarted } from "@/analysis/tasks/parallel/execute/model"
+import type {
+    CompactEvalMode,
+    FrameStack,
+    GuardRestore,
+    LoopGuardFull
+} from "./model"
+
+export type Input = {
+    lower: LowerState,
+    frames: FrameStack,
+    guard: GuardRestore,
+    loop_guard?: LoopGuardFull,
+    mode: CompactEvalMode,
+    prev_thread_return: bool,
+    prev_allow_pointer: bool,
+    uses_context: bool,
+    uses_io: bool,
+    comparison?: u32,
+    task_started?: TaskStarted,
+    converted?: StateConversion,
+    term?: LoweringTermRequest,
+    expression?: u32
+}
+
+export type Output = {
+    lower: LowerState,
+    frames: FrameStack,
+    next: NextAction
+}
+
+export default function (in: Input): Output {
+    const with_fin = applyRegularFinishEffects({
+        lower: in.lower,
+        uses_context: in.uses_context,
+        uses_io: in.uses_io,
+        comparison: in.comparison
+    })
+
+    const lg = in.loop_guard
+
+    const after_loop = match {
+        lg.is_not_null => deinitLoopGuard({
+            lower: with_fin,
+            guard: lg
+        }),
+        _ => with_fin
+    }
+
+    const exited = exitGuard({ lower: after_loop, guard: in.guard })
+
+    const need_flag_restore = (
+        exited.lower.flags.thread_return != in.prev_thread_return ||
+            exited.lower.flags.allow_borrowed_pointer != in.prev_allow_pointer
+    )
+
+    const restored_lower: LowerState = match need_flag_restore {
+        true => {
+            ...exited.lower,
+            flags.thread_return: in.prev_thread_return,
+            flags.allow_borrowed_pointer: in.prev_allow_pointer
+        },
+        _ => exited.lower
+    }
+
+    const ts = in.task_started
+
+    if (ts.is_not_null) {
+        return {
+            lower: markCapturesUsed({
+                lower: restored_lower,
+                captures: ts.captures
+            }),
+            frames: in.frames,
+            next: NextAction.ReturnOutcome({
+                kind: OutcomeKind.TaskStarted,
+                expression: ts.expression,
+                probe: null,
+                term: null,
+                task_started: ts,
+                converted: null
+            })
+        }
+    }
+
+    if (isConversionMode(in.mode)) {
+        return {
+            lower: restored_lower,
+            frames: in.frames,
+            next: NextAction.ReturnOutcome({
+                kind: OutcomeKind.Converted,
+                expression: 0,
+                probe: null,
+                term: null,
+                task_started: null,
+                converted: in.converted
+            })
+        }
+    }
+
+    const tm = in.term
+
+    if (tm.is_not_null) {
+        return {
+            lower: restored_lower,
+            frames: in.frames,
+            next: NextAction.ReturnOutcome({
+                kind: OutcomeKind.Term,
+                expression: 0,
+                probe: null,
+                term: tm,
+                task_started: null,
+                converted: null
+            })
+        }
+    }
+
+    const expr = in.expression
+
+    if (expr.is_null) {
+        return {
+            lower: restored_lower,
+            frames: in.frames,
+            next: NextAction.ReturnOutcome({
+                kind: OutcomeKind.EmptyLoop,
+                expression: 0,
+                probe: null,
+                term: null,
+                task_started: null,
+                converted: null
+            })
+        }
+    }
+
+    return {
+        lower: restored_lower,
+        frames: in.frames,
+        next: NextAction.ReturnOutcome({
+            kind: OutcomeKind.Ready,
+            expression: expr,
+            probe: null,
+            term: null,
+            task_started: null,
+            converted: null
+        })
+    }
+}
+
+function isConversionMode(mode: CompactEvalMode): bool {
+    const cm = mode.call
+
+    return mode.materialize.is_not_null || (cm.is_not_null && cm.borrowed)
+}

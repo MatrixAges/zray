@@ -1,21 +1,22 @@
 import { kind_fixed_array } from "core/type_table/const"
-import { materializeType, StoredType } from "lowering_host"
+
+import { emitMaterialize } from "@/analysis/lower_state/emit"
+import { Representation } from "@/ast/builder/types"
 
 import { Mode } from "./model"
 
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Input as Literal } from "./evaluate_model"
 
 export type Output = {
+    emit: EmitState,
     element: u32,
     layout?: u32
 }
 
-export type Input = Literal.Pick(
-    "frame",
-    "mode",
-    "types",
-    "type_id"
-)
+export type Input = Literal.Pick("mode", "types", "type_id") & {
+    emit: EmitState
+}
 
 export default function (in: Input): Output {
     if (
@@ -24,17 +25,27 @@ export default function (in: Input): Output {
     ) {
         const item = in.types.first[in.type_id]
 
+        const mat = emitMaterialize({
+            state: in.emit,
+            type_id: item,
+            representation: Representation.ActiveIterationType
+        })
+
         return {
-            element: materializeType(in.frame, item, StoredType.ActiveIterationType)
+            emit: mat.state,
+            element: mat.id
         }
     }
 
+    const mat = emitMaterialize({
+        state: in.emit,
+        type_id: in.type_id,
+        representation: Representation.ActiveIterationType
+    })
+
     return {
+        emit: mat.state,
         element: 0,
-        layout: materializeType(
-            in.frame,
-            in.type_id,
-            StoredType.ActiveIterationType
-        )
+        layout: mat.id
     }
 }

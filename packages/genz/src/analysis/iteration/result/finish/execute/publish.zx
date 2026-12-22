@@ -1,18 +1,22 @@
 import { finishStored } from "@/analysis/aggregate/execute"
-import { collectSpans as collectAstSpans } from "@/ast/rows"
+import { collectAstSpans } from "@/analysis/statements/rows"
 
 import type { StatementSpan } from "ast_rows"
 import type { Snapshot } from "@/analysis/iteration/workflow/execute"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Value } from "../model"
 import type { Input as Request } from "./model"
 
 export type Input = [Request, Value, Snapshot]
 
-export type Output = u32
+export type Output = {
+    emit: EmitState,
+    value: u32
+}
 
 export default function (in: Input): Output {
     const [request, value, body] = in
-    const { frame, writer } = request
+    const { emit } = request
 
     const prefix: StatementSpan[] = [
         request.renewals,
@@ -20,20 +24,19 @@ export default function (in: Input): Output {
         request.frame_span
     ]
 
-    const span = collectAstSpans([
-        writer,
-        [],
-        [],
-        prefix.concat(body.parts).value,
-        body.last,
-        true,
-        false
-    ])
+    const span_res = collectAstSpans({
+        emit,
+        starts: [],
+        counts: [],
+        parts: prefix.concat(body.parts).value,
+        last: body.last,
+        at_tail: true,
+        declarations: false
+    })
 
     return finishStored([
-        frame,
-        writer,
-        span,
+        span_res.emit,
+        span_res.span,
         value.root,
         value.guard
     ])

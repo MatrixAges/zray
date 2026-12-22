@@ -1,9 +1,7 @@
-import type { AstWriter } from "ast_rows"
 import type { Control as ControlTable } from "core/control_table/model"
 import type { Expressions } from "core/expression_table/model"
 import type { StoreMode } from "core/function_table/complete"
 import type { Table as TypeTable } from "core/type_table/model"
-import type { Lowering, StatementCases } from "lowering_host"
 import type {
     Expression,
     Receipt,
@@ -13,6 +11,7 @@ import type { Input as Binary } from "@/analysis/expressions/evaluate/binary/mod
 import type {
     Environment as References
 } from "@/analysis/functions/requests/reference/model"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { CommitApply } from "@/analysis/store/transaction"
 import type {
     Facts as LocalsFacts,
@@ -22,6 +21,13 @@ import type { Effects } from "../../emit/set_effects"
 import type { Write } from "../commit"
 import type { Action, Schedule } from "../model"
 import type { Plan } from "./statement_plan"
+
+export type StatementCases = {
+    body_start: u32[],
+    body_count: u32[],
+    conditions: u32[],
+    literals: u32?[]
+}
 
 export type Control = ControlTable
 
@@ -49,6 +55,7 @@ export type State = {
     scope_yes_counts: u32[],
     scope_routes: u8[][],
     scope_checkpoints: ScopeCheckpoint[],
+    scope_reference_bases: u64[],
     selection_payloads: u32[],
     selection_subjects: u32[],
     selection_counts: u32[],
@@ -62,8 +69,6 @@ export type State = {
 }
 
 export type Context = {
-    frame: Lowering,
-    writer: AstWriter,
     control: Control,
     expressions: Expressions,
     types: TypeTable,
@@ -109,6 +114,21 @@ export type Run = Planned.Pick(
     "symbols"
 )
 
+export type OpenSelection = {
+    payload: u32,
+    subject: u32,
+    name: u8[]
+}
+
+export type BinaryMeta = Binary.Omit("emit")
+
+export type PendingAction = {
+    selection?: OpenSelection,
+    comparison?: BinaryMeta,
+    left?: u32,
+    literal?: bool
+}
+
 export type Step = Input.Pick("context") & {
     state: State,
     action: Action,
@@ -121,31 +141,24 @@ export type Step = Input.Pick("context") & {
     child: u64
 }
 
-export type OpenSelection = {
-    payload: u32,
-    subject: u32,
-    name: u8[]
-}
-
-export type PendingAction = {
-    selection?: OpenSelection,
-    comparison?: Binary,
-    left?: u32,
-    literal?: bool
-}
-
 export type SelectionBinding = {
     subject: u32,
     reference?: u32
 }
 
 export type StepResult = {
+    emit: EmitState,
     work?: Expression,
     pending_action?: PendingAction,
     binding?: SelectionBinding,
     ok: bool,
     child: u64,
     state: State
+}
+
+export type StepInput = {
+    emit: EmitState,
+    step: Step
 }
 
 export type StateResult = {
@@ -189,6 +202,30 @@ export type ScopeWalk =
         step?: ScopeStep
     }
 
+export type ScopeRun = {
+    emit: EmitState,
+    walk: ScopeWalk
+}
+
+export type FlatInput = {
+    emit: EmitState,
+    planned: Planned & {
+        checkpoint: ScopeCheckpoint
+    }
+}
+
+export type PlannedInput = {
+    emit: EmitState,
+    planned: Planned
+}
+
+export type FlatRowsInput = {
+    emit: EmitState,
+    flat: Planned,
+    stack: ScopeCheckpoint,
+    rows: ScopeWalk
+}
+
 export enum SchedulePause {
     Rows(ScopeWalk),
     Work(Work),
@@ -204,4 +241,15 @@ export type ScheduleWalk = Run & {
     pending_action?: PendingAction,
     operand?: u32,
     pause?: SchedulePause
+}
+
+export type WalkRun = {
+    emit: EmitState,
+    walk: ScheduleWalk
+}
+
+export type ExecuteRowsInput = {
+    emit: EmitState,
+    walk: ScheduleWalk.Omit("pause", "effects"),
+    rows: ScopeWalk
 }

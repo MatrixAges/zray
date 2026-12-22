@@ -1,25 +1,65 @@
 import { span as packSpan } from "@/analysis/node_headers/block"
-import { collectSpans as collectAstSpans } from "@/ast/rows"
 
-import type { AstWriter } from "ast_rows"
+import { collectAstSpans } from "../../rows"
+
+import type { EmitState } from "@/analysis/lower_state/emit"
+import type { SpanOutput as Output } from "../../rows"
 import type { Write } from "../commit"
 
 export type Input = {
-    writer: AstWriter,
+    emit: EmitState,
     writes: Write[],
-    count: u32
+    count: u32,
+    reference_base?: u64
 }
 
-export type Output = u64
-
 export default function (in: Input): Output {
-    const { writer, writes } = in
+    const { emit, writes } = in
 
     const count: u64 = in.count
     const empty: u64[] = []
+    const refs = emit.lower.reference_storage
+    const ref_base = in.reference_base.or_zero
+    const has_scoped_refs = in.reference_base.is_not_null && refs.length > ref_base
+
+    const scoped_refs: u64[] = match {
+        has_scoped_refs => refs.slice(ref_base, refs.length),
+        _ => []
+    }
+
+    const empty_refs: u64[] = []
+
+    const kept_refs: u64[] = match {
+        has_scoped_refs && ref_base.is_zero => empty_refs,
+        has_scoped_refs => copy(refs.slice(0, ref_base)),
+        _ => refs
+    }
+
+    const next_emit: EmitState = match {
+        has_scoped_refs => {
+            ...emit,
+            lower.reference_storage: kept_refs
+        },
+        _ => emit
+    }
 
     if (count.is_zero) {
-        return 0
+        if (scoped_refs.is_empty) {
+            return {
+                emit: next_emit,
+                span: 0
+            }
+        }
+
+        return collectAstSpans({
+            emit: next_emit,
+            starts: [],
+            counts: [],
+            parts: scoped_refs,
+            last: 0,
+            at_tail: false,
+            declarations: false
+        })
     }
 
     const blank = loop({
@@ -59,13 +99,18 @@ export default function (in: Input): Output {
         return: state => state
     })
 
-    return collectAstSpans([
-        writer,
-        [],
-        [],
-        rows.parts,
-        0,
-        false,
-        false
-    ])
+    const parts = match {
+        scoped_refs.is_empty => rows.parts,
+        _ => copy(scoped_refs).concat(rows.parts).value
+    }
+
+    return collectAstSpans({
+        emit: next_emit,
+        starts: [],
+        counts: [],
+        parts,
+        last: 0,
+        at_tail: false,
+        declarations: false
+    })
 }

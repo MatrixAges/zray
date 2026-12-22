@@ -1,31 +1,40 @@
-import host from "lowering_host"
-import { StoredType } from "lowering_host"
+import { requireAllocation } from "memory"
 
-import { astFieldCount, origin as readAstOrigin } from "@/ast/rows"
+import { emitMaterialize, emitOrigin } from "@/analysis/lower_state/emit"
+import { Representation } from "@/ast/builder/types"
 
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Publication as Output } from "../model"
-import type { ObjectBorrow as Input } from "./model"
+import type { ObjectBorrow } from "./model"
+
+export type Input = ObjectBorrow & {
+    emit: EmitState
+}
 
 export default function (in: Input): Output {
     const { source, values } = in
 
-    const object_type =
-        host.materializeType(source.lowering, source.type_id, StoredType.AbiLayout)
+    const mat = emitMaterialize({
+        state: in.emit,
+        type_id: source.type_id,
+        representation: Representation.AbiLayout
+    })
 
-    const current = readAstOrigin(source.writer)
-    const first = astFieldCount(source.writer)
+    requireAllocation(mat.valid)
+
+    const current = emitOrigin(mat.state)
+    const first = mat.state.log.field_count
     const empty: u32[] = []
 
-    const publication: Output = {
-        writer: source.writer,
-        frame: source.lowering,
+    return {
+        emit: mat.state,
         value: 0,
         layout: null,
         values: empty,
         expression_base: current.expression_base,
         serial: current.serial,
         object: {
-            type_expr: object_type,
+            type_expr: mat.id,
             first,
             selection: {
                 names: source.field_names,
@@ -35,6 +44,4 @@ export default function (in: Input): Output {
             }
         }
     }
-
-    return publication
 }

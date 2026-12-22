@@ -2,14 +2,13 @@
     <Type from="update_model" as="Loop" />
     <Type from="../../initial/model" as="Initial" />
 
-    <Args in={Loop.StorageInput} out={u32} />
+    <Args in={Loop.StorageInput} out={Loop.StorageResult} />
 
     <If on={$in.initial_plan.storage == Initial.Storage.Deep}>
         <Call
             module="../../conversion/emit/execute"
             in={{
-                frame: $in.frame,
-                writer: $in.writer,
+                emit: $in.emit,
                 source: {
                     types: $in.conversion.state.types,
                     layouts: $in.conversion.layouts,
@@ -20,26 +19,43 @@
             }}
         />
 
-        <If on={$ctx.execute.is_not_null}>
-            <If on={$ctx.execute.span.is_not_zero}>
+        <If on={$ctx.execute.value.is_not_null}>
+            <If on={$ctx.execute.value.span.is_not_zero}>
                 <Call
-                    fn="@/ast/rows/publish"
-                    in={[
-                        $in.writer,
-                        {
+                    fn="@/analysis/lower_state/emit.emitPublish"
+                    in={{
+                        state: $ctx.execute.emit,
+                        publication: {
                             iteration_spans: {
-                                parts: [$ctx.execute.span],
+                                parts: [$ctx.execute.value.span],
                                 last: 0
                             }
                         }
-                    ]}
+                    }}
+                />
+
+                <Return
+                    value={{
+                        emit: $ctx.emitPublish.state,
+                        value: $ctx.execute.value.root
+                    }}
                 />
             </If>
 
-            <Return value={$ctx.execute.root} />
+            <Return
+                value={{
+                    emit: $ctx.execute.emit,
+                    value: $ctx.execute.value.root
+                }}
+            />
         </If>
 
-        <Return value={$in.initial_value} />
+        <Return
+            value={{
+                emit: $ctx.execute.emit,
+                value: $in.initial_value
+            }}
+        />
     </If>
 
     <If
@@ -52,26 +68,38 @@
 
         <If on={$ctx.execute.parts.is_not_empty || $ctx.execute.last.is_not_zero}>
             <Call
-                fn="@/ast/rows/publish"
-                in={[
-                    $in.writer,
-                    {
+                fn="@/analysis/lower_state/emit.emitPublish"
+                in={{
+                    state: $ctx.execute.state,
+                    publication: {
                         iteration_spans: {
                             parts: $ctx.execute.parts,
                             last: $ctx.execute.last
                         }
                     }
-                ]}
+                }}
+            />
+
+            <Return
+                value={{
+                    emit: $ctx.emitPublish.state,
+                    value: $ctx.execute.root
+                }}
             />
         </If>
 
-        <Return value={$ctx.execute.root} />
+        <Return
+            value={{
+                emit: $ctx.execute.state,
+                value: $ctx.execute.root
+            }}
+        />
     </If>
 
     <Call
         fn="storage_value"
         in={$in.pick(
-            "writer",
+            "emit",
             "initial_plan",
             "initial",
             "initial_value"
@@ -79,21 +107,34 @@
     />
 
     <If
-        on={$ctx.storage_value.parts.is_not_empty || $ctx.storage_value.last.is_not_zero}
+        on={$ctx.storage_value.value.parts.is_not_empty ||
+            $ctx.storage_value.value.last.is_not_zero}
     >
         <Call
-            fn="@/ast/rows/publish"
-            in={[
-                $in.writer,
-                {
+            fn="@/analysis/lower_state/emit.emitPublish"
+            in={{
+                state: $ctx.storage_value.emit,
+                publication: {
                     iteration_spans: {
-                        parts: $ctx.storage_value.parts,
-                        last: $ctx.storage_value.last
+                        parts: $ctx.storage_value.value.parts,
+                        last: $ctx.storage_value.value.last
                     }
                 }
-            ]}
+            }}
+        />
+
+        <Return
+            value={{
+                emit: $ctx.emitPublish.state,
+                value: $ctx.storage_value.value.root
+            }}
         />
     </If>
 
-    <Return value={$ctx.storage_value.root} />
+    <Return
+        value={{
+            emit: $ctx.storage_value.emit,
+            value: $ctx.storage_value.value.root
+        }}
+    />
 </Module>

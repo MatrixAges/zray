@@ -1,12 +1,12 @@
 <Module>
     <Type from="entry_program" as="Program" />
 
-    <Args in={Program.StateExposure} out={Program.Next?} />
+    <Args in={Program.StateExposure} out={Program.StepResult} />
 
     <Call
         module="@/analysis/entry/public/emit_forward"
         in={{
-            writer: $in.source.writer,
+            state: $in.source.state,
             target: $in.source.environment,
             source: {
                 ...$in.source.forward,
@@ -17,13 +17,13 @@
         }}
     />
 
-    <If on={$ctx.emit_forward.is_not_null}>
+    <If on={$ctx.emit_forward.root.is_not_null}>
         <Call
             module="public_alias"
             in={{
-                writer: $in.source.writer,
+                emit: $ctx.emit_forward.state,
                 state: true,
-                target: $ctx.emit_forward
+                target: $ctx.emit_forward.root
             }}
         />
 
@@ -31,7 +31,10 @@
             module="public_value"
             in={{
                 aliases: $in.aliases,
-                source: $in.source.pick("writer", "route")
+                source: {
+                    state: $ctx.public_alias,
+                    route: $in.source.route
+                }
             }}
         />
 
@@ -54,10 +57,13 @@
 
     <Return
         value={{
-            operation: $ctx.body_request,
-            state: {
-                aliases: $in.aliases,
-                stage: Program.Stage.State
+            emit: $ctx.emit_forward.state,
+            next: {
+                operation: $ctx.body_request,
+                state: {
+                    aliases: $in.aliases,
+                    stage: Program.Stage.State
+                }
             }
         }}
     />

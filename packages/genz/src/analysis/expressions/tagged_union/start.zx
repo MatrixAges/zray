@@ -4,15 +4,13 @@ import { ExpressionKind } from "core/expression_table/kinds"
 import { PendingState } from "../../tasks/parallel/execute/model"
 import emitValue from "./emit_value"
 
-import type { AstWriter } from "ast_rows"
 import type { Expressions } from "core/expression_table/model"
 import type { Table } from "core/type_table/model"
-import type { Lowering } from "lowering_host"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Dispatch } from "../../tasks/parallel/execute/model"
 
 export type Input = {
-    frame: Lowering,
-    writer: AstWriter,
+    emit: EmitState,
     expressions: Expressions.Pick(
         "kinds",
         "types",
@@ -27,10 +25,13 @@ export type Input = {
     layout: bool
 }
 
-export type Output = Dispatch
+export type Output = {
+    emit: EmitState,
+    dispatch: Dispatch.Omit("emit")
+}
 
 export default function (in: Input): Output {
-    const { frame, writer, expressions, types, id, state_active, layout } = in
+    const { emit, expressions, types, id, state_active, layout } = in
 
     const row: u64 = id
     const kind = expressions.kinds[row]
@@ -51,8 +52,6 @@ export default function (in: Input): Output {
         }
 
         const cursor = {
-            frame,
-            writer,
             type_id,
             payload_type,
             variant_name,
@@ -61,28 +60,37 @@ export default function (in: Input): Output {
         }
 
         if (payload_ir.is_null) {
+            const emitted = emitValue({
+                emit,
+                cursor,
+                payload: null
+            })
+
             return {
-                expression: emitValue({
-                    cursor,
-                    payload: null
-                }),
-                uses_context: false,
-                uses_io: false
+                emit: emitted.emit,
+                dispatch: {
+                    expression: emitted.value,
+                    uses_context: false,
+                    uses_io: false
+                }
             }
         }
 
         return {
-            pending: PendingState.TaggedUnion({
-                value: cursor
-            }),
-            work: {
-                expression: {
-                    id: payload_ir,
-                    layout: false
-                }
-            },
-            uses_context: false,
-            uses_io: false
+            emit,
+            dispatch: {
+                pending: PendingState.TaggedUnion({
+                    value: cursor
+                }),
+                work: {
+                    expression: {
+                        id: payload_ir,
+                        layout: false
+                    }
+                },
+                uses_context: false,
+                uses_io: false
+            }
         }
     }
 
@@ -122,35 +130,32 @@ export default function (in: Input): Output {
         return: state => state.omit("position")
     })
 
-    const empty_arm_values: u32?[] = []
-    const empty_arm_captures: u8[]?[] = []
-    const empty_arm_results: u32[] = []
-
     return {
-        pending: PendingState.TaggedUnion({
-            match_cursor: {
-                frame,
-                writer,
-                layout,
-                names: in.names,
-                variant_names: arms.variant_names,
-                symbols: arms.symbols,
-                results: arms.results,
-                fallback,
-                subject: null,
-                arm_index: 0,
-                arm_values: empty_arm_values,
-                arm_captures: empty_arm_captures,
-                arm_results: empty_arm_results
-            }
-        }),
-        work: {
-            expression: {
-                id: subject_ir,
-                layout: false
-            }
-        },
-        uses_context: false,
-        uses_io: false
+        emit,
+        dispatch: {
+            pending: PendingState.TaggedUnion({
+                match_cursor: {
+                    layout,
+                    names: in.names,
+                    variant_names: arms.variant_names,
+                    symbols: arms.symbols,
+                    results: arms.results,
+                    fallback,
+                    subject: null,
+                    arm_index: 0,
+                    arm_values: [],
+                    arm_captures: [],
+                    arm_results: []
+                }
+            }),
+            work: {
+                expression: {
+                    id: subject_ir,
+                    layout: false
+                }
+            },
+            uses_context: false,
+            uses_io: false
+        }
     }
 }

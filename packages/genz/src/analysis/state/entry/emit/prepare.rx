@@ -9,7 +9,7 @@
         <Call
             module="../../conversion/prepare/run"
             in={{
-                source: $in.source,
+                state: $in.state,
                 type_id: $in.layout,
                 value: $in.value,
                 mode: Conversion.Mode.Value,
@@ -20,5 +20,9 @@
         <Return value={$ctx.run} />
     </If>
 
-    <Return value={null} />
+    <Return
+        value={{
+            state: $in.state
+        }}
+    />
 </Module>

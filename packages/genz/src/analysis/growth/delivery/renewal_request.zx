@@ -1,11 +1,11 @@
-import { origin as readAstOrigin } from "@/ast/rows"
+import { emitOrigin } from "@/analysis/lower_state/emit"
 
 import { Operation } from "../const"
 
 import type { Output as Plan, Source } from "../../iteration/deferred/model"
 import type { Execute as Output } from "./execute_model"
 
-export type Input = Output.Pick("frame", "writer") & {
+export type Input = Output.Pick("emit") & {
     source: Source,
     plan: Plan,
     type_id: u32,
@@ -18,13 +18,12 @@ export type Input = Output.Pick("frame", "writer") & {
 }
 
 export default function (in: Input): Output {
-    const { frame, writer, plan, source } = in
+    const { emit, plan, source } = in
 
-    const bases = readAstOrigin(writer)
+    const bases = emitOrigin(emit)
 
     return {
-        frame,
-        writer,
+        emit,
         request: {
             entry: {
                 source: {

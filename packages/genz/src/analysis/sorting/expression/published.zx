@@ -1,12 +1,14 @@
 import type { StatementSpan } from "ast_rows"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Result as Output } from "./model"
 
-export type Input = [u32, StatementSpan]
+export type Input = [EmitState, u32, StatementSpan]
 
 export default function (in: Input): Output {
-    const [root, span] = in
+    const [emit, root, span] = in
 
     return {
+        emit,
         root,
         span
     }

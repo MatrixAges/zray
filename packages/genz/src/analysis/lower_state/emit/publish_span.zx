@@ -1,0 +1,51 @@
+import integers from "std:integer"
+
+import { packSpan } from "@/ast/log"
+
+import emitPublish from "./publish"
+
+import type {
+    AstPayloadOwnership,
+    StatementRows,
+    StatementVariables
+} from "ast_rows"
+import type { EmitState } from "./model"
+
+export type Input = {
+    emit: EmitState,
+    rows: StatementRows,
+    variables?: StatementVariables,
+    ownership: AstPayloadOwnership
+}
+
+export type Output = {
+    emit: EmitState,
+    span: u64
+}
+
+export default function (in: Input): Output {
+    const start = in.emit.log.stmt_count
+    const count: u32 = integers.narrow(in.rows.tags.length)
+
+    const next_emit: EmitState = match {
+        count.is_not_zero => emitPublish({
+            state: in.emit,
+            publication: {
+                statement: {
+                    source: in.rows,
+                    variables: in.variables,
+                    ownership: in.ownership
+                }
+            }
+        }).state,
+        _ => in.emit
+    }
+
+    return {
+        emit: next_emit,
+        span: packSpan({
+            start,
+            len: count
+        })
+    }
+}

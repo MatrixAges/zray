@@ -1,21 +1,32 @@
 import eligiblePrototype from "@/analysis/state/borrowing/eligible_prototype"
 
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Input as Worker } from "../../worker/execute/model"
 import type { Branch } from "./model"
 
-export type Input = [Branch, u32, u8[]?]
+export type Input = [
+    Branch,
+    EmitState,
+    u32,
+    u8[]?
+]
 
 export type Output = Worker
 
 export default function (in: Input): Output {
-    const [branch, callee, context_name] = in
+    const [
+        branch,
+        emit,
+        callee,
+        context_name
+    ] = in
+
     const { source } = branch
 
     const row: u64 = source.functions[branch.index]
 
     return {
-        frame: source.frame,
-        writer: source.writer,
+        emit,
         callee,
         input_type: source.function_inputs[row],
         output_type: source.function_outputs[row],

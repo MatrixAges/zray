@@ -3,7 +3,17 @@ import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
 import { scalarWrapper, vectorWords } from "../../types"
-import { list_words, minimum_words, string_words } from "./const"
+import {
+    frame_fixed,
+    frame_object,
+    frame_optional,
+    frame_tuple,
+    frame_union,
+    list_words,
+    minimum_words,
+    string_words,
+    unknown_width
+} from "./const"
 import fixedArrayWords from "./fixed_array_words"
 
 import type { Table } from "core/type_table/model"
@@ -37,80 +47,291 @@ export default function (in: Input): Output {
         return false
     }
 
-    const words: u64[] = []
-    const limit = target_index + 1
+    const target_first: u64 = in.types.first[target_index]
+    const target_count: u64 = in.types.second[target_index]
+    const target_end = target_first + target_count
 
-    const measured = loop({
-        words,
-        index: 0
+    const root_mode = match target_kind {
+        Kind.Object => frame_object,
+        Kind.Tuple => frame_tuple,
+        _ => frame_union
+    }
+
+    const root_is_union = root_mode == frame_union
+    const root_init: u64 = root_is_union ? 0 : 1
+    const zero: u64 = 0
+
+    // Fast path: scan root fields with zero heap allocation until hitting a
+    // non-leaf composite child before reaching minimum_words.
+    const scan = loop({
+        pos: target_first,
+        acc: root_init,
+        done: false,
+        pending_child: zero,
+        has_pending: false
     }, {
-        while: state => state.index < limit,
-        next: state => {
-            const index = state.index
-            const current_kind = kind(in.types.kinds[index])
-            const first: u64 = in.types.first[index]
-            const count: u64 = in.types.second[index]
-            const product = current_kind == Kind.Object || current_kind == Kind.Tuple
-            const variant = current_kind == Kind.TaggedUnion
+        while: step => !step.done && step.pos < target_end,
+        next: step => {
+            const child_index = readChild(in.types, root_mode, step.pos)
+            const direct = tryDirectWidth(in.types, target_index, child_index)
 
-            const fields = loop({
-                words: state.words,
-                pos: first,
-                end: first + count,
-                total: 1,
-                widest: 0
-            }, {
-                while: step => (product || variant) && step.pos < step.end,
-                next: step => {
-                    const child = match current_kind {
-                        Kind.Tuple => in.types.children[step.pos],
-                        _ => in.types.field_types[step.pos]
+            if (direct > minimum_words) {
+                step.pending_child = child_index
+                step.has_pending = true
+                step.done = true
+            } else {
+                if (root_is_union) {
+                    if (direct > step.acc) {
+                        step.acc = direct
                     }
 
-                    const child_index: u64 = child
-                    const child_width =
-                        child_index < index ? step.words[child_index] : 1
-
-                    step.total += child_width
-
-                    if (child_width > step.widest) {
-                        step.widest = child_width
+                    if (1 + step.acc >= minimum_words) {
+                        step.done = true
                     }
+                } else {
+                    step.acc += direct
 
-                    step.pos += 1
-                },
-                return: step => step.pick("words", "total", "widest")
-            })
+                    if (step.acc >= minimum_words) {
+                        step.done = true
+                    }
+                }
 
-            const width = match {
-                current_kind == Kind.Optional =>
-                    (first < index ? fields.words[first] : 1) + 1,
-                current_kind == Kind.Vector => vectorWords(
-                    { scalar: in.types.first[first], lanes: count }
-                ),
-                current_kind == Kind.FixedArray => fixedArrayWords({
-                    elem_words: first < index ? fields.words[first] : 1,
-                    count
-                }),
-                current_kind == Kind.List => list_words,
-                current_kind == Kind.Map || current_kind == Kind.Set => 6,
-                current_kind == Kind.AlignedSlice => string_words,
-                current_kind == Kind.PageRegion => string_words,
-                current_kind == Kind.Atomic => 1,
-                product => fields.total,
-                variant => 1 + fields.widest,
-                current_kind == Kind.Scalar &&
-                    first == scalar_string => string_words,
-                current_kind == Kind.Scalar &&
-                    first == scalar_void => 0,
-                _ => 1
+                step.pos += 1
             }
-
-            state.words = fields.words.push(width).value
-            state.index += 1
         },
-        return: state => state.words
+        return: step => step
     })
 
-    return measured[target_index] >= minimum_words
+    if (!scan.has_pending) {
+        const total = root_is_union ? 1 + scan.acc : scan.acc
+
+        return total >= minimum_words
+    }
+
+    const indices: u64[] = [target_index]
+    const modes: u8[] = [root_mode]
+    const positions: u64[] = [scan.pos + 1]
+    const ends: u64[] = [target_end]
+    const accs: u64[] = [scan.acc]
+
+    const result = loop({
+        indices,
+        modes,
+        positions,
+        ends,
+        accs,
+        has_value: false,
+        value: zero,
+        pending_parent: target_index,
+        pending_child: scan.pending_child
+    }, {
+        while: st => st.indices.is_not_empty,
+        next: st => {
+            if (st.has_value) {
+                const top = st.indices.length - 1
+                const mode = st.modes[top]
+                const pos = st.positions[top]
+                const end = st.ends[top]
+                const acc = st.accs[top]
+                const child_width = st.value
+
+                if (mode == frame_optional || mode == frame_fixed) {
+                    st.indices = st.indices.pop().value
+                    st.modes = st.modes.pop().value
+                    st.positions = st.positions.pop().value
+                    st.ends = st.ends.pop().value
+                    st.accs = st.accs.pop().value
+                    st.value = match {
+                        mode == frame_optional => capWidth(child_width + 1),
+                        _ => fixedArrayWords({
+                            elem_words: child_width,
+                            count: end
+                        })
+                    }
+                } else {
+                    const is_union = mode == frame_union
+                    const widest = child_width > acc ? child_width : acc
+                    const next_acc = is_union ? widest : acc + child_width
+                    const candidate = is_union ? 1 + next_acc : next_acc
+
+                    if (candidate >= minimum_words || pos >= end) {
+                        st.indices = st.indices.pop().value
+                        st.modes = st.modes.pop().value
+                        st.positions = st.positions.pop().value
+                        st.ends = st.ends.pop().value
+                        st.accs = st.accs.pop().value
+                        st.value = capWidth(candidate)
+                    } else {
+                        const next_parent = st.indices[top]
+
+                        st.accs[top] = next_acc
+                        st.positions[top] = pos + 1
+                        st.pending_parent = next_parent
+                        st.pending_child = readChild(in.types, mode, pos)
+                        st.has_value = false
+                    }
+                }
+            } else {
+                const direct = tryDirectWidth(
+                    in.types,
+                    st.pending_parent,
+                    st.pending_child
+                )
+
+                if (direct <= minimum_words) {
+                    st.has_value = true
+                    st.value = direct
+                } else {
+                    const cid = st.pending_child
+                    const ckind = kind(in.types.kinds[cid])
+                    const cfirst: u64 = in.types.first[cid]
+                    const ccount: u64 = in.types.second[cid]
+
+                    st.indices = st.indices.push(cid).value
+
+                    if (ckind == Kind.Optional) {
+                        st.modes = st.modes.push(frame_optional).value
+                        st.positions = st.positions.push(zero).value
+                        st.ends = st.ends.push(zero).value
+                        st.accs = st.accs.push(zero).value
+                        st.pending_parent = cid
+                        st.pending_child = cfirst
+                    } else if (ckind == Kind.FixedArray) {
+                        st.modes = st.modes.push(frame_fixed).value
+                        st.positions = st.positions.push(zero).value
+                        st.ends = st.ends.push(ccount).value
+                        st.accs = st.accs.push(zero).value
+                        st.pending_parent = cid
+                        st.pending_child = cfirst
+                    } else {
+                        const cmode = match ckind {
+                            Kind.Object => frame_object,
+                            Kind.Tuple => frame_tuple,
+                            _ => frame_union
+                        }
+                        const cacc: u64 = cmode == frame_union ? 0 : 1
+
+                        st.modes = st.modes.push(cmode).value
+                        st.positions = st.positions.push(cfirst + 1).value
+                        st.ends = st.ends.push(cfirst + ccount).value
+                        st.accs = st.accs.push(cacc).value
+                        st.pending_parent = cid
+                        st.pending_child = readChild(in.types, cmode, cfirst)
+                    }
+                }
+            }
+        },
+        return: st => st.value
+    })
+
+    return result >= minimum_words
+}
+
+function capWidth(width: u64): u64 {
+    return width >= minimum_words ? minimum_words : width
+}
+
+function readChild(types: Table, mode: u8, pos: u64): u64 {
+    const child = match {
+        mode == frame_tuple => types.children[pos],
+        _ => types.field_types[pos]
+    }
+
+    const child_index: u64 = child
+
+    return child_index
+}
+
+function tryDirectWidth(
+    types: Table,
+    parent_index: u64,
+    child_index: u64
+): u64 {
+    if (child_index >= parent_index) {
+        return 1
+    }
+
+    const current_kind = kind(types.kinds[child_index])
+    const first: u64 = types.first[child_index]
+    const count: u64 = types.second[child_index]
+
+    if (current_kind == Kind.FixedArray) {
+        if (count.is_zero) {
+            return 0
+        }
+
+        const elem_width = tryLeafWidth(types, child_index, first)
+
+        if (elem_width <= minimum_words) {
+            return fixedArrayWords({
+                elem_words: elem_width,
+                count
+            })
+        }
+
+        return unknown_width
+    }
+
+    if (current_kind == Kind.Optional) {
+        const elem_width = tryLeafWidth(types, child_index, first)
+
+        if (elem_width <= minimum_words) {
+            return capWidth(elem_width + 1)
+        }
+
+        return unknown_width
+    }
+
+    return leafWidthOf(types, child_index)
+}
+
+function tryLeafWidth(
+    types: Table,
+    parent_index: u64,
+    child_index: u64
+): u64 {
+    if (child_index >= parent_index) {
+        return 1
+    }
+
+    return leafWidthOf(types, child_index)
+}
+
+function leafWidthOf(types: Table, child_index: u64): u64 {
+    const current_kind = kind(types.kinds[child_index])
+    const first: u64 = types.first[child_index]
+    const count: u64 = types.second[child_index]
+
+    const is_composite =
+        current_kind == Kind.Object ||
+        current_kind == Kind.Tuple ||
+        current_kind == Kind.TaggedUnion
+
+    if (is_composite) {
+        return count.is_zero ? 1 : unknown_width
+    }
+
+    if (current_kind == Kind.Optional) {
+        return unknown_width
+    }
+
+    if (current_kind == Kind.FixedArray) {
+        return count.is_zero ? 0 : unknown_width
+    }
+
+    const raw = match {
+        current_kind == Kind.Vector => vectorWords(
+            { scalar: types.first[first], lanes: count }
+        ),
+        current_kind == Kind.List => list_words,
+        current_kind == Kind.Map || current_kind == Kind.Set => 6,
+        current_kind == Kind.AlignedSlice => string_words,
+        current_kind == Kind.PageRegion => string_words,
+        current_kind == Kind.Atomic => 1,
+        current_kind == Kind.Scalar && first == scalar_string => string_words,
+        current_kind == Kind.Scalar && first == scalar_void => 0,
+        _ => 1
+    }
+
+    return capWidth(raw)
 }

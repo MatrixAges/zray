@@ -1,15 +1,15 @@
 <Module>
     <Type from="execute_model" as="Conversion" />
 
-    <Args in={Conversion.Execute} out={u32} />
+    <Args in={Conversion.Execute} out={Conversion.Published} />
 
-    <Call fn="@/ast/rows/origin" in={$in.writer} />
+    <Call fn="@/analysis/lower_state/emit.emitOrigin" in={$in.emit} />
 
     <Call
         fn="build_input"
         in={[
             $in,
-            $ctx.origin
+            $ctx.emitOrigin
         ]}
     />
 
@@ -18,7 +18,7 @@
     <Call
         fn="publish_ast"
         in={[
-            $in.writer,
+            $in.emit,
             $ctx.build
         ]}
     />

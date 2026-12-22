@@ -1,0 +1,53 @@
+import { emptyPlacement } from "@/analysis/lower_state"
+
+import closeValueScope from "./close_value_scope"
+import emptyResult from "./empty_result"
+import restoreSymbols from "./restore_symbols"
+
+import type { LoopState, Output as FinalOutput } from "./model"
+
+export type Input = LoopState
+
+export type Output = FinalOutput
+
+export default function (in: Input): Output {
+    const with_sym = match {
+        in.synced_symbols && in.saved_symbols.is_not_null => restoreSymbols({
+            lower: in.emit.lower,
+            saved: in.saved_symbols
+        }),
+        _ => in.emit.lower
+    }
+
+    const emit_after_sym = {
+        log: in.emit.log,
+        cache: in.emit.cache,
+        lower: with_sym
+    }
+
+    const emit_after_scope = closeValueScope({
+        emit: emit_after_sym,
+        scope: in.value_scope
+    })
+
+    const next_placement = match {
+        !in.request.prototype_only => emptyPlacement({}),
+        _ => emit_after_scope.lower.placement
+    }
+
+    const final_emit = {
+        log: emit_after_scope.log,
+        cache: emit_after_scope.cache,
+        lower: {
+            ...emit_after_scope.lower,
+            placement: next_placement,
+            flags.borrow_input: in.prior_borrow
+        }
+    }
+
+    return {
+        emit: final_emit,
+        body: in.body,
+        result: in.result ?? emptyResult({})
+    }
+}

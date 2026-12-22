@@ -15,6 +15,7 @@
     <If on={!$in.finish}>
         <Return
             value={{
+                emit: $in.emit,
                 value: $ctx.spans,
                 uses_context: $in.uses_context
             }}
@@ -22,24 +23,25 @@
     </If>
 
     <Call
-        fn="@/ast/rows/collect_spans"
-        in={[
-            $in.writer,
-            [],
-            [],
-            $ctx.spans.parts,
-            $ctx.spans.last,
-            true,
-            false
-        ]}
+        fn="@/analysis/statements/rows.collectAstSpans"
+        in={{
+            emit: $in.emit,
+            starts: [],
+            counts: [],
+            parts: $ctx.spans.parts,
+            last: $ctx.spans.last,
+            at_tail: true,
+            declarations: false
+        }}
     />
 
-    <Call fn="../../tasks/worker/execute/reference" />
+    <Call fn="../../tasks/worker/execute/reference" in={$ctx.collectAstSpans.span} />
 
     <If on={$in.unwrap_empty && $ctx.reference.count.is_zero}>
         <Call
             fn="finished"
             in={[
+                $ctx.collectAstSpans.emit,
                 $ctx.spans.root,
                 $in.uses_context
             ]}
@@ -51,9 +53,8 @@
     <Call
         fn="../../aggregate/execute/finish_stored"
         in={[
-            $in.frame,
-            $in.writer,
-            $ctx.collect_spans,
+            $ctx.collectAstSpans.emit,
+            $ctx.collectAstSpans.span,
             $ctx.spans.root,
             null
         ]}
@@ -62,7 +63,8 @@
     <Call
         fn="finished"
         in={[
-            $ctx.finish_stored,
+            $ctx.finish_stored.emit,
+            $ctx.finish_stored.value,
             $in.uses_context
         ]}
     />

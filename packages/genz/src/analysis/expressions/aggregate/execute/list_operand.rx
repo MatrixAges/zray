@@ -2,12 +2,12 @@
     <Type from="sequence_run_model" as="Sequence" />
     <Type from="@/analysis/state/elements/execute_model" as="Element" />
 
-    <Args in={Sequence.Progress} out={Sequence.Cursor} />
+    <Args in={Sequence.Progress} out={Sequence.NextInput} />
 
     <Call
         fn="@/analysis/aggregate/execute/publish_operand"
         in={{
-            ...$in.cursor.source.pick("frame", "writer"),
+            emit: $in.emit,
             value: $in.value
         }}
     />
@@ -15,7 +15,7 @@
     <Call
         module="@/analysis/state/elements/execute"
         in={{
-            source: $in.cursor.conversion,
+            state: $ctx.publish_operand.emit,
             list: $in.cursor.source.type_id,
             operation: Element.Operation.Write,
             active: $in.cursor.source.state_active,
@@ -29,10 +29,20 @@
         fn="record_list_operand"
         in={[
             $in.cursor,
-            $ctx.execute,
+            $ctx.execute.pick(
+                "root",
+                "binding",
+                "body",
+                "name"
+            ),
             $ctx.publish_operand.span
         ]}
     />
 
-    <Return value={$ctx.record_list_operand} />
+    <Return
+        value={{
+            emit: $ctx.execute.state,
+            cursor: $ctx.record_list_operand
+        }}
+    />
 </Module>

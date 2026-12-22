@@ -1,0 +1,46 @@
+<Module>
+    <Type from="model" as="Driver" />
+
+    <Args in={Driver.LoopState} out={Driver.LoopState} />
+
+    <If on={$in.expr_running}>
+        <Call module="step_expr" in={$in} />
+
+        <Return value={$ctx.step_expr} />
+
+        <Else>
+            <Call
+                fn="build_body_input"
+                in={{
+                    emit: $in.emit,
+                    program: $in.program,
+                    body: $in.body,
+                    request: $in.request,
+                    stmt_plain: $in.stmt_plain,
+                    store_handles: $in.store_handles,
+                    store_paths: $in.store_paths,
+                    symbol_names: $in.symbol_names
+                }}
+            />
+
+            <Call
+                module="../run"
+                in={{
+                    source: $ctx.build_body_input,
+                    state: $in.phase_state,
+                    reply: $in.reply
+                }}
+            />
+
+            <Call
+                module="handle_outcome"
+                in={{
+                    state: $in.omit("emit"),
+                    outcome: $ctx.run
+                }}
+            />
+
+            <Return value={$ctx.handle_outcome} />
+        </Else>
+    </If>
+</Module>

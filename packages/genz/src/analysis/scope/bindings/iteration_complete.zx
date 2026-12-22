@@ -1,14 +1,26 @@
 import lowerType from "../../types/lowering/type_expression"
 
-import type { Cursor } from "./iteration"
+import type { EmitState } from "@/analysis/lower_state/emit"
+import type { Cursor, Step } from "./iteration"
 import type { Binding } from "./model"
 
-export type Input = [Cursor, Binding, u32?]
+export type Input = [
+    EmitState,
+    Cursor,
+    Binding,
+    u32?
+]
 
-export type Output = Cursor
+export type Output = Step
 
 export default function (in: Input): Output {
-    const [cursor, binding, value] = in
+    const [
+        emit,
+        cursor,
+        binding,
+        value
+    ] = in
+
     const { source, selection, bindings } = cursor
     const { position, symbol } = binding
 
@@ -26,22 +38,28 @@ export default function (in: Input): Output {
         const index: u64 = symbol
 
         if (selection.used[index]) {
-            const type_id = lowerType([
-                source.frame,
-                source.symbol_types[index],
-                true
-            ])
+            const lowered = lowerType({
+                state: emit,
+                type_id: source.symbol_types[index],
+                iteration: true
+            })
 
             return {
-                ...next,
-                bindings.types: copy(bindings.types).with(position, type_id),
-                bindings.names: copy(bindings.names).with(
-                    position,
-                    source.names[index]
-                )
+                emit: lowered.state,
+                cursor: {
+                    ...next,
+                    bindings.types: copy(bindings.types).with(position, lowered.id),
+                    bindings.names: copy(bindings.names).with(
+                        position,
+                        source.names[index]
+                    )
+                }
             }
         }
     }
 
-    return next
+    return {
+        emit,
+        cursor: next
+    }
 }

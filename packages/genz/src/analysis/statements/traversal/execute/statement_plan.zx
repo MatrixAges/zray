@@ -1,16 +1,5 @@
 import type { Pending } from "@/analysis/parallel/emit/execute/model"
 
-export type Plan = {
-    prefix: u64,
-    parallel: bool,
-    uses_context: bool,
-    body?: Body,
-    invocations?: Pending,
-    store_write?: u32,
-    atomic_write?: u32,
-    sparse?: Sparse
-}
-
 export type Body = {
     id: u32,
     name?: u8[],
@@ -32,4 +21,15 @@ export type SparseOperands = {
 export type Sparse = {
     operands?: SparseOperands,
     write?: SparseWrite
+}
+
+export type Plan = {
+    prefix: u64,
+    parallel: bool,
+    uses_context: bool,
+    body?: Body,
+    invocations?: Pending,
+    store_write?: u32,
+    atomic_write?: u32,
+    sparse?: Sparse
 }

@@ -1,10 +1,13 @@
-import { materializeType, StoredType } from "lowering_host"
+import { emitMaterialize } from "@/analysis/lower_state/emit"
+import { Representation } from "@/ast/builder/types"
 
 import fieldTypes from "../prepare/resolve_types"
 
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Request as Input } from "./model"
 
 export type Output = {
+    emit: EmitState,
     field_types: u32[],
     abi_type: u32
 }
@@ -15,14 +18,21 @@ export default function (in: Input): Output {
     const count: u64 = in.types.second[row]
 
     const fields = fieldTypes({
-        frame: in.frame,
+        emit: in.emit,
         types: in.types.field_types,
         first,
         count
     })
 
+    const abi = emitMaterialize({
+        state: fields.emit,
+        type_id: in.type_id,
+        representation: Representation.AbiType
+    })
+
     return {
-        field_types: fields,
-        abi_type: materializeType(in.frame, in.type_id, StoredType.AbiType)
+        emit: abi.state,
+        field_types: fields.values,
+        abi_type: abi.id
     }
 }

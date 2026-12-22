@@ -1,0 +1,28 @@
+import type { FinishMeta, FinishState } from "../emission_model"
+import type { BaseInput } from "../model"
+
+export type Input = [BaseInput.Omit("emit"), FinishState]
+
+export type Output = FinishMeta
+
+export default function (in: Input): Output {
+    const [source, state] = in
+
+    return {
+        result: {
+            conversion: source.conversion.state,
+            types: source.ownership_facts.types,
+            table: source.expressions,
+            selected: source.ownership_facts.selected,
+            queries: source.result_queries,
+            element_storage: source.result_element_storage,
+            active: source.state_active || state.initial_plan.state_scope,
+            inline_lists: state.initial_plan.buffered
+        },
+        layouts: source.conversion.layouts,
+        consumer: source.consumer,
+        discard: source.discard,
+        type_id: source.type_id,
+        ...state
+    }
+}

@@ -1,0 +1,89 @@
+import type { LowerState } from "@/analysis/lower_state"
+import type {
+    HostOp as LoopHostOp,
+    HostReply as LoopHostReply
+} from "@/analysis/tasks/parallel/execute/loop/model"
+import type { LoopGuardFull } from "../model"
+
+export type Input = {
+    lower: LowerState,
+    guard: LoopGuardFull,
+    op: LoopHostOp,
+    child_expr?: u32,
+    in_place?: bool
+}
+
+export type Output = {
+    lower: LowerState,
+    guard: LoopGuardFull,
+    reply: LoopHostReply
+}
+
+export default function (in: Input): Output {
+    const { lower, guard, op } = in
+
+    const no_spans: { parts: u64[], last: u64 }? = null
+
+    const drained: { lower: LowerState, spans: { parts: u64[], last: u64 }? } =
+        match op.drain.or_false {
+            true => drainSpanFrame(lower),
+            _ => { lower, spans: no_spans }
+        }
+
+    const sa_idx = guard.sa_index
+
+    const sa_used = match {
+        sa_idx.is_not_null &&
+            sa_idx < drained.lower.string_appends.length =>
+            drained.lower.string_appends[sa_idx].used,
+        _ => false
+    }
+
+    return {
+        lower: drained.lower,
+        guard,
+        reply: {
+            reply: {
+                expression: in.child_expr,
+                in_place: in.in_place,
+                spans: drained.spans,
+                cache: drained.lower.cache
+            },
+            string_append_used: sa_used
+        }
+    }
+}
+
+function drainSpanFrame(lower: LowerState): {
+    lower: LowerState,
+    spans: { parts: u64[], last: u64 }?
+} {
+    if (lower.iteration_spans.is_empty) {
+        return { lower, spans: { parts: [], last: 0 } }
+    }
+
+    const top = lower.iteration_spans.length - 1
+    const items = lower.iteration_spans[top]
+    const empty_u64: u64[] = []
+    const last: u64 = items.is_not_empty ? items[items.length - 1] : 0
+
+    const parts = match items.length > 1 {
+        true => loop({ idx: 0, out: empty_u64 }, {
+            while: s => s.idx < items.length - 1,
+            next: s => {
+                s.out = s.out.push(items[s.idx]).value
+                s.idx += 1
+            },
+            return: s => s.out
+        }),
+        _ => empty_u64
+    }
+
+    return {
+        lower: {
+            ...lower,
+            iteration_spans: copy(lower.iteration_spans).with(top, empty_u64)
+        },
+        spans: { parts, last }
+    }
+}

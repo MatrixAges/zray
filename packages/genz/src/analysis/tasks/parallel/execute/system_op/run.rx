@@ -17,8 +17,7 @@
             cursor: $in.cursor,
             receipt: $in.receipt,
             id: $in.eval.id,
-            frame: $in.eval.frame,
-            writer: $in.eval.writer,
+            emit: $in.eval.emit,
             types: $in.eval.types,
             expressions: $in.eval.core_expressions,
             flags: $in.eval.projection.flags,
@@ -29,6 +28,7 @@
     <If on={$ctx.advance.next_id.is_not_null}>
         <Return
             value={{
+                emit: $in.eval.emit,
                 uses_context: false,
                 uses_io: false,
                 pending: Parallel.PendingState.SystemOp($ctx.advance.cursor),
@@ -47,8 +47,7 @@
         in={{
             cursor: $ctx.advance.cursor,
             id: $in.eval.id,
-            frame: $in.eval.frame,
-            writer: $in.eval.writer,
+            emit: $in.eval.emit,
             types: $in.eval.types,
             expressions: $in.eval.core_expressions,
             flags: $in.eval.projection.flags,
@@ -58,7 +57,8 @@
 
     <Return
         value={{
-            expression: $ctx.emit,
+            emit: $ctx.emit.emit,
+            expression: $ctx.emit.value,
             uses_context: false,
             uses_io: false
         }}

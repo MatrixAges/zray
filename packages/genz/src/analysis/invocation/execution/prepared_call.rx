@@ -21,24 +21,67 @@
         ]}
     />
 
-    <Call module="prepare_store" in={$in[0].store} />
+    <If on={$in[0].store.is_not_null}>
+        <Call
+            fn="store_input"
+            in={[
+                $ctx.adapt_argument.emit,
+                $in[0].store
+            ]}
+        />
+
+        <Call module="../../store/adapter/build" />
+
+        <Call
+            module="emit"
+            in={{
+                ...$in[0].pick(
+                    "target",
+                    "output_type",
+                    "convert",
+                    "finish",
+                    "unwrap_empty"
+                ),
+                emit: $ctx.build.emit,
+                argument: $ctx.adapt_argument.conversion,
+                store: $ctx.build.expression,
+                uses_context: $ctx.build.uses_context
+            }}
+        />
+
+        <If on={$in[3]}>
+            <Call fn="compact_borrowed" in={$ctx.emit} />
+
+            <Return
+                value={{
+                    emit: $ctx.compact_borrowed.emit,
+                    invocation: $ctx.compact_borrowed.omit("emit")
+                }}
+            />
+        </If>
+
+        <Return
+            value={{
+                emit: $ctx.emit.emit,
+                invocation: $ctx.emit.omit("emit")
+            }}
+        />
+    </If>
 
     <Call
         module="emit"
         in={{
             ...$in[0].pick(
-                "frame",
-                "writer",
                 "target",
                 "output_type",
                 "convert",
                 "finish",
                 "unwrap_empty"
             ),
-            argument: $ctx.adapt_argument,
-            store: $ctx.prepare_store.is_null ? null : $ctx.prepare_store.expression,
-            uses_context:
-                $ctx.prepare_store.is_not_null && $ctx.prepare_store.uses_context
+            emit: $ctx.adapt_argument.emit,
+            argument: $ctx.adapt_argument.conversion,
+            store: null,
+            uses_context: false
         }}
     />
 
@@ -47,14 +90,16 @@
 
         <Return
             value={{
-                invocation: $ctx.compact_borrowed
+                emit: $ctx.compact_borrowed.emit,
+                invocation: $ctx.compact_borrowed.omit("emit")
             }}
         />
     </If>
 
     <Return
         value={{
-            invocation: $ctx.emit
+            emit: $ctx.emit.emit,
+            invocation: $ctx.emit.omit("emit")
         }}
     />
 </Module>

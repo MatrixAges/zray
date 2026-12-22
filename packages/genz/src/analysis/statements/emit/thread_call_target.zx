@@ -6,15 +6,19 @@ import { Variant } from "@/analysis/functions/requests"
 
 import type { Source } from "@/analysis/functions/requests/reference/model"
 import type { Input as Statement } from "./model"
+import type { Candidate } from "./result_source"
 
 export type Input = Statement.Pick("context") & {
-    source?: u32
+    source?: u32,
+    candidate?: Candidate
 }
 
-export type Output = Source?
+export type Output = (Source & {
+    consumed_previous: bool
+})?
 
 export default function (in: Input): Output {
-    const { context, source } = in
+    const { candidate, context, source } = in
 
     if (source.is_null || context.store_count.is_not_zero) {
         return null
@@ -22,7 +26,23 @@ export default function (in: Input): Output {
 
     const { expressions, types } = context
 
-    const row: u64 = source
+    const raw_row: u64 = source
+
+    if (raw_row >= expressions.kinds.length) {
+        return null
+    }
+
+    const is_ref_expr = expressions.kinds[raw_row] == ExpressionKind.Reference
+
+    const is_fused_ref = candidate.is_not_null &&
+        is_ref_expr &&
+        expressions.lhs[raw_row] == candidate.symbol
+
+    const row: u64 = match {
+        candidate.is_not_null && is_ref_expr &&
+            expressions.lhs[raw_row] == candidate.symbol => candidate.value,
+        _ => raw_row
+    }
 
     if (row >= expressions.kinds.length) {
         return null
@@ -102,6 +122,7 @@ export default function (in: Input): Output {
     return {
         ...context.references,
         id: callee,
-        variant: Variant.Thread
+        variant: Variant.Thread,
+        consumed_previous: is_fused_ref
     }
 }

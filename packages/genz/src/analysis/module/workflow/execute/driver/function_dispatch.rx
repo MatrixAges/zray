@@ -1,0 +1,212 @@
+<Module>
+    <Type from="model" as="Driver" />
+    <Type from="../function_program" as="Program" />
+    <Type from="../kind/operation" as="Op" />
+
+    <Args
+        in={{
+            state: Driver.FunctionLoopState.Omit("emit"),
+            step: Program.Output
+        }}
+        out={Driver.FunctionLoopState}
+    />
+
+    <If on={$in.step.next.is_null}>
+        <Return
+            value={{
+                ...$in.state,
+                emit: $in.step.emit,
+                valid: $in.step.valid,
+                running: false
+            }}
+        />
+
+        <Else>
+            <If on={$in.step.next.operation.step.is_null}>
+                <Return
+                    value={{
+                        ...$in.state,
+                        emit: $in.step.emit,
+                        fn_state: $in.step.next.state,
+                        reply: $in.step.next.operation,
+                        valid: $in.step.valid
+                    }}
+                />
+
+                <Else>
+                    <Switch on={$in.step.next.operation.step}>
+                        <Case value={Op.Step.OpenFunction}>
+                            <Call
+                                module="open_target"
+                                in={{
+                                    emit: $in.step.emit,
+                                    program: $in.state.program,
+                                    id: $in.state.id,
+                                    regular: true,
+                                    return_adapter_flags: true
+                                }}
+                            />
+
+                            <Return
+                                value={{
+                                    ...$in.state,
+                                    emit: $ctx.open_target.emit,
+                                    body: $ctx.open_target.body,
+                                    fn_state: $in.step.next.state,
+                                    reply: {
+                                        ...$in.step.next.operation,
+                                        adapter_flags: $ctx.open_target.adapter_flags
+                                    },
+                                    valid: $in.step.valid
+                                }}
+                            />
+                        </Case>
+
+                        <Case value={Op.Step.OpenValue}>
+                            <Call
+                                module="open_target"
+                                in={{
+                                    emit: $in.step.emit,
+                                    program: $in.state.program,
+                                    id: $in.state.id,
+                                    regular: false,
+                                    return_adapter_flags: false
+                                }}
+                            />
+
+                            <Return
+                                value={{
+                                    ...$in.state,
+                                    emit: $ctx.open_target.emit,
+                                    body: $ctx.open_target.body,
+                                    fn_state: $in.step.next.state,
+                                    reply: $in.step.next.operation,
+                                    valid: $in.step.valid
+                                }}
+                            />
+                        </Case>
+
+                        <Case value={Op.Step.Types}>
+                            <Call
+                                module="types_step"
+                                in={{
+                                    emit: $in.step.emit,
+                                    program: $in.state.program
+                                }}
+                            />
+
+                            <Return
+                                value={{
+                                    ...$in.state,
+                                    emit: $ctx.types_step,
+                                    fn_state: $in.step.next.state,
+                                    reply: $in.step.next.operation,
+                                    valid: $in.step.valid
+                                }}
+                            />
+                        </Case>
+
+                        <Case value={Op.Step.Body}>
+                            <If on={$in.step.next.operation.body_request.is_not_null}>
+                                <Call
+                                    module="body_step"
+                                    in={{
+                                        emit: $in.step.emit,
+                                        program: $in.state.program,
+                                        body: $in.state.body,
+                                        req: $in.step.next.operation.body_request,
+                                        function_id: $in.state.id
+                                    }}
+                                />
+
+                                <Call
+                                    fn="attach_body_reply"
+                                    in={{
+                                        op: $in.step.next.operation,
+                                        body: $ctx.body_step.result
+                                    }}
+                                />
+
+                                <Return
+                                    value={{
+                                        ...$in.state,
+                                        emit: $ctx.body_step.emit,
+                                        body: $ctx.body_step.body,
+                                        fn_state: $in.step.next.state,
+                                        reply: $ctx.attach_body_reply,
+                                        valid: $in.step.valid
+                                    }}
+                                />
+
+                                <Else>
+                                    <Return
+                                        value={{
+                                            ...$in.state,
+                                            emit: $in.step.emit,
+                                            fn_state: $in.step.next.state,
+                                            reply: $in.step.next.operation,
+                                            valid: $in.step.valid
+                                        }}
+                                    />
+                                </Else>
+                            </If>
+                        </Case>
+
+                        <Case value={Op.Step.Suffix}>
+                            <Call
+                                fn="read_suffix"
+                                in={{
+                                    emit: $in.step.emit,
+                                    program: $in.state.program,
+                                    op: $in.step.next.operation
+                                }}
+                            />
+
+                            <Return
+                                value={{
+                                    ...$in.state,
+                                    emit: $ctx.read_suffix.emit,
+                                    fn_state: $in.step.next.state,
+                                    reply: $ctx.read_suffix.reply,
+                                    valid: $in.step.valid
+                                }}
+                            />
+                        </Case>
+
+                        <Case value={Op.Step.Auxiliary}>
+                            <Call
+                                fn="apply_auxiliary"
+                                in={{
+                                    emit: $in.step.emit,
+                                    suffix: $in.step.next.operation.suffix
+                                }}
+                            />
+
+                            <Return
+                                value={{
+                                    ...$in.state,
+                                    emit: $ctx.apply_auxiliary,
+                                    fn_state: $in.step.next.state,
+                                    reply: $in.step.next.operation,
+                                    valid: $in.step.valid
+                                }}
+                            />
+                        </Case>
+
+                        <Default>
+                            <Return
+                                value={{
+                                    ...$in.state,
+                                    emit: $in.step.emit,
+                                    fn_state: $in.step.next.state,
+                                    reply: $in.step.next.operation,
+                                    valid: $in.step.valid
+                                }}
+                            />
+                        </Default>
+                    </Switch>
+                </Else>
+            </If>
+        </Else>
+    </If>
+</Module>

@@ -1,0 +1,22 @@
+import put from "./put"
+import remove from "./remove"
+
+import type {
+    ExpressionMap as Output,
+    RestoreEntryInput as Input
+} from "./model"
+
+export default function (in: Input): Output {
+    if (in.previous.is_not_null) {
+        return put({
+            map: in.map,
+            key: in.key,
+            value: in.previous
+        })
+    }
+
+    return remove({
+        map: in.map,
+        key: in.key
+    }).map
+}

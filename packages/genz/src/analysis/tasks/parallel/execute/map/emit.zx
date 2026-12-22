@@ -2,11 +2,13 @@ import { AstPayloadOwnership } from "ast_rows"
 import { requireAllocation } from "memory"
 
 import { sourceFlags } from "@/analysis/collections/workflow"
+import { emitOrigin, emitPublish } from "@/analysis/lower_state/emit"
 import { emitLiteral, emitOperation } from "@/analysis/map_runtime"
-import { effects, origin as readAstOrigin, publish as publishAstRows } from "@/ast/rows"
+import { effects } from "@/ast/rows"
 
 import { MapOp } from "./model"
 
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { EntryInput } from "@/analysis/map_runtime"
 import type { Evaluation } from "../model"
 import type { Cursor } from "./model"
@@ -18,12 +20,15 @@ export type Input = {
     opt_elem_type_expr?: u32
 }
 
-export type Output = u32
+export type Output = {
+    emit: EmitState,
+    value: u32
+}
 
 export default function (in: Input): Output {
     const { eval, cursor } = in
 
-    const origin = readAstOrigin(eval.writer)
+    const origin = emitOrigin(eval.emit)
 
     if (cursor.is_literal) {
         const { first, count, lowered } = cursor
@@ -61,9 +66,9 @@ export default function (in: Input): Output {
 
         requireAllocation(out.valid)
 
-        const published = publishAstRows([
-            eval.writer,
-            {
+        const published = emitPublish({
+            state: eval.emit,
+            publication: {
                 expression: {
                     source: out.expressions,
                     forms: out.forms,
@@ -79,9 +84,12 @@ export default function (in: Input): Output {
                     count.is_positive
                 ])
             }
-        ])
+        })
 
-        return out.root
+        return {
+            emit: published.state,
+            value: out.root
+        }
     }
 
     const { op, first, count, lowered } = cursor
@@ -130,9 +138,9 @@ export default function (in: Input): Output {
 
     requireAllocation(out.valid)
 
-    const published = publishAstRows([
-        eval.writer,
-        {
+    const published = emitPublish({
+        state: eval.emit,
+        publication: {
             expression: {
                 source: out.expressions,
                 forms: out.forms,
@@ -148,7 +156,10 @@ export default function (in: Input): Output {
                 mutating
             ])
         }
-    ])
+    })
 
-    return out.root
+    return {
+        emit: published.state,
+        value: out.root
+    }
 }

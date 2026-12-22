@@ -42,7 +42,7 @@ export default function (in: Input): Output {
 
     if (index.is_null) {
         const replacement = bind({
-            writer: in.writer,
+            emit: in.emit,
             context: element.state,
             statements: in.statements,
             name: "zx_sparse_value",
@@ -70,7 +70,7 @@ export default function (in: Input): Output {
         })
 
         const count = bind({
-            writer: in.writer,
+            emit: replacement.emit,
             context: addition.state,
             statements: replacement.statements,
             name: "zx_sparse_count",
@@ -79,6 +79,7 @@ export default function (in: Input): Output {
 
         return {
             ...in.omit("index"),
+            emit: count.emit,
             context: count.context,
             statements: count.statements,
             replacement: replacement.id,
@@ -88,7 +89,7 @@ export default function (in: Input): Output {
     }
 
     const bound = bind({
-        writer: in.writer,
+        emit: in.emit,
         context: element.state,
         statements: in.statements,
         name: "zx_sparse_index",
@@ -121,7 +122,7 @@ export default function (in: Input): Output {
     })
 
     const position = bind({
-        writer: in.writer,
+        emit: bound.emit,
         context: cast.state,
         statements: checked,
         name: "zx_sparse_position",
@@ -130,7 +131,7 @@ export default function (in: Input): Output {
     })
 
     const replacement = bind({
-        writer: in.writer,
+        emit: position.emit,
         context: position.context,
         statements: position.statements,
         name: "zx_sparse_value",
@@ -140,6 +141,7 @@ export default function (in: Input): Output {
 
     return {
         ...in.omit("index"),
+        emit: replacement.emit,
         context: replacement.context,
         statements: replacement.statements,
         position: position.id,

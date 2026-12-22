@@ -8,12 +8,19 @@
         fn="continuation/make_step"
         in={{
             phase: Flow.StepPhase.Step,
-            step: $in
+            step: {
+                ...$in.omit("prepared"),
+                prepared: {
+                    ...$in.prepared.omit("body"),
+                    body: $in.prepared.body.omit("emit")
+                }
+            }
         }}
     />
 
     <Return
         value={{
+            emit: $in.prepared.body.emit,
             next: {
                 update: {
                     projected:

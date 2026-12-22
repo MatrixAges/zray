@@ -1,7 +1,7 @@
 <Module>
     <Type from="model" as="Flow" />
 
-    <Args in={Flow.Rows} out={Flow.PublishedOperation} />
+    <Args in={Flow.Rows} out={Flow.PublishedOperationOutput} />
 
     <If on={$in.kind == Flow.CollectionKind.Sort}>
         <Call
@@ -44,7 +44,7 @@
                 module="../../iteration/fields/projection/minimum"
                 in={{
                     ...$in.capacity,
-                    writer: $in.ast.writer,
+                    emit: $in.emit,
                     operation: $in.id
                 }}
             />
@@ -53,7 +53,8 @@
                 module="publish_rows"
                 in={{
                     ...$in,
-                    minimum: $ctx.minimum,
+                    emit: $ctx.minimum.emit,
+                    minimum: $ctx.minimum.value,
                     compare: []
                 }}
             />

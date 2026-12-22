@@ -1,0 +1,26 @@
+<Module>
+    <Type from="@/analysis/lower_state" as="Driver" />
+    <Type from="model" as="D" />
+
+    <Args
+        in={{
+            state: D.DriverState,
+            program: Driver.ProgramContext,
+            body: Driver.ActiveBody
+        }}
+        out={{
+            state: D.DriverState,
+            program: Driver.ProgramContext,
+            body: Driver.ActiveBody
+        }}
+    />
+
+    <Call module="step_once" in={$in} />
+
+    <Return
+        value={{
+            ...$in,
+            state: $ctx.step_once
+        }}
+    />
+</Module>

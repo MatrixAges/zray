@@ -1,0 +1,45 @@
+<Module>
+    <Type from="@/analysis/lower_state" as="Driver" />
+    <Type from="@/analysis/lower_state/emit" as="Emit" />
+    <Type from="model" as="D" />
+
+    <Args
+        in={{
+            emit: Emit.EmitState,
+            program: Driver.ProgramContext,
+            body: Driver.ActiveBody,
+            next: D.NextAction,
+            frames?: D.FrameStack
+        }}
+        out={D.DriverOutput}
+    />
+
+    <Call
+        fn="init_state"
+        in={{
+            emit: $in.emit,
+            next: $in.next,
+            frames: $in.frames
+        }}
+    />
+
+    <Loop on={$in.state.running}>
+        <Call
+            module="step"
+            in={{
+                state: $ctx.init_state,
+                program: $in.program,
+                body: $in.body
+            }}
+        />
+    </Loop>
+
+    <Return
+        value={{
+            emit: $ctx.step.state.emit,
+            value: $ctx.step.state.result_value,
+            receipt: $ctx.step.state.result_receipt,
+            frames: $ctx.step.state.frames
+        }}
+    />
+</Module>

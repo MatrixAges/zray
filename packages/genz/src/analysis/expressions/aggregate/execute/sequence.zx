@@ -4,32 +4,32 @@ import {
 
 import policy from "@/analysis/aggregate/sequence"
 import { Result } from "@/analysis/aggregate/sequence"
+import { emitOrigin, emitPublish } from "@/analysis/lower_state/emit"
 import lowerType from "@/analysis/types/lowering/type_expression"
 import { publish } from "@/analysis/vector_runtime"
 import { builtin, initialize, tuple } from "@/ast/context"
-import {
-    astExpressionCount,
-    origin,
-    operandsColumns,
-    publish as publishAstRows
-} from "@/ast/rows"
+import { operandsColumns } from "@/ast/rows"
 import { ExpressionsKind, ExpressionsBuiltinName } from "@/printer/model"
 
 import type { StatementSpan } from "ast_rows"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Evaluation } from "./sequence_run_model"
 
 export type Output = {
+    emit: EmitState,
     result: Result,
     root?: u32,
     expressions: u32[],
     spans: StatementSpan[]
 }
 
-export type Input = Evaluation.Pick("source", "values", "spans")
+export type Input = Evaluation.Pick("source", "values", "spans") & {
+    emit: EmitState
+}
 
 export default function (in: Input): Output {
-    const { source } = in
-    const { writer, item_count } = source
+    const { emit, source } = in
+    const { item_count } = source
 
     const plan = policy({
         kind: source.kind,
@@ -46,57 +46,78 @@ export default function (in: Input): Output {
     }
 
     if (source.fixed_array) {
-        const target = lowerType([source.frame, source.type_id, false])
+        const target = lowerType({
+            state: emit,
+            type_id: source.type_id,
+            iteration: false
+        })
 
         const literal = tuple({
-            state: initialize(origin(writer)),
+            state: initialize(emitOrigin(target.state)),
             values: expressions
         })
 
         const cast = builtin({
             state: literal.state,
             name: ExpressionsBuiltinName.As,
-            arguments: [target, literal.id]
+            arguments: [target.id, literal.id]
+        })
+
+        const published = publish({
+            emit: target.state,
+            node: cast
         })
 
         return {
+            emit: published.emit,
             result: Result.Tuple,
-            root: publish([writer, cast]),
+            root: published.root,
             ...evaluated
         }
     }
 
     if (plan.result == Result.Tuple || plan.result == Result.LayoutTuple) {
         if (source.vector) {
-            const target = lowerType([source.frame, source.type_id, false])
+            const target = lowerType({
+                state: emit,
+                type_id: source.type_id,
+                iteration: false
+            })
 
             const literal = tuple({
-                state: initialize(origin(writer)),
+                state: initialize(emitOrigin(target.state)),
                 values: expressions
             })
 
             const cast = builtin({
                 state: literal.state,
                 name: ExpressionsBuiltinName.As,
-                arguments: [target, literal.id]
+                arguments: [target.id, literal.id]
+            })
+
+            const published = publish({
+                emit: target.state,
+                node: cast
             })
 
             return {
+                emit: published.emit,
                 result: plan.result,
-                root: publish([writer, cast]),
+                root: published.root,
                 ...evaluated
             }
         }
 
         if (source.unboxed && item_count == 1) {
             return {
+                emit,
                 result: plan.result,
                 root: expressions[0],
                 ...evaluated
             }
         }
 
-        const base = astExpressionCount(writer)
+        const base = emit.log.expr_count
 
         const columns = operandsColumns({
             tags: [ExpressionsKind.Tuple],
@@ -111,18 +132,19 @@ export default function (in: Input): Output {
             object_fields_len: []
         })
 
-        const published = publishAstRows([
-            writer,
-            {
+        const published = emitPublish({
+            state: emit,
+            publication: {
                 expression: {
                     source: columns.rows,
                     forms: columns.forms,
                     ownership: AstPayloadOwnership.BorrowingText
                 }
             }
-        ])
+        })
 
         return {
+            emit: published.state,
             result: plan.result,
             root: base,
             ...evaluated
@@ -130,6 +152,7 @@ export default function (in: Input): Output {
     }
 
     return {
+        emit,
         result: plan.result,
         root: null,
         ...evaluated

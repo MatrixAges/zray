@@ -1,18 +1,21 @@
+import { collectAstSpans } from "@/analysis/statements/rows"
 import { reference as unpackSpan } from "@/analysis/tasks/worker/execute"
-import { collectSpans as collectAstSpans } from "@/ast/rows"
 
-import type { Block as Output, Sections as Input } from "./model"
+import type { BlockOutput as Output, Sections as Input } from "./model"
 
 export default function (in: Input): Output {
-    const span = collectAstSpans([
-        in.writer,
-        [],
-        [],
-        in.spans,
-        0,
-        false,
-        false
-    ])
+    const res = collectAstSpans({
+        emit: in.emit,
+        starts: [],
+        counts: [],
+        parts: in.spans,
+        last: 0,
+        at_tail: false,
+        declarations: false
+    })
 
-    return unpackSpan(span)
+    return {
+        emit: res.emit,
+        block: unpackSpan(res.span)
+    }
 }

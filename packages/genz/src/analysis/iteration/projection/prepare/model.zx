@@ -1,3 +1,4 @@
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type {
     Cursor,
     Resources,
@@ -20,17 +21,27 @@ export type Project = Input & {
     value: u32
 }
 
+export type ResourcesState = Resources.Omit("emit")
+
+export type CursorState = Cursor.Omit("resources") & {
+    resources: ResourcesState
+}
+
+export type ProjectState = Project.Pick("history", "value")
+
 export type Progress = {
-    project: Project,
-    cursor: Cursor
+    project: ProjectState,
+    cursor: CursorState
 }
 
 export type Advance = {
+    emit: EmitState,
     progress: Progress,
     value?: u32
 }
 
 export type Result = {
+    emit: EmitState,
     root?: u32,
     progress?: Progress,
     child?: u32

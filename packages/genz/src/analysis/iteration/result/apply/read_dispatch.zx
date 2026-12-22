@@ -1,6 +1,6 @@
-import { Dispatch, Stage } from "./model"
+import { DispatchState, Stage } from "./model"
 
-import type { ReadCursor as Input } from "./model"
+import type { Dispatch, ReadCursor as Input } from "./model"
 
 export type Output = Dispatch
 
@@ -8,21 +8,36 @@ export default function (in: Input): Output {
     const pending = in.pending
 
     if (pending.is_not_null) {
-        return Dispatch.Work({
-            id: pending.child,
-            layout: false,
-            stage: Stage.Reads(in),
-            progress: pending.progress
-        })
+        return {
+            emit: in.emit,
+            state: DispatchState.Work({
+                id: pending.child,
+                layout: false,
+                stage: Stage.Reads(
+                    in.omit(
+                        "emit",
+                        "pending",
+                        "conversion",
+                        "types",
+                        "table",
+                        "selected",
+                        "queries",
+                        "element_storage",
+                        "active"
+                    )
+                ),
+                progress: pending.progress
+            })
+        }
     }
 
-    return Dispatch.Work({
-        id: in.consumer.result,
-        layout: in.consumer.layout,
-        stage: Stage.Final({
-            writer: in.writer,
-            history: in.history
-        }),
-        progress: null
-    })
+    return {
+        emit: in.emit,
+        state: DispatchState.Work({
+            id: in.consumer.result,
+            layout: in.consumer.layout,
+            stage: Stage.Final(in.history),
+            progress: null
+        })
+    }
 }

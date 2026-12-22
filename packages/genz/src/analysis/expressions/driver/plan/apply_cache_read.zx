@@ -1,0 +1,31 @@
+import { read as cacheRead } from "@/analysis/lower_state"
+
+import type { Probe } from "@/analysis/expressions/cache"
+import type { LowerState } from "@/analysis/lower_state"
+
+export type Input = {
+    lower: LowerState,
+    id: u32,
+    probe: Probe
+}
+
+export type Output = {
+    lower: LowerState,
+    value?: u32
+}
+
+export default function (in: Input): Output {
+    const { lower, id, probe } = in
+
+    const res = cacheRead({
+        map: lower.cache,
+        key: id,
+        reads: lower.cache_reads,
+        probe
+    })
+
+    return {
+        lower: { ...lower, cache_reads: res.reads },
+        value: res.value
+    }
+}

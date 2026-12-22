@@ -6,14 +6,14 @@ import type { Input as Bases } from "@/ast/context"
 import type { Input as Execute } from "./execute"
 import type { State as Output } from "./model"
 
-export type Input = [Execute, Bases, u32]
+export type Input = [Execute.Omit("emit"), Bases, u32]
 
 export default function (in: Input): Output {
     const [request, bases, declaration_base] = in
 
     return {
         source: {
-            ...request.omit("frame"),
+            ...request,
             bases,
             declaration_base
         },

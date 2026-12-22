@@ -9,6 +9,7 @@
     <If on={$ctx.lower.expression.is_not_null}>
         <Return
             value={{
+                emit: $ctx.lower.emit,
                 ready: {
                     expression: $ctx.lower.expression,
                     reused: false
@@ -20,6 +21,7 @@
     <If on={$ctx.lower.request.is_not_null}>
         <Return
             value={{
+                emit: $ctx.lower.emit,
                 work: {
                     child: $ctx.lower.request.child,
                     layout: false,
@@ -29,5 +31,9 @@
         />
     </If>
 
-    <Return value={{}} />
+    <Return
+        value={{
+            emit: $ctx.lower.emit
+        }}
+    />
 </Module>

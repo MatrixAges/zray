@@ -1,0 +1,25 @@
+import integers from "std:integer"
+
+import type { EmitState } from "@/analysis/lower_state/emit"
+import type { PreludeState } from "../phase"
+
+export type Input = EmitState
+
+export type Output = PreludeState
+
+export default function (in: Input): Output {
+    const lower = in.lower
+    const flags = lower.flags
+
+    return {
+        shared_types: flags.shared_types,
+        uses_allocator: flags.uses_allocator,
+        uses_scratch: lower.placement.used,
+        loop_scratch: lower.placement.scratch_loops.is_not_empty,
+        uses_io: flags.uses_io,
+        uses_process: flags.uses_process,
+        uses_context: flags.uses_context,
+        used_input: lower.used.is_not_empty && lower.used[0],
+        auxiliary_base: integers.narrow(lower.auxiliary.tags.length)
+    }
+}

@@ -1,4 +1,4 @@
-import { items_field } from "../../iteration/types/const"
+import { items_field } from "../../iteration/types"
 import { Property, read as query } from "../../state/queries"
 import requireRow from "../require_row"
 import emitField from "./emit_field"
@@ -8,24 +8,30 @@ import readList from "./items"
 import { ReadAction } from "./model"
 import readRepresented from "./represented"
 
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Prepared } from "./model"
 import type { Outcome as Output } from "./progress"
 
 export type Input = {
+    emit: EmitState,
     source: Prepared,
     value: u32,
     raw: bool,
     position?: u32
 }
 
+export type TargetedList = {
+    emit: EmitState,
+    value: u32
+}
+
 export default function (in: Input): Output {
-    const { source, value, raw, position } = in
-    const { frame, writer, iteration, projection } = source
+    const { emit, source, value, raw, position } = in
+    const { iteration, projection } = source
 
     if (position.is_not_null) {
-        const root = emitIndex({
-            frame,
-            writer,
+        const indexed = emitIndex({
+            emit,
             values: value,
             position,
             proven: source.proven
@@ -37,56 +43,49 @@ export default function (in: Input): Output {
         })
 
         if (represented && raw) {
+            const read = readRepresented({
+                emit: indexed.emit,
+                type_id: source.type_id,
+                value: indexed.value
+            })
+
             return {
-                expression: readRepresented({
-                    frame,
-                    writer,
-                    type_id: source.type_id,
-                    value: root
-                })
+                emit: read.emit,
+                expression: read.value
             }
         }
 
         return {
-            expression: root,
+            emit: indexed.emit,
+            expression: indexed.value,
             convert: represented
         }
     }
 
-    const target = match {
-        raw || iteration => value,
-        _ => readList([
-            writer,
-            source.target_type,
-            value
-        ])
-    }
+    const targeted = resolveTarget(emit, source, in)
 
     if (source.action == ReadAction.Length) {
+        const len = emitLength({
+            emit: targeted.emit,
+            source: targeted.value,
+            type_expr: requireRow(source.result_type),
+            buffered: iteration
+        })
+
         return {
-            expression: emitLength({
-                writer,
-                source: target,
-                type_expr: requireRow(source.result_type),
-                buffered: iteration
-            })
+            emit: len.emit,
+            expression: len.value
         }
     }
 
-    const items = match {
-        iteration => emitField({
-            writer,
-            target,
-            name: items_field.bytes
-        }),
-        _ => target
-    }
+    const items = resolveItems(targeted.emit, targeted.value, iteration)
 
     return {
+        emit: items.emit,
         work: {
             cursor: {
                 source,
-                index_target: items,
+                index_target: items.value,
                 raw
             },
             operand: {
@@ -94,5 +93,43 @@ export default function (in: Input): Output {
                 layout: false
             }
         }
+    }
+}
+
+function resolveTarget(
+    emit: EmitState,
+    source: Prepared,
+    req: Input
+): TargetedList {
+    if (req.raw || source.iteration) {
+        return {
+            emit,
+            value: req.value
+        }
+    }
+
+    return readList([
+        emit,
+        source.target_type,
+        req.value
+    ])
+}
+
+function resolveItems(
+    emit: EmitState,
+    target: u32,
+    iteration: bool
+): TargetedList {
+    if (iteration) {
+        return emitField({
+            emit,
+            target,
+            name: items_field.bytes
+        })
+    }
+
+    return {
+        emit,
+        value: target
     }
 }

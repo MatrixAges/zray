@@ -1,18 +1,22 @@
 import { AstPayloadOwnership } from "ast_rows"
 import { requireAllocation } from "memory"
 
-import { astFieldCount, effects, publish as publishAstRows } from "@/ast/rows"
-import { publishSpan } from "@/ast/statements/publish"
+import { emitPublish } from "@/analysis/lower_state/emit"
+import { word_radix } from "@/analysis/node_headers/block"
+import { effects } from "@/ast/rows"
 
+import type { StatementRows, StatementVariables } from "ast_rows"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { PublishAst as Input, Published as Output } from "./execute_model"
 
 export type { Published as Output } from "./execute_model"
 
 export default function (in: Input): Output {
-    const [writer, root, output] = in
+    const { state, root, output } = in
 
     if (output.is_null) {
         return {
+            state,
             root,
             binding: 0,
             body: 0
@@ -23,91 +27,76 @@ export default function (in: Input): Output {
 
     requireAllocation(result.valid)
 
-    const { segments } = result
-
-    const written = loop(0, {
-        while: index => index < segments.length,
-        next: index => {
-            const segment = segments[index]
-
-            if (segment.borrow_text) {
-                const published_expressions = publishAstRows([
-                    writer,
-                    {
-                        expression: {
-                            source: segment.expressions,
-                            forms: segment.forms,
-                            ownership: AstPayloadOwnership.BorrowingText
-                        }
-                    }
-                ])
-            } else {
-                const published_expressions_2 = publishAstRows([
-                    writer,
-                    {
-                        expression: {
-                            source: segment.expressions,
-                            forms: segment.forms,
-                            ownership: AstPayloadOwnership.Owned
-                        }
-                    }
-                ])
+    const after_segments = loop({
+        emit: state,
+        index: 0
+    }, {
+        while: current => current.index < result.segments.length,
+        next: current => {
+            const segment = result.segments[current.index]
+            const ownership = match {
+                segment.borrow_text => AstPayloadOwnership.BorrowingText,
+                _ => AstPayloadOwnership.Owned
             }
 
-            index += 1
-        }
+            current.emit = emitPublish({
+                state: current.emit,
+                publication: {
+                    expression: {
+                        source: segment.expressions,
+                        forms: segment.forms,
+                        ownership
+                    }
+                }
+            }).state
+            current.index += 1
+        },
+        return: current => current.emit
     })
 
-    const published_statements = publishAstRows([
-        writer,
-        {
+    const after_stmts = emitPublish({
+        state: after_segments,
+        publication: {
             statement: {
                 source: result.statements,
                 variables: result.variables,
                 ownership: AstPayloadOwnership.Selected
             }
         }
-    ])
+    }).state
 
-    const published_storage = publishAstRows([
-        writer,
-        {
+    const after_storage = emitPublish({
+        state: after_stmts,
+        publication: {
             statement: {
                 source: result.storage,
                 variables: result.variables,
                 ownership: AstPayloadOwnership.Hoisted
             }
         }
-    ])
+    }).state
 
     const declaration = result.declaration
 
-    if (declaration.is_not_null) {
-        const parameter_base = astFieldCount(writer)
-
-        const published_parameters = publishAstRows([
-            writer,
-            {
+    const after_decl = match {
+        declaration.is_not_null => emitPublish({
+            state: after_storage,
+            publication: {
                 field: {
                     source: declaration.parameters,
                     borrow_text: true
-                }
-            }
-        ])
-
-        const published_columns = publishAstRows([
-            writer,
-            {
+                },
                 declaration: {
                     functions: declaration.columns,
-                    parameter_base: parameter_base
+                    parameter_base: after_storage.log.field_count
                 }
             }
-        ])
+        }).state,
+        _ => after_storage
     }
 
-    const binding = publishSpan({
-        writer,
+    const binding_res = emitSpan({
+        state: after_decl,
         rows: output.binding.statements,
         variables: output.binding.variables,
         ownership: match {
@@ -116,8 +105,8 @@ export default function (in: Input): Output {
         }
     })
 
-    const body = publishSpan({
-        writer,
+    const body_res = emitSpan({
+        state: binding_res.state,
         rows: output.body.statements,
         variables: output.body.variables,
         ownership: match {
@@ -126,19 +115,51 @@ export default function (in: Input): Output {
         }
     })
 
-    const published_effects = publishAstRows([
-        writer,
-        {
+    const final_state = emitPublish({
+        state: body_res.state,
+        publication: {
             effects: effects([
                 result.serial,
                 false
             ])
         }
-    ])
+    }).state
 
     return {
+        state: final_state,
         root: output.root,
-        binding,
-        body
+        binding: binding_res.span,
+        body: body_res.span
+    }
+}
+
+function emitSpan(req: {
+    state: EmitState,
+    rows: StatementRows,
+    variables?: StatementVariables,
+    ownership: AstPayloadOwnership
+}): { state: EmitState, span: u64 } {
+    const count = req.rows.tags.length
+    const start = req.state.log.stmt_count
+
+    const next_state = match {
+        count.is_not_zero => emitPublish({
+            state: req.state,
+            publication: {
+                statement: {
+                    source: req.rows,
+                    variables: req.variables,
+                    ownership: req.ownership
+                }
+            }
+        }).state,
+        _ => req.state
+    }
+
+    const start_u64: u64 = start
+
+    return {
+        state: next_state,
+        span: start_u64 * word_radix + count
     }
 }

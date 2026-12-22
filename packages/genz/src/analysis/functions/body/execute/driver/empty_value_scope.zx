@@ -1,0 +1,28 @@
+import { emptyExpressionMap } from "@/analysis/lower_state"
+
+import type { EmitState } from "@/analysis/lower_state/emit"
+import type { ValueScopeFrame } from "./model"
+
+export type Input = EmitState
+
+export type Output = ValueScopeFrame
+
+export default function (in: Input): Output {
+    const lower = in.lower
+
+    return {
+        prior_abi_state: lower.flags.abi_state,
+        has_abi_state: false,
+        has_represented: false,
+        saved_state_active: lower.flags.state_active,
+        saved_cache: emptyExpressionMap({}),
+        has_saved_state_sym: false,
+        saved_state_sym: {
+            count: 0,
+            keys: [],
+            buckets: []
+        },
+        has_output: false,
+        prior_value_output: lower.flags.value_output
+    }
+}

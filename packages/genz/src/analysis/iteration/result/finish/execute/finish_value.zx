@@ -1,44 +1,55 @@
 import { finishStored } from "@/analysis/aggregate/execute"
-import { collectSpans as collectAstSpans } from "@/ast/rows"
+import { collectAstSpans } from "@/analysis/statements/rows"
 import { withoutStatements } from "@/ast/statements"
 
 import type { StateConversion } from "ast_rows"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Input as Request } from "./model"
 
 export type Input = [
-    Request.Pick("frame", "writer"),
+    Request.Pick("emit"),
     StateConversion,
     u64?
 ]
 
-export type Output = StateConversion
+export type Output = {
+    emit: EmitState,
+    value: StateConversion
+}
 
 export default function (in: Input): Output {
     const [request, converted, binding] = in
-    const { frame, writer } = request
+    const { emit } = request
 
     if (binding.is_not_null) {
         return {
-            ...converted,
-            parts: [binding].concat(converted.parts).value
+            emit,
+            value: {
+                ...converted,
+                parts: [binding].concat(converted.parts).value
+            }
         }
     }
 
-    const span = collectAstSpans([
-        writer,
-        [],
-        [],
-        converted.parts,
-        converted.last,
-        true,
-        false
-    ])
+    const span_res = collectAstSpans({
+        emit,
+        starts: [],
+        counts: [],
+        parts: converted.parts,
+        last: converted.last,
+        at_tail: true,
+        declarations: false
+    })
 
-    return withoutStatements(finishStored([
-        frame,
-        writer,
-        span,
+    const finished = finishStored([
+        span_res.emit,
+        span_res.span,
         converted.root,
         null
-    ]))
+    ])
+
+    return {
+        emit: finished.emit,
+        value: withoutStatements(finished.value)
+    }
 }

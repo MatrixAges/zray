@@ -1,0 +1,22 @@
+import type { LowerState } from "@/analysis/lower_state"
+
+export type Input = {
+    lower: LowerState,
+    depth: u64
+}
+
+export type Output = LowerState
+
+export default function (in: Input): Output {
+    const { lower, depth } = in
+
+    const next_stack = loop({ items: copy(lower.iteration_stack) }, {
+        while: s => s.items.length > depth,
+        next: s => {
+            s.items = s.items.pop().value
+        },
+        return: s => s.items
+    })
+
+    return { ...lower, iteration_stack: next_stack }
+}

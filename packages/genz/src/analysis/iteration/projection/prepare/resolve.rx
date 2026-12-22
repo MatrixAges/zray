@@ -6,7 +6,13 @@
     <Call
         fn="../../resources/projection"
         in={{
-            cursor: $in.progress.cursor,
+            cursor: {
+                ...$in.progress.cursor,
+                resources: {
+                    ...$in.progress.cursor.resources,
+                    emit: $in.emit
+                }
+            },
             value: $in.value
         }}
     />
@@ -14,9 +20,13 @@
     <If on={$ctx.projection.child.is_not_null}>
         <Return
             value={{
+                emit: $ctx.projection.cursor.resources.emit,
                 progress: {
                     project: $in.progress.project,
-                    cursor: $ctx.projection.cursor
+                    cursor: {
+                        ...$ctx.projection.cursor,
+                        resources: $ctx.projection.cursor.resources.omit("emit")
+                    }
                 },
                 child: $ctx.projection.child
             }}
@@ -26,15 +36,16 @@
     <Call
         module="../emit/execute"
         in={{
-            ...$in.progress.project.pick("history", "value"),
-            writer: $in.progress.project.resources.writer,
+            ...$in.progress.project,
+            emit: $ctx.projection.cursor.resources.emit,
             prepared: $ctx.projection.cursor.omit("resources", "row")
         }}
     />
 
     <Return
         value={{
-            root: $ctx.execute
+            emit: $ctx.execute.emit,
+            root: $ctx.execute.value
         }}
     />
 </Module>

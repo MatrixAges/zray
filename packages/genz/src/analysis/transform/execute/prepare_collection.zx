@@ -1,36 +1,68 @@
 import { TransformKind } from "core/expression_table/kinds"
+import { requireAllocation } from "memory"
 
-import { materializeType } from "../../state/elements"
+import { emitMaterialize } from "@/analysis/lower_state/emit"
+import { Representation } from "@/ast/builder/types"
+
+import { storage } from "../../state/elements"
+import { Resource } from "../../state/resources/model"
 import { items } from "./const"
 import freshName from "./fresh_name"
 
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Prepare } from "../collect/model"
 import type { Collection } from "./model"
 
 export type Input = Collection.Pick("ast", "kind", "result_type")
 
-export type Output = Prepare.Pick("name", "element", "map")
+export type Output = Prepare.Pick("name", "element", "map") & {
+    emit: EmitState
+}
 
 export default function (in: Input): Output {
     const map = in.kind == TransformKind.Map
 
-    const name: u8[] = match map {
-        true => "",
+    const named: { emit: EmitState, name: u8[] } = match map {
+        true => {
+            emit: in.ast.emit,
+            name: ""
+        },
         _ => freshName({
-            writer: in.ast.writer,
+            emit: in.ast.emit,
             prefix: items
         })
     }
 
-    const element = materializeType({
-        frame: in.ast.lower,
-        source: in.ast.elements,
+    const elem = storage({
+        ...in.ast.elements,
         list: in.result_type
     })
 
+    const repr = resourceRepresentation(elem.table)
+
+    const mat = emitMaterialize({
+        state: named.emit,
+        type_id: elem.child,
+        representation: repr
+    })
+
+    requireAllocation(mat.valid)
+
     return {
-        name,
-        element,
+        emit: mat.state,
+        name: named.name,
+        element: mat.id,
         map
+    }
+}
+
+function resourceRepresentation(res: Resource): Representation {
+    return match res {
+        Resource.None => Representation.None,
+        Resource.AbiType => Representation.AbiType,
+        Resource.AbiLayout => Representation.AbiLayout,
+        Resource.StateType => Representation.StateType,
+        Resource.StateLayout => Representation.StateLayout,
+        _ => Representation.ViewType
     }
 }

@@ -1,0 +1,46 @@
+import type { ActiveBody, ProgramContext } from "@/analysis/lower_state"
+import type { CallInput } from "@/analysis/tasks/parallel/execute/model"
+import type { CallMode } from "../model"
+
+export type Input = {
+    state_active: bool,
+    allows_allocation: bool,
+    program: ProgramContext,
+    body: ActiveBody,
+    mode: CallMode,
+    direct: bool
+}
+
+export type Output = CallInput
+
+export default function (in: Input): Output {
+    const { program, body, mode } = in
+
+    const empty_counts: u32[] = []
+
+    return {
+        input_types: program.functions.input_types,
+        output_types: program.functions.output_types,
+        counts: in.state_active ? program.slot_counts : empty_counts,
+        allows_allocation: in.allows_allocation,
+        constructed_outputs: program.constructed_outputs,
+        pure_functions: program.pure_functions,
+        local_functions: program.local_functions,
+        fresh_outputs: program.fresh_outputs,
+        io_functions: program.io_functions,
+        process_functions: program.process_functions,
+        environment: {
+            modules: program.function_modules,
+            self_function: body.self_function,
+            local_regular: body.local_regular_function
+        },
+        store_functions: program.functions.stores,
+        store_paths: body.stores.paths,
+        pending_name: program.pending_name,
+        operation: mode.op,
+        local: mode.local,
+        borrowed: mode.borrowed,
+        pointer: mode.pointer,
+        direct: in.direct
+    }
+}

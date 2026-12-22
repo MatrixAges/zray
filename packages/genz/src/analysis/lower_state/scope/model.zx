@@ -1,0 +1,117 @@
+import type { Index as MemberIndex } from "core/integer/index/model"
+import type { Capacity, FieldPlan } from "../../iteration/fields/model"
+import type { Field as ScopeField } from "../../state/entry/scope"
+import type { Binding, ExpressionMap } from "../expression_map"
+
+export { Field as ScopeField, Form as ScopeForm } from "../../state/entry/scope"
+
+export type TemplateMatch = {
+    template_expr: u32,
+    field_index: u32,
+    buf_slot: u32,
+    first_non_empty: u32
+}
+
+export type LoopCapacity = Capacity & {
+    minimum?: u32
+}
+
+export type LoopCapacityScope = {
+    type_id: u32,
+    state_symbol: u32,
+    seed_name?: u8[],
+    entries: LoopCapacity[]
+}
+
+export type StringAppendLoop = {
+    buf_names: u8[][],
+    init_names: u8[][],
+    state_name: string,
+    state_type_id: u32,
+    matches: TemplateMatch[]
+}
+
+export type ArgumentBinding = {
+    id: u32,
+    value: u32
+}
+
+export type IterationContext = {
+    inline_lists: bool,
+    types: ExpressionMap,
+    symbols: MemberIndex,
+    cache: ExpressionMap,
+    reads: u64[],
+    declarations: u64[],
+    argument?: ArgumentBinding,
+    argument_binding?: Binding
+}
+
+export enum LoopParamKind {
+    Plain,
+    Stack,
+    State,
+    Deep
+}
+
+export enum ScopeKind {
+    Represented,
+    Borrowed,
+    Adapter,
+    Value,
+    Iteration,
+    Projected,
+    Deferred,
+    Regular
+}
+
+export type ScopeFrame = {
+    kind: ScopeKind,
+    state_active: bool,
+    cache?: ExpressionMap,
+    value_output: bool,
+    iteration_depth: u64,
+    loop_fields?: FieldPlan,
+    deferred_lists: bool,
+    local_regular_function: bool
+}
+
+export enum LoopStepScope {
+    None,
+    Projected(ScopeFrame),
+    Ordinary(ScopeFrame)
+}
+
+export type LoopGuardState = {
+    c_id: u32,
+    s_id: u32,
+    body_id: u32,
+    body_spans: u64[],
+    drained: u64[],
+    context?: IterationContext,
+    resources_open: bool,
+    initial_scope?: ScopeFrame,
+    representation?: ScopeFrame,
+    fields?: FieldPlan,
+    capacities?: LoopCapacityScope,
+    step_scope: LoopStepScope,
+    previous_spans_depth: u64,
+    scoped_bindings: u32[],
+    previous_bindings_depth: u64,
+    string_appends?: StringAppendLoop,
+    param_kind: LoopParamKind
+}
+
+export type LoopGuardInput = {
+    c_id: u32,
+    s_id: u32,
+    body_id: u32,
+    previous_spans_depth: u64,
+    previous_bindings_depth: u64
+}
+
+export type ScopeFieldPlan = {
+    first: ScopeField,
+    second?: ScopeField,
+    if_inactive: bool
+}

@@ -1,0 +1,52 @@
+import integers from "std:integer"
+import { AstPayloadOwnership } from "ast_rows"
+
+import appendStatements from "./append_statements"
+import packSpan from "./pack_span"
+
+import type { AppendPublicationResult, StatementChunk } from "./model"
+
+export type Input = {
+    result: AppendPublicationResult,
+    chunk: StatementChunk,
+    ownership: AstPayloadOwnership
+}
+
+export type Output = AppendPublicationResult
+
+export default function (in: Input): Output {
+    const { result, chunk, ownership } = in
+
+    if (chunk.rows.tags.is_empty) {
+        return result
+    }
+
+    const start = result.log.stmt_count
+    const len: u32 = integers.narrow(chunk.rows.tags.length)
+
+    const is_selected = ownership == AstPayloadOwnership.Selected ||
+        ownership == AstPayloadOwnership.SelectedBorrowingText ||
+        ownership == AstPayloadOwnership.Hoisted
+
+    const next_log = appendStatements({
+        log: result.log,
+        chunk,
+        selected: is_selected
+    })
+
+    if (ownership == AstPayloadOwnership.Hoisted) {
+        return {
+            ...result,
+            log: next_log,
+            reference_span: packSpan({
+                start,
+                len
+            })
+        }
+    }
+
+    return {
+        ...result,
+        log: next_log
+    }
+}

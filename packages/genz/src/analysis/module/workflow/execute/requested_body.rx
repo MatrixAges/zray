@@ -1,7 +1,7 @@
 <Module>
     <Type from="entry_program" as="Program" />
 
-    <Args in={Program.RequestedBody} out={Program.Next} />
+    <Args in={Program.RequestedBody} out={Program.StepResult} />
 
     <If on={$in.request.first}>
         <Call
@@ -15,41 +15,55 @@
         <Call
             module="pending_store"
             in={{
-                writer: $in.source.writer,
-                frame: $in.source.frame,
+                emit: $in.source.emit,
                 ids: $ctx.requested_store,
                 name: $in.request.pending_name
+            }}
+        />
+
+        <Call
+            fn="body_request"
+            in={$in.request.body}
+        />
+
+        <Return
+            value={{
+                emit: $ctx.pending_store,
+                next: {
+                    operation: $ctx.body_request,
+                    state: {
+                        aliases: $in.aliases,
+                        stage: Program.Stage.RequestedBody({
+                            cursor: $in.cursor,
+                            id: $in.request.id,
+                            aggregate: $in.request.body.aggregate,
+                            sigs: $in.sigs
+                        })
+                    }
+                }
             }}
         />
     </If>
 
     <Call
-        fn="@/ast/rows/retain_text"
-        in={[
-            $in.source.writer,
-            $in.request.body.name
-        ]}
-    />
-
-    <Call
         fn="body_request"
-        in={{
-            ...$in.request.body,
-            name: $ctx.retain_text
-        }}
+        in={$in.request.body}
     />
 
     <Return
         value={{
-            operation: $ctx.body_request,
-            state: {
-                aliases: $in.aliases,
-                stage: Program.Stage.RequestedBody({
-                    cursor: $in.cursor,
-                    id: $in.request.id,
-                    aggregate: $in.request.body.aggregate,
-                    sigs: $in.sigs
-                })
+            emit: $in.source.emit,
+            next: {
+                operation: $ctx.body_request,
+                state: {
+                    aliases: $in.aliases,
+                    stage: Program.Stage.RequestedBody({
+                        cursor: $in.cursor,
+                        id: $in.request.id,
+                        aggregate: $in.request.body.aggregate,
+                        sigs: $in.sigs
+                    })
+                }
             }
         }}
     />

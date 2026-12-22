@@ -1,0 +1,32 @@
+import get from "./get"
+
+import type { ReadInput as Input, ReadResult as Output } from "./model"
+
+export default function (in: Input): Output {
+    const value = match {
+        in.probe.checked => in.probe.value,
+        _ => get({
+            map: in.map,
+            key: in.key
+        })
+    }
+
+    if (value.is_null) {
+        return {
+            value: null,
+            reads: in.reads
+        }
+    }
+
+    const index: u64 = in.key
+
+    const next_reads = match {
+        index < in.reads.length => in.reads.with(index, in.reads[index] + 1),
+        _ => in.reads
+    }
+
+    return {
+        value,
+        reads: next_reads
+    }
+}

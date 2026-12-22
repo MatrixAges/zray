@@ -7,7 +7,10 @@ import {
 } from "@/analysis/statements/traversal/execute"
 
 import type { Receipt } from "@/analysis/expressions/evaluate"
-import type { Input as StmtInput } from "@/analysis/statements/traversal/execute"
+import type {
+    RequestEnvelope,
+    Input as StmtInput
+} from "@/analysis/statements/traversal/execute"
 import type { Input as Body, StatementsSource } from "../model"
 import type { StatementsSync, TransactionPlan } from "../phase"
 
@@ -21,7 +24,7 @@ export type Input = {
     receipt?: Receipt
 }
 
-export type Output = StmtRequest
+export type Output = RequestEnvelope
 
 export default function (in: Input): Output {
     const { source, statements, sync, tx_plan, prior, receipt } = in
@@ -45,8 +48,6 @@ export default function (in: Input): Output {
 
     const start: StmtInput = {
         context: {
-            frame: source.frame,
-            writer: source.writer,
             control: source.transaction.control,
             expressions: source.placement.expressions,
             types: source.placement.types,
@@ -98,10 +99,13 @@ export default function (in: Input): Output {
     }
 
     if (prior.is_null) {
-        return StmtRequest.Start(start)
+        return {
+            emit: source.emit,
+            request: StmtRequest.Start(start)
+        }
     }
 
-    return match prior {
+    const request = match prior {
         StmtOutcome.FlatWork(fw) =>
             match {
                 receipt.is_null => StmtRequest.Start(start),
@@ -117,7 +121,11 @@ export default function (in: Input): Output {
                         context.used: sync.used
                     },
                     stack: fw.stack,
-                    rows: fw.rows,
+                    rows: {
+                        ...fw.rows,
+                        context.names: sync.names,
+                        context.used: sync.used
+                    },
                     receipt
                 })
             },
@@ -150,5 +158,10 @@ export default function (in: Input): Output {
                     }
             },
         StmtOutcome.Result(_) => StmtRequest.Start(start)
+    }
+
+    return {
+        emit: source.emit,
+        request
     }
 }

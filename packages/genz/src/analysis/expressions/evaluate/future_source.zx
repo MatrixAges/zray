@@ -1,5 +1,6 @@
 import { ExpressionKind } from "core/expression_table/kinds"
 
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Input as Regular } from "./regular"
 import type { Receipt, Request as Work } from "./requests"
 import type { Expressions as AllExpressions } from "./state/model"
@@ -10,31 +11,32 @@ export type Expressions = AllExpressions.Pick(
 )
 
 export type Input = Regular.Pick(
-    "frame",
-    "writer",
+    "emit",
     "id",
     "kind"
 ) & {
     expressions: Expressions
 }
 
-export type Output = Regular.Pick("frame", "writer") & {
+export type Output = Regular.Pick("emit") & {
     child: u32,
     cancel: bool,
     inline_task: bool
 }
 
 export type Pending = {
-    source: Output,
+    source: Output.Omit("emit"),
     name?: u8[]
 }
 
 export type Request = {
+    emit: EmitState,
     pending?: Pending,
     work?: Work
 }
 
 export type Resolved = {
+    emit: EmitState,
     pending: Pending,
     receipt: Receipt
 }
@@ -48,7 +50,7 @@ export default function (in: Input): Output {
     const child = expressions.lhs[row]
 
     return {
-        ...in.pick("frame", "writer"),
+        emit: in.emit,
         child,
         cancel: cancelling,
         inline_task: expressions.kinds[child] == ExpressionKind.Task

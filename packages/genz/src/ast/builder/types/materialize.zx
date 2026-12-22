@@ -1,18 +1,7 @@
 import integers from "std:integer"
-import { max_u32 } from "core/const"
-
-import {
-    construct as abiConstruct,
-    dependencies as abiDependencies
-} from "@/analysis/types/abi"
-import {
-    construct as sharedConstruct,
-    Mode,
-    plan as sharedPlan
-} from "@/analysis/types/shared"
 
 import { commitTypeExpressions } from "../commit"
-import applyEntries from "./apply_entries"
+import materializeRows from "./materialize_rows"
 import { Representation } from "./model"
 
 import type { AstState } from "../state"
@@ -34,101 +23,22 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const target = resolveRepresentation(in.representation, in.state_active == true)
-
-    if (target == Representation.None) {
-        return {
-            ast: in.ast,
-            cache: in.cache,
-            id: 0,
-            valid: true
-        }
-    }
-
-    const cached = readSlot(in.cache, target, in.type_id)
-
-    if (cached != max_u32) {
-        return {
-            ast: in.ast,
-            cache: in.cache,
-            id: cached,
-            valid: true
-        }
-    }
-
     const base = integers.narrow(in.ast.expressions.table.tags.length)
 
-    if (target == Representation.AbiType || target == Representation.AbiLayout) {
-        const plan = abiDependencies({
-            types: in.cache.types,
-            names: in.cache.names,
-            cached: in.cache.abi_types,
-            root: in.type_id,
-            base
-        })
-
-        const result = abiConstruct(plan)
-
-        if (!result.valid) {
-            return {
-                ast: in.ast,
-                cache: in.cache,
-                id: 0,
-                valid: false
-            }
-        }
-
-        const next_ast = commitTypeExpressions({
-            state: in.ast,
-            expressions: result.expressions
-        })
-
-        const next_cache = applyEntries({
-            cache: in.cache,
-            entries: result.entries,
-            shared: false
-        })
-
-        return {
-            ast: next_ast,
-            cache: next_cache,
-            id: readSlot(next_cache, target, in.type_id),
-            valid: true
-        }
-    }
-
-    const dense = ensureSharedTables(in.cache)
-    const req_mode = target == Representation.ViewType ? Mode.View : Mode.State
-
-    const plan = sharedPlan({
-        abi: {
-            types: dense.types,
-            names: dense.names,
-            cached: dense.abi_types,
-            root: in.type_id,
-            base
-        },
-        selected: dense.selected,
-        borrowed: dense.borrowed,
-        keys: dense.keys,
-        states: dense.state_types,
-        state_layouts: dense.state_layouts,
-        views: dense.view_types,
-        abi_layouts: dense.abi_layouts,
-        request: {
-            id: in.type_id,
-            mode: req_mode
-        }
+    const result = materializeRows({
+        cache: in.cache,
+        base,
+        type_id: in.type_id,
+        representation: in.representation,
+        state_active: in.state_active
     })
 
-    const result = sharedConstruct(plan)
-
-    if (!result.valid) {
+    if (!result.valid || result.expressions.is_null) {
         return {
             ast: in.ast,
-            cache: dense,
-            id: 0,
-            valid: false
+            cache: result.cache,
+            id: result.id,
+            valid: result.valid
         }
     }
 
@@ -137,121 +47,10 @@ export default function (in: Input): Output {
         expressions: result.expressions
     })
 
-    const next_cache = applyEntries({
-        cache: dense,
-        entries: result.entries,
-        shared: true
-    })
-
     return {
         ast: next_ast,
-        cache: next_cache,
-        id: readSlot(next_cache, target, in.type_id),
+        cache: result.cache,
+        id: result.id,
         valid: true
-    }
-}
-
-function resolveRepresentation(rep: Representation, state_active: bool): Representation {
-    switch (rep) {
-        case Representation.Type:
-            return state_active ? Representation.StateType : Representation.AbiType
-        case Representation.Layout:
-            return state_active ? Representation.StateLayout : Representation.AbiLayout
-        case Representation.None: return Representation.None
-        case Representation.AbiType: return Representation.AbiType
-        case Representation.AbiLayout: return Representation.AbiLayout
-        case Representation.StateType: return Representation.StateType
-        case Representation.StateLayout: return Representation.StateLayout
-        case Representation.ViewType: return Representation.ViewType
-    }
-}
-
-function readSlot(cache: TypeCache, target: Representation, type_id: u32): u32 {
-    const idx: u64 = type_id
-
-    switch (target) {
-        case Representation.AbiType:
-            return match {
-                cache.abi_types.is_not_empty => cache.abi_types[idx],
-                _ => findSparse(cache.sparse_ids, cache.sparse_abi_types, type_id)
-            }
-        case Representation.AbiLayout:
-            return match {
-                cache.abi_layouts.is_not_empty => cache.abi_layouts[idx],
-                _ => findSparse(cache.sparse_ids, cache.sparse_abi_layouts, type_id)
-            }
-        case Representation.StateType:
-            return cache.state_types.is_not_empty ? cache.state_types[idx] : max_u32
-        case Representation.StateLayout:
-            return cache.state_layouts.is_not_empty ? cache.state_layouts[idx] : max_u32
-        case Representation.ViewType:
-            return cache.view_types.is_not_empty ? cache.view_types[idx] : max_u32
-        case Representation.None: return 0
-        case Representation.Layout: return max_u32
-        case Representation.Type: return max_u32
-    }
-}
-
-function findSparse(ids: u32[], values: u32[], target: u32): u32 {
-    return loop({
-        index: 0,
-        found: max_u32
-    }, {
-        while: s => s.found == max_u32 && s.index < ids.length,
-        next: s => {
-            if (ids[s.index] == target) {
-                s.found = values[s.index]
-            }
-
-            s.index += 1
-        },
-        return: s => s.found
-    })
-}
-
-function ensureSharedTables(cache: TypeCache): TypeCache {
-    const count = cache.types.kinds.length
-
-    const abi = cache.abi_types.is_not_empty ? cache : seedAbi(cache, count)
-
-    if (abi.state_types.is_not_empty) {
-        return abi
-    }
-
-    return {
-        ...abi,
-        state_types: Array.filled(count, max_u32),
-        state_layouts: Array.filled(count, max_u32),
-        view_types: Array.filled(count, max_u32)
-    }
-}
-
-function seedAbi(cache: TypeCache, count: u64): TypeCache {
-    const seeded = loop({
-        abi_types: Array.filled(count, max_u32),
-        abi_layouts: Array.filled(count, max_u32),
-        index: 0
-    }, {
-        while: s => s.index < cache.sparse_ids.length,
-        next: s => {
-            const idx: u64 = cache.sparse_ids[s.index]
-
-            s.abi_types[idx] = cache.sparse_abi_types[s.index]
-            s.abi_layouts[idx] = cache.sparse_abi_layouts[s.index]
-            s.index += 1
-        },
-        return: s => ({
-            abi_types: s.abi_types,
-            abi_layouts: s.abi_layouts
-        })
-    })
-
-    return {
-        ...cache,
-        abi_types: seeded.abi_types,
-        abi_layouts: seeded.abi_layouts,
-        sparse_ids: [],
-        sparse_abi_types: [],
-        sparse_abi_layouts: []
     }
 }

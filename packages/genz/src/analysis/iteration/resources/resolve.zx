@@ -1,5 +1,5 @@
-import host from "lowering_host"
-import { StoredType } from "lowering_host"
+import { emitMaterialize } from "@/analysis/lower_state/emit"
+import { Representation } from "@/ast/builder/types"
 
 import requireRow from "../../expressions/require_row"
 import lowerType from "../../types/lowering/type_expression"
@@ -9,15 +9,41 @@ import { Requirement } from "../conversion/output/model"
 import iterationType from "./iteration_type"
 import { Mode } from "./model"
 
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Input, Resolved as Output } from "./model"
 
+export type Step = {
+    emit: EmitState,
+    id: u32
+}
+
+export type BaseInput = {
+    emit: EmitState,
+    row: u64,
+    id: u32,
+    root: u32,
+    mode: Mode,
+    has_active: bool
+}
+
+export type OperandInput = {
+    emit: EmitState,
+    mode: Mode,
+    row: u64,
+    id: u32,
+    operations: Operation[],
+    requirements: Requirement[],
+    active_children: u32[]?
+}
+
 export default function (in: Input): Output {
-    const { frame, mode, with_operands, active_children } = in
+    const { emit, mode, with_operands, active_children } = in
 
     const empty: u32[] = []
 
     return loop({
         row: 0,
+        emit,
         layouts: empty,
         operands: empty
     }, {
@@ -25,20 +51,15 @@ export default function (in: Input): Output {
         next: state => {
             const row = state.row
             const id = in.types[row]
-            const base = match {
-                row.is_zero && mode != Mode.Leaves => in.root,
-                mode == Mode.Input => iterationType([
-                    frame,
-                    id,
-                    active_children.is_not_null
-                ]),
-                mode == Mode.Leaves => lowerType([
-                    frame,
-                    id,
-                    false
-                ]),
-                _ => host.materializeType(frame, id, StoredType.Layout)
-            }
+
+            const base = resolveBase({
+                emit: state.emit,
+                row,
+                id,
+                root: in.root,
+                mode,
+                has_active: active_children.is_not_null
+            })
 
             const optional = match mode {
                 Mode.Borrow => in.borrowed[row] == Borrow.Optional,
@@ -46,59 +67,177 @@ export default function (in: Input): Output {
                 _ => false
             }
 
-            const layout = match {
-                optional =>
-                    lowerType([
-                        frame,
-                        id,
-                        false
-                    ]),
-                _ => base
-            }
+            const chosen = resolveLayout(base, id, optional)
 
-            state.layouts = state.layouts.push(layout).value
+            state.emit = chosen.emit
+            state.layouts = state.layouts.push(chosen.id).value
 
             if (with_operands) {
-                const value = match mode {
-                    Mode.Input => match in.operations[row] {
-                        Operation.Buffer => match {
-                            active_children.is_not_null => host.materializeType(
-                                frame,
-                                active_children[id],
-                                StoredType.ActiveIterationType
-                            ),
-                            _ => host.materializeType(
-                                frame,
-                                id,
-                                StoredType.IterationItem
-                            )
-                        },
-                        _ => 0
-                    },
-                    _ => match in.requirements[row] {
-                        Requirement.HeapType => lowerType([
-                            frame,
-                            id,
-                            false
-                        ]),
-                        Requirement.ReferenceLayout => host.materializeType(
-                            frame,
-                            id,
-                            StoredType.StateLayout
-                        ),
-                        Requirement.Unsupported => requireRow(null),
-                        _ => 0
-                    }
-                }
+                const operand = resolveOperand({
+                    emit: state.emit,
+                    mode,
+                    row,
+                    id,
+                    operations: in.operations,
+                    requirements: in.requirements,
+                    active_children
+                })
 
-                state.operands = state.operands.push(value).value
+                state.emit = operand.emit
+                state.operands = state.operands.push(operand.id).value
             }
 
             state.row += 1
         },
         return: state => ({
+            emit: state.emit,
             layouts: state.layouts,
             operands: state.operands
         })
     })
+}
+
+function resolveBase(spec: BaseInput): Step {
+    const { emit, row, id, root, mode, has_active } = spec
+
+    if (row.is_zero && mode != Mode.Leaves) {
+        return {
+            emit,
+            id: root
+        }
+    }
+
+    if (mode == Mode.Input) {
+        return iterationType({
+            emit,
+            type_id: id,
+            active: has_active
+        })
+    }
+
+    if (mode == Mode.Leaves) {
+        const lowered = lowerType({
+            state: emit,
+            type_id: id,
+            iteration: false
+        })
+
+        return {
+            emit: lowered.state,
+            id: lowered.id
+        }
+    }
+
+    const mat = emitMaterialize({
+        state: emit,
+        type_id: id,
+        representation: Representation.Layout
+    })
+
+    return {
+        emit: mat.state,
+        id: mat.id
+    }
+}
+
+function resolveLayout(base: Step, id: u32, optional: bool): Step {
+    if (!optional) {
+        return base
+    }
+
+    const lowered = lowerType({
+        state: base.emit,
+        type_id: id,
+        iteration: false
+    })
+
+    return {
+        emit: lowered.state,
+        id: lowered.id
+    }
+}
+
+function resolveOperand(spec: OperandInput): Step {
+    const {
+        emit,
+        mode,
+        row,
+        id,
+        operations,
+        requirements,
+        active_children
+    } = spec
+
+    if (mode == Mode.Input) {
+        if (operations[row] != Operation.Buffer) {
+            return {
+                emit,
+                id: 0
+            }
+        }
+
+        if (active_children.is_not_null) {
+            const mat = emitMaterialize({
+                state: emit,
+                type_id: active_children[id],
+                representation: Representation.ActiveIterationType
+            })
+
+            return {
+                emit: mat.state,
+                id: mat.id
+            }
+        }
+
+        const mat = emitMaterialize({
+            state: emit,
+            type_id: id,
+            representation: Representation.IterationItem
+        })
+
+        return {
+            emit: mat.state,
+            id: mat.id
+        }
+    }
+
+    const requirement = requirements[row]
+
+    if (requirement == Requirement.HeapType) {
+        const lowered = lowerType({
+            state: emit,
+            type_id: id,
+            iteration: false
+        })
+
+        return {
+            emit: lowered.state,
+            id: lowered.id
+        }
+    }
+
+    if (requirement == Requirement.ReferenceLayout) {
+        const mat = emitMaterialize({
+            state: emit,
+            type_id: id,
+            representation: Representation.StateLayout
+        })
+
+        return {
+            emit: mat.state,
+            id: mat.id
+        }
+    }
+
+    if (requirement == Requirement.Unsupported) {
+        return {
+            emit,
+            id: requireRow(null)
+        }
+    }
+
+    return {
+        emit,
+        id: 0
+    }
 }

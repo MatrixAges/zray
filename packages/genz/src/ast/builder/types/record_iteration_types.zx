@@ -1,0 +1,65 @@
+import type { TypeCache } from "./model"
+
+export type Input = {
+    cache: TypeCache,
+    keys: u32[],
+    values: u32[]
+}
+
+export type Output = TypeCache
+
+export default function (in: Input): Output {
+    if (in.keys.is_empty || in.values.is_empty) {
+        return in.cache
+    }
+
+    const updated = loop({
+        keys: in.cache.iteration_types.keys,
+        values: in.cache.iteration_types.values,
+        index: 0
+    }, {
+        while: s => s.index < in.keys.length && s.index < in.values.length,
+        next: s => {
+            const key = in.keys[s.index]
+            const value = in.values[s.index]
+            const existing = findIndex(s.keys, key)
+
+            if (existing.is_not_null) {
+                s.values[existing] = value
+            } else {
+                s.keys = s.keys.push(key).value
+                s.values = s.values.push(value).value
+            }
+
+            s.index += 1
+        },
+        return: s => ({
+            keys: s.keys,
+            values: s.values
+        })
+    })
+
+    return {
+        ...in.cache,
+        iteration_types: updated
+    }
+}
+
+function findIndex(ids: u32[], target: u32): u64? {
+    const not_found: u64? = null
+
+    return loop({
+        index: 0,
+        found: not_found
+    }, {
+        while: s => s.found.is_null && s.index < ids.length,
+        next: s => {
+            if (ids[s.index] == target) {
+                s.found = s.index
+            }
+
+            s.index += 1
+        },
+        return: s => s.found
+    })
+}

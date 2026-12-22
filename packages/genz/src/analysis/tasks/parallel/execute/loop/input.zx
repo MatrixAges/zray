@@ -6,12 +6,12 @@ import type { Evaluation } from "../model"
 import type { ModeInput } from "./model"
 
 export type Input = {
-    eval: Evaluation.Omit("loop_mode", "resume"),
+    eval: Evaluation.Omit("emit", "loop_mode", "resume"),
     mode: ModeInput,
     dereferenced?: u32
 }
 
-export type Output = PlanInput
+export type Output = PlanInput.Omit("emit")
 
 export default function (in: Input): Output {
     const { eval, mode } = in
@@ -47,8 +47,6 @@ export default function (in: Input): Output {
     }
 
     return {
-        frame: eval.frame,
-        writer: eval.writer,
         conversion: {
             state: eval.conversion,
             layouts: mode.layouts

@@ -1,10 +1,7 @@
-import type { AstWriter } from "ast_rows"
-import type { Lowering } from "lowering_host"
-import type { Bindings } from "../../../iteration/literals/model"
+import type { Bindings } from "@/analysis/iteration/literals/model"
+import type { EmitState } from "@/analysis/lower_state/emit"
 
 export type Source = {
-    frame: Lowering,
-    writer: AstWriter,
     operands: u32[],
     buffered: bool,
     observe: bool
@@ -42,6 +39,10 @@ export type Progress = {
     prior?: u64
 }
 
+export type Step = Progress & {
+    emit: EmitState
+}
+
 export type Exchange = {
     cursor?: Cursor,
     prepared?: Prepared,
@@ -49,7 +50,12 @@ export type Exchange = {
     complete?: Result
 }
 
+export type Outcome = Exchange & {
+    emit: EmitState
+}
+
 export type Request = {
+    emit: EmitState,
     source: Source,
     progress?: Progress
 }

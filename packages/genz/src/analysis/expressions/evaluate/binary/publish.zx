@@ -1,20 +1,24 @@
 import { AstPayloadOwnership } from "ast_rows"
 
-import { effects, publish as publishAstRows } from "@/ast/rows"
+import { emitPublish } from "@/analysis/lower_state/emit"
+import { effects } from "@/ast/rows"
 
-import type { AstWriter } from "ast_rows"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Output as Rows } from "@/analysis/operators/model"
 
-export type Input = [AstWriter, Rows]
+export type Input = [EmitState, Rows]
 
-export type Output = u32
+export type Output = {
+    emit: EmitState,
+    value: u32
+}
 
 export default function (in: Input): Output {
-    const [writer, output] = in
+    const [emit, output] = in
 
-    const published = publishAstRows([
-        writer,
-        {
+    const published = emitPublish({
+        state: emit,
+        publication: {
             expression: {
                 source: output.expressions,
                 forms: output.forms,
@@ -30,7 +34,10 @@ export default function (in: Input): Output {
                 false
             ])
         }
-    ])
+    })
 
-    return output.root
+    return {
+        emit: published.state,
+        value: output.root
+    }
 }

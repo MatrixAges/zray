@@ -1,17 +1,29 @@
 <Module>
     <Type from="lowering/evaluation" as="Operands" />
 
-    <Args in={Operands.Request} out={Operands.Exchange} />
+    <Args in={Operands.Request} out={Operands.Outcome} />
 
     <If on={$in.progress.is_not_null}>
-        <Call module="operand" in={$in.progress} />
+        <Call
+            module="operand"
+            in={{
+                ...$in.progress,
+                emit: $in.emit
+            }}
+        />
 
         <Return value={$ctx.operand} />
     </If>
 
     <Call fn="open_cursor" in={$in.source} />
 
-    <Call module="request" />
+    <Call
+        module="request"
+        in={{
+            emit: $in.emit,
+            cursor: $ctx.open_cursor
+        }}
+    />
 
     <Return value={$ctx.request} />
 </Module>

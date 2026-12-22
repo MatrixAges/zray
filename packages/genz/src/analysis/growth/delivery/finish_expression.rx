@@ -1,7 +1,14 @@
 <Module>
     <Type from="execute_model" as="Delivery" />
+    <Type from="@/analysis/lower_state/emit" as="Emit" />
 
-    <Args in={Delivery.Continuation} out={u32} />
+    <Args
+        in={Delivery.Continuation}
+        out={{
+            emit: Emit.EmitState,
+            root: u32
+        }}
+    />
 
     <If on={$in.expression.element.is_not_null}>
         <Call
@@ -15,8 +22,11 @@
         <Call
             fn="normalize"
             in={[
-                $in,
-                $ctx.project,
+                {
+                    emit: $ctx.project.emit,
+                    expression: $in.expression
+                },
+                $ctx.project.value,
                 $in.expression.element
             ]}
         />
@@ -24,9 +34,9 @@
         <Call
             module="publish"
             in={{
-                writer: $in.writer,
+                emit: $ctx.normalize.emit,
                 request: {
-                    normalize: $ctx.normalize,
+                    normalize: $ctx.normalize.request,
                     uses_allocator: false
                 }
             }}
@@ -37,11 +47,14 @@
         <Call
             fn="result_input"
             in={[
-                $in,
+                {
+                    emit: $ctx.publish.emit,
+                    expression: $in.expression
+                },
                 $ctx.publish.root,
                 [
-                    $ctx.project.binding,
-                    $ctx.project.body,
+                    $ctx.project.value.binding,
+                    $ctx.project.value.body,
                     $ctx.span
                 ]
             ]}
@@ -49,16 +62,24 @@
 
         <Call module="../../aggregate/binding/result" />
 
-        <Return value={$ctx.result} />
+        <Return
+            value={{
+                emit: $ctx.result.emit,
+                root: $ctx.result.value
+            }}
+        />
     </If>
 
     <If on={$in.expression.renewal.is_not_null}>
-        <Call fn="reference" in={$in.writer} />
+        <Call fn="reference" in={$in.emit} />
 
         <Call
             fn="project"
             in={[
-                $in,
+                {
+                    emit: $ctx.reference.emit,
+                    expression: $in.expression
+                },
                 $in.expression.project
             ]}
         />
@@ -66,16 +87,19 @@
         <Call
             fn="binding"
             in={[
-                $in.writer,
+                $ctx.project.emit,
                 $ctx.reference.name,
-                $ctx.project.root
+                $ctx.project.value.root
             ]}
         />
 
         <Call
             fn="value"
             in={[
-                $in,
+                {
+                    emit: $ctx.binding.emit,
+                    expression: $in.expression
+                },
                 $ctx.reference.root,
                 $in.expression.renewal
             ]}
@@ -84,7 +108,7 @@
         <Call
             module="publish"
             in={{
-                writer: $in.writer,
+                emit: $ctx.binding.emit,
                 request: {
                     value: $ctx.value,
                     uses_allocator: false
@@ -97,12 +121,15 @@
         <Call
             fn="result_input"
             in={[
-                $in,
+                {
+                    emit: $ctx.publish.emit,
+                    expression: $in.expression
+                },
                 $ctx.reference.root,
                 [
-                    $ctx.project.binding,
-                    $ctx.project.body,
-                    $ctx.binding,
+                    $ctx.project.value.binding,
+                    $ctx.project.value.body,
+                    $ctx.binding.span,
                     $ctx.span
                 ]
             ]}
@@ -110,8 +137,18 @@
 
         <Call module="../../aggregate/binding/result" />
 
-        <Return value={$ctx.result} />
+        <Return
+            value={{
+                emit: $ctx.result.emit,
+                root: $ctx.result.value
+            }}
+        />
     </If>
 
-    <Return value={$in.expression.value} />
+    <Return
+        value={{
+            emit: $in.emit,
+            root: $in.expression.value
+        }}
+    />
 </Module>

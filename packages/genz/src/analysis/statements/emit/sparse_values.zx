@@ -1,10 +1,6 @@
-import { retainText } from "@/ast/rows"
-
-import type { AstWriter } from "ast_rows"
 import type { Edit, Change, LoweredColumn } from "../../store/transaction"
 
 export type Input = {
-    writer: AstWriter,
     edit: Edit,
     result: bool,
     values: u32[]
@@ -17,7 +13,7 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const { writer, edit, values } = in
+    const { edit, values } = in
 
     const columns: LoweredColumn[] = []
 
@@ -54,10 +50,7 @@ export default function (in: Input): Output {
             })
 
             state.columns = state.columns.push({
-                field: retainText([
-                    writer,
-                    column.field.bytes
-                ]),
+                field: column.field.bytes,
                 changes: changes.changes
             }).value
             state.value = changes.value
@@ -72,4 +65,3 @@ export default function (in: Input): Output {
         result: in.result ? values[lowered.value] : null
     }
 }
-

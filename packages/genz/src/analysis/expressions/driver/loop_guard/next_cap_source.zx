@@ -1,0 +1,161 @@
+import typeKind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import { CapacityKind } from "@/analysis/iteration/fields/model"
+import { recordScratchSite } from "@/analysis/lower_state"
+
+import type { Expressions } from "core/expression_table/model"
+import type { LoopCapacity } from "@/analysis/iteration/fields/projection/model"
+import type { LowerState } from "@/analysis/lower_state"
+import type { HostOp as LoopHostOp } from "@/analysis/tasks/parallel/execute/loop/model"
+import type { LoopCapProgress } from "../model"
+
+export type CapExpressions = Expressions.Pick("lhs", "extra", "types")
+
+export type Input = {
+    lower: LowerState,
+    cap: LoopCapProgress,
+    op: LoopHostOp,
+    expressions: CapExpressions,
+    selected: bool[],
+    type_kinds: u8[]
+}
+
+export type Output = {
+    lower: LowerState,
+    cap: LoopCapProgress,
+    outer_source?: u32,
+    done: bool
+}
+
+export default function (in: Input): Output {
+    const { lower, cap, op, expressions, selected, type_kinds } = in
+
+    const caps = op.capacities
+
+    if (caps.is_null) {
+        return {
+            lower,
+            cap,
+            outer_source: null,
+            done: true
+        }
+    }
+
+    const src_entries = caps.entries
+    const no_source: u32? = null
+
+    return loop({
+        lower,
+        state: cap,
+        outer_source: no_source,
+        paused: false
+    }, {
+        while: s => !s.paused && s.state.index < src_entries.length,
+        next: s => {
+            const e = src_entries[s.state.index]
+
+            const checked = checkNeedsMinimum({
+                lower: s.lower,
+                operation: e.operation,
+                expressions,
+                selected,
+                type_kinds
+            })
+
+            s.lower = checked.lower
+
+            const is_outer = (
+                e.kind == CapacityKind.OuterLength && checked.needs_minimum
+            )
+            const cached = s.state.has_last && s.state.last_source == e.source
+
+            if (is_outer && !cached) {
+                s.outer_source = e.source
+                s.paused = true
+            } else {
+                const minimum: u32? = is_outer ? s.state.last_expr : null
+                const entry: LoopCapacity = {
+                    operation: e.operation,
+                    source: e.source,
+                    kind: e.kind,
+                    minimum
+                }
+
+                s.state = {
+                    ...s.state,
+                    entries: copy(s.state.entries).push(entry).value,
+                    index: s.state.index + 1
+                }
+            }
+        },
+        return: s => ({
+            lower: s.lower,
+            cap: s.state,
+            outer_source: s.outer_source,
+            done: !s.paused
+        })
+    })
+}
+
+function checkNeedsMinimum(
+    req: {
+        lower: LowerState,
+        operation: u32,
+        expressions: CapExpressions,
+        selected: bool[],
+        type_kinds: u8[]
+    }
+): { lower: LowerState, needs_minimum: bool } {
+    if (!req.lower.flags.state_active) {
+        return { lower: req.lower, needs_minimum: false }
+    }
+
+    const op_type = resolveOpType(req.operation, req.expressions)
+
+    if (op_type.is_null) {
+        return { lower: req.lower, needs_minimum: false }
+    }
+
+    const tid: u64 = op_type
+
+    if (tid >= req.selected.length || !req.selected[tid]) {
+        return { lower: req.lower, needs_minimum: false }
+    }
+
+    if (tid >= req.type_kinds.length || typeKind(req.type_kinds[tid]) != Kind.List) {
+        return { lower: req.lower, needs_minimum: false }
+    }
+
+    const scratch = recordScratchSite({
+        state: req.lower,
+        expr_id: req.operation
+    })
+
+    return {
+        lower: scratch.state,
+        needs_minimum: scratch.iteration.is_null
+    }
+}
+
+function resolveOpType(operation: u32, expressions: CapExpressions): u32? {
+    const op_idx: u64 = operation
+
+    if (op_idx >= expressions.lhs.length) {
+        return null
+    }
+
+    const op_base: u64 = expressions.lhs[op_idx]
+
+    if (op_base + 1 >= expressions.extra.length) {
+        return null
+    }
+
+    const op_target: u64 = expressions.extra[op_base + 1]
+
+    if (op_target >= expressions.types.length) {
+        return null
+    }
+
+    return expressions.types[op_target]
+}

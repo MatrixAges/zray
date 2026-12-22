@@ -1,0 +1,83 @@
+import decodeOptional from "core/expression_table/decode/optional"
+import { TransformKind } from "core/expression_table/kinds"
+
+import { sourceFlags } from "@/analysis/collections/workflow"
+
+import type { ActiveBody, LowerState, ProgramContext } from "@/analysis/lower_state"
+import type {
+    Source as ConversionSource
+} from "@/analysis/state/conversion/prepare/model"
+import type { TransformInput } from "@/analysis/tasks/parallel/execute/model"
+
+export type Input = {
+    lower: LowerState,
+    program: ProgramContext,
+    body: ActiveBody,
+    id: u32
+}
+
+export type Output = TransformInput
+
+export default function (in: Input): Output {
+    const { lower, program, body, id } = in
+
+    const exprs = body.expressions
+    const first: u64 = exprs.lhs[id]
+    const count: u64 = exprs.rhs[id]
+    const params = exprs.extra.slice(first + 4, first + 4 + count)
+    const target = exprs.extra[first + 1]
+    const body_expr = exprs.extra[first + 2]
+    const initial: u32? = decodeOptional(exprs.extra[first + 3])
+    const flag_idx: u64 = id
+    const reusable = sourceFlags({ id, flags: body.plan.flags }).in_place
+
+    const scratch: bool? = match {
+        flag_idx < lower.placement.scratch_sites.length =>
+            lower.placement.scratch_sites[flag_idx],
+        _ => null
+    }
+
+    const worker_conv: ConversionSource = {
+        types: program.types,
+        queries: program.state_plan.queries,
+        selected: program.state_plan.selected,
+        element_storage: program.state_plan.element_storage,
+        referenced: program.state_plan.borrowed,
+        unboxed: program.state_plan.unboxed,
+        shared: program.shared_types
+    }
+
+    const inline_lists = match lower.iteration_stack.is_not_empty {
+        true => lower.iteration_stack[lower.iteration_stack.length - 1].inline_lists,
+        _ => false
+    }
+
+    return {
+        expressions: exprs,
+        used: lower.used,
+        symbol_types: body.symbols.types,
+        parameters: params,
+        kind: TransformKind.Sort,
+        target,
+        reusable,
+        scratch,
+        body_expr,
+        initial,
+        inline_lists,
+        renewal_source: null,
+        sort: {
+            auxiliary_base: lower.auxiliary.tags.length,
+            errors: {
+                functions: program.functions,
+                contracts: body.contracts,
+                known: program.function_errors
+            },
+            control: body.control,
+            root: body.root,
+            worker_conversion: worker_conv,
+            worker_names: lower.names,
+            worker_used: lower.used,
+            worker_state_active: lower.flags.state_active
+        }
+    }
+}

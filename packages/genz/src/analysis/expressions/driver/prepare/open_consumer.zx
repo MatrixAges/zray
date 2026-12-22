@@ -1,0 +1,28 @@
+import { pushConsumerFrame } from "../modes"
+
+import type { Input as ConsumerInput } from "@/analysis/consumer/execute"
+import type { ConsumerFrame, FrameStack } from "../model"
+
+export type Input = [FrameStack, ConsumerInput]
+
+export type Output = {
+    frames: FrameStack,
+    source: ConsumerInput
+}
+
+export default function (in: Input): Output {
+    const frames = in[0]
+    const source = in[1]
+
+    const cf: ConsumerFrame = {
+        source,
+        resolved: null,
+        pending: null,
+        simd_work: null
+    }
+
+    return {
+        frames: pushConsumerFrame({ frames, cf }),
+        source
+    }
+}

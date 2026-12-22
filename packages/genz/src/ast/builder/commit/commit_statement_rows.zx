@@ -12,7 +12,8 @@ export type Input = {
     state: AstState,
     rows: StatementColumns,
     variables?: StatementVariables,
-    loops?: ScopeColumns
+    loops?: ScopeColumns,
+    selected?: bool
 }
 
 export type Output = {
@@ -38,7 +39,8 @@ export default function (in: Input): Output {
         state: in.state.statements,
         statements: in.rows,
         variables: in.variables,
-        loops: in.loops
+        loops: in.loops,
+        selected: in.selected
     })
 
     return {

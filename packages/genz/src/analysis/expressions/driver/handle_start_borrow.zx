@@ -1,0 +1,162 @@
+import { snapshot as cacheSnapshot } from "@/analysis/lower_state"
+
+import { FrameKind, NextAction } from "./model"
+import { emptyGuard, emptyMode, pushGuardFrame } from "./modes"
+import { applyCacheBind, planBorrowCall } from "./plan"
+
+import type { ActiveBody, LowerState } from "@/analysis/lower_state"
+import type {
+    Request as BorrowRequest
+} from "@/analysis/value/call/argument/borrow/model"
+import type { CompactEvalMode, FrameStack, GuardRestore } from "./model"
+
+export type Input = {
+    lower: LowerState,
+    frames: FrameStack,
+    borrow?: BorrowRequest,
+    body: ActiveBody
+}
+
+export type Output = {
+    lower: LowerState,
+    frames: FrameStack,
+    next: NextAction
+}
+
+export default function (in: Input): Output {
+    const b = in.borrow
+
+    if (b.is_null) {
+        return {
+            lower: in.lower,
+            frames: in.frames,
+            next: NextAction.Done
+        }
+    }
+
+    const plan = planBorrowCall(b)
+    const exprs = in.body.expressions
+    const base_guard = emptyGuard({})
+    const call_mode = plan.mode.call
+
+    if (call_mode.is_not_null && call_mode.local.is_not_null) {
+        const local_mode: CompactEvalMode = {
+            ...emptyMode({}),
+            call: {
+                borrowed: true,
+                pointer: false,
+                local: {
+                    value: b.id,
+                    boundary: b.boundary.or_zero,
+                    symbol: b.bound.or_zero,
+                    used: in.lower.used,
+                    flags: in.body.plan.flags,
+                    scalar: in.body.entry_flags.scalar,
+                    tasks: in.body.entry_flags.tasks
+                },
+                op: null
+            }
+        }
+
+        return {
+            lower: in.lower,
+            frames: pushGuardFrame({
+                frames: in.frames,
+                kind: FrameKind.BorrowResult,
+                id: b.id,
+                guard: base_guard
+            }),
+            next: NextAction.StartRegular({
+                id: b.id,
+                mode: local_mode,
+                has_transform: false
+            })
+        }
+    }
+
+    if (plan.needs_object_snap) {
+        const base: u64 = exprs.lhs[b.id]
+        const fields: u64 = exprs.rhs[b.id]
+        const first: u64 = base + 1 + 2 * fields
+        const keys = copy(exprs.extra.slice(first, first + exprs.extra[base]))
+        const empty_values: u32?[] = []
+
+        const saved_cache = match keys.is_not_empty {
+            true => cacheSnapshot({ map: in.lower.cache, keys }),
+            _ => empty_values
+        }
+
+        const guard: GuardRestore = {
+            ...base_guard,
+            restore_cache: keys.is_not_empty,
+            cache_keys: keys,
+            cache_values: saved_cache
+        }
+
+        return {
+            lower: in.lower,
+            frames: pushGuardFrame({
+                frames: in.frames,
+                kind: FrameKind.BorrowResult,
+                id: b.id,
+                guard
+            }),
+            next: NextAction.StartRegular({
+                id: b.id,
+                mode: { ...emptyMode({}), materialize: { evaluation: keys } },
+                has_transform: false
+            })
+        }
+    }
+
+    if (plan.needs_bind_scope) {
+        const arg_key = exprs.extra[exprs.lhs[b.id] + 1]
+
+        const bound = applyCacheBind({
+            lower: in.lower,
+            key: arg_key,
+            value: b.bound.or_zero
+        })
+
+        const guard: GuardRestore = {
+            ...base_guard,
+            restore_borrow_scope: true,
+            prev_state_active: in.lower.flags.state_active,
+            restore_bind_cache: true,
+            prev_bind_cache: bound.binding
+        }
+
+        return {
+            lower: {
+                ...bound.lower,
+                flags.state_active: false
+            },
+            frames: pushGuardFrame({
+                frames: in.frames,
+                kind: FrameKind.BorrowResult,
+                id: b.id,
+                guard
+            }),
+            next: NextAction.StartRegular({
+                id: b.id,
+                mode: plan.mode,
+                has_transform: false
+            })
+        }
+    }
+
+    return {
+        lower: in.lower,
+        frames: pushGuardFrame({
+            frames: in.frames,
+            kind: FrameKind.BorrowResult,
+            id: b.id,
+            guard: base_guard
+        }),
+        next: NextAction.StartRegular({
+            id: b.id,
+            mode: plan.mode,
+            has_transform: false
+        })
+    }
+}

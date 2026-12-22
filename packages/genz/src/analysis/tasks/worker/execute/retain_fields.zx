@@ -1,9 +1,6 @@
-import { retainText } from "@/ast/rows"
-
-import type { AstWriter } from "ast_rows"
 import type { Columns } from "@/ast/fields"
 
-export type Input = [AstWriter, Columns, u64]
+export type Input = [Columns, u64]
 
 export type Output = {
     fields: Columns,
@@ -11,37 +8,23 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const [writer, fields, capture_offset] = in
+    const [fields, capture_offset] = in
 
-    const empty: u8[][] = []
+    const captures: u8[][] = []
 
     const retained = loop({
-        row: 0,
-        names: empty,
-        captures: empty
+        row: capture_offset,
+        captures
     }, {
         while: state => state.row < fields.name.length,
         next: state => {
-            const name = retainText([
-                writer,
-                fields.name[state.row]
-            ])
-
-            state.names = state.names.push(name).value
-
-            if (state.row >= capture_offset) {
-                state.captures = state.captures.push(name).value
-            }
-
+            state.captures = state.captures.push(fields.name[state.row]).value
             state.row += 1
         }
     })
 
     return {
-        fields: {
-            ...fields,
-            name: retained.names
-        },
+        fields,
         captures: retained.captures
     }
 }

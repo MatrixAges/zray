@@ -6,98 +6,103 @@
 
     <Call fn="comparison_naming" in={$in} />
 
-    <Call
-        fn="comparison_rows.materializeType"
-        in={[
-            $in.frame,
-            $ctx.comparison_naming.type_id,
-            Rows.StoredType.Type
-        ]}
-    />
+    <Task name="mat" out={$ctx.emitMaterialize}>
+        <Call
+            fn="comparison_rows.emitMaterialize"
+            in={{
+                state: $in.emit,
+                type_id: $ctx.comparison_naming.type_id,
+                representation: Rows.Representation.Type
+            }}
+        />
+    </Task>
 
-    <Call fn="@/ast/rows/origin" in={$in.writer} />
+    <Call fn="comparison_rows.emitOrigin" in={$ctx.task.mat.state} />
 
     <Call
         module="@/analysis/comparison/ordering/build"
         in={{
             naming: $ctx.comparison_naming,
-            type_expr: $ctx.materializeType,
+            type_expr: $ctx.task.mat.id,
             shared: $in.shared,
-            ...$ctx.origin.pick("expression_base", "statement_base")
+            ...$ctx.emitOrigin.pick("expression_base", "statement_base")
         }}
     />
 
     <Call fn="comparison_rows.requireAllocation" in={$ctx.build.valid} />
 
-    <Call
-        fn="@/ast/rows/retain_text"
-        in={[
-            $in.writer,
-            $ctx.build.declaration.function_name[0]
-        ]}
-    />
-
-    <Call
-        fn="comparison_rows.publishExpressions"
-        in={[
-            $in.writer,
-            {
-                expression: {
-                    source: $ctx.build.expressions,
-                    forms: $ctx.build.forms,
-                    ownership: Rows.AstPayloadOwnership.Owned
+    <Task name="after_expr" out={$ctx.emitPublish}>
+        <Call
+            fn="comparison_rows.emitPublish"
+            in={{
+                state: $ctx.task.mat.state,
+                publication: {
+                    expression: {
+                        source: $ctx.build.expressions,
+                        forms: $ctx.build.forms,
+                        ownership: Rows.AstPayloadOwnership.Owned
+                    }
                 }
-            }
-        ]}
-    />
+            }}
+        />
+    </Task>
 
-    <Call
-        fn="comparison_rows.publishStatements"
-        in={[
-            $in.writer,
-            {
-                statement: {
-                    source: $ctx.build.statements,
-                    ownership: Rows.AstPayloadOwnership.Owned
+    <Task name="after_stmt" out={$ctx.emitPublish}>
+        <Call
+            fn="comparison_rows.emitPublish"
+            in={{
+                state: $ctx.task.after_expr.state,
+                publication: {
+                    statement: {
+                        source: $ctx.build.statements,
+                        ownership: Rows.AstPayloadOwnership.Owned
+                    }
                 }
-            }
-        ]}
-    />
+            }}
+        />
+    </Task>
 
-    <Call
-        fn="comparison_rows.publishFields"
-        in={[
-            $in.writer,
-            {
-                field: {
-                    source: $ctx.build.fields,
-                    borrow_text: false
+    <Task name="after_fields" out={$ctx.emitPublish}>
+        <Call
+            fn="comparison_rows.emitPublish"
+            in={{
+                state: $ctx.task.after_stmt.state,
+                publication: {
+                    field: {
+                        source: $ctx.build.fields,
+                        borrow_text: false
+                    }
                 }
-            }
-        ]}
-    />
+            }}
+        />
+    </Task>
 
     <Call
         fn="comparison_declaration"
         in={{
             rows: $ctx.build.declaration,
-            name: $ctx.retain_text,
-            fields: $ctx.origin.field_base
+            name: $ctx.build.declaration.function_name[0],
+            fields: $ctx.emitOrigin.field_base
         }}
     />
 
-    <Call
-        fn="comparison_rows.publishDeclaration"
-        in={[
-            $in.writer,
-            $ctx.comparison_declaration
-        ]}
-    />
+    <Task name="after_decl" out={$ctx.emitPublish}>
+        <Call
+            fn="comparison_rows.emitPublish"
+            in={{
+                state: $ctx.task.after_fields.state,
+                publication: $ctx.comparison_declaration
+            }}
+        />
+    </Task>
 
     <Call
         fn="comparison_cursor"
         in={[
-            $in.omit("index", "running"),
+            {
+                ...$in.omit("emit", "index", "running"),
+                emit: $ctx.task.after_decl.state
+            },
             $in.index + 1
         ]}
     />

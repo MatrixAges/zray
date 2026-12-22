@@ -1,0 +1,117 @@
+<Module>
+    <Type from="@/analysis/lower_state" as="Driver" />
+    <Type from="model" as="D" />
+
+    <Args
+        in={{
+            state: D.DriverState,
+            program: Driver.ProgramContext,
+            body: Driver.ActiveBody
+        }}
+        out={D.DriverState}
+    />
+
+    <Switch on={$in.state.next}>
+        <Case value={D.NextAction.StartConsumer}>
+            <Call
+                fn="prepare/open_consumer"
+                in={[
+                    $in.state.frames,
+                    $in.state.next.StartConsumer
+                ]}
+            />
+
+            <Call
+                module="step_consumer"
+                in={{
+                    emit: $in.state.emit,
+                    program: $in.program,
+                    body: $in.body,
+                    source: $ctx.open_consumer.source,
+                    resolved: null,
+                    simd_work: null,
+                    simd_value: null
+                }}
+            />
+
+            <Call
+                fn="handle_consumer_result"
+                in={{
+                    lower: $ctx.step_consumer.emit.lower,
+                    frames: $ctx.open_consumer.frames,
+                    consumer: $ctx.step_consumer.consumer,
+                    simd_work: $ctx.step_consumer.simd_work,
+                    expression_types: $in.body.expressions.types
+                }}
+            />
+
+            <Return
+                value={{
+                    emit: {
+                        log: $ctx.step_consumer.emit.log,
+                        cache: $ctx.step_consumer.emit.cache,
+                        lower: $ctx.handle_consumer_result.lower
+                    },
+                    frames: $ctx.handle_consumer_result.frames,
+                    next: $ctx.handle_consumer_result.next,
+                    running: true,
+                    result_value: $in.state.result_value,
+                    result_receipt: $in.state.result_receipt
+                }}
+            />
+        </Case>
+
+        <Case value={D.NextAction.ResumeConsumer}>
+            <Call
+                fn="prepare/resume_consumer"
+                in={[
+                    $in.state.frames,
+                    $in.state.next.ResumeConsumer
+                ]}
+            />
+
+            <Call
+                module="step_consumer"
+                in={{
+                    emit: $in.state.emit,
+                    program: $in.program,
+                    body: $in.body,
+                    source: $ctx.resume_consumer.source,
+                    resolved: $ctx.resume_consumer.resolved,
+                    simd_work: $ctx.resume_consumer.simd_work,
+                    simd_value: $ctx.resume_consumer.simd_value
+                }}
+            />
+
+            <Call
+                fn="handle_consumer_result"
+                in={{
+                    lower: $ctx.step_consumer.emit.lower,
+                    frames: $ctx.resume_consumer.frames,
+                    consumer: $ctx.step_consumer.consumer,
+                    simd_work: $ctx.step_consumer.simd_work,
+                    expression_types: $in.body.expressions.types
+                }}
+            />
+
+            <Return
+                value={{
+                    emit: {
+                        log: $ctx.step_consumer.emit.log,
+                        cache: $ctx.step_consumer.emit.cache,
+                        lower: $ctx.handle_consumer_result.lower
+                    },
+                    frames: $ctx.handle_consumer_result.frames,
+                    next: $ctx.handle_consumer_result.next,
+                    running: true,
+                    result_value: $in.state.result_value,
+                    result_receipt: $in.state.result_receipt
+                }}
+            />
+        </Case>
+
+        <Default>
+            <Return value={$in.state} />
+        </Default>
+    </Switch>
+</Module>

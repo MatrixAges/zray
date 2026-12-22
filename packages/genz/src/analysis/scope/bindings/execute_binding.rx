@@ -2,13 +2,15 @@
     <Type from="collect" as="Collect" />
     <Type from="publish_binding" as="Binding" />
     <Type from="../../value/call/argument/borrow/model" as="Borrow" />
+    <Type from="@/analysis/lower_state/emit" as="Emit" />
 
     <Args
         in={{
+            emit: Emit.EmitState,
             cursor: Collect.Cursor,
             request: Binding.BindingInput
         }}
-        out={Collect.Cursor}
+        out={Collect.Step}
     />
 
     <If on={$in.cursor.receipt.is_not_null}>
@@ -19,6 +21,7 @@
             <Call
                 module="complete_binding"
                 in={[
+                    $in.emit,
                     $in.cursor,
                     {
                         request: $in.request,
@@ -35,6 +38,7 @@
             <Call
                 module="complete_binding"
                 in={[
+                    $in.emit,
                     $in.cursor,
                     {
                         request: $in.request
@@ -50,14 +54,17 @@
             <If on={$in.request.binding.symbol.is_not_null}>
                 <Return
                     value={{
-                        ...$in.cursor,
-                        binding: $in.request,
-                        work: {
-                            borrow: {
-                                mode: Borrow.Mode.Local,
-                                id: $in.request.binding.value,
-                                bound: $in.request.binding.symbol,
-                                boundary: $in.request.type_id
+                        emit: $in.emit,
+                        cursor: {
+                            ...$in.cursor,
+                            binding: $in.request,
+                            work: {
+                                borrow: {
+                                    mode: Borrow.Mode.Local,
+                                    id: $in.request.binding.value,
+                                    bound: $in.request.binding.symbol,
+                                    boundary: $in.request.type_id
+                                }
                             }
                         }
                     }}
@@ -68,14 +75,17 @@
 
     <Return
         value={{
-            ...$in.cursor,
-            binding: $in.request,
-            receipt: null,
-            work: {
-                expression: {
-                    id: $in.request.binding.value,
-                    layout: $in.request.binding.action == Collect.Action.Value,
-                    discard: $in.request.binding.action == Collect.Action.Discard
+            emit: $in.emit,
+            cursor: {
+                ...$in.cursor,
+                binding: $in.request,
+                receipt: null,
+                work: {
+                    expression: {
+                        id: $in.request.binding.value,
+                        layout: $in.request.binding.action == Collect.Action.Value,
+                        discard: $in.request.binding.action == Collect.Action.Discard
+                    }
                 }
             }
         }}

@@ -1,0 +1,287 @@
+import { max_u32 } from "core/const"
+
+import {
+    construct as abiConstruct,
+    dependencies as abiDependencies
+} from "@/analysis/types/abi"
+import {
+    construct as sharedConstruct,
+    Mode,
+    plan as sharedPlan
+} from "@/analysis/types/shared"
+
+import applyEntries from "./apply_entries"
+import findSparse from "./find_sparse"
+import { Representation } from "./model"
+
+import type { Expressions as AbiExpressions } from "@/analysis/types/abi"
+import type { Entry } from "@/analysis/types/shared"
+import type { TypeCache } from "./model"
+
+export type Input = {
+    cache: TypeCache,
+    base: u32,
+    type_id: u32,
+    representation: Representation,
+    state_active?: bool
+}
+
+export type Output = {
+    cache: TypeCache,
+    expressions?: AbiExpressions,
+    id: u32,
+    valid: bool,
+    borrow_text: bool
+}
+
+export default function (in: Input): Output {
+    const target = resolveRepresentation(in.representation, in.state_active == true)
+
+    if (target == Representation.None) {
+        return {
+            cache: in.cache,
+            expressions: null,
+            id: 0,
+            valid: true,
+            borrow_text: false
+        }
+    }
+
+    const raw_idx: u64 = in.type_id
+
+    const effective_id = match target {
+        Representation.IterationItem => in.cache.types.first[raw_idx],
+        _ => in.type_id
+    }
+
+    const cached = readSlot(in.cache, target, effective_id)
+
+    if (cached != max_u32) {
+        return {
+            cache: in.cache,
+            expressions: null,
+            id: cached,
+            valid: true,
+            borrow_text: false
+        }
+    }
+
+    const is_iteration = match target {
+        Representation.IterationType => true,
+        Representation.IterationItem => true,
+        Representation.ActiveIterationType => true,
+        _ => false
+    }
+
+    if (is_iteration) {
+        return {
+            cache: in.cache,
+            expressions: null,
+            id: 0,
+            valid: false,
+            borrow_text: false
+        }
+    }
+
+    if (target == Representation.AbiType || target == Representation.AbiLayout) {
+        const abi_sparse = in.cache.abi_types.is_empty
+
+        const plan = abiDependencies({
+            types: in.cache.types,
+            names: in.cache.names,
+            cached: in.cache.abi_types,
+            sparse_ids: abi_sparse ? in.cache.sparse_ids : null,
+            sparse_values: abi_sparse ? in.cache.sparse_abi_types : null,
+            root: effective_id,
+            base: in.base
+        })
+
+        const result = abiConstruct(plan)
+
+        if (!result.valid) {
+            return {
+                cache: in.cache,
+                expressions: null,
+                id: 0,
+                valid: false,
+                borrow_text: false
+            }
+        }
+
+        const next_cache = applyEntries({
+            cache: in.cache,
+            entries: result.entries,
+            shared: false
+        })
+
+        return {
+            cache: next_cache,
+            expressions: result.expressions,
+            id: readSlot(next_cache, target, effective_id),
+            valid: true,
+            borrow_text: in.cache.names.is_not_null
+        }
+    }
+
+    const abi_sparse = in.cache.abi_types.is_empty
+    const shared_sparse = in.cache.state_types.is_empty
+    const req_mode = target == Representation.ViewType ? Mode.View : Mode.State
+
+    const plan = sharedPlan({
+        abi: {
+            types: in.cache.types,
+            names: in.cache.names,
+            cached: in.cache.abi_types,
+            sparse_ids: abi_sparse ? in.cache.sparse_ids : null,
+            sparse_values: abi_sparse ? in.cache.sparse_abi_types : null,
+            root: effective_id,
+            base: in.base
+        },
+        selected: in.cache.selected,
+        borrowed: in.cache.borrowed,
+        keys: in.cache.keys,
+        states: in.cache.state_types,
+        state_layouts: in.cache.state_layouts,
+        views: in.cache.view_types,
+        abi_layouts: in.cache.abi_layouts,
+        sparse_abi_ids: abi_sparse ? in.cache.sparse_ids : null,
+        sparse_abi_values: abi_sparse ? in.cache.sparse_abi_types : null,
+        sparse_abi_layouts: abi_sparse ? in.cache.sparse_abi_layouts : null,
+        sparse_shared: shared_sparse ? in.cache.sparse_shared : null,
+        request: {
+            id: effective_id,
+            mode: req_mode
+        }
+    })
+
+    const result = sharedConstruct(plan)
+
+    if (!result.valid) {
+        return {
+            cache: in.cache,
+            expressions: null,
+            id: 0,
+            valid: false,
+            borrow_text: false
+        }
+    }
+
+    const next_cache = applyEntries({
+        cache: in.cache,
+        entries: result.entries,
+        shared: true
+    })
+
+    return {
+        cache: next_cache,
+        expressions: result.expressions,
+        id: readSlot(next_cache, target, effective_id),
+        valid: true,
+        borrow_text: false
+    }
+}
+
+function resolveRepresentation(rep: Representation, state_active: bool): Representation {
+    return match rep {
+        Representation.Type => match {
+            state_active => Representation.StateType,
+            _ => Representation.AbiType
+        },
+        Representation.Layout => match {
+            state_active => Representation.StateLayout,
+            _ => Representation.AbiLayout
+        },
+        _ => rep
+    }
+}
+
+function readSlot(cache: TypeCache, target: Representation, type_id: u32): u32 {
+    const idx: u64 = type_id
+
+    return match target {
+        Representation.AbiType => match {
+            cache.abi_types.is_not_empty => cache.abi_types[idx],
+            _ => findSparse({
+                ids: cache.sparse_ids,
+                values: cache.sparse_abi_types,
+                target: type_id
+            })
+        },
+        Representation.AbiLayout => match {
+            cache.abi_layouts.is_not_empty => cache.abi_layouts[idx],
+            _ => findSparse({
+                ids: cache.sparse_ids,
+                values: cache.sparse_abi_layouts,
+                target: type_id
+            })
+        },
+        Representation.StateType => match {
+            cache.state_types.is_not_empty => cache.state_types[idx],
+            _ => findSparseShared({
+                entries: cache.sparse_shared,
+                target: type_id,
+                mode: Mode.State,
+                layout: false
+            })
+        },
+        Representation.StateLayout => match {
+            cache.state_layouts.is_not_empty => cache.state_layouts[idx],
+            _ => findSparseShared({
+                entries: cache.sparse_shared,
+                target: type_id,
+                mode: Mode.State,
+                layout: true
+            })
+        },
+        Representation.ViewType => match {
+            cache.view_types.is_not_empty => cache.view_types[idx],
+            _ => findSparseShared({
+                entries: cache.sparse_shared,
+                target: type_id,
+                mode: Mode.View,
+                layout: false
+            })
+        },
+        Representation.IterationType => findSparse({
+            ids: cache.iteration_types.keys,
+            values: cache.iteration_types.values,
+            target: type_id
+        }),
+        Representation.IterationItem => findSparse({
+            ids: cache.iteration_types.keys,
+            values: cache.iteration_types.values,
+            target: type_id
+        }),
+        Representation.ActiveIterationType => findSparse({
+            ids: cache.iteration_types.keys,
+            values: cache.iteration_types.values,
+            target: type_id
+        }),
+        Representation.None => 0,
+        _ => max_u32
+    }
+}
+
+function findSparseShared(spec: {
+    entries: Entry[],
+    target: u32,
+    mode: Mode,
+    layout: bool
+}): u32 {
+    return loop({
+        index: 0,
+        found: max_u32
+    }, {
+        while: s => s.found == max_u32 && s.index < spec.entries.length,
+        next: s => {
+            const entry = spec.entries[s.index]
+
+            if (entry.request.id == spec.target && entry.request.mode == spec.mode) {
+                s.found = spec.layout ? entry.layout : entry.value
+            }
+
+            s.index += 1
+        },
+        return: s => s.found
+    })
+}

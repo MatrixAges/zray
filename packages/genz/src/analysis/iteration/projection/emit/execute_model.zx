@@ -1,13 +1,18 @@
-import type { AstWriter } from "ast_rows"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { State as History } from "../../transfer/history/model"
 import type { Output } from "../model"
 import type { Output as Prepared } from "../prepare/model"
 
 export type Execute = {
-    writer: AstWriter,
+    emit: EmitState,
     prepared: Prepared,
     history: History,
     value: u32
 }
 
-export type PublishAst = [AstWriter, Output]
+export type PublishAst = [EmitState, Output]
+
+export type Result = {
+    emit: EmitState,
+    value: u32
+}

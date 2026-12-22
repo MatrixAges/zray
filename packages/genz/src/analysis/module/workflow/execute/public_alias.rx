@@ -1,41 +1,51 @@
 <Module>
     <Type from="public_model" as="Alias" />
+    <Type from="@/analysis/lower_state/emit" as="Emit" />
 
-    <Args in={Alias.Input} out={void} />
+    <Args in={Alias.Input} out={Emit.EmitState} />
 
-    <Call fn="@/ast/rows/uncaptured_origin" in={$in.writer} />
+    <Call fn="public_model.emitOrigin" in={$in.emit} />
 
     <Call
         fn="@/analysis/entry/public/alias"
         in={{
-            ...$in.omit("writer"),
-            bases: $ctx.uncaptured_origin
+            ...$in.omit("emit"),
+            bases: {
+                ...$ctx.emitOrigin,
+                capture: null
+            }
         }}
     />
 
-    <Call
-        fn="public_model.publishAstRows"
-        in={[
-            $in.writer,
-            {
-                expression: {
-                    source: $ctx.alias.expressions,
-                    ownership: Alias.AstPayloadOwnership.BorrowingText
+    <Task name="after_expr" out={$ctx.emitPublish}>
+        <Call
+            fn="public_model.emitPublish"
+            in={{
+                state: $in.emit,
+                publication: {
+                    expression: {
+                        source: $ctx.alias.expressions,
+                        ownership: Alias.AstPayloadOwnership.BorrowingText
+                    }
                 }
-            }
-        ]}
-    />
+            }}
+        />
+    </Task>
 
-    <Call
-        fn="@/ast/rows/publish"
-        in={[
-            $in.writer,
-            {
-                module_declarations: {
-                    rows: $ctx.alias.declarations,
-                    borrow_text: true
+    <Task name="after_decl" out={$ctx.emitPublish}>
+        <Call
+            fn="public_model.emitPublish"
+            in={{
+                state: $ctx.task.after_expr.state,
+                publication: {
+                    module_declarations: {
+                        rows: $ctx.alias.declarations,
+                        borrow_text: true
+                    }
                 }
-            }
-        ]}
-    />
+            }}
+        />
+    </Task>
+
+    <Return value={$ctx.task.after_decl.state} />
 </Module>

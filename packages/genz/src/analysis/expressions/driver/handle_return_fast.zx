@@ -1,0 +1,355 @@
+import { exitGuard } from "./guards"
+import handleChildReturn from "./handle_child_return"
+import handleReturnChild from "./handle_return_child"
+import { FrameKind, NextAction, OutcomeKind } from "./model"
+import {
+    emptyReceipt,
+    popBufferedFrame,
+    popConsumerFrame,
+    popGuardFrame,
+    popRegularFrame,
+    popTagFrame,
+    popWorkerFrame,
+    topFrameEntry
+} from "./modes"
+
+import type { StateConversion } from "ast_rows"
+import type { Receipt } from "@/analysis/expressions/evaluate"
+import type { LowerState } from "@/analysis/lower_state"
+import type { Output as ChildOutput } from "./handle_return_child"
+import type {
+    EvalOutcome,
+    FrameStack,
+    GuardRestore
+} from "./model"
+
+export type Input = {
+    lower: LowerState,
+    frames: FrameStack,
+    next: NextAction
+}
+
+export type Output = {
+    handled: bool,
+    lower: LowerState,
+    frames: FrameStack,
+    next: NextAction,
+    running: bool,
+    result_value: u32,
+    result_receipt: Receipt
+}
+
+export default function (in: Input): Output {
+    const entry = topFrameEntry(in.frames)
+
+    if (entry.is_null) {
+        const rec = match in.next {
+            NextAction.ReturnReceipt(r) => r,
+            _ => emptyReceipt({})
+        }
+
+        return {
+            handled: true,
+            lower: in.lower,
+            frames: in.frames,
+            next: NextAction.Done,
+            running: false,
+            result_value: resolvedValue(in.next),
+            result_receipt: rec
+        }
+    }
+
+    switch (entry.kind) {
+        case FrameKind.EvalExpr:
+            return notHandled(in.lower, in.frames, in.next)
+
+        case FrameKind.FinishTerm:
+            return notHandled(in.lower, in.frames, in.next)
+
+        case FrameKind.PointerResult:
+            return handleDoneValue(
+                in.lower,
+                popTagFrame(in.frames),
+                resolvedValue(in.next)
+            )
+
+        case FrameKind.Operand:
+            return handleOperandReturn(in.lower, popGuardFrame(in.frames), in.next)
+
+        case FrameKind.Request:
+            return handleRequestReturn(in.lower, popTagFrame(in.frames), in.next)
+
+        case FrameKind.ValueModeResult:
+            return handleDoneValue(
+                in.lower,
+                popTagFrame(in.frames),
+                resolvedValue(in.next)
+            )
+
+        case FrameKind.DiscardResult:
+            const out = outcomeOf(in.next)
+
+            return cont(
+                in.lower,
+                popTagFrame(in.frames),
+                NextAction.ReturnValue(out.is_not_null ? out.expression : 0)
+            )
+
+        case FrameKind.ConsumeResult:
+            const out = outcomeOf(in.next)
+
+            const root: u32? = match {
+                out.is_null || out.kind == OutcomeKind.EmptyLoop => null,
+                _ => out.expression
+            }
+
+            return cont(
+                in.lower,
+                popTagFrame(in.frames),
+                NextAction.ResumeConsumer({ root, simd_receipt: null })
+            )
+
+        case FrameKind.BorrowResult:
+            return handleBorrowReturn(in.lower, popGuardFrame(in.frames), in.next)
+
+        case FrameKind.TaskResult:
+            const out = outcomeOf(in.next)
+
+            const ts = match {
+                out.is_not_null => out.task_started,
+                _ => null
+            }
+
+            return cont(
+                in.lower,
+                popTagFrame(in.frames),
+                NextAction.ReturnReceipt({
+                    ...emptyReceipt({}),
+                    task: match {
+                        ts.is_not_null => { expression: ts.expression, span: ts.span },
+                        _ => null
+                    }
+                })
+            )
+
+        case FrameKind.Regular:
+            const popped = popRegularFrame(in.frames)
+
+            return fromChild(handleReturnChild({
+                lower: in.lower,
+                frames: popped.frames,
+                reg: popped.frame,
+                pending: popped.pending,
+                transform: popped.transform,
+                worker: null,
+                next: in.next,
+                is_worker: false
+            }))
+
+        case FrameKind.Buffered:
+            const popped = popBufferedFrame(in.frames)
+
+            return fromChild(handleChildReturn({
+                lower: in.lower,
+                frames: popped.frames,
+                buf: popped.frame,
+                cf: null,
+                next: in.next,
+                is_consumer: false
+            }))
+
+        case FrameKind.Consumer:
+            const popped = popConsumerFrame(in.frames)
+
+            return fromChild(handleChildReturn({
+                lower: in.lower,
+                frames: popped.frames,
+                buf: null,
+                cf: popped.frame,
+                next: in.next,
+                is_consumer: true
+            }))
+
+        case FrameKind.Worker:
+            const popped = popWorkerFrame(in.frames)
+
+            return fromChild(handleReturnChild({
+                lower: in.lower,
+                frames: popped.frames,
+                reg: null,
+                worker: popped.worker,
+                next: in.next,
+                is_worker: true
+            }))
+
+        case FrameKind.GuardOnly:
+            const popped = popGuardFrame(in.frames)
+
+            return cont(
+                exitGuard({
+                    lower: in.lower,
+                    guard: popped.guard
+                }).lower,
+                popped.frames,
+                in.next
+            )
+    }
+}
+
+function notHandled(
+    lower: LowerState,
+    frames: FrameStack,
+    next: NextAction
+): Output {
+    return {
+        handled: false,
+        lower,
+        frames,
+        next,
+        running: true,
+        result_value: 0,
+        result_receipt: emptyReceipt({})
+    }
+}
+
+function fromChild(res: ChildOutput): Output {
+    return {
+        handled: true,
+        lower: res.lower,
+        frames: res.frames,
+        next: res.next,
+        running: res.running,
+        result_value: res.result_value,
+        result_receipt: res.result_receipt
+    }
+}
+
+function cont(lower: LowerState, frames: FrameStack, next: NextAction): Output {
+    return {
+        handled: true,
+        lower,
+        frames,
+        next,
+        running: true,
+        result_value: 0,
+        result_receipt: emptyReceipt({})
+    }
+}
+
+function outcomeOf(next: NextAction): EvalOutcome? {
+    return match next {
+        NextAction.ReturnOutcome(out) => out,
+        _ => null
+    }
+}
+
+function resolvedValue(next: NextAction): u32 {
+    return match next {
+        NextAction.ReturnValue(val) => val,
+        NextAction.ReturnOutcome(out) => out.expression,
+        _ => 0
+    }
+}
+
+function handleDoneValue(lower: LowerState, frames: FrameStack, value: u32): Output {
+    if (frames.entries.is_not_empty) {
+        return cont(
+            lower,
+            frames,
+            NextAction.ReturnValue(value)
+        )
+    }
+
+    return {
+        handled: true,
+        lower,
+        frames,
+        next: NextAction.Done,
+        running: false,
+        result_value: value,
+        result_receipt: emptyReceipt({})
+    }
+}
+
+function handleOperandReturn(
+    lower: LowerState,
+    popped: { frames: FrameStack, guard: GuardRestore },
+    next: NextAction
+): Output {
+    const exited = exitGuard({ lower, guard: popped.guard })
+    const val = resolvedValue(next)
+    const next_entry = topFrameEntry(popped.frames)
+
+    if (next_entry.is_not_null && next_entry.kind == FrameKind.Request) {
+        return cont(
+            exited.lower,
+            popTagFrame(popped.frames),
+            NextAction.ReturnReceipt({
+                ...emptyReceipt({}),
+                expression: val,
+                capture_unused: exited.capture_unused
+            })
+        )
+    }
+
+    return cont(exited.lower, popped.frames, NextAction.ReturnValue(val))
+}
+
+function handleRequestReturn(
+    lower: LowerState,
+    frames: FrameStack,
+    next: NextAction
+): Output {
+    const rec = match next {
+        NextAction.ReturnReceipt(r) => r,
+        _ => {
+            ...emptyReceipt({}),
+            expression: resolvedValue(next)
+        }
+    }
+
+    if (frames.entries.is_not_empty) {
+        return cont(lower, frames, NextAction.ReturnReceipt(rec))
+    }
+
+    return {
+        handled: true,
+        lower,
+        frames,
+        next: NextAction.Done,
+        running: false,
+        result_value: 0,
+        result_receipt: rec
+    }
+}
+
+function handleBorrowReturn(
+    lower: LowerState,
+    popped: { frames: FrameStack, guard: GuardRestore },
+    next: NextAction
+): Output {
+    const exited = exitGuard({ lower, guard: popped.guard })
+    const out = outcomeOf(next)
+    const conv: StateConversion? = out.is_not_null ? out.converted : null
+
+    const borrowed = match {
+        conv.is_not_null => {
+            root: conv.root,
+            parts: conv.parts,
+            last: conv.last,
+            prepared: true
+        },
+        _ => {
+            root: 0,
+            parts: [],
+            last: 0,
+            prepared: false
+        }
+    }
+
+    return cont(
+        exited.lower,
+        popped.frames,
+        NextAction.ReturnReceipt({ ...emptyReceipt({}), borrowed })
+    )
+}

@@ -1,6 +1,6 @@
 import { ExpressionKind } from "core/expression_table/kinds"
 
-import hasAtomic from "../../types/has_atomic"
+import { hasAtomic } from "../../types"
 import { Action } from "./model"
 
 import type { Expressions } from "core/expression_table/model"
@@ -10,7 +10,6 @@ import type { BorrowedOperand } from "../../value/call/argument/borrow/model"
 import type { Binding, Input as Scope } from "./model"
 
 export type BindingInput = {
-    source: Scope,
     binding: Binding,
     type_id: u32
 }
@@ -20,17 +19,15 @@ export type Resolved = {
     prepared?: BorrowedOperand
 }
 
-export type Input = [Resolved, u32]
+export type Input = [Scope, Resolved, u32]
 
-export type Output = {
-    publication?: Publication
-}
+export type Output = Publication.Omit("emit")
 
 export default function (in: Input): Output {
-    const [resolved, lowered] = in
+    const [source, resolved, lowered] = in
     const { request, prepared } = resolved
-    const { source, binding } = request
-    const { frame, writer, selection, variables, names } = source
+    const { binding } = request
+    const { variables, names } = source
     const { action, position, symbol, used } = binding
 
     const row: u64 = symbol.or_zero
@@ -56,29 +53,25 @@ export default function (in: Input): Output {
     const is_atomic = raw_atomic && !is_capture_tuple
 
     return {
-        publication: {
-            writer,
-            frame,
-            parts: match {
-                prepared.is_not_null && prepared.prepared => copy(prepared.parts),
-                _ => []
-            },
-            last: prepared.is_null ? 0 : prepared.last,
-            policy: {
-                has_symbol: symbol.is_not_null,
-                used,
-                by_value: action == Action.Value,
-                loop_field,
-                mutable: is_var || is_atomic
-            },
-            name: match {
-                used => names[row],
-                _ => []
-            },
-            type_id,
-            loop_layout,
-            value: lowered
-        }
+        parts: match {
+            prepared.is_not_null && prepared.prepared => copy(prepared.parts),
+            _ => []
+        },
+        last: prepared.is_null ? 0 : prepared.last,
+        policy: {
+            has_symbol: symbol.is_not_null,
+            used,
+            by_value: action == Action.Value,
+            loop_field,
+            mutable: is_var || is_atomic
+        },
+        name: match {
+            used => names[row],
+            _ => []
+        },
+        type_id,
+        loop_layout,
+        value: lowered
     }
 }
 

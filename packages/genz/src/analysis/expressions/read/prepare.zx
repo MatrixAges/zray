@@ -3,11 +3,17 @@ import requireRow from "../require_row"
 import evaluate from "./evaluate"
 import { ReadAction } from "./model"
 
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Input, Prepared } from "./model"
 import type { Outcome as Output } from "./progress"
 
+export type LoweredType = {
+    emit: EmitState,
+    result_type?: u32
+}
+
 export default function (in: Input): Output {
-    const { expressions, frame, action, iteration } = in
+    const { expressions, emit, action, iteration } = in
 
     const row: u64 = in.row
     const type_id = expressions.types[row]
@@ -24,28 +30,10 @@ export default function (in: Input): Output {
         _ => null
     }
 
-    const result_type: u32? = match {
-        action == ReadAction.Empty || (iteration && action == ReadAction.Wrap) =>
-            lowerType([
-                frame,
-                type_id,
-                true
-            ]),
-        iteration && action == ReadAction.Length =>
-            lowerType([
-                frame,
-                type_id,
-                false
-            ]),
-        action == ReadAction.Wrap || action == ReadAction.Length =>
-            requireRow(in.result_type),
-        _ => null
-    }
+    const lowered = resolveResultType(in, type_id)
 
     const source: Prepared = {
         ...in.pick(
-            "frame",
-            "writer",
             "projection",
             "members",
             "action",
@@ -57,14 +45,59 @@ export default function (in: Input): Output {
             ReadAction.Empty => type_id,
             _ => expressions.types[operand]
         },
-        result_type,
+        result_type: lowered.result_type,
         operand,
         detail
     }
 
     return evaluate({
+        emit: lowered.emit,
         cursor: {
             source
         }
     })
+}
+
+function resolveResultType(req: Input, type_id: u32): LoweredType {
+    const { emit, action, iteration } = req
+
+    const iter_wrap = iteration && action == ReadAction.Wrap
+
+    if (action == ReadAction.Empty || iter_wrap) {
+        const res = lowerType({
+            state: emit,
+            type_id,
+            iteration: true
+        })
+
+        return {
+            emit: res.state,
+            result_type: res.id
+        }
+    }
+
+    if (iteration && action == ReadAction.Length) {
+        const res = lowerType({
+            state: emit,
+            type_id,
+            iteration: false
+        })
+
+        return {
+            emit: res.state,
+            result_type: res.id
+        }
+    }
+
+    if (action == ReadAction.Wrap || action == ReadAction.Length) {
+        return {
+            emit,
+            result_type: requireRow(req.result_type)
+        }
+    }
+
+    return {
+        emit,
+        result_type: null
+    }
 }

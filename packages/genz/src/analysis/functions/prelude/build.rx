@@ -7,21 +7,24 @@
     <Call
         module="task_type"
         in={$in.pick(
-            "writer",
+            "emit",
             "exported",
             "uses_allocator",
             "tasks"
         )}
     />
 
-    <Call fn="@/ast/rows/uncaptured_origin" in={$in.writer} />
+    <Call fn="publication.emitOrigin" in={$ctx.task_type.emit} />
 
     <Call
         fn="safety"
         in={[
             $in,
-            $ctx.uncaptured_origin,
-            $ctx.task_type
+            {
+                ...$ctx.emitOrigin,
+                capture: null
+            },
+            $ctx.task_type.task_type
         ]}
     />
 
@@ -34,35 +37,35 @@
     <Call fn="publication.requireAllocation" in={$ctx.finish.valid} />
     <Call fn="publication" in={$ctx.finish} />
 
-    <Task name="expressions">
+    <Task name="expressions" out={$ctx.emitPublish}>
         <Call
-            fn="publication.publishAstRows"
-            in={[
-                $in.writer,
-                {
+            fn="publication.emitPublish"
+            in={{
+                state: $ctx.task_type.emit,
+                publication: {
                     expression: $ctx.publication.expression
                 }
-            ]}
+            }}
         />
     </Task>
 
     <Call
-        fn="publication.publishAstRows"
-        in={[
-            $in.writer,
-            {
+        fn="publication.emitPublish"
+        in={{
+            state: $ctx.task.expressions.state,
+            publication: {
                 field: {
                     source: $ctx.finish.fields,
                     borrow_text: true
                 }
             }
-        ]}
+        }}
     />
 
     <Call
-        fn="@/ast/statements/publish/publish_span"
+        fn="@/analysis/statements/rows.publishSpan"
         in={{
-            writer: $in.writer,
+            emit: $ctx.emitPublish.state,
             ...$ctx.publication.statement,
             ownership: AST.AstPayloadOwnership.BorrowingText
         }}
@@ -71,8 +74,9 @@
     <Call
         fn="published"
         in={[
+            $ctx.publishSpan.emit,
             $ctx.finish,
-            $ctx.publish_span
+            $ctx.publishSpan.span
         ]}
     />
 

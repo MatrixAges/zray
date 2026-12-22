@@ -1,11 +1,10 @@
 import emit from "./conditional_result"
 
-import type { AstWriter } from "ast_rows"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Output as Branches } from "./conditional_operands"
 import type { Expression } from "./requests"
 
 export type Pending = {
-    writer: AstWriter,
     branches: Branches,
     layout: bool,
     condition?: u32,
@@ -13,11 +12,13 @@ export type Pending = {
 }
 
 export type Input = {
+    emit: EmitState,
     pending: Pending,
     value?: u32
 }
 
 export type Output = {
+    emit: EmitState,
     pending?: Pending,
     operand?: Expression,
     expression?: u32
@@ -25,10 +26,11 @@ export type Output = {
 
 export default function (in: Input): Output {
     const { pending, value } = in
-    const { writer, branches, layout, condition, yes } = pending
+    const { branches, layout, condition, yes } = pending
 
     if (value.is_null) {
         return {
+            emit: in.emit,
             pending,
             operand: {
                 id: branches.test,
@@ -39,6 +41,7 @@ export default function (in: Input): Output {
 
     if (condition.is_null) {
         return {
+            emit: in.emit,
             pending: {
                 ...pending,
                 condition: value
@@ -52,6 +55,7 @@ export default function (in: Input): Output {
 
     if (yes.is_null) {
         return {
+            emit: in.emit,
             pending: {
                 ...pending,
                 yes: value
@@ -63,16 +67,19 @@ export default function (in: Input): Output {
         }
     }
 
+    const res = emit([
+        in.emit,
+        {
+            shared: branches.shared,
+            vector_select: branches.vector_select,
+            condition,
+            yes,
+            no: value
+        }
+    ])
+
     return {
-        expression: emit([
-            writer,
-            {
-                shared: branches.shared,
-                vector_select: branches.vector_select,
-                condition,
-                yes,
-                no: value
-            }
-        ])
+        emit: res.emit,
+        expression: res.value
     }
 }

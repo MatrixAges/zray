@@ -5,15 +5,14 @@ import type { FinishInput as Input, StepOutput as Output } from "./model"
 
 export default function (in: Input): Output {
     const decl = workerDecl({
-        frame: in.frame,
-        writer: in.writer,
+        emit: in.emit,
         auxiliary_base: in.auxiliary_base,
         cursor: in.cursor,
         reply: in.reply
     })
 
-    const expr = emitCall({
-        writer: in.writer,
+    const call_out = emitCall({
+        emit: decl.emit,
         state_active: in.state_active,
         shared: in.shared,
         cursor: in.cursor,
@@ -25,6 +24,7 @@ export default function (in: Input): Output {
     })
 
     return {
-        expression: expr
+        emit: call_out.emit,
+        expression: call_out.value
     }
 }

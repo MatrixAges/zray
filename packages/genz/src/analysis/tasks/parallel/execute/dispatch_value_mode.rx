@@ -1,0 +1,266 @@
+<Module>
+    <Type from="model" as="Parallel" />
+
+    <Args in={Parallel.Evaluation} out={Parallel.Dispatch} />
+
+    <If on={$in.value_mode.is_not_null}>
+        <Call fn="value_previous" in={$in.resume} />
+
+        <Call
+            fn="value_run"
+            in={{
+                emit: $in.emit,
+                shared: $in.update.shared,
+                active: $in.store.active,
+                cache: $in.emit.lower.cache,
+                flags: $in.projection.flags,
+                expressions: $in.expressions.pick(
+                    "kinds",
+                    "types",
+                    "lhs",
+                    "rhs",
+                    "extra",
+                    "strings"
+                ),
+                functions: $in.functions,
+                native_names: $in.native_names,
+                types: $in.types,
+                id: $in.id,
+                selected: $in.projection.selected,
+                unboxed: $in.projection.unboxed,
+                queries: $in.store.queries,
+                value_functions: $in.projection.value_functions,
+                mode: $in.value_mode,
+                resume: $ctx.value_previous
+            }}
+        />
+
+        <If on={$ctx.value_run.term.is_not_null}>
+            <Switch on={$ctx.value_run.term.operation}>
+                <Case value={Parallel.LowerTerm.ValueCall}>
+                    <Call
+                        module="call/run"
+                        in={{
+                            eval: {
+                                ...$in.omit("call", "resume", "emit"),
+                                emit: $ctx.value_run.emit
+                            },
+                            call: $in.call,
+                            use_override: true,
+                            override_pointer: false,
+                            target_id: $ctx.value_run.term.id
+                        }}
+                    />
+
+                    <If on={$in.call.operation.is_null && $in.call.local.is_null}>
+                        <Call
+                            fn="with_scratch"
+                            in={[
+                                $ctx.run,
+                                $in.scratch
+                            ]}
+                        />
+
+                        <Return value={$ctx.with_scratch} />
+
+                        <Else>
+                            <Return value={$ctx.run} />
+                        </Else>
+                    </If>
+                </Case>
+
+                <Case value={Parallel.LowerTerm.Call}>
+                    <Call
+                        module="call/run"
+                        in={{
+                            eval: {
+                                ...$in.omit("call", "resume", "emit"),
+                                emit: $ctx.value_run.emit
+                            },
+                            call: $in.call,
+                            use_override: true,
+                            target_id: $ctx.value_run.term.id
+                        }}
+                    />
+
+                    <If on={$in.call.operation.is_null && $in.call.local.is_null}>
+                        <Call
+                            fn="with_scratch"
+                            in={[
+                                $ctx.run,
+                                $in.scratch
+                            ]}
+                        />
+
+                        <Return value={$ctx.with_scratch} />
+
+                        <Else>
+                            <Return value={$ctx.run} />
+                        </Else>
+                    </If>
+                </Case>
+
+                <Case value={Parallel.LowerTerm.Transform}>
+                    <Call
+                        module="dispatch_value_mode_ext"
+                        in={{
+                            eval: $in.omit("emit"),
+                            value_run: $ctx.value_run
+                        }}
+                    />
+
+                    <Return value={$ctx.dispatch_value_mode_ext} />
+                </Case>
+
+                <Case value={Parallel.LowerTerm.ValueMatch}>
+                    <Call
+                        module="match_run"
+                        in={{
+                            ...$in.omit("emit"),
+                            emit: $ctx.value_run.emit,
+                            match_layout: true
+                        }}
+                    />
+
+                    <Return value={$ctx.match_run} />
+                </Case>
+
+                <Case value={Parallel.LowerTerm.ValueUnionValue}>
+                    <Call
+                        fn="@/analysis/expressions/tagged_union/start"
+                        in={{
+                            emit: $ctx.value_run.emit,
+                            expressions: $in.expressions.pick(
+                                "kinds",
+                                "types",
+                                "lhs",
+                                "rhs",
+                                "extra"
+                            ),
+                            types: $in.types,
+                            names: $in.references.names,
+                            id: $ctx.value_run.term.id,
+                            state_active: $in.store.active,
+                            layout: true
+                        }}
+                    />
+
+                    <Return
+                        value={{
+                            ...$ctx.start.dispatch,
+                            emit: $ctx.start.emit
+                        }}
+                    />
+                </Case>
+
+                <Case value={Parallel.LowerTerm.ValueUnionMatch}>
+                    <Call
+                        fn="@/analysis/expressions/tagged_union/start"
+                        in={{
+                            emit: $ctx.value_run.emit,
+                            expressions: $in.expressions.pick(
+                                "kinds",
+                                "types",
+                                "lhs",
+                                "rhs",
+                                "extra"
+                            ),
+                            types: $in.types,
+                            names: $in.references.names,
+                            id: $ctx.value_run.term.id,
+                            state_active: $in.store.active,
+                            layout: true
+                        }}
+                    />
+
+                    <Return
+                        value={{
+                            ...$ctx.start.dispatch,
+                            emit: $ctx.start.emit
+                        }}
+                    />
+                </Case>
+
+                <Case value={Parallel.LowerTerm.ValueObject}>
+                    <Call
+                        module="object_run"
+                        in={{
+                            ...$in.omit("emit"),
+                            emit: $ctx.value_run.emit,
+                            object: {
+                                ...$in.object,
+                                layout_only: true
+                            }
+                        }}
+                    />
+
+                    <Return value={$ctx.object_run} />
+                </Case>
+
+                <Case value={Parallel.LowerTerm.CollectionLayout}>
+                    <Call
+                        module="dispatch_value_mode_ext"
+                        in={{
+                            eval: $in.omit("emit"),
+                            value_run: $ctx.value_run
+                        }}
+                    />
+
+                    <Return value={$ctx.dispatch_value_mode_ext} />
+                </Case>
+
+                <Case value={Parallel.LowerTerm.ValueScope}>
+                    <Call
+                        module="scope/run"
+                        in={{
+                            ...$in.omit("emit"),
+                            emit: $ctx.value_run.emit,
+                            scope: {
+                                ...$in.scope,
+                                layout: true
+                            }
+                        }}
+                    />
+
+                    <Return value={$ctx.run} />
+                </Case>
+
+                <Case value={Parallel.LowerTerm.ValueIteration}>
+                    <Call
+                        module="loop/run"
+                        in={{
+                            eval: {
+                                ...$in.omit("loop_mode", "resume", "emit"),
+                                emit: $ctx.value_run.emit
+                            }
+                        }}
+                    />
+
+                    <Return value={$ctx.run} />
+                </Case>
+
+                <Default>
+                    <Call fn="value_finish" in={$ctx.value_run} />
+
+                    <Return value={$ctx.value_finish} />
+                </Default>
+            </Switch>
+
+            <Else>
+                <Call fn="value_finish" in={$ctx.value_run} />
+
+                <Return value={$ctx.value_finish} />
+            </Else>
+        </If>
+
+        <Else>
+            <Return
+                value={{
+                    emit: $in.emit,
+                    uses_context: false,
+                    uses_io: false
+                }}
+            />
+        </Else>
+    </If>
+</Module>

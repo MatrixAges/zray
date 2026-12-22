@@ -1,0 +1,20 @@
+import saveScope from "../save_scope"
+import { Outcome } from "../step_model"
+
+import type { EmitState } from "@/analysis/lower_state/emit"
+import type { Preparation, RunResult } from "../step_model"
+
+export type Input = {
+    emit: EmitState,
+    preparation: Preparation
+}
+
+export type Output = RunResult
+
+export default function (in: Input): Output {
+    return {
+        emit: in.emit,
+        preparation: in.preparation.omit("bindings"),
+        outcome: Outcome.Prepared(saveScope(in.preparation.bindings))
+    }
+}

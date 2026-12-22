@@ -1,64 +1,61 @@
 import { AstPayloadOwnership } from "ast_rows"
 import { requireAllocation } from "memory"
 
-import {
-    astExpressionCount,
-    effects,
-    origin as astOrigin,
-    publish as publishAstRows,
-    retainText
-} from "@/ast/rows"
+import { emitOrigin, emitPublish } from "@/analysis/lower_state/emit"
+import { effects } from "@/ast/rows"
 
 import { identifierRows as identifier, reference as boundReference } from "../binding"
 
-import type { AstWriter } from "ast_rows"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Operand, Prepared } from "./lowering/evaluation"
 
-export type Input = [AstWriter, Prepared, u32]
+export type Input = [EmitState, Prepared, u32]
 
-export type Output = Operand
+export type Output = {
+    emit: EmitState,
+    operand: Operand
+}
 
 export default function (in: Input): Output {
-    const [writer, prepared, value] = in
+    const [emit, prepared, value] = in
 
     const key = prepared.key
     const reserved = prepared.name
 
     if (reserved.is_not_null) {
-        const reference = astExpressionCount(writer)
+        const reference = emit.log.expr_count
 
-        const published = publishAstRows([
-            writer,
-            {
+        const published = emitPublish({
+            state: emit,
+            publication: {
                 expression: {
                     source: identifier(reserved),
                     ownership: AstPayloadOwnership.Borrowed
                 }
             }
-        ])
+        })
 
         return {
-            key,
-            name: reserved,
-            value,
-            reference
+            emit: published.state,
+            operand: {
+                key,
+                name: reserved,
+                value,
+                reference
+            }
         }
     }
 
-    const current = astOrigin(writer)
-
+    const current = emitOrigin(emit)
     const ref = boundReference(current.pick("expression_base", "serial"))
 
     requireAllocation(ref.valid)
 
-    const name = retainText([
-        writer,
-        ref.name
-    ])
+    const name = ref.name
 
-    const published = publishAstRows([
-        writer,
-        {
+    const published = emitPublish({
+        state: emit,
+        publication: {
             effects: effects([
                 ref.serial,
                 false
@@ -68,12 +65,15 @@ export default function (in: Input): Output {
                 ownership: AstPayloadOwnership.Borrowed
             }
         }
-    ])
+    })
 
     return {
-        key,
-        name,
-        value,
-        reference: ref.root
+        emit: published.state,
+        operand: {
+            key,
+            name,
+            value,
+            reference: ref.root
+        }
     }
 }

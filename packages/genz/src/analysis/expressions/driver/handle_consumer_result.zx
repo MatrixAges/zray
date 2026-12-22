@@ -1,0 +1,113 @@
+import { NextAction } from "./model"
+import {
+    emptyReceipt,
+    popConsumerFrame,
+    popTagFrame,
+    pushConsumerFrame
+} from "./modes"
+
+import type { Outcome as ConsumerOutcome } from "@/analysis/consumer/execute"
+import type { LowerState } from "@/analysis/lower_state"
+import type { Work as SimdWork } from "@/analysis/simd/execute/model"
+import type { ConsumerFrame, FrameStack } from "./model"
+
+export type Input = {
+    lower: LowerState,
+    frames: FrameStack,
+    consumer?: ConsumerOutcome,
+    simd_work?: SimdWork,
+    expression_types: u32[]
+}
+
+export type Output = {
+    lower: LowerState,
+    frames: FrameStack,
+    next: NextAction
+}
+
+export default function (in: Input): Output {
+    const { lower, frames } = in
+
+    if (frames.entries.is_empty) {
+        return {
+            lower,
+            frames,
+            next: NextAction.ReturnReceipt(emptyReceipt({}))
+        }
+    }
+
+    const popped = popConsumerFrame(frames)
+    const rest = popped.frames
+    const cf = popped.frame
+
+    if (cf.is_null) {
+        return {
+            lower,
+            frames: popTagFrame(rest),
+            next: NextAction.ReturnReceipt(emptyReceipt({}))
+        }
+    }
+
+    const sw = in.simd_work
+
+    if (sw.is_not_null) {
+        const next_cf: ConsumerFrame = { ...cf, simd_work: sw }
+
+        return {
+            lower,
+            frames: pushConsumerFrame({ frames: rest, cf: next_cf }),
+            next: NextAction.StartExpr({
+                id: sw.child,
+                probe: { checked: false, value: null }
+            })
+        }
+    }
+
+    const outcome = in.consumer
+
+    if (outcome.is_null) {
+        return {
+            lower,
+            frames: rest,
+            next: NextAction.ReturnReceipt(emptyReceipt({}))
+        }
+    }
+
+    const pending = outcome.pending
+
+    if (pending.is_null) {
+        return {
+            lower,
+            frames: rest,
+            next: NextAction.ReturnReceipt(
+                {
+                    ...emptyReceipt({}),
+                    consumer: outcome.root
+                }
+            )
+        }
+    }
+
+    const next_cf: ConsumerFrame = { ...cf, pending, simd_work: null }
+
+    const res_idx: u64 = pending.attempt.result
+
+    const result_type: u32 = match res_idx < in.expression_types.length {
+        true => in.expression_types[res_idx],
+        _ => 0
+    }
+
+    return {
+        lower,
+        frames: pushConsumerFrame({ frames: rest, cf: next_cf }),
+        next: NextAction.StartConsume({
+            id: pending.attempt.value,
+            consumer: {
+                symbol: pending.attempt.symbol,
+                result: pending.attempt.result,
+                result_type,
+                layout: pending.attempt.layout
+            }
+        })
+    }
+}

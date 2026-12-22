@@ -1,9 +1,10 @@
 import { Outcome } from "../run_model"
 
-export type Input = u32
-
-export type Output = Outcome
+import type { Dispatch as Output, EmittedRoot as Input } from "../run_model"
 
 export default function (in: Input): Output {
-    return Outcome.Root(in)
+    return {
+        emit: in.emit,
+        outcome: Outcome.Root(in.root)
+    }
 }

@@ -1,16 +1,14 @@
-import type { AstWriter } from "ast_rows"
 import type { Table } from "core/type_table/model"
-import type { Lowering } from "lowering_host"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Expressions } from "./model"
 
 export { AstPayloadOwnership } from "ast_rows"
 export { requireAllocation } from "memory"
 
-export { publish as appendExpressionRows } from "../../ast/rows"
+export { emitPublish } from "@/analysis/lower_state/emit"
 
 export type Source = {
-    frame: Lowering,
-    writer: AstWriter,
+    emit: EmitState,
     expressions: Expressions,
     types: Table,
     id: u32
@@ -18,12 +16,16 @@ export type Source = {
 
 export type Input = Source
 
-export type Output = [Lowering, u32, bool]
+export type Output = {
+    state: EmitState,
+    type_id: u32,
+    iteration: bool
+}
 
 export default function (in: Input): Output {
-    return [
-        in.frame,
-        in.expressions.types[in.id],
-        false
-    ]
+    return {
+        state: in.emit,
+        type_id: in.expressions.types[in.id],
+        iteration: false
+    }
 }

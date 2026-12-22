@@ -1,63 +1,104 @@
 <Module>
     <Type from="sequence_run_model" as="Sequence" />
+    <Type from="@/analysis/aggregate/execute/finish_spans" as="Finished" />
 
-    <Args in={Sequence.Cursor} out={u32} />
+    <Args in={Sequence.NextInput} out={Finished.Output} />
 
     <Call
         fn="@/analysis/state/elements/materialize_type"
         in={{
-            frame: $in.source.frame,
+            state: $in.emit,
             source: {
-                ...$in.conversion.pick("types", "selected", "element_storage"),
-                active: $in.source.state_active
+                ...$in.cursor.conversion.pick("types", "selected", "element_storage"),
+                active: $in.cursor.source.state_active
             },
-            list: $in.source.type_id
+            list: $in.cursor.source.type_id
         }}
     />
 
-    <Call fn="@/ast/rows/origin" in={$in.source.writer} />
+    <Call fn="@/analysis/lower_state/emit/origin" in={$ctx.materialize_type.state} />
 
     <Call
         module="@/analysis/aggregate/list/build"
         in={{
-            values: $in.values,
-            element: $ctx.materialize_type,
+            values: $in.cursor.values,
+            element: $ctx.materialize_type.id,
             base: $ctx.origin.expression_base,
             capture: $ctx.origin.capture,
-            scratch: $in.source.scratch
+            scratch: $in.cursor.source.scratch
         }}
     />
 
     <Call
         fn="publish_sequence_list"
         in={{
-            writer: $in.source.writer,
+            emit: $ctx.materialize_type.state,
             base: $ctx.origin.expression_base,
             rows: $ctx.build
         }}
     />
 
     <Call
-        module="@/analysis/state/list/wrap"
+        fn="@/analysis/state/list/emit/select_type"
         in={{
-            lower: $in.source.frame,
-            writer: $in.source.writer,
-            type_id: $in.source.type_id,
-            state_active: $in.source.state_active,
-            represented: $in.conversion.selected,
-            type_kinds: $in.source.types.kinds,
-            value: $ctx.publish_sequence_list,
-            owned: $in.source.scratch.is_null
+            type_id: $in.cursor.source.type_id,
+            state_active: $in.cursor.source.state_active,
+            represented: $in.cursor.conversion.selected,
+            type_kinds: $in.cursor.source.types.kinds
+        }}
+    />
+
+    <If on={!$ctx.select_type}>
+        <Call
+            fn="@/analysis/aggregate/execute/finish_spans"
+            in={{
+                emit: $ctx.publish_sequence_list.emit,
+                value: $ctx.publish_sequence_list.value,
+                spans: $in.cursor.spans
+            }}
+        />
+
+        <Return value={$ctx.finish_spans} />
+    </If>
+
+    <If on={$in.cursor.source.scratch.is_null}>
+        <Call
+            fn="@/analysis/state/list/emit/emit_owned"
+            in={{
+                state: $ctx.publish_sequence_list.emit,
+                type_id: $in.cursor.source.type_id,
+                selected: true,
+                value: $ctx.publish_sequence_list.value
+            }}
+        />
+
+        <Call
+            fn="@/analysis/aggregate/execute/finish_spans"
+            in={{
+                emit: $ctx.emit_owned.state,
+                value: $ctx.emit_owned.root,
+                spans: $in.cursor.spans
+            }}
+        />
+
+        <Return value={$ctx.finish_spans} />
+    </If>
+
+    <Call
+        fn="@/analysis/state/list/emit/emit_borrowed"
+        in={{
+            state: $ctx.publish_sequence_list.emit,
+            type_id: $in.cursor.source.type_id,
+            value: $ctx.publish_sequence_list.value
         }}
     />
 
     <Call
         fn="@/analysis/aggregate/execute/finish_spans"
         in={{
-            frame: $in.source.frame,
-            writer: $in.source.writer,
-            value: $ctx.wrap,
-            spans: $in.spans
+            emit: $ctx.emit_borrowed.state,
+            value: $ctx.emit_borrowed.root,
+            spans: $in.cursor.spans
         }}
     />
 

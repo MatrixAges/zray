@@ -1,42 +1,33 @@
-import type { Lowering } from "lowering_host"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Input as BorrowInput, Plan as BorrowPlan } from "../../borrow/model"
 import type {
     Input as ConversionInput,
     Plan as ConversionPlan
 } from "../../conversion/model"
 import type { Prepare, Prepared } from "../../conversion/output/model"
-import type { Input as TypeInput, Plan as TypePlan } from "../../types/model"
-
-export { StoredType, materializeType } from "lowering_host"
 
 export { Operation as BorrowOperation } from "../../borrow/model"
 export { Operation as ConversionOperation } from "../../conversion/model"
-export { Operation as TypeOperation } from "../../types/model"
 export { Mode } from "../model"
 
 export type Root = {
-    frame: Lowering,
+    emit: EmitState,
     root: u32
 }
 
 export type Borrow = {
-    frame: Lowering,
+    emit: EmitState,
     source: BorrowInput
 }
 
 export type Input = {
-    frame: Lowering,
+    emit: EmitState,
     source: ConversionInput,
     active_iteration?: bool
 }
 
 export type Returned = Root & {
     source: Prepare
-}
-
-export type Types = {
-    source: TypeInput,
-    frame: Lowering
 }
 
 export type BorrowPrepared = {
@@ -56,15 +47,17 @@ export type ReturnedPrepared = {
     operands: u32[]
 }
 
-export type TypesPrepared = {
-    plan: TypePlan,
-    layouts: u32[]
+export type BorrowOutput = {
+    emit: EmitState,
+    value?: BorrowPrepared
 }
 
-export type BorrowOutput = BorrowPrepared?
+export type InputOutput = {
+    emit: EmitState,
+    value?: InputPrepared
+}
 
-export type InputOutput = InputPrepared?
-
-export type ReturnedOutput = ReturnedPrepared?
-
-export type TypesOutput = TypesPrepared?
+export type ReturnedOutput = {
+    emit: EmitState,
+    value?: ReturnedPrepared
+}

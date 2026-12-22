@@ -1,192 +1,192 @@
 const std = @import("std");
 const zx = @import("zx");
-const node = @import("../node.zig");
-const Builder = @import("../builder.zig");
 const ir = zx.ir;
-const Self = @This();
-pub const Error = std.mem.Allocator.Error || error{InternalOverflow};
+const render = @import("../render.zig");
+const modules = @import("modules.zig");
+const facade_gen = @import("generated_execution_genz_facade");
+const Analysis = modules.Analysis;
+const Names = modules.Names;
+const PublicMember = modules.PublicMember;
+const DriverKind = enum { entry, function };
 
-allocator: std.mem.Allocator,
-workspace: std.mem.Allocator,
-expr_scratch: *zx.Arena,
-program: ir.Program,
-entry_flags: @import("function_analysis.zig").Entry.Flags,
-self_function: ?ir.FunctionId = null,
-builder: Builder,
-types: []node.ExpressionId,
-layouts: []node.ExpressionId,
-abi_types: []node.ExpressionId = &.{},
-abi_layouts: []node.ExpressionId = &.{},
-state_types: []node.ExpressionId = &.{},
-state_layouts: []node.ExpressionId = &.{},
-view_types: []node.ExpressionId = &.{},
-type_scratch: ?*@import("types.zig").TypeScratch = null,
-state_plan: @import("state_value/analysis.zig"),
-state_active: bool = false,
-deferred_lists: bool = false,
-state_symbols: @import("members.zig") = .empty,
-names: [][]const u8 = &.{},
-native_names: []const []const u8 = &.{},
-used: []bool = &.{},
-borrowed_symbols: []bool = &.{},
-mutable_symbols: []bool = &.{},
-loop_state_symbol: ?u32 = null,
-loop_state_in_place: bool = false,
-string_appends: ?*StringAppendLoop = null,
-cache_reads: []u64 = &.{},
-cache: @import("expression_map.zig").Map(ir.ExprId) = .empty,
-iteration_spans: ?*@import("../node/blocks.zig").Sequence = null,
-module_output: ?*@import("../node/blocks.zig").DeclarationSequence.Batch = null,
-scoped_bindings: ?*[]const u32 = null,
-plans: []const @import("uniqueness/root.zig").Plan = &.{},
-plan: @import("uniqueness/root.zig").Plan = .{ .flags = &.{} },
-placement: struct { scratch_sites: []const ?bool = &.{}, scratch_loops: []const u32 = &.{}, store_backed: []const bool = &.{}, ephemeral_getters: []const bool = &.{}, proven_bounds: []const bool = &.{}, used: u32 = 0 } = .{},
-
-serial: usize = 0,
-capture: ?struct { name: []const u8, label: []const u8, failure: node.ExpressionId } = null,
-
-uses_allocator: bool = false,
-allows_allocation: bool = false,
-uses_io: bool = false,
-uses_process: bool = false,
-io_functions: []const bool = &.{},
-process_functions: []const bool = &.{},
-task_functions: []const bool,
-value_functions: []const bool = &.{},
-/// The errors each function raises, joined at calls instead of visiting the callee; null visits callees.
-function_errors: ?[]const ?[]const []const u8 = null,
-callee_allocates: []const bool = &.{},
-opaque_types: []const bool = &.{},
-pure_functions: []const bool = &.{},
-/// The pure functions that compare no represented aggregates by identity, themselves or through their callees.
-identity_free_functions: []const bool = &.{},
-local_functions: []const bool = &.{},
-fresh_outputs: []const bool = &.{},
-constructed_outputs: []const bool = &.{},
-heap_first: []const u32 = &.{},
-heap_flags: []const bool = &.{},
-value_output: bool = false,
-public_value_output: bool = false,
-abi_state: bool = false,
-thread_state: bool = false,
-thread_return: bool = false,
-borrow_input: bool = false,
-allow_borrowed_pointer: bool = false,
-stack_symbols: @import("members.zig") = .empty,
-reference_storage: std.ArrayList(u64) = .empty,
-iteration_resources: ?*const @import("iteration_value/root.zig").Resources = null,
-iteration_value: ?*@import("iteration_value/root.zig") = null,
-loop_fields: ?*const @import("expressions/evaluate.zig").LoopProjection = null,
-loop_capacities: ?*const LoopCapacities = null,
-layout_types: []const @import("function_analysis.zig").LayoutType = &.{},
-slot_counts: []const u32 = &.{},
-growth_functions: []const bool = &.{},
-may_grow: bool = true,
-uses_context: bool = false,
-uses_parallel: bool = false,
-shared_types: bool = false,
-pending_name: []const u8 = "zx_pending",
-type_names: ?[]const []const u8 = null,
-function_modules: ?[]const []const u8 = null,
-local_regular_function: bool = false,
-effective_store_mode: ?ir.StoreMode = null,
-function_requests: *@FieldType(@typeInfo(@TypeOf(@import("generated_requests_facade").executeState)).@"fn".param_types[1].?, "state") = undefined,
-comparisons: *std.ArrayList(ir.TypeId) = undefined,
-task_declarations: *@import("auxiliary.zig") = undefined,
-pub const LoopCapacityKind = @FieldType(std.meta.Elem(@FieldType(zx.facade.DerefOptionalField(zx.facade.DerefOne(zx.facade.Operation(@import("generated_execution_genz_facade"), "LowerParallel", "lower_parallel").Input), "loop_capacities"), "entries")), "kind");
-
-pub const LoopCapacityEntry = struct { operation: u32, source: u32, kind: LoopCapacityKind, minimum: ?u32 = null };
-pub const LoopCapacities = struct { state_symbol: u32, type_id: u32, seed_name: ?[]const u8 = null, entries: []const LoopCapacityEntry };
-pub const StringAppendMatch = struct { template_expr: u32, field_index: u32, buf_slot: u32, first_non_empty: u32 };
-
-pub const StringAppendLoop = struct {
-    state_symbol: u32,
-    buf_names: []const []const u8,
-    init_names: []const []const u8,
-    matches: []const StringAppendMatch,
-    used: bool = false,
-    parent: ?*const StringAppendLoop = null,
+const FunctionDriverArgs = struct {
+    id: u32 = 0,
+    regular: bool = false,
+    thread_needed: []const bool = &.{},
 };
 
-pub inline fn borrowFrame(frame: *anyopaque) *Self {
-    return @ptrCast(@alignCast(frame));
-}
-
-pub fn refreshEntry(self: *Self) Error!void {
-    self.entry_flags = try @import("function_analysis.zig").Entry.analyze(self.workspace, self.program, .{ .local = self.local_functions, .pure = self.pure_functions, .io = self.io_functions, .process = self.process_functions, .tasks = self.task_functions, .self_function = self.self_function, .state_queries = self.state_plan.queries });
-}
-
-/// Select a function body while retaining the program's shared type and function tables.
-pub fn selectFunction(self: *Self, id: ir.FunctionId) Error!void {
-    @import("functions/scope.zig").installFunction(&self.program, @backingInt(id), .Function);
-    self.self_function = id;
-
-    try self.refreshEntry();
-}
-
-const ModuleDeclarations = @import("../node/stored.zig").Declarations;
-
-pub fn declarations(self: *Self) Error!ModuleDeclarations {
-    return @import("module/execution/frame.zig").lower(self);
-}
-
-const Probe = @import("expression_map.zig").Probe;
-
-pub fn expr(self: *Self, id: ir.ExprId) Error!node.ExpressionId {
-    const value = try evaluate(self, id, null);
-
-    return @import("expressions/evaluate.zig").finishGrowth(self, id, value);
-}
-
-pub fn exprWithCache(self: *Self, id: ir.ExprId, probe: Probe) Error!node.ExpressionId {
-    if (!probe.checked) return self.expr(id);
-
-    const value = try evaluate(self, id, probe);
-
-    return @import("expressions/evaluate.zig").finishGrowth(self, id, value);
-}
-
-inline fn evaluate(self: *Self, id: ir.ExprId, prior: ?Probe) Error!node.ExpressionId {
-    if (self.iteration_value) |context| {
-        return @import("expressions/evaluate.zig").lower(self, id, context, prior orelse .{});
+const PublicExportColumns = struct {
+    names: @TypeOf(zx.memory.borrowTextColumn("name", @as([]const PublicMember, undefined))),
+    functions: @TypeOf(zx.memory.borrowReadColumn(ir.FunctionId, "function", @as([]const PublicMember, undefined))),
+    constants: @TypeOf(zx.memory.borrowTextColumn("name", @as(@FieldType(ir.Program, "constant_exports"), undefined))),
+    types: @TypeOf(zx.memory.borrowTextColumn("name", @as(@FieldType(ir.Program, "exports"), undefined))),
+    fn init(program: ir.Program, members: []const PublicMember) PublicExportColumns {
+        return .{
+            .names = zx.memory.borrowTextColumn("name", members),
+            .functions = zx.memory.borrowReadColumn(ir.FunctionId, "function", members),
+            .constants = zx.memory.borrowTextColumn("name", program.constant_exports),
+            .types = zx.memory.borrowTextColumn("name", program.exports),
+        };
     }
+    fn bind(self: *const PublicExportColumns, comptime Target: type, program: ir.Program, facts: Analysis, paths: []const []const u8, count: usize, type_only: bool) Target {
+        return .{
+            .names = zx.columns.pointer(@FieldType(Target, "names"), &self.names),
+            .functions = zx.columns.pointer(@FieldType(Target, "functions"), &self.functions),
+            .count = count,
+            .paths = paths,
+            .values = facts.value.values,
+            .type_only = type_only,
+            .constants = zx.columns.pointer(@FieldType(Target, "constants"), &self.constants),
+            .constant_count = program.constant_exports.len,
+            .types = zx.columns.pointer(@FieldType(Target, "types"), &self.types),
+            .type_count = program.exports.len,
+        };
+    }
+};
 
-    return if (prior) |probe| regularWithCache(self, id, probe) else self.regular(id);
+pub fn entrySource(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, facts: Analysis, names: ?Names, shared_types: bool, members: []const PublicMember) render.Error![]u8 {
+    if (program.type_only and program.c_exports.len == 0) return lowerTypeOnly(allocator, backing, program, names, facts, members);
+
+    const op = zx.facade.Operation(facade_gen, "LowerEntryDeclarations", "lower_entry_declarations");
+    var input_arena = std.heap.ArenaAllocator.init(backing);
+
+    defer input_arena.deinit();
+
+    return lowerDriver(op, .entry, allocator, backing, input_arena.allocator(), program, facts, names, shared_types, members, .{});
 }
 
-pub fn regular(self: *Self, id: ir.ExprId) Error!node.ExpressionId {
-    return self.regularWithCache(id, .{});
+pub fn functionSource(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, facts: Analysis, names: Names, id: ir.FunctionId, regular: bool, thread_needed: []const bool) render.Error![]u8 {
+    const op = zx.facade.Operation(facade_gen, "LowerFunctionDeclarations", "lower_function_declarations");
+
+    return lowerDriver(op, .function, allocator, backing, null, program, facts, names, true, &.{}, .{ .id = @backingInt(id), .regular = regular, .thread_needed = thread_needed });
 }
 
-pub fn regularWithCache(self: *Self, id: ir.ExprId, probe: Probe) Error!node.ExpressionId {
-    if (self.cache.read(id, self.cache_reads, probe)) |value| return value;
+pub fn nativeFunction(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, index: u32, ext: u32, names: Names, facts: Analysis) render.Error![]u8 {
+    const op = zx.facade.Operation(facade_gen, "LowerNativeFunction", "lower_native_function");
+    const Input = zx.facade.DerefOne(op.Input);
+    const types_view = ir.TypeTable.borrow(zx.facade.DerefField(Input, "types"), program.types);
+    const Sigs = zx.facade.DerefField(Input, "native_signatures");
+    var sigs: Sigs = undefined;
+    var sigs_ext: zx.facade.DerefOne(@FieldType(Sigs, "external")) = undefined;
 
-    return lowerUncached(self, id);
+    ir.SignatureTable.bind(Sigs, &sigs, &sigs_ext, &program.functions);
+
+    const input: Input = .{ .id = index, .native_modules = program.native_modules.import_names, .native_module = program.functions.external.modules[ext], .native_signatures = zx.facade.ref(@FieldType(Input, "native_signatures"), &sigs), .types = zx.facade.ref(@FieldType(Input, "types"), &types_view), .type_names = names.types, .state_selected = facts.value.state.selected, .state_borrowed = facts.value.state.borrowed, .state_keys = std.mem.sliceAsBytes(facts.value.state.keys), .store_types = program.functions.stores[index].types, .pending_name = "zx_pending" };
+
+    return render.renderPureOp(allocator, backing, op, input);
 }
 
-fn lowerUncached(self: *Self, id: ir.ExprId) Error!node.ExpressionId {
-    return @import("expressions/evaluate.zig").lower(self, id, null, .{});
+fn lowerTypeOnly(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, names: ?Names, facts: Analysis, members: []const PublicMember) render.Error![]u8 {
+    const op = zx.facade.Operation(facade_gen, "LowerTypeOnlyEntry", "lower_type_only_entry");
+    const Input = zx.facade.DerefOne(op.Input);
+    const types_view = ir.TypeTable.borrow(zx.facade.DerefField(Input, "types"), program.types);
+    const constants = zx.memory.borrowReadFields(.{ .names = "name", .types = "type_id", .values = "value" }, program.constant_exports);
+    const exports = zx.memory.borrowReadFields(.{ .names = "name", .types = "type_id" }, program.exports);
+    const const_view = constants.bind(zx.facade.DerefField(Input, "constants"));
+    const exp_view = exports.bind(zx.facade.DerefField(Input, "exports"));
+    const PublicExports = zx.facade.DerefOptionalField(Input, "public_exports");
+    const pub_cols = if (members.len != 0) PublicExportColumns.init(program, members) else undefined;
+    const pub_exports: PublicExports = if (members.len != 0) pub_cols.bind(PublicExports, program, facts, names.?.functions, members.len, true) else undefined;
+
+    const input: Input = .{
+        .local = names == null,
+        .native_modules = program.native_modules.import_names,
+        .types = zx.facade.ref(@FieldType(Input, "types"), &types_view),
+        .type_names = if (names) |n| n.types else null,
+        .state_selected = facts.value.state.selected,
+        .state_borrowed = facts.value.state.borrowed,
+        .state_keys = std.mem.sliceAsBytes(facts.value.state.keys),
+        .constants = zx.facade.ref(@FieldType(Input, "constants"), &const_view),
+        .exports = zx.facade.ref(@FieldType(Input, "exports"), &exp_view),
+        .io = facts.entry_flags.io,
+        .process = facts.entry_flags.process,
+        .public_exports = if (members.len != 0) zx.facade.ref(@FieldType(Input, "public_exports"), &pub_exports) else null,
+    };
+
+    return render.renderPureOp(allocator, backing, op, input);
 }
 
-/// The type expression of `id` in the current representation.
-pub fn typeExpr(self: *Self, id: ir.TypeId) Error!node.ExpressionId {
-    const types = if (self.state_active) self.state_types else self.types;
+fn lowerDriver(comptime op: type, comptime kind: DriverKind, allocator: std.mem.Allocator, backing: std.mem.Allocator, scratch_opt: ?std.mem.Allocator, program: ir.Program, facts: Analysis, names: ?Names, shared_types: bool, members: []const PublicMember, fn_args: FunctionDriverArgs) render.Error![]u8 {
+    const Input = zx.facade.DerefOne(op.Input);
+    const Program = zx.facade.DerefField(Input, "program");
+    const types_view = ir.TypeTable.borrow(zx.facade.DerefField(Program, "types"), program.types);
+    const FunctionsView = zx.facade.DerefField(Program, "functions");
+    var functions_view: FunctionsView = undefined;
+    var functions_ext: zx.facade.DerefOne(@FieldType(FunctionsView, "external")) = undefined;
 
-    return @import("types.zig").get(self, types, id);
-}
+    ir.FunctionTable.bind(FunctionsView, &functions_view, &functions_ext, &program.functions);
 
-/// The layout expression of `id` in the current representation.
-pub fn layoutExpr(self: *Self, id: ir.TypeId) Error!node.ExpressionId {
-    const layouts = if (self.state_active) self.state_layouts else self.layouts;
+    const FnSymElem = std.meta.Elem(@FieldType(Program, "function_symbols"));
 
-    return @import("types.zig").get(self, layouts, id);
-}
+    const fn_syms: @FieldType(Program, "function_symbols") = if (kind == .entry) blk: {
+        const syms = try scratch_opt.?.alloc(FnSymElem, program.functions.symbols.len);
 
-pub fn scratchFor(self: *Self, id: ?ir.ExprId) ?bool {
-    const sites = self.placement.scratch_sites;
-    const site = if (id != null and sites.len != 0) sites[@backingInt(id.?)] else null;
+        for (program.functions.symbols, syms) |*sym, *dst| dst.* = zx.columns.borrow(FnSymElem, @as(*const ir.SymbolTable, sym));
 
-    if (site) |iteration| self.placement.used |= if (iteration) 2 else 1;
+        break :blk syms;
+    } else &.{};
 
-    return site;
+    const native_modules_view = zx.columns.view(zx.facade.DerefField(Program, "native_modules"), &program.native_modules);
+    const NativeSignatures = zx.facade.DerefField(Program, "native_signatures");
+    var native_signatures: NativeSignatures = undefined;
+    var native_signatures_ext: zx.facade.DerefOne(@FieldType(NativeSignatures, "external")) = undefined;
+
+    ir.SignatureTable.bind(NativeSignatures, &native_signatures, &native_signatures_ext, &program.functions);
+
+    const constants = zx.memory.borrowReadFields(.{ .names = "name", .types = "type_id", .values = "value" }, program.constant_exports);
+    const exports = zx.memory.borrowReadFields(.{ .names = "name", .types = "type_id" }, program.exports);
+    const const_view = constants.bind(zx.facade.DerefField(Program, "constants"));
+    const exp_view = exports.bind(zx.facade.DerefField(Program, "exports"));
+    const CExports = zx.facade.DerefOptionalField(Program, "c_exports");
+    const c_exports_fields = if (program.c_exports.len != 0) zx.memory.borrowReadFields(.{ .symbol_names = "symbol_name", .function_ids = "function_id", .param_names = "param_names", .param_types = "param_types", .return_types = "return_type" }, program.c_exports) else undefined;
+    const c_exports_val: CExports = if (program.c_exports.len != 0) c_exports_fields.bind(CExports) else undefined;
+    const PublicExports = zx.facade.DerefOptionalField(Program, "public_exports");
+    const pub_cols = if (members.len != 0) PublicExportColumns.init(program, members) else undefined;
+    const pub_exports: PublicExports = if (members.len != 0) pub_cols.bind(PublicExports, program, facts, names.?.functions, members.len, program.type_only) else undefined;
+    const entry_flags_val = zx.columns.view(zx.facade.DerefField(Program, "entry_flags"), facts.entry_flags);
+    const StatePlan = zx.facade.DerefField(Program, "state_plan");
+    const state_plan_val: StatePlan = .{ .selected = facts.value.state.selected, .element_storage = facts.value.state.element_storage, .borrowed = facts.value.state.borrowed, .unboxed = facts.value.state.unboxed, .keys = std.mem.sliceAsBytes(facts.value.state.keys), .queries = zx.columns.slice(@FieldType(StatePlan, "queries"), facts.value.state.queries) };
+    const EntryPlan = zx.facade.DerefField(Program, "entry_plan");
+    const entry_renewals: zx.facade.DerefField(EntryPlan, "renewals") = .{ .keys = facts.uniqueness.entry.renewals.keys, .paths = facts.uniqueness.entry.renewals.paths };
+    const entry_plan_val: EntryPlan = .{ .flags = std.mem.sliceAsBytes(facts.uniqueness.entry.flags), .slot_first = facts.uniqueness.entry.slot_first, .transfers = facts.uniqueness.entry.transfers, .renewals = zx.facade.ref(@FieldType(EntryPlan, "renewals"), &entry_renewals) };
+    const FnPlanElem = std.meta.Elem(@FieldType(Program, "function_plans"));
+
+    const fn_plans: @FieldType(Program, "function_plans") = if (kind == .entry) blk: {
+        const scratch = scratch_opt.?;
+        const fn_renewals = try scratch.alloc(zx.facade.DerefField(FnPlanElem, "renewals"), facts.uniqueness.functions.len);
+        const plans = try scratch.alloc(FnPlanElem, facts.uniqueness.functions.len);
+
+        for (facts.uniqueness.functions, fn_renewals, plans) |plan, *renewals_dst, *dst| {
+            renewals_dst.* = .{ .keys = plan.renewals.keys, .paths = plan.renewals.paths };
+            dst.* = .{ .flags = std.mem.sliceAsBytes(plan.flags), .slot_first = plan.slot_first, .transfers = plan.transfers, .renewals = zx.facade.ref(@FieldType(FnPlanElem, "renewals"), renewals_dst) };
+        }
+
+        break :blk plans;
+    } else &.{};
+
+    const TargetSym = zx.facade.DerefOptionalField(Program, "target_symbol");
+    const TargetPlan = zx.facade.DerefOptionalField(Program, "target_plan");
+    const target_idx: usize = if (kind == .function) fn_args.id else 0;
+    const target_sym: TargetSym = if (kind == .function) zx.columns.borrow(TargetSym, @as(*const ir.SymbolTable, &program.functions.symbols[target_idx])) else undefined;
+    const target_renewals: zx.facade.DerefField(TargetPlan, "renewals") = if (kind == .function) .{ .keys = facts.uniqueness.functions[target_idx].renewals.keys, .paths = facts.uniqueness.functions[target_idx].renewals.paths } else undefined;
+    const target_plan: TargetPlan = if (kind == .function) .{ .flags = std.mem.sliceAsBytes(facts.uniqueness.functions[target_idx].flags), .slot_first = facts.uniqueness.functions[target_idx].slot_first, .transfers = facts.uniqueness.functions[target_idx].transfers, .renewals = zx.facade.ref(@FieldType(TargetPlan, "renewals"), &target_renewals) } else undefined;
+
+    const program_ctx: Program = .{
+        .types = zx.facade.ref(@FieldType(Program, "types"), &types_view), .functions = zx.facade.ref(@FieldType(Program, "functions"), &functions_view), .function_symbols = fn_syms, .function_files = program.functions.files, .function_store_modes = zx.columns.slice(@FieldType(Program, "function_store_modes"), program.functions.store_modes),
+        .native_modules = zx.facade.ref(@FieldType(Program, "native_modules"), &native_modules_view), .native_signatures = zx.facade.ref(@FieldType(Program, "native_signatures"), &native_signatures),
+        .entry_input_type = @backingInt(program.input_type), .entry_output_type = @backingInt(program.output_type), .entry_symbols = zx.columns.pointer(@FieldType(Program, "entry_symbols"), &program.symbols), .entry_expressions = zx.columns.pointer(@FieldType(Program, "entry_expressions"), &program.expressions), .entry_control = zx.columns.pointer(@FieldType(Program, "entry_control"), program.body.control), .entry_root = if (program.body.root) |root| @backingInt(root) else null, .entry_stores = zx.columns.pointer(@FieldType(Program, "entry_stores"), &program.stores), .entry_store_mode = @fromBackingInt(@backingInt(program.store_mode)), .entry_contracts = zx.columns.borrow(@FieldType(Program, "entry_contracts"), &program.contracts), .entry_flags = zx.facade.ref(@FieldType(Program, "entry_flags"), &entry_flags_val),
+        .constants = zx.facade.ref(@FieldType(Program, "constants"), &const_view), .exports = zx.facade.ref(@FieldType(Program, "exports"), &exp_view), .type_only = program.type_only, .shared_types = shared_types, .pending_name = "zx_pending",
+        .type_names = if (names) |n| n.types else null, .function_modules = if (names) |n| n.functions else null, .c_exports = if (program.c_exports.len != 0) zx.facade.ref(@FieldType(Program, "c_exports"), &c_exports_val) else null, .public_exports = if (members.len != 0) zx.facade.ref(@FieldType(Program, "public_exports"), &pub_exports) else null,
+        .state_plan = zx.facade.ref(@FieldType(Program, "state_plan"), &state_plan_val), .layout_types = zx.columns.slice(@FieldType(Program, "layout_types"), facts.layout_types), .slot_counts = facts.basis.slots.counts,
+        .growth_functions = facts.grows, .io_functions = facts.io, .process_functions = facts.process, .task_functions = facts.tasks, .value_functions = facts.value.values, .pure_functions = facts.value.pure, .identity_free_functions = facts.identity_free, .local_functions = facts.value.local, .callee_allocates = facts.callee_allocates, .opaque_types = facts.opaque_types, .fresh_outputs = facts.fresh_outputs, .constructed_outputs = facts.constructed_outputs, .heap_first = facts.heap_first, .heap_flags = facts.heap_flags,
+        .function_errors = if (facts.errors.len == program.functions.count()) facts.errors else null, .entry_plan = zx.facade.ref(@FieldType(Program, "entry_plan"), &entry_plan_val), .function_plans = fn_plans,
+        .target_symbol = if (kind == .function) zx.facade.ref(@FieldType(Program, "target_symbol"), &target_sym) else null, .target_plan = if (kind == .function) zx.facade.ref(@FieldType(Program, "target_plan"), &target_plan) else null,
+    };
+
+    const input: Input = switch (kind) {
+        .entry => .{ .program = zx.facade.ref(@FieldType(Input, "program"), &program_ctx) },
+        .function => .{ .program = zx.facade.ref(@FieldType(Input, "program"), &program_ctx), .id = fn_args.id, .regular = fn_args.regular, .thread_needed = fn_args.thread_needed },
+    };
+
+    return render.renderPureOp(allocator, backing, op, input);
 }

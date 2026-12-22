@@ -1,23 +1,56 @@
-import { publishBinding } from "@/ast/statements/publish"
+import integers from "std:integer"
+import { AstPayloadOwnership } from "ast_rows"
 
-import type { AstWriter, BindingRows } from "ast_rows"
+import { emitPublish } from "@/analysis/lower_state/emit"
+import { packSpan } from "@/ast/log"
+import { bindingColumns } from "@/ast/statements"
+
+import type { BindingRows } from "ast_rows"
+import type { EmitState } from "@/analysis/lower_state/emit"
 
 export type Input = {
-    writer: AstWriter,
+    emit: EmitState,
     rows?: BindingRows
 }
 
-export type Output = u64
+export type Output = {
+    emit: EmitState,
+    value: u64
+}
 
 export default function (in: Input): Output {
-    const { writer, rows } = in
+    const { emit, rows } = in
 
     if (rows.is_null) {
-        return 0
+        return {
+            emit,
+            value: 0
+        }
     }
 
-    return publishBinding({
-        writer,
-        rows
-    })
+    const columns = bindingColumns(rows)
+    const start = emit.log.stmt_count
+    const count: u32 = integers.narrow(columns.rows.tags.length)
+
+    const next_emit = match {
+        count.is_not_zero => emitPublish({
+            state: emit,
+            publication: {
+                statement: {
+                    source: columns.rows,
+                    variables: columns.variables,
+                    ownership: AstPayloadOwnership.BorrowingText
+                }
+            }
+        }).state,
+        _ => emit
+    }
+
+    return {
+        emit: next_emit,
+        value: packSpan({
+            start,
+            len: count
+        })
+    }
 }

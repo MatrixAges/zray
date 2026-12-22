@@ -4,13 +4,15 @@ import {
 import { max_u32 } from "core/const"
 import { requireAllocation } from "memory"
 
-import { accessColumns, astExpressionCount, publish as publishAstRows } from "@/ast/rows"
+import { emitPublish } from "@/analysis/lower_state/emit"
+import { accessColumns } from "@/ast/rows"
 import { ExpressionsKind } from "@/printer/model"
 
-import type { AstAccessRows, AstWriter } from "ast_rows"
+import type { AstAccessRows } from "ast_rows"
+import type { EmitState } from "@/analysis/lower_state/emit"
 
 export type Input = {
-    writer: AstWriter,
+    emit: EmitState,
     target: u32,
     fields: u8[][],
     start: u64,
@@ -18,7 +20,10 @@ export type Input = {
     owned_names?: bool
 }
 
-export type Output = u32
+export type Output = {
+    emit: EmitState,
+    value: u32
+}
 
 export type Emitted = {
     rows: AstAccessRows,
@@ -26,13 +31,16 @@ export type Emitted = {
 }
 
 export default function (in: Input): Output {
-    const { writer, target, fields, start, end } = in
+    const { emit, target, fields, start, end } = in
 
     if (start >= end) {
-        return target
+        return {
+            emit,
+            value: target
+        }
     }
 
-    const base = astExpressionCount(writer)
+    const base = emit.log.expr_count
     const count = end - start
 
     requireAllocation(count <= max_u32 - base)
@@ -88,16 +96,19 @@ export default function (in: Input): Output {
         _ => AstPayloadOwnership.Borrowed
     }
 
-    const published = publishAstRows([
-        writer,
-        {
+    const published = emitPublish({
+        state: emit,
+        publication: {
             expression: {
                 source: columns.rows,
                 forms: columns.forms,
                 ownership
             }
         }
-    ])
+    })
 
-    return emitted.root
+    return {
+        emit: published.state,
+        value: emitted.root
+    }
 }

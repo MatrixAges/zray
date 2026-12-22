@@ -1,22 +1,31 @@
 <Module>
     <Type from="lowering/evaluation" as="Operands" />
+    <Type from="@/analysis/lower_state/emit" as="Emit" />
 
-    <Args in={Operands.Cursor} out={Operands.Exchange} />
+    <Args
+        in={{
+            emit: Emit.EmitState,
+            cursor: Operands.Cursor
+        }}
+        out={Operands.Outcome}
+    />
 
-    <If on={$in.running}>
+    <If on={$in.cursor.running}>
         <Call fn="prepare_operand" in={$in} />
 
         <Return
             value={{
-                cursor: $in,
-                prepared: $ctx.prepare_operand
+                emit: $ctx.prepare_operand.emit,
+                cursor: $in.cursor,
+                prepared: $ctx.prepare_operand.prepared
             }}
         />
     </If>
 
     <Return
         value={{
-            complete: $in.pick("bindings", "prior")
+            emit: $in.emit,
+            complete: $in.cursor.pick("bindings", "prior")
         }}
     />
 </Module>

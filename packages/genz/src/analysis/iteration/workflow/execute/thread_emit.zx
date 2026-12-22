@@ -1,10 +1,11 @@
 import integers from "std:integer"
-import { AstPayloadOwnership } from "ast_rows"
+import { AstAllocation, AstPayloadOwnership } from "ast_rows"
 import { requireAllocation } from "memory"
 
 import { iteration_arena_name } from "@/analysis/allocator"
 import { allocator_name } from "@/analysis/construction"
 import { allocator_method } from "@/analysis/entry/public"
+import { emitOrigin, emitPublish } from "@/analysis/lower_state/emit"
 import {
     address,
     assignment,
@@ -14,26 +15,28 @@ import {
     initialize,
     method
 } from "@/ast/context"
-import { effects, origin, publish as publishAstRows } from "@/ast/rows"
 
-import type { AstWriter } from "ast_rows"
+import type { EmitState as LowerEmit } from "@/analysis/lower_state/emit"
 import type { Node, State as Context } from "@/ast/context"
 import type { Tracker } from "../../state/model"
 
 export type Input = {
-    writer: AstWriter,
+    emit: LowerEmit,
     callee: u32,
     state: u32,
     scratch: bool,
     mark?: Tracker
 }
 
-export type Output = u32
+export type Output = {
+    emit: LowerEmit,
+    count: u32
+}
 
 export default function (in: Input): Output {
-    const { writer, callee, state, mark } = in
+    const { emit, callee, state, mark } = in
 
-    const base_state = initialize(origin(writer))
+    const base_state = initialize(emitOrigin(emit))
 
     const allocator = identifier({
         state: base_state,
@@ -74,32 +77,35 @@ export default function (in: Input): Output {
 
     requireAllocation(finalized.valid)
 
-    const published_expr = publishAstRows([
-        writer,
-        {
+    const after_expr = emitPublish({
+        state: emit,
+        publication: {
             expression: {
                 source: finalized.expressions,
                 forms: finalized.forms,
                 ownership: AstPayloadOwnership.Owned
             }
         }
-    ])
+    }).state
 
-    const published_stmt = publishAstRows([
-        writer,
-        {
-            effects: effects([
-                finalized.serial,
-                true
-            ]),
+    const after_stmt = emitPublish({
+        state: after_expr,
+        publication: {
+            effects: {
+                serial: finalized.serial,
+                allocation: AstAllocation.Required
+            },
             statement: {
                 source: finalized.statements,
                 ownership: AstPayloadOwnership.Owned
             }
         }
-    ])
+    }).state
 
-    return integers.narrow(finalized.statements.tags.length)
+    return {
+        emit: after_stmt,
+        count: integers.narrow(finalized.statements.tags.length)
+    }
 }
 
 function scratchArgument(

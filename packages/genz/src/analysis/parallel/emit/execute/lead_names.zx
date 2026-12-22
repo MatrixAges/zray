@@ -1,29 +1,26 @@
-import { effects, publish as publishAstRows, retainText } from "@/ast/rows"
+import { emitPublish } from "@/analysis/lower_state/emit"
+import { effects } from "@/ast/rows"
 
 import label from "../label"
 import { Kind } from "../label"
 
-import type { AstWriter } from "ast_rows"
+import type { EmitState } from "@/analysis/lower_state/emit"
 
-export type Input = [AstWriter, u64]
+export type Input = [EmitState, u64]
 
 export type Output = {
+    emit: EmitState,
     type_name: u8[],
     input_name: u8[],
     worker_name: u8[]
 }
 
 export default function (in: Input): Output {
-    const [writer, serial] = in
+    const [emit, serial] = in
 
     const type_value = label([
         serial,
         Kind.Type
-    ])
-
-    const type_name = retainText([
-        writer,
-        type_value.name
     ])
 
     const input_value = label([
@@ -31,34 +28,25 @@ export default function (in: Input): Output {
         Kind.Input
     ])
 
-    const input_name = retainText([
-        writer,
-        input_value.name
-    ])
-
     const worker_value = label([
         input_value.serial,
         Kind.Worker
     ])
 
-    const worker_name = retainText([
-        writer,
-        worker_value.name
-    ])
-
-    const published_effects = publishAstRows([
-        writer,
-        {
+    const published_effects = emitPublish({
+        state: emit,
+        publication: {
             effects: effects([
                 worker_value.serial,
                 false
             ])
         }
-    ])
+    })
 
     return {
-        type_name,
-        input_name,
-        worker_name
+        emit: published_effects.state,
+        type_name: type_value.name,
+        input_name: input_value.name,
+        worker_name: worker_value.name
     }
 }

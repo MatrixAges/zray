@@ -1,10 +1,8 @@
 import type {
-
-    AstWriter,
     StatementSpan,
     ExpressionExtensions as Extra
 } from "ast_rows"
-import type { Lowering } from "lowering_host"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Input as Bases, State as Context, Variables } from "@/ast/context"
 import type { ModelColumns as Expressions } from "@/ast/expressions"
 import type { Columns as Forms } from "@/ast/expressions/forms/model"
@@ -50,10 +48,10 @@ export type Output = {
 }
 
 export type Execute = Input.Omit("bases") & {
-    writer: AstWriter,
-    lower: Lowering
+    emit: EmitState
 }
 
 export type Result = Output.Pick("root") & {
+    emit: EmitState,
     span: StatementSpan
 }

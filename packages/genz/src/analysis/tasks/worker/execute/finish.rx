@@ -1,16 +1,15 @@
 <Module>
     <Type from="model" as="Worker" />
 
-    <Args in={Worker.Finish} out={u32} />
+    <Args in={Worker.Finish} out={Worker.PublishOutput} />
 
-    <Call fn="../../rows.astDeclarationCount" in={$in.writer} />
-    <Call fn="@/ast/rows/uncaptured_origin" in={$in.writer} />
+    <Call fn="uncaptured_origin" in={$in.emit} />
 
     <Call
         fn="build_input"
         in={[
             $in,
-            $ctx.astDeclarationCount,
+            $in.emit.log.decl_count,
             $ctx.uncaptured_origin
         ]}
     />

@@ -1,4 +1,5 @@
 import type { LoopProjection } from "lowering_host"
+import type { EmitState as LowerEmit } from "@/analysis/lower_state/emit"
 import type { Facts as OwnershipFacts } from "@/analysis/state/ownership"
 import type { Layout } from "@/analysis/types"
 import type { Facts as AssignmentFacts } from "../../assignment/model"
@@ -12,8 +13,7 @@ import type { Update } from "./update_model"
 
 export type Emit =
     Input.Pick(
-        "frame",
-        "writer",
+        "emit",
         "conversion",
         "consumer",
         "discard",
@@ -30,7 +30,6 @@ export type Emit =
         "environment"
     ) & {
         assignment_facts: AssignmentFacts,
-        result: Resources,
         guard_info?: GuardInfo,
         schedule: StepPlan,
         renewals: RenewalPlan,
@@ -45,8 +44,7 @@ export type Emit =
     }
 
 export type Growth = Emit.Pick(
-    "frame",
-    "writer",
+    "emit",
     "type_id",
     "renewals",
     "schedule",
@@ -57,9 +55,13 @@ export type Growth = Emit.Pick(
     "state"
 )
 
+export type GrowthResult = {
+    emit: LowerEmit,
+    span: u64
+}
+
 export type Assignment = Emit.Pick(
-    "frame",
-    "writer",
+    "emit",
     "body",
     "schedule",
     "update",
@@ -76,8 +78,7 @@ export type Assignment = Emit.Pick(
 
 export type AssignmentValue =
     Assignment.Pick(
-        "frame",
-        "writer",
+        "emit",
         "body",
         "type_id",
         "ownership_facts",
@@ -88,7 +89,7 @@ export type AssignmentValue =
     }
 
 export type FieldValue =
-    Emit.Pick("frame", "writer", "type_id") & {
+    Emit.Pick("emit", "type_id") & {
         spans: Snapshot,
         facts: OwnershipFacts,
         fields: LoopProjection,
@@ -100,14 +101,14 @@ export type FieldValue =
     }
 
 export type FieldResult = {
+    emit: LowerEmit,
     value: u32,
     spans: Snapshot
 }
 
 export type Projection =
     FieldValue.Pick(
-        "frame",
-        "writer",
+        "emit",
         "type_id",
         "fields",
         "value"
@@ -123,14 +124,14 @@ export type Projection =
     }
 
 export type Assigned = {
+    emit: LowerEmit,
     prefix: u64,
     count: u32
 }
 
 export type Recovery =
     Emit.Pick(
-        "frame",
-        "writer",
+        "emit",
         "state",
         "type_id",
         "assignment_facts",
@@ -156,8 +157,7 @@ export type EmitState = Emit.Pick(
 
 export type Finish =
     Emit.Omit(
-        "frame",
-        "writer",
+        "emit",
         "conversion",
         "state_active",
         "schedule",
@@ -175,6 +175,7 @@ export type Finish =
         "expressions",
         "environment"
     ) & {
+        result: Resources,
         layouts: Layout[],
         changed_name?: u8[],
         seed: u32,
@@ -182,6 +183,10 @@ export type Finish =
         declaration_span: u64,
         frame_span: u64
     }
+
+export type FinishMeta = Finish.Omit("result") & {
+    result: Resources.Omit("emit")
+}
 
 export type FinishState = Finish.Omit(
     "result",

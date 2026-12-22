@@ -7,10 +7,10 @@ import unique from "./unique"
 import usage from "./usage"
 import value from "./value"
 
-import type { Context } from "./model"
+import type { Environment } from "./model"
 
 export type Input = {
-    context: Context,
+    environment: Environment,
     operation: Operation,
     empty: bool,
     linear_root: u32,
@@ -29,7 +29,7 @@ export default function (in: Input): Output {
         )
 
         const retained = unrestricted || usage({
-            body: in.context.body,
+            body: in.environment.context.body,
             root: in.linear_root,
             slot: in.slot,
             observe: false
@@ -76,7 +76,7 @@ export default function (in: Input): Output {
     )
 
     const linear = unrestricted || usage({
-        body: in.context.body,
+        body: in.environment.context.body,
         root: in.linear_root,
         slot: in.slot,
         observe: false

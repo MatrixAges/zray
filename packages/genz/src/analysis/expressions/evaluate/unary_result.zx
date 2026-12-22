@@ -2,13 +2,9 @@ import { AstPayloadOwnership } from "ast_rows"
 import { UnaryOperator } from "core/expression_table/kinds"
 import { requireAllocation } from "memory"
 
+import { emitOrigin, emitPublish } from "@/analysis/lower_state/emit"
 import { initialize } from "@/ast/context"
 import { empty as emptyExpressions } from "@/ast/expressions"
-import {
-    astExpressionCount,
-    origin as astOrigin,
-    publish as publishAstRows
-} from "@/ast/rows"
 
 import emitUnary from "../../operators/unary"
 import { view } from "../../state/list"
@@ -21,18 +17,23 @@ import vector from "./vector_unary"
 import walkLimitResult from "./walk_limit"
 import widenResult from "./widen_result"
 
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Unary } from "./operator"
 
 export type Input = Unary.Omit("operand") & {
+    emit: EmitState,
     value: u32
 }
 
-export type Output = u32
+export type Output = {
+    emit: EmitState,
+    value: u32
+}
 
 export default function (in: Input): Output {
     if (in.array.is_not_null) {
         return allocateArray({
-            ...in.pick("frame", "writer"),
+            emit: in.emit,
             layout: in.array,
             size: in.value
         })
@@ -48,7 +49,7 @@ export default function (in: Input): Output {
 
     if (in.operator == UnaryOperator.Throw) {
         return throwResult({
-            writer: in.writer,
+            emit: in.emit,
             type_id: in.type_id,
             type_expr: in.type_expr,
             value: in.value
@@ -56,34 +57,41 @@ export default function (in: Input): Output {
     }
 
     if (in.operator == UnaryOperator.StringBytes && in.wrap_bytes) {
-        return emitBorrowed({
-            lower: in.frame,
-            writer: in.writer,
+        const borrowed = emitBorrowed({
+            state: in.emit,
             type_id: in.type_id,
             value: in.value
         })
+
+        return {
+            emit: borrowed.state,
+            value: borrowed.root
+        }
     }
 
     if (in.operator == UnaryOperator.BytesToString && in.wrap_bytes) {
         const items = view({
-            state: initialize(astOrigin(in.writer)),
+            state: initialize(emitOrigin(in.emit)),
             target: in.value
         })
 
         requireAllocation(items.state.valid)
 
-        const published = publishAstRows([
-            in.writer,
-            {
+        const published = emitPublish({
+            state: in.emit,
+            publication: {
                 expression: {
                     source: items.state.expressions,
                     forms: items.state.forms,
                     ownership: AstPayloadOwnership.Owned
                 }
             }
-        ])
+        })
 
-        return items.id
+        return {
+            emit: published.state,
+            value: items.id
+        }
     }
 
     const identity_cast = match in.operator {
@@ -109,18 +117,18 @@ export default function (in: Input): Output {
         return builtinUnaryResult(in)
     }
 
-    const { writer } = in
+    const { emit } = in
 
-    const root = astExpressionCount(writer)
+    const root = emit.log.expr_count
 
     const emitted = emitUnary({
         operator: in.operator,
         operand: in.value
     })
 
-    const published = publishAstRows([
-        writer,
-        {
+    const published = emitPublish({
+        state: emit,
+        publication: {
             expression: {
                 source: {
                     ...emptyExpressions({}),
@@ -129,7 +137,10 @@ export default function (in: Input): Output {
                 ownership: AstPayloadOwnership.Borrowed
             }
         }
-    ])
+    })
 
-    return root
+    return {
+        emit: published.state,
+        value: root
+    }
 }

@@ -2,19 +2,22 @@
     <Type from="model" as="Execution" />
     <Type from="outcome_model" as="Outcome" />
 
-    <Args in={Outcome.Request} out={Outcome.Outcome} />
+    <Args in={Outcome.RequestEnvelope} out={Outcome.OutcomeEnvelope} />
 
-    <Switch on={$in}>
+    <Switch on={$in.request}>
         <Case value={Outcome.Request.FlatRows}>
             <Call
                 module="flat_rows"
                 in={{
-                    flat: $in.FlatRows.flat,
-                    stack: $in.FlatRows.stack,
+                    emit: $in.emit,
+                    flat: $in.request.FlatRows.flat,
+                    stack: $in.request.FlatRows.stack,
                     rows: {
-                        ...$in.FlatRows.rows,
+                        ...$in.request.FlatRows.rows,
                         waiting: false,
-                        step: Execution.ScopeStep.Receipt($in.FlatRows.receipt)
+                        step: Execution.ScopeStep.Receipt(
+                            $in.request.FlatRows.receipt
+                        )
                     }
                 }}
             />
@@ -23,27 +26,36 @@
         </Case>
 
         <Case value={Outcome.Request.WalkReceipt}>
-            <Call fn="request/unwrap_walk_receipt" in={$in} />
+            <Call fn="request/unwrap_walk_receipt" in={$in.request} />
 
             <If on={$ctx.unwrap_walk_receipt.is_not_null}>
                 <Call fn="resume_walk" in={$ctx.unwrap_walk_receipt} />
 
-                <Call module="walk" />
+                <Call
+                    module="walk"
+                    in={{
+                        emit: $in.emit,
+                        walk: $ctx.resume_walk
+                    }}
+                />
 
                 <Return value={$ctx.walk} />
             </If>
         </Case>
 
         <Case value={Outcome.Request.Walk}>
-            <Call fn="request/unwrap_walk" in={$in} />
+            <Call fn="request/unwrap_walk" in={$in.request} />
 
             <If on={$ctx.unwrap_walk.is_not_null}>
                 <Call
                     module="walk"
                     in={{
-                        ...$ctx.unwrap_walk,
-                        waiting: false,
-                        pause: null
+                        emit: $in.emit,
+                        walk: {
+                            ...$ctx.unwrap_walk,
+                            waiting: false,
+                            pause: null
+                        }
                     }}
                 />
 
@@ -52,7 +64,7 @@
         </Case>
 
         <Case value={Outcome.Request.Start}>
-            <Call fn="request/unwrap_start" in={$in} />
+            <Call fn="request/unwrap_start" in={$in.request} />
 
             <If on={$ctx.unwrap_start.is_not_null}>
                 <Call fn="schedule_input" in={$ctx.unwrap_start} />
@@ -62,12 +74,15 @@
                 <Call
                     module="planned"
                     in={{
-                        ...$ctx.unwrap_start,
-                        plan: $ctx.build,
-                        effects: {
-                            uses_context: false,
-                            uses_parallel: false,
-                            uses_io: false
+                        emit: $in.emit,
+                        planned: {
+                            ...$ctx.unwrap_start,
+                            plan: $ctx.build,
+                            effects: {
+                                uses_context: false,
+                                uses_parallel: false,
+                                uses_io: false
+                            }
                         }
                     }}
                 />
@@ -88,5 +103,10 @@
         }}
     />
 
-    <Return value={$ctx.result} />
+    <Return
+        value={{
+            emit: $in.emit,
+            outcome: $ctx.result
+        }}
+    />
 </Module>

@@ -1,0 +1,33 @@
+import { markUsed } from "@/analysis/lower_state"
+
+import type { LowerState } from "@/analysis/lower_state"
+
+export type Input = {
+    lower: LowerState,
+    captures: u32[]
+}
+
+export type Output = LowerState
+
+export default function (in: Input): Output {
+    const { lower, captures } = in
+
+    if (captures.is_empty) {
+        return lower
+    }
+
+    const seeded: LowerState = {
+        ...lower,
+        used: copy(lower.used)
+    }
+
+    return loop({ idx: 0, st: seeded }, {
+        while: s => s.idx < captures.length,
+        next: s => {
+            const idx: u64 = captures[s.idx]
+            s.st = markUsed({ state: s.st, index: idx })
+            s.idx += 1
+        },
+        return: s => s.st
+    })
+}

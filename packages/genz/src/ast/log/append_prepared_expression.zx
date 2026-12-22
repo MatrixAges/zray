@@ -1,0 +1,25 @@
+import appendExpressions from "./append_expressions"
+
+import type { ExpressionPublication as PreparedExpressionPublication } from "ast_rows"
+import type { AstLog } from "./model"
+
+export type Input = {
+    log: AstLog,
+    publication: PreparedExpressionPublication
+}
+
+export type Output = AstLog
+
+export default function (in: Input): Output {
+    const pub = in.publication
+
+    return appendExpressions({
+        log: in.log,
+        chunk: {
+            source: pub.source,
+            forms: pub.forms,
+            details: pub.details,
+            arms: pub.arms
+        }
+    })
+}

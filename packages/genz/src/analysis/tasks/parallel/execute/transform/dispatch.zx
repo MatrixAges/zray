@@ -2,18 +2,26 @@ import { Outcome } from "@/analysis/transform/execute/run_model"
 
 import { HostAction, PendingState } from "../model"
 
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Dispatch as Output } from "../model"
 
-export type Input = Outcome
+export type Input = {
+    emit: EmitState,
+    outcome: Outcome
+}
 
 export default function (in: Input): Output {
-    return match in {
+    const emit = in.emit
+
+    return match in.outcome {
         Outcome.Root(root) => {
+            emit,
             uses_context: false,
             uses_io: false,
             expression: root
         },
         Outcome.Work(w) => {
+            emit,
             uses_context: false,
             uses_io: false,
             work: {
@@ -22,26 +30,29 @@ export default function (in: Input): Output {
                     layout: false
                 }
             },
-            pending: PendingState.Transform(in)
+            pending: PendingState.Transform(in.outcome)
         },
         Outcome.Collection(tail) => {
+            emit,
             uses_context: false,
             uses_io: false,
             used_symbol: tail.source.element_symbol,
             action: HostAction.Continue,
-            pending: PendingState.Transform(in)
+            pending: PendingState.Transform(in.outcome)
         },
         Outcome.Scope(scoped) => {
+            emit,
             uses_context: false,
             uses_io: false,
             action: HostAction.TransformScope(scoped.members),
-            pending: PendingState.Transform(in)
+            pending: PendingState.Transform(in.outcome)
         },
         Outcome.SortWorker(sw) => {
+            emit,
             uses_context: false,
             uses_io: false,
             action: HostAction.SortWorker(sw),
-            pending: PendingState.Transform(in)
+            pending: PendingState.Transform(in.outcome)
         }
     }
 }

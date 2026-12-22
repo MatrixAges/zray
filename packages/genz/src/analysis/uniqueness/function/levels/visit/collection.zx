@@ -10,15 +10,16 @@ import prefix from "../prefix"
 import type { Input, Output } from "./model"
 
 export default function (in: Input): Output {
-    const expressions = in.body.expressions
+    const lhs_table = in.environment.context.body.expressions.lhs
+    const extra = in.environment.context.body.expressions.extra
     const request = in.request
     const node: u64 = request.node
-    const lhs: u64 = expressions.lhs[node]
-    const target = expressions.extra[lhs + 1]
+    const lhs: u64 = lhs_table[node]
+    const target = extra[lhs + 1]
 
     if (request.slot != buffer_slot) {
         const retained = request.slot == splice_retained_slot && prefix({
-            expressions,
+            expressions: in.environment.context.body.expressions,
             payload: integers.narrow(node)
         })
 
@@ -32,7 +33,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const operation = decodeCollectionKind(expressions.extra[lhs])
+    const operation = decodeCollectionKind(extra[lhs])
 
     if (operation == CollectionKind.Splice) {
         return {
@@ -44,8 +45,11 @@ export default function (in: Input): Output {
     if (operation == CollectionKind.Slice) {
         return {
             ...in.base,
-            value:
-                expressions.rhs[node] == 2 ? Knowledge.None : Knowledge.Unique
+            value: match {
+                in.environment.context.body.expressions.rhs[node] == 2 =>
+                    Knowledge.None,
+                _ => Knowledge.Unique
+            }
         }
     }
 

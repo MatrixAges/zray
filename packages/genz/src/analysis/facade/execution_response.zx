@@ -1,14 +1,12 @@
 import type { Flags as AnalysisReentryOutput } from "../entry/model"
-import type { BufferedModelOutput as LowerBufferedOutput } from "../expressions/evaluate"
 import type {
     AnalysisPlan as AnalysisWorkflowOutput,
     BasisOutput as BasisWorkflowOutput
 } from "../facts/workflow/model"
-import type { Outcome as LowerFunctionBodyOutput } from "../functions/body/execute/phase"
 import type {
-    EntryProgramOutput as LowerEntryDeclarationsOutput,
-    FunctionProgramOutput as LowerFunctionDeclarationsOutput
-} from "../module/workflow/execute"
+    DriverOutput as LowerEntryDeclarationsOutput,
+    DriverOutput as LowerFunctionDeclarationsOutput
+} from "../lower_state"
 import type {
     Output as LowerNativeFunctionOutput
 } from "../module/workflow/execute/native_function/workflow"
@@ -18,18 +16,6 @@ import type {
 import type {
     Output as LowerTypeOnlyEntryOutput
 } from "../module/workflow/execute/type_only/workflow"
-import type { Response as ExecuteSimdOutput } from "../simd/execute/model"
-import type {
-    Dispatch as StateConversionEmitOutput
-} from "../state/conversion/emit/lowering/execute_model"
-import type { Dispatch as LowerParallelOutput } from "../tasks/parallel/execute/model"
-import type { Output as SharedStateOutput } from "../types/cache/prepare_model"
-
-export type SharedStateWrapped = {
-    value: SharedStateOutput
-}
-
-export type StateConversionEmitResponse = StateConversionEmitOutput
 
 export type AnalysisWorkflowResponse = AnalysisWorkflowOutput
 
@@ -43,31 +29,17 @@ export type LowerNativeFunctionResponse = LowerNativeFunctionOutput
 
 export type LowerTypeOnlyEntryResponse = LowerTypeOnlyEntryOutput
 
-export type LowerFunctionBodyResponse = LowerFunctionBodyOutput
-
 export type LowerEntryDeclarationsResponse = LowerEntryDeclarationsOutput
 
 export type LowerFunctionDeclarationsResponse = LowerFunctionDeclarationsOutput
 
-export type LowerBufferedResponse = LowerBufferedOutput
-
-export type ExecuteSimdResponse = ExecuteSimdOutput
-
-export type LowerParallelResponse = LowerParallelOutput
-
 export enum Response {
-    SharedState(SharedStateWrapped),
-    StateConversionEmit(StateConversionEmitResponse),
     AnalysisWorkflow(AnalysisWorkflowResponse),
     AnalysisReentry(AnalysisReentryResponse),
     BasisWorkflow(BasisWorkflowResponse),
     LowerModuleSignatures(LowerModuleSignaturesResponse),
     LowerNativeFunction(LowerNativeFunctionResponse),
     LowerTypeOnlyEntry(LowerTypeOnlyEntryResponse),
-    LowerFunctionBody(LowerFunctionBodyResponse),
     LowerEntryDeclarations(LowerEntryDeclarationsResponse),
-    LowerFunctionDeclarations(LowerFunctionDeclarationsResponse),
-    LowerBuffered(LowerBufferedResponse),
-    ExecuteSimd(ExecuteSimdResponse),
-    LowerParallel(LowerParallelResponse)
+    LowerFunctionDeclarations(LowerFunctionDeclarationsResponse)
 }

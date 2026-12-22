@@ -1,21 +1,22 @@
 <Module>
     <Type from="model" as="Evaluation" />
 
-    <Args in={Evaluation.Cursor} out={Evaluation.Outcome} />
+    <Args in={Evaluation.Step} out={Evaluation.Outcome} />
 
     <Loop
-        on={$in.index < $in.operations.length &&
-            $in.operations[$in.index] == Evaluation.Operation.Literal}
+        on={$in.cursor.index < $in.cursor.operations.length &&
+            $in.cursor.operations[$in.cursor.index] == Evaluation.Operation.Literal}
     >
         <Call module="literal" in={$in} />
     </Loop>
 
-    <If on={$ctx.literal.index < $ctx.literal.operations.length}>
-        <Call fn="operand" in={$ctx.literal} />
+    <If on={$ctx.literal.cursor.index < $ctx.literal.cursor.operations.length}>
+        <Call fn="operand" in={$ctx.literal.cursor} />
 
         <Return
             value={{
-                cursor: $ctx.literal,
+                emit: $ctx.literal.emit,
+                cursor: $ctx.literal.cursor,
                 children: $ctx.operand
             }}
         />
@@ -23,7 +24,8 @@
 
     <Return
         value={{
-            cursor: $ctx.literal
+            emit: $ctx.literal.emit,
+            cursor: $ctx.literal.cursor
         }}
     />
 </Module>

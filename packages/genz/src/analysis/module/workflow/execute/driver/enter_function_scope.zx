@@ -1,0 +1,64 @@
+import encoding from "std:encoding"
+
+import { emptyExpressionMap } from "@/analysis/lower_state"
+
+import type { EmitState } from "@/analysis/lower_state/emit"
+
+export type Input = {
+    emit: EmitState,
+    pending_name: u8[]
+}
+
+export type Output = EmitState
+
+export default function (in: Input): Output {
+    const lower = in.emit.lower
+    const empty_bools: bool[] = []
+    const empty_u64s: u64[] = []
+    const empty_names: u8[][] = []
+
+    return {
+        log: in.emit.log,
+        cache: in.emit.cache,
+        lower: {
+            ...lower,
+            cache: emptyExpressionMap({}),
+            symbols: {
+                state_symbols: {
+                    count: 0,
+                    keys: [],
+                    buckets: []
+                },
+                stack_symbols: {
+                    count: 0,
+                    keys: [],
+                    buckets: []
+                },
+                borrowed_symbols: empty_bools,
+                mutable_symbols: empty_bools
+            },
+            names: empty_names,
+            used: empty_bools,
+            cache_reads: empty_u64s,
+            capture: null,
+            iteration_stack: [],
+            pending_name: encoding.decodeUtf8(in.pending_name),
+            reference_storage: empty_u64s,
+            serial: 0,
+            flags.state_active: false,
+            flags.value_output: false,
+            flags.public_value_output: false,
+            flags.abi_state: false,
+            flags.thread_state: false,
+            flags.thread_return: false,
+            flags.borrow_input: false,
+            flags.uses_allocator: false,
+            flags.allows_allocation: false,
+            flags.uses_io: false,
+            flags.uses_process: false,
+            flags.uses_context: false,
+            flags.uses_parallel: false,
+            flags.loop_state_in_place: false
+        }
+    }
+}

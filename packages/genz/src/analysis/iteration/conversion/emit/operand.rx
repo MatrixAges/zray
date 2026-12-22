@@ -5,18 +5,18 @@
 
     <Call
         module="../../resources/prepare/input"
-        in={$in.pick("frame", "source", "active_iteration")}
+        in={$in.pick("emit", "source", "active_iteration")}
     />
 
-    <If on={$ctx.input.is_not_null}>
-        <Call fn="@/ast/rows/origin" in={$in.writer} />
+    <If on={$ctx.input.value.is_not_null}>
+        <Call fn="@/analysis/lower_state/emit.emitOrigin" in={$ctx.input.emit} />
 
         <Call
             fn="emission_input"
             in={[
-                $ctx.input,
+                $ctx.input.value,
                 $in.value,
-                $ctx.origin
+                $ctx.emitOrigin
             ]}
         />
 
@@ -25,13 +25,23 @@
         <Call
             fn="publish_ast"
             in={{
-                ...$in.pick("frame", "writer"),
+                emit: $ctx.input.emit,
                 output: $ctx.emit
             }}
         />
 
-        <Return value={$ctx.publish_ast} />
+        <Return
+            value={{
+                emit: $ctx.publish_ast.emit,
+                value: $ctx.publish_ast.value
+            }}
+        />
     </If>
 
-    <Return value={null} />
+    <Return
+        value={{
+            emit: $ctx.input.emit,
+            value: null
+        }}
+    />
 </Module>

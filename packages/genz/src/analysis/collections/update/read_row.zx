@@ -5,7 +5,7 @@ import { sourceFlags } from "../workflow"
 
 import type { Buffer, Input as Update } from "./workflow"
 
-export type Input = Update.Pick("ast", "shared") & {
+export type Input = Update.Pick("emit", "ast", "shared") & {
     id: u32,
     may_grow: bool,
     flags: u8[],
@@ -40,6 +40,7 @@ export default function (in: Input): Output {
     const base: u64 = expressions.lhs[in.id]
 
     return {
+        emit: in.emit,
         ast: in.ast,
         represented: chosen && represented({
             active: true,

@@ -1,29 +1,71 @@
-import host from "lowering_host"
-import { StoredType } from "lowering_host"
+import { emitMaterialize } from "@/analysis/lower_state/emit"
+import { Representation } from "@/ast/builder/types"
 
 import { Resource } from "../../resources/model"
 import query from "./query"
 
-import type { Lowering } from "lowering_host"
-import type { Decision as Output, Query } from "./model"
+import type { EmitState } from "@/analysis/lower_state/emit"
+import type { Input as Conversion, Mode } from "../model"
+import type { Decision } from "./model"
 
-export type Input = Query & {
-    frame: Lowering
+export type Input = {
+    state: EmitState,
+    conversion: Conversion,
+    type_id: u32,
+    mode: Mode
+}
+
+export type Output = {
+    state: EmitState,
+    decision: Decision
 }
 
 export default function (in: Input): Output {
-    const request = in.omit("frame")
+    const initial_decision = query({
+        source: {
+            source: in.conversion,
+            states: in.state.cache.state_types,
+            views: in.state.cache.view_types,
+            sparse_shared: in.state.cache.sparse_shared
+        },
+        type_id: in.type_id,
+        mode: in.mode
+    })
 
-    return loop(query(request), {
-        while: decision => decision.resource != Resource.None,
-        next: decision => {
-            const kind = match decision.resource {
-                Resource.StateType => StoredType.StateType,
-                _ => StoredType.ViewType
+    return loop({
+        state: in.state,
+        decision: initial_decision
+    }, {
+        while: current => current.decision.resource != Resource.None,
+        next: current => {
+            const representation = match current.decision.resource {
+                Resource.StateType => Representation.StateType,
+                _ => Representation.ViewType
             }
-            const ready = host.materializeType(in.frame, in.type_id, kind)
 
-            decision = query(request)
-        }
+            const materialized = emitMaterialize({
+                state: current.state,
+                type_id: in.type_id,
+                representation
+            })
+
+            const next_decision = query({
+                source: {
+                    source: in.conversion,
+                    states: materialized.state.cache.state_types,
+                    views: materialized.state.cache.view_types,
+                    sparse_shared: materialized.state.cache.sparse_shared
+                },
+                type_id: in.type_id,
+                mode: in.mode
+            })
+
+            current.state = materialized.state
+            current.decision = next_decision
+        },
+        return: current => ({
+            state: current.state,
+            decision: current.decision
+        })
     })
 }

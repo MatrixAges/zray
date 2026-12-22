@@ -6,8 +6,7 @@
     <Call
         module="../expression/execute"
         in={{
-            writer: $in.emission.source.writer,
-            lower: $in.emission.source.lower,
+            emit: $in.emit,
             name: $in.emission.name,
             source: $in.bound.items,
             reuse: $in.bound.reuse.root,
@@ -21,8 +20,7 @@
     <Call
         fn="../../state/list/emit/emit_owned"
         in={{
-            lower: $in.emission.source.lower,
-            writer: $in.emission.source.writer,
+            state: $ctx.execute.emit,
             type_id: $in.emission.source.list_type,
             selected: $in.emission.source.selected,
             value: $ctx.execute.root,
@@ -34,31 +32,30 @@
     />
 
     <Call
-        fn="../../statements/rows.collectAstSpans"
-        in={[
-            $in.emission.source.writer,
-            [],
-            [],
-            [
+        fn="../rows.collectSpans"
+        in={{
+            emit: $ctx.emit_owned.state,
+            starts: [],
+            counts: [],
+            parts: [
                 $in.bound.target.binding,
                 $in.bound.target.body,
                 $in.bound.target.span,
                 $in.bound.reuse.span,
                 $in.environment.span
             ],
-            $ctx.execute.span,
-            true,
-            false
-        ]}
+            last: $ctx.execute.span,
+            at_tail: true,
+            declarations: false
+        }}
     />
 
     <Call
         fn="../../aggregate/execute/finish_stored"
         in={[
-            $in.emission.source.lower,
-            $in.emission.source.writer,
-            $ctx.collectAstSpans,
-            $ctx.emit_owned,
+            $ctx.collectSpans.emit,
+            $ctx.collectSpans.span,
+            $ctx.emit_owned.root,
             null
         ]}
     />

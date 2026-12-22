@@ -1,18 +1,18 @@
-import { StoredType } from "lowering_host"
+import { Representation } from "@/ast/builder/types"
 
 import { Resource } from "./model"
 
 export type Input = Resource
 
-export type Output = StoredType
+export type Output = Representation
 
 export default function (in: Input): Output {
     return match in {
-        Resource.None => StoredType.None,
-        Resource.AbiType => StoredType.AbiType,
-        Resource.AbiLayout => StoredType.AbiLayout,
-        Resource.StateType => StoredType.StateType,
-        Resource.StateLayout => StoredType.StateLayout,
-        _ => StoredType.ViewType
+        Resource.None => Representation.None,
+        Resource.AbiType => Representation.AbiType,
+        Resource.AbiLayout => Representation.AbiLayout,
+        Resource.StateType => Representation.StateType,
+        Resource.StateLayout => Representation.StateLayout,
+        _ => Representation.ViewType
     }
 }

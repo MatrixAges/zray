@@ -9,7 +9,11 @@
             in={{
                 phase: Flow.StepPhase.EmitValue,
                 step: {
-                    ...$in[0],
+                    ...$in[0].omit("prepared"),
+                    prepared: {
+                        ...$in[0].prepared.omit("body"),
+                        body: $in[0].prepared.body.omit("emit")
+                    },
                     condition: $in[1],
                     value: 0
                 }
@@ -18,6 +22,7 @@
 
         <Return
             value={{
+                emit: $in[0].prepared.body.emit,
                 next: {
                     update: {
                         delayed: false
@@ -33,7 +38,11 @@
         in={{
             phase: Flow.StepPhase.Update,
             step: {
-                ...$in[0],
+                ...$in[0].omit("prepared"),
+                prepared: {
+                    ...$in[0].prepared.omit("body"),
+                    body: $in[0].prepared.body.omit("emit")
+                },
                 condition: $in[1]
             }
         }}
@@ -41,6 +50,7 @@
 
     <Return
         value={{
+            emit: $in[0].prepared.body.emit,
             next: {
                 child: {
                     id: $in[0].prepared.source.schedule.step,

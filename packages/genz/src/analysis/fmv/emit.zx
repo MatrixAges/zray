@@ -1,8 +1,13 @@
 import bytes from "std:bytes"
-import integers from "std:integer"
 import { AstPayloadOwnership } from "ast_rows"
 import { requireAllocation } from "memory"
 
+import {
+    collectSpans,
+    emitOrigin,
+    emitPublish,
+    publishSpan
+} from "@/analysis/lower_state/emit"
 import { reference as unpackSpan } from "@/analysis/tasks/worker/execute"
 import { fresh } from "@/ast"
 import {
@@ -20,53 +25,47 @@ import {
     empty as emptyExpressions,
     emptyExtensions
 } from "@/ast/expressions"
-import {
-    astDeclarationCount,
-    astExpressionCount,
-    astFieldCount,
-    collectSpans as collectAstSpans,
-    origin as readAstOrigin,
-    publish as publishAstRows
-} from "@/ast/rows"
-import { publishSpan } from "@/ast/statements/publish"
 import { DeclarationsKind, ExpressionsBuiltinName } from "@/printer/model"
 
 import emitArms from "./emit_arms"
 import emitSelect from "./emit_select"
 
-import type { AstWriter } from "ast_rows"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Block, Signature } from "../functions/body/execute/model"
 import type { Plan } from "./model"
 
 export type Input = {
-    writer: AstWriter,
+    emit: EmitState,
     signature: Signature,
     prelude_span: u64,
     fmv: Plan
 }
 
-export type Output = Block
+export type Output = {
+    emit: EmitState,
+    block: Block
+}
 
 export default function (in: Input): Output {
-    const { writer, signature, prelude_span, fmv } = in
+    const { signature, prelude_span, fmv } = in
 
     const input_type = findInputType(signature)
 
     const arms_out = emitArms({
-        writer,
+        emit: in.emit,
         input_type,
         return_type: signature.return_type,
         fmv
     })
 
-    const all_fns = emitSelect({
-        writer,
+    const sel_out = emitSelect({
+        emit: arms_out.emit,
         functions: arms_out.functions,
         arms: fmv.arms,
         arm_names: arms_out.arm_names
     })
 
-    const c0 = initialize(readAstOrigin(writer))
+    const c0 = initialize(emitOrigin(sel_out.emit))
 
     const arm0_ref = identifier({
         state: c0,
@@ -92,49 +91,43 @@ export default function (in: Input): Output {
     const disp_fn = importPath({
         state: sel_ref.state,
         module: "zxc_standard",
-        path: [
-            "os",
-            "Dispatcher"
-        ]
+        path: ["os", "Dispatcher"]
     })
 
     const cache_val = call({
         state: disp_fn.state,
         callee: disp_fn.id,
-        arguments: [
-            fn_ptr_type.id,
-            sel_ref.id
-        ],
+        arguments: [fn_ptr_type.id, sel_ref.id],
         fallible: false
     })
 
     requireAllocation(cache_val.state.valid)
 
-    const published_cache_expr = publishAstRows([
-        writer,
-        {
+    const e1 = emitPublish({
+        state: sel_out.emit,
+        publication: {
             expression: {
                 source: cache_val.state.expressions,
                 forms: cache_val.state.forms,
                 ownership: AstPayloadOwnership.BorrowingText
             }
         }
-    ])
+    }).state
 
-    const decl_start = integers.narrow(astDeclarationCount(writer))
+    const decl_start = e1.log.decl_count
 
-    const published_fns = publishAstRows([
-        writer,
-        {
+    const e2 = emitPublish({
+        state: e1,
+        publication: {
             declaration: {
-                functions: all_fns
+                functions: sel_out.functions
             }
         }
-    ])
+    }).state
 
-    const published_cache_decl = publishAstRows([
-        writer,
-        {
+    const e3 = emitPublish({
+        state: e2,
+        publication: {
             declaration: {
                 module_constants: {
                     tags: [DeclarationsKind.Constant],
@@ -146,11 +139,11 @@ export default function (in: Input): Output {
                 }
             }
         }
-    ])
+    }).state
 
-    const decl_count = integers.narrow(astDeclarationCount(writer)) - decl_start
-    const fields_start = integers.narrow(astFieldCount(writer))
-    const cont_base = integers.narrow(astExpressionCount(writer))
+    const decl_count = e3.log.decl_count - decl_start
+    const fields_start = e3.log.field_count
+    const cont_base = e3.log.expr_count
 
     const cont = container({
         table: {
@@ -170,9 +163,9 @@ export default function (in: Input): Output {
 
     requireAllocation(cont.valid)
 
-    const published_cont = publishAstRows([
-        writer,
-        {
+    const e4 = emitPublish({
+        state: e3,
+        publication: {
             expression: {
                 source: {
                     ...emptyExpressions({}),
@@ -187,63 +180,58 @@ export default function (in: Input): Output {
                 }
             }
         }
-    ])
-
-    const name_origin = readAstOrigin(writer)
+    }).state
 
     const generated = fresh({
-        serial: name_origin.serial,
+        serial: emitOrigin(e4).serial,
         prefix: "_fmv_"
     })
 
-    const fmv_name = publishAstRows([
-        writer,
-        {
+    const fmv_pub = emitPublish({
+        state: e4,
+        publication: {
             fresh_name: {
                 text: generated.name,
                 serial: generated.serial
             }
         }
-    ])
+    })
 
-    const published_fmv = publishAstRows([
-        writer,
-        {
+    const decl_pub = emitPublish({
+        state: fmv_pub.state,
+        publication: {
             declaration: {
                 constants: {
                     offsets: [0],
-                    constant_name: [fmv_name],
+                    constant_name: [fmv_pub.name],
                     constant_type_expr: [null],
                     constant_value: [cont.id],
                     constant_exported: [false]
                 }
             }
         }
-    ])
+    })
 
-    const b0 = initialize(readAstOrigin(writer))
+    const b0 = initialize(emitOrigin(decl_pub.state))
 
     const fmv_ref = identifier({
         state: b0,
-        name: published_fmv
+        name: decl_pub.name
     })
 
     const get_call = method({
         state: fmv_ref.state,
         target: fmv_ref.id,
-        path: [
-            "_cache",
-            "get"
-        ],
+        path: ["_cache", "get"],
         arguments: []
     })
 
-    const empty_args: u32[] = []
+    const args_init: u32[] = []
 
     const arg_build = loop({
         idx: 0,
         state: get_call.state,
-        args: empty_args
+        args: args_init
     }, {
         while: s => s.idx < arms_out.param_names.length,
         next: s => {
@@ -273,38 +261,38 @@ export default function (in: Input): Output {
 
     requireAllocation(ret_stmt.valid)
 
-    const published_body_exprs = publishAstRows([
-        writer,
-        {
+    const e5 = emitPublish({
+        state: decl_pub.state,
+        publication: {
             expression: {
                 source: ret_stmt.expressions,
                 forms: ret_stmt.forms,
                 ownership: AstPayloadOwnership.BorrowingText
             }
         }
-    ])
+    }).state
 
-    const outer_span = publishSpan({
-        writer,
+    const outer = publishSpan({
+        emit: e5,
         rows: ret_stmt.statements,
         variables: ret_stmt.variables,
         ownership: AstPayloadOwnership.BorrowingText
     })
 
-    const total_span = collectAstSpans([
-        writer,
-        [],
-        [],
-        [
-            prelude_span,
-            outer_span
-        ],
-        0,
-        false,
-        false
-    ])
+    const total = collectSpans({
+        emit: outer.emit,
+        starts: [],
+        counts: [],
+        parts: [prelude_span, outer.span],
+        last: 0,
+        at_tail: false,
+        declarations: false
+    })
 
-    return unpackSpan(total_span)
+    return {
+        emit: total.emit,
+        block: unpackSpan(total.span)
+    }
 }
 
 function findInputType(signature: Signature): u32 {

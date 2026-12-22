@@ -1,33 +1,33 @@
 <Module>
     <Type from="update_model" as="Update" />
-    <Type from="../../expressions/fresh_name" as="Names" />
 
     <Args in={Update.Input} out={Update.Step} />
 
     <Call
-        fn="../../expressions/fresh_name"
-        in={[
-            $in.writer,
-            Names.Role.Updated
-        ]}
+        fn="@/analysis/transform/execute/fresh_name"
+        in={{
+            emit: $in.emit,
+            prefix: "z_upd_"
+        }}
     />
 
     <Call
-        fn="update_model.materializeType"
-        in={[
-            $in.frame,
-            $in.change.type_id,
-            Update.StoredType.Layout
-        ]}
+        fn="update_model.emitMaterialize"
+        in={{
+            state: $ctx.fresh_name.emit,
+            type_id: $in.change.type_id,
+            representation: Update.Representation.Layout
+        }}
     />
 
     <Call
         module="update_boxes"
         in={{
+            emit: $ctx.emitMaterialize.state,
             cursor: {
-                source: $in,
-                name: $ctx.fresh_name,
-                layout: $ctx.materializeType,
+                source: $in.omit("emit"),
+                name: $ctx.fresh_name.name,
+                layout: $ctx.emitMaterialize.id,
                 selected_values: []
             }
         }}

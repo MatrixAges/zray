@@ -1,21 +1,19 @@
-import { restoreBody } from "../continuation"
-
-import type { GuardFinish, GuardFinishState } from "../flow_model"
+import type { GuardFinishMeta, GuardFinishState } from "../flow_model"
 import type { BaseInput } from "../model"
 
-export type Input = [BaseInput, GuardFinishState]
+export type Input = [BaseInput.Omit("emit"), GuardFinishState]
 
-export type Output = GuardFinish
+export type Output = GuardFinishMeta
 
 export default function (in: Input): Output {
     const [source, matched] = in
 
     return {
         source: {
-            body: restoreBody([
-                source,
-                matched.source.body
-            ]),
+            body: {
+                ...source,
+                ...matched.source.body
+            },
             root: matched.source.root,
             name: matched.source.name
         },

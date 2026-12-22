@@ -1,0 +1,358 @@
+import { Variant } from "@/analysis/functions/requests"
+import {
+    constant as appendAuxConstant,
+    functionValue as appendAuxFunction,
+    replace as replaceAuxConstant
+} from "@/ast/declarations/table"
+import {
+    appendExpressions,
+    appendPublication,
+    normalizeExpression
+} from "@/ast/log"
+
+import {
+    appendIterationSpans,
+    markUsed,
+    pushFunctionRequest,
+    setScopedBindings
+} from "../ops"
+
+import type {
+    AstEffects,
+    DeclarationPublication,
+    FunctionRequest,
+    IterationSpans,
+    ModuleSpan
+} from "ast_rows"
+import type { LowerState } from "../model"
+import type {
+    EmitPublishInput as Input,
+    EmitPublishOutput as Output
+} from "./model"
+
+export default function (in: Input): Output {
+    const no_head = in.publication.function_request.is_null &&
+        in.publication.scoped_bindings.is_null &&
+        in.publication.iteration_spans.is_null
+
+    const no_flags = in.publication.module_span.is_null &&
+        in.publication.effects.is_null &&
+        in.publication.declaration.is_null
+
+    if (no_head && no_flags) {
+        if (in.publication.expression.is_not_null) {
+            const no_other_head = in.publication.module_declarations.is_null &&
+                in.publication.span.is_null &&
+                in.publication.body.is_null
+
+            const no_other_tail = in.publication.fresh_name.is_null &&
+                in.publication.statement.is_null &&
+                in.publication.field.is_null
+
+            if (no_other_head && no_other_tail) {
+                const next_log = match {
+                    in.publication.expression.details.is_null => appendExpressions({
+                        log: in.state.log,
+                        chunk: {
+                            source: in.publication.expression.source,
+                            forms: in.publication.expression.forms,
+                            details: null,
+                            arms: null
+                        }
+                    }),
+                    _ => appendExpressions({
+                        log: in.state.log,
+                        chunk: normalizeExpression(in.publication.expression)
+                    })
+                }
+
+                return {
+                    state: {
+                        log: next_log,
+                        cache: in.state.cache,
+                        lower: in.state.lower
+                    },
+                    name: [],
+                    reference_span: null
+                }
+            }
+        }
+
+        const log_res = appendPublication({
+            log: in.state.log,
+            publication: in.publication
+        })
+
+        const next_lower: LowerState = match {
+            log_res.reference_span.is_not_null => {
+                ...in.state.lower,
+                reference_storage: in.state.lower.reference_storage.push(
+                    log_res.reference_span
+                ).value
+            },
+            _ => in.state.lower
+        }
+
+        return {
+            state: {
+                log: log_res.log,
+                cache: in.state.cache,
+                lower: next_lower
+            },
+            name: log_res.name,
+            reference_span: log_res.reference_span
+        }
+    }
+
+    const with_req = match {
+        in.publication.function_request.is_not_null =>
+            applyFunctionRequest(in.state.lower, in.publication.function_request),
+        _ => in.state.lower
+    }
+
+    const with_scope = match {
+        in.publication.scoped_bindings.is_not_null => setScopedBindings({
+            state: with_req,
+            keys: in.publication.scoped_bindings
+        }),
+        _ => with_req
+    }
+
+    const with_iter = match {
+        in.publication.iteration_spans.is_not_null =>
+            applyIterationSpans(with_scope, in.publication.iteration_spans),
+        _ => with_scope
+    }
+
+    const has_flags = in.publication.module_span.is_not_null ||
+        in.publication.effects.is_not_null
+
+    const with_flags = match {
+        has_flags => applyFlags(
+            with_iter,
+            in.publication.module_span,
+            in.publication.effects
+        ),
+        _ => with_iter
+    }
+
+    const aux_res = match {
+        in.publication.declaration.is_not_null =>
+            applyAuxiliaryDeclaration(with_flags, in.publication.declaration),
+        _ => {
+            lower: with_flags,
+            name: []
+        }
+    }
+
+    const is_direct_fn = in.publication.declaration.is_not_null &&
+        in.publication.declaration.functions.is_not_null &&
+        in.publication.declaration.parameter_base.is_null
+
+    const is_log_decl = is_direct_fn ||
+        (in.publication.declaration.is_not_null &&
+            in.publication.declaration.module_constants.is_not_null)
+
+    const log_res = match {
+        in.publication.declaration.is_null || is_log_decl => appendPublication({
+            log: in.state.log,
+            publication: in.publication
+        }),
+        _ => appendPublication({
+            log: in.state.log,
+            publication: {
+                ...in.publication,
+                declaration: null
+            }
+        })
+    }
+
+    const next_lower: LowerState = match {
+        log_res.reference_span.is_not_null => {
+            ...aux_res.lower,
+            reference_storage:
+                aux_res.lower.reference_storage.push(log_res.reference_span).value
+        },
+        _ => aux_res.lower
+    }
+
+    const name: u8[] = match {
+        log_res.name.is_not_empty => log_res.name,
+        _ => aux_res.name
+    }
+
+    return {
+        state: {
+            log: log_res.log,
+            cache: in.state.cache,
+            lower: next_lower
+        },
+        name,
+        reference_span: log_res.reference_span
+    }
+}
+
+function applyFunctionRequest(
+    lower: LowerState,
+    request: FunctionRequest
+): LowerState {
+    const variant = match request.variant {
+        1 => Variant.Value,
+        2 => Variant.Thread,
+        _ => Variant.Regular
+    }
+
+    return pushFunctionRequest({
+        state: lower,
+        id: request.id,
+        variant
+    })
+}
+
+function applyIterationSpans(
+    lower: LowerState,
+    spans: IterationSpans
+): LowerState {
+    const all_spans: u64[] = match {
+        spans.parts.is_empty => [spans.last],
+        _ => copy(spans.parts).push(spans.last).value
+    }
+
+    return appendIterationSpans({
+        state: lower,
+        spans: all_spans
+    })
+}
+
+function applyFlags(
+    lower: LowerState,
+    module_span: ModuleSpan?,
+    effects: AstEffects?
+): LowerState {
+    const alloc_from_span = match {
+        module_span.is_not_null && module_span.uses_allocator.is_not_null =>
+            module_span.uses_allocator,
+        _ => lower.flags.uses_allocator
+    }
+
+    if (effects.is_null) {
+        return {
+            ...lower,
+            flags.uses_allocator: alloc_from_span
+        }
+    }
+
+    const next_placement_used = match {
+        effects.scratch == true && !lower.placement.used.is_odd =>
+            lower.placement.used + 1,
+        _ => lower.placement.used
+    }
+
+    const updated: LowerState = {
+        ...lower,
+        serial: effects.serial ?? lower.serial,
+        placement.used: next_placement_used,
+        flags.uses_allocator: alloc_from_span || effects.allocation.is_not_null,
+        flags.uses_io: lower.flags.uses_io || (effects.io == true),
+        flags.uses_process: lower.flags.uses_process || (effects.process == true)
+    }
+
+    const needs_input = (
+        - effects.input == true
+        - and updated.used.is_not_empty
+        - and !updated.used[0]
+    )
+
+    if (needs_input) {
+        return markUsed({
+            state: {
+                ...updated,
+                used: copy(updated.used)
+            },
+            index: 0
+        })
+    }
+
+    return updated
+}
+
+function applyAuxiliaryDeclaration(
+    lower: LowerState,
+    decl: DeclarationPublication
+): { lower: LowerState, name: u8[] } {
+    if (decl.functions.is_not_null && decl.parameter_base.is_not_null) {
+        return {
+            lower: {
+                ...lower,
+                auxiliary: appendAuxFunction({
+                    state: lower.auxiliary,
+                    value: decl.functions,
+                    parameter_base: decl.parameter_base
+                }).state
+            },
+            name: []
+        }
+    }
+
+    const no_constants = decl.module_constants.is_not_null ||
+        decl.functions.is_not_null ||
+        decl.constants.is_null
+
+    if (no_constants || decl.constants.offsets.is_empty) {
+        return {
+            lower,
+            name: []
+        }
+    }
+
+    const rows = decl.constants
+
+    if (decl.replace_slot.is_not_null) {
+        return {
+            lower: {
+                ...lower,
+                auxiliary: replaceAuxConstant({
+                    state: lower.auxiliary,
+                    index: decl.replace_slot,
+                    value: {
+                        name: rows.constant_name[0],
+                        type_expr: rows.constant_type_expr[0],
+                        value: rows.constant_value[0],
+                        exported: rows.constant_exported[0]
+                    }
+                }).state
+            },
+            name: rows.constant_name[0]
+        }
+    }
+
+    const updated = loop({
+        pos: 0,
+        aux: lower.auxiliary
+    }, {
+        while: s => s.pos < rows.offsets.length,
+        next: s => {
+            const idx = s.pos
+
+            s.pos += 1
+            s.aux = appendAuxConstant({
+                state: s.aux,
+                value: {
+                    name: rows.constant_name[idx],
+                    type_expr: rows.constant_type_expr[idx],
+                    value: rows.constant_value[idx],
+                    exported: rows.constant_exported[idx]
+                }
+            }).state
+        },
+        return: s => s.aux
+    })
+
+    return {
+        lower: {
+            ...lower,
+            auxiliary: updated
+        },
+        name: rows.constant_name[0]
+    }
+}

@@ -19,7 +19,7 @@ import slots from "../begin/array"
 import { read_method, slot_parameter } from "../claim"
 import hasMethod from "../has_method"
 import invokeZx from "../invoke_zx"
-import retainSlotName from "../retain_slot_name"
+import slotName from "../slot_name"
 import { parent_name, self_name } from "./const"
 
 import type { Readable as Input, Readable as Output } from "./model"
@@ -32,8 +32,6 @@ export default function (in: Input): Output {
     if (!has_readable || state.source.mapping.is_empty) {
         return in
     }
-
-    const writer = state.source.writer
 
     const self = identifier({
         state: state.context,
@@ -70,19 +68,13 @@ export default function (in: Input): Output {
                 const self_f = field({
                     state: current.context,
                     target: self.id,
-                    name: retainSlotName([
-                        writer,
-                        current.index
-                    ])
+                    name: slotName(current.index)
                 })
 
                 const parent_f = field({
                     state: self_f.state,
                     target: parent.id,
-                    name: retainSlotName([
-                        writer,
-                        state.source.mapping[current.index]
-                    ])
+                    name: slotName(state.source.mapping[current.index])
                 })
 
                 current.context = parent_f.state

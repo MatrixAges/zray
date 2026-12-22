@@ -1,6 +1,7 @@
 import { accumulator_block, predicate_block } from "./const"
 import freshName from "./fresh_name"
 
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Ast } from "./model"
 
 export type Input = {
@@ -8,13 +9,16 @@ export type Input = {
     predicate: bool
 }
 
-export type Output = u8[]
+export type Output = {
+    emit: EmitState,
+    name: u8[]
+}
 
 export default function (in: Input): Output {
     const prefix = in.predicate ? predicate_block : accumulator_block
 
     return freshName({
-        writer: in.ast.writer,
+        emit: in.ast.emit,
         prefix
     })
 }

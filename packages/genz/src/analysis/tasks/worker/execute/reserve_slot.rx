@@ -2,44 +2,38 @@
     <Type from="../../rows" as="AST" />
     <Type from="model" as="Worker" />
 
-    <Args in={Worker.Slot} out={u8[]} />
-
-    <Call fn="../../rows.astExpressionCount" in={$in[0]} />
+    <Args in={Worker.Slot} out={Worker.ReserveOutput} />
 
     <Call
         fn="../reserve"
         in={[
             $in[1],
-            $ctx.astExpressionCount
+            $in[0].log.expr_count
         ]}
     />
 
     <Call fn="../../rows.requireAllocation" in={$ctx.reserve.valid} />
 
     <Call
-        fn="../../rows.appendExpressionRows"
-        in={[
-            $in[0],
-            {
+        fn="../../rows.emitPublish"
+        in={{
+            state: $in[0],
+            publication: {
                 expression: {
                     source: $ctx.reserve.expressions,
                     ownership: AST.AstPayloadOwnership.BorrowingText
-                }
-            }
-        ]}
-    />
-
-    <Call
-        fn="../../rows.publishAstDeclarations"
-        in={[
-            $in[0],
-            {
+                },
                 declaration: {
                     constants: $ctx.reserve.declarations.omit("tags")
                 }
             }
-        ]}
+        }}
     />
 
-    <Return value={$ctx.publishAstDeclarations} />
+    <Return
+        value={{
+            emit: $ctx.emitPublish.state,
+            name: $ctx.emitPublish.name
+        }}
+    />
 </Module>

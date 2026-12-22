@@ -1,0 +1,31 @@
+import { PendingState } from "./model"
+
+import type {
+    Resume as ValueResume,
+    ValueSavedOutput
+} from "@/analysis/expressions/evaluate"
+import type { EvaluationResume } from "./model"
+
+export type Input = EvaluationResume?
+
+export type Output = ValueResume?
+
+export default function (in: Input): Output {
+    if (in.is_null || in.pending.is_null) {
+        return null
+    }
+
+    const previous: ValueSavedOutput? = match in.pending {
+        PendingState.Value(value) => value,
+        _ => null
+    }
+
+    if (previous.is_null) {
+        return null
+    }
+
+    return {
+        state: previous,
+        receipt: in.receipt
+    }
+}

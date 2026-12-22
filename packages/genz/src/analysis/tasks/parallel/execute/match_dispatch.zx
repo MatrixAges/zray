@@ -13,6 +13,7 @@ export default function (in: Input): Output {
 
     if (arms.expression.is_not_null) {
         return {
+            emit: arms.emit,
             uses_context: false,
             uses_io: false,
             expression: arms.expression
@@ -23,12 +24,14 @@ export default function (in: Input): Output {
 
     if (work.is_null) {
         return {
+            emit: arms.emit,
             uses_context: false,
             uses_io: false
         }
     }
 
     return {
+        emit: arms.emit,
         uses_context: false,
         uses_io: false,
         work: {

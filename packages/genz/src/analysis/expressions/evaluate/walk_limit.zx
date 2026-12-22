@@ -2,25 +2,31 @@ import { AstPayloadOwnership } from "ast_rows"
 import { walk_depth_exceeded } from "core/error_effects/const"
 import { requireAllocation } from "memory"
 
+import { emitOrigin, emitPublish } from "@/analysis/lower_state/emit"
 import { fresh } from "@/ast"
 import { block, boolean, initialize } from "@/ast/context"
-import { effects, origin as astOrigin, publish as publishAstRows } from "@/ast/rows"
+import { effects } from "@/ast/rows"
 import { branch } from "@/ast/statements"
 
 import { failure } from "../../intrinsics/guard"
 
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Unary } from "./operator"
 
 export type Input = Unary.Omit("operand") & {
+    emit: EmitState,
     value: u32
 }
 
-export type Output = u32
+export type Output = {
+    emit: EmitState,
+    value: u32
+}
 
 export default function (in: Input): Output {
-    const { writer } = in
+    const { emit } = in
 
-    const origin = astOrigin(writer)
+    const origin = emitOrigin(emit)
     const start = initialize(origin)
 
     const label = fresh({
@@ -66,9 +72,9 @@ export default function (in: Input): Output {
 
     requireAllocation(wrapped.state.valid)
 
-    const published = publishAstRows([
-        writer,
-        {
+    const published = emitPublish({
+        state: emit,
+        publication: {
             expression: {
                 source: wrapped.state.expressions,
                 forms: wrapped.state.forms,
@@ -84,7 +90,10 @@ export default function (in: Input): Output {
                 false
             ])
         }
-    ])
+    })
 
-    return wrapped.id
+    return {
+        emit: published.state,
+        value: wrapped.id
+    }
 }

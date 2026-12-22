@@ -3,27 +3,23 @@ import { AstPayloadOwnership } from "ast_rows"
 import { max_u32 } from "core/const"
 import { requireAllocation } from "memory"
 
+import { emitPublish } from "@/analysis/lower_state/emit"
+import { collectAstSpans, publishBasic } from "@/analysis/statements/rows"
 import { empty as emptyExpressions } from "@/ast/expressions"
 import emptyForms from "@/ast/expressions/forms/empty"
-import {
-    collectSpans as collectAstSpans,
-    astStatementCount,
-    publish as publishAstRows
-} from "@/ast/rows"
+import { packSpan, unpackSpan } from "@/ast/log"
 import { empty as emptyStatements } from "@/ast/statements"
-import { publishBasic } from "@/ast/statements/publish"
 import {
     ExpressionsKind,
     ExpressionsUnaryOperator,
     StatementsKind
 } from "@/printer/model"
 
-import { span as packSpan } from "../../node_headers/block"
 import basicStatements from "../../statements/basic/empty"
-import { reference as unpackSpan } from "../../tasks/worker/execute"
 import scratch from "./scratch"
 
-import type { Output, Publication as Input } from "./model"
+import type { EmitState } from "@/analysis/lower_state/emit"
+import type { Branch, Loop, Output, Publication as Input } from "./model"
 import type { Output as Scratch } from "./scratch"
 
 export default function (in: Input): Output {
@@ -34,96 +30,51 @@ export default function (in: Input): Output {
         entry
     ] = in
 
-    if (guard.is_not_null) {
-        const published_expression = publishAstRows([
-            source.writer,
-            {
-                expression: {
-                    source: {
-                        ...emptyExpressions({}),
-                        tags: [
-                            ExpressionsKind.Unary,
-                            ExpressionsKind.Boolean
-                        ],
-                        offsets: [
-                            0,
-                            0
-                        ],
-                        unary_operator: [ExpressionsUnaryOperator.Not],
-                        unary_operand: [source.condition]
-                    },
-                    forms: {
-                        ...emptyForms({}),
-                        boolean: [true]
-                    },
-                    ownership: AstPayloadOwnership.Borrowed
-                }
-            }
-        ])
+    const {
+        emit: initial_emit,
+        condition,
+        scratch: use_scratch,
+        prefix_start,
+        prefix_count
+    } = source
 
-        const published_statement = publishAstRows([
-            source.writer,
-            {
-                statement: {
-                    source: {
-                        ...emptyStatements({}),
-                        tags: [
-                            StatementsKind.Branch,
-                            StatementsKind.BreakLoop
-                        ],
-                        offsets: [
-                            0,
-                            0
-                        ],
-                        branch_condition: guard.exit.branch_condition,
-                        branch_yes_start: guard.exit.branch_yes_start,
-                        branch_yes_len: guard.exit.branch_yes_len,
-                        branch_no_start: guard.exit.branch_no_start,
-                        branch_no_len: guard.exit.branch_no_len,
-                        branch_capture: guard.exit.branch_capture,
-                        branch_capture_reference: guard.exit.branch_capture_reference,
-                        branch_error_capture: guard.exit.branch_error_capture
-                    },
-                    ownership: AstPayloadOwnership.Borrowed
-                }
-            }
-        ])
-    }
+    const after_guard = maybePublishGuard(
+        initial_emit,
+        condition,
+        guard.is_null ? null : guard.exit
+    )
 
-    const scoped: Scratch? = match {
-        source.scratch => scratch([
-            source.writer,
-            loop_body
-        ]),
-        _ => null
-    }
+    const scoped = maybeScratch(
+        after_guard,
+        loop_body,
+        use_scratch
+    )
 
-    const body = scoped.is_null ? loop_body : scoped.loop
+    const { emit: after_scratch, loop: body, reset } = scoped
 
-    const base: u64 = astStatementCount(source.writer)
+    const base: u64 = after_scratch.log.stmt_count
     const wrapped = entry.is_not_null
-    const owned = source.prefix_count + 1
+    const owned = prefix_count + 1
     const start = wrapped ? base + owned : base
     const count = wrapped ? 1 : owned
 
     requireAllocation(start + count <= max_u32)
 
-    const prefix_block =
-        unpackSpan(
-            collectAstSpans([
-                source.writer,
-                [source.prefix_start],
-                [integers.narrow(source.prefix_count)],
-                [],
-                0,
-                true,
-                false
-            ])
-        ).start
+    const prefix_res = collectAstSpans({
+        emit: after_scratch,
+        starts: [prefix_start],
+        counts: [integers.narrow(prefix_count)],
+        parts: [],
+        last: 0,
+        at_tail: true,
+        declarations: false
+    })
 
-    const loop_span = publishBasic([
-        source.writer,
-        {
+    const prefix_block = unpackSpan(prefix_res.span).start
+
+    const loop_res = publishBasic({
+        emit: prefix_res.emit,
+        basic: {
             ...basicStatements({}),
             tags: [StatementsKind.WhileLoop],
             offsets: [0],
@@ -132,62 +83,178 @@ export default function (in: Input): Output {
             while_loop_body_len: [integers.narrow(body.count)],
             while_loop_capture: [null]
         }
-    ])
+    })
 
     const bare_loop = (
         - entry.is_null
-        - and source.prefix_count.is_zero
-        - and scoped.is_null
+        - and prefix_count.is_zero
+        - and reset.is_null
     )
 
     if (bare_loop) {
-        return loop_span
+        return {
+            emit: loop_res.emit,
+            span: loop_res.span
+        }
     }
 
-    if (entry.is_not_null) {
-        const published_statement_2 = publishAstRows([
-            source.writer,
-            {
-                statement: {
-                    source: {
-                        ...emptyStatements({}),
-                        tags: entry.tags,
-                        offsets: entry.offsets,
-                        branch_condition: entry.branch_condition,
-                        branch_yes_start: [integers.narrow(base)],
-                        branch_yes_len: entry.branch_yes_len,
-                        branch_no_start: entry.branch_no_start,
-                        branch_no_len: entry.branch_no_len,
-                        branch_capture: entry.branch_capture,
-                        branch_capture_reference: entry.branch_capture_reference,
-                        branch_error_capture: entry.branch_error_capture
-                    },
-                    ownership: AstPayloadOwnership.Borrowed
-                }
-            }
-        ])
-    }
+    const after_entry = maybePublishEntry(
+        loop_res.emit,
+        entry,
+        integers.narrow(base)
+    )
 
-    if (scoped.is_not_null) {
-        return collectAstSpans([
-            source.writer,
-            [
+    if (reset.is_not_null) {
+        return collectAstSpans({
+            emit: after_entry,
+            starts: [
                 integers.narrow(start),
-                scoped.reset
+                reset
             ],
-            [
+            counts: [
                 integers.narrow(count),
                 1
             ],
-            [],
-            0,
-            true,
-            false
-        ])
+            parts: [],
+            last: 0,
+            at_tail: true,
+            declarations: false
+        })
     }
 
-    return packSpan([
-        integers.narrow(start),
-        count
+    return {
+        emit: after_entry,
+        span: packSpan({
+            start: integers.narrow(start),
+            len: integers.narrow(count)
+        })
+    }
+}
+
+function maybePublishGuard(
+    emit: EmitState,
+    condition: u32,
+    exit: Branch?
+): EmitState {
+    if (exit.is_null) {
+        return emit
+    }
+
+    return publishGuard(emit, condition, exit)
+}
+
+function maybeScratch(
+    emit: EmitState,
+    loop_body: Loop,
+    enabled: bool
+): { emit: EmitState, loop: Loop, reset?: u32 } {
+    if (!enabled) {
+        return {
+            emit,
+            loop: loop_body
+        }
+    }
+
+    const res = scratch([
+        emit,
+        loop_body
     ])
+
+    return {
+        emit: res.emit,
+        loop: res.loop,
+        reset: res.reset
+    }
+}
+
+function maybePublishEntry(
+    emit: EmitState,
+    entry: Branch?,
+    base: u32
+): EmitState {
+    if (entry.is_null) {
+        return emit
+    }
+
+    return emitPublish({
+        state: emit,
+        publication: {
+            statement: {
+                source: {
+                    ...emptyStatements({}),
+                    tags: entry.tags,
+                    offsets: entry.offsets,
+                    branch_condition: entry.branch_condition,
+                    branch_yes_start: [base],
+                    branch_yes_len: entry.branch_yes_len,
+                    branch_no_start: entry.branch_no_start,
+                    branch_no_len: entry.branch_no_len,
+                    branch_capture: entry.branch_capture,
+                    branch_capture_reference: entry.branch_capture_reference,
+                    branch_error_capture: entry.branch_error_capture
+                },
+                ownership: AstPayloadOwnership.Borrowed
+            }
+        }
+    }).state
+}
+
+function publishGuard(
+    emit: EmitState,
+    condition: u32,
+    exit: Branch
+): EmitState {
+    const after_expr = emitPublish({
+        state: emit,
+        publication: {
+            expression: {
+                source: {
+                    ...emptyExpressions({}),
+                    tags: [
+                        ExpressionsKind.Unary,
+                        ExpressionsKind.Boolean
+                    ],
+                    offsets: [
+                        0,
+                        0
+                    ],
+                    unary_operator: [ExpressionsUnaryOperator.Not],
+                    unary_operand: [condition]
+                },
+                forms: {
+                    ...emptyForms({}),
+                    boolean: [true]
+                },
+                ownership: AstPayloadOwnership.Borrowed
+            }
+        }
+    }).state
+
+    return emitPublish({
+        state: after_expr,
+        publication: {
+            statement: {
+                source: {
+                    ...emptyStatements({}),
+                    tags: [
+                        StatementsKind.Branch,
+                        StatementsKind.BreakLoop
+                    ],
+                    offsets: [
+                        0,
+                        0
+                    ],
+                    branch_condition: exit.branch_condition,
+                    branch_yes_start: exit.branch_yes_start,
+                    branch_yes_len: exit.branch_yes_len,
+                    branch_no_start: exit.branch_no_start,
+                    branch_no_len: exit.branch_no_len,
+                    branch_capture: exit.branch_capture,
+                    branch_capture_reference: exit.branch_capture_reference,
+                    branch_error_capture: exit.branch_error_capture
+                },
+                ownership: AstPayloadOwnership.Borrowed
+            }
+        }
+    }).state
 }

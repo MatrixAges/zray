@@ -1,0 +1,34 @@
+<Module>
+    <Type from="@/analysis/lower_state" as="Driver" />
+    <Type from="@/analysis/lower_state/emit" as="Emit" />
+
+    <Args
+        in={{
+            emit: Emit.EmitState,
+            program: Driver.ProgramContext
+        }}
+        out={Emit.EmitState}
+    />
+
+    <Call
+        fn="build_abi_input"
+        in={{
+            emit: $in.emit,
+            program: $in.program
+        }}
+    />
+
+    <Call
+        module="@/analysis/types/definitions/build"
+    />
+
+    <Call
+        fn="apply_abi_result"
+        in={{
+            emit: $in.emit,
+            result: $ctx.build
+        }}
+    />
+
+    <Return value={$ctx.apply_abi_result} />
+</Module>

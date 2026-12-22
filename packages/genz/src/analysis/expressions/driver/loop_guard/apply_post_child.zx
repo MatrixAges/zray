@@ -1,0 +1,135 @@
+import { emptyExpressionMap, pushScope, ScopeKind } from "@/analysis/lower_state"
+
+import setPairNames from "./set_pair_names"
+import trimIterations from "./trim_iterations"
+
+import type { LoopCapacityScope, LowerState } from "@/analysis/lower_state"
+import type { HostOp as LoopHostOp } from "@/analysis/tasks/parallel/execute/loop/model"
+import type { LoopGuardFull } from "../model"
+
+export type Input = {
+    lower: LowerState,
+    guard: LoopGuardFull,
+    op: LoopHostOp,
+    has_child: bool,
+    eligible: bool,
+    saved_loop_sym?: u32,
+    saved_loop_ip: bool,
+    saved_caps?: LoopCapacityScope,
+    child_expr?: u32
+}
+
+export type Output = {
+    lower: LowerState,
+    guard: LoopGuardFull,
+    in_place?: bool,
+    needs_represent: bool
+}
+
+export default function (in: Input): Output {
+    const { op, guard } = in
+
+    const in_place: bool? = match in.has_child && in.eligible {
+        true => in.lower.flags.loop_state_in_place,
+        _ => null
+    }
+
+    const restored_child: LowerState = match in.has_child {
+        true => {
+            ...in.lower,
+            loop_state_symbol: in.saved_loop_sym,
+            loop_capacities: in.saved_caps,
+            flags.loop_state_in_place: in.saved_loop_ip
+        },
+        _ => in.lower
+    }
+
+    const rname = op.restore_name
+
+    const after_rname = match {
+        rname.is_not_null => setPairNames({
+            lower: restored_child,
+            c_id: guard.state.c_id,
+            s_id: guard.state.s_id,
+            name: rname
+        }),
+        _ => restored_child
+    }
+
+    const after_init = match op.restore_initial.or_false {
+        true => restoreInitial(after_rname, guard),
+        _ => { lower: after_rname, guard }
+    }
+
+    const inactive = !after_init.lower.flags.state_active
+    const has_cache = after_init.lower.cache.count.is_not_zero
+    const activate = op.activate.or_false && inactive
+
+    if (activate && !has_cache) {
+        const pushed = pushScope({
+            state: after_init.lower,
+            kind: ScopeKind.Represented
+        })
+
+        return {
+            lower: {
+                ...pushed,
+                cache: emptyExpressionMap({}),
+                flags.state_active: true
+            },
+            guard: {
+                ...after_init.guard,
+                has_representation: true,
+                repr_depth: pushed.scope_stack.length
+            },
+            in_place,
+            needs_represent: false
+        }
+    }
+
+    return {
+        lower: after_init.lower,
+        guard: after_init.guard,
+        in_place,
+        needs_represent: activate && has_cache
+    }
+}
+
+function restoreInitial(
+    lower: LowerState,
+    guard: LoopGuardFull
+): { lower: LowerState, guard: LoopGuardFull } {
+    const paused = guard.paused_iterations
+
+    const unpaused: LowerState = match {
+        paused.is_not_null =>
+            { ...lower, iteration_stack: paused },
+        _ => lower
+    }
+
+    const trimmed = match guard.has_initial_scope {
+        true => trimIterations({ lower: unpaused, depth: guard.initial_depth }),
+        _ => unpaused
+    }
+
+    const cid: u64 = guard.state.c_id
+    const gname = guard.params.guard_name
+
+    const named: LowerState = match {
+        gname.is_not_null && cid < trimmed.names.length => {
+            ...trimmed,
+            names: copy(trimmed.names).with(cid, gname)
+        },
+        _ => trimmed
+    }
+
+    return {
+        lower: named,
+        guard: {
+            ...guard,
+            has_initial_scope: false,
+            paused_iterations: null,
+            params.guard_name: null
+        }
+    }
+}

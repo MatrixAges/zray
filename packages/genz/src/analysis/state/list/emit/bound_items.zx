@@ -1,27 +1,30 @@
 import { initialize } from "@/ast/context"
 import { empty as emptyFields } from "@/ast/fields"
-import { astExpressionCount } from "@/ast/rows"
 
 import view from "../view"
 import publishAst from "./publish_ast"
 
-import type { AstWriter } from "ast_rows"
+import type { EmitState } from "@/analysis/lower_state/emit"
+import type { Published } from "./execute_model"
 
 export type Input = {
-    writer: AstWriter,
+    state: EmitState,
     value: u32,
     represented: bool
 }
 
-export type Output = u32
+export type Output = Published
 
 export default function (in: Input): Output {
     if (!in.represented) {
-        return in.value
+        return {
+            state: in.state,
+            root: in.value
+        }
     }
 
     const context = initialize({
-        expression_base: astExpressionCount(in.writer),
+        expression_base: in.state.log.expr_count,
         statement_base: 0,
         field_base: 0,
         serial: 0
@@ -33,7 +36,7 @@ export default function (in: Input): Output {
     })
 
     return publishAst({
-        writer: in.writer,
+        state: in.state,
         output: {
             expressions: items.state.expressions,
             forms: items.state.forms,

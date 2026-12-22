@@ -2,6 +2,8 @@ import { max_u32 } from "core/const"
 
 import { Mode } from "@/analysis/types/shared"
 
+import { sparse_limit } from "./model"
+
 import type { Entry } from "@/analysis/types/shared"
 import type { TypeCache } from "./model"
 
@@ -21,7 +23,10 @@ export default function (in: Input): Output {
     }
 
     if (!shared) {
-        if (cache.abi_types.is_empty && cache.sparse_ids.length + entries.length <= 8) {
+        if (
+            cache.abi_types.is_empty &&
+                cache.sparse_ids.length + entries.length <= sparse_limit
+        ) {
             const added = loop({
                 ids: cache.sparse_ids,
                 values: cache.sparse_abi_types,
@@ -81,6 +86,132 @@ export default function (in: Input): Output {
         }
     }
 
+    if (cache.state_types.is_empty) {
+        const counts = countEntries(entries)
+
+        if (cache.sparse_shared.length + counts.shared <= sparse_limit) {
+            if (cache.abi_types.is_not_empty) {
+                return applyDenseAbiSparseShared(cache, entries)
+            }
+
+            if (cache.sparse_ids.length + counts.abi <= sparse_limit) {
+                return applySparseShared(cache, entries)
+            }
+
+            return applyDenseAbiSparseShared(promoteAbi(cache), entries)
+        }
+
+        return applyDenseShared(promoteShared(cache), entries)
+    }
+
+    return applyDenseShared(promoteAbi(cache), entries)
+}
+
+function countEntries(entries: Entry[]): {
+    abi: u64,
+    shared: u64
+} {
+    const zero: u64 = 0
+
+    return loop({
+        abi: zero,
+        shared: zero,
+        index: 0
+    }, {
+        while: s => s.index < entries.length,
+        next: s => {
+            if (entries[s.index].request.mode == Mode.Abi) {
+                s.abi += 1
+            } else {
+                s.shared += 1
+            }
+
+            s.index += 1
+        },
+        return: s => ({
+            abi: s.abi,
+            shared: s.shared
+        })
+    })
+}
+
+function applySparseShared(cache: TypeCache, entries: Entry[]): TypeCache {
+    const added = loop({
+        ids: cache.sparse_ids,
+        values: cache.sparse_abi_types,
+        layouts: cache.sparse_abi_layouts,
+        shared: cache.sparse_shared,
+        index: 0
+    }, {
+        while: s => s.index < entries.length,
+        next: s => {
+            const entry = entries[s.index]
+
+            if (entry.request.mode == Mode.Abi) {
+                s.ids = s.ids.push(entry.request.id).value
+                s.values = s.values.push(entry.value).value
+                s.layouts = s.layouts.push(entry.layout).value
+            } else {
+                s.shared = s.shared.push(entry).value
+            }
+
+            s.index += 1
+        },
+        return: s => ({
+            ids: s.ids,
+            values: s.values,
+            layouts: s.layouts,
+            shared: s.shared
+        })
+    })
+
+    return {
+        ...cache,
+        sparse_ids: added.ids,
+        sparse_abi_types: added.values,
+        sparse_abi_layouts: added.layouts,
+        sparse_shared: added.shared
+    }
+}
+
+function applyDenseAbiSparseShared(cache: TypeCache, entries: Entry[]): TypeCache {
+    const updated = loop({
+        abi_types: cache.abi_types,
+        abi_layouts: cache.abi_layouts,
+        shared: cache.sparse_shared,
+        index: 0
+    }, {
+        while: s => s.index < entries.length,
+        next: s => {
+            const entry = entries[s.index]
+
+            if (entry.request.mode == Mode.Abi) {
+                const idx: u64 = entry.request.id
+
+                s.abi_types[idx] = entry.value
+                s.abi_layouts[idx] = entry.layout
+            } else {
+                s.shared = s.shared.push(entry).value
+            }
+
+            s.index += 1
+        },
+        return: s => ({
+            abi_types: s.abi_types,
+            abi_layouts: s.abi_layouts,
+            shared: s.shared
+        })
+    })
+
+    return {
+        ...cache,
+        abi_types: updated.abi_types,
+        abi_layouts: updated.abi_layouts,
+        sparse_shared: updated.shared
+    }
+}
+
+function applyDenseShared(cache: TypeCache, entries: Entry[]): TypeCache {
     const updated = loop({
         abi_types: cache.abi_types,
         abi_layouts: cache.abi_layouts,
@@ -158,5 +289,50 @@ function promoteAbi(cache: TypeCache): TypeCache {
         sparse_ids: [],
         sparse_abi_types: [],
         sparse_abi_layouts: []
+    }
+}
+
+function promoteShared(cache: TypeCache): TypeCache {
+    const abi = promoteAbi(cache)
+
+    if (abi.state_types.is_not_empty) {
+        return abi
+    }
+
+    const count = abi.types.kinds.length
+
+    const seeded = loop({
+        state_types: Array.filled(count, max_u32),
+        state_layouts: Array.filled(count, max_u32),
+        view_types: Array.filled(count, max_u32),
+        index: 0
+    }, {
+        while: s => s.index < abi.sparse_shared.length,
+        next: s => {
+            const entry = abi.sparse_shared[s.index]
+            const idx: u64 = entry.request.id
+
+            if (entry.request.mode == Mode.State) {
+                s.state_types[idx] = entry.value
+                s.state_layouts[idx] = entry.layout
+            } else if (entry.request.mode == Mode.View) {
+                s.view_types[idx] = entry.value
+            }
+
+            s.index += 1
+        },
+        return: s => ({
+            state_types: s.state_types,
+            state_layouts: s.state_layouts,
+            view_types: s.view_types
+        })
+    })
+
+    return {
+        ...abi,
+        state_types: seeded.state_types,
+        state_layouts: seeded.state_layouts,
+        view_types: seeded.view_types,
+        sparse_shared: []
     }
 }

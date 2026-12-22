@@ -1,0 +1,60 @@
+import type {
+    ActiveBody,
+    IterationContext,
+    LowerFlags,
+    ProgramContext
+} from "@/analysis/lower_state"
+import type { ScopeSource } from "@/analysis/tasks/parallel/execute/model"
+
+export type Input = {
+    flags: LowerFlags,
+    program: ProgramContext,
+    body: ActiveBody,
+    used: bool[],
+    mutable_symbols: bool[],
+    in_place_state?: u32,
+    loop_symbols?: bool[],
+    iter_stack: IterationContext[],
+    scope_iteration: bool
+}
+
+export type Output = ScopeSource
+
+export default function (in: Input): Output {
+    const { flags, program, body, iter_stack } = in
+
+    const has_iter = iter_stack.is_not_empty
+    const iter_i: u64 = has_iter ? iter_stack.length - 1 : 0
+    const non_public = !flags.public_value_output && !flags.abi_state
+    const non_threaded = !flags.thread_state && non_public
+    const allow_borrow_input = flags.borrow_input && non_threaded
+    const allow_plain_input = !flags.borrow_input && non_threaded
+    const allow_thread_input = flags.thread_state && non_public
+
+    return {
+        control: body.control,
+        symbol_names: body.symbols.names,
+        constructed_outputs: program.constructed_outputs,
+        value_output: flags.value_output,
+        scalar: body.entry_flags.scalar,
+        tasks: body.entry_flags.tasks,
+        output_type: body.output_type,
+        layouts: program.layout_types,
+        used: in.used,
+        mutable_symbols: in.mutable_symbols,
+        allow_borrow_input,
+        allow_plain_input,
+        allow_thread_input,
+        in_place_state: in.in_place_state,
+        iteration_locals: match {
+            in.scope_iteration && has_iter => {
+                layouts: program.layout_types,
+                inline_lists: iter_stack[iter_i].inline_lists,
+                index: iter_stack[iter_i].symbols
+            },
+            _ => null
+        },
+        loop_symbols: in.loop_symbols,
+        layout: false
+    }
+}

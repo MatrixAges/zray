@@ -2,7 +2,7 @@
     <Type from="model" as="Transform" />
     <Type from="run_model" as="Run" />
 
-    <Args in={Run.Scoped} out={Run.Outcome} />
+    <Args in={Run.Scoped} out={Run.Dispatch} />
 
     <If
         on={$in.source.kind == Transform.TransformKind.Every ||
@@ -11,6 +11,7 @@
         <Call
             fn="work/scalar"
             in={{
+                emit: $in.source.ast.emit,
                 child: $in.source.target,
                 cursor: {
                     scope: $in.scope,
@@ -55,6 +56,7 @@
     <Call
         fn="work/scalar"
         in={{
+            emit: $ctx.scoped.emit,
             child: $in.source.target,
             cursor: {
                 scope: $in.scope,

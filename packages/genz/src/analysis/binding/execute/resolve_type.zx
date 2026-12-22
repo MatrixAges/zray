@@ -1,27 +1,49 @@
-import { materializeType, StoredType } from "lowering_host"
+import { emitMaterialize } from "@/analysis/lower_state/emit"
+import { Representation } from "@/ast/builder/types"
 
 import lowerType from "../../types/lowering/type_expression"
 import { TypeMode } from "../model"
 
-import type { Type as Input } from "./model"
-
-export type Output = u32?
+import type { Type as Input, TypeOutput as Output } from "./model"
 
 export default function (in: Input): Output {
     const [binding, mode] = in
 
-    return match mode {
-        TypeMode.None => null,
-        TypeMode.LoopLayout => binding.loop_layout,
-        TypeMode.Layout => materializeType(
-            binding.frame,
-            binding.type_id,
-            StoredType.Layout
-        ),
-        _ => lowerType([
-            binding.frame,
-            binding.type_id,
-            false
-        ])
+    if (mode == TypeMode.None) {
+        return {
+            emit: binding.emit,
+            id: null
+        }
+    }
+
+    if (mode == TypeMode.LoopLayout) {
+        return {
+            emit: binding.emit,
+            id: binding.loop_layout
+        }
+    }
+
+    if (mode == TypeMode.Layout) {
+        const res = emitMaterialize({
+            state: binding.emit,
+            type_id: binding.type_id,
+            representation: Representation.Layout
+        })
+
+        return {
+            emit: res.state,
+            id: res.id
+        }
+    }
+
+    const lowered = lowerType({
+        state: binding.emit,
+        type_id: binding.type_id,
+        iteration: false
+    })
+
+    return {
+        emit: lowered.state,
+        id: lowered.id
     }
 }

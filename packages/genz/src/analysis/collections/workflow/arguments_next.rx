@@ -1,17 +1,16 @@
 <Module>
     <Type from="run_model" as="Run" />
 
-    <Args in={Run.ArgumentsCursor} out={Run.Outcome} />
+    <Args in={Run.ArgumentNext} out={Run.Outcome} />
 
-    <Call fn="argument_request" in={$in} />
+    <Call fn="argument_request" in={$in.cursor} />
 
     <If on={$ctx.argument_request.is_not_null}>
         <Return
             value={{
+                emit: $in.emit,
                 work: {
-                    progress: {
-                        arguments: $in
-                    },
+                    progress: Run.Progress.Arguments($in.cursor),
                     child: $ctx.argument_request
                 }
             }}
@@ -21,8 +20,9 @@
     <Call
         module="finish_operation"
         in={{
-            bound: $in.operation,
-            arguments: $in.values
+            emit: $in.emit,
+            bound: $in.cursor.operation,
+            arguments: $in.cursor.values
         }}
     />
 

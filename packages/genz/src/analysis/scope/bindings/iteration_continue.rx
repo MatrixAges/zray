@@ -2,20 +2,21 @@
     <Type from="iteration" as="Iteration" />
     <Type from="step_model" as="Step" />
 
-    <Args in={Iteration.Cursor} out={Step.Outcome} />
+    <Args in={Iteration.Step} out={Step.RunResult} />
 
-    <Loop on={$in.remaining.is_not_zero && $in.binding.is_null}>
+    <Loop on={$in.cursor.remaining.is_not_zero && $in.cursor.binding.is_null}>
         <Call module="iteration_binding" in={$in} />
     </Loop>
 
-    <If on={$ctx.iteration_binding.binding.is_not_null}>
+    <If on={$ctx.iteration_binding.cursor.binding.is_not_null}>
         <Call
             fn="outcome/iteration_work"
             in={{
-                iteration: $ctx.iteration_binding,
+                emit: $ctx.iteration_binding.emit,
+                iteration: $ctx.iteration_binding.cursor,
                 work: {
                     expression: {
-                        id: $ctx.iteration_binding.binding.value,
+                        id: $ctx.iteration_binding.cursor.binding.value,
                         layout: false
                     }
                 }
@@ -25,21 +26,27 @@
         <Return value={$ctx.iteration_work} />
     </If>
 
-    <Call fn="workflow.readAstOrigin" in={$in.source.writer} />
+    <Call fn="workflow.emitOrigin" in={$ctx.iteration_binding.emit} />
 
     <Call
         fn="iteration_input"
         in={[
-            $in.source,
-            $ctx.iteration_binding.bindings,
-            $ctx.readAstOrigin,
-            $in.result
+            $ctx.iteration_binding.emit,
+            $ctx.iteration_binding.cursor.bindings,
+            $ctx.emitOrigin,
+            $in.cursor.result
         ]}
     />
 
     <Call module="../../iteration/scope/build" />
 
-    <Call fn="outcome/expression" />
+    <Call
+        fn="outcome/expression"
+        in={{
+            emit: $ctx.build.emit,
+            value: $ctx.build.value
+        }}
+    />
 
     <Return value={$ctx.expression} />
 </Module>

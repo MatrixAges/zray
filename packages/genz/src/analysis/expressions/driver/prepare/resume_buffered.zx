@@ -1,0 +1,118 @@
+import { popBufferedFrame, pushBufferedFrame } from "../modes"
+
+import type { Probe } from "@/analysis/expressions/cache"
+import type { BufferedModelWork as BufferedWork } from "@/analysis/expressions/evaluate"
+import type {
+    Resolved as CallResolved
+} from "@/analysis/invocation/execution/iteration_model"
+import type { BufferedFrame, FrameStack, ResumeBufferedAction } from "../model"
+
+export type Condition = {
+    shared: bool,
+    vector_select: bool,
+    condition: u32,
+    yes: u32,
+    no: u32
+}
+
+export type BufferedReceipt = {
+    work: BufferedWork,
+    value: u32,
+    prior?: u64
+}
+
+export type Input = [FrameStack, ResumeBufferedAction]
+
+export type Output = {
+    frames: FrameStack,
+    id: u32,
+    probe: Probe,
+    allow_pointer: bool,
+    condition?: Condition,
+    unpacked?: u32,
+    call_resolved?: CallResolved,
+    receipt?: BufferedReceipt
+}
+
+export default function (in: Input): Output {
+    const frames = in[0]
+    const next = in[1]
+    const popped = popBufferedFrame(frames)
+    const rest = popped.frames
+    const buf = popped.frame
+
+    if (buf.is_null) {
+        return emptyOutput(rest)
+    }
+
+    const id = buf.id
+    const probe = buf.probe
+    const allow_pointer = buf.guard.prev_allow_pointer
+    const cond_res = next.cond_result
+
+    const condition: Condition? = match {
+        cond_res.is_not_null => {
+            shared: buf.cond_shared,
+            vector_select: buf.cond_vector_select,
+            condition: buf.cond_test.or_zero,
+            yes: buf.cond_yes.or_zero,
+            no: cond_res
+        },
+        _ => null
+    }
+
+    const call_res = next.call_result
+    const call_prep = buf.call_prepared
+
+    const call_resolved: CallResolved? = match {
+        call_res.is_not_null && call_prep.is_not_null => {
+            prepared: call_prep,
+            result: call_res
+        },
+        _ => null
+    }
+
+    const rec_val = next.receipt
+    const work = buf.work
+
+    const receipt: BufferedReceipt? = match {
+        rec_val.is_not_null && work.is_not_null => {
+            work,
+            value: rec_val,
+            prior: next.prior
+        },
+        _ => null
+    }
+
+    const cleared_buf: BufferedFrame = {
+        ...buf,
+        work: null,
+        call_prepared: null,
+        cond_test: null,
+        cond_yes: null
+    }
+
+    return {
+        frames: pushBufferedFrame({ frames: rest, buf: cleared_buf }),
+        id,
+        probe,
+        allow_pointer,
+        condition,
+        unpacked: next.unpacked,
+        call_resolved,
+        receipt
+    }
+}
+
+function emptyOutput(frames: FrameStack): Output {
+    return {
+        frames,
+        id: 0,
+        probe: { checked: false, value: null },
+        allow_pointer: false,
+        condition: null,
+        unpacked: null,
+        call_resolved: null,
+        receipt: null
+    }
+}

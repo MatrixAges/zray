@@ -1,0 +1,87 @@
+import { ScopeKind } from "../scope"
+
+import type { LowerState as Input } from "../model"
+import type { IterationContext } from "../scope"
+import type { PopScopeOutput as Output } from "./model"
+
+export default function (in: Input): Output {
+    if (in.scope_stack.is_empty) {
+        return {
+            state: in,
+            frame: null
+        }
+    }
+
+    const top = in.scope_stack.length - 1
+    const frame = in.scope_stack[top]
+    const next_stack = in.scope_stack.pop().value
+
+    const next_state = match frame.kind {
+        ScopeKind.Represented => ({
+            ...in,
+            scope_stack: next_stack,
+            cache: frame.cache ?? in.cache,
+            flags.state_active: frame.state_active
+        }),
+        ScopeKind.Borrowed => ({
+            ...in,
+            scope_stack: next_stack,
+            flags.state_active: frame.state_active
+        }),
+        ScopeKind.Adapter => ({
+            ...in,
+            scope_stack: next_stack,
+            cache: frame.cache ?? in.cache
+        }),
+        ScopeKind.Value => ({
+            ...in,
+            scope_stack: next_stack,
+            flags.value_output: frame.value_output
+        }),
+        ScopeKind.Iteration => ({
+            ...in,
+            scope_stack: next_stack,
+            iteration_stack: trimIterations(
+                in.iteration_stack,
+                frame.iteration_depth
+            )
+        }),
+        ScopeKind.Projected => ({
+            ...in,
+            scope_stack: next_stack,
+            loop_fields: frame.loop_fields
+        }),
+        ScopeKind.Deferred => ({
+            ...in,
+            scope_stack: next_stack,
+            flags.deferred_lists: frame.deferred_lists
+        }),
+        _ => ({
+            ...in,
+            scope_stack: next_stack,
+            cache: frame.cache ?? in.cache,
+            flags.state_active: frame.state_active,
+            flags.local_regular_function: frame.local_regular_function
+        })
+    }
+
+    return {
+        state: next_state,
+        frame
+    }
+}
+
+function trimIterations(
+    stack: IterationContext[],
+    depth: u64
+): IterationContext[] {
+    return loop({
+        items: stack
+    }, {
+        while: s => s.items.length > depth,
+        next: s => {
+            s.items = s.items.pop().value
+        },
+        return: s => s.items
+    })
+}

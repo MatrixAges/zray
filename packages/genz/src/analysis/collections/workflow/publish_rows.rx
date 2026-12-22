@@ -1,20 +1,24 @@
 <Module>
     <Type from="model" as="Flow" />
 
-    <Args in={Flow.RowEmission} out={Flow.BoundValue} />
+    <Args in={Flow.RowEmission} out={Flow.BoundValueOutput} />
 
     <Call
         fn="row_layout"
-        in={$in.pick("ast", "source_type", "represented")}
+        in={$in.pick(
+            "emit",
+            "ast",
+            "source_type",
+            "represented"
+        )}
     />
 
-    <Call fn="model.readAstOrigin" in={$in.ast.writer} />
+    <Call fn="model.emitOrigin" in={$ctx.row_layout.emit} />
 
     <Call
         module="execute"
         in={{
-            frame: $in.ast.lower,
-            writer: $in.ast.writer,
+            emit: $ctx.row_layout.emit,
             rows: {
                 ...$in.rows,
                 ...$in.pick(
@@ -32,8 +36,8 @@
                     "compare"
                 ),
                 selected: $in.represented,
-                layout: $ctx.row_layout,
-                bases: $ctx.readAstOrigin
+                layout: $ctx.row_layout.value,
+                bases: $ctx.emitOrigin
             }
         }}
     />
@@ -48,6 +52,7 @@
 
     <Return
         value={{
+            emit: $ctx.execute.emit,
             root: $ctx.execute.root,
             spans: $ctx.append_spans
         }}

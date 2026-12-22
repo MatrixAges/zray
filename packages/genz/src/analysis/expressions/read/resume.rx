@@ -6,6 +6,7 @@
     <Call
         fn="evaluate"
         in={{
+            emit: $in.emit,
             cursor: $in.receipt.cursor,
             value: $in.receipt.value
         }}
@@ -15,7 +16,8 @@
         <Call
             module="finish_index"
             in={{
-                ...$in.receipt.cursor.source.pick("frame", "writer", "target_type"),
+                emit: $ctx.evaluate.emit,
+                target_type: $in.receipt.cursor.source.target_type,
                 conversion: $in.conversion,
                 root: $ctx.evaluate.expression
             }}
@@ -23,7 +25,8 @@
 
         <Return
             value={{
-                expression: $ctx.finish_index
+                emit: $ctx.finish_index.emit,
+                expression: $ctx.finish_index.value
             }}
         />
     </If>

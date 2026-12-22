@@ -3,56 +3,61 @@ import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 import { requireAllocation } from "memory"
 
-import { astExpressionCount, publish as publishAstRows } from "@/ast/rows"
+import { emitPublish } from "@/analysis/lower_state/emit"
 
 import build from "./build"
+import readOriginAst from "./read_ast"
 
-import type { AstWriter } from "ast_rows"
-import type { Table } from "core/type_table/model"
-import type { Ast } from "../model"
+import type { EmitState } from "@/analysis/lower_state/emit"
 
 export type Input = {
-    writer: AstWriter,
-    table: Ast,
-    types: Table,
+    state: EmitState,
     value: u32,
     type_id: u32,
-    active: bool,
-    selected: bool[],
-    element_storage: bool[]
+    active: bool
 }
 
-export type Output = u32
+export type Output = {
+    state: EmitState,
+    root: u32
+}
 
 export default function (in: Input): Output {
     const row: u64 = in.type_id
-    const tuple = kind(in.types.kinds[row]) == Kind.Tuple
+    const types = in.state.cache.types
+    const selected = in.state.cache.selected
+    const element_storage = in.state.cache.element_storage
+    const table = readOriginAst(in.state.log)
+    const tuple = kind(types.kinds[row]) == Kind.Tuple
 
     const pruned =
-        row < in.element_storage.length && in.element_storage[row]
+        row < element_storage.length && element_storage[row]
 
     const output = build({
-        table: in.table,
+        table,
         value: in.value,
         active: in.active,
-        selected: in.active && in.selected[row] && !pruned,
+        selected: in.active && selected[row] && !pruned,
         is_tuple: tuple,
-        arity: tuple ? in.types.second[row] : 0,
-        expression_base: astExpressionCount(in.writer)
+        arity: tuple ? types.second[row] : 0,
+        expression_base: in.state.log.expr_count
     })
 
     requireAllocation(output.valid)
 
-    const published = publishAstRows([
-        in.writer,
-        {
+    const published = emitPublish({
+        state: in.state,
+        publication: {
             expression: {
                 source: output.expressions,
                 forms: output.forms,
                 ownership: AstPayloadOwnership.Owned
             }
         }
-    ])
+    })
 
-    return output.root
+    return {
+        state: published.state,
+        root: output.root
+    }
 }

@@ -1,17 +1,19 @@
 <Module>
-    <Type from="../../exports/source" as="Ast" />
+    <Type from="@/analysis/lower_state/emit" as="Emit" />
 
-    <Args in={Ast.Writer} out={void} />
+    <Args in={Emit.EmitState} out={Emit.EmitState} />
 
-    <Call fn="@/ast/rows/origin" in={$in} />
+    <Call fn="@/analysis/lower_state/emit/origin" in={$in} />
 
     <Call fn="../../standard" />
 
     <Call
         module="../../exports/rows"
         in={{
-            writer: $in,
+            emit: $in,
             rows: $ctx.standard
         }}
     />
+
+    <Return value={$ctx.rows} />
 </Module>

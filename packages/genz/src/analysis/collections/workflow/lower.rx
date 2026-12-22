@@ -2,17 +2,22 @@
     <Type from="model" as="Flow" />
     <Type from="prepare_operation" as="Source" />
     <Type from="run_model" as="Run" />
+    <Type from="@/analysis/lower_state/emit" as="Emit" />
 
-    <Args in={Source.Input} out={Run.Outcome} />
+    <Args
+        in={Source.Input & {
+            emit: Emit.EmitState
+        }}
+        out={Run.Outcome}
+    />
 
-    <Call fn="prepare_operation" in={$in} />
+    <Call fn="prepare_operation" in={$in.omit("emit")} />
 
     <Return
         value={{
+            emit: $in.emit,
             work: {
-                progress: {
-                    target: $ctx.prepare_operation
-                },
+                progress: Run.Progress.Target($ctx.prepare_operation),
                 child: $ctx.prepare_operation.target
             }
         }}

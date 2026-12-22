@@ -1,24 +1,25 @@
 <Module>
     <Type from="model" as="Execution" />
 
-    <Args in={Execution.ScopeWalk} out={Execution.ScopeWalk} />
+    <Args in={Execution.ScopeRun} out={Execution.ScopeRun} />
 
-    <Call fn="statement_input" in={$in} />
+    <Call fn="statement_input" in={$in.walk} />
 
-    <If on={$in.pending.is_not_null}>
-        <If on={$in.step.is_not_null}>
-            <Switch on={$in.step}>
+    <If on={$in.walk.pending.is_not_null}>
+        <If on={$in.walk.step.is_not_null}>
+            <Switch on={$in.walk.step}>
                 <Case value={Execution.ScopeStep.Receipt}>
                     <Call
                         module="emit_statement"
-                        in={[
-                            $in,
-                            {
-                                ...$in.pending,
+                        in={{
+                            emit: $in.emit,
+                            walk: $in.walk,
+                            prepared: {
+                                ...$in.walk.pending,
                                 statement: $ctx.statement_input,
-                                receipt: $in.step.Receipt
+                                receipt: $in.walk.step.Receipt
                             }
-                        ]}
+                        }}
                     />
 
                     <Return value={$ctx.emit_statement} />
@@ -28,34 +29,42 @@
 
         <Call
             module="emit_statement"
-            in={[
-                $in,
-                {
-                    ...$in.pending,
+            in={{
+                emit: $in.emit,
+                walk: $in.walk,
+                prepared: {
+                    ...$in.walk.pending,
                     statement: $ctx.statement_input,
                     receipt: null
                 }
-            ]}
+            }}
         />
 
         <Return value={$ctx.emit_statement} />
     </If>
 
-    <Call module="../../emit/prefix" in={$ctx.statement_input} />
+    <Call
+        module="../../emit/prefix"
+        in={{
+            emit: $in.emit,
+            statement: $ctx.statement_input
+        }}
+    />
 
     <Call fn="../../emit/is_parallel" in={$ctx.statement_input.route} />
 
     <Call
         module="emit_statement"
-        in={[
-            $in,
-            {
+        in={{
+            emit: $ctx.prefix.emit,
+            walk: $in.walk,
+            prepared: {
                 statement: $ctx.statement_input,
-                prefix: $ctx.prefix.or_zero,
+                prefix: $ctx.prefix.span.or_zero,
                 parallel: $ctx.is_parallel,
-                uses_context: $ctx.prefix.is_not_null
+                uses_context: $ctx.prefix.span.is_not_null
             }
-        ]}
+        }}
     />
 
     <Return value={$ctx.emit_statement} />

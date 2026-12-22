@@ -2,26 +2,31 @@
     <Type from="model" as="Execution" />
     <Type from="outcome_model" as="Outcome" />
 
-    <Args in={Execution.ScheduleWalk} out={Outcome.Outcome} />
+    <Args in={Execution.WalkRun} out={Outcome.OutcomeEnvelope} />
 
-    <Loop on={$in.running && !$in.waiting}>
+    <Loop on={$in.walk.running && !$in.walk.waiting}>
         <Call module="next_action" in={$in} />
     </Loop>
 
-    <If on={$ctx.next_action.waiting}>
-        <Call fn="outcome/walk" in={$ctx.next_action} />
+    <If on={$ctx.next_action.walk.waiting}>
+        <Call fn="outcome/walk" in={$ctx.next_action.walk} />
 
         <If on={$ctx.walk.is_not_null}>
-            <Return value={$ctx.walk} />
+            <Return
+                value={{
+                    emit: $ctx.next_action.emit,
+                    outcome: $ctx.walk
+                }}
+            />
         </If>
     </If>
 
-    <If on={$ctx.next_action.index == $in.plan.actions.length}>
+    <If on={$ctx.next_action.walk.index == $in.walk.plan.actions.length}>
         <Call
             fn="publication"
             in={[
-                $ctx.next_action.child,
-                $ctx.next_action.effects
+                $ctx.next_action.walk.child,
+                $ctx.next_action.walk.effects
             ]}
         />
 
@@ -32,14 +37,19 @@
             }}
         />
 
-        <Return value={$ctx.result} />
+        <Return
+            value={{
+                emit: $ctx.next_action.emit,
+                outcome: $ctx.result
+            }}
+        />
     </If>
 
     <Call
         fn="publication"
         in={[
             null,
-            $ctx.next_action.effects
+            $ctx.next_action.walk.effects
         ]}
     />
 
@@ -50,5 +60,10 @@
         }}
     />
 
-    <Return value={$ctx.result} />
+    <Return
+        value={{
+            emit: $ctx.next_action.emit,
+            outcome: $ctx.result
+        }}
+    />
 </Module>

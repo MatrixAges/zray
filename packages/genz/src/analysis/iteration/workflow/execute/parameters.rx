@@ -1,12 +1,12 @@
 <Module>
     <Type from="model" as="Loop" />
 
-    <Args in={Loop.Parameters} out={Loop.ParametersOutcome} />
+    <Args in={Loop.Parameters} out={Loop.ParametersResult} />
 
     <Call
         fn="create_identifier"
         in={{
-            writer: $in.writer,
+            emit: $in.emit,
             prefix: "loop_seed_"
         }}
     />
@@ -14,7 +14,8 @@
     <Call
         module="prepare_fields"
         in={{
-            ...$in.omit("name", "membership"),
+            ...$in.omit("emit", "name", "membership"),
+            emit: $ctx.create_identifier.emit,
             seed: $ctx.create_identifier.expression
         }}
     />
@@ -22,16 +23,17 @@
     <Call
         module="prepare_capacities"
         in={{
-            ...$in.omit("name", "membership"),
+            ...$in.omit("emit", "name", "membership"),
+            emit: $ctx.prepare_fields.emit,
             seed: $ctx.create_identifier.expression,
-            skip: $ctx.prepare_fields.is_not_null
+            skip: $ctx.prepare_fields.projected.is_not_null
         }}
     />
 
     <Call
         fn="track_change"
         in={{
-            writer: $in.writer,
+            emit: $ctx.prepare_capacities.emit,
             enabled: $in.initial_plan.track
         }}
     />
@@ -50,19 +52,22 @@
         in={$in.parameters.pick("names", "condition", "step")}
     />
 
-    <If on={$ctx.prepare_fields.is_not_null}>
+    <If on={$ctx.prepare_fields.projected.is_not_null}>
         <Return
             value={{
-                seed: $ctx.create_identifier.expression,
-                seed_name: $ctx.create_identifier.name,
-                changed_name: $ctx.track_change,
-                fields: $ctx.prepare_fields.projection,
-                plan: $ctx.prepare_fields.plan,
-                capacities: $ctx.prepare_fields.plan.capacities,
-                binding: {
-                    name: $in.name,
-                    ...$ctx.capture,
-                    ...$ctx.plan
+                emit: $ctx.track_change.emit,
+                outcome: {
+                    seed: $ctx.create_identifier.expression,
+                    seed_name: $ctx.create_identifier.name,
+                    changed_name: $ctx.track_change.name,
+                    fields: $ctx.prepare_fields.projected.projection,
+                    plan: $ctx.prepare_fields.projected.plan,
+                    capacities: $ctx.prepare_fields.projected.plan.capacities,
+                    binding: {
+                        name: $in.name,
+                        ...$ctx.capture,
+                        ...$ctx.plan
+                    }
                 }
             }}
         />
@@ -70,16 +75,19 @@
 
     <Return
         value={{
-            seed: $ctx.create_identifier.expression,
-            seed_name: $ctx.create_identifier.name,
-            changed_name: $ctx.track_change,
-            fields: null,
-            plan: null,
-            capacities: $ctx.prepare_capacities,
-            binding: {
-                name: $in.name,
-                ...$ctx.capture,
-                ...$ctx.plan
+            emit: $ctx.track_change.emit,
+            outcome: {
+                seed: $ctx.create_identifier.expression,
+                seed_name: $ctx.create_identifier.name,
+                changed_name: $ctx.track_change.name,
+                fields: null,
+                plan: null,
+                capacities: $ctx.prepare_capacities.capacities,
+                binding: {
+                    name: $in.name,
+                    ...$ctx.capture,
+                    ...$ctx.plan
+                }
             }
         }}
     />

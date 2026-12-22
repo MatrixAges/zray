@@ -1,0 +1,30 @@
+import type { StoreMode } from "core/function_table/complete"
+import type { ActiveBody } from "@/analysis/lower_state"
+import type { LowerSnapshot } from "../model"
+
+export type Input = [LowerSnapshot, ActiveBody]
+
+export type Output = {
+    store_mode: StoreMode,
+    store_count: u64,
+    capture: bool,
+    count: u64,
+    current_gen: u32,
+    gens: u32[],
+    values: u32[]
+}
+
+export default function (in: Input): Output {
+    const snapshot = in[0]
+    const body = in[1]
+
+    return {
+        count: snapshot.cache.count,
+        current_gen: snapshot.cache.current_gen,
+        gens: snapshot.cache.gens,
+        values: snapshot.cache.values,
+        store_mode: body.effective_store_mode ?? body.store_mode,
+        store_count: body.stores.handles.length,
+        capture: snapshot.capture.is_not_null
+    }
+}

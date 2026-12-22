@@ -1,20 +1,23 @@
-import type { AstWriter } from "ast_rows"
-import type { Lowering } from "lowering_host"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { WithSpan } from "@/ast/statements"
 import type { Borrow } from "../../resources/prepare/model"
 import type { Output } from "./model"
 
 export type Execute = Borrow & {
-    writer: AstWriter,
     value: u32
 }
 
 export type PublishAst = {
-    frame: Lowering,
-    writer: AstWriter,
+    emit: EmitState,
     output: Output
 }
 
-export type Published = WithSpan
+export type Published = {
+    emit: EmitState,
+    value: WithSpan
+}
 
-export type Result = Published?
+export type Result = {
+    emit: EmitState,
+    value?: WithSpan
+}

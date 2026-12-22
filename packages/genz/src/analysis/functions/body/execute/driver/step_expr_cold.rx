@@ -1,0 +1,54 @@
+<Module>
+    <Type from="model" as="Driver" />
+
+    <Args in={Driver.LoopState} out={Driver.LoopState} />
+
+    <Call
+        module="@/analysis/expressions/driver/step_once"
+        in={{
+            state: {
+                emit: $in.emit,
+                frames: $in.expr_frames,
+                next: $in.expr_next,
+                running: true,
+                result_value: $in.expr_value,
+                result_receipt: $in.expr_receipt
+            },
+            program: $in.program,
+            body: $in.body
+        }}
+    />
+
+    <If on={$ctx.step_once.running}>
+        <Return
+            value={{
+                ...$in,
+                emit: $ctx.step_once.emit,
+                expr_frames: $ctx.step_once.frames,
+                expr_next: $ctx.step_once.next
+            }}
+        />
+
+        <Else>
+            <Call fn="read_sync" in={$ctx.step_once.emit.lower} />
+            <Call fn="empty_reply" in={{}} />
+
+            <Return
+                value={{
+                    ...$in,
+                    emit: $ctx.step_once.emit,
+                    expr_frames: $ctx.step_once.frames,
+                    expr_next: $ctx.step_once.next,
+                    expr_running: false,
+                    expr_value: $ctx.step_once.result_value,
+                    expr_receipt: $ctx.step_once.result_receipt,
+                    reply: {
+                        ...$ctx.empty_reply,
+                        stmt_receipt: $ctx.step_once.result_receipt,
+                        stmt_sync: $ctx.read_sync
+                    }
+                }}
+            />
+        </Else>
+    </If>
+</Module>

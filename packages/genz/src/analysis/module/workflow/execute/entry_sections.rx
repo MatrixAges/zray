@@ -8,31 +8,39 @@
 
     <Call module="../../exports/publish" />
 
-    <Call fn="constant_inputs" in={$in[0]} />
+    <Call
+        fn="constant_inputs"
+        in={{
+            ...$in[0].omit("emit"),
+            emit: $ctx.publish.emit
+        }}
+    />
 
     <Call module="../../constants/run" />
 
     <If on={!$in[0].type_only}>
-        <Call fn="shape_inputs" in={$in[0]} />
-
-        <Call module="@/analysis/shape/publish" />
+        <Call
+            module="shape_publish"
+            in={{
+                emit: $ctx.run,
+                shape: $in[0].shape
+            }}
+        />
 
         <Call
             module="../../exports/publish_contracts"
             in={{
-                writer: $in[0].writer,
-                frame: $in[0].frame,
+                emit: $ctx.shape_publish,
                 ...$in[0].shape.pick("input", "output"),
-                missing_input: $ctx.publish.input,
-                missing_output: $ctx.publish.output
+                missing_input: $ctx.publish.contracts.input,
+                missing_output: $ctx.publish.contracts.output
             }}
         />
 
         <Call
             module="pending_store"
             in={{
-                writer: $in[0].writer,
-                frame: $in[0].frame,
+                emit: $ctx.publish_contracts,
                 ids: $in[0].store_types,
                 name: $in[0].pending_name
             }}
@@ -48,6 +56,7 @@
 
         <Return
             value={{
+                emit: $ctx.pending_store,
                 valid: true,
                 next: $ctx.public_entries
             }}
@@ -58,7 +67,7 @@
         <Call
             fn="c_exports/enqueue"
             in={{
-                writer: $in[0].writer,
+                emit: $ctx.run,
                 c_exports: $in[0].c_exports
             }}
         />
@@ -67,6 +76,7 @@
 
         <Return
             value={{
+                emit: $ctx.enqueue,
                 valid: true,
                 next: {
                     operation: $ctx.submit,
@@ -84,6 +94,7 @@
 
     <Return
         value={{
+            emit: $ctx.run,
             valid: true
         }}
     />

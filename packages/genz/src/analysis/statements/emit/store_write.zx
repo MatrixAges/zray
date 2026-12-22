@@ -1,39 +1,42 @@
-import {
-    AstPayloadOwnership
-} from "ast_rows"
+import { AstPayloadOwnership } from "ast_rows"
 import { requireAllocation } from "memory"
 
-import { astExpressionCount, publish as publishAstRows } from "@/ast/rows"
+import { emitPublish } from "@/analysis/lower_state/emit"
 
 import storeTarget from "../basic/store_target"
 
-import type { AstWriter } from "ast_rows"
+import type { EmitState } from "@/analysis/lower_state/emit"
 
 export type Input = {
-    writer: AstWriter,
+    emit: EmitState,
     slot: u32
 }
 
-export type Output = u32
+export type Output = {
+    emit: EmitState,
+    root: u32
+}
 
 export default function (in: Input): Output {
     const target = storeTarget({
-        writer: in.writer,
         slot: in.slot,
-        base: astExpressionCount(in.writer)
+        base: in.emit.log.expr_count
     })
 
     requireAllocation(target.valid)
 
-    const published = publishAstRows([
-        in.writer,
-        {
+    const published = emitPublish({
+        state: in.emit,
+        publication: {
             expression: {
                 source: target.nodes,
                 ownership: AstPayloadOwnership.Borrowed
             }
         }
-    ])
+    })
 
-    return target.root
+    return {
+        emit: published.state,
+        root: target.root
+    }
 }

@@ -4,71 +4,78 @@
 
     <Args in={Step.Body} out={Worker.Output} />
 
+    <Call fn="@/analysis/lower_state/emit.emitOrigin" in={$in.emit} />
+
     <Call
         fn="@/analysis/statements/rows.lowerType"
-        in={[
-            $in.prepared.source.lower,
-            $in.prepared.source.result_type,
-            false
-        ]}
+        in={{
+            state: $in.emit,
+            type_id: $in.prepared.source.result_type,
+            iteration: false
+        }}
     />
-
-    <Call fn="../../rows.astStatementCount" in={$in.prepared.source.writer} />
 
     <Call
         module="discard"
         in={{
-            writer: $in.prepared.source.writer,
+            emit: $ctx.lowerType.state,
             captures: $in.prepared.source.captures,
             process: $in.prepared.source.process,
             body: $in.state
         }}
     />
 
-    <Call
-        fn="@/ast/rows/collect_spans"
-        in={[
-            $in.prepared.source.writer,
-            [],
-            [],
-            $in.state.references,
-            0,
-            false,
-            false
-        ]}
-    />
+    <Task name="ref_span" out={$ctx.collectAstSpans}>
+        <Call
+            fn="../../rows.collectAstSpans"
+            in={{
+                emit: $ctx.discard.emit,
+                starts: [],
+                counts: [],
+                parts: $in.state.references,
+                last: 0,
+                at_tail: false,
+                declarations: false
+            }}
+        />
+    </Task>
 
-    <Call fn="reference" />
+    <Call fn="reference" in={$ctx.task.ref_span.span} />
 
-    <Call
-        fn="../../rows.collectAstSpans"
-        in={[
-            $in.prepared.source.writer,
-            [
-                $ctx.astStatementCount,
-                $ctx.reference.start
-            ],
-            [
-                $ctx.discard - $ctx.astStatementCount,
-                $ctx.reference.count
-            ],
-            [],
-            0,
-            true,
-            false
-        ]}
-    />
+    <Task name="body_span" out={$ctx.collectAstSpans}>
+        <Call
+            fn="../../rows.collectAstSpans"
+            in={{
+                emit: $ctx.task.ref_span.emit,
+                starts: [
+                    $ctx.emitOrigin.statement_base,
+                    $ctx.reference.start
+                ],
+                counts: [
+                    $ctx.discard.count - $ctx.emitOrigin.statement_base,
+                    $ctx.reference.count
+                ],
+                parts: [],
+                last: 0,
+                at_tail: true,
+                declarations: false
+            }}
+        />
+    </Task>
 
-    <Call fn="rows.joinedRange" />
+    <Call fn="rows.joinedRange" in={$ctx.task.body_span.span} />
 
     <Call
         fn="finish_input"
         in={[
-            $in.prepared.source,
+            {
+                ...$in.prepared.source,
+                emit: $ctx.task.body_span.emit
+            },
             $in.prepared.name,
             $in.prepared.source.auxiliary_base,
             $in.lowered,
-            $ctx.lowerType,
+            $ctx.lowerType.id,
             $in.prepared.parameters,
             $ctx.joinedRange
         ]}
@@ -78,7 +85,8 @@
 
     <Return
         value={{
-            worker: $ctx.finish,
+            emit: $ctx.finish.emit,
+            worker: $ctx.finish.worker,
             captures: $in.prepared.source.captures
         }}
     />

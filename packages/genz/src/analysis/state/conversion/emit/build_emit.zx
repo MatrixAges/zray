@@ -1,0 +1,115 @@
+import {
+    arguments as growthArguments,
+    invoke as growthInvoke,
+    target as growthTarget
+} from "@/analysis/growth"
+import { fresh } from "@/ast"
+import { identifier, operand_prefix } from "@/ast/context"
+import { binding } from "@/ast/statements"
+
+import advanceState from "./advance_state"
+import event from "./event"
+import helperCall from "./helper_call"
+import helperEligible from "./helper_eligible"
+import initialize from "./initialize"
+import publish from "./publish"
+import {
+    finish as rowsFinish,
+    prepare as rowsPrepare,
+    reserveInput,
+    reserveResult
+} from "./rows"
+
+import type { Input, Output, Reserve, Reserved, State, Step } from "./model"
+
+export default function (in: Input): Output {
+    if (helperEligible(in)) {
+        return helperCall(in)
+    }
+
+    const initial = initialize(in)
+    const flush_rows: bool? = false
+
+    const walked = loop({
+        source: in,
+        state: initial,
+        flush_rows,
+        running: initial.index < in.plan.events.length && initial.context.valid
+    }, {
+        while: current => current.running,
+        next: current => {
+            const ev = event(current)
+
+            if (ev.enter_rows) {
+                current = advanceState({
+                    ...current,
+                    state: enterRows(ev.step)
+                })
+            } else {
+                current = advanceState({
+                    ...current,
+                    state: ev.step.state
+                })
+            }
+        },
+        return: current => current.state
+    })
+
+    return publish(walked)
+}
+
+function enterRows(step: Step): State {
+    const plan = rowsPrepare(step)
+    const target = reserveRows(plan.reserve)
+
+    return rowsFinish({
+        step,
+        plan,
+        target
+    })
+}
+
+function reserveRows(reserve: Reserve): Reserved {
+    const g0 = reserveInput(reserve)
+    const g1 = growthArguments(g0)
+
+    const callee_res = growthTarget({
+        context: g1.context,
+        operation: g1.source.operation,
+        shared: g1.source.shared
+    })
+
+    const g2 = growthInvoke({
+        ...g1,
+        context: callee_res.state,
+        callee: callee_res.id
+    })
+
+    const name = fresh({
+        serial: g2.context.serial,
+        prefix: operand_prefix
+    })
+
+    const body = binding({
+        table: g2.body,
+        base: 0,
+        name: name.name,
+        value: g2.root
+    })
+
+    const value = identifier({
+        state: {
+            ...g2.context,
+            serial: name.serial,
+            valid: g2.context.valid && body.valid
+        },
+        name: name.name
+    })
+
+    return reserveResult({
+        ...g2,
+        context: value.state,
+        body: body.table,
+        root: value.id
+    })
+}

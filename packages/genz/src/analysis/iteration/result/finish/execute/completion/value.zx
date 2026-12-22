@@ -1,45 +1,103 @@
-import { convertStateValue, StateValueMode } from "ast_rows"
+import { StateValueMode } from "ast_rows"
+
+import { convertStateValue } from "@/analysis/state/conversion"
 
 import { Completion } from "../../model"
 
+import type { StateConversion } from "ast_rows"
 import type { Guard } from "@/analysis/aggregate/binding"
-import type { Value as Output } from "../../model"
-import type { Complete } from "../model"
+import type { EmitState } from "@/analysis/lower_state/emit"
+import type { Complete, ValueOutput as Output } from "../model"
 
-export type Input = [Complete, u32?, u32?]
+export type Input = [
+    EmitState,
+    Complete,
+    u32?,
+    u32?
+]
+
+export type ResolveSpec = {
+    emit: EmitState,
+    completion: Completion,
+    prepared: StateConversion,
+    type_id: u32,
+    state: u32,
+    converted: u32?
+}
 
 export default function (in: Input): Output {
-    const [completion_input, condition, converted] = in
-    const [request, completion, prepared] = completion_input
-    const { writer, type_id, state, initial } = request
+    const [
+        emit,
+        completion_input,
+        condition,
+        converted
+    ] = in
 
-    const value = match completion {
-        Completion.Prepared => prepared.root,
-        Completion.GuardPrepared => prepared.root,
-        Completion.GuardDeep => converted ?? state,
-        Completion.GuardConstruct =>
-            convertStateValue(
-                writer,
-                type_id,
-                state,
-                StateValueMode.Construct,
-                false,
-                null
-            ).root,
-        _ => state
-    }
+    const [request, completion, prepared] = completion_input
+    const { type_id, state, initial } = request
+
+    const resolved = resolveCompletion({
+        emit,
+        completion,
+        prepared,
+        type_id,
+        state,
+        converted
+    })
 
     const guard: Guard? = match {
         condition.is_null => null,
         _ => {
             condition,
-            yes: value,
+            yes: resolved.value,
             no: initial
         }
     }
 
     return {
-        root: value,
-        guard
+        emit: resolved.emit,
+        value: {
+            root: resolved.value,
+            guard
+        }
+    }
+}
+
+function resolveCompletion(spec: ResolveSpec): { emit: EmitState, value: u32 } {
+    const { emit, completion, prepared, type_id, state, converted } = spec
+
+    if (completion == Completion.Prepared || completion == Completion.GuardPrepared) {
+        return {
+            emit,
+            value: prepared.root
+        }
+    }
+
+    if (completion == Completion.GuardDeep) {
+        return {
+            emit,
+            value: converted ?? state
+        }
+    }
+
+    if (completion == Completion.GuardConstruct) {
+        const conv = convertStateValue({
+            state: emit,
+            type_id,
+            value: state,
+            mode: StateValueMode.Construct,
+            bind: false,
+            ownership: null
+        })
+
+        return {
+            emit: conv.state,
+            value: conv.conversion.root
+        }
+    }
+
+    return {
+        emit,
+        value: state
     }
 }

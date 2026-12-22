@@ -1,20 +1,19 @@
 import integers from "std:integer"
 
-import hasAtomic from "../../types/has_atomic"
+import { hasAtomic } from "../../types"
 import { value_route } from "../block/const"
 
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Input as Binding } from "../../binding/execute/model"
 import type { BorrowedOperand } from "../../value/call/argument/borrow/model"
 import type { Input as Statement } from "./model"
 
-export type Input = [Statement, BorrowedOperand]
+export type Input = [EmitState, Statement, BorrowedOperand]
 
-export type Output = {
-    publication?: Binding
-}
+export type Output = Binding
 
 export default function (in: Input): Output {
-    const [source, prepared] = in
+    const [emit, source, prepared] = in
     const { context, statement, route } = source
 
     const bits: u64 = route
@@ -29,24 +28,21 @@ export default function (in: Input): Output {
     const mutable = used && hasAtomic({ types: context.types, id: type_id })
 
     return {
-        publication: {
-            frame: context.frame,
-            writer: context.writer,
-            parts: copy(prepared.parts),
-            last: prepared.last,
-            policy: {
-                has_symbol: true,
-                used,
-                by_value,
-                loop_field: false,
-                mutable
-            },
-            name: match {
-                used => context.names[row],
-                _ => []
-            },
-            type_id,
-            value: prepared.root
-        }
+        emit,
+        parts: copy(prepared.parts),
+        last: prepared.last,
+        policy: {
+            has_symbol: true,
+            used,
+            by_value,
+            loop_field: false,
+            mutable
+        },
+        name: match {
+            used => context.names[row],
+            _ => []
+        },
+        type_id,
+        value: prepared.root
     }
 }

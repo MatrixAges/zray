@@ -1,36 +1,44 @@
 <Module>
     <Type from="evaluate_model" as="Literal" />
     <Type from="publication" as="Rows" />
+    <Type from="@/analysis/lower_state/emit" as="Emit" />
 
-    <Args in={Literal.Finish} out={Rows.Input.Omit("reads")} />
+    <Args
+        in={Literal.Finish}
+        out={{
+            emit: Emit.EmitState,
+            publication: Rows.Input.Omit("emit", "reads")
+        }}
+    />
 
     <Call
         fn="layout"
         in={{
-            frame: $in.prepared.literal.frame,
+            emit: $in.emit,
             type_id: $in.prepared.literal.type_id,
             prepared: $in.prepared.layout
         }}
     />
 
-    <Call fn="@/ast/rows/origin" in={$in.prepared.literal.writer} />
+    <Call fn="@/analysis/lower_state/emit.emitOrigin" in={$ctx.layout.emit} />
 
     <Return
         value={{
-            ...$in.prepared.literal.pick(
-                "frame",
-                "writer",
-                "mode",
-                "types",
-                "type_id",
-                "field_indices"
-            ),
-            ...$in.evaluated,
-            layout: $ctx.layout,
-            element: $in.prepared.element,
-            evaluation: $in.prepared.literal.operands,
-            field_values: $in.field_values,
-            bases: $ctx.origin
+            emit: $ctx.layout.emit,
+            publication: {
+                ...$in.prepared.literal.pick(
+                    "mode",
+                    "types",
+                    "type_id",
+                    "field_indices"
+                ),
+                ...$in.evaluated,
+                layout: $ctx.layout.id,
+                element: $in.prepared.element,
+                evaluation: $in.prepared.literal.operands,
+                field_values: $in.field_values,
+                bases: $ctx.emitOrigin
+            }
         }}
     />
 </Module>

@@ -6,22 +6,26 @@
     <Call
         fn="initial"
         in={{
-            ...$in.cursor.source.pick("frame", "writer", "selected"),
-            in_place: $in.cursor.source.in_place &&
-                $in.cursor.boxes.is_not_null && $in.cursor.boxes.boxed.is_null,
+            emit: $in.emit,
+            boxes: $in.cursor.boxes,
+            selected: $in.cursor.source.selected,
+            in_place: $in.cursor.source.in_place,
             value: $in.value
         }}
     />
 
     <If
-        on={$in.cursor.source.selected && $in.cursor.source.change.positions.is_empty}
+        on={$in.cursor.source.selected &&
+            $in.cursor.source.change.positions.is_empty &&
+            $in.cursor.source.nested.is_null}
     >
         <Return
             value={{
+                emit: $ctx.initial.emit,
                 work: {
                     cursor: {
                         ...$in.cursor,
-                        initial: $ctx.initial
+                        initial: $ctx.initial.initial
                     },
                     child: $in.cursor.source.change.field_value
                 }
@@ -32,8 +36,11 @@
     <Call
         module="update_suffix"
         in={{
-            ...$in.cursor,
-            initial: $ctx.initial
+            emit: $ctx.initial.emit,
+            cursor: {
+                ...$in.cursor,
+                initial: $ctx.initial.initial
+            }
         }}
     />
 

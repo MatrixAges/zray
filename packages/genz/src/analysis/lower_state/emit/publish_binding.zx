@@ -1,0 +1,65 @@
+import integers from "std:integer"
+import { AstPayloadOwnership } from "ast_rows"
+
+import { packSpan } from "@/ast/log"
+import { empty as emptyStatements } from "@/ast/statements"
+
+import emitPublish from "./publish"
+
+import type { BindingRows } from "ast_rows"
+import type { EmitState } from "./model"
+
+export type Input = {
+    emit: EmitState,
+    rows: BindingRows
+}
+
+export type Output = {
+    emit: EmitState,
+    span: u64
+}
+
+export default function (in: Input): Output {
+    const start = in.emit.log.stmt_count
+    const count = in.rows.tags.length
+
+    const next_emit = match {
+        count.is_not_zero => emitPublish({
+            state: in.emit,
+            publication: {
+                statement: {
+                    source: {
+                        ...emptyStatements({}),
+                        ...in.rows.pick(
+                            "tags",
+                            "offsets",
+                            "constant_name",
+                            "constant_type_expr",
+                            "constant_value",
+                            "constant_exported",
+                            "discard",
+                            "break_value_label",
+                            "break_value_value"
+                        )
+                    },
+                    variables: in.rows.pick(
+                        "variable_name",
+                        "variable_type_expr",
+                        "variable_value",
+                        "variable_exported"
+                    ),
+                    ownership: AstPayloadOwnership.Owned
+                }
+            }
+        }).state,
+        _ => in.emit
+    }
+
+    return {
+        emit: next_emit,
+        span: packSpan({
+            start,
+            len: integers.narrow(count)
+        })
+    }
+}

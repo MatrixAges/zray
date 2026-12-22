@@ -1,12 +1,16 @@
-import type { AstOrigin } from "ast_rows"
-import type { Execute } from "./execute/execute_model"
+import type { LogOrigin } from "@/ast/log"
 import type { Origin, Request } from "./model"
-import type { Output as Preparation } from "./prepare/model"
+import type { Prepared } from "./prepare"
+
+export type Target = {
+    value: u32,
+    target?: u32
+}
 
 export type Input = [
-    Execute,
-    Preparation,
-    AstOrigin,
+    Target,
+    Prepared,
+    LogOrigin,
     Origin?
 ]
 
@@ -30,6 +34,6 @@ export default function (in: Input): Output {
         ),
         origin,
         value: source.value,
-        target: source.preparation.target
+        target: source.target
     }
 }

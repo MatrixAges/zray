@@ -1,0 +1,157 @@
+import type { ExpressionDetails, ExpressionForms } from "ast_rows"
+import type { ExpressionPublication as RawExpressionPublication } from "@/ast/rows"
+import type { ExpressionChunk } from "./model"
+
+export type Input = RawExpressionPublication
+
+export type Output = ExpressionChunk
+
+export default function (in: Input): Output {
+    if (in.details.is_null) {
+        return {
+            source: in.source,
+            forms: in.forms,
+            details: null,
+            arms: null
+        }
+    }
+
+    const { selection, layouts, extensions } = in.details
+
+    const base = emptyDetails()
+
+    if (selection.is_not_null) {
+        return {
+            source: in.source,
+            forms: in.forms,
+            arms: selection.arms,
+            details: {
+                ...base,
+                ...selection.columns,
+                const_pointer: [],
+                tuple_type: [],
+                many_pointer: []
+            }
+        }
+    }
+
+    if (layouts.is_not_null) {
+        return {
+            source: in.source,
+            forms: {
+                ...emptyForms(),
+                ...layouts.pick("primitive", "pointer", "const_slice")
+            },
+            arms: null,
+            details: match {
+                extensions.is_not_null => {
+                    ...base,
+                    ...layouts.omit("primitive", "pointer", "const_slice"),
+                    ...extensions.pick(
+                        "error_set",
+                        "error_union_payload",
+                        "error_union_errors",
+                        "error_union_inferred"
+                    ),
+                    many_pointer: [],
+                    selection_subject: [],
+                    selection_arms_start: [],
+                    selection_arms_len: []
+                },
+                _ => {
+                    ...base,
+                    ...layouts.omit("primitive", "pointer", "const_slice"),
+                    many_pointer: [],
+                    selection_subject: [],
+                    selection_arms_start: [],
+                    selection_arms_len: []
+                }
+            }
+        }
+    }
+
+    return {
+        source: in.source,
+        forms: in.forms,
+        arms: null,
+        details: match {
+            extensions.is_not_null => {
+                ...base,
+                ...extensions,
+                const_pointer: [],
+                tuple_type: [],
+                many_pointer: in.details.many_pointer.or_empty,
+                selection_subject: [],
+                selection_arms_start: [],
+                selection_arms_len: []
+            },
+            _ => {
+                ...base,
+                many_pointer: in.details.many_pointer.or_empty
+            }
+        }
+    }
+}
+
+function emptyForms(): ExpressionForms {
+    return {
+        float: [],
+        boolean: [],
+        string: [],
+        enum_literal: [],
+        error_value: [],
+        primitive: [],
+        object_type_expr: [],
+        object_fields_start: [],
+        object_fields_len: [],
+        tuple: [],
+        array_element_type: [],
+        array_values: [],
+        address_of: [],
+        optional_unwrap: [],
+        const_slice: [],
+        aligned_const_slice_alignment: [],
+        aligned_const_slice_element: [],
+        pointer: [],
+        fixed_array_type_length: [],
+        fixed_array_type_element: [],
+        conditional_condition: [],
+        conditional_yes: [],
+        conditional_no: [],
+        conditional_capture: [],
+        conditional_error_capture: []
+    }
+}
+
+function emptyDetails(): ExpressionDetails {
+    return {
+        catch_scope_value: [],
+        catch_scope_capture: [],
+        catch_scope_body_start: [],
+        catch_scope_body_len: [],
+        mutable_slice: [],
+        error_union_payload: [],
+        error_union_errors: [],
+        error_union_inferred: [],
+        namespace_type_start: [],
+        namespace_type_len: [],
+        error_set: [],
+        optional_type: [],
+        struct_type_start: [],
+        struct_type_len: [],
+        extern_struct_type_start: [],
+        extern_struct_type_len: [],
+        union_type_start: [],
+        union_type_len: [],
+        container_type_fields_start: [],
+        container_type_fields_len: [],
+        container_type_declarations_start: [],
+        container_type_declarations_len: [],
+        const_pointer: [],
+        tuple_type: [],
+        many_pointer: [],
+        selection_subject: [],
+        selection_arms_start: [],
+        selection_arms_len: []
+    }
+}

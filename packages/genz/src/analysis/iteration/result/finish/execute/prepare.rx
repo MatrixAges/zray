@@ -11,14 +11,18 @@
         <Call
             fn="finish_early"
             in={[
-                $in.source[0].pick("frame", "writer", "state"),
+                {
+                    emit: $in.emit,
+                    state: $in.source[0].state
+                },
                 $in.source[1].preparation
             ]}
         />
 
         <Return
             value={{
-                value: $ctx.finish_early,
+                emit: $ctx.finish_early.emit,
+                value: $ctx.finish_early.value,
                 history: $in.source[0].history
             }}
         />
@@ -32,7 +36,7 @@
             <Call
                 fn="prepare_model.publishOperand"
                 in={{
-                    ...$in.source[0].pick("frame", "writer"),
+                    emit: $in.emit,
                     value: $in.projection.value
                 }}
             />
@@ -40,7 +44,13 @@
             <Call
                 fn="conversion_input"
                 in={[
-                    $in.source,
+                    [
+                        {
+                            ...$in.source[0],
+                            emit: $ctx.publishOperand.emit
+                        },
+                        $in.source[1]
+                    ],
                     $ctx.publishOperand.root
                 ]}
             />
@@ -50,37 +60,43 @@
             <Call
                 fn="finish_value"
                 in={[
-                    $in.source[0].pick("frame", "writer"),
-                    $ctx.execute,
+                    {
+                        emit: $ctx.execute.state
+                    },
+                    $ctx.execute.pick("root", "parts", "last"),
                     $ctx.publishOperand.span
                 ]}
             />
 
             <Return
                 value={{
-                    value: $ctx.finish_value,
+                    emit: $ctx.finish_value.emit,
+                    value: $ctx.finish_value.value,
                     history: $in.projection.history
                 }}
             />
+
+            <Else>
+                <Call fn="prepare_model.withoutStatements" in={$in.projection.value} />
+
+                <Return
+                    value={{
+                        emit: $in.emit,
+                        value: $ctx.withoutStatements,
+                        history: $in.projection.history
+                    }}
+                />
+            </Else>
         </If>
-
-        <Call fn="prepare_model.withoutStatements" in={$in.projection.value} />
-
-        <Return
-            value={{
-                value: $ctx.withoutStatements,
-                history: $in.projection.history
-            }}
-        />
     </If>
 
     <If on={$in.source[1].preparation == Plan.Preparation.Unit}>
-        <Call fn="prepare_model.emitUnit" in={$in.source[0].writer} />
-
-        <Call fn="prepare_model.withoutStatements" />
+        <Call fn="prepare_model.emitUnit" in={$in.emit} />
+        <Call fn="prepare_model.withoutStatements" in={$ctx.emitUnit.value} />
 
         <Return
             value={{
+                emit: $ctx.emitUnit.emit,
                 value: $ctx.withoutStatements,
                 history: $in.source[0].history
             }}
@@ -90,7 +106,13 @@
     <Call
         fn="conversion_input"
         in={[
-            $in.source,
+            [
+                {
+                    ...$in.source[0],
+                    emit: $in.emit
+                },
+                $in.source[1]
+            ],
             null
         ]}
     />
@@ -100,15 +122,18 @@
     <Call
         fn="finish_value"
         in={[
-            $in.source[0].pick("frame", "writer"),
-            $ctx.execute,
+            {
+                emit: $ctx.execute.state
+            },
+            $ctx.execute.pick("root", "parts", "last"),
             null
         ]}
     />
 
     <Return
         value={{
-            value: $ctx.finish_value,
+            emit: $ctx.finish_value.emit,
+            value: $ctx.finish_value.value,
             history: $in.source[0].history
         }}
     />

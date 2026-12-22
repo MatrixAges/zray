@@ -1,3 +1,4 @@
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Operand, Prepared } from "./model"
 import type { Cursor as Path } from "./path"
 
@@ -9,6 +10,7 @@ export type Cursor = {
 }
 
 export type Input = {
+    emit: EmitState,
     cursor: Cursor,
     value?: u32
 }
@@ -24,6 +26,7 @@ export type Receipt = {
 }
 
 export type Outcome = {
+    emit: EmitState,
     expression?: u32,
     convert?: bool,
     used_symbol?: u32,

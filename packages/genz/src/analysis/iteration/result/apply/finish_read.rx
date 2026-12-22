@@ -7,6 +7,7 @@
         <Return
             value={{
                 ...$in.cursor,
+                emit: $in.result.emit,
                 pending: $in.result.work
             }}
         />
@@ -16,22 +17,19 @@
     <Call fn="read_id" in={$in.cursor} />
 
     <Call
-        fn="@/ast/rows/publish"
-        in={[
-            $in.cursor.writer,
-            {
-                expression_binding: {
-                    id: $ctx.read_id,
-                    value: $ctx.require_row
-                }
-            }
-        ]}
+        fn="@/analysis/lower_state/emit.emitBindExpression"
+        in={{
+            state: $in.result.emit,
+            id: $ctx.read_id,
+            value: $ctx.require_row
+        }}
     />
 
     <Call
         fn="advance_read"
         in={{
             ...$in.cursor,
+            emit: $ctx.emitBindExpression,
             pending: null
         }}
     />

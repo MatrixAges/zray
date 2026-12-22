@@ -1,6 +1,6 @@
+import { Request } from "../../start/execute/request"
 import { HostReply } from "./model"
 
-import type { Request } from "../../start/execute/request"
 import type { Prepared } from "../../worker/execute"
 import type {
     Evaluation,
@@ -9,7 +9,7 @@ import type {
 } from "./model"
 
 export type Input = {
-    eval: Evaluation,
+    eval: Evaluation.Omit("emit", "resume", "task_start"),
     task_start: TaskStartInput,
     prepared?: Prepared,
     reply?: HostReply
@@ -30,33 +30,8 @@ export default function (in: Input): Output {
         _ => null
     }
 
-    const names = match {
-        body.is_not_null => body.state.names,
-        _ => eval.references.names
-    }
-
-    const open = {
-        source: {
-            lower: eval.frame,
-            writer: ts.source.writer,
-            auxiliary_base: ts.auxiliary_base,
-            task: ts.source.task,
-            expressions: eval.expressions.pick(
-                "types",
-                "lhs",
-                "extra",
-                "rhs"
-            ),
-            types: eval.types.pick("first", "second", "names"),
-            symbol_types: eval.object.symbol_types,
-            process: ts.process
-        },
-        names
-    }
-
     if (in.prepared.is_not_null && body.is_not_null) {
-        return {
-            open,
+        return Request.Complete({
             body: {
                 prepared: in.prepared,
                 lowered: body.value,
@@ -72,10 +47,28 @@ export default function (in: Input): Output {
                 keys: eval.references.stack.keys,
                 buckets: eval.references.stack.buckets
             }
-        }
+        })
     }
 
-    return {
-        open
+    const names = match {
+        body.is_not_null => body.state.names,
+        _ => eval.references.names
     }
+
+    return Request.Open({
+        source: {
+            auxiliary_base: ts.auxiliary_base,
+            task: ts.source.task,
+            expressions: eval.expressions.pick(
+                "types",
+                "lhs",
+                "extra",
+                "rhs"
+            ),
+            types: eval.types.pick("first", "second", "names"),
+            symbol_types: eval.object.symbol_types,
+            process: ts.process
+        },
+        names
+    })
 }

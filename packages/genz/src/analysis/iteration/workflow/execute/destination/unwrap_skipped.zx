@@ -1,18 +1,18 @@
-import { restoreFinish } from "../continuation"
+import { restoreFinishMeta } from "../continuation"
 
-import type { ProjectionSkipped, ProjectionSkippedState } from "../flow_model"
+import type { ProjectionSkippedMeta, ProjectionSkippedState } from "../flow_model"
 import type { BaseInput } from "../model"
 
-export type Input = [BaseInput, ProjectionSkippedState]
+export type Input = [BaseInput.Omit("emit"), ProjectionSkippedState]
 
-export type Output = ProjectionSkipped
+export type Output = ProjectionSkippedMeta
 
 export default function (in: Input): Output {
     const [source, matched] = in
 
     return {
         finish: {
-            source: restoreFinish([
+            source: restoreFinishMeta([
                 source,
                 matched.finish.source
             ]),

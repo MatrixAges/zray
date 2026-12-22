@@ -1,4 +1,4 @@
-import { origin as readAstOrigin } from "@/ast/rows"
+import { emitOrigin } from "@/analysis/lower_state/emit"
 
 import type { Input as Operation } from "@/analysis/operators/model"
 import type { Input as Source } from "./model"
@@ -20,12 +20,11 @@ export default function (in: Input): Output {
         type_expr
     ] = in
 
-    const current = readAstOrigin(source.writer)
+    const current = emitOrigin(source.emit)
 
     return {
         ...source.omit(
-            "frame",
-            "writer",
+            "emit",
             "array"
         ),
         left,

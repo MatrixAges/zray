@@ -1,36 +1,27 @@
 import { record } from "@/analysis/node_headers/block/sequence"
 
-import type { Bound, Emitted as Output, Published } from "./lowering/execute_model"
+import type { Emitted as Output, Published } from "./lowering/execute_model"
 
-export type Input = [Published?, Bound]
+export type Input = Published
 
 export default function (in: Input): Output {
-    const [published, bound] = in
-
-    if (published.is_null) {
-        return {
-            root: bound.root,
-            parts: [],
-            last: bound.span
-        }
-    }
-
     const parts: u64[] = []
 
     const binding = record([
         parts,
-        bound.span,
-        published.binding
+        0,
+        in.binding
     ])
 
     const sequence = record([
         binding.parts,
         binding.last,
-        published.body
+        in.body
     ])
 
     return {
-        root: published.root,
+        state: in.state,
+        root: in.root,
         ...sequence
     }
 }

@@ -2,19 +2,25 @@ import integers from "std:integer"
 
 import { emptyDeclarations, emptyExpressions } from "@/ast/snapshot"
 
-import type { AstOrigin, AstWriter } from "ast_rows"
 import type { Input as Output } from "@/analysis/imports/model"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Output as Standard } from "@/analysis/module/model"
+import type { LogOrigin } from "@/ast/log"
 
 export type Input = {
-    writer: AstWriter,
-    origin: AstOrigin,
+    emit: EmitState,
+    origin: LogOrigin,
     standard: Standard,
     modules: string[]
 }
 
 export type Source = Input & {
     local: bool
+}
+
+export type Result = {
+    emit: EmitState,
+    aliases: u8[][]
 }
 
 export default function (in: Input): Output {

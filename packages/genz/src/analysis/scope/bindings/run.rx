@@ -1,15 +1,16 @@
 <Module>
     <Type from="step_model" as="Scope" />
 
-    <Args in={Scope.Request} out={Scope.Outcome} />
+    <Args in={Scope.RunInput} out={Scope.RunResult} />
 
-    <Switch on={$in}>
+    <Switch on={$in.request}>
         <Case value={Scope.Request.Iteration}>
             <Call
                 module="iteration_bindings"
                 in={{
-                    cursor: $in.Iteration.iteration,
-                    value: $in.Iteration.receipt.expression
+                    emit: $in.emit,
+                    cursor: $in.request.Iteration.iteration,
+                    value: $in.request.Iteration.receipt.expression
                 }}
             />
 
@@ -20,11 +21,15 @@
             <Call
                 module="collect_bindings"
                 in={{
-                    ...$in.Collect.cursor,
-                    reused: null,
-                    forward_loop_state: null,
-                    work: null,
-                    receipt: $in.Collect.receipt
+                    emit: $in.emit,
+                    cursor: {
+                        ...$in.request.Collect.cursor,
+                        reused: null,
+                        forward_loop_state: null,
+                        work: null,
+                        task: null,
+                        receipt: $in.request.Collect.receipt
+                    }
                 }}
             />
 
@@ -35,8 +40,11 @@
             <Call
                 module="lower_bindings"
                 in={{
-                    ...$in.Bindings.bindings,
-                    receipt: $in.Bindings.receipt
+                    emit: $in.emit,
+                    bindings: {
+                        ...$in.request.Bindings.bindings,
+                        receipt: $in.request.Bindings.receipt
+                    }
                 }}
             />
 
@@ -44,16 +52,16 @@
         </Case>
 
         <Case value={Scope.Request.Start}>
-            <If on={$in.Start.locals.is_not_null}>
+            <If on={$in.request.Start.locals.is_not_null}>
                 <Call
                     module="../../value/locals/block"
-                    in={$in.Start.locals}
+                    in={$in.request.Start.locals}
                 />
 
                 <Call
                     fn="locals"
                     in={{
-                        source: $in.Start.source,
+                        source: $in.request.Start.source,
                         storage: $ctx.block
                     }}
                 />
@@ -64,7 +72,7 @@
                     fn="changed"
                     in={{
                         prepared: $ctx.prepare_scope,
-                        before: $in.Start.locals.storage.pick(
+                        before: $in.request.Start.locals.storage.pick(
                             "state_count",
                             "state_keys",
                             "state_buckets",
@@ -80,20 +88,39 @@
                     <Call
                         module="lower_bindings"
                         in={{
-                            source: $ctx.prepare_scope.bindings
+                            emit: $in.emit,
+                            bindings: {
+                                source: $ctx.prepare_scope.bindings
+                            }
                         }}
                     />
 
                     <Return value={$ctx.lower_bindings} />
                 </If>
 
-                <Return value={Scope.Outcome.Prepared($ctx.changed.prepared)} />
+                <Call
+                    fn="outcome/prepared"
+                    in={{
+                        emit: $in.emit,
+                        preparation: $ctx.changed.prepared
+                    }}
+                />
+
+                <Return value={$ctx.prepared} />
             </If>
 
-            <Call module="prepare_scope" in={$in.Start.source} />
+            <Call module="prepare_scope" in={$in.request.Start.source} />
 
             <If on={$ctx.prepare_scope.in_place_loop_state}>
-                <Return value={Scope.Outcome.Prepared($ctx.prepare_scope)} />
+                <Call
+                    fn="outcome/prepared"
+                    in={{
+                        emit: $in.emit,
+                        preparation: $ctx.prepare_scope
+                    }}
+                />
+
+                <Return value={$ctx.prepared} />
             </If>
 
             <If
@@ -104,14 +131,25 @@
                 <Call
                     module="lower_bindings"
                     in={{
-                        source: $ctx.prepare_scope.bindings
+                        emit: $in.emit,
+                        bindings: {
+                            source: $ctx.prepare_scope.bindings
+                        }
                     }}
                 />
 
                 <Return value={$ctx.lower_bindings} />
             </If>
 
-            <Return value={Scope.Outcome.Prepared($ctx.prepare_scope)} />
+            <Call
+                fn="outcome/prepared"
+                in={{
+                    emit: $in.emit,
+                    preparation: $ctx.prepare_scope
+                }}
+            />
+
+            <Return value={$ctx.prepared} />
         </Case>
     </Switch>
 </Module>

@@ -1,9 +1,15 @@
-import { Dispatch } from "./model"
+import { DispatchState } from "./model"
 
-export type Input = {}
+import type { EmitState } from "@/analysis/lower_state/emit"
+import type { Dispatch } from "./model"
+
+export type Input = EmitState
 
 export type Output = Dispatch
 
 export default function (in: Input): Output {
-    return Dispatch.Empty
+    return {
+        emit: in,
+        state: DispatchState.Empty
+    }
 }

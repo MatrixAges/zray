@@ -4,8 +4,6 @@
 
     <Args in={Loop.FieldValue} out={Loop.FieldResult} />
 
-    <Call fn="@/analysis/statements/rows.astExpressionCount" in={$in.writer} />
-
     <Call
         module="../../fields/ownership/build"
         in={{
@@ -19,7 +17,7 @@
                 "value"
             ),
             borrowed: $in.fields.borrowed,
-            expression_base: $ctx.astExpressionCount
+            expression_base: $in.emit.log.expr_count
         }}
     />
 
@@ -29,7 +27,7 @@
         <Call
             module="../../fields/ownership/execute"
             in={{
-                ...$in.pick("frame", "writer", "type_id"),
+                ...$in.pick("emit", "type_id"),
                 ...$ctx.build.pick(
                     "origin",
                     "expressions",
@@ -54,12 +52,11 @@
             module="project_fields"
             in={{
                 ...$in.pick(
-                    "frame",
-                    "writer",
                     "type_id",
                     "fields",
                     "value"
                 ),
+                emit: $ctx.execute.emit,
                 facts: $in.facts.pick("types", "selected"),
                 layout: $ctx.execute.layout,
                 mode: Projection.Mode.Rebuild,
@@ -73,7 +70,8 @@
 
         <Return
             value={{
-                value: $ctx.project_fields,
+                emit: $ctx.project_fields.emit,
+                value: $ctx.project_fields.value,
                 spans: $ctx.append_spans
             }}
         />
@@ -81,6 +79,7 @@
 
     <Return
         value={{
+            emit: $in.emit,
             value: $in.value,
             spans: $in.spans
         }}

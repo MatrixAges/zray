@@ -1,0 +1,35 @@
+import { flag_guard } from "./const"
+import emptyGuard from "./empty_guard"
+
+import type { FrameStack, GuardRestore } from "../model"
+
+export type Input = FrameStack
+
+export type Output = {
+    frames: FrameStack,
+    guard: GuardRestore
+}
+
+export default function (in: Input): Output {
+    if (in.entries.is_empty) {
+        return { frames: in, guard: emptyGuard({}) }
+    }
+
+    const ep = in.entries.pop()
+    const top_entry = ep[1]
+    const flags: u32 = top_entry.is_not_null ? top_entry.flags : 0
+
+    if ((flags & flag_guard).is_not_zero && in.guards.is_not_empty) {
+        const gp = in.guards.pop()
+
+        return {
+            frames: { ...in, entries: ep[0], guards: gp[0] },
+            guard: gp[1] ?? emptyGuard({})
+        }
+    }
+
+    return {
+        frames: { ...in, entries: ep[0] },
+        guard: emptyGuard({})
+    }
+}

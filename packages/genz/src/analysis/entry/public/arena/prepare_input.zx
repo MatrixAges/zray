@@ -1,0 +1,18 @@
+import { emitOrigin } from "@/analysis/lower_state/emit"
+
+import type { Arena, Input as Output } from "./model"
+
+export type Input = Arena
+
+export default function (in: Input): Output {
+    const origin = emitOrigin(in.state)
+
+    return {
+        ...in.inner.pick("name", "parameters", "return_type"),
+        bases: {
+            ...origin,
+            capture: null
+        },
+        declaration_base: in.state.log.decl_count
+    }
+}

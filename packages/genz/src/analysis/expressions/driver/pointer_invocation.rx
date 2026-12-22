@@ -1,0 +1,28 @@
+<Module>
+    <Type from="@/analysis/lower_state" as="Driver" />
+    <Type from="model" as="D" />
+
+    <Args in={Driver.PointerInvocationInput} out={Driver.PointerInvocationOutput} />
+
+    <Call
+        module="run"
+        in={{
+            emit: $in.emit,
+            program: $in.program,
+            body: $in.body,
+            next: D.NextAction.StartPointer({
+                function_id: $in.function_id,
+                argument: $in.argument,
+                bind: $in.bind
+            }),
+            frames: null
+        }}
+    />
+
+    <Return
+        value={{
+            emit: $ctx.run.emit,
+            value: $ctx.run.value
+        }}
+    />
+</Module>

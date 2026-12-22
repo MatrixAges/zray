@@ -1,0 +1,264 @@
+import appendDeclaration from "./append_declaration"
+import appendExpressions from "./append_expressions"
+import appendFields from "./append_fields"
+import appendIterationSpans from "./append_iteration_spans"
+import appendModuleDeclarations from "./append_module_declarations"
+import appendModuleSpan from "./append_module_span"
+import appendSpan from "./append_span"
+import appendStatementEntry from "./append_statement_entry"
+import applyEffects from "./apply_effects"
+import applyFreshName from "./apply_fresh_name"
+import normalizeExpression from "./normalize_expression"
+
+import type { AstPublication as RawAstPublication } from "@/ast/rows"
+import type { AppendPublicationResult, AstLog } from "./model"
+
+export type Input = {
+    log: AstLog,
+    publication: RawAstPublication
+}
+
+export type Output = AppendPublicationResult
+
+export default function (in: Input): Output {
+    const no_mod = in.publication.module_declarations.is_null &&
+        in.publication.module_span.is_null
+
+    const no_spans = in.publication.iteration_spans.is_null &&
+        in.publication.span.is_null
+
+    const no_body_decl = in.publication.body.is_null &&
+        in.publication.declaration.is_null
+
+    const no_meta = in.publication.fresh_name.is_null &&
+        in.publication.effects.is_null
+
+    const no_stmt_field = in.publication.statement.is_null &&
+        in.publication.field.is_null
+
+    const no_expr_field = in.publication.expression.is_null &&
+        in.publication.field.is_null
+
+    const no_expr_stmt = in.publication.expression.is_null &&
+        in.publication.statement.is_null
+
+    const base_clear = no_mod && no_body_decl
+    const tail_clear = base_clear && no_meta
+
+    if (in.publication.expression.is_not_null && tail_clear) {
+        if (no_spans && no_stmt_field) {
+            if (in.publication.expression.details.is_null) {
+                return {
+                    log: appendExpressions({
+                        log: in.log,
+                        chunk: {
+                            source: in.publication.expression.source,
+                            forms: in.publication.expression.forms,
+                            details: null,
+                            arms: null
+                        }
+                    }),
+                    name: [],
+                    reference_span: null
+                }
+            }
+
+            return {
+                log: appendExpressions({
+                    log: in.log,
+                    chunk: normalizeExpression(in.publication.expression)
+                }),
+                name: [],
+                reference_span: null
+            }
+        }
+    }
+
+    if (in.publication.statement.is_not_null && tail_clear) {
+        if (no_spans && no_expr_field) {
+            return appendStatementEntry({
+                result: {
+                    log: in.log,
+                    name: [],
+                    reference_span: null
+                },
+                chunk: {
+                    rows: in.publication.statement.source,
+                    variables: in.publication.statement.variables,
+                    scopes: in.publication.statement.scopes
+                },
+                ownership: in.publication.statement.ownership
+            })
+        }
+    }
+
+    if (in.publication.span.is_not_null && base_clear) {
+        const no_other_span = in.publication.iteration_spans.is_null && no_meta
+        const no_payload = no_expr_stmt && in.publication.field.is_null
+
+        if (no_other_span && no_payload) {
+            return {
+                log: appendSpan({
+                    log: in.log,
+                    span: in.publication.span
+                }),
+                name: [],
+                reference_span: null
+            }
+        }
+    }
+
+    if (in.publication.field.is_not_null && tail_clear) {
+        if (no_spans && no_expr_stmt) {
+            return {
+                log: appendFields({
+                    log: in.log,
+                    fields: in.publication.field.source
+                }),
+                name: [],
+                reference_span: null
+            }
+        }
+    }
+
+    if (in.publication.fresh_name.is_not_null && base_clear) {
+        const no_other = no_spans && no_expr_stmt
+        const no_tail = in.publication.field.is_null && in.publication.effects.is_null
+
+        if (no_other && no_tail) {
+            const fresh = applyFreshName({
+                log: in.log,
+                fresh: in.publication.fresh_name
+            })
+
+            return {
+                log: fresh.log,
+                name: fresh.name,
+                reference_span: null
+            }
+        }
+    }
+
+    const after_module = match {
+        in.publication.module_declarations.is_not_null => appendModuleDeclarations({
+            log: in.log,
+            rows: in.publication.module_declarations.rows
+        }),
+        _ => in.log
+    }
+
+    const after_module_span = match {
+        in.publication.module_span.is_not_null => appendModuleSpan({
+            log: after_module,
+            output: in.publication.module_span
+        }),
+        _ => after_module
+    }
+
+    const after_iteration = match {
+        in.publication.iteration_spans.is_not_null => appendIterationSpans({
+            log: after_module_span,
+            fragment: in.publication.iteration_spans
+        }),
+        _ => after_module_span
+    }
+
+    const after_span = match {
+        in.publication.span.is_not_null => appendSpan({
+            log: after_iteration,
+            span: in.publication.span
+        }),
+        _ => after_iteration
+    }
+
+    const after_expr = match {
+        in.publication.expression.is_not_null &&
+            in.publication.expression.details.is_null => appendExpressions({
+                log: after_span,
+                chunk: {
+                    source: in.publication.expression.source,
+                    forms: in.publication.expression.forms,
+                    details: null,
+                    arms: null
+                }
+            }),
+        in.publication.expression.is_not_null => appendExpressions({
+            log: after_span,
+            chunk: normalizeExpression(in.publication.expression)
+        }),
+        _ => after_span
+    }
+
+    const base: AppendPublicationResult = {
+        log: after_expr,
+        name: [],
+        reference_span: null
+    }
+
+    const after_stmt = match {
+        in.publication.statement.is_not_null => appendStatementEntry({
+            result: base,
+            chunk: {
+                rows: in.publication.statement.source,
+                variables: in.publication.statement.variables,
+                scopes: in.publication.statement.scopes
+            },
+            ownership: in.publication.statement.ownership
+        }),
+        _ => base
+    }
+
+    const after_body = match {
+        in.publication.body.is_not_null => appendStatementEntry({
+            result: after_stmt,
+            chunk: {
+                rows: in.publication.body.source,
+                variables: in.publication.body.variables,
+                scopes: in.publication.body.scopes
+            },
+            ownership: in.publication.body.ownership
+        }),
+        _ => after_stmt
+    }
+
+    const after_field = match {
+        in.publication.field.is_not_null => appendFields({
+            log: after_body.log,
+            fields: in.publication.field.source
+        }),
+        _ => after_body.log
+    }
+
+    const after_decl = match {
+        in.publication.declaration.is_not_null => appendDeclaration({
+            log: after_field,
+            declaration: in.publication.declaration
+        }),
+        _ => after_field
+    }
+
+    const after_fresh = match {
+        in.publication.fresh_name.is_not_null => applyFreshName({
+            log: after_decl,
+            fresh: in.publication.fresh_name
+        }),
+        _ => {
+            log: after_decl,
+            name: after_body.name
+        }
+    }
+
+    const final_log = match {
+        in.publication.effects.is_not_null => applyEffects({
+            log: after_fresh.log,
+            effects: in.publication.effects
+        }),
+        _ => after_fresh.log
+    }
+
+    return {
+        log: final_log,
+        name: after_fresh.name,
+        reference_span: after_body.reference_span
+    }
+}

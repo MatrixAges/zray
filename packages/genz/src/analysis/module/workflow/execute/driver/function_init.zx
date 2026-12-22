@@ -1,0 +1,30 @@
+import buildEntryBody from "./build_entry_body"
+import emptyOperation from "./empty_operation"
+import initEmit from "./init_emit"
+
+import type { FunctionDriverInput } from "@/analysis/lower_state"
+import type { FunctionLoopState } from "./model"
+
+export type Input = FunctionDriverInput
+
+export type Output = FunctionLoopState
+
+export default function (in: Input): Output {
+    const emit = initEmit({
+        program: in.program,
+        function_count: 0
+    })
+
+    return {
+        emit,
+        program: in.program,
+        body: buildEntryBody(in.program),
+        id: in.id,
+        regular: in.regular,
+        thread_needed: in.thread_needed,
+        fn_state: null,
+        reply: emptyOperation({}),
+        valid: true,
+        running: true
+    }
+}

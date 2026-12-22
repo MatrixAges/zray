@@ -1,30 +1,39 @@
 <Module>
     <Type from="return_rows" as="Adapter" />
 
-    <Args in={Adapter.Input} out={u64[]} />
+    <Args in={Adapter.Input} out={Adapter.OutputSections} />
 
     <Call
-        fn="@/ast/rows/collect_spans"
-        in={[
-            $in.writer,
-            [],
-            [],
-            $in.prelude.references,
-            0,
-            false,
-            false
-        ]}
+        fn="@/analysis/statements/rows.collectAstSpans"
+        in={{
+            emit: $in.emit,
+            starts: [],
+            counts: [],
+            parts: $in.prelude.references,
+            last: 0,
+            at_tail: false,
+            declarations: false
+        }}
     />
 
-    <Call fn="return_rows" in={$in} />
+    <Call
+        fn="return_rows"
+        in={{
+            ...$in,
+            emit: $ctx.collectAstSpans.emit
+        }}
+    />
 
-    <Call fn="@/ast/statements/publish/publish_span" />
+    <Call fn="@/analysis/statements/rows.publishSpan" />
 
     <Return
-        value={[
-            $in.prelude.span,
-            $ctx.collect_spans,
-            $ctx.publish_span
-        ]}
+        value={{
+            emit: $ctx.publishSpan.emit,
+            spans: [
+                $in.prelude.span,
+                $ctx.collectAstSpans.span,
+                $ctx.publishSpan.span
+            ]
+        }}
     />
 </Module>

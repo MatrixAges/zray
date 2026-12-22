@@ -19,29 +19,33 @@
         <Call
             fn="../../state/resources/resolve"
             in={{
-                ...$in.preparation.resources,
-                element_storage: $in.preparation.source.element_storage,
-                writer: $in.writer,
+                state: $in.emit,
                 plan: $ctx.build
             }}
         />
 
-        <Call fn="model.readAstOrigin" in={$in.writer} />
+        <Call fn="model.emitOrigin" in={$ctx.resolve.state} />
 
         <Call
             fn="member_input"
             in={{
-                cursor: $in,
+                cursor: {
+                    ...$in,
+                    emit: $ctx.resolve.state
+                },
                 plan: $ctx.build,
-                resources: $ctx.resolve,
-                bases: $ctx.readAstOrigin
+                resources: $ctx.resolve.omit("state"),
+                bases: $ctx.emitOrigin
             }}
         />
 
         <Call
             fn="append_member"
             in={{
-                state: $in,
+                state: {
+                    ...$in,
+                    emit: $ctx.resolve.state
+                },
                 member: $ctx.member_input
             }}
         />

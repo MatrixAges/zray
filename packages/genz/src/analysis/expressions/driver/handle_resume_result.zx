@@ -1,0 +1,104 @@
+import { applyDispatchEffects } from "./guards"
+import handleRegularActions from "./handle_regular_actions"
+import handleRegularFinish from "./handle_regular_finish"
+import { NextAction } from "./model"
+
+import type { EmitState } from "@/analysis/lower_state/emit"
+import type {
+    Dispatch,
+    TransformInput
+} from "@/analysis/tasks/parallel/execute/model"
+import type { FrameStack, RegularFrame } from "./model"
+
+export type Input = {
+    dispatch: Dispatch,
+    frames: FrameStack,
+    new_frame?: RegularFrame,
+    transform?: TransformInput,
+    body_process: bool,
+    lhs: u32[],
+    extra: u32[]
+}
+
+export type Output = {
+    emit: EmitState,
+    frames: FrameStack,
+    next: NextAction
+}
+
+export default function (in: Input): Output {
+    const nf = in.new_frame
+
+    if (nf.is_null) {
+        return {
+            emit: in.dispatch.emit,
+            frames: in.frames,
+            next: NextAction.Done
+        }
+    }
+
+    const with_eff = applyDispatchEffects({
+        lower: in.dispatch.emit.lower,
+        used_symbol: in.dispatch.used_symbol,
+        used_scratch: in.dispatch.used_scratch,
+        used_string_append: in.dispatch.used_string_append
+    })
+
+    const is_suspending =
+        in.dispatch.work.is_not_null || in.dispatch.action.is_not_null
+
+    if (!is_suspending) {
+        const res = handleRegularFinish({
+            lower: with_eff,
+            frames: in.frames,
+            guard: nf.guard,
+            loop_guard: nf.loop_guard,
+            mode: nf.mode,
+            prev_thread_return: nf.prev_thread_return,
+            prev_allow_pointer: nf.prev_allow_pointer,
+            uses_context: in.dispatch.uses_context,
+            uses_io: in.dispatch.uses_io,
+            comparison: in.dispatch.comparison,
+            task_started: in.dispatch.task_started,
+            converted: in.dispatch.converted,
+            term: in.dispatch.term,
+            expression: in.dispatch.expression
+        })
+
+        return {
+            emit: {
+                log: in.dispatch.emit.log,
+                cache: in.dispatch.emit.cache,
+                lower: res.lower
+            },
+            frames: res.frames,
+            next: res.next
+        }
+    }
+
+    const res = handleRegularActions({
+        ctx: {
+            lower: with_eff,
+            frames: in.frames,
+            reg: nf,
+            work: in.dispatch.work,
+            action: in.dispatch.action,
+            pending: in.dispatch.pending,
+            forward_loop_state: in.dispatch.forward_loop_state,
+            transform: in.transform
+        },
+        body_process: in.body_process,
+        lhs: in.lhs,
+        extra: in.extra
+    })
+
+    return {
+        emit: {
+            log: in.dispatch.emit.log,
+            cache: in.dispatch.emit.cache,
+            lower: res.lower
+        },
+        frames: res.frames,
+        next: res.next
+    }
+}

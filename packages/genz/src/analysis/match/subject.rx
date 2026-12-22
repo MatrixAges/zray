@@ -11,8 +11,7 @@
     <Call
         fn="../aggregate/execute/publish_operand"
         in={{
-            frame: $in.frame,
-            writer: $in.writer,
+            emit: $in.emit,
             value: $in.value
         }}
     />
@@ -20,6 +19,7 @@
     <If on={$in.source.conditions.is_not_empty}>
         <Return
             value={{
+                emit: $ctx.publish_operand.emit,
                 reference: $ctx.publish_operand.root,
                 spans: [$ctx.publish_operand.span]
             }}
@@ -29,19 +29,20 @@
     <Call fn="discard_subject" in={$ctx.publish_operand.root} />
 
     <Call
-        fn="../../ast/statements/publish/publish_binding"
+        fn="@/analysis/statements/rows.publishBinding"
         in={{
-            writer: $in.writer,
+            emit: $ctx.publish_operand.emit,
             rows: $ctx.discard_subject
         }}
     />
 
     <Return
         value={{
+            emit: $ctx.publishBinding.emit,
             reference: $ctx.publish_operand.root,
             spans: [
                 $ctx.publish_operand.span,
-                $ctx.publish_binding
+                $ctx.publishBinding.span
             ]
         }}
     />

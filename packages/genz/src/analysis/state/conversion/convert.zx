@@ -1,0 +1,202 @@
+import { StateValueMode } from "ast_rows"
+
+import { constructStateValue, originExecute } from "@/analysis/construction"
+
+import { boundItems, selectListType } from "../list"
+import { bindOperand, buildEmit, publishAst } from "./emit"
+import { Mode } from "./model"
+import prepare from "./prepare/prepare"
+
+import type {
+    EmitConvertInput,
+    EmitConvertOutput,
+    EmitState
+} from "@/analysis/lower_state/emit"
+
+export type Input = EmitConvertInput
+
+export type Output = EmitConvertOutput
+
+export default function (in: Input): Output {
+    const { state, mode, value, bind, ownership } = in
+
+    const target: u32 = match {
+        in.type_id.is_not_null => in.type_id,
+        ownership.is_not_null && ownership.origin.is_not_null =>
+            state.lower.env.expression_types[ownership.origin],
+        _ => 0
+    }
+
+    return match mode {
+        StateValueMode.Construct => convertConstruct({
+            state,
+            target,
+            value
+        }),
+        StateValueMode.ProjectOwnership => {
+            state,
+            conversion: {
+                root: value,
+                parts: [],
+                last: 0
+            }
+        },
+        StateValueMode.ListItems => convertListItems({
+            state,
+            target,
+            value
+        }),
+        StateValueMode.TupleOrigin => convertTupleOrigin({
+            state,
+            target,
+            value
+        }),
+        _ => convertGeneral({
+            state,
+            target,
+            mode,
+            value,
+            bind
+        })
+    }
+}
+
+function convertConstruct(arg: {
+    state: EmitState,
+    target: u32,
+    value: u32
+}): Output {
+    const constructed = constructStateValue({
+        state: arg.state,
+        type_id: arg.target,
+        value: arg.value
+    })
+
+    return {
+        state: constructed.state,
+        conversion: {
+            root: constructed.root,
+            parts: [],
+            last: 0
+        }
+    }
+}
+
+function convertListItems(arg: {
+    state: EmitState,
+    target: u32,
+    value: u32
+}): Output {
+    const represented = selectListType({
+        type_id: arg.target,
+        state_active: arg.state.lower.flags.state_active,
+        represented: arg.state.cache.selected,
+        type_kinds: arg.state.cache.types.kinds
+    })
+
+    const items = boundItems({
+        state: arg.state,
+        value: arg.value,
+        represented
+    })
+
+    return {
+        state: items.state,
+        conversion: {
+            root: items.root,
+            parts: [],
+            last: 0
+        }
+    }
+}
+
+function convertTupleOrigin(arg: {
+    state: EmitState,
+    target: u32,
+    value: u32
+}): Output {
+    const active = arg.state.lower.flags.state_active
+
+    const origin = originExecute({
+        state: arg.state,
+        value: arg.value,
+        type_id: arg.target,
+        active
+    })
+
+    return {
+        state: origin.state,
+        conversion: {
+            root: origin.root,
+            parts: [],
+            last: 0
+        }
+    }
+}
+
+function convertGeneral(arg: {
+    state: EmitState,
+    target: u32,
+    mode: StateValueMode,
+    value: u32,
+    bind: bool
+}): Output {
+    const conversion_mode = mapMode(arg.mode)
+
+    const prepared = prepare({
+        state: arg.state,
+        type_id: arg.target,
+        mode: conversion_mode,
+        check_view: true,
+        value: arg.value
+    })
+
+    if (prepared.emission.is_not_null) {
+        const built = buildEmit(prepared.emission)
+
+        const published = publishAst({
+            state: prepared.state,
+            output: built
+        })
+
+        return {
+            state: published.state,
+            conversion: {
+                root: published.root,
+                parts: match {
+                    published.binding.is_not_zero => [published.binding],
+                    _ => []
+                },
+                last: published.body
+            }
+        }
+    }
+
+    const bound = bindOperand({
+        state: prepared.state,
+        value: arg.value,
+        bind: arg.bind
+    })
+
+    return {
+        state: bound.state,
+        conversion: {
+            root: bound.root,
+            parts: [],
+            last: bound.span
+        }
+    }
+}
+
+function mapMode(mode: StateValueMode): Mode {
+    return match mode {
+        StateValueMode.Borrow => Mode.Borrow,
+        StateValueMode.Value => Mode.Value,
+        StateValueMode.ValueLayout => Mode.ValueLayout,
+        StateValueMode.Layout => Mode.Layout,
+        StateValueMode.Pointer => Mode.Pointer,
+        StateValueMode.ViewLayout => Mode.ViewLayout,
+        StateValueMode.ViewValue => Mode.ViewValue,
+        _ => Mode.Value
+    }
+}

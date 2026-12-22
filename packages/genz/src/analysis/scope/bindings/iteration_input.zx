@@ -1,9 +1,9 @@
 import type { AstOrigin } from "ast_rows"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Bindings, Input as Output } from "../../iteration/scope/model"
-import type { Input as Scope } from "./model"
 
 export type Input = [
-    Scope,
+    EmitState,
     Bindings,
     AstOrigin,
     u32
@@ -11,14 +11,14 @@ export type Input = [
 
 export default function (in: Input): Output {
     const [
-        scope,
+        emit,
         bindings,
         origin,
         result
     ] = in
 
     return {
-        ...scope.pick("writer", "frame"),
+        emit,
         ...origin.pick("expression_base", "statement_base", "serial"),
         bindings,
         result

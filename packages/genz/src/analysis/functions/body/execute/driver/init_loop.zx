@@ -1,0 +1,83 @@
+import { doneAction, emptyFrames, emptyReceipt } from "@/analysis/expressions/driver"
+
+import emptyReply from "./empty_reply"
+import emptyValueScope from "./empty_value_scope"
+import { ResetForm } from "./model"
+import resetLower from "./reset_lower"
+
+import type { Binding } from "@/analysis/lower_state"
+import type { State as PhaseState } from "../phase"
+import type { Input as DriverInput, LoopState, SavedSymbols } from "./model"
+
+export type Input = DriverInput
+
+export type Output = LoopState
+
+export default function (in: Input): Output {
+    const prior_borrow = in.emit.lower.flags.borrow_input
+    const empty_selections: Binding[] = []
+    const no_symbols: SavedSymbols? = null
+    const no_phase: PhaseState? = null
+
+    const cleared_emit = {
+        log: in.emit.log,
+        cache: in.emit.cache,
+        lower: {
+            ...in.emit.lower,
+            flags.borrow_input: false
+        }
+    }
+
+    const ready_emit = match {
+        !in.request.aggregate && !in.request.prototype_only => resetLower({
+            emit: cleared_emit,
+            form: ResetForm.Body
+        }),
+        _ => cleared_emit
+    }
+
+    return {
+        emit: ready_emit,
+        program: in.program,
+        body: in.body,
+        request: in.request,
+        stmt_plain: !in.request.prototype_only && in.request.adapter.is_null,
+        store_handles: toBytesList(in.body.stores.handles),
+        store_paths: toBytesList(in.body.stores.paths),
+        symbol_names: toBytesList(in.body.symbols.names),
+        expr_frames: emptyFrames({}),
+        expr_running: false,
+        expr_next: doneAction({}),
+        expr_value: 0,
+        expr_receipt: emptyReceipt({}),
+        prior_borrow,
+        value_scope: emptyValueScope(ready_emit),
+        saved_symbols: no_symbols,
+        synced_symbols: false,
+        selections: empty_selections,
+        phase_state: no_phase,
+        reply: emptyReply({}),
+        result: null,
+        running: true
+    }
+}
+
+function toBytesList(items: string[]): u8[][] {
+    if (items.is_empty) {
+        return []
+    }
+
+    const init: u8[][] = Array.withCapacity(items.length)
+
+    return loop({
+        idx: 0,
+        out: init
+    }, {
+        while: s => s.idx < items.length,
+        next: s => {
+            s.out = s.out.push(items[s.idx].bytes).value
+            s.idx += 1
+        },
+        return: s => s.out
+    })
+}

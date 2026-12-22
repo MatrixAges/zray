@@ -1,0 +1,134 @@
+<Module>
+    <Type from="model" as="Parallel" />
+
+    <Args in={Parallel.Evaluation} out={Parallel.Dispatch} />
+
+    <Call
+        fn="model.header"
+        in={{
+            ...$in.expressions.pick("kinds", "types"),
+            id: $in.id
+        }}
+    />
+
+    <Call
+        fn="@/analysis/types/lowering/type_expression"
+        in={{
+            state: $in.emit,
+            type_id: $ctx.header.type_id,
+            iteration: false
+        }}
+    />
+
+    <If on={$ctx.header.kind == Parallel.ExpressionKind.Capture}>
+        <Call
+            fn="@/analysis/capture/lower"
+            in={{
+                emit: $ctx.type_expression.state,
+                ...$in.pick(
+                    "id",
+                    "types"
+                ),
+                expressions: $in.expressions.pick("types", "lhs"),
+                by_value: false
+            }}
+        />
+
+        <Return
+            value={{
+                emit: $ctx.lower.emit,
+                uses_context: false,
+                uses_io: false,
+                pending: Parallel.PendingState.Capture($ctx.lower.plan),
+                work: {
+                    expression: {
+                        id: $ctx.lower.plan.child,
+                        layout: false,
+                        boundary: $ctx.lower.plan.boundary
+                    }
+                }
+            }}
+        />
+    </If>
+
+    <If on={$ctx.header.kind == Parallel.ExpressionKind.Task}>
+        <Return
+            value={{
+                emit: $ctx.type_expression.state,
+                uses_context: false,
+                uses_io: false,
+                work: {
+                    task: {
+                        task: $in.id,
+                        concurrent: false
+                    }
+                }
+            }}
+        />
+    </If>
+
+    <If
+        on={$ctx.header.kind == Parallel.ExpressionKind.AwaitTask ||
+            $ctx.header.kind == Parallel.ExpressionKind.CancelTask}
+    >
+        <Call
+            fn="@/analysis/expressions/evaluate/future_source"
+            in={{
+                emit: $ctx.type_expression.state,
+                id: $in.id,
+                expressions: $in.expressions.pick("kinds", "lhs"),
+                kind: $ctx.header.kind
+            }}
+        />
+
+        <Call module="@/analysis/expressions/evaluate/future" />
+
+        <If on={$ctx.future.pending.is_not_null}>
+            <Return
+                value={{
+                    emit: $ctx.future.emit,
+                    pending: Parallel.PendingState.Future($ctx.future.pending),
+                    work: $ctx.future.work,
+                    uses_context: false,
+                    uses_io: true
+                }}
+            />
+
+            <Else>
+                <Return
+                    value={{
+                        emit: $ctx.future.emit,
+                        work: $ctx.future.work,
+                        uses_context: false,
+                        uses_io: true
+                    }}
+                />
+            </Else>
+        </If>
+    </If>
+
+    <If on={$ctx.header.kind == Parallel.ExpressionKind.Parallel}>
+        <Call
+            fn="source"
+            in={[
+                {
+                    ...$in.omit("emit"),
+                    emit: $ctx.type_expression.state
+                },
+                $ctx.header.type_id
+            ]}
+        />
+
+        <Call module="branches" />
+
+        <Return value={$ctx.branches} />
+    </If>
+
+    <Return
+        value={{
+            emit: $ctx.type_expression.state,
+            uses_context: false,
+            uses_io: false
+        }}
+    />
+</Module>

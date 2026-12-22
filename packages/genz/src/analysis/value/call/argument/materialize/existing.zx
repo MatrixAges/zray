@@ -1,36 +1,50 @@
-import { convertStateValue, StateValueMode } from "ast_rows"
+import { StateValueMode } from "ast_rows"
 
+import { convertStateValue } from "@/analysis/state/conversion"
 import { Property, read as query } from "@/analysis/state/queries"
 
 import type { StateConversion } from "ast_rows"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Existing } from "./model"
 
 export type Input = Existing & {
+    emit: EmitState,
     value: u32
 }
 
-export type Output = StateConversion
+export type Output = {
+    emit: EmitState,
+    conversion: StateConversion
+}
 
 export default function (in: Input): Output {
-    const { writer, type_id, state_active, queries, value } = in
+    const { emit, type_id, state_active, queries, value } = in
 
     if (!state_active || !query({
         value: queries[type_id],
         property: Property.Represented
     })) {
         return {
-            root: value,
-            parts: [],
-            last: 0
+            emit,
+            conversion: {
+                root: value,
+                parts: [],
+                last: 0
+            }
         }
     }
 
-    return convertStateValue(
-        writer,
+    const res = convertStateValue({
+        state: emit,
         type_id,
         value,
-        StateValueMode.Borrow,
-        true,
-        null
-    )
+        mode: StateValueMode.Borrow,
+        bind: true,
+        ownership: null
+    })
+
+    return {
+        emit: res.state,
+        conversion: res.conversion
+    }
 }

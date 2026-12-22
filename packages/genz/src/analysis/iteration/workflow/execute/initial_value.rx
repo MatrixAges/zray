@@ -18,13 +18,14 @@
         <Call
             fn="continuation/make_body_parameters"
             in={{
-                body: $in[0],
+                body: $in[0].omit("emit"),
                 initial: $ctx.initial_result
             }}
         />
 
         <Return
             value={{
+                emit: $in[0].emit,
                 next: {
                     activate: $in[0].initial_plan.state_scope,
                     continuation: $ctx.make_body_parameters
@@ -36,22 +37,22 @@
     <Call
         module="@/analysis/aggregate/binding/operand"
         in={{
-            ...$in[0].pick("frame", "writer"),
+            emit: $in[0].emit,
             value: $in[1]
         }}
     />
 
     <Call
-        fn="@/ast/rows/publish"
-        in={[
-            $in[0].writer,
-            {
+        fn="@/analysis/lower_state/emit.emitPublish"
+        in={{
+            state: $ctx.operand.emit,
+            publication: {
                 iteration_spans: {
                     parts: [$ctx.operand.span],
                     last: 0
                 }
             }
-        ]}
+        }}
     />
 
     <If on={$in[0].initial_plan.guard == Initial.Guard.None}>
@@ -67,13 +68,14 @@
         <Call
             fn="continuation/make_body_parameters"
             in={{
-                body: $in[0],
+                body: $in[0].omit("emit"),
                 initial: $ctx.initial_result
             }}
         />
 
         <Return
             value={{
+                emit: $ctx.emitPublish.state,
                 next: {
                     activate: $in[0].initial_plan.state_scope,
                     continuation: $ctx.make_body_parameters
@@ -85,7 +87,7 @@
     <Call
         fn="continuation/make_guard_start"
         in={{
-            body: $in[0],
+            body: $in[0].omit("emit"),
             root: $ctx.operand.root,
             name: $ctx.operand.name
         }}
@@ -93,6 +95,7 @@
 
     <Return
         value={{
+            emit: $ctx.emitPublish.state,
             next: {
                 drain: true,
                 continuation: $ctx.make_guard_start

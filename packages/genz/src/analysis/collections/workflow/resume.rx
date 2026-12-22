@@ -3,29 +3,31 @@
 
     <Args in={Run.Receipt} out={Run.Outcome} />
 
-    <If on={$in.work.progress.arguments.is_not_null}>
-        <Call
-            module="arguments"
-            in={{
-                cursor: $in.work.progress.arguments,
-                value: $in.value
-            }}
-        />
+    <Switch on={$in.work.progress}>
+        <Case value={Run.Progress.Arguments}>
+            <Call
+                module="arguments"
+                in={{
+                    emit: $in.emit,
+                    cursor: $in.work.progress.Arguments,
+                    value: $in.value
+                }}
+            />
 
-        <Return value={$ctx.arguments} />
-    </If>
+            <Return value={$ctx.arguments} />
+        </Case>
 
-    <If on={$in.work.progress.target.is_not_null}>
-        <Call
-            module="target_result"
-            in={{
-                source: $in.work.progress.target,
-                value: $in.value
-            }}
-        />
+        <Case value={Run.Progress.Target}>
+            <Call
+                module="target_result"
+                in={{
+                    emit: $in.emit,
+                    source: $in.work.progress.Target,
+                    value: $in.value
+                }}
+            />
 
-        <Return value={$ctx.target_result} />
-    </If>
-
-    <Return value={{}} />
+            <Return value={$ctx.target_result} />
+        </Case>
+    </Switch>
 </Module>

@@ -1,10 +1,10 @@
 import { empty } from "@/ast/fields"
 
-import type { AstOrigin } from "ast_rows"
+import type { LogOrigin } from "@/ast/log"
 import type { Request, State as Output } from "./model"
 import type { Output as Resolved } from "./resolve"
 
-export type Input = [Request, Resolved, AstOrigin]
+export type Input = [Request, Resolved, LogOrigin]
 
 export default function (in: Input): Output {
     const [request, resolved, origin] = in
@@ -12,7 +12,9 @@ export default function (in: Input): Output {
     return {
         source: {
             ...request,
-            ...resolved,
+            emit: resolved.emit,
+            field_types: resolved.field_types,
+            abi_type: resolved.abi_type,
             ...origin.pick("expression_base", "field_base", "serial")
         },
         expressions: {

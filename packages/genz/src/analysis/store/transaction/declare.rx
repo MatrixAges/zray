@@ -6,18 +6,15 @@
 
     <If on={$in.types.ids.is_not_empty}>
         <Call fn="resolve_types" in={$in.types} />
-        <Call fn="../rows.astExpressionCount" in={$in.writer} />
-        <Call fn="../rows.astFieldCount" in={$in.writer} />
-        <Call fn="../rows.astDeclarationCount" in={$in.writer} />
 
         <Call
             fn="declaration"
             in={{
-                types: $ctx.resolve_types,
+                types: $ctx.resolve_types.values,
                 name: $in.name,
-                expression_base: $ctx.astExpressionCount,
-                field_base: $ctx.astFieldCount,
-                declaration_base: $ctx.astDeclarationCount
+                expression_base: $ctx.resolve_types.emit.log.expr_count,
+                field_base: $ctx.resolve_types.emit.log.field_count,
+                declaration_base: $ctx.resolve_types.emit.log.decl_count
             }}
         />
 
@@ -25,56 +22,48 @@
         <Call fn="expand_types" in={$ctx.declaration.expressions} />
 
         <Call
-            fn="../rows.appendExpressionRows"
-            in={[
-                $in.writer,
-                {
+            fn="../rows.emitPublish"
+            in={{
+                state: $ctx.resolve_types.emit,
+                publication: {
                     expression: {
                         source: $ctx.expand_types.expressions,
                         ownership: AST.AstPayloadOwnership.BorrowingText,
                         details: {
                             extensions: $ctx.expand_types.extensions
                         }
-                    }
-                }
-            ]}
-        />
-
-        <Call
-            fn="../rows.appendAstFields"
-            in={[
-                $in.writer,
-                {
+                    },
                     field: {
                         source: $ctx.declaration.fields,
                         borrow_text: false
-                    }
-                }
-            ]}
-        />
-
-        <Call
-            fn="../rows.publishAstDeclarations"
-            in={[
-                $in.writer,
-                {
+                    },
                     declaration: {
                         module_constants: $ctx.declaration.declarations
                     }
                 }
-            ]}
+            }}
         />
 
         <Call
             fn="../../node_headers/block/span"
             in={[
-                $ctx.astDeclarationCount,
+                $ctx.resolve_types.emit.log.decl_count,
                 $ctx.declaration.declarations.tags.length
             ]}
         />
 
-        <Return value={$ctx.span} />
+        <Return
+            value={{
+                emit: $ctx.emitPublish.state,
+                span: $ctx.span
+            }}
+        />
     </If>
 
-    <Return value={0} />
+    <Return
+        value={{
+            emit: $in.types.emit,
+            span: 0
+        }}
+    />
 </Module>

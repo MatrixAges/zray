@@ -1,43 +1,53 @@
 import { AstPayloadOwnership } from "ast_rows"
 import { requireAllocation } from "memory"
 
-import { astExpressionCount, publish as publishAstRows } from "@/ast/rows"
+import { emitPublish } from "@/analysis/lower_state/emit"
 
 import { recognize, rows } from "./endianness"
 
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Input } from "./endianness"
 
 export { AstPayloadOwnership } from "ast_rows"
 export { requireAllocation } from "memory"
 
-export { publish as publishAstRows } from "@/ast/rows"
+export { emitPublish } from "@/analysis/lower_state/emit"
 
-export type Output = u32?
+export type Output = {
+    emit: EmitState,
+    value?: u32
+}
 
 export default function (in: Input): Output {
-    const comparison = recognize(in.omit("writer"))
+    const comparison = recognize(in.omit("emit"))
 
     if (comparison.is_null) {
-        return null
+        return {
+            emit: in.emit,
+            value: null
+        }
     }
 
     const folded = rows({
-        base: astExpressionCount(in.writer),
+        base: in.emit.log.expr_count,
         comparison
     })
 
     requireAllocation(folded.valid)
 
-    const published = publishAstRows([
-        in.writer,
-        {
+    const published = emitPublish({
+        state: in.emit,
+        publication: {
             expression: {
                 source: folded.rows,
                 forms: folded.forms,
                 ownership: AstPayloadOwnership.BorrowingText
             }
         }
-    ])
+    })
 
-    return folded.root
+    return {
+        emit: published.state,
+        value: folded.root
+    }
 }

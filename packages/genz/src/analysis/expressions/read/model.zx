@@ -1,10 +1,14 @@
-import type { AstWriter } from "ast_rows"
 import type { Expressions } from "core/expression_table/model"
-import type { Lowering } from "lowering_host"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Anchors, Input as Path } from "../../access/projection"
 import type { Storage } from "../../state/locals"
 import type { Query } from "../../state/queries"
 import type { State as Cache } from "../cache"
+
+export type LoopFields = {
+    states: bool[],
+    borrowed: bool[]
+}
 
 export type Projection = {
     anchors: Anchors,
@@ -16,11 +20,6 @@ export type Projection = {
     proven_bounds: bool[],
     loop_fields?: LoopFields,
     names?: u8[][]
-}
-
-export type LoopFields = {
-    states: bool[],
-    borrowed: bool[]
 }
 
 export type Members = {
@@ -56,8 +55,7 @@ export type ReadExpressions = Expressions.Pick(
 )
 
 export type Input = {
-    frame: Lowering,
-    writer: AstWriter,
+    emit: EmitState,
     projection?: Projection,
     members: Members,
     splice: SpliceSource,
@@ -70,8 +68,7 @@ export type Input = {
 }
 
 export type Member = {
-    frame: Lowering,
-    writer: AstWriter,
+    emit: EmitState,
     type_id: u32,
     action: ReadAction,
     iteration: bool,
@@ -89,8 +86,6 @@ export type Operand = {
 }
 
 export type Prepared = {
-    frame: Lowering,
-    writer: AstWriter,
     projection?: Projection,
     members: Members,
     action: ReadAction,

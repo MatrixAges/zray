@@ -1,7 +1,7 @@
 <Module>
     <Type from="entry_program" as="Program" />
 
-    <Args in={Program.Exposed} out={Program.Next?} />
+    <Args in={Program.Exposed} out={Program.StepResult} />
 
     <Call
         fn="@/analysis/entry/public/base"
@@ -14,22 +14,70 @@
         <Call
             module="@/analysis/entry/public/arena/execute"
             in={{
-                writer: $in.source.writer,
+                state: $in.source.state,
                 inner: $in.body.pick("name", "parameters", "return_type")
             }}
         />
 
-        <Call
-            fn="@/ast/rows/publish"
-            in={[
-                $in.source.writer,
-                {
-                    module_span: {
-                        span: $ctx.execute,
-                        uses_allocator: null
+        <Task name="after_span" out={$ctx.publish}>
+            <Call
+                fn="@/analysis/lower_state/emit/publish"
+                in={{
+                    state: $ctx.execute.state,
+                    publication: {
+                        module_span: {
+                            span: $ctx.execute.span,
+                            uses_allocator: null
+                        }
                     }
-                }
-            ]}
+                }}
+            />
+        </Task>
+
+        <If on={$in.source.facts.enabled}>
+            <Call
+                fn="public_policy"
+                in={{
+                    ...$in.source.facts,
+                    ...$in.source.pick("kinds", "input_type", "output_type")
+                }}
+            />
+
+            <If on={$ctx.public_policy.state}>
+                <Call
+                    module="public_state"
+                    in={{
+                        aliases: $in.aliases,
+                        source: {
+                            ...$in.source.omit("state", "facts", "kinds"),
+                            state: $ctx.task.after_span.state,
+                            route: $ctx.public_policy
+                        }
+                    }}
+                />
+
+                <Return value={$ctx.public_state} />
+            </If>
+
+            <Call
+                module="public_value"
+                in={{
+                    aliases: $in.aliases,
+                    source: {
+                        state: $ctx.task.after_span.state,
+                        route: $ctx.public_policy
+                    }
+                }}
+            />
+
+            <Return value={$ctx.public_value} />
+        </If>
+
+        <Return
+            value={{
+                emit: $ctx.task.after_span.state,
+                next: null
+            }}
         />
     </If>
 
@@ -62,7 +110,7 @@
             in={{
                 aliases: $in.aliases,
                 source: {
-                    writer: $in.source.writer,
+                    state: $in.source.state,
                     route: $ctx.public_policy
                 }
             }}
@@ -71,5 +119,10 @@
         <Return value={$ctx.public_value} />
     </If>
 
-    <Return value={null} />
+    <Return
+        value={{
+            emit: $in.source.state,
+            next: null
+        }}
+    />
 </Module>

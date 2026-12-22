@@ -1,0 +1,22 @@
+import { bind } from "../expression_map"
+
+import type {
+    BindExpressionOutput as Output,
+    ExpressionPutInput as Input
+} from "./model"
+
+export default function (in: Input): Output {
+    const result = bind({
+        map: in.state.cache,
+        key: in.key,
+        value: in.value
+    })
+
+    return {
+        state: {
+            ...in.state,
+            cache: result.map
+        },
+        binding: result.binding
+    }
+}

@@ -1,0 +1,21 @@
+import type { AstFreshName } from "ast_rows"
+import type { AstLog, FreshNameResult } from "./model"
+
+export type Input = {
+    log: AstLog,
+    fresh: AstFreshName
+}
+
+export type Output = FreshNameResult
+
+export default function (in: Input): Output {
+    const { log, fresh } = in
+
+    return {
+        log: {
+            ...log,
+            serial: fresh.serial ?? log.serial
+        },
+        name: fresh.text
+    }
+}

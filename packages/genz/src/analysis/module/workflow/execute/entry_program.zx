@@ -1,4 +1,5 @@
-import type { Prepared as View } from "@/analysis/entry/public/state/view_model"
+import type { PreparedState as View } from "@/analysis/entry/public/state/view_model"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { EmittedSignature } from "./c_exports/model"
 import type { Body, BodyRequest, State as Operation } from "./kind/operation"
 import type { Entry as Source, Requests } from "./model"
@@ -54,6 +55,11 @@ export type Next = {
     state: State
 }
 
+export type StepResult = {
+    emit: EmitState,
+    next?: Next
+}
+
 export type Resume = {
     reply: Operation,
     state: State
@@ -64,6 +70,7 @@ export type Input = Source & {
 }
 
 export type Output = {
+    emit: EmitState,
     next?: Next,
     valid: bool
 }

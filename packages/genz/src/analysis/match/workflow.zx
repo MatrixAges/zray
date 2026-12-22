@@ -1,14 +1,11 @@
-import type { AstWriter } from "ast_rows"
 import type { Expressions } from "core/expression_table/model"
 import type { Table } from "core/type_table/model"
-import type { Lowering } from "lowering_host"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { BinaryExpressions } from "../expressions/evaluate/state/model"
 import type { Children, Cursor, Resolved } from "./evaluation/model"
 import type { Input as PlanInput, Plan } from "./model"
 
 export type Input = PlanInput.Omit("result") & {
-    frame: Lowering,
-    writer: AstWriter,
     binary_expressions: BinaryExpressions,
     fallback: u32,
     layout: bool,
@@ -24,8 +21,6 @@ export type Columns = Expressions.Pick(
 )
 
 export type Request = Input.Pick(
-    "frame",
-    "writer",
     "layout",
     "shared"
 ) & {
@@ -34,18 +29,14 @@ export type Request = Input.Pick(
     id: u32
 }
 
-export type Subject = Input.Pick("source", "frame", "writer")
-
-export type SubjectBinding = {
-    reference: u32,
-    spans: u64[]
+export type Subject = Input.Pick("source") & {
+    emit: EmitState
 }
 
-export type Arms = {
-    source: Input,
-    spans: u64[],
-    fallback: u32,
-    progress?: Work
+export type SubjectBinding = {
+    emit: EmitState,
+    reference: u32,
+    spans: u64[]
 }
 
 export type Work = {
@@ -54,19 +45,29 @@ export type Work = {
     resolved: Resolved
 }
 
+export type Arms = {
+    emit: EmitState,
+    source: Input,
+    spans: u64[],
+    fallback: u32,
+    progress?: Work
+}
+
 export type Pending = {
     plan: Plan,
     cursor: Cursor,
     children: Children
 }
 
-export type Evaluated = Arms.Omit("progress") & {
+export type Evaluated = {
+    emit: EmitState,
     plan: Plan,
     evaluated: Cursor,
     children?: Children
 }
 
 export type Output = {
+    emit: EmitState,
     subject?: SubjectBinding,
     work?: Pending,
     expression?: u32

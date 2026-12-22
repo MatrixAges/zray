@@ -2,12 +2,13 @@
     <Type from="iteration" as="Iteration" />
     <Type from="step_model" as="Step" />
 
-    <Args in={Iteration.Resume} out={Step.Outcome} />
+    <Args in={Iteration.Resume} out={Step.RunResult} />
 
     <If on={$in.cursor.binding.is_not_null}>
         <Call
             fn="iteration_complete"
             in={[
+                $in.emit,
                 $in.cursor,
                 $in.cursor.binding,
                 $in.value
@@ -19,7 +20,13 @@
         <Return value={$ctx.iteration_continue} />
     </If>
 
-    <Call module="iteration_continue" in={$in.cursor} />
+    <Call
+        module="iteration_continue"
+        in={{
+            emit: $in.emit,
+            cursor: $in.cursor
+        }}
+    />
 
     <Return value={$ctx.iteration_continue} />
 </Module>

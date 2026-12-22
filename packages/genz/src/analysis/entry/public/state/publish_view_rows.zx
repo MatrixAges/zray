@@ -1,0 +1,60 @@
+import { AstPayloadOwnership } from "ast_rows"
+
+import { emitOrigin, emitPublish } from "@/analysis/lower_state/emit"
+import { reference } from "@/analysis/tasks/worker/execute"
+import { emptyExtensions } from "@/ast/expressions"
+
+import publishWrapper from "../publish_wrapper"
+import finish from "./finish"
+import finishInput from "./finish_input"
+
+import type { Publish as Input, Published as Output } from "./view_model"
+
+export default function (in: Input): Output {
+    const origin = emitOrigin(in.state)
+    const decl_count = in.state.log.decl_count
+    const ref = reference(in.body)
+
+    const finished = finish(
+        finishInput([
+            in,
+            {
+                ...origin,
+                capture: null
+            },
+            decl_count,
+            ref
+        ])
+    )
+
+    const after_expr = emitPublish({
+        state: in.state,
+        publication: {
+            expression: {
+                source: finished.expressions,
+                ownership: AstPayloadOwnership.BorrowingText,
+                details: {
+                    extensions: {
+                        ...emptyExtensions({}),
+                        ...finished.extra
+                    }
+                }
+            }
+        }
+    }).state
+
+    const after_stmts = emitPublish({
+        state: after_expr,
+        publication: {
+            statement: {
+                source: finished.statements,
+                ownership: AstPayloadOwnership.Borrowed
+            }
+        }
+    }).state
+
+    return publishWrapper({
+        state: after_stmts,
+        declarations: finished.declarations
+    })
+}

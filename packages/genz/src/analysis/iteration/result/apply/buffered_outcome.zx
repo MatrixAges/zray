@@ -4,11 +4,13 @@ import type { Result as Input } from "../../projection/prepare/model"
 import type { ProjectOutcome as Output } from "./model"
 
 export default function (in: Input): Output {
+    const emit = in.emit
     const child = in.child
     const progress = in.progress
 
     if (child.is_not_null && progress.is_not_null) {
         return {
+            emit,
             work: {
                 child,
                 progress: ProjectProgress.Buffered(progress)
@@ -17,6 +19,7 @@ export default function (in: Input): Output {
     }
 
     return {
+        emit,
         value: in.root
     }
 }

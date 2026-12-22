@@ -1,10 +1,16 @@
 <Module>
     <Type from="store_source" as="Store" />
+    <Type from="../../store/claim/read" as="ClaimRead" />
 
-    <Args in={Store.Observation} out={u32} />
+    <Args in={Store.Observation} out={ClaimRead.Output} />
 
     <If on={$in.ephemeral}>
-        <Return value={$in.value} />
+        <Return
+            value={{
+                emit: $in.emit,
+                value: $in.value
+            }}
+        />
     </If>
 
     <Call fn="../../store/claim/read" in={$in.omit("ephemeral")} />

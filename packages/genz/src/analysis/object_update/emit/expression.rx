@@ -7,6 +7,7 @@
         <Call
             module="resume_update"
             in={{
+                emit: $in.emit,
                 cursor: $in.receipt.work.update.work.cursor,
                 value: $in.receipt.value
             }}
@@ -28,7 +29,10 @@
             fn="../../expressions/aggregate/execute/object/fields"
             in={{
                 source: $in.receipt.work.fields.field_source,
-                prior: $in.receipt.work.fields.fields,
+                prior: {
+                    ...$in.receipt.work.fields.fields,
+                    emit: $in.emit
+                },
                 value: $in.receipt.value
             }}
         />
@@ -36,8 +40,11 @@
         <Call
             module="object_fields"
             in={{
-                ...$in.receipt.work.fields,
-                fields: $ctx.fields
+                emit: $ctx.fields.emit,
+                cursor: {
+                    ...$in.receipt.work.fields.omit("fields"),
+                    fields: $ctx.fields.omit("emit")
+                }
             }}
         />
 
@@ -48,6 +55,7 @@
         <Call
             module="resume"
             in={{
+                emit: $in.emit,
                 source: $in.source,
                 observed: $in.observed,
                 environment: $in.environment
@@ -57,12 +65,26 @@
         <Return value={$ctx.resume} />
     </If>
 
+    <If on={$in.operands.is_null && $in.source.thread_return}>
+        <If on={!$in.source.layout_only && $in.source.evaluation.is_not_empty}>
+            <Return
+                value={{
+                    emit: $in.emit,
+                    observed: {
+                        references: [],
+                        prior: [],
+                        span: 0
+                    }
+                }}
+            />
+        </If>
+    </If>
+
     <Call
         module="../../aggregate/operands/evaluate"
         in={{
+            emit: $in.emit,
             source: {
-                frame: $in.source.frame,
-                writer: $in.source.writer,
                 operands: $in.source.evaluation,
                 buffered: false,
                 observe: true
@@ -75,21 +97,23 @@
         <Call
             fn="../../expressions/aggregate/execute/object/operands"
             in={{
-                writer: $in.source.writer,
+                emit: $ctx.evaluate.emit,
                 evaluated: $ctx.evaluate.complete
             }}
         />
 
         <Return
             value={{
-                observed: $ctx.operands
+                emit: $ctx.operands.emit,
+                observed: $ctx.operands.pick("references", "prior", "span")
             }}
         />
     </If>
 
     <Return
         value={{
-            operands: $ctx.evaluate
+            emit: $ctx.evaluate.emit,
+            operands: $ctx.evaluate.omit("emit")
         }}
     />
 </Module>

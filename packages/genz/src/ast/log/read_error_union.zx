@@ -1,0 +1,38 @@
+import { ExpressionsKind } from "@/printer/model"
+
+import type { AstLog } from "./model"
+
+export type Input = {
+    log: AstLog,
+    expr_id: u32
+}
+
+export type Output = {
+    errors?: u8[][],
+    inferred: bool
+}
+
+export default function (in: Input): Output {
+    const idx: u64 = in.expr_id
+    const exprs = in.log.state.expressions.table
+
+    if (idx >= exprs.tags.length || exprs.tags[idx] != ExpressionsKind.ErrorUnion) {
+        return {
+            errors: null,
+            inferred: false
+        }
+    }
+
+    const off: u64 = exprs.offsets[idx]
+
+    const errors: u8[][]? = match {
+        off < exprs.error_union_errors.length => exprs.error_union_errors[off],
+        _ => null
+    }
+
+    return {
+        errors,
+        inferred: off < exprs.error_union_inferred.length &&
+            exprs.error_union_inferred[off]
+    }
+}

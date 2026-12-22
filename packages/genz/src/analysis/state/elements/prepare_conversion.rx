@@ -4,13 +4,18 @@
     <Args in={Element.Prepare} out={Element.Prepared} />
 
     <If on={$in.choice.stored}>
-        <Return value={null} />
+        <Return
+            value={{
+                state: $in.state,
+                conversion: null
+            }}
+        />
     </If>
 
     <Call
-        module="../conversion/prepare/run"
+        fn="../conversion/prepare/prepare"
         in={{
-            source: $in.source,
+            state: $in.state,
             value: $in.value,
             type_id: $in.choice.type_id,
             mode: $in.choice.mode,
@@ -18,5 +23,10 @@
         }}
     />
 
-    <Return value={$ctx.run} />
+    <Return
+        value={{
+            state: $ctx.prepare.state,
+            conversion: $ctx.prepare.emission
+        }}
+    />
 </Module>

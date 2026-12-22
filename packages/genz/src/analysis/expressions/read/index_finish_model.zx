@@ -1,7 +1,9 @@
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Source as Conversion } from "../../state/conversion/prepare/model"
 import type { Prepared } from "./model"
 
-export type Input = Prepared.Pick("frame", "writer", "target_type") & {
+export type Input = Prepared.Pick("target_type") & {
+    emit: EmitState,
     conversion: Conversion,
     root: u32
 }

@@ -2,16 +2,17 @@ export { AstPayloadOwnership } from "ast_rows"
 export { requireAllocation } from "memory"
 
 export {
-    collectSpans as collectAstSpans,
-    astExpressionCount,
-    astFieldCount,
-    astStatementCount,
-    astDeclarationCount,
-    origin as readAstOrigin,
-    publish as appendExpressionRows,
-    publish as appendAstFields,
-    publish as appendStatementRows,
-    publish as publishAstDeclarations,
-    publish as publishAstAlias,
-    retainText
-} from "../../ast/rows"
+    emitMaterialize,
+    emitOrigin as readAstOrigin,
+    emitPublish
+} from "@/analysis/lower_state/emit"
+export {
+    collectAstSpans,
+    publishBasic,
+    publishBinding,
+    publishSpan
+} from "@/analysis/statements/rows"
+export { effects } from "@/ast/rows"
+
+export type { EmitState } from "@/analysis/lower_state/emit"
+export type { LogOrigin } from "@/ast/log"

@@ -1,0 +1,46 @@
+import type { ExpressionMap as Output, KeysInput as Input } from "./model"
+
+export default function (in: Input): Output {
+    if (in.keys.is_empty) {
+        return in.map
+    }
+
+    const max_key = loop({
+        highest: in.keys[0],
+        index: 1
+    }, {
+        while: s => s.index < in.keys.length,
+        next: s => {
+            if (in.keys[s.index] > s.highest) {
+                s.highest = in.keys[s.index]
+            }
+
+            s.index += 1
+        },
+        return: s => s.highest
+    })
+
+    const target_len: u64 = max_key + 1
+
+    if (target_len <= in.map.gens.length) {
+        return in.map
+    }
+
+    const extended = loop({
+        gens: in.map.gens,
+        values: in.map.values
+    }, {
+        while: s => s.gens.length < target_len,
+        next: s => {
+            s.gens = s.gens.push(0).value
+            s.values = s.values.push(0).value
+        }
+    })
+
+    return {
+        count: in.map.count,
+        current_gen: in.map.current_gen,
+        gens: extended.gens,
+        values: extended.values
+    }
+}

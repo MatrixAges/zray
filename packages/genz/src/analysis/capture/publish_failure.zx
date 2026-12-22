@@ -1,48 +1,46 @@
 import { AstPayloadOwnership } from "ast_rows"
 import { requireAllocation } from "memory"
 
-import { empty as emptyExpressions } from "../../ast/expressions"
-import emptyForms from "../../ast/expressions/forms/empty"
-import { effects, publish as publishAstRows, retainText } from "../../ast/rows"
+import { emitPublish } from "@/analysis/lower_state/emit"
+import { empty as emptyExpressions } from "@/ast/expressions"
+import emptyForms from "@/ast/expressions/forms/empty"
+import { effects } from "@/ast/rows"
 
-import type { AstWriter } from "ast_rows"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Output as Prepared } from "./prepare"
 
-export type Input = [AstWriter, Prepared]
+export type Input = {
+    emit: EmitState,
+    prepared: Prepared
+}
 
 export type Output = {
+    emit: EmitState,
     name: u8[],
     label: u8[]
 }
 
 export default function (in: Input): Output {
-    const [writer, prepared] = in
+    const { emit, prepared } = in
 
     requireAllocation(prepared.valid)
 
-    const name = retainText([
-        writer,
-        prepared.name
-    ])
+    const name = prepared.name
+    const label = prepared.label
 
-    const label = retainText([
-        writer,
-        prepared.label
-    ])
-
-    const published_effects = publishAstRows([
-        writer,
-        {
+    const published_effects = emitPublish({
+        state: emit,
+        publication: {
             effects: effects([
                 prepared.serial,
                 false
             ])
         }
-    ])
+    })
 
-    const published_expression = publishAstRows([
-        writer,
-        {
+    const published_expression = emitPublish({
+        state: published_effects.state,
+        publication: {
             expression: {
                 source: {
                     ...emptyExpressions({}),
@@ -56,9 +54,10 @@ export default function (in: Input): Output {
                 ownership: AstPayloadOwnership.BorrowingText
             }
         }
-    ])
+    })
 
     return {
+        emit: published_expression.state,
         name,
         label
     }

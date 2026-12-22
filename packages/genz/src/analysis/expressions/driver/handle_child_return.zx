@@ -1,0 +1,209 @@
+import { NextAction } from "./model"
+import {
+    emptyReceipt,
+    pushBufferedFrame,
+    pushConsumerFrame
+} from "./modes"
+
+import type { Receipt } from "@/analysis/expressions/evaluate"
+import type { LowerState } from "@/analysis/lower_state"
+import type {
+    BufferedFrame,
+    ConsumerFrame,
+    FrameStack
+} from "./model"
+
+export type Input = {
+    lower: LowerState,
+    frames: FrameStack,
+    buf?: BufferedFrame,
+    cf?: ConsumerFrame,
+    next: NextAction,
+    is_consumer: bool
+}
+
+export type Output = {
+    lower: LowerState,
+    frames: FrameStack,
+    next: NextAction,
+    running: bool,
+    result_value: u32,
+    result_receipt: Receipt
+}
+
+export default function (in: Input): Output {
+    if (in.is_consumer) {
+        return handleConsumer(in)
+    }
+
+    return handleBuffered(in)
+}
+
+function cont(lower: LowerState, frames: FrameStack, next: NextAction): Output {
+    return {
+        lower,
+        frames,
+        next,
+        running: true,
+        result_value: 0,
+        result_receipt: emptyReceipt({})
+    }
+}
+
+function resolvedValue(next: NextAction): u32 {
+    return match next {
+        NextAction.ReturnValue(val) => val,
+        NextAction.ReturnOutcome(out) => out.expression,
+        _ => 0
+    }
+}
+
+function handleBuffered(req: Input): Output {
+    const { lower, frames: rest, buf, next } = req
+
+    if (buf.is_null) {
+        return cont(
+            lower,
+            rest,
+            NextAction.ResumeBuffered({
+                receipt: 0,
+                prior: null,
+                cond_result: null,
+                unpacked: null,
+                call_result: null
+            })
+        )
+    }
+
+    const val = resolvedValue(next)
+
+    const with_ptr = match {
+        buf.restore_allow_pointer => {
+            ...lower,
+            flags.allow_borrowed_pointer: buf.prev_allow_pointer
+        },
+        _ => lower
+    }
+
+    const buf_req = buf.request
+
+    if (buf_req.is_not_null) {
+        const branches = buf_req.branches
+
+        if (branches.is_not_null && buf.cond_step == 1) {
+            return cont(
+                with_ptr,
+                pushBufferedFrame({
+                    frames: rest,
+                    buf: { ...buf, cond_test: val, cond_step: 2 }
+                }),
+                NextAction.StartEvalExpr({
+                    id: branches.yes,
+                    probe: { checked: false, value: null }
+                })
+            )
+        }
+
+        if (branches.is_not_null && buf.cond_step == 2) {
+            return cont(
+                with_ptr,
+                pushBufferedFrame({
+                    frames: rest,
+                    buf: { ...buf, cond_yes: val, cond_step: 3 }
+                }),
+                NextAction.StartEvalExpr({
+                    id: branches.no,
+                    probe: { checked: false, value: null }
+                })
+            )
+        }
+    }
+
+    if (buf.cond_step == 3) {
+        return cont(
+            with_ptr,
+            pushBufferedFrame({
+                frames: rest,
+                buf: { ...buf, cond_step: 0 }
+            }),
+            NextAction.ResumeBuffered({
+                receipt: null,
+                prior: null,
+                cond_result: val,
+                unpacked: null,
+                call_result: null
+            })
+        )
+    }
+
+    if (buf.call_prepared.is_not_null) {
+        return cont(
+            with_ptr,
+            pushBufferedFrame({ frames: rest, buf }),
+            NextAction.ResumeBuffered({
+                receipt: null,
+                prior: null,
+                cond_result: null,
+                unpacked: null,
+                call_result: val
+            })
+        )
+    }
+
+    if (buf_req.is_not_null && buf_req.unpack.is_not_null) {
+        return cont(
+            with_ptr,
+            pushBufferedFrame({ frames: rest, buf }),
+            NextAction.ResumeBuffered({
+                receipt: null,
+                prior: null,
+                cond_result: null,
+                unpacked: val,
+                call_result: null
+            })
+        )
+    }
+
+    return cont(
+        with_ptr,
+        pushBufferedFrame({
+            frames: rest,
+            buf: { ...buf, restore_allow_pointer: false }
+        }),
+        NextAction.ResumeBuffered({
+            receipt: val,
+            prior: null,
+            cond_result: null,
+            unpacked: null,
+            call_result: null
+        })
+    )
+}
+
+function handleConsumer(req: Input): Output {
+    const { lower, frames: rest, cf, next } = req
+
+    const val = resolvedValue(next)
+
+    if (cf.is_null) {
+        return cont(
+            lower,
+            rest,
+            NextAction.ResumeConsumer({ root: val, simd_receipt: null })
+        )
+    }
+
+    if (cf.simd_work.is_not_null) {
+        return cont(
+            lower,
+            pushConsumerFrame({ frames: rest, cf }),
+            NextAction.ResumeConsumer({ root: null, simd_receipt: val })
+        )
+    }
+
+    return cont(
+        lower,
+        pushConsumerFrame({ frames: rest, cf }),
+        NextAction.ResumeConsumer({ root: val, simd_receipt: null })
+    )
+}

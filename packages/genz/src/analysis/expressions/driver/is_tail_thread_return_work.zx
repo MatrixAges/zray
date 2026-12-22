@@ -1,0 +1,67 @@
+import { Outcome as ScopeOutcome } from "@/analysis/scope/bindings"
+import { MatchStage, PendingState } from "@/analysis/tasks/parallel/execute/model"
+
+import type { ConditionalPending } from "@/analysis/expressions/evaluate"
+import type {
+    MatchCursor,
+    ScopePending
+} from "@/analysis/tasks/parallel/execute/model"
+
+export type Input = {
+    pending?: PendingState,
+    work_id: u32
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const pending = in.pending
+
+    if (pending.is_null) {
+        return false
+    }
+
+    return match pending {
+        PendingState.Conditional(co) => isTailConditional(co, in.work_id),
+        PendingState.Scope(sc) => isTailScope(sc, in.work_id),
+        PendingState.Match(m) => isTailMatch(m),
+        PendingState.TaggedUnion(tu) =>
+            tu.match_cursor.is_not_null && tu.match_cursor.subject.is_not_null,
+        _ => false
+    }
+}
+
+function isTailConditional(co: ConditionalPending, work_id: u32): bool {
+    if (co.condition.is_null || co.branches.vector_select) {
+        return false
+    }
+
+    return work_id == co.branches.yes || work_id == co.branches.no
+}
+
+function isTailScope(sc: ScopePending, work_id: u32): bool {
+    if (sc.in_place_loop_state || work_id != sc.result) {
+        return false
+    }
+
+    return match sc.step {
+        ScopeOutcome.BindingsWork(_) => true,
+        _ => false
+    }
+}
+
+function isTailMatch(m: MatchCursor): bool {
+    return match m.stage {
+        MatchStage.Fallback => true,
+        MatchStage.ArmLeft => match {
+            m.pending.is_not_null =>
+                isArmBody(m.pending.cursor.index, m.pending.plan.count),
+            _ => false
+        },
+        _ => false
+    }
+}
+
+function isArmBody(index: u64, count: u64): bool {
+    return index < 2 * count && (index & 1) == 1
+}

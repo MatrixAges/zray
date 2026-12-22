@@ -8,7 +8,7 @@
         <Call
             module="@/analysis/collections/workflow/bind_operand"
             in={{
-                ...$in.source.pick("frame", "writer"),
+                emit: $in.source.emit,
                 spans: {
                     parts: [],
                     last: 0
@@ -20,7 +20,7 @@
         <Call
             fn="@/analysis/aggregate/execute/publish_operand"
             in={{
-                ...$in.source.pick("frame", "writer"),
+                emit: $ctx.bind_operand.emit,
                 value: $in.right
             }}
         />
@@ -28,7 +28,7 @@
         <Call
             module="@/analysis/state/elements/execute"
             in={{
-                source: $in.conversion,
+                state: $ctx.publish_operand.emit,
                 list: $in.source.array.type_id,
                 operation: Element.Operation.Write,
                 active: $in.source.array.selected,
@@ -53,7 +53,7 @@
         <Call
             fn="../allocate_array"
             in={{
-                ...$in.source.pick("frame", "writer"),
+                emit: $ctx.execute.state,
                 layout: $in.source.array,
                 size: $ctx.bind_operand.root,
                 fill: $ctx.execute.root
@@ -63,9 +63,9 @@
         <Call
             module="@/analysis/collections/workflow/finish_block"
             in={{
-                ...$in.source.pick("frame", "writer"),
+                emit: $ctx.allocate_array.emit,
                 spans: $ctx.append_spans,
-                value: $ctx.allocate_array
+                value: $ctx.allocate_array.value
             }}
         />
 
@@ -79,10 +79,13 @@
     <Call
         fn="request"
         in={[
-            $in.source,
+            {
+                ...$in.source,
+                emit: $ctx.type_expression.state
+            },
             $in.left,
             $in.right,
-            $ctx.type_expression
+            $ctx.type_expression.id
         ]}
     />
 
@@ -93,7 +96,7 @@
     <Call
         fn="publish"
         in={[
-            $in.source.writer,
+            $ctx.type_expression.state,
             $ctx.run
         ]}
     />

@@ -1,5 +1,4 @@
-import { reference as unpackSpan } from "@/analysis/tasks/worker/execute"
-import { astExpressionCount, astStatementCount } from "@/ast/rows"
+import { unpackSpan } from "@/ast/log"
 
 import { Guard } from "../../initial/model"
 
@@ -10,21 +9,21 @@ export type Input = [Emit, u64, Assigned]
 
 export default function (in: Input): Output {
     const [source, renewals, body] = in
-    const { projected, writer, update, schedule, initial_plan } = source
+    const { projected, emit, update, schedule, initial_plan } = source
 
     const prefix = unpackSpan(projected ? 0 : renewals)
     const statements = unpackSpan(body.prefix)
-    const stmt_count: u64 = statements.count
+    const stmt_count: u64 = statements.len
     const body_count: u64 = body.count
 
     return {
-        writer,
+        emit,
         condition: update.condition,
         scratch: source.scratch,
-        expression_base: astExpressionCount(writer),
-        statement_base: astStatementCount(writer),
+        expression_base: emit.log.expr_count,
+        statement_base: emit.log.stmt_count,
         prefix_start: prefix.start,
-        prefix_count: prefix.count,
+        prefix_count: prefix.len,
         body_start: statements.start,
         body_count: stmt_count + body_count,
         after_step: schedule.after_step,

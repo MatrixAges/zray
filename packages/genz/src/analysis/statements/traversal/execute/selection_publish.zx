@@ -1,15 +1,15 @@
 import { span as packSpan } from "@/analysis/node_headers/block"
 import { reference as unpackSpan } from "@/analysis/tasks/worker/execute"
-import { collectSpans as collectAstSpans } from "@/ast/rows"
 
+import { collectAstSpans } from "../../rows"
 import saveScopeWrites from "./save_scope_writes"
 
 import type { Block } from "../../switch/model"
 import type { Write } from "../commit"
-import type { Step, StepResult as Output } from "./model"
+import type { StepInput, StepResult as Output } from "./model"
 
 export type Input = [
-    Step,
+    StepInput,
     u32,
     u64,
     Block
@@ -17,34 +17,37 @@ export type Input = [
 
 export default function (in: Input): Output {
     const [
-        step,
+        step_input,
         first_statement,
         statement_count,
         tail
     ] = in
 
-    const { context, state, scope, first, placement, child } = step
+    const { emit, step } = step_input
+    const { state, scope, first, placement, child } = step
 
     const outer = unpackSpan(packSpan([
         first_statement,
         statement_count
     ]))
 
-    const start = unpackSpan(collectAstSpans([
-        context.writer,
-        [
+    const collected = collectAstSpans({
+        emit,
+        starts: [
             outer.start,
             tail.start
         ],
-        [
+        counts: [
             outer.count,
             tail.count
         ],
-        [],
-        0,
-        false,
-        false
-    ])).start
+        parts: [],
+        last: 0,
+        at_tail: false,
+        declarations: false
+    })
+
+    const start = unpackSpan(collected.span).start
 
     const write: Write = {
         row: first,
@@ -53,6 +56,7 @@ export default function (in: Input): Output {
     }
 
     return {
+        emit: collected.emit,
         ok: true,
         child,
         binding: {

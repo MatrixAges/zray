@@ -1,9 +1,15 @@
 import integers from "std:integer"
 import { AstPayloadOwnership } from "ast_rows"
-import { materializeType, StoredType } from "lowering_host"
 import { requireAllocation } from "memory"
 
+import {
+    collectSpans,
+    emitMaterialize,
+    emitOrigin,
+    emitPublish
+} from "@/analysis/lower_state/emit"
 import { word_radix } from "@/analysis/node_headers/block"
+import { Representation } from "@/ast/builder/types"
 import {
     discard,
     importPath,
@@ -13,31 +19,23 @@ import {
 } from "@/ast/context"
 import { functionValue } from "@/ast/declarations"
 import { emptyExtensions, errorUnion } from "@/ast/expressions"
-import {
-    astFieldCount,
-    astStatementCount,
-    collectSpans as collectAstSpans,
-    origin as readAstOrigin,
-    publish as publishAstRows,
-    retainText
-} from "@/ast/rows"
 import { ExpressionsPrimitive } from "@/printer/model"
 import { integer } from "@/printer/text"
 
-import type { AstWriter, ExpressionExtensions } from "ast_rows"
-import type { Lowering } from "lowering_host"
+import type { ExpressionExtensions } from "ast_rows"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Columns as FieldColumns } from "@/ast/fields"
 import type { Cursor, WorkerReply } from "./model"
 
 export type Input = {
-    frame: Lowering,
-    writer: AstWriter,
+    emit: EmitState,
     auxiliary_base: u64,
     cursor: Cursor,
     reply: WorkerReply
 }
 
 export type Output = {
+    emit: EmitState,
     worker_name: u8[],
     in_type_node: u32,
     out_type_node: u32,
@@ -45,38 +43,44 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const { frame, writer, auxiliary_base, cursor, reply } = in
+    const { auxiliary_base, cursor, reply } = in
 
-    const in_type_node = materializeType(
-        frame,
-        cursor.in_elem_type,
-        StoredType.AbiType
-    )
+    const in_mat = emitMaterialize({
+        state: in.emit,
+        type_id: cursor.in_elem_type,
+        representation: Representation.AbiType
+    })
 
-    const out_type_node = materializeType(
-        frame,
-        cursor.out_elem_type,
-        StoredType.AbiType
-    )
+    requireAllocation(in_mat.valid)
 
-    const ctx_type_node = materializeType(
-        frame,
-        cursor.ctx_type,
-        StoredType.AbiType
-    )
+    const out_mat = emitMaterialize({
+        state: in_mat.state,
+        type_id: cursor.out_elem_type,
+        representation: Representation.AbiType
+    })
 
-    const raw_name = integer({
+    requireAllocation(out_mat.valid)
+
+    const ctx_mat = emitMaterialize({
+        state: out_mat.state,
+        type_id: cursor.ctx_type,
+        representation: Representation.AbiType
+    })
+
+    requireAllocation(ctx_mat.valid)
+
+    const e0 = ctx_mat.state
+    const in_type_node = in_mat.id
+    const out_type_node = out_mat.id
+    const ctx_type_node = ctx_mat.id
+
+    const worker_name = integer({
         output: copy("__zx_pm_work_".bytes),
         value: auxiliary_base
     })
 
-    const worker_name = retainText([
-        writer,
-        raw_name
-    ])
-
-    const origin = readAstOrigin(writer)
-    const param_base = astFieldCount(writer)
+    const origin = emitOrigin(e0)
+    const param_base = e0.log.field_count
 
     const alloc_type = importPath({
         state: initialize(origin),
@@ -127,12 +131,12 @@ export default function (in: Input): Output {
         valid: u64_type.state.valid && ret_type.valid
     }
 
-    const empty_values: u32[] = []
+    const values_init: u32[] = []
 
     const discards = loop({
         state: {
             state: expr_state,
-            values: empty_values
+            values: values_init
         },
         index: 0
     }, {
@@ -189,11 +193,11 @@ export default function (in: Input): Output {
         ...ret_type.table.omit("tags", "offsets")
     }
 
-    const stmt_base = astStatementCount(writer)
+    const stmt_base = e0.log.stmt_count
 
-    const published_body = publishAstRows([
-        writer,
-        {
+    const e1 = emitPublish({
+        state: e0,
+        publication: {
             expression: {
                 source: final_state.expressions,
                 forms: final_state.forms,
@@ -214,10 +218,10 @@ export default function (in: Input): Output {
                 borrow_text: true
             }
         }
-    ])
+    }).state
 
-    const [body_start, body_count] = collectBodyRange(
-        writer,
+    const body = collectBodyRange(
+        e1,
         [stmt_base, discard_count],
         reply.references
     )
@@ -228,8 +232,8 @@ export default function (in: Input): Output {
         parameters_start: 0,
         parameters_count: 5,
         return_type: ret_type.id,
-        body_start,
-        body_count,
+        body_start: body.start,
+        body_count: body.count,
         exported: false,
         abi_export: false,
         inlined: false,
@@ -239,17 +243,18 @@ export default function (in: Input): Output {
 
     requireAllocation(fn_decl.valid)
 
-    const published_decl = publishAstRows([
-        writer,
-        {
+    const e2 = emitPublish({
+        state: body.emit,
+        publication: {
             declaration: {
                 functions: fn_decl.table,
                 parameter_base: param_base
             }
         }
-    ])
+    }).state
 
     return {
+        emit: e2,
         worker_name,
         in_type_node,
         out_type_node,
@@ -258,42 +263,44 @@ export default function (in: Input): Output {
 }
 
 function collectBodyRange(
-    writer: AstWriter,
+    emit: EmitState,
     range: [u32, u64],
     references: u64[]
-): [u32, u32] {
+): { emit: EmitState, start: u32, count: u32 } {
     const [stmt_base, discard_count] = range
 
     if (references.is_empty) {
-        return [
-            stmt_base,
-            integers.narrow(discard_count + 1)
-        ]
+        return {
+            emit,
+            start: stmt_base,
+            count: integers.narrow(discard_count + 1)
+        }
     }
 
     const stmt_base_u64: u64 = stmt_base
-    const empty_u64: u64[] = []
+    const prefix_init: u64[] = []
 
     const prefix_parts = match {
         discard_count.is_not_zero => [stmt_base_u64 * word_radix + discard_count],
-        _ => empty_u64
+        _ => prefix_init
     }
 
     const parts = prefix_parts.concat(references).value
     const result_span = (stmt_base_u64 + discard_count) * word_radix + 1
 
-    const body_span = collectAstSpans([
-        writer,
-        [],
-        [],
+    const collected = collectSpans({
+        emit,
+        starts: [],
+        counts: [],
         parts,
-        result_span,
-        true,
-        false
-    ])
+        last: result_span,
+        at_tail: true,
+        declarations: false
+    })
 
-    return [
-        integers.narrow(body_span / word_radix),
-        integers.narrow(body_span % word_radix)
-    ]
+    return {
+        emit: collected.emit,
+        start: integers.narrow(collected.span / word_radix),
+        count: integers.narrow(collected.span % word_radix)
+    }
 }

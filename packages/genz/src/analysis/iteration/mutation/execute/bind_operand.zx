@@ -1,30 +1,26 @@
-import {
-    AstPayloadOwnership
-} from "ast_rows"
+import { AstPayloadOwnership } from "ast_rows"
 import { requireAllocation } from "memory"
 
 import { identifierRows, reference } from "@/analysis/aggregate/binding"
-import {
-    effects,
-    origin as readAstOrigin,
-    publish as publishAstRows,
-    retainText
-} from "@/ast/rows"
+import { emitOrigin, emitPublish } from "@/analysis/lower_state/emit"
 
-import type { AstWriter } from "ast_rows"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Binding } from "../model"
 
 export type Input = {
-    writer: AstWriter,
+    emit: EmitState,
     value: u32
 }
 
-export type Output = Binding
+export type Output = {
+    emit: EmitState,
+    binding: Binding
+}
 
 export default function (in: Input): Output {
-    const { writer, value } = in
+    const { emit, value } = in
 
-    const current = readAstOrigin(writer)
+    const current = emitOrigin(emit)
 
     const bound = reference({
         expression_base: current.expression_base,
@@ -33,28 +29,28 @@ export default function (in: Input): Output {
 
     requireAllocation(bound.valid)
 
-    const name = retainText([
-        writer,
-        bound.name
-    ])
+    const name = bound.name
 
-    const published = publishAstRows([
-        writer,
-        {
-            effects: effects([
-                bound.serial,
-                false
-            ]),
+    const next_emit = emitPublish({
+        state: emit,
+        publication: {
+            effects: {
+                serial: bound.serial,
+                allocation: null
+            },
             expression: {
                 source: identifierRows(name),
                 ownership: AstPayloadOwnership.Borrowed
             }
         }
-    ])
+    }).state
 
     return {
-        name,
-        value,
-        reference: bound.root
+        emit: next_emit,
+        binding: {
+            name,
+            value,
+            reference: bound.root
+        }
     }
 }

@@ -1,0 +1,21 @@
+<Module>
+    <Type from="@/analysis/lower_state" as="Driver" />
+
+    <Args in={Driver.FunctionDriverInput} out={Driver.DriverOutput} />
+
+    <Call fn="function_init" in={$in} />
+
+    <Loop on={$in.running}>
+        <Call module="function_step" />
+    </Loop>
+
+    <Call
+        fn="finish_driver"
+        in={{
+            emit: $ctx.function_step.emit,
+            valid: $ctx.function_step.valid
+        }}
+    />
+
+    <Return value={$ctx.finish_driver} />
+</Module>

@@ -1,7 +1,9 @@
 const std = @import("std");
 const zx = @import("zx");
 const ir = @import("zx").ir;
-const Lower = @import("lower.zig");
+const render_host = @import("render.zig");
+const mapFacadeError = render_host.mapFacadeError;
+
 pub const Analysis = @import("function_analysis.zig");
 pub const Names = struct { types: []const []const u8, functions: []const []const u8 };
 /// `function` is one function's file; a value function's file holds only its value variant. `regular` is the same file
@@ -17,66 +19,29 @@ pub const FunctionUnit = struct {
 };
 
 pub const abi_view = AbiView;
-pub const typeNames = @import("types.zig").ExportNames.build;
 pub const Error = std.mem.Allocator.Error || error{ InvalidNames, InvalidFunction, InternalOverflow };
 pub const PublicMember = struct { name: []const u8, function: ir.FunctionId };
-pub const TypeScratch = @import("types.zig").TypeScratch;
+
+pub fn typeNames(owned: std.mem.Allocator, _: std.mem.Allocator, program: ir.Program, base_names: []const []const u8, state_plan: @import("state_value/root.zig").Analysis) render_host.Error![]const []const u8 {
+    const generated = zx.facade.Operation(@import("generated_genz_analysis_facade"), "AbiTypeNames", "abi_type_names");
+    const Input = zx.facade.DerefOne(generated.Input);
+
+    const input: Input = .{
+        .kinds = program.types.kinds,
+        .names = base_names,
+        .selected = state_plan.selected,
+        .keys = std.mem.sliceAsBytes(state_plan.keys),
+    };
+
+    return generated.executeCanonical(owned, input) catch |err| return mapFacadeError(err);
+}
 
 pub fn renderDeclarationSlices(allocator: std.mem.Allocator, workspace: std.mem.Allocator, bundle: *const PureAstBundle, rows: []const u32) @import("../render.zig").Error![]const []const u8 {
     return @import("../render.zig").renderPureSlices(allocator, workspace, bundle, rows);
 }
 
-pub const PureAstBundle = struct {
-    const schema = @import("../node/columns.zig").Schema;
-
-    expressions: schema.Expressions,
-    statements: schema.Statements,
-    declarations: schema.Declarations,
-    fields: schema.Fields,
-    arms: schema.Arms,
-    range_starts: []const u32,
-    range_lens: []const u32,
-    pub fn fromSource(source: anytype, range_starts: []const u32, range_lens: []const u32) PureAstBundle {
-        return .{ .expressions = zx.columns.view(schema.Expressions, source.expressions), .statements = zx.columns.view(schema.Statements, source.statements), .declarations = zx.columns.view(schema.Declarations, source.declarations), .fields = zx.columns.view(schema.Fields, source.fields), .arms = zx.columns.view(schema.Arms, source.arms), .range_starts = range_starts, .range_lens = range_lens };
-    }
-
-    pub fn Borrowed(comptime Target: type) type {
-        return struct {
-            expressions: zx.facade.DerefField(Target, "expressions"),
-            statements: zx.facade.DerefField(Target, "statements"),
-            declarations: zx.facade.DerefField(Target, "declarations"),
-            fields: zx.facade.DerefField(Target, "fields"),
-            arms: zx.facade.DerefField(Target, "arms"),
-            pub fn bind(self: *const @This()) Target {
-                return .{ .expressions = zx.facade.ref(@FieldType(Target, "expressions"), &self.expressions), .statements = zx.facade.ref(@FieldType(Target, "statements"), &self.statements), .declarations = zx.facade.ref(@FieldType(Target, "declarations"), &self.declarations), .fields = zx.facade.ref(@FieldType(Target, "fields"), &self.fields), .arms = zx.facade.ref(@FieldType(Target, "arms"), &self.arms) };
-            }
-        };
-    }
-
-    pub fn borrow(self: *const PureAstBundle, comptime Target: type) Borrowed(Target) {
-        const B = Borrowed(Target);
-
-        return .{ .expressions = zx.columns.view(@FieldType(B, "expressions"), self.expressions), .statements = zx.columns.view(@FieldType(B, "statements"), self.statements), .declarations = zx.columns.view(@FieldType(B, "declarations"), self.declarations), .fields = zx.columns.view(@FieldType(B, "fields"), self.fields), .arms = zx.columns.view(@FieldType(B, "arms"), self.arms) };
-    }
-    pub fn asPrinterAst(self: *const PureAstBundle) schema.Ast {
-        return .{ .expressions = zx.facade.ref(@FieldType(schema.Ast, "expressions"), &self.expressions), .statements = zx.facade.ref(@FieldType(schema.Ast, "statements"), &self.statements), .declarations = zx.facade.ref(@FieldType(schema.Ast, "declarations"), &self.declarations), .fields = zx.facade.ref(@FieldType(schema.Ast, "fields"), &self.fields), .arms = zx.facade.ref(@FieldType(schema.Ast, "arms"), &self.arms) };
-    }
-};
-
-pub fn renderPureOp(allocator: std.mem.Allocator, backing: std.mem.Allocator, comptime op: type, input: anytype) Lower.Error![]u8 {
-    var arena = std.heap.ArenaAllocator.init(backing);
-
-    defer arena.deinit();
-
-    const output = op.executeCanonical(arena.allocator(), input) catch |err| return @import("construction/publication.zig").failure(err);
-
-    if (!output.valid) return error.OutOfMemory;
-
-    const bundle = output.bundle orelse return error.OutOfMemory;
-    const pure = PureAstBundle.fromSource(bundle.ast, bundle.range_starts, bundle.range_lens);
-
-    return @import("../render.zig").renderPureSpans(allocator, backing, &pure);
-}
+pub const PureAstBundle = @import("../render.zig").PureAstBundle;
+pub const renderPureOp = @import("../render.zig").renderPureOp;
 
 pub fn functionSignatureDeclarations(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, names: Names, facts: Analysis, units: []const FunctionUnit, thread_needed: []const bool) Error!PureAstBundle {
     _ = backing;
@@ -132,7 +97,7 @@ pub fn functionSignatureDeclarations(allocator: std.mem.Allocator, backing: std.
         .state_keys = std.mem.sliceAsBytes(facts.value.state.keys),
     };
 
-    const output = entry_op.executeCanonical(allocator, input) catch |err| return @import("construction/publication.zig").failure(err);
+    const output = entry_op.executeCanonical(allocator, input) catch |err| return mapFacadeError(err);
 
     if (!output.valid) return error.InvalidFunction;
 
@@ -183,19 +148,15 @@ pub fn prepared(allocator: std.mem.Allocator, program: ir.Program, names: Names,
 }
 
 pub fn analyzed(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, names: Names, unit: Unit, facts: Analysis) Error![]u8 {
-    return analyzedWithScratch(allocator, backing, program, names, unit, facts, null);
+    return analyzedWithThread(allocator, backing, program, names, unit, facts, &.{});
 }
 
-pub fn analyzedWithScratch(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, names: Names, unit: Unit, facts: Analysis, scratch: ?*TypeScratch) Error![]u8 {
-    return analyzedWithThread(allocator, backing, program, names, unit, facts, scratch, &.{});
-}
-
-pub fn analyzedWithThread(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, names: Names, unit: Unit, facts: Analysis, scratch: ?*TypeScratch, thread_needed_list: []const bool) Error![]u8 {
+pub fn analyzedWithThread(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, names: Names, unit: Unit, facts: Analysis, thread_needed_list: []const bool) Error![]u8 {
     return switch (unit) {
         .entry => entryPrepared(allocator, backing, program, names, facts),
         .types => typesPrepared(allocator, backing, program, names, facts),
-        .function => |id| functionPrepared(allocator, backing, program, id, names, facts, false, thread_needed_list, scratch),
-        .regular => |id| functionPrepared(allocator, backing, program, id, names, facts, true, thread_needed_list, scratch),
+        .function => |id| functionPrepared(allocator, backing, program, id, names, facts, false, thread_needed_list),
+        .regular => |id| functionPrepared(allocator, backing, program, id, names, facts, true, thread_needed_list),
     };
 }
 
@@ -218,16 +179,16 @@ fn entryPrepared(allocator: std.mem.Allocator, backing: std.mem.Allocator, progr
 
 fn entryWithMembers(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, names: Names, facts: Analysis, members: []const PublicMember) Error![]u8 {
     if (names.types.len != program.types.count() or names.functions.len != program.functions.count()) return error.InvalidNames;
-    if (program.type_only and program.c_exports.len == 0) return @import("module/execution/frame.zig").lowerTypeOnly(allocator, backing, program, names.types, names.functions, facts, false, members);
 
-    var arena = std.heap.ArenaAllocator.init(backing);
+    return lowerEntrySource(allocator, backing, program, facts, names, true, members);
+}
 
-    defer arena.deinit();
+pub fn lowerEntrySource(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, facts: Analysis, names: ?Names, shared_types: bool, members: []const PublicMember) Error![]u8 {
+    return @import("lower.zig").entrySource(allocator, backing, program, facts, names, shared_types, members);
+}
 
-    var lower = try initialize(arena.allocator(), backing, program, names, facts, null, !program.type_only or program.c_exports.len != 0);
-    const range = try @import("module/execution/frame.zig").lowerPublic(&lower, members);
-
-    return @import("../render.zig").renderStored(allocator, lower.builder.nodes, range);
+pub fn lowerFunctionSource(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, facts: Analysis, names: Names, id: ir.FunctionId, regular: bool, thread_needed: []const bool) Error![]u8 {
+    return @import("lower.zig").functionSource(allocator, backing, program, facts, names, id, regular, thread_needed);
 }
 
 fn typesPrepared(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, names: Names, facts: Analysis) Error![]u8 {
@@ -236,49 +197,14 @@ fn typesPrepared(allocator: std.mem.Allocator, backing: std.mem.Allocator, progr
     return TypeBundle.renderPrepared(allocator, backing, program, names.types, facts.value.state);
 }
 
-fn lowerNativeFunction(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, index: u32, ext: u32, names: Names, facts: Analysis) Error![]u8 {
-    const op = zx.facade.Operation(@import("generated_execution_genz_facade"), "LowerNativeFunction", "lower_native_function");
-    const Input = zx.facade.DerefOne(op.Input);
-    const types_view = ir.TypeTable.borrow(zx.facade.DerefField(Input, "types"), program.types);
-    const Sigs = zx.facade.DerefField(Input, "native_signatures");
-    var sigs: Sigs = undefined;
-    var sigs_ext: zx.facade.DerefOne(@FieldType(Sigs, "external")) = undefined;
-
-    ir.SignatureTable.bind(Sigs, &sigs, &sigs_ext, &program.functions);
-
-    const input: Input = .{ .id = index, .native_modules = program.native_modules.import_names, .native_module = program.functions.external.modules[ext], .native_signatures = zx.facade.ref(@FieldType(Input, "native_signatures"), &sigs), .types = zx.facade.ref(@FieldType(Input, "types"), &types_view), .type_names = names.types, .state_selected = facts.value.state.selected, .state_borrowed = facts.value.state.borrowed, .state_keys = std.mem.sliceAsBytes(facts.value.state.keys), .store_types = program.functions.stores[index].types, .pending_name = "zx_pending" };
-
-    return renderPureOp(allocator, backing, op, input);
-}
-
-fn functionPrepared(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, id: ir.FunctionId, names: Names, facts: Analysis, regular: bool, thread_needed: []const bool, scratch: ?*TypeScratch) Error![]u8 {
+fn functionPrepared(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, id: ir.FunctionId, names: Names, facts: Analysis, regular: bool, thread_needed: []const bool) Error![]u8 {
     const index = @backingInt(id);
 
     if (index >= program.functions.count()) return error.InvalidFunction;
     if (names.types.len != program.types.count() or names.functions.len != program.functions.count()) return error.InvalidNames;
-    if (program.functions.externals[index]) |ext| return lowerNativeFunction(allocator, backing, program, index, ext, names, facts);
+    if (program.functions.externals[index]) |ext| return @import("lower.zig").nativeFunction(allocator, backing, program, index, ext, names, facts);
 
-    var arena = std.heap.ArenaAllocator.init(backing);
-
-    defer arena.deinit();
-    defer if (scratch) |storage| storage.reset();
-
-    var lower = try initialize(arena.allocator(), backing, program, names, facts, scratch, false);
-    const declarations = try @import("module/execution/frame.zig").lowerFunction(&lower, id, regular, thread_needed);
-
-    return @import("../render.zig").renderStored(allocator, lower.builder.nodes, declarations);
-}
-
-fn initialize(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, names: Names, facts: Analysis, scratch: ?*TypeScratch, body: bool) Error!Lower {
-    if (names.types.len != program.types.count() or names.functions.len != program.functions.count()) return error.InvalidNames;
-
-    var lower = try @import("render.zig").initializeAnalyzed(allocator, backing, program, facts, scratch, body);
-
-    lower.type_names = names.types;
-    lower.function_modules = names.functions;
-    lower.shared_types = true;
-
-    return lower;
+    return lowerFunctionSource(allocator, backing, program, facts, names, id, regular, thread_needed);
 }
 
 const AbiView = struct {
@@ -310,10 +236,7 @@ const AbiView = struct {
 pub const TypeBundle = struct {
     const printer = @import("../render.zig");
 
-    pub fn render(allocator: std.mem.Allocator, self: *Lower) Lower.Error![]u8 {
-        return renderPrepared(allocator, self.workspace, self.program, self.type_names, self.state_plan);
-    }
-    pub fn renderPrepared(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, type_names: ?[]const []const u8, state_plan: @import("state_value/analysis.zig")) Lower.Error![]u8 {
+    pub fn renderPrepared(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, type_names: ?[]const []const u8, state_plan: @import("state_value/root.zig").Analysis) render_host.Error![]u8 {
         var arena = std.heap.ArenaAllocator.init(backing);
 
         defer arena.deinit();
@@ -322,7 +245,7 @@ pub const TypeBundle = struct {
 
         return printer.renderPureSpans(allocator, backing, &bundle);
     }
-    pub fn build(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, type_names: ?[]const []const u8, state_plan: @import("state_value/analysis.zig")) Lower.Error!PureAstBundle {
+    pub fn build(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, type_names: ?[]const []const u8, state_plan: @import("state_value/root.zig").Analysis) render_host.Error!PureAstBundle {
         const generated = zx.facade.OperationWith(@import("generated_genz_analysis_facade"), "AbiDefinitions", "abi_definitions", .{ .wrap_out = true });
         const Input = zx.facade.DerefOne(generated.Input);
         const types_view = ir.TypeTable.borrow(zx.facade.DerefField(Input, "types"), program.types);
@@ -380,7 +303,7 @@ pub const TypeBundle = struct {
         };
 
         const result = (zx.columns.invoke(generated.executeValue, allocator, &input) catch |err|
-            return @import("construction/publication.zig").failure(err)) orelse return error.OutOfMemory;
+            return mapFacadeError(err)) orelse return error.OutOfMemory;
 
         const bundle = result.bundle orelse return error.OutOfMemory;
         const range_starts = try allocator.alloc(u32, bundle.root_spans.len);

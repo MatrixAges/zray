@@ -1,9 +1,14 @@
 import { Continuation, ExitContinuation } from "../flow_model"
 import packFinish from "./pack_finish"
 
-import type { FinishResult } from "../flow_model"
+import type { State as History } from "@/analysis/iteration/transfer/history/model"
+import type { Finish } from "../emission_model"
 
-export type Input = FinishResult
+export type Input = {
+    source: Finish.Omit("result"),
+    value: u32,
+    history: History
+}
 
 export type Output = Continuation
 

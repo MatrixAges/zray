@@ -1,5 +1,4 @@
 import type {
-    AstWriter,
     StateConversion,
     StateValueMode,
     StatementValue
@@ -8,10 +7,8 @@ import type { Expressions } from "core/expression_table/model"
 import type { Table as External } from "core/external_table/model"
 import type { Stores } from "core/store_table/model"
 import type { Table } from "core/type_table/model"
-import type {
-    CallArgument,
-    Lowering
-} from "lowering_host"
+import type { CallArgument } from "lowering_host"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { SequenceColumns } from "../../expressions/aggregate/execute"
 import type { State as Cache } from "../../expressions/cache"
 import type { Receipt, Request as Work } from "../../expressions/evaluate"
@@ -41,9 +38,10 @@ export type Target = {
     value?: ValuePolicy.Pick("legacy", "legacy_deref", "result")
 }
 
+export type StoreAccess = StoreAdapter.Omit("emit")
+
 export type Input = {
-    frame: Lowering,
-    writer: AstWriter,
+    emit: EmitState,
     target: Target,
     operand: u32,
     operand_type: u32,
@@ -56,11 +54,13 @@ export type Input = {
     clip: bool,
     borrow_argument: bool,
     already_pointer: bool,
-    store?: StoreAdapter,
+    store?: StoreAccess,
     convert?: StateValueMode,
     finish: bool,
     unwrap_empty: bool
 }
+
+export type SavedPlan = Input.Omit("emit")
 
 export type Policy = RegularPolicy.Omit("types") & {
     types: Table
@@ -90,16 +90,13 @@ export type Source = Policy.Omit(
     ownership: OwnershipFacts.Omit("types")
 }
 
-export type StoreAccess = StoreAdapter.Omit("frame", "writer")
-
 export type StoreSource = StoreAccess.Pick("mapping", "pending_name") & {
     functions: Stores[],
     paths: string[]
 }
 
 export type Request = Input.Pick(
-    "frame",
-    "writer",
+    "emit",
     "operand"
 ) & {
     unchecked_load16: bool,
@@ -139,6 +136,11 @@ export type Local = {
     tasks: bool
 }
 
+export type Resume = {
+    plan: SavedPlan,
+    receipt: Receipt
+}
+
 export type Dispatch = Request.Omit(
     "unchecked_load16",
     "operand",
@@ -167,17 +169,22 @@ export type Decision = {
     pointer: bool
 }
 
-export type Output = StateConversion
+export type Output = {
+    emit: EmitState,
+    conversion: StateConversion
+}
 
 export type Invocation = {
+    emit: EmitState,
     value: StateConversion,
     uses_context: bool
 }
 
+export type InvocationResult = Invocation.Omit("emit")
+
 export type Emission =
     Input.Pick(
-        "frame",
-        "writer",
+        "emit",
         "target",
         "output_type",
         "convert",
@@ -190,15 +197,16 @@ export type Emission =
     }
 
 export type TargetInput = Emission.Pick(
-    "frame",
-    "writer",
+    "emit",
     "target",
     "store"
 ) & {
     value: u32
 }
 
-export type TargetOutput = StatementValue
+export type TargetOutput = StatementValue & {
+    emit: EmitState
+}
 
 export type Finish = Emission & {
     call: StatementValue
@@ -208,11 +216,6 @@ export type Converted = Finish & {
     converted: StateConversion
 }
 
-export type Resume = {
-    plan: Input,
-    receipt: Receipt
-}
-
 export type Prepare = {
     plan: Input,
     local: bool,
@@ -220,8 +223,9 @@ export type Prepare = {
 }
 
 export type Execution = {
-    invocation?: Invocation,
+    emit: EmitState,
+    invocation?: InvocationResult,
     work?: Work,
-    plan?: Input,
-    materialized?: MaterializeOutcome
+    plan?: SavedPlan,
+    materialized?: MaterializeOutcome.Omit("emit")
 }

@@ -1,6 +1,8 @@
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
+import { emitOrigin } from "@/analysis/lower_state/emit"
+
 import {
     binary,
     dereference,
@@ -11,7 +13,6 @@ import {
     method,
     text
 } from "../../ast/context"
-import { origin } from "../../ast/rows"
 import { ExpressionsBinaryOperator, ExpressionsKind } from "../../printer/model"
 import { context_name } from "../comparison/const"
 import { Property, read as query } from "../state/queries"
@@ -20,14 +21,14 @@ import { atomic_ref_method, refSlotPointer, slotPointer } from "../store/claim"
 import { policy } from "../store/transaction"
 import { Result } from "./model"
 
-import type { AstWriter } from "ast_rows"
 import type { StoreMode } from "core/function_table/complete"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { ModelColumns as Expressions } from "../../ast/expressions"
 import type { Columns as Forms } from "../../ast/expressions/forms/model"
 import type { Query } from "../state/queries"
 
 export type Source = {
-    writer: AstWriter,
+    emit: EmitState,
     slot: u64,
     type_kind: u8,
     query: Query,
@@ -65,7 +66,7 @@ export default function (in: Input): Output {
     }
 
     const context = identifier({
-        state: initialize(origin(in.writer)),
+        state: initialize(emitOrigin(in.emit)),
         name: context_name.bytes
     })
 
@@ -110,13 +111,11 @@ export default function (in: Input): Output {
     const pointer = match {
         is_ref => refSlotPointer({
             state: context.state,
-            writer: in.writer,
             context: context.id,
             slot: in.slot
         }),
         _ => slotPointer({
             state: context.state,
-            writer: in.writer,
             context: context.id,
             slot: in.slot
         })
@@ -145,10 +144,7 @@ export default function (in: Input): Output {
     const staged = field({
         state: pending.state,
         target: pending.id,
-        name: retainSlotName([
-            in.writer,
-            in.slot
-        ])
+        name: retainSlotName(in.slot)
     })
 
     const coalesced = binary({

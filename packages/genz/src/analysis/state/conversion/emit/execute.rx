@@ -7,22 +7,17 @@
         <Call
             module="../../ownership/projection/execute"
             in={{
-                frame: $in.source.frame,
-                writer: $in.source.writer,
+                state: $in.state,
                 ownership: $in.projection.ownership,
                 type_id: $in.type_id,
                 facts: {
-                    types: $in.source.types,
-                    selected: $in.source.selected,
+                    types: $in.state.cache.types,
+                    selected: $in.state.cache.selected,
                     counts: $in.projection.counts,
                     first: $in.projection.first,
                     transfers: $in.projection.transfers
                 },
-                referenced: $in.source.referenced,
-                names: $in.projection.names,
-                existing_names: $in.projection.existing_names,
                 key: $in.projection.key,
-                layouts: $in.source.tables.state_layouts,
                 value: $in.value,
                 declaration_base: $in.projection.declaration_base
             }}
@@ -30,6 +25,7 @@
 
         <Return
             value={{
+                state: $ctx.execute.state,
                 root: $ctx.execute.root,
                 parts: [$ctx.execute.binding],
                 last: $ctx.execute.body
@@ -41,18 +37,19 @@
         <Call
             module="../../list/execute"
             in={{
-                writer: $in.source.writer,
+                state: $in.state,
                 type_id: $in.type_id,
                 value: $in.value,
                 state_active: $in.state_active.or_false,
-                represented: $in.source.selected,
-                type_kinds: $in.source.types.kinds
+                represented: $in.state.cache.selected,
+                type_kinds: $in.state.cache.types.kinds
             }}
         />
 
         <Return
             value={{
-                root: $ctx.execute,
+                state: $ctx.execute.state,
+                root: $ctx.execute.root,
                 parts: [],
                 last: 0
             }}
@@ -63,20 +60,17 @@
         <Call
             fn="@/analysis/construction/origin/execute"
             in={{
-                writer: $in.source.writer,
-                table: $in.origin_table,
-                types: $in.source.types,
+                state: $in.state,
                 value: $in.value,
                 type_id: $in.type_id,
-                active: $in.state_active.or_false,
-                selected: $in.source.selected,
-                element_storage: $in.source.element_storage
+                active: $in.state_active.or_false
             }}
         />
 
         <Return
             value={{
-                root: $ctx.execute,
+                state: $ctx.execute.state,
+                root: $ctx.execute.root,
                 parts: [],
                 last: 0
             }}
@@ -84,10 +78,10 @@
     </If>
 
     <Call
-        module="../prepare/run"
+        fn="../prepare/prepare"
         in={{
             ...$in.pick(
-                "source",
+                "state",
                 "type_id",
                 "mode",
                 "value"
@@ -96,40 +90,37 @@
         }}
     />
 
-    <If on={$ctx.run.is_not_null}>
-        <Call module="build" in={$ctx.run} />
+    <If on={$ctx.prepare.emission.is_not_null}>
+        <Call fn="build_emit" in={$ctx.prepare.emission} />
 
         <Call
             fn="publish_ast"
             in={{
-                writer: $in.source.writer,
-                output: $ctx.build
+                state: $ctx.prepare.state,
+                output: $ctx.build_emit
             }}
         />
 
-        <Call
-            fn="pack_spans"
-            in={[
-                $ctx.publish_ast,
-                {
-                    root: $in.value,
-                    span: 0
-                }
-            ]}
-        />
+        <Call fn="pack_spans" />
 
         <Return value={$ctx.pack_spans} />
     </If>
 
-    <Call module="bind_input" in={$in} />
-
     <Call
-        fn="pack_spans"
-        in={[
-            null,
-            $ctx.bind_input
-        ]}
+        fn="bind_emit_operand"
+        in={{
+            state: $ctx.prepare.state,
+            value: $in.value,
+            bind: $in.bind
+        }}
     />
 
-    <Return value={$ctx.pack_spans} />
+    <Return
+        value={{
+            state: $ctx.bind_emit_operand.state,
+            root: $ctx.bind_emit_operand.root,
+            parts: [],
+            last: $ctx.bind_emit_operand.span
+        }}
+    />
 </Module>

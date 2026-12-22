@@ -22,8 +22,7 @@
     <Call
         fn="prepare_wrapper"
         in={{
-            writer: $in.writer,
-            frame: $in.frame,
+            emit: $in.emit,
             types: $in.types,
             value_functions: $in.value_functions,
             input_types: $in.input_types,
@@ -32,32 +31,29 @@
         }}
     />
 
-    <Task name="param_start" out={$ctx.fields}>
-        <Call fn="@/ast/rows/count/fields" in={$in.writer} />
+    <Task name="after_fields" out={$ctx.emitPublish}>
+        <Call
+            fn="model.emitPublish"
+            in={{
+                state: $ctx.prepare_wrapper.emit,
+                publication: {
+                    field: {
+                        source: $ctx.prepare_wrapper.parameters,
+                        borrow_text: false
+                    }
+                }
+            }}
+        />
     </Task>
 
-    <Call
-        fn="model.publishFields"
-        in={[
-            $in.writer,
-            {
-                field: {
-                    source: $ctx.prepare_wrapper.parameters,
-                    borrow_text: false
-                }
-            }
-        ]}
-    />
-
-    <Call fn="@/ast/rows/origin" in={$in.writer} />
-    <Call fn="@/ast/rows/count/declarations" in={$in.writer} />
+    <Call fn="model.emitOrigin" in={$ctx.task.after_fields.state} />
 
     <Call
         fn="wrapper"
         in={{
-            origin: $ctx.origin,
-            decl_base: $ctx.declarations,
-            param_start: $ctx.task.param_start,
+            origin: $ctx.emitOrigin,
+            decl_base: $ctx.task.after_fields.state.log.decl_count,
+            param_start: $ctx.prepare_wrapper.emit.log.field_count,
             param_names: $ctx.read_item.param_names,
             prepared: $ctx.prepare_wrapper,
             sig: $ctx.lookup_signature
@@ -67,18 +63,23 @@
     <Call fn="model.requireAllocation" in={$ctx.wrapper.valid} />
     <Call fn="publish_input" in={$ctx.wrapper} />
 
-    <Call
-        fn="model.publishAstRows"
-        in={[
-            $in.writer,
-            $ctx.publish_input
-        ]}
-    />
+    <Task name="after_wrap" out={$ctx.emitPublish}>
+        <Call
+            fn="model.emitPublish"
+            in={{
+                state: $ctx.task.after_fields.state,
+                publication: $ctx.publish_input
+            }}
+        />
+    </Task>
 
     <Call
         fn="cursor"
         in={[
-            $in.omit("index", "running"),
+            {
+                ...$in.omit("emit", "index", "running"),
+                emit: $ctx.task.after_wrap.state
+            },
             $in.index + 1
         ]}
     />

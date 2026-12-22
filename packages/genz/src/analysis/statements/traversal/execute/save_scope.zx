@@ -1,11 +1,13 @@
 import saveScopeWrites from "./save_scope_writes"
 
-import type { Opened, Step, StepResult as Output } from "./model"
+import type { Opened, Step, StepResult } from "./model"
 
-export type Input = [Step, Opened]
+export type Input = [Step, Opened, u64]
+
+export type Output = StepResult.Omit("emit")
 
 export default function (in: Input): Output {
-    const [step, opened] = in
+    const [step, opened, reference_base] = in
     const { state, scope, first, count, child } = step
 
     return {
@@ -23,6 +25,10 @@ export default function (in: Input): Output {
             scope_checkpoints: state.scope_checkpoints.with(
                 scope,
                 opened.checkpoint
+            ),
+            scope_reference_bases: state.scope_reference_bases.with(
+                scope,
+                reference_base
             )
         }
     }

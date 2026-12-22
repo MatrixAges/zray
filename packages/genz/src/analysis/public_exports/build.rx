@@ -1,17 +1,14 @@
 <Module>
     <Type from="model" as="Exports" />
 
-    <Args in={Exports.Input} out={u64} />
-
-    <Call fn="../../ast/rows/count/expressions" in={$in.writer} />
-    <Call fn="../../ast/rows/count/declarations" in={$in.writer} />
+    <Args in={Exports.Input} out={Exports.Result} />
 
     <Call
         fn="initialize"
         in={[
             $in,
-            $ctx.expressions,
-            $ctx.declarations
+            $in.emit.log.expr_count,
+            $in.emit.log.decl_count
         ]}
     />
 
@@ -22,40 +19,49 @@
     <Call fn="model.requireAllocation" in={$ctx.publish.valid} />
     <Call fn="publication" in={$ctx.publish.expressions} />
 
-    <Call
-        fn="model.publishExpressions"
-        in={[
-            $in.writer,
-            $ctx.publication
-        ]}
-    />
+    <Task name="after_expr" out={$ctx.emitPublish}>
+        <Call
+            fn="model.emitPublish"
+            in={{
+                state: $in.emit,
+                publication: $ctx.publication
+            }}
+        />
+    </Task>
 
-    <Call
-        fn="model.publishDeclarations"
-        in={[
-            $in.writer,
-            {
-                declaration: {
-                    module_constants: $ctx.publish.declarations.pick(
-                        "tags",
-                        "offsets",
-                        "constant_name",
-                        "constant_type_expr",
-                        "constant_value",
-                        "constant_exported"
-                    )
+    <Task name="after_decl" out={$ctx.emitPublish}>
+        <Call
+            fn="model.emitPublish"
+            in={{
+                state: $ctx.task.after_expr.state,
+                publication: {
+                    declaration: {
+                        module_constants: $ctx.publish.declarations.pick(
+                            "tags",
+                            "offsets",
+                            "constant_name",
+                            "constant_type_expr",
+                            "constant_value",
+                            "constant_exported"
+                        )
+                    }
                 }
-            }
-        ]}
-    />
+            }}
+        />
+    </Task>
 
     <Call
         fn="../node_headers/block/span"
         in={[
-            $ctx.declarations,
+            $in.emit.log.decl_count,
             $ctx.publish.declarations.tags.length
         ]}
     />
 
-    <Return value={$ctx.span} />
+    <Return
+        value={{
+            emit: $ctx.task.after_decl.state,
+            span: $ctx.span
+        }}
+    />
 </Module>

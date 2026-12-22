@@ -1,0 +1,31 @@
+import { flag_guard } from "./const"
+import guardHasAny from "./guard_has_any"
+
+import type { FrameKind, FrameStack, GuardRestore } from "../model"
+
+export type Input = {
+    frames: FrameStack,
+    kind: FrameKind,
+    id: u32,
+    guard: GuardRestore
+}
+
+export type Output = FrameStack
+
+export default function (in: Input): Output {
+    const { frames, kind, id, guard } = in
+
+    const has_guard = guardHasAny(guard)
+    const flags: u32 = has_guard ? flag_guard : 0
+
+    const next_guards = match has_guard {
+        true => frames.guards.push(guard).value,
+        _ => frames.guards
+    }
+
+    return {
+        ...frames,
+        entries: frames.entries.push({ kind, id, flags }).value,
+        guards: next_guards
+    }
+}

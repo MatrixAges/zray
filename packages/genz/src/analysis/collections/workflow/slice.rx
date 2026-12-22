@@ -1,12 +1,12 @@
 <Module>
     <Type from="model" as="Flow" />
 
-    <Args in={Flow.Operation} out={u32} />
+    <Args in={Flow.OperationInput} out={Flow.ValueOutput} />
 
     <Call
         fn="../../state/elements/materialize_type"
         in={{
-            frame: $in.ast.lower,
+            state: $in.emit,
             source: $in.ast.elements,
             list: $in.source_type
         }}
@@ -15,21 +15,21 @@
     <Call
         fn="emit_length"
         in={{
-            writer: $in.ast.writer,
+            emit: $ctx.materialize_type.state,
             items: $in.items
         }}
     />
 
-    <Call fn="emit_unit" in={$in.ast.writer} />
+    <Call fn="emit_unit" in={$ctx.emit_length.emit} />
 
     <Call
         fn="slice_rows"
         in={{
             items: $in.items,
             value: $in.value,
-            element: $ctx.materialize_type,
-            length: $ctx.emit_length,
-            unit: $ctx.emit_unit
+            element: $ctx.materialize_type.id,
+            length: $ctx.emit_length.value,
+            unit: $ctx.emit_unit.value
         }}
     />
 
@@ -39,7 +39,6 @@
             detached: false,
             ...$in.pick(
                 "id",
-                "ast",
                 "kind",
                 "source_type",
                 "named",
@@ -53,6 +52,8 @@
                 "retract",
                 "shared"
             ),
+            emit: $ctx.emit_unit.emit,
+            ast: $in.ast,
             rows: $ctx.slice_rows,
             spans: $in.spans,
             compare: []
@@ -63,7 +64,7 @@
         <Call
             fn="emit_cast"
             in={{
-                writer: $in.ast.writer,
+                emit: $ctx.publish_rows.emit,
                 layout: $in.layout,
                 value: $ctx.publish_rows.root
             }}
@@ -72,9 +73,8 @@
         <Call
             module="finish_block"
             in={{
-                frame: $in.ast.lower,
-                writer: $in.ast.writer,
-                value: $ctx.emit_cast,
+                emit: $ctx.emit_cast.emit,
+                value: $ctx.emit_cast.value,
                 spans: $ctx.publish_rows.spans
             }}
         />
@@ -85,10 +85,8 @@
     <Call
         module="finish_block"
         in={{
-            frame: $in.ast.lower,
-            writer: $in.ast.writer,
+            emit: $ctx.publish_rows.emit,
             value: $ctx.publish_rows.root,
-            spans: $ctx.publish_rows.spans,
             spans: $ctx.publish_rows.spans
         }}
     />

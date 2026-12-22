@@ -3,14 +3,19 @@ import { Variant } from "@/analysis/functions/requests"
 import type {
     Execute as Output
 } from "@/analysis/functions/requests/reference/execute_model"
-import type { Branch as Input } from "./model"
+import type { EmitState } from "@/analysis/lower_state/emit"
+import type { Branch } from "./model"
+
+export type Input = [Branch, EmitState]
 
 export default function (in: Input): Output {
+    const [branch, emit] = in
+
     return {
-        writer: in.source.writer,
+        emit,
         target: {
-            ...in.source.references,
-            id: in.source.functions[in.index],
+            ...branch.source.references,
+            id: branch.source.functions[branch.index],
             variant: Variant.Regular
         }
     }

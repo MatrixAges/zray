@@ -16,52 +16,49 @@
         <Call
             module="@/analysis/functions/requests/reference/apply"
             in={{
-                writer: $in.writer,
+                emit: $in.emit,
                 target: $ctx.thread_callee
             }}
         />
 
         <Call
             fn="@/analysis/statements/rows.collectAstSpans"
-            in={[
-                $in.writer,
-                [],
-                [],
-                [],
-                0,
-                true,
-                false
-            ]}
+            in={{
+                emit: $ctx.apply.emit,
+                starts: [],
+                counts: [],
+                parts: [],
+                last: 0,
+                at_tail: true,
+                declarations: false
+            }}
         />
 
         <Call
             fn="thread_emit"
             in={{
-                writer: $in.writer,
-                callee: $ctx.apply,
+                emit: $ctx.collectAstSpans.emit,
+                callee: $ctx.apply.root,
                 state: $in.state,
                 scratch: $in.scratch,
                 mark: $in.update.mark
             }}
         />
 
-        <Call
-            fn="assigned"
-            in={[
-                $ctx.collectAstSpans,
-                $ctx.thread_emit
-            ]}
+        <Return
+            value={{
+                emit: $ctx.thread_emit.emit,
+                prefix: $ctx.collectAstSpans.span,
+                count: $ctx.thread_emit.count
+            }}
         />
-
-        <Return value={$ctx.assigned} />
     </If>
 
     <Call
         module="assignment_value"
         in={{
             ...$in.pick(
-                "frame",
-                "writer",
+                "emit",
                 "body",
                 "type_id",
                 "ownership_facts",
@@ -74,15 +71,15 @@
 
     <Call
         fn="@/analysis/statements/rows.collectAstSpans"
-        in={[
-            $in.writer,
-            [],
-            [],
-            $ctx.assignment_value.spans.parts,
-            $ctx.assignment_value.spans.last,
-            true,
-            false
-        ]}
+        in={{
+            emit: $ctx.assignment_value.emit,
+            starts: [],
+            counts: [],
+            parts: $ctx.assignment_value.spans.parts,
+            last: $ctx.assignment_value.spans.last,
+            at_tail: true,
+            declarations: false
+        }}
     />
 
     <If on={$in.update.in_place.or_false}>
@@ -94,30 +91,31 @@
             <Call
                 fn="discard_step"
                 in={{
-                    writer: $in.writer,
+                    emit: $ctx.collectAstSpans.emit,
                     value: $in.update.value,
                     mark: $in.update.mark
                 }}
             />
 
-            <Call
-                fn="assigned"
-                in={[
-                    $ctx.collectAstSpans,
-                    $ctx.discard_step
-                ]}
+            <Return
+                value={{
+                    emit: $ctx.discard_step.emit,
+                    prefix: $ctx.collectAstSpans.span,
+                    count: $ctx.discard_step.count
+                }}
             />
-
-            <Return value={$ctx.assigned} />
         </If>
     </If>
 
-    <Call fn="@/analysis/statements/rows.readAstOrigin" in={$in.writer} />
+    <Call fn="@/analysis/statements/rows.readAstOrigin" in={$ctx.collectAstSpans.emit} />
 
     <Call
         fn="assignment_input"
         in={[
-            $in,
+            {
+                ...$in,
+                emit: $ctx.collectAstSpans.emit
+            },
             $ctx.assignment_value.value,
             $ctx.readAstOrigin
         ]}
@@ -125,13 +123,11 @@
 
     <Call module="../../assignment/build" />
 
-    <Call
-        fn="assigned"
-        in={[
-            $ctx.collectAstSpans,
-            $ctx.build
-        ]}
+    <Return
+        value={{
+            emit: $ctx.build.emit,
+            prefix: $ctx.collectAstSpans.span,
+            count: $ctx.build.count
+        }}
     />
-
-    <Return value={$ctx.assigned} />
 </Module>

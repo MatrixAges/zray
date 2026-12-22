@@ -1,0 +1,47 @@
+import integers from "std:integer"
+
+import {
+    emptyExpressionMap,
+    put as mapPut,
+    pushScope,
+    ScopeKind
+} from "@/analysis/lower_state"
+
+import type { LowerState } from "@/analysis/lower_state"
+
+export type Input = [LowerState, u64[], u32[]]
+
+export type Output = {
+    lower: LowerState,
+    repr_depth: u64
+}
+
+export default function (in: Input): Output {
+    const lower = in[0]
+    const slots = in[1]
+    const values = in[2]
+    const pushed = pushScope({ state: lower, kind: ScopeKind.Represented })
+    const depth = pushed.scope_stack.length
+
+    const converted = loop({ idx: 0, map: emptyExpressionMap({}) }, {
+        while: s => s.idx < slots.length && s.idx < values.length,
+        next: s => {
+            s.map = mapPut({
+                map: s.map,
+                key: integers.narrow(slots[s.idx]),
+                value: values[s.idx]
+            })
+            s.idx += 1
+        },
+        return: s => s.map
+    })
+
+    return {
+        lower: {
+            ...pushed,
+            cache: converted,
+            flags.state_active: true
+        },
+        repr_depth: depth
+    }
+}

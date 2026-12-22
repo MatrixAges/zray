@@ -4,31 +4,37 @@
     <Args in={Parallel.Evaluation} out={Parallel.Dispatch} />
 
     <If
-        on={$in.resume.is_not_null && $in.resume.state.pending.is_not_null}
+        on={$in.resume.is_not_null && $in.resume.pending.is_not_null}
     >
-        <Switch on={$in.resume.state.pending}>
+        <Switch on={$in.resume.pending}>
             <Case value={Parallel.PendingState.Scope}>
                 <Call
                     fn="resume"
                     in={{
-                        evaluation: $in,
+                        evaluation: $in.omit("emit"),
                         scope: $in.scope,
-                        pending: $in.resume.state.pending.Scope
+                        pending: $in.resume.pending.Scope
                     }}
                 />
 
                 <If on={$ctx.resume.is_not_null}>
-                    <Call module="@/analysis/scope/bindings/run" in={$ctx.resume} />
+                    <Call
+                        module="@/analysis/scope/bindings/run"
+                        in={{
+                            emit: $in.emit,
+                            request: $ctx.resume
+                        }}
+                    />
 
                     <Call
                         fn="dispatch"
                         in={{
-                            evaluation: $in,
-                            result: $in.resume.state.pending.Scope.result,
+                            run: $ctx.run,
+                            evaluation: $in.omit("emit"),
+                            result: $in.resume.pending.Scope.result,
                             in_place_loop_state:
-                                $in.resume.state.pending.Scope
-                                .in_place_loop_state,
-                            outcome: $ctx.run
+                                $in.resume.pending.Scope
+                                .in_place_loop_state
                         }}
                     />
 
@@ -44,21 +50,27 @@
         <Call
             fn="start"
             in={{
-                evaluation: $in,
+                evaluation: $in.omit("emit"),
                 scope: $in.scope,
                 matching: $ctx.object_environment
             }}
         />
 
-        <Call module="@/analysis/scope/bindings/run" in={$ctx.start.request} />
+        <Call
+            module="@/analysis/scope/bindings/run"
+            in={{
+                emit: $in.emit,
+                request: $ctx.start.request
+            }}
+        />
 
         <Call
             fn="dispatch"
             in={{
-                evaluation: $in,
+                run: $ctx.run,
+                evaluation: $in.omit("emit"),
                 result: $ctx.start.result,
-                in_place_loop_state: false,
-                outcome: $ctx.run
+                in_place_loop_state: false
             }}
         />
 
@@ -68,20 +80,26 @@
     <Call
         fn="start"
         in={{
-            evaluation: $in,
+            evaluation: $in.omit("emit"),
             scope: $in.scope
         }}
     />
 
-    <Call module="@/analysis/scope/bindings/run" in={$ctx.start.request} />
+    <Call
+        module="@/analysis/scope/bindings/run"
+        in={{
+            emit: $in.emit,
+            request: $ctx.start.request
+        }}
+    />
 
     <Call
         fn="dispatch"
         in={{
-            evaluation: $in,
+            run: $ctx.run,
+            evaluation: $in.omit("emit"),
             result: $ctx.start.result,
-            in_place_loop_state: false,
-            outcome: $ctx.run
+            in_place_loop_state: false
         }}
     />
 

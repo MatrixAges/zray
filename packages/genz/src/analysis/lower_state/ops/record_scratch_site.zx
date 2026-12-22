@@ -1,0 +1,38 @@
+import integers from "std:integer"
+
+import type {
+    ScratchSiteInput as Input,
+    ScratchSiteOutput as Output
+} from "./model"
+
+export default function (in: Input): Output {
+    const sites = in.state.placement.scratch_sites
+
+    if (in.expr_id.is_null || sites.is_empty) {
+        return {
+            state: in.state,
+            iteration: null
+        }
+    }
+
+    const idx: u64 = in.expr_id
+    const site = idx < sites.length ? sites[idx] : null
+
+    if (site.is_null) {
+        return {
+            state: in.state,
+            iteration: null
+        }
+    }
+
+    const flag: u64 = site ? 2 : 1
+    const prev: u64 = in.state.placement.used
+
+    return {
+        state: {
+            ...in.state,
+            placement.used: integers.narrow(integers.orBits(prev, flag))
+        },
+        iteration: site
+    }
+}

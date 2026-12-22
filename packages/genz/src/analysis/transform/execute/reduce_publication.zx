@@ -1,12 +1,12 @@
 import { AstPayloadOwnership } from "ast_rows"
 
-import type { AstWriter } from "ast_rows"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Input as Output } from "../publication/model"
 import type { Output as Reduction } from "../reduce/model"
 import type { Output as Spans } from "./split_reduce_spans"
 
 export type Input = [
-    AstWriter,
+    EmitState,
     Reduction,
     Spans,
     u64
@@ -14,14 +14,14 @@ export type Input = [
 
 export default function (in: Input): Output {
     const [
-        writer,
+        emit,
         reduction,
         spans,
         outer
     ] = in
 
     return {
-        writer,
+        emit,
         expressions: reduction.expressions,
         element: spans.before,
         step: reduction.update,

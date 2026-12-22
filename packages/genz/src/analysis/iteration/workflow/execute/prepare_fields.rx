@@ -1,16 +1,21 @@
 <Module>
     <Type from="model" as="Loop" />
 
-    <Args in={Loop.PrepareFields} out={Loop.ProjectedFields?} />
+    <Args in={Loop.PrepareFields} out={Loop.PrepareFieldsResult} />
 
     <If on={!$in.initial_plan.project_fields}>
-        <Return value={null} />
+        <Return
+            value={{
+                emit: $in.emit,
+                projected: null
+            }}
+        />
     </If>
 
     <Call
         fn="field_input"
         in={[
-            $in,
+            $in.omit("emit"),
             $in.cache
         ]}
     />
@@ -18,40 +23,59 @@
     <Call module="../../fields/prepare/plan" />
 
     <If on={$ctx.plan.is_not_null}>
-        <Call fn="project_fields" in={$ctx.plan} />
+        <Call
+            module="../../fields/layout/build"
+            in={{
+                emit: $in.emit,
+                types: $in.ownership_facts.types,
+                type_id: $in.type_id,
+                borrowed: $ctx.plan.borrowed
+            }}
+        />
 
         <Call
-            fn="@/ast/rows/publish"
-            in={[
-                $in.writer,
-                {
+            fn="@/analysis/lower_state/emit.emitPublish"
+            in={{
+                state: $ctx.build.emit,
+                publication: {
                     iteration_spans: {
-                        parts: [$ctx.project_fields.span],
+                        parts: [$ctx.build.span],
                         last: 0
                     }
                 }
-            ]}
+            }}
         />
 
         <Call
             fn="install_fields"
-            in={[
-                $ctx.plan,
-                $in.type_id,
-                $in.seed
-            ]}
+            in={{
+                plan: $ctx.plan,
+                type_id: $in.type_id,
+                seed: $in.seed,
+                layout: $ctx.build.root
+            }}
         />
 
         <Return
             value={{
-                projection: {
-                    borrowed: $ctx.project_fields.borrowed,
-                    layout: $ctx.project_fields.layout
-                },
-                plan: $ctx.install_fields
+                emit: $ctx.emitPublish.state,
+                projected: {
+                    projection: {
+                        borrowed: $ctx.plan.borrowed,
+                        layout: $ctx.build.root
+                    },
+                    plan: $ctx.install_fields
+                }
             }}
         />
-    </If>
 
-    <Return value={null} />
+        <Else>
+            <Return
+                value={{
+                    emit: $in.emit,
+                    projected: null
+                }}
+            />
+        </Else>
+    </If>
 </Module>

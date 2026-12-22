@@ -1,0 +1,94 @@
+import type {
+    AstCapture,
+    AstOrigin,
+    AstPayloadOwnership,
+    ExpressionDetails,
+    ExpressionForms,
+    ExpressionRows,
+    StatementRows,
+    StatementScopeColumns,
+    StatementSelectionArms,
+    StatementVariables
+} from "ast_rows"
+import type { AstState } from "@/ast/builder/state"
+import type { ModelColumns as DeclarationColumns } from "@/ast/declarations"
+import type { ModelColumns as ImportExpressionColumns } from "@/ast/expressions"
+import type {
+    ExpressionsBuiltinName,
+    ExpressionsKind
+} from "@/printer/model"
+
+export type Span = {
+    start: u32,
+    len: u32
+}
+
+export type ExpressionChunk = {
+    source: ExpressionRows,
+    forms?: ExpressionForms,
+    details?: ExpressionDetails,
+    arms?: StatementSelectionArms
+}
+
+export type StatementChunk = {
+    rows: StatementRows,
+    variables?: StatementVariables,
+    scopes?: StatementScopeColumns
+}
+
+export type RawStatementPublication = {
+    source: StatementRows,
+    variables?: StatementVariables,
+    ownership: AstPayloadOwnership,
+    scopes?: StatementScopeColumns
+}
+
+export type AbiImportChunk = {
+    declarations: DeclarationColumns,
+    expressions: ImportExpressionColumns & {
+        string: u8[][],
+        boolean: bool[]
+    },
+    valid: bool
+}
+
+export type AstProjectionSnapshot = {
+    tags: ExpressionsKind[],
+    offsets: u32[],
+    field_target: u32[],
+    builtin_name: ExpressionsBuiltinName[],
+    builtin_arguments: u32[][],
+    object_fields_start: u32[],
+    object_fields_len: u32[],
+    tuple: u32[][],
+    member_names: u8[][],
+    member_values: u32[]
+}
+
+export type AstLog = {
+    state: AstState,
+    iteration_spans: Span[],
+    expr_count: u32,
+    stmt_count: u32,
+    field_count: u32,
+    decl_count: u32,
+    arm_count: u32,
+    serial: u64,
+    uses_allocator: bool,
+    uses_io: bool,
+    uses_process: bool,
+    capture?: AstCapture
+}
+
+export type LogOrigin = AstOrigin
+
+export type FreshNameResult = {
+    log: AstLog,
+    name: u8[]
+}
+
+export type AppendPublicationResult = {
+    log: AstLog,
+    name: u8[],
+    reference_span?: u64
+}

@@ -9,7 +9,7 @@
             <Call
                 module="publish_body"
                 in={{
-                    writer: $in.source.writer,
+                    emit: $in.source.emit,
                     publish_exported: true,
                     body: $in.resume.reply.body
                 }}
@@ -18,7 +18,10 @@
             <Call
                 module="entry_after_public"
                 in={[
-                    $in.source,
+                    {
+                        ...$in.source.omit("emit"),
+                        emit: $ctx.publish_body.emit
+                    },
                     $in.resume.state.aliases
                 ]}
             />
@@ -30,28 +33,35 @@
             <Call
                 module="publish_body"
                 in={{
-                    writer: $in.source.writer,
+                    emit: $in.source.emit,
                     publish_exported: true,
                     body: $in.resume.reply.body
                 }}
             />
 
-            <Call fn="public_entry" in={$in.source} />
+            <Call
+                fn="public_entry"
+                in={{
+                    ...$in.source.omit("emit"),
+                    emit: $ctx.publish_body.emit
+                }}
+            />
 
             <Call
                 module="public_after_base"
                 in={{
                     source: $ctx.public_entry,
                     aliases: $in.resume.state.aliases,
-                    body: $ctx.publish_body
+                    body: $ctx.publish_body.body
                 }}
             />
 
-            <If on={$ctx.public_after_base.is_not_null}>
+            <If on={$ctx.public_after_base.next.is_not_null}>
                 <Return
                     value={{
+                        emit: $ctx.public_after_base.emit,
                         valid: true,
-                        next: $ctx.public_after_base
+                        next: $ctx.public_after_base.next
                     }}
                 />
             </If>
@@ -59,7 +69,10 @@
             <Call
                 module="entry_after_public"
                 in={[
-                    $in.source,
+                    {
+                        ...$in.source.omit("emit"),
+                        emit: $ctx.public_after_base.emit
+                    },
                     $in.resume.state.aliases
                 ]}
             />
@@ -71,27 +84,31 @@
             <Call
                 module="@/analysis/entry/public/state/publish_prepared_view"
                 in={{
+                    state: $in.source.emit,
                     view: $in.resume.state.stage.View,
                     references: $in.resume.reply.references.or_empty
                 }}
             />
 
             <Call
-                fn="@/ast/rows/publish"
-                in={[
-                    $in.source.writer,
-                    {
+                fn="@/analysis/lower_state/emit/publish"
+                in={{
+                    state: $ctx.publish_prepared_view.state,
+                    publication: {
                         module_span: {
-                            span: $ctx.publish_prepared_view
+                            span: $ctx.publish_prepared_view.span
                         }
                     }
-                ]}
+                }}
             />
 
             <Call
                 module="entry_after_public"
                 in={[
-                    $in.source,
+                    {
+                        ...$in.source.omit("emit"),
+                        emit: $ctx.publish.state
+                    },
                     $in.resume.state.aliases
                 ]}
             />
@@ -111,8 +128,7 @@
             <Call
                 module="@/analysis/entry/public/state/view"
                 in={{
-                    writer: $in.source.writer,
-                    frame: $in.source.frame,
+                    state: $in.source.emit,
                     input_type: $in.source.shape.input,
                     output_type: $in.source.shape.output,
                     inner: $ctx.view_wrapper
@@ -123,12 +139,13 @@
 
             <Return
                 value={{
+                    emit: $ctx.view.state,
                     valid: true,
                     next: {
                         operation: $ctx.submit,
                         state: {
                             aliases: $in.resume.state.aliases,
-                            stage: Program.Stage.View($ctx.view)
+                            stage: Program.Stage.View($ctx.view.omit("state"))
                         }
                     }
                 }}
@@ -139,23 +156,26 @@
             <Call
                 module="publish_body"
                 in={{
-                    writer: $in.source.writer,
+                    emit: $in.source.emit,
                     publish_exported: true,
                     body: $in.resume.reply.body
                 }}
             />
 
-            <If on={$ctx.publish_body.is_not_null}>
-                <Call fn="view_request" in={$ctx.publish_body.return_type} />
+            <If on={$ctx.publish_body.body.is_not_null}>
+                <Call fn="view_request" in={$ctx.publish_body.body.return_type} />
 
                 <Return
                     value={{
+                        emit: $ctx.publish_body.emit,
                         valid: true,
                         next: {
                             operation: $ctx.view_request,
                             state: {
                                 aliases: $in.resume.state.aliases,
-                                stage: Program.Stage.OpenView($ctx.publish_body)
+                                stage: Program.Stage.OpenView(
+                                    $ctx.publish_body.body
+                                )
                             }
                         }
                     }}
@@ -165,7 +185,10 @@
             <Call
                 module="entry_after_public"
                 in={[
-                    $in.source,
+                    {
+                        ...$in.source.omit("emit"),
+                        emit: $ctx.publish_body.emit
+                    },
                     $in.resume.state.aliases
                 ]}
             />

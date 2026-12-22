@@ -1,37 +1,47 @@
 import { UnaryOperator as Op } from "core/expression_table/kinds"
 
+import { emitOrigin } from "@/analysis/lower_state/emit"
 import { initialize, integer, primitive } from "@/ast/context"
-import { origin } from "@/ast/rows"
 
 import { scalar } from "../../types/abi"
 import { invoke, publish } from "../../vector_runtime"
 
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Unary } from "./operator"
 
 export type Input = Unary.Omit("operand") & {
+    emit: EmitState,
     value: u32
 }
 
-export type Output = u32
+export type Output = {
+    emit: EmitState,
+    value: u32
+}
 
 export default function (in: Input): Output {
-    const { writer, shared, operator, value } = in
+    const { emit, shared, operator, value } = in
 
-    const state = initialize(origin(writer))
+    const state = initialize(emitOrigin(emit))
 
     if (operator == Op.VecSplat) {
         const lanes = integer({ state, value: in.lanes })
         const child = primitive({ state: lanes.state, value: scalar(in.child) })
 
-        return publish([
-            writer,
-            invoke({
+        const published = publish({
+            emit,
+            node: invoke({
                 state: child.state,
                 shared,
                 method: "splat",
                 args: [lanes.id, child.id, value]
             })
-        ])
+        })
+
+        return {
+            emit: published.emit,
+            value: published.root
+        }
     }
 
     const unary = operator == Op.Negate || operator == Op.BitNot || operator == Op.Not
@@ -47,14 +57,19 @@ export default function (in: Input): Output {
         _ => "Add"
     }
 
-    return publish([
-        writer,
-        invoke({
+    const published = publish({
+        emit,
+        node: invoke({
             state,
             shared,
             method: unary ? "unary" : "reduce",
             op,
             args: [value]
         })
-    ])
+    })
+
+    return {
+        emit: published.emit,
+        value: published.root
+    }
 }

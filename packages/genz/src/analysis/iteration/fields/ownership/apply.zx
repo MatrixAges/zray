@@ -1,60 +1,73 @@
-import {
-    collectSpans as collectAstSpans,
-    projectOwnership as projectStateOwnership
-} from "@/ast/rows"
+import { StateValueMode } from "ast_rows"
 
+import { convertStateValue } from "@/analysis/state/conversion"
+import { collectAstSpans } from "@/analysis/statements/rows"
+
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Input as Execution } from "./execute_model"
 
 export type Input = Execution.Pick(
-    "writer",
+    "emit",
     "origin",
     "requests",
     "values"
 )
 
 export type Output = {
+    emit: EmitState,
     replacements: u32[],
     spans: u64[]
 }
 
 export default function (in: Input): Output {
-    const { writer, origin, requests, values } = in
+    const { emit, origin, requests, values } = in
 
     const empty: u32[] = []
     const spans: u64[] = []
 
     return loop({
         row: 0,
+        emit,
         replacements: empty,
         spans
     }, {
         while: state => state.row < requests.fields.length,
         next: state => {
             const field: u64 = requests.fields[state.row]
-            const value = projectStateOwnership([
-                writer,
-                origin,
-                values[field],
-                requests.types[state.row],
-                requests.slots[state.row]
-            ])
+            const projected = convertStateValue({
+                state: state.emit,
+                type_id: requests.types[state.row],
+                value: values[field],
+                mode: StateValueMode.ProjectOwnership,
+                bind: false,
+                ownership: {
+                    origin,
+                    slot: requests.slots[state.row]
+                }
+            })
 
-            const span =
-                collectAstSpans([
-                    writer,
-                    [],
-                    [],
-                    [value.binding],
-                    value.body,
-                    false,
-                    false
-                ])
+            const binding: u64 = match {
+                projected.conversion.parts.is_not_empty => projected.conversion.parts[0],
+                _ => 0
+            }
 
-            state.replacements = state.replacements.push(value.root).value
-            state.spans = state.spans.push(span).value
+            const span_res = collectAstSpans({
+                emit: projected.state,
+                starts: [],
+                counts: [],
+                parts: [binding],
+                last: projected.conversion.last,
+                at_tail: false,
+                declarations: false
+            })
+
+            state.emit = span_res.emit
+            state.replacements = state.replacements.push(projected.conversion.root).value
+            state.spans = state.spans.push(span_res.span).value
             state.row += 1
         },
         return: state => ({
+            emit: state.emit,
             replacements: state.replacements,
             spans: state.spans
         })

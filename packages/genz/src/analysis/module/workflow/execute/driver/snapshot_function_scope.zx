@@ -1,0 +1,40 @@
+import type { LowerState } from "@/analysis/lower_state"
+import type { SavedFunctionScope } from "./model"
+
+export type Input = LowerState
+
+export type Output = SavedFunctionScope
+
+export default function (in: Input): Output {
+    const f = in.flags
+
+    return {
+        cache: in.cache,
+        symbols: in.symbols,
+        names: in.names,
+        used: in.used,
+        cache_reads: in.cache_reads,
+        capture: in.capture,
+        iteration_stack: in.iteration_stack,
+        pending_name: in.pending_name,
+        reference_storage: in.reference_storage,
+        serial: in.serial,
+        state_active: f.state_active,
+        value_output: f.value_output,
+        public_value_output: f.public_value_output,
+        abi_state: f.abi_state,
+        thread_state: f.thread_state,
+        thread_return: f.thread_return,
+        borrow_input: f.borrow_input,
+        may_grow: f.may_grow,
+        uses_allocator: f.uses_allocator,
+        allows_allocation: f.allows_allocation,
+        uses_io: f.uses_io,
+        uses_process: f.uses_process,
+        uses_context: f.uses_context,
+        uses_parallel: f.uses_parallel,
+        local_regular_function: f.local_regular_function,
+        loop_state_in_place: f.loop_state_in_place,
+        env: in.env
+    }
+}

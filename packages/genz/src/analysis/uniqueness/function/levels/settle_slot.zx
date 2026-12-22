@@ -8,6 +8,7 @@ import queryTracked from "./query_tracked"
 
 import type { Repetition } from "./closure_model"
 import type { Carried, Context, Read } from "./model"
+import type { Frame } from "./visit_tracked"
 
 export type Input = {
     context: Context,
@@ -19,13 +20,15 @@ export type Input = {
     row_deps: u64,
     known: Knowledge[],
     reads: Read[],
-    slot_deps: u64[]
+    slot_deps: u64[],
+    frames: Frame[]
 }
 
 export type Output = {
     known: Knowledge[],
     reads: Read[],
     slot_deps: u64[],
+    frames: Frame[],
     deps: u64,
     next_value: Knowledge,
     changed_mask: u64
@@ -40,6 +43,7 @@ export default function (in: Input): Output {
             reads: in.reads
         },
         slot_deps: in.slot_deps,
+        frames: in.frames,
         request: {
             node: in.repetition.initial,
             slot: in.slot,
@@ -72,6 +76,7 @@ export default function (in: Input): Output {
             known: before.known,
             reads: before.reads,
             slot_deps: before.slot_deps,
+            frames: before.frames,
             deps: integers.orBits(in.row_deps, before_dep_mask),
             next_value: Knowledge.Deferred,
             changed_mask: self_bit
@@ -86,6 +91,7 @@ export default function (in: Input): Output {
             reads: before.reads
         },
         slot_deps: before.slot_deps,
+        frames: before.frames,
         request: {
             node: in.repetition.body,
             slot: in.slot,
@@ -104,6 +110,7 @@ export default function (in: Input): Output {
         known: body.known,
         reads: body.reads,
         slot_deps: body.slot_deps,
+        frames: body.frames,
         deps: integers.orBits(
             in.row_deps,
             integers.orBits(before_dep_mask, body.dep_mask)

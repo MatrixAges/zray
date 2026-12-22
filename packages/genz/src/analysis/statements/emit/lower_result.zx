@@ -1,39 +1,40 @@
-import {
-    convertStateValue,
-    StateValueMode
-} from "ast_rows"
+import { StateValueMode } from "ast_rows"
 
-import { projectOwnership as projectStateOwnership } from "@/ast/rows"
+import { convertStateValue } from "@/analysis/state/conversion"
 
 import requireRow from "../../expressions/require_row"
 import { policy as transactionMode } from "../../store/transaction"
 import resultPublish from "./result_publish"
 
-import type { ConvertedValue, StateConversion, StatementSpan } from "ast_rows"
-import type { Body, Input as Emit } from "./model"
+import type { EmitConvertOutput, EmitState } from "@/analysis/lower_state/emit"
+import type { Context } from "../traversal/execute"
+import type { BodyEmit, Input as Emit } from "./model"
 
 export type Input = Emit.Pick("context") & {
+    emit: EmitState,
     source?: u32,
     value?: u32,
     is_error: bool,
     fused: bool
 }
 
-export type Output = Body
+export type Output = BodyEmit
 
 export default function (in: Input): Output {
-    const { context, source, value, fused } = in
+    const { emit, context, source, value, fused } = in
 
     if (in.is_error) {
+        const res = resultPublish({
+            emit,
+            parts: [],
+            transaction: false,
+            commit_apply: null,
+            value: requireRow(value)
+        })
+
         return {
-            span: resultPublish({
-                frame: context.frame,
-                writer: context.writer,
-                parts: [],
-                transaction: false,
-                commit_apply: null,
-                value: requireRow(value)
-            }),
+            emit: res.emit,
+            span: res.span,
             consumed_previous: false
         }
     }
@@ -44,79 +45,118 @@ export default function (in: Input): Output {
     ])
 
     if (source.is_null) {
+        const res = resultPublish({
+            emit,
+            parts: [],
+            transaction,
+            commit_apply: context.commit_apply,
+            value: null
+        })
+
         return {
-            span: resultPublish({
-                frame: context.frame,
-                writer: context.writer,
-                parts: [],
-                transaction,
-                commit_apply: context.commit_apply,
-                value: null
-            }),
+            emit: res.emit,
+            span: res.span,
             consumed_previous: false
         }
     }
 
     const lowered = requireRow(value)
 
-    const owned: ConvertedValue = match {
-        context.state_active =>
-            projectStateOwnership([
-                context.writer,
-                source,
-                lowered,
-                null,
-                null
-            ]),
-        _ => {
-            root: lowered,
-            binding: 0,
-            body: 0
-        }
+    const owned: EmitConvertOutput = match {
+        context.state_active => convertStateValue({
+            state: emit,
+            type_id: null,
+            value: lowered,
+            mode: StateValueMode.ProjectOwnership,
+            bind: false,
+            ownership: {
+                origin: source,
+                slot: null
+            }
+        }),
+        _ => ({
+            state: emit,
+            conversion: {
+                root: lowered,
+                parts: [],
+                last: 0
+            }
+        })
     }
 
-    const output: StateConversion = match {
-        context.state_active && context.public_value_output =>
-            convertStateValue(
-                context.writer,
-                context.output_type,
-                owned.root,
-                StateValueMode.ViewLayout,
-                true,
-                null
-            ),
-        context.state_active && context.abi_state =>
-            convertStateValue(
-                context.writer,
-                context.output_type,
-                owned.root,
-                StateValueMode.Layout,
-                true,
-                null
-            ),
-        _ => {
-            root: owned.root,
+    const output = convertOutput(
+        owned.state,
+        context.pick(
+            "state_active",
+            "public_value_output",
+            "abi_state",
+            "output_type"
+        ),
+        owned.conversion.root
+    )
+
+    const parts = copy(owned.conversion.parts)
+        .push(owned.conversion.last).value
+        .concat(
+            output.conversion.parts
+        ).value
+        .push(
+            output.conversion.last
+        ).value
+
+    const res = resultPublish({
+        emit: output.state,
+        parts,
+        transaction,
+        commit_apply: context.commit_apply,
+        value: output.conversion.root
+    })
+
+    return {
+        emit: res.emit,
+        span: res.span,
+        consumed_previous: fused
+    }
+}
+
+function convertOutput(
+    state: EmitState,
+    context: Context.Pick(
+        "state_active",
+        "public_value_output",
+        "abi_state",
+        "output_type"
+    ),
+    root: u32
+): EmitConvertOutput {
+    if (context.state_active && context.public_value_output) {
+        return convertStateValue({
+            state,
+            type_id: context.output_type,
+            value: root,
+            mode: StateValueMode.ViewLayout,
+            bind: true,
+            ownership: null
+        })
+    }
+
+    if (context.state_active && context.abi_state) {
+        return convertStateValue({
+            state,
+            type_id: context.output_type,
+            value: root,
+            mode: StateValueMode.Layout,
+            bind: true,
+            ownership: null
+        })
+    }
+
+    return {
+        state,
+        conversion: {
+            root,
             parts: [],
             last: 0
         }
-    }
-
-    const ownership: StatementSpan[] = [
-        owned.binding,
-        owned.body
-    ]
-
-    const parts = ownership.concat(output.parts).value.push(output.last).value
-
-    return {
-        span: resultPublish({
-            frame: context.frame,
-            writer: context.writer,
-            parts,
-            transaction,
-            commit_apply: context.commit_apply,
-            value: output.root
-        }),
-        consumed_previous: fused
     }
 }

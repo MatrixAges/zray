@@ -1,0 +1,104 @@
+import type { Index as MemberIndex } from "core/integer/index/model"
+import type { Table as AuxiliaryTable } from "@/ast/declarations/table"
+import type { State as FunctionRequests } from "../functions/requests"
+import type { Capacity, FieldPlan } from "../iteration/fields/model"
+import type { Query } from "../state/queries"
+import type { ExpressionMap } from "./expression_map"
+import type { IterationContext, ScopeFrame, TemplateMatch } from "./scope"
+
+export type LoopCapacity = Capacity & {
+    minimum?: u32
+}
+
+export type LoopCapacityScope = {
+    type_id: u32,
+    state_symbol: u32,
+    seed_name?: u8[],
+    entries: LoopCapacity[]
+}
+
+export type StringAppendLoop = {
+    state_symbol: u32,
+    buf_names: u8[][],
+    init_names: u8[][],
+    state_name: string,
+    state_type_id: u32,
+    matches: TemplateMatch[],
+    used: bool
+}
+
+export type LowerFlags = {
+    state_active: bool,
+    deferred_lists: bool,
+    value_output: bool,
+    public_value_output: bool,
+    abi_state: bool,
+    thread_state: bool,
+    thread_return: bool,
+    borrow_input: bool,
+    allow_borrowed_pointer: bool,
+    shared_types: bool,
+    may_grow: bool,
+    uses_allocator: bool,
+    allows_allocation: bool,
+    uses_io: bool,
+    uses_process: bool,
+    uses_context: bool,
+    uses_parallel: bool,
+    local_regular_function: bool,
+    loop_state_in_place: bool
+}
+
+export type PlacementState = {
+    scratch_sites: bool?[],
+    scratch_loops: u32[],
+    store_backed: bool[],
+    ephemeral_getters: bool[],
+    proven_bounds: bool[],
+    used: u32
+}
+
+export type CaptureState = {
+    name: string,
+    label: string,
+    failure: u32
+}
+
+export type SymbolTables = {
+    state_symbols: MemberIndex,
+    stack_symbols: MemberIndex,
+    borrowed_symbols: bool[],
+    mutable_symbols: bool[]
+}
+
+export type ProgramEnv = {
+    queries: Query[],
+    expression_types: u32[],
+    has_construct: bool
+}
+
+export type LowerState = {
+    cache: ExpressionMap,
+    scoped_bindings: u32[][],
+    scope_stack: ScopeFrame[],
+    symbols: SymbolTables,
+    auxiliary: AuxiliaryTable,
+    function_requests: FunctionRequests,
+    comparisons: u32[],
+    names: u8[][],
+    used: bool[],
+    cache_reads: u64[],
+    iteration_spans: u64[][],
+    iteration_stack: IterationContext[],
+    loop_state_symbol?: u32,
+    loop_fields?: FieldPlan,
+    loop_capacities?: LoopCapacityScope,
+    string_appends: StringAppendLoop[],
+    placement: PlacementState,
+    capture?: CaptureState,
+    serial: u64,
+    pending_name: string,
+    reference_storage: u64[],
+    env: ProgramEnv,
+    flags: LowerFlags
+}

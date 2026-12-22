@@ -2,26 +2,29 @@
     <Type from="model" as="Function" />
     <Type from="phase" as="Phase" />
 
-    <Args in={Phase.Resume} out={Function.Block} />
+    <Args in={Phase.Resume} out={Function.BlockOutput} />
 
     <Call
-        fn="@/ast/rows/collect_spans"
-        in={[
-            $in.source.writer,
-            [],
-            [],
-            $in.reply.references,
-            0,
-            false,
-            false
-        ]}
+        fn="@/analysis/statements/rows.collectAstSpans"
+        in={{
+            emit: $in.source.emit,
+            starts: [],
+            counts: [],
+            parts: $in.reply.references,
+            last: 0,
+            at_tail: false,
+            declarations: false
+        }}
     />
 
     <If on={$in.source.store_count.is_not_zero && $in.state.tx_plan.is_not_null}>
         <Call
             fn="transaction_sections"
             in={{
-                source: $in.source,
+                source: {
+                    ...$in.source,
+                    emit: $ctx.collectAstSpans.emit
+                },
                 plan: $in.state.tx_plan
             }}
         />
@@ -33,18 +36,21 @@
 
         <Call
             module="@/analysis/store/transaction/fallthrough"
-            in={$ctx.transaction_sections.fallthrough}
+            in={{
+                ...$ctx.transaction_sections.fallthrough,
+                emit: $ctx.initialize.emit
+            }}
         />
 
         <If on={$ctx.transaction_sections.skip_body}>
             <Call
                 fn="join"
                 in={{
-                    writer: $in.source.writer,
+                    emit: $ctx.fallthrough.emit,
                     spans: [
                         $in.state.prelude,
-                        $ctx.collect_spans,
-                        $ctx.fallthrough
+                        $ctx.collectAstSpans.span,
+                        $ctx.fallthrough.span
                     ]
                 }}
             />
@@ -55,14 +61,14 @@
         <Call
             fn="join"
             in={{
-                writer: $in.source.writer,
+                emit: $ctx.fallthrough.emit,
                 spans: [
                     $in.state.prelude,
-                    $ctx.initialize,
-                    $ctx.collect_spans,
+                    $ctx.initialize.span,
+                    $ctx.collectAstSpans.span,
                     $in.state.guards,
                     $in.state.statements,
-                    $ctx.fallthrough
+                    $ctx.fallthrough.span
                 ]
             }}
         />
@@ -73,10 +79,10 @@
             <Call
                 fn="join"
                 in={{
-                    writer: $in.source.writer,
+                    emit: $ctx.collectAstSpans.emit,
                     spans: [
                         $in.state.prelude,
-                        $ctx.collect_spans,
+                        $ctx.collectAstSpans.span,
                         $in.state.guards,
                         $in.state.statements
                     ]

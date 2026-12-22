@@ -8,10 +8,15 @@
     <Call
         fn="../../state/conversion/emit/publish_ast"
         in={{
-            writer: $in.writer,
+            state: $in.emit,
             output: $ctx.build
         }}
     />
 
-    <Return value={$ctx.publish_ast} />
+    <Return
+        value={{
+            ...$ctx.publish_ast,
+            emit: $ctx.publish_ast.state
+        }}
+    />
 </Module>

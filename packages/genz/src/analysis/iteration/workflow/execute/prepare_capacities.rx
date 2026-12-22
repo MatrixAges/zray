@@ -1,22 +1,24 @@
 <Module>
     <Type from="model" as="Loop" />
-    <Type from="../../fields/model" as="Fields" />
 
     <Args
-        in={Loop.PrepareFields & {
-            skip: bool
-        }}
-        out={Fields.Capacity[]}
+        in={Loop.PrepareCapacitiesInput}
+        out={Loop.PrepareCapacitiesResult}
     />
 
     <If on={$in.postcondition || $in.skip}>
-        <Return value={[]} />
+        <Return
+            value={{
+                emit: $in.emit,
+                capacities: []
+            }}
+        />
     </If>
 
     <Call
         fn="field_input"
         in={[
-            $in.omit("skip"),
+            $in.omit("skip", "emit"),
             $in.cache
         ]}
     />
@@ -29,5 +31,10 @@
         }}
     />
 
-    <Return value={$ctx.plan} />
+    <Return
+        value={{
+            emit: $in.emit,
+            capacities: $ctx.plan
+        }}
+    />
 </Module>

@@ -1,37 +1,36 @@
-import { AstPayloadOwnership, convertStateValue, StateValueMode } from "ast_rows"
+import { AstPayloadOwnership, StateValueMode } from "ast_rows"
 
+import { emitPublish } from "@/analysis/lower_state/emit"
+import { convertStateValue } from "@/analysis/state/conversion"
+import { collectSpans } from "@/analysis/transform/execute/rows"
 import { empty as emptyExpressions } from "@/ast/expressions"
-import {
-    collectSpans as collectAstSpans,
-    astExpressionCount,
-    publish as publishAstRows
-} from "@/ast/rows"
 import { ExpressionsKind } from "@/printer/model"
 
 import { finishStored } from "../../aggregate/execute"
 
-import type { AstWriter } from "ast_rows"
-import type { Lowering } from "lowering_host"
+import type { EmitState } from "@/analysis/lower_state/emit"
 
 export type Input = {
-    frame: Lowering,
-    writer: AstWriter,
+    emit: EmitState,
     state_active: bool,
     payload_type?: u32,
     payload?: u32
 }
 
-export type Output = u32
+export type Output = {
+    emit: EmitState,
+    value: u32
+}
 
 export default function (in: Input): Output {
-    const { frame, writer } = in
+    const { emit } = in
 
     if (in.payload.is_null) {
-        const unit_base = astExpressionCount(writer)
+        const unit_base = emit.log.expr_count
 
-        const emitted_unit = publishAstRows([
-            writer,
-            {
+        const emitted_unit = emitPublish({
+            state: emit,
+            publication: {
                 expression: {
                     source: {
                         ...emptyExpressions({}),
@@ -41,42 +40,52 @@ export default function (in: Input): Output {
                     ownership: AstPayloadOwnership.Borrowed
                 }
             }
-        ])
+        })
 
-        return unit_base
+        return {
+            emit: emitted_unit.state,
+            value: unit_base
+        }
     }
 
     if (!in.state_active || in.payload_type.is_null) {
-        return in.payload
+        return {
+            emit,
+            value: in.payload
+        }
     }
 
-    const converted = convertStateValue(
-        writer,
-        in.payload_type,
-        in.payload,
-        StateValueMode.Pointer,
-        true,
-        null
-    )
+    const res = convertStateValue({
+        state: emit,
+        type_id: in.payload_type,
+        value: in.payload,
+        mode: StateValueMode.Pointer,
+        bind: true,
+        ownership: null
+    })
+
+    const converted = res.conversion
 
     if (converted.parts.is_empty && converted.last.is_zero) {
-        return converted.root
+        return {
+            emit: res.state,
+            value: converted.root
+        }
     }
 
-    const span = collectAstSpans([
-        writer,
-        [],
-        [],
-        converted.parts,
-        converted.last,
-        true,
-        false
-    ])
+    const spanned = collectSpans({
+        emit: res.state,
+        starts: [],
+        counts: [],
+        parts: converted.parts,
+        last: converted.last,
+        at_tail: true,
+        declarations: false
+    })
 
     return finishStored([
-        frame,
-        writer,
-        span,
+        spanned.emit,
+        spanned.span,
         converted.root,
         null
     ])

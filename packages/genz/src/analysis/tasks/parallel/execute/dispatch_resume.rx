@@ -1,0 +1,164 @@
+<Module>
+    <Type from="model" as="Parallel" />
+
+    <Args in={Parallel.Evaluation} out={Parallel.Dispatch} />
+
+    <If on={$in.resume.is_not_null}>
+        <If on={$in.resume.pending.is_not_null}>
+            <Switch on={$in.resume.pending}>
+                <Case value={Parallel.PendingState.Invocation}>
+                    <Call module="dispatch_resume_control" in={$in} />
+
+                    <Return value={$ctx.dispatch_resume_control} />
+                </Case>
+
+                <Case value={Parallel.PendingState.Scope}>
+                    <Call module="dispatch_resume_control" in={$in} />
+
+                    <Return value={$ctx.dispatch_resume_control} />
+                </Case>
+
+                <Case value={Parallel.PendingState.SystemOp}>
+                    <Call module="dispatch_resume_control" in={$in} />
+
+                    <Return value={$ctx.dispatch_resume_control} />
+                </Case>
+
+                <Case value={Parallel.PendingState.ParallelMap}>
+                    <Call module="dispatch_resume_control" in={$in} />
+
+                    <Return value={$ctx.dispatch_resume_control} />
+                </Case>
+
+                <Case value={Parallel.PendingState.Loop}>
+                    <Call module="dispatch_resume_control" in={$in} />
+
+                    <Return value={$ctx.dispatch_resume_control} />
+                </Case>
+
+                <Case value={Parallel.PendingState.Match}>
+                    <Call module="dispatch_resume_control" in={$in} />
+
+                    <Return value={$ctx.dispatch_resume_control} />
+                </Case>
+
+                <Case value={Parallel.PendingState.Object}>
+                    <Call module="dispatch_resume_control" in={$in} />
+
+                    <Return value={$ctx.dispatch_resume_control} />
+                </Case>
+
+                <Case value={Parallel.PendingState.TaggedUnion}>
+                    <Call module="dispatch_resume_values" in={$in} />
+
+                    <Return value={$ctx.dispatch_resume_values} />
+                </Case>
+
+                <Case value={Parallel.PendingState.Collection}>
+                    <Call module="dispatch_resume_values" in={$in} />
+
+                    <Return value={$ctx.dispatch_resume_values} />
+                </Case>
+
+                <Case value={Parallel.PendingState.Read}>
+                    <Call module="dispatch_resume_values" in={$in} />
+
+                    <Return value={$ctx.dispatch_resume_values} />
+                </Case>
+
+                <Case value={Parallel.PendingState.Update}>
+                    <Call module="dispatch_resume_values" in={$in} />
+
+                    <Return value={$ctx.dispatch_resume_values} />
+                </Case>
+
+                <Case value={Parallel.PendingState.Sequence}>
+                    <Call module="dispatch_resume_values" in={$in} />
+
+                    <Return value={$ctx.dispatch_resume_values} />
+                </Case>
+
+                <Case value={Parallel.PendingState.Conditional}>
+                    <Call module="dispatch_resume_values" in={$in} />
+
+                    <Return value={$ctx.dispatch_resume_values} />
+                </Case>
+
+                <Case value={Parallel.PendingState.Operands}>
+                    <Call module="dispatch_resume_values" in={$in} />
+
+                    <Return value={$ctx.dispatch_resume_values} />
+                </Case>
+
+                <Case value={Parallel.PendingState.Capture}>
+                    <Call module="dispatch_resume_values" in={$in} />
+
+                    <Return value={$ctx.dispatch_resume_values} />
+                </Case>
+
+                <Case value={Parallel.PendingState.Parallel}>
+                    <Call module="dispatch_resume_control" in={$in} />
+
+                    <Return value={$ctx.dispatch_resume_control} />
+                </Case>
+
+                <Case value={Parallel.PendingState.Transform}>
+                    <Call module="dispatch_resume_control" in={$in} />
+
+                    <Return value={$ctx.dispatch_resume_control} />
+                </Case>
+
+                <Case value={Parallel.PendingState.StringAppend}>
+                    <Call module="dispatch_resume_control" in={$in} />
+
+                    <Return value={$ctx.dispatch_resume_control} />
+                </Case>
+
+                <Case value={Parallel.PendingState.Map}>
+                    <Call module="dispatch_resume_control" in={$in} />
+
+                    <Return value={$ctx.dispatch_resume_control} />
+                </Case>
+
+                <Case value={Parallel.PendingState.Future}>
+                    <Call module="dispatch_resume_control" in={$in} />
+
+                    <Return value={$ctx.dispatch_resume_control} />
+                </Case>
+
+                <Case value={Parallel.PendingState.Value}>
+                    <Call module="dispatch_resume_values" in={$in} />
+
+                    <Return value={$ctx.dispatch_resume_values} />
+                </Case>
+            </Switch>
+        </If>
+
+        <If on={$in.resume.receipt.task.is_not_null}>
+            <Return
+                value={{
+                    emit: $in.emit,
+                    expression: $in.resume.receipt.task.expression,
+                    uses_context: false,
+                    uses_io: false
+                }}
+            />
+        </If>
+
+        <Return
+            value={{
+                emit: $in.emit,
+                uses_context: false,
+                uses_io: false
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            emit: $in.emit,
+            uses_context: false,
+            uses_io: false
+        }}
+    />
+</Module>

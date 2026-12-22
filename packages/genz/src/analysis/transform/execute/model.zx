@@ -1,11 +1,11 @@
-import type { AstWriter, StatementValue } from "ast_rows"
+import type { StatementValue } from "ast_rows"
 import type { Control } from "core/control_table/model"
 import type { TransformKind } from "core/expression_table/kinds"
 import type { Expressions } from "core/expression_table/model"
 import type { Index } from "core/integer/index/model"
-import type { Lowering } from "lowering_host"
 import type { Source as Errors } from "../../functions/errors/query"
 import type { Source as RenewalSource } from "../../iteration/deferred/model"
+import type { EmitState } from "../../lower_state/emit"
 import type { Input as Sort } from "../../sorting/execute/model"
 import type { Source as Conversion } from "../../state/conversion/prepare/model"
 import type { Source as ElementStorage } from "../../state/elements"
@@ -14,8 +14,7 @@ import type { Facts } from "../../state/locals"
 export { TransformKind } from "core/expression_table/kinds"
 
 export type Ast = {
-    writer: AstWriter,
-    lower: Lowering,
+    emit: EmitState,
     elements: ElementStorage,
     conversion: Conversion,
     names: u8[][],
@@ -33,7 +32,6 @@ export type SortSource = Sort.Pick("auxiliary_base", "environment", "reusable") 
     control: Control,
     root?: u32,
     stores: bool,
-    worker_writer: AstWriter,
     worker_conversion: Conversion,
     worker_names: u8[][],
     worker_used: bool[],

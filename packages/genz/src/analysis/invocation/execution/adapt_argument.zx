@@ -1,12 +1,12 @@
-import { convertStateValue } from "ast_rows"
+import { StateValueMode } from "ast_rows"
 
-import { projectOwnership as projectStateOwnership } from "@/ast/rows"
+import { convertStateValue } from "@/analysis/state/conversion"
 
 import { emitCast } from "../../collections/workflow"
 import requireRow from "../../expressions/require_row"
 import bindAddress from "./bind_address"
 
-import type { ConvertedValue, StateConversion } from "ast_rows"
+import type { EmitConvertOutput, EmitState } from "@/analysis/lower_state/emit"
 import type { BorrowedOperand } from "../../value/call/argument/borrow/model"
 import type { Input as Invocation, Output } from "./model"
 
@@ -14,95 +14,147 @@ export type Input = [Invocation, BorrowedOperand?, u32?]
 
 export default function (in: Input): Output {
     const [request, borrowed, lowered] = in
-    const { frame, writer, operand } = request
+    const { emit, operand } = request
 
-    const tuple = request.tuple
+    const value = initialValue({
+        emit,
+        borrowed,
+        tuple: request.tuple,
+        lowered
+    })
 
-    const value: StateConversion = match {
-        borrowed.is_not_null => ({
-            root: borrowed.root,
-            parts: copy(borrowed.parts),
-            last: borrowed.last
+    const adapted: EmitConvertOutput = match {
+        request.adapt.is_not_null => convertStateValue({
+            state: value.state,
+            type_id: request.input_type,
+            value: value.conversion.root,
+            mode: request.adapt,
+            bind: true,
+            ownership: null
         }),
-        tuple.is_not_null => {
-            root: emitCast({
-                writer,
-                layout: tuple,
-                value: requireRow(lowered)
-            }),
-            parts: [],
-            last: 0
-        },
-        _ => {
-            root: requireRow(lowered),
-            parts: [],
-            last: 0
-        }
-    }
-
-    const root_in = value.root
-    const parts_in = value.parts
-    const last_in = value.last
-
-    const adapted: StateConversion = match {
-        request.adapt.is_not_null => convertStateValue(
-            writer,
-            request.input_type,
-            root_in,
-            request.adapt,
-            true,
-            null
-        ),
         _ => ({
-            root: root_in,
-            parts: [],
-            last: last_in
+            state: value.state,
+            conversion: {
+                root: value.conversion.root,
+                parts: [],
+                last: value.conversion.last
+            }
         })
     }
 
     const parts = match {
         request.adapt.is_not_null =>
-            parts_in.push(last_in).value.concat(adapted.parts).value,
-        _ => parts_in
+            value.conversion.parts
+            .push(value.conversion.last).value
+            .concat(
+                adapted.conversion.parts
+            ).value,
+        _ => value.conversion.parts
     }
 
-    const clipped: ConvertedValue? = match {
-        request.clip => projectStateOwnership([
-            writer,
-            operand,
-            adapted.root,
-            null,
-            null
-        ]),
-        _ => null
+    const clipped: EmitConvertOutput = match {
+        request.clip => convertStateValue({
+            state: adapted.state,
+            type_id: null,
+            value: adapted.conversion.root,
+            mode: StateValueMode.ProjectOwnership,
+            bind: false,
+            ownership: {
+                origin: operand,
+                slot: null
+            }
+        }),
+        _ => ({
+            state: adapted.state,
+            conversion: {
+                root: adapted.conversion.root,
+                parts: [],
+                last: 0
+            }
+        })
     }
 
-    const base: StateConversion = match {
-        clipped.is_not_null => {
-            root: clipped.root,
-            parts: parts.push(adapted.last).value.push(clipped.binding).value,
-            last: clipped.body
-        },
-        _ => {
-            root: adapted.root,
-            parts,
-            last: adapted.last
-        }
+    const base_parts = match {
+        request.clip =>
+            parts
+            .push(adapted.conversion.last).value
+            .concat(
+                clipped.conversion.parts
+            ).value,
+        _ => parts
+    }
+
+    const base_last = match {
+        request.clip => clipped.conversion.last,
+        _ => adapted.conversion.last
     }
 
     if (request.borrow_argument && !request.already_pointer) {
         const bound = bindAddress({
-            frame,
-            writer,
-            value: base.root
+            emit: clipped.state,
+            value: clipped.conversion.root
         })
 
         return {
-            root: bound.root,
-            parts: base.parts.push(base.last).value,
-            last: bound.last
+            emit: bound.emit,
+            conversion: {
+                root: bound.conversion.root,
+                parts: base_parts.push(base_last).value,
+                last: bound.conversion.last
+            }
         }
     }
 
-    return base
+    return {
+        emit: clipped.state,
+        conversion: {
+            root: clipped.conversion.root,
+            parts: base_parts,
+            last: base_last
+        }
+    }
+}
+
+function initialValue(spec: {
+    emit: EmitState,
+    borrowed?: BorrowedOperand,
+    tuple?: u32,
+    lowered?: u32
+}): EmitConvertOutput {
+    if (spec.borrowed.is_not_null) {
+        return {
+            state: spec.emit,
+            conversion: {
+                root: spec.borrowed.root,
+                parts: copy(spec.borrowed.parts),
+                last: spec.borrowed.last
+            }
+        }
+    }
+
+    if (spec.tuple.is_not_null) {
+        const cast = emitCast({
+            emit: spec.emit,
+            layout: spec.tuple,
+            value: requireRow(spec.lowered)
+        })
+
+        return {
+            state: cast.emit,
+            conversion: {
+                root: cast.value,
+                parts: [],
+                last: 0
+            }
+        }
+    }
+
+    return {
+        state: spec.emit,
+        conversion: {
+            root: requireRow(spec.lowered),
+            parts: [],
+            last: 0
+        }
+    }
 }

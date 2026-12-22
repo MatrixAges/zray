@@ -7,10 +7,10 @@ import { Kind } from "core/type_table/model"
 import eligibleInput from "../../state/borrowing/eligible_input"
 import allowed from "./forward/allowed"
 
-import type { AstWriter } from "ast_rows"
 import type { Control } from "core/control_table/model"
 import type { Expressions } from "core/expression_table/model"
 import type { Stores } from "core/store_table/model"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Environment } from "../../functions/requests/reference/model"
 import type { Facts } from "../../state/ownership"
 
@@ -40,9 +40,14 @@ export type Input = {
 export type Output = u32?
 
 export type Execute = {
+    state: EmitState,
     source: Input,
-    target: Environment,
-    writer: AstWriter
+    target: Environment
+}
+
+export type Emitted = {
+    state: EmitState,
+    root?: u32
 }
 
 export default function (in: Input): Output {

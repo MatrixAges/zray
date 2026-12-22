@@ -2,16 +2,16 @@ import { AstPayloadOwnership } from "ast_rows"
 import { requireAllocation } from "memory"
 
 import { length_member } from "@/analysis/intrinsics/index"
+import { emitPublish } from "@/analysis/lower_state/emit"
 import { builtin, field, identifier, initialize } from "@/ast/context"
-import { publish as publishAstRows } from "@/ast/rows"
 import { ExpressionsBuiltinName } from "@/printer/model"
 
 import { CapacityKind } from "../model"
 
-import type { LoopCapacity, Minimum } from "./model"
+import type { LoopCapacity, Minimum, Output } from "./model"
 
 export type Input = Minimum.Pick(
-    "writer",
+    "emit",
     "types",
     "type_id",
     "target_name",
@@ -21,8 +21,6 @@ export type Input = Minimum.Pick(
     capacity: LoopCapacity,
     expression_base: u32
 }
-
-export type Output = u32?
 
 export default function (in: Input): Output {
     const state = initialize({
@@ -36,7 +34,10 @@ export default function (in: Input): Output {
         const minimum = in.capacity.minimum
 
         if (minimum.is_null) {
-            return null
+            return {
+                emit: in.emit,
+                value: null
+            }
         }
 
         const result = field({
@@ -47,18 +48,21 @@ export default function (in: Input): Output {
 
         requireAllocation(result.state.valid)
 
-        const published = publishAstRows([
-            in.writer,
-            {
+        const published = emitPublish({
+            state: in.emit,
+            publication: {
                 expression: {
                     source: result.state.expressions,
                     forms: result.state.forms,
                     ownership: AstPayloadOwnership.BorrowingText
                 }
             }
-        ])
+        })
 
-        return result.id
+        return {
+            emit: published.state,
+            value: result.id
+        }
     }
 
     const target = identifier({
@@ -91,16 +95,19 @@ export default function (in: Input): Output {
 
     requireAllocation(result.state.valid)
 
-    const published = publishAstRows([
-        in.writer,
-        {
+    const published = emitPublish({
+        state: in.emit,
+        publication: {
             expression: {
                 source: result.state.expressions,
                 forms: result.state.forms,
                 ownership: AstPayloadOwnership.BorrowingText
             }
         }
-    ])
+    })
 
-    return result.id
+    return {
+        emit: published.state,
+        value: result.id
+    }
 }

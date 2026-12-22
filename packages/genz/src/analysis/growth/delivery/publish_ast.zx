@@ -1,7 +1,8 @@
 import { AstPayloadOwnership } from "ast_rows"
 import { requireAllocation } from "memory"
 
-import { effects, publish as publishAstRows } from "@/ast/rows"
+import { emitPublish } from "@/analysis/lower_state/emit"
+import { effects } from "@/ast/rows"
 
 import type { PublishAst as Input, Published as Output } from "./execute_model"
 
@@ -10,22 +11,23 @@ export default function (in: Input): Output {
 
     if (output.is_null) {
         return {
+            emit: request.emit,
             root: 0,
             start: 0,
             count: 0
         }
     }
 
-    const { writer } = request
+    const { emit } = request
     const { result } = output
 
     requireAllocation(result.valid)
 
     const fields = output.fields
 
-    const published = publishAstRows([
-        writer,
-        {
+    const published = emitPublish({
+        state: emit,
+        publication: {
             expression: {
                 source: result.expressions,
                 forms: result.forms,
@@ -51,9 +53,10 @@ export default function (in: Input): Output {
                 output.uses_allocator
             ])
         }
-    ])
+    })
 
     return {
+        emit: published.state,
         root: result.root,
         start: output.start,
         count: output.count

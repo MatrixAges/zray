@@ -2,7 +2,7 @@
     <Type from="model" as="Function" />
     <Type from="phase" as="Phase" />
 
-    <Args in={Phase.Resume} out={Function.Output} />
+    <Args in={Phase.Resume} out={Function.FinishOutput} />
 
     <Call
         fn="@/analysis/types/has_atomic"
@@ -16,7 +16,7 @@
         <Call
             module="../../adapter/sections"
             in={{
-                writer: $in.source.writer,
+                emit: $in.source.emit,
                 result: $in.source.adapter,
                 prelude: {
                     span: $in.state.prelude,
@@ -30,8 +30,6 @@
             in={{
                 source: {
                     ...$in.source.pick(
-                        "frame",
-                        "writer",
                         "name",
                         "input_id",
                         "output_id",
@@ -44,6 +42,7 @@
                         "public_value",
                         "thread"
                     ),
+                    emit: $ctx.sections.emit,
                     borrow_input: $in.state.borrow_input,
                     has_atomic: $ctx.has_atomic,
                     tasks: $in.source.placement.tasks || $in.source.parallel,
@@ -57,21 +56,26 @@
         <Call
             fn="join"
             in={{
-                writer: $in.source.writer,
-                spans: $ctx.sections
+                emit: $ctx.signature.emit,
+                spans: $ctx.sections.spans
             }}
         />
 
         <Call
             fn="function_result"
             in={[
-                $ctx.signature,
-                $ctx.join,
+                $ctx.signature.signature,
+                $ctx.join.block,
                 false
             ]}
         />
 
-        <Return value={$ctx.function_result} />
+        <Return
+            value={{
+                emit: $ctx.join.emit,
+                output: $ctx.function_result
+            }}
+        />
     </If>
 
     <If on={$in.state.fmv.is_not_null}>
@@ -80,8 +84,7 @@
             in={{
                 source: {
                     ...$in.source.pick(
-                        "frame",
-                        "writer",
+                        "emit",
                         "name",
                         "input_id",
                         "output_id",
@@ -108,8 +111,8 @@
             <Call
                 fn="@/analysis/fmv/emit"
                 in={{
-                    writer: $in.source.writer,
-                    signature: $ctx.signature,
+                    emit: $ctx.signature.emit,
+                    signature: $ctx.signature.signature,
                     prelude_span: $in.state.prelude,
                     fmv: $in.state.fmv
                 }}
@@ -118,19 +121,24 @@
             <Call
                 fn="function_result"
                 in={[
-                    $ctx.signature,
-                    $ctx.emit,
+                    $ctx.signature.signature,
+                    $ctx.emit.block,
                     $in.state.fmv.uses_allocator || $in.state.effects.uses_parallel
                 ]}
             />
 
-            <Return value={$ctx.function_result} />
+            <Return
+                value={{
+                    emit: $ctx.emit.emit,
+                    output: $ctx.function_result
+                }}
+            />
         </If>
 
         <Call
             fn="@/analysis/fmv/emit_fallback"
             in={{
-                writer: $in.source.writer,
+                emit: $ctx.signature.emit,
                 prelude_span: $in.state.prelude,
                 references: $in.reply.references,
                 fmv: $in.state.fmv
@@ -140,13 +148,18 @@
         <Call
             fn="function_result"
             in={[
-                $ctx.signature,
-                $ctx.emit_fallback,
+                $ctx.signature.signature,
+                $ctx.emit_fallback.block,
                 $in.state.fmv.uses_allocator || $in.state.effects.uses_parallel
             ]}
         />
 
-        <Return value={$ctx.function_result} />
+        <Return
+            value={{
+                emit: $ctx.emit_fallback.emit,
+                output: $ctx.function_result
+            }}
+        />
     </If>
 
     <Call module="sections" in={$in} />
@@ -156,8 +169,6 @@
         in={{
             source: {
                 ...$in.source.pick(
-                    "frame",
-                    "writer",
                     "name",
                     "input_id",
                     "output_id",
@@ -170,6 +181,7 @@
                     "public_value",
                     "thread"
                 ),
+                emit: $ctx.sections.emit,
                 borrow_input: $in.state.borrow_input,
                 has_atomic: $ctx.has_atomic,
                 tasks: $in.source.placement.tasks || $in.source.parallel,
@@ -183,11 +195,16 @@
     <Call
         fn="function_result"
         in={[
-            $ctx.signature,
-            $ctx.sections,
+            $ctx.signature.signature,
+            $ctx.sections.block,
             $in.state.uses_allocator || $in.state.effects.uses_parallel
         ]}
     />
 
-    <Return value={$ctx.function_result} />
+    <Return
+        value={{
+            emit: $ctx.signature.emit,
+            output: $ctx.function_result
+        }}
+    />
 </Module>

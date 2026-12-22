@@ -1,10 +1,10 @@
 import { fresh } from "../../ast"
 import { block_prefix, operand_prefix } from "../../ast/context"
-import { origin, publish as publishAstRows } from "../../ast/rows"
+import { emitOrigin, emitPublish } from "../lower_state/emit"
 import { updated_prefix } from "../object_update/emit/const"
 import { future_prefix } from "../tasks/future"
 
-import type { AstWriter } from "ast_rows"
+import type { EmitState } from "../lower_state/emit"
 
 export enum Role {
     Block,
@@ -13,14 +13,18 @@ export enum Role {
     Future
 }
 
-export type Input = [AstWriter, Role]
+export type Input = {
+    emit: EmitState,
+    role: Role
+}
 
-export type Output = u8[]
+export type Output = {
+    emit: EmitState,
+    name: u8[]
+}
 
 export default function (in: Input): Output {
-    const [writer, role] = in
-
-    const prefix = match role {
+    const prefix = match in.role {
         Role.Block => block_prefix,
         Role.Operand => operand_prefix,
         Role.Updated => updated_prefix,
@@ -28,17 +32,22 @@ export default function (in: Input): Output {
     }
 
     const name = fresh({
-        serial: origin(writer).serial,
+        serial: emitOrigin(in.emit).serial,
         prefix
     })
 
-    return publishAstRows([
-        writer,
-        {
+    const published = emitPublish({
+        state: in.emit,
+        publication: {
             fresh_name: {
                 text: name.name,
                 serial: name.serial
             }
         }
-    ])
+    })
+
+    return {
+        emit: published.state,
+        name: published.name
+    }
 }

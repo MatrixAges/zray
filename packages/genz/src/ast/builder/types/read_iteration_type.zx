@@ -1,0 +1,18 @@
+import findSparse from "./find_sparse"
+
+import type { TypeCache } from "./model"
+
+export type Input = {
+    cache: TypeCache,
+    type_id: u32
+}
+
+export type Output = u32
+
+export default function (in: Input): Output {
+    return findSparse({
+        ids: in.cache.iteration_types.keys,
+        values: in.cache.iteration_types.values,
+        target: in.type_id
+    })
+}

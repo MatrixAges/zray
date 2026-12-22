@@ -36,7 +36,15 @@ export default function (in: Input): Output {
                 const rv = control.results[pl]
 
                 if (rv.is_not_null) {
-                    st.stack = st.stack.push(rv).value
+                    const rv_idx: u64 = rv
+                    const fused = resolveFusedConstant({
+                        control,
+                        expressions,
+                        si: st.si,
+                        rv: rv_idx
+                    })
+
+                    st.stack = st.stack.push(fused ?? rv).value
                 }
             }
 
@@ -191,4 +199,33 @@ function checkThreadCall(source: Input, row: u64): u32? {
     }
 
     return callee
+}
+
+function resolveFusedConstant(req: {
+    control: Control,
+    expressions: Expressions,
+    si: u64,
+    rv: u64
+}): u32? {
+    const { control, expressions, rv, si } = req
+
+    if (si.is_zero || rv >= expressions.kinds.length) {
+        return null
+    }
+
+    if (expressions.kinds[rv] != ExpressionKind.Reference) {
+        return null
+    }
+
+    if (control.statement_kinds[si - 1] != StatementKind.Constant) {
+        return null
+    }
+
+    const prev_pl: u64 = control.statement_payloads[si - 1]
+
+    if (control.constant_symbols[prev_pl] != expressions.lhs[rv]) {
+        return null
+    }
+
+    return control.constant_values[prev_pl]
 }

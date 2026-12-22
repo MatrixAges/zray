@@ -1,0 +1,22 @@
+import { appendAuxiliary } from "@/ast/log"
+
+import type { EmitState } from "@/analysis/lower_state/emit"
+
+export type Input = {
+    emit: EmitState,
+    suffix?: u64
+}
+
+export type Output = EmitState
+
+export default function (in: Input): Output {
+    return {
+        log: appendAuxiliary({
+            log: in.emit.log,
+            auxiliary: in.emit.lower.auxiliary,
+            suffix_span: in.suffix
+        }),
+        cache: in.emit.cache,
+        lower: in.emit.lower
+    }
+}

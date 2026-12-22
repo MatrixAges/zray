@@ -1,0 +1,54 @@
+import { constant as appendAuxConstant } from "@/ast/declarations/table"
+
+import type { Published } from "@/analysis/functions/prelude/model"
+import type { EmitState } from "@/analysis/lower_state/emit"
+
+export type Input = {
+    emit: EmitState,
+    prelude: Published
+}
+
+export type Output = {
+    emit: EmitState,
+    references: u64[]
+}
+
+export default function (in: Input): Output {
+    const lower = in.emit.lower
+    const decls = in.prelude.declarations
+
+    const updated = loop({
+        pos: 0,
+        aux: lower.auxiliary
+    }, {
+        while: s => s.pos < decls.offsets.length,
+        next: s => {
+            const idx = s.pos
+
+            s.pos += 1
+            s.aux = appendAuxConstant({
+                state: s.aux,
+                value: {
+                    name: decls.constant_name[idx],
+                    type_expr: decls.constant_type_expr[idx],
+                    value: decls.constant_value[idx],
+                    exported: decls.constant_exported[idx]
+                }
+            }).state
+        },
+        return: s => s.aux
+    })
+
+    return {
+        emit: {
+            log: in.emit.log,
+            cache: in.emit.cache,
+            lower: {
+                ...lower,
+                auxiliary: updated,
+                flags.uses_io: in.prelude.uses_io
+            }
+        },
+        references: lower.reference_storage
+    }
+}

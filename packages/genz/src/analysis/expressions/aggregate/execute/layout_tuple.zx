@@ -1,14 +1,17 @@
-import { StateValueMode, convertStateValue } from "ast_rows"
+import { StateValueMode } from "ast_rows"
 
 import { finishSpans } from "@/analysis/aggregate/execute"
+import { convertStateValue } from "@/analysis/state/conversion"
 
 import requireRow from "../../require_row"
 import evaluate from "./sequence"
 import operand from "./sequence_operand"
 
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Evaluation } from "./sequence_run_model"
 
 export type Input = {
+    emit: EmitState,
     cursor: Evaluation,
     value?: u32
 }
@@ -19,23 +22,36 @@ export type Work = {
 }
 
 export type Output = {
+    emit: EmitState,
     work?: Work,
     expression?: u32
 }
 
+export type ResolvedTuple = {
+    emit: EmitState,
+    value: u32
+}
+
 export default function (in: Input): Output {
-    const cursor = match {
+    const step = match {
         in.value.is_not_null => operand({
+            emit: in.emit,
             cursor: in.cursor,
             value: in.value
         }),
-        _ => in.cursor
+        _ => ({
+            emit: in.emit,
+            cursor: in.cursor
+        })
     }
+
+    const { cursor } = step
 
     const tuple = cursor.source
 
     if (cursor.index < tuple.item_count) {
         return {
+            emit: step.emit,
             work: {
                 cursor,
                 child: tuple.items[tuple.first_item + cursor.index]
@@ -43,28 +59,61 @@ export default function (in: Input): Output {
         }
     }
 
-    const evaluated = evaluate(cursor.pick("source", "values", "spans"))
+    const evaluated = evaluate({
+        emit: step.emit,
+        ...cursor.pick("source", "values", "spans")
+    })
 
     const value = requireRow(evaluated.root)
 
-    const result = match {
-        tuple.vector || tuple.unboxed || !tuple.selected => value,
-        _ => convertStateValue(
-            tuple.writer,
-            tuple.type_id,
-            value,
-            StateValueMode.TupleOrigin,
-            false,
-            null
-        ).root
-    }
+    const resolved = resolveTuple({
+        emit: evaluated.emit,
+        type_id: tuple.type_id,
+        value
+    }, tuple.vector || tuple.unboxed || !tuple.selected)
+
+    const finished = finishSpans({
+        emit: resolved.emit,
+        value: resolved.value,
+        spans: evaluated.spans
+    })
 
     return {
-        expression: finishSpans({
-            frame: tuple.frame,
-            writer: tuple.writer,
-            value: result,
-            spans: evaluated.spans
-        })
+        emit: finished.emit,
+        expression: finished.value
+    }
+}
+
+function resolveTuple(
+    req: { emit: EmitState, type_id: u32, value: u32 },
+    raw: bool
+): ResolvedTuple {
+    if (raw) {
+        return {
+            emit: req.emit,
+            value: req.value
+        }
+    }
+
+    return convertTuple(req.emit, req.type_id, req.value)
+}
+
+function convertTuple(
+    emit: EmitState,
+    type_id: u32,
+    value: u32
+): ResolvedTuple {
+    const converted = convertStateValue({
+        state: emit,
+        type_id,
+        value,
+        mode: StateValueMode.TupleOrigin,
+        bind: false,
+        ownership: null
+    })
+
+    return {
+        emit: converted.state,
+        value: converted.conversion.root
     }
 }

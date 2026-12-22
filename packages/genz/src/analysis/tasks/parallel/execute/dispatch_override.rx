@@ -1,0 +1,196 @@
+<Module>
+    <Type from="model" as="Parallel" />
+
+    <Args in={Parallel.Evaluation} out={Parallel.Dispatch} />
+
+    <If on={$in.growth.is_not_null}>
+        <Call
+            fn="model.header"
+            in={{
+                ...$in.expressions.pick("kinds", "types"),
+                id: $in.id
+            }}
+        />
+
+        <Call
+            fn="growth_check"
+            in={{
+                id: $in.id,
+                kind: $ctx.header.kind,
+                ephemeral_getters: $in.store.ephemeral_getters,
+                flags: $in.projection.flags
+            }}
+        />
+
+        <If on={!$ctx.growth_check.apply}>
+            <Return
+                value={{
+                    emit: $in.emit,
+                    expression: $in.growth,
+                    uses_context: false,
+                    uses_io: false
+                }}
+            />
+
+            <Else>
+                <Call
+                    module="@/analysis/iteration_value/growth/finish"
+                    in={{
+                        emit: $in.emit,
+                        types: $in.types,
+                        records: $in.renewals,
+                        selected: $in.projection.selected,
+                        element_storage: $in.projection.element_storage,
+                        owner: $in.id,
+                        type_id: $ctx.header.type_id,
+                        value: $in.growth,
+                        normalize: $ctx.growth_check.normalize,
+                        inline_lists: $in.inline_lists,
+                        may_grow: $in.update.may_grow,
+                        state_active: $in.store.active,
+                        shared: $in.update.shared
+                    }}
+                />
+
+                <Return
+                    value={{
+                        emit: $ctx.finish.emit,
+                        expression: $ctx.finish.root,
+                        uses_context: false,
+                        uses_io: false
+                    }}
+                />
+            </Else>
+        </If>
+    </If>
+
+    <If on={$in.transform.is_not_null}>
+        <Call
+            module="transform/run"
+            in={{
+                eval: $in.omit("transform"),
+                transform: $in.transform
+            }}
+        />
+
+        <Return value={$ctx.run} />
+    </If>
+
+    <If on={$in.loop_mode.is_not_null}>
+        <If on={$in.resume.is_not_null && $in.resume.pending.is_not_null}>
+            <Switch on={$in.resume.pending}>
+                <Case value={Parallel.PendingState.Loop}>
+                    <Call
+                        module="loop/run"
+                        in={{
+                            eval: $in.omit("loop_mode", "resume"),
+                            override: $in.loop_mode,
+                            pending: $in.resume.pending.Loop,
+                            reply: $in.resume.action
+                        }}
+                    />
+
+                    <Return value={$ctx.run} />
+                </Case>
+            </Switch>
+        </If>
+
+        <Call
+            module="loop/run"
+            in={{
+                eval: $in.omit("loop_mode", "resume"),
+                override: $in.loop_mode
+            }}
+        />
+
+        <Return value={$ctx.run} />
+    </If>
+
+    <If on={$in.task_start.is_not_null}>
+        <Call module="task_run" in={$in} />
+
+        <Return value={$ctx.task_run} />
+    </If>
+
+    <If on={$in.materialize.is_not_null}>
+        <If on={$in.resume.is_not_null && $in.resume.pending.is_not_null}>
+            <Switch on={$in.resume.pending}>
+                <Case value={Parallel.PendingState.Materialize}>
+                    <Call
+                        module="call/mat"
+                        in={{
+                            eval: $in.omit("materialize", "resume"),
+                            mat: $in.materialize,
+                            pending: $in.resume.pending.Materialize,
+                            receipt: $in.resume.receipt
+                        }}
+                    />
+
+                    <Return value={$ctx.mat} />
+                </Case>
+            </Switch>
+        </If>
+
+        <Call
+            module="call/mat"
+            in={{
+                eval: $in.omit("materialize", "resume"),
+                mat: $in.materialize
+            }}
+        />
+
+        <Return value={$ctx.mat} />
+    </If>
+
+    <If on={$in.call.direct}>
+        <If on={$in.resume.is_not_null && $in.resume.pending.is_not_null}>
+            <Switch on={$in.resume.pending}>
+                <Case value={Parallel.PendingState.Invocation}>
+                    <Call
+                        module="call/run"
+                        in={{
+                            eval: $in.omit("call", "resume"),
+                            call: $in.call,
+                            use_override: false,
+                            plan: $in.resume.pending.Invocation,
+                            receipt: $in.resume.receipt
+                        }}
+                    />
+
+                    <Return value={$ctx.run} />
+                </Case>
+            </Switch>
+        </If>
+
+        <Call
+            module="call/run"
+            in={{
+                eval: $in.omit("call", "resume"),
+                call: $in.call,
+                use_override: false
+            }}
+        />
+
+        <If on={$in.call.operation.is_null && $in.call.local.is_null}>
+            <Call
+                fn="with_scratch"
+                in={[
+                    $ctx.run,
+                    $in.scratch
+                ]}
+            />
+
+            <Return value={$ctx.with_scratch} />
+        </If>
+
+        <Return value={$ctx.run} />
+    </If>
+
+    <Return
+        value={{
+            emit: $in.emit,
+            uses_context: false,
+            uses_io: false
+        }}
+    />
+</Module>

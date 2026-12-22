@@ -2,64 +2,53 @@
     <Type from="model" as="Worker" />
     <Type from="../../rows" as="AST" />
 
-    <Args in={Worker.Publication} out={u32} />
+    <Args in={Worker.Publication} out={Worker.PublishOutput} />
 
     <Call fn="../../rows.requireAllocation" in={$in[1].valid} />
     <Call fn="extensions" in={$in[1].extra} />
 
-    <Call
-        fn="../../rows.appendExpressionRows"
-        in={[
-            $in[0].writer,
-            {
-                expression: {
-                    source: $in[1].expressions,
-                    ownership: AST.AstPayloadOwnership.BorrowingText,
-                    details: {
-                        extensions: $ctx.extensions
+    <Task name="publish_body" out={$ctx.emitPublish}>
+        <Call
+            fn="../../rows.emitPublish"
+            in={{
+                state: $in[0].emit,
+                publication: {
+                    expression: {
+                        source: $in[1].expressions,
+                        ownership: AST.AstPayloadOwnership.BorrowingText,
+                        details: {
+                            extensions: $ctx.extensions
+                        }
+                    },
+                    statement: {
+                        source: $in[1].statements,
+                        ownership: AST.AstPayloadOwnership.BorrowingText
+                    },
+                    declaration: {
+                        functions: $in[1].declarations
                     }
                 }
-            }
-        ]}
-    />
+            }}
+        />
+    </Task>
 
     <Call
-        fn="../../rows.appendStatementRows"
-        in={[
-            $in[0].writer,
-            {
-                statement: {
-                    source: $in[1].statements,
-                    ownership: AST.AstPayloadOwnership.BorrowingText
-                }
-            }
-        ]}
-    />
-
-    <Call
-        fn="../../rows.publishAstDeclarations"
-        in={[
-            $in[0].writer,
-            {
-                declaration: {
-                    functions: $in[1].declarations
-                }
-            }
-        ]}
-    />
-
-    <Call
-        fn="../../rows.publishAstAlias"
-        in={[
-            $in[0].writer,
-            {
+        fn="../../rows.emitPublish"
+        in={{
+            state: $ctx.task.publish_body.state,
+            publication: {
                 declaration: {
                     constants: $in[1].alias.omit("tags"),
                     replace_slot: $in[0].slot
                 }
             }
-        ]}
+        }}
     />
 
-    <Return value={$in[1].root} />
+    <Return
+        value={{
+            emit: $ctx.emitPublish.state,
+            worker: $in[1].root
+        }}
+    />
 </Module>

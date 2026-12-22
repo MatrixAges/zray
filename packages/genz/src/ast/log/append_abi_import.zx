@@ -1,0 +1,41 @@
+import integers from "std:integer"
+
+import {
+    commitModuleDeclarations,
+    commitModuleImportExpressions
+} from "@/ast/builder/commit"
+
+import type { AbiImportChunk, AstLog } from "./model"
+
+export type Input = {
+    log: AstLog,
+    chunk: AbiImportChunk
+}
+
+export type Output = AstLog
+
+export default function (in: Input): Output {
+    const { log, chunk } = in
+
+    const exprs = chunk.expressions
+    const expr_delta: u32 = integers.narrow(exprs.tags.length)
+    const decl_len: u32 = integers.narrow(chunk.declarations.tags.length)
+
+    const with_expr = commitModuleImportExpressions({
+        state: log.state,
+        expressions: exprs.omit("string", "boolean"),
+        forms: exprs.pick("string", "boolean")
+    })
+
+    const next_state = commitModuleDeclarations({
+        state: with_expr,
+        constants: chunk.declarations
+    })
+
+    return {
+        ...log,
+        state: next_state,
+        expr_count: log.expr_count + expr_delta,
+        decl_count: log.decl_count + decl_len
+    }
+}

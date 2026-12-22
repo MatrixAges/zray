@@ -1,13 +1,11 @@
 import { boolean, field } from "@/ast/context"
 
-import retainSlotName from "../retain_slot_name"
+import slotName from "../slot_name"
 
-import type { AstWriter } from "ast_rows"
 import type { State as Context } from "@/ast/context"
 
 export type Input = {
     context: Context,
-    writer: AstWriter,
     self: u32,
     parent: u32,
     readable: bool[],
@@ -21,19 +19,18 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const empty_slots: u32[] = []
+    const slots_init: u32[] = []
 
     return loop({
         context: in.context,
-        self_slots: empty_slots,
-        parent_slots: empty_slots,
+        self_slots: slots_init,
+        parent_slots: slots_init,
         index: 0
     }, {
         while: current => current.index < in.mapping.length,
         next: current => {
             const step = collectSlotPair({
                 context: current.context,
-                writer: in.writer,
                 self: in.self,
                 parent: in.parent,
                 readable: in.readable[current.index],
@@ -52,7 +49,6 @@ export default function (in: Input): Output {
 
 function collectSlotPair(req: {
     context: Context,
-    writer: AstWriter,
     self: u32,
     parent: u32,
     readable: bool,
@@ -79,19 +75,13 @@ function collectSlotPair(req: {
     const self_f = field({
         state: req.context,
         target: req.self,
-        name: retainSlotName([
-            req.writer,
-            req.index
-        ])
+        name: slotName(req.index)
     })
 
     const parent_f = field({
         state: self_f.state,
         target: req.parent,
-        name: retainSlotName([
-            req.writer,
-            req.mapped_index
-        ])
+        name: slotName(req.mapped_index)
     })
 
     return {

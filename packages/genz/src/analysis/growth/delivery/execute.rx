@@ -7,15 +7,15 @@
         <Call
             module="finish_expression"
             in={{
-                frame: $in.frame,
-                writer: $in.writer,
+                emit: $in.emit,
                 expression: $in.expression
             }}
         />
 
         <Return
             value={{
-                root: $ctx.finish_expression,
+                emit: $ctx.finish_expression.emit,
+                root: $ctx.finish_expression.root,
                 start: 0,
                 count: 0
             }}
@@ -26,7 +26,7 @@
         <Call
             module="publish"
             in={{
-                writer: $in.writer,
+                emit: $in.emit,
                 request: $in.request
             }}
         />
@@ -36,6 +36,7 @@
 
     <Return
         value={{
+            emit: $in.emit,
             root: 0,
             start: 0,
             count: 0

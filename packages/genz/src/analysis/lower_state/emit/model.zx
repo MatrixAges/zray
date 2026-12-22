@@ -1,0 +1,52 @@
+import type {
+    OwnershipRequest,
+    StateConversion,
+    StateValueMode
+} from "ast_rows"
+import type { Representation, TypeCache } from "@/ast/builder/types"
+import type { AstLog } from "@/ast/log"
+import type { AstPublication } from "@/ast/rows"
+import type { LowerState } from "../model"
+
+export type EmitState = {
+    log: AstLog,
+    cache: TypeCache,
+    lower: LowerState
+}
+
+export type EmitPublishInput = {
+    state: EmitState,
+    publication: AstPublication
+}
+
+export type EmitPublishOutput = {
+    state: EmitState,
+    name: u8[],
+    reference_span?: u64
+}
+
+export type EmitMaterializeInput = {
+    state: EmitState,
+    type_id: u32,
+    representation: Representation
+}
+
+export type EmitMaterializeOutput = {
+    state: EmitState,
+    id: u32,
+    valid: bool
+}
+
+export type EmitConvertInput = {
+    state: EmitState,
+    type_id?: u32,
+    value: u32,
+    mode: StateValueMode,
+    bind: bool,
+    ownership?: OwnershipRequest
+}
+
+export type EmitConvertOutput = {
+    state: EmitState,
+    conversion: StateConversion
+}

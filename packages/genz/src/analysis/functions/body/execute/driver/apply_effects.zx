@@ -1,0 +1,35 @@
+import type { EmitState } from "@/analysis/lower_state/emit"
+import type { Effects } from "@/analysis/statements/emit/set_effects"
+
+export type Input = {
+    emit: EmitState,
+    effects?: Effects
+}
+
+export type Output = EmitState
+
+export default function (in: Input): Output {
+    const eff = in.effects
+
+    if (eff.is_null) {
+        return in.emit
+    }
+
+    const lower = in.emit.lower
+    const prev = lower.flags
+
+    return {
+        log: in.emit.log,
+        cache: in.emit.cache,
+        lower: {
+            ...lower,
+            flags: {
+                ...prev,
+                uses_context: prev.uses_context || eff.uses_context,
+                uses_parallel: prev.uses_parallel || eff.uses_parallel,
+                uses_io: prev.uses_io || eff.uses_io,
+                uses_allocator: prev.uses_allocator || eff.uses_parallel
+            }
+        }
+    }
+}

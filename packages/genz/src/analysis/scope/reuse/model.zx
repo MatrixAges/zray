@@ -7,6 +7,15 @@ export type { Change, Environment } from "../../object_update/match/model"
 
 export { default as decodeOptional } from "core/expression_table/decode/optional"
 
+export type Arm = {
+    scope?: u32,
+    sibling?: u64,
+    nested?: u32,
+    condition?: u32,
+    field?: u32,
+    value?: u32
+}
+
 export type Candidates = {
     bindings: u32[],
     previous: u32[],
@@ -79,13 +88,4 @@ export type Scan = {
 export type Add = Scan.Pick("found", "row") & {
     change: Change,
     branches: Arm[]
-}
-
-export type Arm = {
-    scope?: u32,
-    sibling?: u64,
-    nested?: u32,
-    condition?: u32,
-    field?: u32,
-    value?: u32
 }

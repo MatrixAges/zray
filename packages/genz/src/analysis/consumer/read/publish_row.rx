@@ -4,7 +4,7 @@
 
     <Args
         in={{
-            cursor: Read.Cursor,
+            cursor: Read.Cursor.Omit("emit"),
             step: Read.Step,
             value: u32
         }}
@@ -15,7 +15,7 @@
         <Call
             module="../../state/elements/execute"
             in={{
-                source: $in.cursor.conversion,
+                state: $in.step.emit,
                 list: $in.step.list_type,
                 operation: Element.Operation.Read,
                 active: true,
@@ -28,21 +28,21 @@
         <Call
             fn="../../expressions/read/finish_element"
             in={{
-                frame: $in.cursor.frame,
-                writer: $in.cursor.writer,
-                element: $ctx.execute
+                emit: $ctx.execute.state,
+                element: $ctx.execute.omit("state")
             }}
         />
 
         <Return
             value={{
                 ...$in.cursor,
+                emit: $ctx.finish_element.emit,
                 child: null,
                 target: null,
                 position: null,
                 index: $in.step.index,
                 raw: true,
-                state: $ctx.finish_element
+                state: $ctx.finish_element.value
             }}
         />
     </If>
@@ -51,8 +51,7 @@
         <Call
             fn="../../state/list/emit/emit_borrowed"
             in={{
-                lower: $in.cursor.frame,
-                writer: $in.cursor.writer,
+                state: $in.step.emit,
                 type_id: $in.step.type_id,
                 value: $in.value
             }}
@@ -61,12 +60,13 @@
         <Return
             value={{
                 ...$in.cursor,
+                emit: $ctx.emit_borrowed.state,
                 child: null,
                 target: null,
                 position: null,
                 index: $in.step.index,
                 raw: true,
-                state: $ctx.emit_borrowed
+                state: $ctx.emit_borrowed.root
             }}
         />
     </If>
@@ -75,7 +75,7 @@
         <Call
             module="../../expressions/read/convert_represented"
             in={{
-                source: $in.cursor.conversion,
+                state: $in.step.emit,
                 type_id: $in.step.type_id,
                 value: $in.value
             }}
@@ -84,12 +84,13 @@
         <Return
             value={{
                 ...$in.cursor,
+                emit: $ctx.convert_represented.emit,
                 child: null,
                 target: null,
                 position: null,
                 index: $in.step.index,
                 raw: true,
-                state: $ctx.convert_represented
+                state: $ctx.convert_represented.value
             }}
         />
     </If>
@@ -97,6 +98,7 @@
     <Return
         value={{
             ...$in.cursor,
+            emit: $in.step.emit,
             child: null,
             target: null,
             position: null,

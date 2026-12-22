@@ -26,9 +26,6 @@ pub const main = [_]Entry{
     .{ .path = "genz/analysis/facade/analysis.rx", .name = "genz_analysis_facade", .owner = .genz },
     .{ .path = "genz/analysis/facade/emit.rx", .name = "genz_emit_facade", .owner = .genz },
     .{ .path = "genz/analysis/facade/exports.zx", .name = "genz_exports", .owner = .genz },
-    .{ .path = "genz/analysis/members/facade/facade.rx", .name = "members_facade", .owner = .genz },
-    .{ .path = "genz/ast/declarations/table/facade/facade.rx", .name = "auxiliary_facade", .owner = .genz },
-    .{ .path = "genz/analysis/functions/requests/facade/facade.rx", .name = "requests_facade", .owner = .genz },
 };
 
 pub const execution = [_]Entry{

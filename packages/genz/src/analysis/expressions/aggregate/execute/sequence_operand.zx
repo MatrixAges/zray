@@ -1,59 +1,91 @@
-import { convertStateValue, StateValueMode } from "ast_rows"
+import { StateValueMode } from "ast_rows"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import { publishOperand } from "@/analysis/aggregate/execute"
+import { convertStateValue } from "@/analysis/state/conversion"
 
-import type { Evaluation as Output, Operand as Input } from "./sequence_run_model"
+import type { StatementSpan } from "ast_rows"
+import type { Operand as Input, OperandOutput as Output } from "./sequence_run_model"
 
 export default function (in: Input): Output {
-    const { cursor, value } = in
-    const { source, index, values, spans } = cursor
-
-    if (cursor.static_list) {
+    if (in.cursor.static_list) {
         return {
-            ...cursor,
-            index: index + 1,
-            values: copy(values).push(value).value
+            emit: in.emit,
+            cursor: {
+                source: in.cursor.source,
+                static_list: in.cursor.static_list,
+                index: in.cursor.index + 1,
+                values: appendValue(in.cursor.values, in.value),
+                spans: in.cursor.spans
+            }
         }
     }
 
-    const { frame, writer } = source
-
     const bound = publishOperand({
-        frame,
-        writer,
-        value
+        emit: in.emit,
+        value: in.value
     })
 
-    const parts = copy(spans).push(bound.span).value
-
-    const pointer = source.state_active && !source.selected &&
-        source.kind == ExpressionKind.Tuple
+    const pointer = in.cursor.source.state_active &&
+        !in.cursor.source.selected &&
+        in.cursor.source.kind == ExpressionKind.Tuple
 
     if (!pointer) {
         return {
-            ...cursor,
-            index: index + 1,
-            values: copy(values).push(bound.root).value,
-            spans: parts
+            emit: bound.emit,
+            cursor: {
+                source: in.cursor.source,
+                static_list: in.cursor.static_list,
+                index: in.cursor.index + 1,
+                values: appendValue(in.cursor.values, bound.root),
+                spans: appendSpan(in.cursor.spans, bound.span)
+            }
         }
     }
 
-    const item = source.items[source.first_item + index]
+    const item = in.cursor.source.items[in.cursor.source.first_item + in.cursor.index]
 
-    const converted = convertStateValue(
-        writer,
-        source.expression_types[item],
-        bound.root,
-        StateValueMode.Pointer,
-        false,
-        null
+    const res = convertStateValue({
+        state: bound.emit,
+        type_id: in.cursor.source.expression_types[item],
+        value: bound.root,
+        mode: StateValueMode.Pointer,
+        bind: false,
+        ownership: null
+    })
+
+    const converted = res.conversion
+
+    const span_buf0: StatementSpan[] = Array.withCapacity(
+        in.cursor.spans.length + converted.parts.length + 2
     )
 
+    const span_buf1 = span_buf0.appendSliceAssumeCapacity(in.cursor.spans)
+    const span_buf2 = span_buf1.appendAssumeCapacity(bound.span)
+    const span_buf3 = span_buf2.appendSliceAssumeCapacity(converted.parts)
+
     return {
-        ...cursor,
-        index: index + 1,
-        values: copy(values).push(converted.root).value,
-        spans: parts.concat(converted.parts).value.push(converted.last).value
+        emit: res.state,
+        cursor: {
+            source: in.cursor.source,
+            static_list: in.cursor.static_list,
+            index: in.cursor.index + 1,
+            values: appendValue(in.cursor.values, converted.root),
+            spans: span_buf3.appendAssumeCapacity(converted.last)
+        }
     }
+}
+
+function appendValue(values: u32[], value: u32): u32[] {
+    const buf0: u32[] = Array.withCapacity(values.length + 1)
+    const buf1 = buf0.appendSliceAssumeCapacity(values)
+
+    return buf1.appendAssumeCapacity(value)
+}
+
+function appendSpan(spans: StatementSpan[], span: StatementSpan): StatementSpan[] {
+    const buf0: StatementSpan[] = Array.withCapacity(spans.length + 1)
+    const buf1 = buf0.appendSliceAssumeCapacity(spans)
+
+    return buf1.appendAssumeCapacity(span)
 }

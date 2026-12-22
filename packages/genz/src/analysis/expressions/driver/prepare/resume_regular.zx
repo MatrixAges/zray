@@ -1,0 +1,51 @@
+import { emptyReceipt, popRegularFrame } from "../modes"
+
+import type {
+    EvaluationResume,
+    TransformInput
+} from "@/analysis/tasks/parallel/execute/model"
+import type { FrameStack, RegularFrame } from "../model"
+
+export type Input = FrameStack
+
+export type Output = {
+    frames: FrameStack,
+    frame?: RegularFrame,
+    transform?: TransformInput,
+    resume: EvaluationResume
+}
+
+export default function (in: Input): Output {
+    const popped = popRegularFrame(in)
+    const reg = popped.frame
+
+    if (reg.is_null) {
+        return emptyOutput(popped.frames)
+    }
+
+    const resume: EvaluationResume = {
+        pending: popped.pending,
+        receipt: reg.receipt,
+        action: reg.action_reply
+    }
+
+    return {
+        frames: popped.frames,
+        frame: reg,
+        transform: popped.transform,
+        resume
+    }
+}
+
+function emptyOutput(frames: FrameStack): Output {
+    return {
+        frames,
+        frame: null,
+        transform: null,
+        resume: {
+            pending: null,
+            receipt: emptyReceipt({}),
+            action: null
+        }
+    }
+}

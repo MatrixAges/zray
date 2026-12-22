@@ -1,29 +1,27 @@
-import type { AstWriter } from "ast_rows"
-import type { Lowering } from "lowering_host"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Expression } from "./expression"
 import type { Input, Output } from "./model"
 
 export type Delivery = {
-    writer: AstWriter,
+    emit: EmitState,
     request: Input
 }
 
 export type Execute = {
-    frame: Lowering,
-    writer: AstWriter,
+    emit: EmitState,
     request?: Input,
     expression?: Expression
 }
 
 export type Continuation = {
-    frame: Lowering,
-    writer: AstWriter,
+    emit: EmitState,
     expression: Expression
 }
 
 export type PublishAst = [Delivery, Output?]
 
 export type Published = {
+    emit: EmitState,
     root: u32,
     start: u64,
     count: u64

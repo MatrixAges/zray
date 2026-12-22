@@ -2,13 +2,16 @@ import { max_u32 } from "core/const"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
+import { Mode as SharedMode } from "@/analysis/types/shared"
+
 import { inlineStored } from "../../locals"
 import { Property, read } from "../../queries"
 import { Resource } from "../../resources/model"
 import isView from "../is_view"
 import { Mode, Operation } from "../model"
-import operation from "../plan/operation"
+import { operation } from "../plan"
 
+import type { Entry as SharedEntry } from "@/analysis/types/shared"
 import type { Query as Input, Decision as Output } from "./model"
 
 export default function (in: Input): Output {
@@ -81,8 +84,14 @@ export default function (in: Input): Output {
         }
     }
 
+    const view_val = lookupShared(
+        in.source.views,
+        in.source.sparse_shared,
+        { id: in.type_id, mode: SharedMode.View }
+    )
+
     if (abi_view_pair) {
-        if (in.source.views[row] == max_u32) {
+        if (view_val == max_u32) {
             return {
                 ...initial,
                 resource: Resource.ViewType
@@ -95,21 +104,27 @@ export default function (in: Input): Output {
         }
     }
 
-    if (in.source.states[row] == max_u32) {
+    const state_val = lookupShared(
+        in.source.states,
+        in.source.sparse_shared,
+        { id: in.type_id, mode: SharedMode.State }
+    )
+
+    if (state_val == max_u32) {
         return {
             ...initial,
             resource: Resource.StateType
         }
     }
 
-    if (in.source.views[row] == max_u32) {
+    if (view_val == max_u32) {
         return {
             ...initial,
             resource: Resource.ViewType
         }
     }
 
-    if (in.source.states[row] == in.source.views[row]) {
+    if (state_val == view_val) {
         return initial
     }
 
@@ -117,4 +132,35 @@ export default function (in: Input): Output {
         ...initial,
         operation: operation(source)
     }
+}
+
+function lookupShared(
+    dense: u32[],
+    sparse: SharedEntry[]?,
+    req: { id: u32, mode: SharedMode }
+): u32 {
+    if (dense.is_not_empty) {
+        return dense[req.id]
+    }
+
+    if (sparse.is_null) {
+        return max_u32
+    }
+
+    return loop({
+        idx: 0,
+        found: max_u32
+    }, {
+        while: s => s.found == max_u32 && s.idx < sparse.length,
+        next: s => {
+            const entry = sparse[s.idx]
+
+            if (entry.request.id == req.id && entry.request.mode == req.mode) {
+                s.found = entry.value
+            }
+
+            s.idx += 1
+        },
+        return: s => s.found
+    })
 }

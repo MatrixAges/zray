@@ -1,82 +1,131 @@
 import { AstPayloadOwnership } from "ast_rows"
 import { requireAllocation } from "memory"
 
-import { effects, publish as publishAstRows } from "@/ast/rows"
-import { publishSpan } from "@/ast/statements/publish"
+import { word_radix } from "@/analysis/node_headers/block"
+import { appendPublication } from "@/ast/log"
+import { effects } from "@/ast/rows"
 
+import type { StatementRows, StatementVariables } from "ast_rows"
+import type { EmitState } from "@/analysis/lower_state/emit"
+import type { AstPublication } from "@/ast/rows"
 import type { PublishAst as Input, Published as Output } from "./lowering/execute_model"
 
 export type { Published as Output } from "./lowering/execute_model"
 
 export default function (in: Input): Output {
-    const { writer, output } = in
+    const { output } = in
+
+    const start_state = in.state
 
     requireAllocation(output.valid)
 
-    const published_expressions = publishAstRows([
-        writer,
-        {
-            expression: {
-                source: output.expressions,
-                forms: output.forms,
-                ownership: AstPayloadOwnership.Owned
-            }
+    const after_expr = publishLog(start_state, {
+        expression: {
+            source: output.expressions,
+            forms: output.forms,
+            ownership: AstPayloadOwnership.Owned
         }
-    ])
+    })
 
-    const published_statements = publishAstRows([
-        writer,
-        {
-            statement: {
-                source: output.statements,
-                variables: output.variables,
-                ownership: AstPayloadOwnership.Selected
-            }
+    const after_stmts = publishLog(after_expr, {
+        statement: {
+            source: output.statements,
+            variables: output.variables,
+            ownership: AstPayloadOwnership.Selected
         }
-    ])
+    })
 
-    const published_storage = publishAstRows([
-        writer,
-        {
-            statement: {
-                source: output.storage,
-                variables: output.variables,
-                ownership: AstPayloadOwnership.Hoisted
-            }
+    const after_storage = publishLog(after_stmts, {
+        statement: {
+            source: output.storage,
+            variables: output.variables,
+            ownership: AstPayloadOwnership.Hoisted
         }
-    ])
+    })
 
-    const binding = publishSpan({
-        writer,
+    const binding_res = emitSpan({
+        state: after_storage,
         rows: output.borrow_storage,
-        variables: output.variables,
-        ownership: AstPayloadOwnership.Selected
+        variables: output.variables
     })
 
-    const body = publishSpan({
-        writer,
+    const body_res = emitSpan({
+        state: binding_res.state,
         rows: output.body,
-        variables: output.variables,
-        ownership: AstPayloadOwnership.Selected
+        variables: output.variables
     })
 
-    const published_fields = publishAstRows([
-        writer,
-        {
-            effects: effects([
-                output.serial,
-                output.uses_allocator
-            ]),
-            field: {
-                source: output.fields,
-                borrow_text: false
-            }
+    const after_effects = publishLog(body_res.state, {
+        effects: effects([
+            output.serial,
+            output.uses_allocator
+        ]),
+        field: {
+            source: output.fields,
+            borrow_text: false
         }
-    ])
+    })
+
+    const final_state: EmitState = {
+        ...after_effects,
+        lower.serial: output.serial,
+        lower.flags.uses_allocator:
+            after_effects.lower.flags.uses_allocator || output.uses_allocator
+    }
 
     return {
+        state: final_state,
         root: output.root,
-        binding,
-        body
+        binding: binding_res.span,
+        body: body_res.span
+    }
+}
+
+function publishLog(state: EmitState, publication: AstPublication): EmitState {
+    const log_res = appendPublication({
+        log: state.log,
+        publication
+    })
+
+    const next_lower = match {
+        log_res.reference_span.is_not_null => {
+            ...state.lower,
+            reference_storage:
+                state.lower.reference_storage.push(log_res.reference_span).value
+        },
+        _ => state.lower
+    }
+
+    return {
+        log: log_res.log,
+        cache: state.cache,
+        lower: next_lower
+    }
+}
+
+function emitSpan(req: {
+    state: EmitState,
+    rows: StatementRows,
+    variables?: StatementVariables
+}): { state: EmitState, span: u64 } {
+    const count = req.rows.tags.length
+    const start = req.state.log.stmt_count
+
+    const next_state = match {
+        count.is_not_zero => publishLog(req.state, {
+            statement: {
+                source: req.rows,
+                variables: req.variables,
+                ownership: AstPayloadOwnership.Selected
+            }
+        }),
+        _ => req.state
+    }
+
+    const start_u64: u64 = start
+
+    return {
+        state: next_state,
+        span: start_u64 * word_radix + count
     }
 }

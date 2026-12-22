@@ -1,6 +1,5 @@
-import type { AstWriter } from "ast_rows"
 import type { Table } from "core/type_table/model"
-import type { Lowering } from "lowering_host"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { ExpressionsKind, StatementsKind } from "@/printer/model"
 import type { OriginOutput as Name } from "../../types/state"
 
@@ -16,8 +15,7 @@ export type Write = {
 }
 
 export type Input = Write & {
-    frame: Lowering,
-    writer: AstWriter,
+    emit: EmitState,
     facts: Facts,
     active: bool,
     type_id: u32,
@@ -66,11 +64,6 @@ export type Prepared = {
     split: bool
 }
 
-export type Step = Pair & {
-    type_id: u32,
-    source: Facts
-}
-
 export type Field = {
     state: State,
     target: u32,
@@ -79,6 +72,11 @@ export type Field = {
 }
 
 export type Pair = Field.Omit("name")
+
+export type Step = Pair & {
+    type_id: u32,
+    source: Facts
+}
 
 export type Snapshot = {
     state: State,
@@ -91,10 +89,12 @@ export type Bound = {
 }
 
 export type Publication = {
-    frame: Lowering,
-    writer: AstWriter,
+    emit: EmitState,
     state: State,
     mark?: Write
 }
 
-export type Output = u32
+export type Output = {
+    emit: EmitState,
+    count: u32
+}

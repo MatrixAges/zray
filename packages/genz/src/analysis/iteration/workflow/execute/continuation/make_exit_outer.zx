@@ -1,9 +1,13 @@
 import { Continuation, ExitContinuation } from "../flow_model"
 import packFinish from "./pack_finish"
 
-import type { FinishOuter } from "../flow_model"
+import type { Finish } from "../emission_model"
 
-export type Input = FinishOuter
+export type Input = {
+    source: Finish.Omit("result"),
+    value: u32,
+    skipped?: u32
+}
 
 export type Output = Continuation
 

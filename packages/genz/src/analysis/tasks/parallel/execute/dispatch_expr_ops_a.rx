@@ -1,0 +1,254 @@
+<Module>
+    <Type from="model" as="Parallel" />
+
+    <Args in={Parallel.Evaluation} out={Parallel.Dispatch} />
+
+    <Call
+        fn="model.header"
+        in={{
+            ...$in.expressions.pick("kinds", "types"),
+            id: $in.id
+        }}
+    />
+
+    <Call
+        fn="@/analysis/types/lowering/type_expression"
+        in={{
+            state: $in.emit,
+            type_id: $ctx.header.type_id,
+            iteration: false
+        }}
+    />
+
+    <If
+        on={$ctx.header.kind == Parallel.ExpressionKind.List ||
+            $ctx.header.kind == Parallel.ExpressionKind.Tuple ||
+            $ctx.header.kind == Parallel.ExpressionKind.Template}
+    >
+        <Call
+            module="@/analysis/expressions/aggregate/execute/sequence_run"
+            in={{
+                emit: $ctx.type_expression.state,
+                types: $in.types,
+                ...$ctx.header,
+                expressions: $in.expressions.pick(
+                    "types",
+                    "kinds",
+                    "lhs",
+                    "rhs",
+                    "extra"
+                ),
+                id: $in.id,
+                active: $in.store.active,
+                conversion: $in.conversion,
+                selected: $in.projection.selected,
+                unboxed: $in.projection.unboxed,
+                element_storage: $in.projection.element_storage,
+                scratch: $in.scratch
+            }}
+        />
+
+        <Call fn="@/analysis/expressions/aggregate/execute/sequence_dispatch" />
+
+        <If on={$ctx.header.kind != Parallel.ExpressionKind.Tuple}>
+            <Call
+                fn="with_scratch"
+                in={[
+                    {
+                        ...$ctx.sequence_dispatch.dispatch,
+                        emit: $ctx.sequence_dispatch.emit
+                    },
+                    $in.scratch
+                ]}
+            />
+
+            <Return value={$ctx.with_scratch} />
+        </If>
+
+        <Return
+            value={{
+                ...$ctx.sequence_dispatch.dispatch,
+                emit: $ctx.sequence_dispatch.emit
+            }}
+        />
+    </If>
+
+    <If on={$ctx.header.kind == Parallel.ExpressionKind.Index}>
+        <Call
+            fn="@/analysis/expressions/evaluate/read_request"
+            in={{
+                shared: $in.update.shared,
+                emit: $ctx.type_expression.state,
+                ...$in.pick(
+                    "types",
+                    "projection",
+                    "id"
+                ),
+                splice: {
+                    regular: $ctx.type_expression.state.lower.cache,
+                    iteration: null
+                },
+                store: $in.store.pick("queries", "active"),
+                references: $in.references.pick(
+                    "names",
+                    "state",
+                    "public_value_output",
+                    "abi_state",
+                    "thread"
+                ),
+                expressions: $in.expressions.pick(
+                    "kinds",
+                    "types",
+                    "lhs",
+                    "extra",
+                    "rhs"
+                ),
+                result_type: $ctx.type_expression.id
+            }}
+        />
+
+        <Call
+            fn="@/analysis/expressions/read/prepare"
+            in={{
+                ...$ctx.read_request,
+                action: Parallel.ReadAction.Index
+            }}
+        />
+
+        <Call fn="@/analysis/expressions/read/dispatch" />
+
+        <Return
+            value={{
+                ...$ctx.dispatch.dispatch,
+                emit: $ctx.dispatch.emit
+            }}
+        />
+    </If>
+
+    <If on={$ctx.header.kind == Parallel.ExpressionKind.StoreGet}>
+        <Call fn="store_prepare" in={$in.store} />
+
+        <Call
+            module="@/analysis/expressions/evaluate/store_read"
+            in={{
+                emit: $ctx.type_expression.state,
+                ...$in.pick(
+                    "types",
+                    "id",
+                    "conversion"
+                ),
+                store: $ctx.store_prepare,
+                type_id: $ctx.header.type_id,
+                expressions: $in.expressions.pick("lhs")
+            }}
+        />
+
+        <Return
+            value={{
+                emit: $ctx.store_read.emit,
+                expression: $ctx.store_read.value,
+                uses_context: true,
+                uses_io: false
+            }}
+        />
+    </If>
+
+    <If on={$ctx.header.kind == Parallel.ExpressionKind.ListUpdate}>
+        <Call
+            module="@/analysis/collections/update/run"
+            in={{
+                emit: $ctx.type_expression.state,
+                id: $in.id,
+                ast: {
+                    conversion: $in.conversion,
+                    elements: {
+                        types: $in.types,
+                        active: $in.store.active,
+                        selected: $in.projection.selected,
+                        element_storage: $in.projection.element_storage
+                    }
+                },
+                buffer: {
+                    ...$in.update.omit("may_grow", "shared"),
+                    cache: $ctx.type_expression.state.lower.cache,
+                    table: $in.expressions.pick(
+                        "kinds",
+                        "types",
+                        "lhs",
+                        "rhs",
+                        "extra"
+                    )
+                },
+                flags: $in.projection.flags,
+                may_grow: $in.update.may_grow,
+                shared: $in.update.shared,
+                proven_bounds: $in.projection.proven_bounds
+            }}
+        />
+
+        <Call fn="@/analysis/collections/update/dispatch" />
+
+        <Return value={$ctx.dispatch} />
+    </If>
+
+    <If on={$ctx.header.kind == Parallel.ExpressionKind.ListOperation}>
+        <Call
+            module="@/analysis/collections/workflow/lower"
+            in={{
+                emit: $ctx.type_expression.state,
+                proven_bounds: $in.projection.proven_bounds,
+                id: $in.id,
+                ast: {
+                    conversion: $in.conversion,
+                    elements: {
+                        types: $in.types,
+                        active: $in.store.active,
+                        selected: $in.projection.selected,
+                        element_storage: $in.projection.element_storage
+                    }
+                },
+                rows: $in.expressions.pick(
+                    "types",
+                    "lhs",
+                    "extra",
+                    "rhs"
+                ),
+                flags: $in.projection.flags,
+                loop_fields: $in.collection_loop,
+                loop_capacities: $in.loop_capacities,
+                store_backed: $in.update.store_backed,
+                shared: $in.update.shared,
+                removed_only: false,
+                scratch: $in.scratch,
+                named: $in.named,
+                layout: null
+            }}
+        />
+
+        <Call
+            fn="@/analysis/collections/workflow/dispatch"
+            in={{
+                outcome: $ctx.lower,
+                comparisons: $in.comparisons
+            }}
+        />
+
+        <Call
+            fn="with_scratch"
+            in={[
+                $ctx.dispatch,
+                $in.scratch
+            ]}
+        />
+
+        <Return value={$ctx.with_scratch} />
+    </If>
+
+    <Return
+        value={{
+            emit: $ctx.type_expression.state,
+            uses_context: false,
+            uses_io: false
+        }}
+    />
+</Module>

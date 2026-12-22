@@ -1,11 +1,12 @@
 import type { Input as Output } from "../../store/begin/execute"
-import type { Input } from "./model"
+import type { PrefixInput as Input } from "./model"
 
 export default function (in: Input): Output {
-    const { context } = in
+    const { emit, statement } = in
+    const { context } = statement
 
     return {
-        writer: context.writer,
+        emit,
         control: context.control.pick(
             "statement_kinds",
             "statement_payloads",
@@ -19,8 +20,8 @@ export default function (in: Input): Output {
             "rhs"
         ),
         function_modes: context.function_modes,
-        first: in.scope_first,
-        count: in.scope_count,
-        index: in.index
+        first: statement.scope_first,
+        count: statement.scope_count,
+        index: statement.index
     }
 }

@@ -2,99 +2,76 @@
     <Type from="model" as="Worker" />
     <Type from="rows" as="AST" />
 
-    <Args in={Worker.Publication} out={void} />
+    <Args in={Worker.Publication} out={Worker.Output} />
 
     <Call fn="../../rows.requireAllocation" in={$in.fragment.valid} />
 
-    <Call
-        fn="../../rows.appendExpressionRows"
-        in={[
-            $in.writer,
-            {
-                expression: {
-                    source: $in.fragment.expressions,
-                    forms: $in.fragment.forms,
-                    ownership: AST.AstPayloadOwnership.BorrowingText,
-                    details: {
-                        extensions: $in.fragment.extra
+    <Task name="after_first" out={$ctx.emitPublish}>
+        <Call
+            fn="rows.emitPublish"
+            in={{
+                state: $in.emit,
+                publication: {
+                    expression: {
+                        source: $in.fragment.expressions,
+                        forms: $in.fragment.forms,
+                        ownership: AST.AstPayloadOwnership.BorrowingText,
+                        details: {
+                            extensions: $in.fragment.extra
+                        }
+                    },
+                    field: {
+                        source: $in.fragment.fields,
+                        borrow_text: true
+                    },
+                    statement: {
+                        source: $in.fragment.prefix,
+                        ownership: AST.AstPayloadOwnership.BorrowingText
                     }
                 }
-            }
-        ]}
-    />
+            }}
+        />
+    </Task>
 
-    <Call
-        fn="../../rows.appendAstFields"
-        in={[
-            $in.writer,
-            {
-                field: {
-                    source: $in.fragment.fields,
-                    borrow_text: true
+    <Task name="after_second" out={$ctx.emitPublish}>
+        <Call
+            fn="rows.emitPublish"
+            in={{
+                state: $ctx.task.after_first.state,
+                publication: {
+                    statement: {
+                        source: $in.fragment.bindings,
+                        ownership: AST.AstPayloadOwnership.BorrowingText
+                    },
+                    body: {
+                        source: $in.fragment.ending,
+                        ownership: AST.AstPayloadOwnership.BorrowingText
+                    }
                 }
-            }
-        ]}
-    />
+            }}
+        />
+    </Task>
 
     <Call
-        fn="rows.appendPrefix"
-        in={[
-            $in.writer,
-            {
-                statement: {
-                    source: $in.fragment.prefix,
-                    ownership: AST.AstPayloadOwnership.BorrowingText
-                }
-            }
-        ]}
+        fn="rows.collectSpans"
+        in={{
+            emit: $ctx.task.after_second.state,
+            starts: $in.fragment.body.starts,
+            counts: $in.fragment.body.counts,
+            parts: [],
+            last: 0,
+            at_tail: false,
+            declarations: false
+        }}
     />
 
-    <Call
-        fn="rows.appendBindings"
-        in={[
-            $in.writer,
-            {
-                statement: {
-                    source: $in.fragment.bindings,
-                    ownership: AST.AstPayloadOwnership.BorrowingText
-                }
-            }
-        ]}
-    />
+    <Call fn="@/analysis/tasks/worker/execute/reference" in={$ctx.collectSpans.span} />
 
     <Call
-        fn="rows.appendEnding"
-        in={[
-            $in.writer,
-            {
-                statement: {
-                    source: $in.fragment.ending,
-                    ownership: AST.AstPayloadOwnership.BorrowingText
-                }
-            }
-        ]}
-    />
-
-    <Call
-        fn="rows.collectAstSpans"
-        in={[
-            $in.writer,
-            $in.fragment.body.starts,
-            $in.fragment.body.counts,
-            [],
-            0,
-            false,
-            false
-        ]}
-    />
-
-    <Call fn="@/analysis/tasks/worker/execute/reference" />
-
-    <Call
-        fn="../../rows.publishAstDeclarations"
-        in={[
-            $in.writer,
-            {
+        fn="rows.emitPublish"
+        in={{
+            state: $ctx.collectSpans.emit,
+            publication: {
                 declaration: {
                     functions: {
                         ...$in.fragment.declarations,
@@ -102,6 +79,13 @@
                     }
                 }
             }
-        ]}
+        }}
+    />
+
+    <Return
+        value={{
+            emit: $ctx.emitPublish.state,
+            value: $in.emit.log.decl_count
+        }}
     />
 </Module>

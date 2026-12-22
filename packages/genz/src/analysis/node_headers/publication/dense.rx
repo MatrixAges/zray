@@ -1,25 +1,33 @@
 <Module>
     <Type from="dense_model" as="Dense" />
+    <Type from="@/analysis/lower_state/emit" as="Emit" />
 
-    <Args in={Dense.Publication} out={void} />
-
-    <Call
-        fn="@/ast/rows/publish"
-        in={[
-            $in.writer,
-            {
-                expression: {
-                    source: $in.expressions,
-                    ownership: Dense.AstPayloadOwnership.Owned
-                }
-            }
-        ]}
+    <Args
+        in={Dense.Publication}
+        out={{
+            emit: Emit.EmitState
+        }}
     />
+
+    <Task name="publish_expr" out={$ctx.emitPublish}>
+        <Call
+            fn="@/analysis/lower_state/emit.emitPublish"
+            in={{
+                state: $in.emit,
+                publication: {
+                    expression: {
+                        source: $in.expressions,
+                        ownership: Dense.AstPayloadOwnership.Owned
+                    }
+                }
+            }}
+        />
+    </Task>
 
     <Call
         fn="advance"
         in={{
-            writer: $in.writer,
+            emit: $ctx.task.publish_expr.state,
             statements: $in.statements,
             row: 0,
             variables: $in.variables
@@ -38,13 +46,21 @@
         ]}
     />
 
-    <Call
-        fn="@/ast/rows/effects.publishAstRows"
-        in={[
-            $in.writer,
-            {
-                effects: $ctx.effects
-            }
-        ]}
+    <Task name="publish_effects" out={$ctx.emitPublish}>
+        <Call
+            fn="@/analysis/lower_state/emit.emitPublish"
+            in={{
+                state: $ctx.statement_row.emit,
+                publication: {
+                    effects: $ctx.effects
+                }
+            }}
+        />
+    </Task>
+
+    <Return
+        value={{
+            emit: $ctx.task.publish_effects.state
+        }}
     />
 </Module>

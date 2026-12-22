@@ -1,0 +1,87 @@
+import type { Probe } from "@/analysis/expressions/cache"
+import type { BufferedModelInput } from "@/analysis/expressions/evaluate"
+import type { Environment as ReadEnv, SpliceSource } from "@/analysis/expressions/read"
+import type { ActiveBody, ProgramContext } from "@/analysis/lower_state"
+import type { LowerSnapshot } from "./model"
+
+export type Input = {
+    snapshot: LowerSnapshot,
+    program: ProgramContext,
+    body: ActiveBody,
+    id: u32,
+    probe: Probe,
+    allow_pointer: bool
+}
+
+export type Output = BufferedModelInput.Omit("emit")
+
+export default function (in: Input): Output {
+    const { snapshot, program, body, id } = in
+
+    const flags = snapshot.flags
+    const exprs = body.expressions
+
+    const references: ReadEnv = {
+        names: snapshot.names,
+        stack: snapshot.stack_symbols,
+        state: snapshot.state_symbols,
+        active: flags.state_active,
+        public_value_output: flags.public_value_output,
+        abi_state: flags.abi_state,
+        thread: flags.thread_state,
+        borrow_input: flags.borrow_input,
+        borrowed_symbols: snapshot.borrowed_symbols,
+        allow_pointer: in.allow_pointer
+    }
+
+    const iter_cache = snapshot.iter_cache ?? snapshot.cache
+
+    const splice: SpliceSource = {
+        regular: snapshot.cache,
+        iteration: iter_cache
+    }
+
+    const no_u32: u32? = null
+    const iter_arg = snapshot.iter_argument
+
+    const buffered = {
+        inline_lists: snapshot.iter_inline_lists,
+        layouts: program.layout_types,
+        probe: in.probe,
+        symbols: snapshot.iter_symbols ?? { count: 0, keys: [], buckets: [] },
+        argument_id: match {
+            iter_arg.is_not_null => iter_arg.id,
+            _ => no_u32
+        },
+        argument_value: match {
+            iter_arg.is_not_null => iter_arg.value,
+            _ => no_u32
+        },
+        store_backed: snapshot.placement.store_backed,
+        proven_bounds: snapshot.placement.proven_bounds,
+        reads: snapshot.iter_reads
+    }
+
+    return {
+        references,
+        splice,
+        id,
+        types: program.types,
+        shared: program.shared_types,
+        buffered,
+        cache: iter_cache,
+        expressions: {
+            kinds: exprs.kinds,
+            types: exprs.types,
+            lhs: exprs.lhs,
+            rhs: exprs.rhs,
+            extra: exprs.extra,
+            strings: exprs.strings
+        },
+        value_functions: program.value_functions,
+        condition: null,
+        unpacked: null,
+        call_resolved: null,
+        receipt: null
+    }
+}

@@ -45,7 +45,7 @@
         <Call
             module="../../precondition/execute/lower"
             in={{
-                writer: $in.source.writer,
+                emit: $in.source.emit,
                 expression: $in.reply.predicate
             }}
         />
@@ -59,7 +59,7 @@
                     spans: $in.state.contract_spans,
                     running: true
                 },
-                span: $ctx.lower
+                span: $ctx.lower.span
             }}
         />
 
@@ -67,6 +67,10 @@
             module="contracts"
             in={{
                 ...$in,
+                source: {
+                    ...$in.source,
+                    emit: $ctx.lower.emit
+                },
                 state: {
                     ...$in.state,
                     contract_index: $ctx.advance.index,
@@ -91,6 +95,7 @@
         <If on={$in.state.fmv.is_not_null}>
             <Return
                 value={{
+                    emit: $ctx.prelude.emit,
                     state: {
                         ...$in.state,
                         stage: Phase.Stage.PublishPrelude,
@@ -111,6 +116,7 @@
 
         <Return
             value={{
+                emit: $ctx.prelude.emit,
                 state: {
                     ...$in.state,
                     stage: Phase.Stage.PublishPrelude,
@@ -126,7 +132,8 @@
 
     <Return
         value={{
-            result: $ctx.finish,
+            emit: $ctx.finish.emit,
+            result: $ctx.finish.output,
             effects: $in.state.effects
         }}
     />

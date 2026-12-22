@@ -1,58 +1,63 @@
 import { AstPayloadOwnership } from "ast_rows"
 import { requireAllocation } from "memory"
 
-import { effects, publish as publishAstRows } from "@/ast/rows"
-import { publishSpan } from "@/ast/statements/publish"
+import { emitPublish } from "@/analysis/lower_state/emit"
+import { publishSpan } from "@/analysis/statements/rows"
 
 import type { PublishAst as Input, Published as Output } from "./execute_model"
 
 export type { Published as Output } from "./execute_model"
 
 export default function (in: Input): Output {
-    const { writer, output } = in
+    const { emit, output } = in
 
     requireAllocation(output.valid)
 
-    const published_expressions = publishAstRows([
-        writer,
-        {
+    const after_expr = emitPublish({
+        state: emit,
+        publication: {
             expression: {
                 source: output.expressions,
                 forms: output.forms,
                 ownership: AstPayloadOwnership.Owned
             }
         }
-    ])
+    }).state
 
-    const published_fields = publishAstRows([
-        writer,
-        {
+    const after_fields = emitPublish({
+        state: after_expr,
+        publication: {
             field: {
                 source: output.fields,
                 borrow_text: true
             }
         }
-    ])
+    }).state
 
-    const span = publishSpan({
-        writer,
+    const span_res = publishSpan({
+        emit: after_fields,
         rows: output.statements,
         variables: null,
         ownership: AstPayloadOwnership.Owned
     })
 
-    const published_effects = publishAstRows([
-        writer,
-        {
-            effects: effects([
-                output.serial,
-                false
-            ])
+    const after_effects = emitPublish({
+        state: span_res.emit,
+        publication: {
+            effects: {
+                serial: output.serial,
+                allocation: null,
+                io: null,
+                process: null
+            }
         }
-    ])
+    }).state
 
     return {
-        root: output.root,
-        span
+        emit: after_effects,
+        value: {
+            root: output.root,
+            span: span_res.span
+        }
     }
 }

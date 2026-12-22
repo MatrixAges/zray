@@ -1,52 +1,49 @@
-import { max_u32 } from "core/const"
-import host from "lowering_host"
-import { StoredType } from "lowering_host"
+import { emitMaterialize } from "@/analysis/lower_state/emit"
+import { Representation } from "@/ast/builder/types"
 
 import { Resource } from "./model"
 import storedType from "./stored_type"
 
-import type { Lowering } from "lowering_host"
-
-export type Types = {
-    abi_types: u32[],
-    abi_layouts: u32[],
-    state_types: u32[],
-    state_layouts: u32[],
-    views: u32[]
-}
+import type { EmitState } from "@/analysis/lower_state/emit"
 
 export type Input = {
-    frame: Lowering,
-    types: Types,
+    state: EmitState,
     id: u32,
     kind: Resource
 }
 
-export type Output = u32
+export type Output = {
+    state: EmitState,
+    id: u32
+}
 
 export default function (in: Input): Output {
-    const { frame, types, id, kind } = in
+    const { state, id, kind } = in
 
     if (kind == Resource.None) {
-        return 0
+        return {
+            state,
+            id: 0
+        }
     }
 
-    const stored = storedType(kind)
+    const representation = storedType(kind)
 
-    const rows: u32[] = match stored {
-        StoredType.None => [],
-        StoredType.AbiType => types.abi_types,
-        StoredType.AbiLayout => types.abi_layouts,
-        StoredType.StateType => types.state_types,
-        StoredType.StateLayout => types.state_layouts,
-        _ => types.views
+    if (representation == Representation.None) {
+        return {
+            state,
+            id: 0
+        }
     }
 
-    const cached = rows[id]
+    const materialized = emitMaterialize({
+        state,
+        type_id: id,
+        representation
+    })
 
-    if (cached == max_u32) {
-        return host.materializeType(frame, id, stored)
+    return {
+        state: materialized.state,
+        id: materialized.id
     }
-
-    return cached
 }

@@ -105,6 +105,32 @@
         }}
     />
 
+    <Task name="frozen_base" out={$ctx.frozen}>
+        <Call
+            fn="frozen"
+            in={{
+                types: $in.program.types,
+                boxed: $ctx.duplicates,
+                built: $ctx.built,
+                pure_built: $ctx.pure_built,
+                grown: $ctx.row_storage,
+                has_list: $ctx.has_list,
+                small: $ctx.small_value,
+                borrowed: $ctx.unmarked
+            }}
+        />
+    </Task>
+
+    <Call
+        module="borrowing/plan"
+        in={{
+            program: $in.program,
+            boundaries: $in.boundaries,
+            boxed: $ctx.duplicates,
+            frozen: $ctx.task.frozen_base
+        }}
+    />
+
     <Call
         fn="frozen"
         in={{
@@ -114,16 +140,8 @@
             pure_built: $ctx.pure_built,
             grown: $ctx.row_storage,
             has_list: $ctx.has_list,
-            small: $ctx.small_value
-        }}
-    />
-
-    <Call
-        module="borrowing/plan"
-        in={{
-            program: $in.program,
-            boundaries: $in.boundaries,
-            boxed: $ctx.frozen
+            small: $ctx.small_value,
+            borrowed: $ctx.plan
         }}
     />
 

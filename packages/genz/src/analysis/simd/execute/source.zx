@@ -1,22 +1,28 @@
 import { items as readList } from "../../expressions/read"
 
-import type { AstWriter } from "ast_rows"
-import type { Lowering } from "lowering_host"
+import type { EmitState } from "@/analysis/lower_state/emit"
 
 export type Input = {
-    frame: Lowering,
-    writer: AstWriter,
+    emit: EmitState,
     id: u32,
     types: u32[],
     value: u32
 }
 
-export type Output = u32
+export type Output = {
+    emit: EmitState,
+    root: u32
+}
 
 export default function (in: Input): Output {
-    return readList([
-        in.writer,
+    const read = readList([
+        in.emit,
         in.types[in.id],
         in.value
     ])
+
+    return {
+        emit: read.emit,
+        root: read.value
+    }
 }

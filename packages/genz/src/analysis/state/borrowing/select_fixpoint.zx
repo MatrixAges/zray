@@ -17,8 +17,12 @@ export type Input = {
     types_input: {
         types: Table,
         boxed: bool[],
+        frozen: bool[],
         counts: u32[],
         escaped: bool[],
+        hard_escaped: bool[],
+        from_public_input: bool[],
+        constructed_any: bool[],
         embedded: bool[]
     },
     words: u64[],
@@ -131,22 +135,33 @@ export default function (in: Input): Output {
                 }
 
                 const is_boxed = in.types_input.boxed[index]
+                const is_frozen = in.types_input.frozen[index]
                 const is_escaped = in.types_input.escaped[index]
+                const is_hard_escaped = in.types_input.hard_escaped[index]
+                const is_public_input = in.types_input.from_public_input[index]
+                const is_constructed = in.types_input.constructed_any[index]
+                const is_embedded = in.types_input.embedded[index]
                 const count_value = in.types_input.counts[index]
                 const safe_count =
                     count_value == 1 || count_value == multi_site_constructions
-                const single_managed = count_value == 1 && nested
-                const multi_embedded =
-                    safe_count && in.types_input.embedded[index]
-                const borrow_ok = single_managed || multi_embedded
+                const borrow_ok = safe_count && is_embedded
+
+                const entry_readonly = (
+                    - !is_constructed
+                    - and !is_hard_escaped
+                    - and is_public_input
+                    - and is_embedded
+                )
+
+                const site_borrow = !is_frozen && !is_escaped && borrow_ok
+                const any_borrow = site_borrow || entry_readonly
 
                 const borrowed = (
                     - target == Kind.Object
                     - and !is_boxed
-                    - and !is_escaped
-                    - and borrow_ok
                     - and !is_atomic
                     - and width >= minimum_words
+                    - and any_borrow
                 )
 
                 const next_word: u64 = borrowed ? 1 : width

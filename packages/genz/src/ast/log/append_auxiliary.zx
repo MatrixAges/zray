@@ -1,0 +1,62 @@
+import integers from "std:integer"
+
+import { DeclarationChunk, mergeDeclarations } from "@/ast/builder"
+
+import unpackSpan from "./unpack_span"
+
+import type { Table as AuxiliaryTable } from "@/ast/declarations/table"
+import type { AstLog, Span } from "./model"
+
+export type Input = {
+    log: AstLog,
+    auxiliary: AuxiliaryTable,
+    suffix_span?: u64
+}
+
+export type Output = AstLog
+
+export default function (in: Input): Output {
+    const { auxiliary, suffix_span } = in
+
+    const after_aux = appendTable(in.log, auxiliary)
+
+    if (suffix_span.is_null) {
+        return after_aux
+    }
+
+    const suffix = unpackSpan(suffix_span)
+
+    if (suffix.len.is_zero) {
+        return after_aux
+    }
+
+    return {
+        ...after_aux,
+        state.root_spans: after_aux.state.root_spans.push(suffix).value
+    }
+}
+
+function appendTable(log: AstLog, table: AuxiliaryTable): AstLog {
+    if (table.tags.is_empty) {
+        return log
+    }
+
+    const len: u32 = integers.narrow(table.tags.length)
+
+    const span: Span = {
+        start: log.decl_count,
+        len
+    }
+
+    const declarations = mergeDeclarations({
+        state: log.state.declarations,
+        chunk: DeclarationChunk.Table(table)
+    })
+
+    return {
+        ...log,
+        state.declarations: declarations,
+        state.root_spans: log.state.root_spans.push(span).value,
+        decl_count: log.decl_count + len
+    }
+}

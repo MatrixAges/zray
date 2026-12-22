@@ -1,0 +1,83 @@
+import { ExpressionKind } from "core/expression_table/kinds"
+import { borrowU32Range } from "memory"
+
+import { snapshot as cacheSnapshot } from "@/analysis/lower_state"
+
+import { emptyGuard } from "../modes"
+
+import type { LowerState } from "@/analysis/lower_state"
+import type { GuardRestore } from "../model"
+
+export type Input = {
+    lower: LowerState,
+    id: u32,
+    kind: ExpressionKind,
+    lhs: u32[],
+    rhs: u32[],
+    extra: u32[]
+}
+
+export type Output = {
+    lower: LowerState,
+    guard: GuardRestore,
+    allow_pointer: bool,
+    allow_thread_return: bool
+}
+
+export default function (in: Input): Output {
+    const { lower, id, kind } = in
+
+    const allow_pointer = lower.flags.allow_borrowed_pointer
+    const has_iter = lower.iteration_stack.is_not_empty
+
+    const eval_keys = match kind == ExpressionKind.Object && has_iter {
+        true => objectKeys({
+            lhs: in.lhs,
+            rhs: in.rhs,
+            extra: in.extra,
+            id
+        }),
+        _ => []
+    }
+
+    const top_idx = has_iter ? lower.iteration_stack.length - 1 : 0
+
+    const saved_iter = match eval_keys.is_not_empty {
+        true => cacheSnapshot({
+            map: lower.iteration_stack[top_idx].cache,
+            keys: eval_keys
+        }),
+        _ => []
+    }
+
+    return {
+        lower: {
+            ...lower,
+            flags.allow_borrowed_pointer: false
+        },
+        guard: {
+            ...emptyGuard({}),
+            restore_iter_cache: eval_keys.is_not_empty,
+            iter_cache_keys: eval_keys,
+            iter_cache_values: saved_iter,
+            restore_allow_pointer: true,
+            prev_allow_pointer: allow_pointer
+        },
+        allow_pointer,
+        allow_thread_return: lower.flags.thread_return
+    }
+}
+
+function objectKeys(
+    req: {
+        lhs: u32[],
+        rhs: u32[],
+        extra: u32[],
+        id: u32
+    }
+): u32[] {
+    const base: u64 = req.lhs[req.id]
+    const fields: u64 = req.rhs[req.id]
+
+    return borrowU32Range(req.extra, base + 1 + 2 * fields, req.extra[base])
+}

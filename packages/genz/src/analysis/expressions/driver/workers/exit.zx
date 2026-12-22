@@ -1,0 +1,84 @@
+import { HostReply } from "@/analysis/tasks/parallel/execute/model"
+
+import { applyNameUpdates } from "../guards"
+import { WorkerKind } from "../model"
+
+import type { LowerState } from "@/analysis/lower_state"
+import type { SavedWorker } from "../model"
+
+export type Input = {
+    worker_lower: LowerState,
+    saved: SavedWorker,
+    value: u32
+}
+
+export type Output = {
+    lower: LowerState,
+    reply: HostReply
+}
+
+export default function (in: Input): Output {
+    const { worker_lower, saved, value } = in
+
+    const parent = saved.saved_lower
+    const syms = saved.pm_syms
+
+    if (saved.kind == WorkerKind.ParallelMap && syms.is_not_null) {
+        const used_elem = syms.elem_sym < worker_lower.used.length &&
+            worker_lower.used[syms.elem_sym]
+
+        const used_idx = syms.idx_sym < worker_lower.used.length &&
+            worker_lower.used[syms.idx_sym]
+
+        const used_ctx = syms.ctx_sym < worker_lower.used.length &&
+            worker_lower.used[syms.ctx_sym]
+
+        return {
+            lower: {
+                ...parent,
+                auxiliary: worker_lower.auxiliary,
+                serial: worker_lower.serial
+            },
+            reply: HostReply.ParallelMapBody({
+                value,
+                auxiliary_base: saved.auxiliary_base,
+                uses_allocator: worker_lower.flags.uses_allocator,
+                used_scratch: worker_lower.placement.used.is_not_zero,
+                used_elem,
+                used_idx,
+                used_ctx,
+                references: worker_lower.reference_storage,
+                serial: worker_lower.serial
+            })
+        }
+    }
+
+    const restored_names = applyNameUpdates({
+        names: parent.names,
+        updates: saved.restore_names
+    })
+
+    const state = {
+        uses_allocator: worker_lower.flags.uses_allocator,
+        uses_io: worker_lower.flags.uses_io,
+        uses_process: worker_lower.flags.uses_process,
+        used: worker_lower.used,
+        names: worker_lower.names,
+        references: worker_lower.reference_storage
+    }
+
+    const reply = match saved.kind == WorkerKind.Sort {
+        true => HostReply.SortBody({ value, state }),
+        _ => HostReply.TaskBody({ value, state })
+    }
+
+    return {
+        lower: {
+            ...parent,
+            names: restored_names,
+            auxiliary: worker_lower.auxiliary,
+            serial: worker_lower.serial
+        },
+        reply
+    }
+}

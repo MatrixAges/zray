@@ -1,0 +1,28 @@
+import { recordComparison } from "@/analysis/lower_state"
+
+import type { LowerState } from "@/analysis/lower_state"
+
+export type Input = {
+    lower: LowerState,
+    uses_context: bool,
+    uses_io: bool,
+    comparison?: u32
+}
+
+export type Output = LowerState
+
+export default function (in: Input): Output {
+    const with_flags: LowerState = {
+        ...in.lower,
+        flags.uses_context: in.lower.flags.uses_context || in.uses_context,
+        flags.uses_io: in.lower.flags.uses_io || in.uses_io
+    }
+
+    const cmp = in.comparison
+
+    return match {
+        cmp.is_not_null =>
+            recordComparison({ state: with_flags, type_id: cmp }),
+        _ => with_flags
+    }
+}

@@ -1,7 +1,13 @@
 import { PendingState } from "@/analysis/tasks/parallel/execute/model"
 
-import type { Dispatch as Output } from "@/analysis/tasks/parallel/execute/model"
+import type { EmitState } from "@/analysis/lower_state/emit"
+import type { Dispatch } from "@/analysis/tasks/parallel/execute/model"
 import type { Dispatch as Input } from "./sequence_run_model"
+
+export type Output = {
+    emit: EmitState,
+    dispatch: Dispatch.Omit("emit")
+}
 
 export default function (in: Input): Output {
     const child = in.child
@@ -9,21 +15,27 @@ export default function (in: Input): Output {
 
     if (child.is_not_null && progress.is_not_null) {
         return {
-            pending: PendingState.Sequence(progress),
-            work: {
-                expression: {
-                    id: child,
-                    layout: false
-                }
-            },
-            uses_context: false,
-            uses_io: false
+            emit: in.emit,
+            dispatch: {
+                pending: PendingState.Sequence(progress),
+                work: {
+                    expression: {
+                        id: child,
+                        layout: false
+                    }
+                },
+                uses_context: false,
+                uses_io: false
+            }
         }
     }
 
     return {
-        expression: in.expression,
-        uses_context: false,
-        uses_io: false
+        emit: in.emit,
+        dispatch: {
+            expression: in.expression,
+            uses_context: false,
+            uses_io: false
+        }
     }
 }

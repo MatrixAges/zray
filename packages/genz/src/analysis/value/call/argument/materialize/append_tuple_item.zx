@@ -1,18 +1,27 @@
-import { publishOperand } from "@/analysis/aggregate/execute"
+import { publishOperand } from "../rows"
 
 import type { StatementSpan } from "ast_rows"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { BorrowedOperand } from "../borrow/model"
-import type { TupleCursor as Output } from "./model"
+import type { TupleCursor } from "./model"
 
-export type Input = [Output, BorrowedOperand]
+export type Input = {
+    emit: EmitState,
+    cursor: TupleCursor,
+    value: BorrowedOperand
+}
+
+export type Output = {
+    emit: EmitState,
+    cursor: TupleCursor
+}
 
 export default function (in: Input): Output {
-    const [cursor, value] = in
+    const { cursor, value } = in
     const { source } = cursor
 
     const bound = publishOperand({
-        frame: source.lowering,
-        writer: source.writer,
+        emit: in.emit,
         value: value.root
     })
 
@@ -29,10 +38,13 @@ export default function (in: Input): Output {
     const index = cursor.index + 1
 
     return {
-        ...cursor,
-        values: copy(cursor.values).push(bound.root).value,
-        parts: copy(cursor.parts).concat(parts).value,
-        index,
-        running: index < source.items.length
+        emit: bound.emit,
+        cursor: {
+            ...cursor,
+            values: copy(cursor.values).push(bound.root).value,
+            parts: copy(cursor.parts).concat(parts).value,
+            index,
+            running: index < source.items.length
+        }
     }
 }

@@ -9,8 +9,27 @@
             <Call
                 fn="c_exports/enqueue"
                 in={{
-                    writer: $in[0].writer,
+                    emit: $in[0].emit,
                     c_exports: $in[0].c_exports
+                }}
+            />
+
+            <Call fn="submit" in={Workflow.Step.ReadRequests} />
+
+            <Return
+                value={{
+                    emit: $ctx.enqueue,
+                    valid: true,
+                    next: {
+                        operation: $ctx.submit,
+                        state: {
+                            aliases: $in[1],
+                            stage: Program.Stage.Read({
+                                cursor: 0,
+                                sigs: []
+                            })
+                        }
+                    }
                 }}
             />
         </If>
@@ -19,6 +38,7 @@
 
         <Return
             value={{
+                emit: $in[0].emit,
                 valid: true,
                 next: {
                     operation: $ctx.submit,
@@ -38,6 +58,7 @@
 
     <Return
         value={{
+            emit: $in[0].emit,
             valid: true,
             next: {
                 operation: $ctx.submit,

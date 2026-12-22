@@ -1,12 +1,14 @@
 import { borrowStringRange, borrowU32Range } from "memory"
 
 import type {
-    Input as Output,
+    Input as ObjectInput,
     ModelSource as Source
 } from "../../expressions/aggregate/execute/object"
 import type { Input as Match } from "../match/model"
 
-export type Input = [Source, Match]
+export type Output = ObjectInput.Omit("emit")
+
+export type Input = [Source.Omit("emit"), Match]
 
 export default function (in: Input): Output {
     const [source, context] = in

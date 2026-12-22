@@ -1,0 +1,71 @@
+import isView from "../is_view"
+import { Operation } from "../model"
+import { planAppend, planInit } from "../plan"
+import { satisfy, walk as viewWalk } from "../view"
+import facts from "./facts"
+import finish from "./finish"
+import represented from "./represented"
+
+import type { Input, Output } from "./model"
+
+export default function (in: Input): Output {
+    const info = facts(in.pick("state", "type_id", "mode"))
+
+    if (in.check_view && !represented(info)) {
+        return {
+            state: in.state,
+            emission: null
+        }
+    }
+
+    if (isView(in.mode)) {
+        if (in.check_view) {
+            const checked = satisfy({
+                state: in.state,
+                conversion: info,
+                type_id: in.type_id,
+                mode: in.mode
+            })
+
+            if (checked.decision.operation == Operation.Value) {
+                return {
+                    state: checked.state,
+                    emission: null
+                }
+            }
+
+            const walked = viewWalk({
+                state: checked.state,
+                conversion: info
+            })
+
+            return finish([
+                {
+                    ...in,
+                    state: walked.state
+                },
+                walked.plan
+            ])
+        }
+
+        const walked = viewWalk({
+            state: in.state,
+            conversion: info
+        })
+
+        return finish([
+            {
+                ...in,
+                state: walked.state
+            },
+            walked.plan
+        ])
+    }
+
+    const plan = planAppend(planInit(info))
+
+    return finish([
+        in,
+        plan
+    ])
+}

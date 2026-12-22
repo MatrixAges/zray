@@ -1,0 +1,67 @@
+import type { LowerState } from "@/analysis/lower_state"
+import type { LowerSnapshot } from "../model"
+
+export type Input = LowerState
+
+export type Output = LowerSnapshot
+
+export default function (in: Input): Output {
+    const has_iter = in.iteration_stack.is_not_empty
+    const empty_reads: u64[] = []
+
+    if (!has_iter) {
+        return {
+            cache: in.cache,
+            iter_cache: null,
+            iter_inline_lists: false,
+            iter_symbols: null,
+            iter_reads: empty_reads,
+            iter_argument: null,
+            has_iter: false,
+            state_symbols: in.symbols.state_symbols,
+            stack_symbols: in.symbols.stack_symbols,
+            borrowed_symbols: in.symbols.borrowed_symbols,
+            mutable_symbols: in.symbols.mutable_symbols,
+            names: in.names,
+            used: in.used,
+            cache_reads: in.cache_reads,
+            auxiliary_count: in.auxiliary.tags.length,
+            comparisons: in.comparisons,
+            loop_state_symbol: in.loop_state_symbol,
+            loop_fields: in.loop_fields,
+            loop_capacities: in.loop_capacities,
+            string_appends: in.string_appends,
+            placement: in.placement,
+            capture: in.capture,
+            flags: in.flags
+        }
+    }
+
+    const top = in.iteration_stack[in.iteration_stack.length - 1]
+
+    return {
+        cache: in.cache,
+        iter_cache: top.cache,
+        iter_inline_lists: top.inline_lists,
+        iter_symbols: top.symbols,
+        iter_reads: top.reads,
+        iter_argument: top.argument,
+        has_iter: true,
+        state_symbols: in.symbols.state_symbols,
+        stack_symbols: in.symbols.stack_symbols,
+        borrowed_symbols: in.symbols.borrowed_symbols,
+        mutable_symbols: in.symbols.mutable_symbols,
+        names: in.names,
+        used: in.used,
+        cache_reads: in.cache_reads,
+        auxiliary_count: in.auxiliary.tags.length,
+        comparisons: in.comparisons,
+        loop_state_symbol: in.loop_state_symbol,
+        loop_fields: in.loop_fields,
+        loop_capacities: in.loop_capacities,
+        string_appends: in.string_appends,
+        placement: in.placement,
+        capture: in.capture,
+        flags: in.flags
+    }
+}

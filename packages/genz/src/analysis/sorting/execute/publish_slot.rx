@@ -1,69 +1,61 @@
 <Module>
     <Type from="model" as="Sort" />
     <Type from="../rows" as="AST" />
+    <Type from="@/analysis/lower_state/emit" as="Emit" />
 
-    <Args in={Sort.Declaration} out={void} />
+    <Args in={Sort.Declaration} out={Emit.EmitState} />
 
     <Call
-        fn="../rows.collectAstSpans"
-        in={[
-            $in.writer,
-            [
+        fn="../rows.collectSpans"
+        in={{
+            emit: $in.emit,
+            starts: [
                 $in.comparator,
                 $in.ordering,
                 $in.sort
             ],
-            [
+            counts: [
                 1,
                 1,
                 1
             ],
-            [],
-            0,
-            false,
-            true
-        ]}
+            parts: [],
+            last: 0,
+            at_tail: false,
+            declarations: true
+        }}
     />
-
-    <Call fn="../rows.astExpressionCount" in={$in.writer} />
 
     <Call
         fn="../publish"
         in={[
             $in.name,
-            $ctx.astExpressionCount,
-            $ctx.collectAstSpans
+            $ctx.collectSpans.emit.log.expr_count,
+            $ctx.collectSpans.span
         ]}
     />
 
     <Call fn="../rows.requireAllocation" in={$ctx.publish.valid} />
 
     <Call
-        fn="../rows.appendExpressionRows"
-        in={[
-            $in.writer,
-            {
+        fn="../rows.emitPublish"
+        in={{
+            state: $ctx.collectSpans.emit,
+            publication: {
                 expression: {
                     source: $ctx.publish.expressions,
                     ownership: AST.AstPayloadOwnership.BorrowingText,
                     details: {
                         extensions: $ctx.publish.extensions
                     }
-                }
-            }
-        ]}
-    />
-
-    <Call
-        fn="../rows.publishAstDeclarations"
-        in={[
-            $in.writer,
-            {
+                },
                 declaration: {
                     constants: $ctx.publish.declarations.omit("tags"),
                     replace_slot: $in.slot
                 }
             }
-        ]}
+        }}
     />
+
+    <Return value={$ctx.emitPublish.state} />
 </Module>

@@ -3,7 +3,7 @@
 
     <Args in={Flow.TransferCursor} out={Flow.TransferCursor} />
 
-    <Call fn="transfer_operand" in={$in} />
+    <Call fn="transfer_operand" in={$in.omit("emit", "pending")} />
 
     <Call
         module="project"
@@ -22,7 +22,7 @@
     <Call
         module="finish_transfer"
         in={{
-            cursor: $in,
+            cursor: $in.omit("emit", "pending"),
             result: $ctx.project
         }}
     />

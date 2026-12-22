@@ -2,10 +2,10 @@ import integers from "std:integer"
 import decodeCollectionKind from "core/expression_table/decode/collection_kind"
 import { ExpressionKind, CollectionKind } from "core/expression_table/kinds"
 
-import { query, value } from "../levels"
+import { queryReuse, value } from "../levels"
 import { buffered_flag } from "./const"
 
-import type { Context, State } from "../levels"
+import type { Context, State, VisitFrame } from "../levels"
 import type { Stage, Working as Output } from "./model"
 
 export type Input = {
@@ -33,10 +33,13 @@ export default function (in: Input): Output {
         return: state => state.flags
     })
 
+    const empty_frames: VisitFrame[] = []
+
     const result = loop({
         index: 0,
         known: in.state.known,
         reads: in.state.reads,
+        frames: empty_frames,
         flags
     }, {
         while: state => state.index < in.stage.source.operations.length,
@@ -70,13 +73,14 @@ export default function (in: Input): Output {
                     _ => expressions.rhs[node]
                 }
 
-                const result = query({
+                const result = queryReuse({
                     context: in.context,
                     state: {
                         known: state.known,
                         carried: in.state.carried,
                         reads: state.reads
                     },
+                    frames: state.frames,
                     request: {
                         node: target,
                         slot: 0,
@@ -86,6 +90,7 @@ export default function (in: Input): Output {
 
                 state.known = result.known
                 state.reads = result.reads
+                state.frames = result.frames
 
                 if (value(result.value).unique) {
                     state.flags = state.flags.with(

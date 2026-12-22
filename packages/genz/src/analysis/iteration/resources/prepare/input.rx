@@ -5,17 +5,22 @@
 
     <Call
         fn="../iteration_type"
-        in={[
-            $in.frame,
-            $in.source.root,
-            $in.active_iteration == true
-        ]}
+        in={{
+            emit: $in.emit,
+            type_id: $in.source.root,
+            active: $in.active_iteration == true
+        }}
     />
 
     <Call fn="../../conversion/operation" in={$in.source} />
 
     <If on={$ctx.operation == Preparation.ConversionOperation.Value}>
-        <Return value={null} />
+        <Return
+            value={{
+                emit: $ctx.iteration_type.emit,
+                value: null
+            }}
+        />
     </If>
 
     <Call module="../../conversion/plan" in={$in.source} />
@@ -23,9 +28,9 @@
     <Call
         fn="../resolve"
         in={{
-            frame: $in.frame,
+            emit: $ctx.iteration_type.emit,
             mode: Preparation.Mode.Input,
-            root: $ctx.iteration_type,
+            root: $ctx.iteration_type.id,
             types: $ctx.plan.types,
             borrowed: [],
             operations: $ctx.plan.kinds,
@@ -37,8 +42,12 @@
 
     <Return
         value={{
-            plan: $ctx.plan,
-            ...$ctx.resolve
+            emit: $ctx.resolve.emit,
+            value: {
+                plan: $ctx.plan,
+                layouts: $ctx.resolve.layouts,
+                operands: $ctx.resolve.operands
+            }
         }}
     />
 </Module>

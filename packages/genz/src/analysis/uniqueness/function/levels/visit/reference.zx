@@ -7,36 +7,30 @@ import { crossesConcurrent as crosses, Definition } from "@/analysis/uniqueness/
 import { Table } from "../model"
 import projection from "../projection"
 
-import type { Input as Source, Output } from "./model"
-
-export type Input = Source & {
-    function_index: u32
-}
+import type { Input, Output } from "./model"
 
 export default function (in: Input): Output {
-    const body = in.body
     const request = in.request
-    const expressions = body.expressions
     const node: u64 = request.node
-    const symbol = expressions.lhs[node]
+    const symbol = in.environment.context.body.expressions.lhs[node]
     const symbol_index: u64 = symbol
 
     if (crosses({
-        parents: body.facts.repeated.parent,
-        concurrent: body.facts.repeated.concurrent,
-        inner: body.facts.nodes.repeated[node],
-        outer: body.facts.definitions.repeated[symbol_index]
+        parents: in.environment.context.body.facts.repeated.parent,
+        concurrent: in.environment.context.body.facts.repeated.concurrent,
+        inner: in.environment.context.body.facts.nodes.repeated[node],
+        outer: in.environment.context.body.facts.definitions.repeated[symbol_index]
     })) {
         return in.base
     }
 
-    const definition = body.facts.definitions.kind[symbol_index]
-    const target = body.facts.definitions.value[symbol_index]
+    const definition = in.environment.context.body.facts.definitions.kind[symbol_index]
+    const target = in.environment.context.body.facts.definitions.value[symbol_index]
     const target_index: u64 = target
 
     const empty_collection = definition == Definition.Value &&
-        expressions.rhs[target_index].is_zero &&
-        match expressions.kinds[target_index] {
+        in.environment.context.body.expressions.rhs[target_index].is_zero &&
+        match in.environment.context.body.expressions.kinds[target_index] {
             ExpressionKind.List => true,
             ExpressionKind.Map => true,
             _ => false
@@ -50,10 +44,10 @@ export default function (in: Input): Output {
 
     if (definition == Definition.Part) {
         const selected = projection({
-            body,
+            body: in.environment.context.body,
             slot: request.slot,
             target,
-            index: body.facts.definitions.index[symbol_index]
+            index: in.environment.context.body.facts.definitions.index[symbol_index]
         })
 
         if (selected.is_null) {
@@ -77,12 +71,15 @@ export default function (in: Input): Output {
 
     switch (definition) {
         case Definition.Input:
-            const row: u64 = in.function_index
+            const fn_index = in.environment.context.function_index
+            const row: u64 = fn_index
 
             if (
-                row >= body.input_lengths.count ||
-                    request.slot >=
-                    memory.readColumnIndex(body.input_lengths, row)
+                row >= in.environment.context.body.input_lengths.count ||
+                    request.slot >= memory.readColumnIndex(
+                        in.environment.context.body.input_lengths,
+                        row
+                    )
             ) {
                 return reference
             }
@@ -90,7 +87,7 @@ export default function (in: Input): Output {
             return {
                 ...reference,
                 read_table: Table.Input,
-                read_function: in.function_index
+                read_function: fn_index
             }
 
         case Definition.Carried:

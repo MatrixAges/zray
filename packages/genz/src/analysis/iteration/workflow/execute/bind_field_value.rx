@@ -7,7 +7,7 @@
         <Call
             module="@/analysis/aggregate/binding/operand"
             in={{
-                ...$in.pick("frame", "writer", "value")
+                ...$in.pick("emit", "value")
             }}
         />
 
@@ -25,6 +25,7 @@
             module="rebuild_field_value"
             in={{
                 ...$in,
+                emit: $ctx.operand.emit,
                 value: $ctx.operand.root,
                 spans: $ctx.append_spans
             }}
@@ -39,7 +40,7 @@
         <Call
             module="@/analysis/aggregate/binding/operand"
             in={{
-                ...$in.pick("frame", "writer"),
+                emit: $ctx.rebuild_field_value.emit,
                 value: $ctx.rebuild_field_value.value
             }}
         />
@@ -56,6 +57,7 @@
 
         <Return
             value={{
+                emit: $ctx.operand.emit,
                 value: $ctx.operand.root,
                 spans: $ctx.append_spans
             }}

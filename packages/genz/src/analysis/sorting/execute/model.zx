@@ -1,12 +1,10 @@
-import type { AstWriter, StatementValue } from "ast_rows"
-import type { Lowering } from "lowering_host"
+import type { StatementValue } from "ast_rows"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Source as ElementStorage } from "../../state/elements"
 
 export type Input = {
     id: u32,
-    writer: AstWriter,
     auxiliary_base: u64,
-    lower: Lowering,
     target: u32,
     environment: u32,
     list_type: u32,
@@ -16,10 +14,19 @@ export type Input = {
     errors?: u8[][]
 }
 
+export type PrepareInput = Input & {
+    emit: EmitState
+}
+
 export type Prepared = {
     source: Input,
     name: u8[],
     child: u32
+}
+
+export type PrepareOutput = {
+    emit: EmitState,
+    prepared: Prepared
 }
 
 export type Comparator = {
@@ -32,32 +39,44 @@ export type Emission = Prepared & {
     comparator: Comparator
 }
 
-export type Output = u32
+export type EmitRequest = Emission & {
+    emit: EmitState
+}
+
+export type Output = {
+    emit: EmitState,
+    value: u32
+}
 
 export type Target = {
-    lower: Lowering,
-    writer: AstWriter,
+    emit: EmitState,
     target: u32,
     raw: u32,
     selected: bool
 }
 
 export type Reuse = Input.Pick(
-    "lower",
-    "writer",
     "target",
     "selected",
     "reusable"
-)
+) & {
+    emit: EmitState
+}
 
-export type Environment = Input.Pick("lower", "writer") & {
+export type Environment = {
+    emit: EmitState,
     value: u32
 }
 
-export type Slot = [AstWriter, u64]
+export type Slot = [EmitState, u64]
+
+export type SlotOutput = {
+    emit: EmitState,
+    value: u8[]
+}
 
 export type Reservation = {
-    writer: AstWriter,
+    emit: EmitState,
     slot: u64
 }
 
@@ -69,14 +88,22 @@ export type Declaration = Reservation & {
 }
 
 export type BoundTarget = {
+    emit: EmitState,
     root: u32,
     binding: u64,
     body: u64,
     span: u64
 }
 
+export type BoundTargetData = BoundTarget.Omit("emit")
+
+export type StatementValueOutput = {
+    emit: EmitState,
+    value: StatementValue
+}
+
 export type Bound = {
-    target: BoundTarget,
+    target: BoundTargetData,
     items: u32,
     reuse: StatementValue
 }
@@ -87,17 +114,20 @@ export type Progress = {
 }
 
 export type Receipt = {
+    emit: EmitState,
     progress: Progress,
     value: u32
 }
 
 export type Outcome = {
+    emit: EmitState,
     root?: u32,
     progress?: Progress,
     child?: u32
 }
 
 export type Finish = {
+    emit: EmitState,
     emission: Emission,
     bound: Bound,
     environment: StatementValue

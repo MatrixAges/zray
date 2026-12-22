@@ -1,7 +1,6 @@
-import host from "lowering_host"
-import { StoredType } from "lowering_host"
-
+import { emitMaterialize, emitOrigin } from "@/analysis/lower_state/emit"
 import { bind, block, evaluate } from "@/ast/body"
+import { Representation } from "@/ast/builder/types"
 import {
     builtin,
     checked,
@@ -13,7 +12,6 @@ import {
     slice
 } from "@/ast/context"
 import { empty } from "@/ast/fields"
-import { origin } from "@/ast/rows"
 import { ExpressionsBuiltinName as F } from "@/printer/model"
 
 import { publishAst as publish } from "../../collections/workflow"
@@ -21,8 +19,7 @@ import { allocator_name } from "../../construction"
 import { head } from "../../state/list"
 import { len_field, ptr_field } from "../../types/state"
 
-import type { AstWriter } from "ast_rows"
-import type { Lowering } from "lowering_host"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Body, StateBody } from "@/ast/body"
 
 export type ArrayLayout = {
@@ -32,23 +29,35 @@ export type ArrayLayout = {
 }
 
 export type Input = {
-    frame: Lowering,
-    writer: AstWriter,
+    emit: EmitState,
     layout: ArrayLayout,
     size: u32,
     fill?: u32
 }
 
-export type Output = u32
+export type Output = {
+    emit: EmitState,
+    value: u32
+}
+
+export type ResolvedLayout = {
+    emit: EmitState,
+    layout: u32
+}
 
 export default function (in: Input): Output {
-    const layout = match {
-        in.layout.selected =>
-            host.materializeType(in.frame, in.layout.type_id, StoredType.StateType),
-        _ => 0
+    const resolved = match {
+        in.layout.selected => materializeLayout(in.emit, in.layout.type_id),
+        _ => ({
+            emit: in.emit,
+            layout: 0
+        })
     }
 
-    const bases = origin(in.writer)
+    const next_emit = resolved.emit
+    const layout = resolved.layout
+
+    const bases = emitOrigin(next_emit)
 
     const body: Body = {
         tags: [],
@@ -147,7 +156,7 @@ export default function (in: Input): Output {
     })
 
     const published = publish({
-        ...in.pick("frame", "writer"),
+        emit: next_emit,
         output: {
             state: {
                 context: value.state,
@@ -161,7 +170,23 @@ export default function (in: Input): Output {
         }
     })
 
-    return published.root
+    return {
+        emit: published.emit,
+        value: published.root
+    }
+}
+
+function materializeLayout(emit: EmitState, type_id: u32): ResolvedLayout {
+    const materialized = emitMaterialize({
+        state: emit,
+        type_id,
+        representation: Representation.StateType
+    })
+
+    return {
+        emit: materialized.state,
+        layout: materialized.id
+    }
 }
 
 function fill(state: StateBody, target: u32, value: u32): StateBody {

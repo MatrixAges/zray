@@ -1,0 +1,67 @@
+import { emitMaterialize } from "@/analysis/lower_state/emit"
+import { Representation } from "@/ast/builder/types"
+
+import lowerType from "../../types/lowering/type_expression"
+import { Mode } from "./model"
+
+import type { Materialization as Input, Output } from "./model"
+
+export default function (in: Input): Output {
+    if (in.target.is_not_null) {
+        return {
+            state: in.state,
+            prepared: {
+                mode: Mode.Value,
+                layout: in.target,
+                type_expr: 0,
+                storage_layout: 0
+            }
+        }
+    }
+
+    const layout_res = emitMaterialize({
+        state: in.state,
+        type_id: in.id,
+        representation: Representation.Layout
+    })
+
+    if (in.mode == Mode.Heap) {
+        const type_res = lowerType({
+            state: layout_res.state,
+            type_id: in.id,
+            iteration: false
+        })
+
+        return {
+            state: type_res.state,
+            prepared: {
+                mode: in.mode,
+                layout: layout_res.id,
+                type_expr: type_res.id,
+                storage_layout: 0
+            }
+        }
+    }
+
+    if (in.mode == Mode.Reference) {
+        return {
+            state: layout_res.state,
+            prepared: {
+                mode: in.mode,
+                layout: layout_res.id,
+                type_expr: 0,
+                storage_layout: layout_res.id
+            }
+        }
+    }
+
+    return {
+        state: layout_res.state,
+        prepared: {
+            mode: in.mode,
+            layout: layout_res.id,
+            type_expr: 0,
+            storage_layout: 0
+        }
+    }
+}

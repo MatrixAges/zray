@@ -1,15 +1,22 @@
 import boxedValue from "./boxed_value"
 
-import type { BoxProgress as Output, Input as Update } from "./update_model"
+import type { EmitState } from "@/analysis/lower_state/emit"
+import type { BoxProgress, Source as UpdateSource } from "./update_model"
 
 export type Input = {
-    source: Update,
-    progress: Output,
+    emit: EmitState,
+    source: UpdateSource,
+    progress: BoxProgress,
     value: u32
 }
 
+export type Output = {
+    emit: EmitState,
+    progress: BoxProgress
+}
+
 export default function (in: Input): Output {
-    const { source, progress, value } = in
+    const { emit, source, progress, value } = in
     const { change } = source
     const { positions } = change
 
@@ -29,14 +36,18 @@ export default function (in: Input): Output {
     }
 
     const result = boxedValue({
-        ...source.pick("frame", "writer", "expression_types"),
+        emit,
+        expression_types: source.expression_types,
         expression,
         value
     })
 
     return {
-        row: progress.row + 1,
-        values: copy(progress.values).with(field, result.value),
-        spans: copy(progress.spans).concat(result.spans).value
+        emit: result.emit,
+        progress: {
+            row: progress.row + 1,
+            values: copy(progress.values).with(field, result.value),
+            spans: copy(progress.spans).concat(result.spans).value
+        }
     }
 }

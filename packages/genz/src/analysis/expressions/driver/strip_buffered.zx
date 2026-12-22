@@ -1,0 +1,24 @@
+import type {
+    BufferedModelOutput as BufferedOutput,
+    BufferedModelReady as Ready,
+    BufferedModelRequest as Request,
+    BufferedModelWork as Work
+} from "@/analysis/expressions/evaluate"
+
+export type BufferedNoEmit = {
+    ready?: Ready,
+    request?: Request,
+    work?: Work
+}
+
+export type Input = BufferedOutput
+
+export type Output = BufferedNoEmit
+
+export default function (in: Input): Output {
+    return {
+        ready: in.ready,
+        request: in.request,
+        work: in.work
+    }
+}

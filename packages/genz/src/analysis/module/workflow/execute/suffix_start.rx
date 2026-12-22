@@ -1,58 +1,69 @@
 <Module>
     <Type from="suffix_start" as="Suffix" />
 
-    <Args in={Suffix.Input} out={u32} />
+    <Args in={Suffix.Input} out={Suffix.Output} />
 
     <If on={$in.uses_parallel}>
         <Call
             module="@/analysis/allocator/emit"
             in={{
-                writer: $in.writer,
+                emit: $in.emit,
                 with_io: false
             }}
         />
 
-        <Call fn="@/analysis/parallel/emit/allocator_alias" />
-
-        <Task name="start" out={$ctx.declarations}>
-            <Call fn="@/ast/rows/count/declarations" in={$in.writer} />
-        </Task>
+        <Call fn="@/analysis/parallel/emit/allocator_alias" in={$ctx.emit.root} />
 
         <If on={$in.function_file}>
-            <Call
-                fn="@/ast/rows/publish"
-                in={[
-                    $in.writer,
-                    {
-                        module_declarations: {
-                            rows: $ctx.allocator_alias,
-                            borrow_text: true
+            <Task name="after_fn_decl" out={$ctx.emitPublish}>
+                <Call
+                    fn="suffix_start.emitPublish"
+                    in={{
+                        state: $ctx.emit.emit,
+                        publication: {
+                            module_declarations: {
+                                rows: $ctx.allocator_alias,
+                                borrow_text: true
+                            }
                         }
-                    }
-                ]}
+                    }}
+                />
+            </Task>
+
+            <Return
+                value={{
+                    emit: $ctx.task.after_fn_decl.state,
+                    start: $ctx.task.after_fn_decl.state.log.decl_count
+                }}
             />
-
-            <Call fn="@/ast/rows/count/declarations" in={$in.writer} />
-
-            <Return value={$ctx.declarations} />
         </If>
 
-        <Call
-            fn="../../exports/source.publishAstRows"
-            in={[
-                $in.writer,
-                {
-                    declaration: {
-                        module_constants: $ctx.allocator_alias
+        <Task name="after_mod_decl" out={$ctx.emitPublish}>
+            <Call
+                fn="suffix_start.emitPublish"
+                in={{
+                    state: $ctx.emit.emit,
+                    publication: {
+                        declaration: {
+                            module_constants: $ctx.allocator_alias
+                        }
                     }
-                }
-            ]}
-        />
+                }}
+            />
+        </Task>
 
-        <Return value={$ctx.task.start} />
+        <Return
+            value={{
+                emit: $ctx.task.after_mod_decl.state,
+                start: $ctx.emit.emit.log.decl_count
+            }}
+        />
     </If>
 
-    <Call fn="@/ast/rows/count/declarations" in={$in.writer} />
-
-    <Return value={$ctx.declarations} />
+    <Return
+        value={{
+            emit: $in.emit,
+            start: $in.emit.log.decl_count
+        }}
+    />
 </Module>

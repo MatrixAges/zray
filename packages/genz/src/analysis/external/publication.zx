@@ -1,14 +1,52 @@
-import type { Published } from "./model"
+import integers from "std:integer"
+import { AstPayloadOwnership } from "ast_rows"
 
-export type Input = [u64, bool]
+import { emitPublish } from "@/analysis/lower_state/emit"
+import { packSpan } from "@/ast/log"
+
+import type { EmitState } from "@/analysis/lower_state/emit"
+import type { Output as Built, Published } from "./model"
+
+export type Input = {
+    emit: EmitState,
+    output: Built
+}
 
 export type Output = Published
 
 export default function (in: Input): Output {
-    const [span, uses_allocator] = in
+    const { emit, output } = in
+
+    const after_expr = emitPublish({
+        state: emit,
+        publication: {
+            expression: {
+                source: output.expressions,
+                forms: output.forms,
+                ownership: AstPayloadOwnership.Owned
+            }
+        }
+    }).state
+
+    const start = after_expr.log.stmt_count
+    const len: u32 = integers.narrow(output.statements.tags.length)
+
+    const after_stmt = emitPublish({
+        state: after_expr,
+        publication: {
+            statement: {
+                source: output.statements,
+                ownership: AstPayloadOwnership.BorrowingText
+            }
+        }
+    }).state
 
     return {
-        span,
-        uses_allocator
+        emit: after_stmt,
+        span: packSpan({
+            start,
+            len
+        }),
+        uses_allocator: output.uses_allocator
     }
 }

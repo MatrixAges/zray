@@ -1,32 +1,37 @@
 <Module>
     <Type from="pending_store" as="Pending" />
 
-    <Args in={Pending.Input} out={void} />
+    <Args in={Pending.Input} out={Pending.Output} />
 
     <If on={$in.ids.is_not_empty}>
         <Call
             module="@/analysis/store/transaction/declare"
             in={{
-                writer: $in.writer,
                 name: $in.name,
                 types: {
-                    frame: $in.frame,
+                    emit: $in.emit,
                     ids: $in.ids
                 }
             }}
         />
 
-        <Call
-            fn="@/ast/rows/publish"
-            in={[
-                $in.writer,
-                {
-                    module_span: {
-                        span: $ctx.declare,
-                        uses_allocator: null
+        <Task name="after_span" out={$ctx.publish}>
+            <Call
+                fn="@/analysis/lower_state/emit/publish"
+                in={{
+                    state: $ctx.declare.emit,
+                    publication: {
+                        module_span: {
+                            span: $ctx.declare.span,
+                            uses_allocator: null
+                        }
                     }
-                }
-            ]}
-        />
+                }}
+            />
+        </Task>
+
+        <Return value={$ctx.task.after_span.state} />
     </If>
+
+    <Return value={$in.emit} />
 </Module>

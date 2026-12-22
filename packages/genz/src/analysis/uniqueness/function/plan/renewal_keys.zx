@@ -5,18 +5,21 @@ import { ExpressionKind } from "core/expression_table/kinds"
 
 import { lacks } from "../../level"
 import { slot_stride, sort_owner_stride } from "../../renewals"
-import { value_renewal, query, value } from "../levels"
+import { value_renewal, queryReuse, value } from "../levels"
 import { get } from "../levels/growth"
 
+import type { VisitFrame } from "../levels"
 import type { Stage as Input, Selected as Output } from "./model"
 
 export default function (in: Input): Output {
+    const empty_frames: VisitFrame[] = []
     const keys: u64[] = []
     const writable: u64[] = []
 
     const selected = loop({
         index: 0,
         working: in.working,
+        frames: empty_frames,
         keys,
         writable
     }, {
@@ -45,13 +48,14 @@ export default function (in: Input): Output {
                 }
 
                 if (initial.is_not_null) {
-                    const result = query({
+                    const result = queryReuse({
                         context: source.context,
                         state: {
                             known: state.working.known,
                             carried: source.state.carried,
                             reads: state.working.reads
                         },
+                        frames: state.frames,
                         request: {
                             node: initial,
                             slot: integers.narrow(slot),
@@ -64,6 +68,7 @@ export default function (in: Input): Output {
                         known: result.known,
                         reads: result.reads
                     }
+                    state.frames = result.frames
 
                     if (lacks({
                         left: value(result.value),

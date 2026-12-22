@@ -1,0 +1,14 @@
+import type { LowerState } from "../model"
+
+export type Input = LowerState
+
+export type Output = LowerState
+
+export default function (in: Input): Output {
+    const empty_spans: u64[] = []
+
+    return {
+        ...in,
+        iteration_spans: in.iteration_spans.push(empty_spans).value
+    }
+}

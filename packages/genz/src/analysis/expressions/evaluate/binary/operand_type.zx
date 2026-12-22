@@ -1,12 +1,16 @@
-import type { Lowering } from "lowering_host"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Input } from "./model"
 
-export type Output = [Lowering, u32, bool]
+export type Output = {
+    state: EmitState,
+    type_id: u32,
+    iteration: bool
+}
 
 export default function (in: Input): Output {
-    return [
-        in.frame,
-        in.expressions.types[in.left_ir],
-        false
-    ]
+    return {
+        state: in.emit,
+        type_id: in.expressions.types[in.left_ir],
+        iteration: false
+    }
 }

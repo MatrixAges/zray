@@ -1,37 +1,34 @@
 import { AstPayloadOwnership } from "ast_rows"
 import { requireAllocation } from "memory"
 
-import { publish as publishAstRows } from "@/ast/rows"
+import { emitPublish } from "@/analysis/lower_state/emit"
 
-import type { PublishAst as Input } from "./execute_model"
+import type { PublishAst as Input, Published as Output } from "./execute_model"
 
-export type Output = u32
+export type { Published as Output } from "./execute_model"
 
 export default function (in: Input): Output {
-    const { writer, output } = in
+    const { state, output } = in
 
     requireAllocation(output.valid)
 
-    const published_expressions = publishAstRows([
-        writer,
-        {
+    const published = emitPublish({
+        state,
+        publication: {
             expression: {
                 source: output.expressions,
                 forms: output.forms,
                 ownership: AstPayloadOwnership.BorrowingText
-            }
-        }
-    ])
-
-    const published_fields = publishAstRows([
-        writer,
-        {
+            },
             field: {
                 source: output.fields,
                 borrow_text: true
             }
         }
-    ])
+    })
 
-    return output.root
+    return {
+        state: published.state,
+        root: output.root
+    }
 }

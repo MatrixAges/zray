@@ -2,7 +2,7 @@
     <Type from="model" as="Borrow" />
     <Type from="rows" as="AST" />
 
-    <Args in={Borrow.Publication} out={AST.StatementValue} />
+    <Args in={Borrow.Publication} out={Borrow.Published} />
 
     <Call fn="prepare" in={$in} />
 
@@ -12,17 +12,9 @@
     <Call fn="rows.requireAllocation" in={$ctx.prepare.valid && $ctx.reference.valid} />
 
     <Call
-        fn="rows.retainText"
-        in={[
-            $in.writer,
-            $ctx.reference.name
-        ]}
-    />
-
-    <Call
         fn="@/analysis/aggregate/binding/operand_rows"
         in={{
-            name: $ctx.retainText,
+            name: $ctx.reference.name,
             value: $ctx.prepare.value
         }}
     />
@@ -38,68 +30,92 @@
         }}
     />
 
-    <If on={$ctx.object.is_not_null}>
-        <Call
-            fn="rows.appendAstFields"
-            in={[
-                $in.writer,
-                {
-                    field: {
-                        source: $ctx.object.fields,
-                        borrow_text: true
-                    }
-                }
-            ]}
-        />
-    </If>
-
     <Call
-        fn="@/ast/statements/publish/publish_binding"
+        fn="rows.publishBinding"
         in={{
-            writer: $in.writer,
+            emit: $in.emit,
             rows: $ctx.operand_rows.statements
         }}
     />
 
+    <If on={$ctx.object.is_not_null}>
+        <Task name="after_fields" out={$ctx.emitPublish}>
+            <Call
+                fn="rows.emitPublish"
+                in={{
+                    state: $ctx.publishBinding.emit,
+                    publication: {
+                        field: {
+                            source: $ctx.object.fields,
+                            borrow_text: true
+                        }
+                    }
+                }}
+            />
+        </Task>
+
+        <Call
+            fn="rows.emitPublish"
+            in={{
+                state: $ctx.task.after_fields.state,
+                publication: {
+                    expression: {
+                        source: $ctx.result.expressions.rows,
+                        forms: $ctx.result.expressions.forms,
+                        ownership: AST.AstPayloadOwnership.BorrowingText
+                    },
+                    effects: {
+                        serial: $ctx.reference.serial
+                    }
+                }
+            }}
+        />
+
+        <Call
+            fn="@/ast/statements/published"
+            in={[
+                $ctx.result.root,
+                $ctx.publishBinding.span
+            ]}
+        />
+
+        <Return
+            value={{
+                emit: $ctx.emitPublish.state,
+                value: $ctx.published
+            }}
+        />
+    </If>
+
     <Call
-        fn="rows.appendExpressionRows"
-        in={[
-            $in.writer,
-            {
+        fn="rows.emitPublish"
+        in={{
+            state: $ctx.publishBinding.emit,
+            publication: {
                 expression: {
                     source: $ctx.result.expressions.rows,
                     forms: $ctx.result.expressions.forms,
                     ownership: AST.AstPayloadOwnership.BorrowingText
+                },
+                effects: {
+                    serial: $ctx.reference.serial
                 }
             }
-        ]}
-    />
-
-    <Call
-        fn="@/ast/rows/effects"
-        in={[
-            $ctx.reference.serial,
-            false
-        ]}
-    />
-
-    <Call
-        fn="@/ast/rows/effects.publishAstRows"
-        in={[
-            $in.writer,
-            {
-                effects: $ctx.effects
-            }
-        ]}
+        }}
     />
 
     <Call
         fn="@/ast/statements/published"
         in={[
             $ctx.result.root,
-            $ctx.publish_binding
+            $ctx.publishBinding.span
         ]}
     />
 
-    <Return value={$ctx.published} />
+    <Return
+        value={{
+            emit: $ctx.emitPublish.state,
+            value: $ctx.published
+        }}
+    />
 </Module>

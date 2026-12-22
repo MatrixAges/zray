@@ -6,9 +6,9 @@
     <Call fn="declare" in={$in.declaration} />
 
     <Call
-        fn="@/ast/statements/publish/publish_binding"
+        fn="@/analysis/statements/rows.publishBinding"
         in={{
-            writer: $in.writer,
+            emit: $in.emit,
             rows: $ctx.declare
         }}
     />
@@ -17,7 +17,7 @@
         <Call
             fn="track"
             in={{
-                writer: $in.writer,
+                emit: $ctx.publishBinding.emit,
                 name: $in.tracking,
                 expression_base: $in.expression_base
             }}
@@ -25,9 +25,10 @@
 
         <Return
             value={{
+                emit: $ctx.track.emit,
                 mark: $ctx.track.mark,
                 spans: [
-                    $ctx.publish_binding,
+                    $ctx.publishBinding.span,
                     $ctx.track.span
                 ]
             }}
@@ -36,8 +37,9 @@
 
     <Return
         value={{
+            emit: $ctx.publishBinding.emit,
             mark: null,
-            spans: [$ctx.publish_binding]
+            spans: [$ctx.publishBinding.span]
         }}
     />
 </Module>

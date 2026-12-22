@@ -1,13 +1,16 @@
-import type { AstWriter } from "ast_rows"
-import type { Lowering } from "lowering_host"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { ReturnedPrepared } from "../../resources/prepare/model"
 import type { Output } from "./model"
 
 export type Execute = {
-    frame: Lowering,
-    writer: AstWriter,
+    emit: EmitState,
     prepared: ReturnedPrepared,
     value: u32
 }
 
-export type PublishAst = [AstWriter, Output]
+export type PublishAst = [EmitState, Output]
+
+export type Published = {
+    emit: EmitState,
+    value: u32
+}

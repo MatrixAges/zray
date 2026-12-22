@@ -1,0 +1,55 @@
+<Module>
+    <Type from="shape_inputs" as="Shape" />
+    <Type from="@/analysis/lower_state/emit" as="Emit" />
+
+    <Args in={Shape.Input} out={Emit.EmitState} />
+
+    <Call fn="shape_inputs" in={$in} />
+
+    <Call module="@/analysis/shape/emit/build" />
+
+    <Call fn="@/analysis/shape/publication.requireAllocation" in={$ctx.build.valid} />
+    <Call fn="@/analysis/shape/publication" in={$ctx.build.expressions} />
+
+    <Task name="after_expr" out={$ctx.publish}>
+        <Call
+            fn="@/analysis/lower_state/emit/publish"
+            in={{
+                state: $in.emit,
+                publication: $ctx.publication
+            }}
+        />
+    </Task>
+
+    <Task name="after_fields" out={$ctx.publish}>
+        <Call
+            fn="@/analysis/lower_state/emit/publish"
+            in={{
+                state: $ctx.task.after_expr.state,
+                publication: {
+                    field: {
+                        source: $ctx.build.fields,
+                        borrow_text: false
+                    }
+                }
+            }}
+        />
+    </Task>
+
+    <Task name="after_decl" out={$ctx.publish}>
+        <Call
+            fn="@/analysis/lower_state/emit/publish"
+            in={{
+                state: $ctx.task.after_fields.state,
+                publication: {
+                    module_declarations: {
+                        rows: $ctx.build.declarations,
+                        borrow_text: false
+                    }
+                }
+            }}
+        />
+    </Task>
+
+    <Return value={$ctx.task.after_decl.state} />
+</Module>

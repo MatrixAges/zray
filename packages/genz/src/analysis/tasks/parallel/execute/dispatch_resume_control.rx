@@ -1,0 +1,230 @@
+<Module>
+    <Type from="model" as="Parallel" />
+
+    <Args in={Parallel.Evaluation} out={Parallel.Dispatch} />
+
+    <If on={$in.resume.is_not_null && $in.resume.pending.is_not_null}>
+        <Switch on={$in.resume.pending}>
+            <Case value={Parallel.PendingState.Invocation}>
+                <Call
+                    module="call/run"
+                    in={{
+                        eval: $in.omit("call", "resume"),
+                        call: $in.call,
+                        use_override: false,
+                        plan: $in.resume.pending.Invocation,
+                        receipt: $in.resume.receipt
+                    }}
+                />
+
+                <Return value={$ctx.run} />
+            </Case>
+
+            <Case value={Parallel.PendingState.Scope}>
+                <Call
+                    module="scope/run"
+                    in={{
+                        ...$in,
+                        scope: {
+                            ...$in.scope,
+                            layout: $in.scope.layout || $in.value_mode.is_not_null
+                        }
+                    }}
+                />
+
+                <Return value={$ctx.run} />
+            </Case>
+
+            <Case value={Parallel.PendingState.SystemOp}>
+                <Call
+                    module="system_op/run"
+                    in={{
+                        eval: $in.omit("resume"),
+                        cursor: $in.resume.pending.SystemOp,
+                        receipt: $in.resume.receipt.expression
+                    }}
+                />
+
+                <Return value={$ctx.run} />
+            </Case>
+
+            <Case value={Parallel.PendingState.ParallelMap}>
+                <Call
+                    module="parallel_map/run"
+                    in={{
+                        eval: $in.omit("resume"),
+                        cursor: $in.resume.pending.ParallelMap,
+                        receipt: $in.resume.receipt.expression,
+                        action: $in.resume.action
+                    }}
+                />
+
+                <Return value={$ctx.run} />
+            </Case>
+
+            <Case value={Parallel.PendingState.Loop}>
+                <Call
+                    module="loop/run"
+                    in={{
+                        eval: $in.omit("loop_mode", "resume"),
+                        pending: $in.resume.pending.Loop,
+                        reply: $in.resume.action
+                    }}
+                />
+
+                <Return value={$ctx.run} />
+            </Case>
+
+            <Case value={Parallel.PendingState.Match}>
+                <Call
+                    module="match_run"
+                    in={{
+                        ...$in,
+                        match_layout: $in.resume.pending.Match.layout
+                    }}
+                />
+
+                <Return value={$ctx.match_run} />
+            </Case>
+
+            <Case value={Parallel.PendingState.Object}>
+                <Call
+                    module="object_run"
+                    in={{
+                        ...$in,
+                        object: {
+                            ...$in.object,
+                            layout_only:
+                                $in.object.layout_only || $in.value_mode.is_not_null
+                        }
+                    }}
+                />
+
+                <Return value={$ctx.object_run} />
+            </Case>
+
+            <Case value={Parallel.PendingState.Parallel}>
+                <If on={$in.resume.receipt.task.is_not_null}>
+                    <Call
+                        module="resume"
+                        in={{
+                            emit: $in.emit,
+                            pending: $in.resume.pending.Parallel,
+                            span: $in.resume.receipt.task.span
+                        }}
+                    />
+
+                    <Return value={$ctx.resume} />
+                </If>
+
+                <Return
+                    value={{
+                        emit: $in.emit,
+                        uses_context: false,
+                        uses_io: false
+                    }}
+                />
+            </Case>
+
+            <Case value={Parallel.PendingState.Transform}>
+                <Call fn="transform/direct" in={$in.omit("emit")} />
+
+                <If on={$ctx.direct.is_not_null}>
+                    <Call
+                        module="transform/run"
+                        in={{
+                            eval: $in.omit("transform"),
+                            transform: $ctx.direct
+                        }}
+                    />
+
+                    <Return value={$ctx.run} />
+
+                    <Else>
+                        <Return
+                            value={{
+                                emit: $in.emit,
+                                uses_context: false,
+                                uses_io: false
+                            }}
+                        />
+                    </Else>
+                </If>
+            </Case>
+
+            <Case value={Parallel.PendingState.StringAppend}>
+                <If on={$in.resume.receipt.expression.is_not_null}>
+                    <Call
+                        module="string_append/run"
+                        in={{
+                            eval: $in.omit("resume"),
+                            cursor: $in.resume.pending.StringAppend,
+                            receipt: $in.resume.receipt.expression
+                        }}
+                    />
+
+                    <Return value={$ctx.run} />
+                </If>
+
+                <Return
+                    value={{
+                        emit: $in.emit,
+                        uses_context: false,
+                        uses_io: false
+                    }}
+                />
+            </Case>
+
+            <Case value={Parallel.PendingState.Map}>
+                <If on={$in.resume.receipt.expression.is_not_null}>
+                    <Call
+                        module="map/run"
+                        in={{
+                            eval: $in.omit("resume"),
+                            cursor: $in.resume.pending.Map,
+                            receipt: $in.resume.receipt.expression
+                        }}
+                    />
+
+                    <Return value={$ctx.run} />
+                </If>
+
+                <Return
+                    value={{
+                        emit: $in.emit,
+                        uses_context: false,
+                        uses_io: false
+                    }}
+                />
+            </Case>
+
+            <Case value={Parallel.PendingState.Future}>
+                <Call
+                    module="@/analysis/expressions/evaluate/resume_future"
+                    in={{
+                        emit: $in.emit,
+                        pending: $in.resume.pending.Future,
+                        receipt: $in.resume.receipt
+                    }}
+                />
+
+                <Return
+                    value={{
+                        emit: $ctx.resume_future.emit,
+                        expression: $ctx.resume_future.value,
+                        uses_context: false,
+                        uses_io: true
+                    }}
+                />
+            </Case>
+        </Switch>
+    </If>
+
+    <Return
+        value={{
+            emit: $in.emit,
+            uses_context: false,
+            uses_io: false
+        }}
+    />
+</Module>

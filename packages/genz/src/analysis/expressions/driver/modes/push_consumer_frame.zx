@@ -1,0 +1,22 @@
+import { FrameKind } from "../model"
+
+import type { ConsumerFrame, FrameStack } from "../model"
+
+export type Input = {
+    frames: FrameStack,
+    cf: ConsumerFrame
+}
+
+export type Output = FrameStack
+
+export default function (in: Input): Output {
+    return {
+        ...in.frames,
+        entries: in.frames.entries.push({
+            kind: FrameKind.Consumer,
+            id: 0,
+            flags: 0
+        }).value,
+        consumers: in.frames.consumers.push(in.cf).value
+    }
+}

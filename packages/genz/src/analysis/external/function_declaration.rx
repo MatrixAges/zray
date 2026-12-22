@@ -9,31 +9,26 @@
         module="build"
         in={{
             ...$ctx.call_source,
-            writer: $in.writer
+            emit: $in.emit
         }}
     />
 
     <Call
         module="function_signature"
-        in={$in.pick(
-            "frame",
-            "writer",
-            "signatures",
-            "id"
-        )}
+        in={{
+            emit: $ctx.build.emit,
+            signatures: $in.signatures,
+            id: $in.id
+        }}
     />
-
-    <Call fn="../../ast/rows/origin" in={$in.writer} />
-    <Call fn="../../ast/rows/count/declarations" in={$in.writer} />
 
     <Call
         fn="function_rows"
         in={{
-            writer: $in.writer,
-            signature: $ctx.function_signature,
+            signature: $ctx.function_signature.signature,
             span: $ctx.build.span,
-            declaration_base: $ctx.declarations,
-            field_base: $ctx.origin.field_base,
+            declaration_base: $ctx.function_signature.emit.log.decl_count,
+            field_base: $ctx.function_signature.emit.log.field_count,
             exported: $in.exported,
             uses_allocator: $ctx.build.uses_allocator,
             fallible: $ctx.call_source.fallible,
@@ -43,24 +38,27 @@
         }}
     />
 
-    <Call
-        fn="model.publishAstRows"
-        in={[
-            $in.writer,
-            $ctx.function_rows
-        ]}
-    />
+    <Task name="after_decl" out={$ctx.emitPublish}>
+        <Call
+            fn="model.emitPublish"
+            in={{
+                state: $ctx.function_signature.emit,
+                publication: $ctx.function_rows
+            }}
+        />
+    </Task>
 
     <Call
         fn="../node_headers/block/span"
         in={[
-            $ctx.declarations,
+            $ctx.function_signature.emit.log.decl_count,
             1
         ]}
     />
 
     <Return
         value={{
+            emit: $ctx.task.after_decl.state,
             span: $ctx.span,
             uses_allocator: $ctx.build.uses_allocator
         }}

@@ -2,28 +2,30 @@
     <Type from="model" as="Sort" />
     <Type from="../rows" as="AST" />
 
-    <Args in={Sort.ExecuteInput} out={Sort.ExecuteOutput} />
+    <Args in={Sort.ExecuteInput} out={Sort.ExecuteResult} />
 
-    <Call fn="@/ast/rows/uncaptured_origin" in={$in.writer} />
-    <Call fn="../rows.astDeclarationCount" in={$in.writer} />
+    <Call fn="../rows.emitOrigin" in={$in.emit} />
 
     <Call
         module="build"
         in={{
             child: $in.child,
             errors: $in.errors,
-            bases: $ctx.uncaptured_origin,
-            declaration_base: $ctx.astDeclarationCount
+            bases: {
+                ...$ctx.emitOrigin,
+                capture: null
+            },
+            declaration_base: $in.emit.log.decl_count
         }}
     />
 
     <Call fn="../rows.requireAllocation" in={$ctx.build.valid} />
 
     <Call
-        fn="../rows.appendExpressionRows"
-        in={[
-            $in.writer,
-            {
+        fn="../rows.emitPublish"
+        in={{
+            state: $in.emit,
+            publication: {
                 expression: {
                     source: $ctx.build.expressions,
                     forms: $ctx.build.forms,
@@ -31,51 +33,25 @@
                     details: {
                         extensions: $ctx.build.extra
                     }
-                }
-            }
-        ]}
-    />
-
-    <Call
-        fn="../rows.appendStatementRows"
-        in={[
-            $in.writer,
-            {
+                },
                 statement: {
                     source: $ctx.build.statements,
                     ownership: AST.AstPayloadOwnership.BorrowingText
-                }
-            }
-        ]}
-    />
-
-    <Call
-        fn="../rows.appendAstFields"
-        in={[
-            $in.writer,
-            {
+                },
                 field: {
                     source: $ctx.build.fields,
                     borrow_text: true
-                }
-            }
-        ]}
-    />
-
-    <Call
-        fn="../rows.publishAstDeclarations"
-        in={[
-            $in.writer,
-            {
+                },
                 declaration: {
                     functions: $ctx.build.declarations
                 }
             }
-        ]}
+        }}
     />
 
     <Return
         value={{
+            emit: $ctx.emitPublish.state,
             ordering: $ctx.build.ordering,
             sort: $ctx.build.sort
         }}

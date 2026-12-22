@@ -2,32 +2,37 @@ import integers from "std:integer"
 import { AstPayloadOwnership } from "ast_rows"
 import { requireAllocation } from "memory"
 
+import { emitOrigin, emitPublish } from "@/analysis/lower_state/emit"
+import {
+    collectAstSpans,
+    publishBasic,
+    publishSpan
+} from "@/analysis/statements/rows"
 import { identifier, initialize, method } from "@/ast/context"
-import { collectSpans as collect, origin, publish as publishAstRows } from "@/ast/rows"
+import { unpackSpan } from "@/ast/log"
 import { empty as emptyStatementRows } from "@/ast/statements"
-import { publishBasic as publish, publishSpan } from "@/ast/statements/publish"
 import { StatementsKind } from "@/printer/model"
 
 import { iteration_arena_name } from "../../allocator"
 import { rewind_method_name } from "../../arena_runtime/const"
 import empty from "../../statements/basic/empty"
-import { reference as unpackSpan } from "../../tasks/worker/execute"
 
-import type { AstWriter } from "ast_rows"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Loop } from "./model"
 
-export type Input = [AstWriter, Loop]
+export type Input = [EmitState, Loop]
 
 export type Output = {
+    emit: EmitState,
     loop: Loop,
     reset: u32
 }
 
 export default function (in: Input): Output {
-    const [writer, body] = in
+    const [emit, body] = in
 
     const arena = identifier({
-        state: initialize(origin(writer)),
+        state: initialize(emitOrigin(emit)),
         name: iteration_arena_name.bytes
     })
 
@@ -40,19 +45,19 @@ export default function (in: Input): Output {
 
     requireAllocation(rewind.state.valid)
 
-    const published = publishAstRows([
-        writer,
-        {
+    const after_expr = emitPublish({
+        state: emit,
+        publication: {
             expression: {
                 source: rewind.state.expressions,
                 forms: rewind.state.forms,
                 ownership: AstPayloadOwnership.BorrowingText
             }
         }
-    ])
+    }).state
 
-    const rewind_stmt = unpackSpan(publishSpan({
-        writer,
+    const rewind_res = publishSpan({
+        emit: after_expr,
         rows: {
             ...emptyStatementRows({}),
             tags: [StatementsKind.Expression],
@@ -60,40 +65,47 @@ export default function (in: Input): Output {
             expression: [rewind.id]
         },
         ownership: AstPayloadOwnership.BorrowingText
-    }))
+    })
 
-    const cleanup = unpackSpan(publish([
-        writer,
-        {
+    const rewind_stmt = unpackSpan(rewind_res.span)
+
+    const cleanup_res = publishBasic({
+        emit: rewind_res.emit,
+        basic: {
             ...empty({}),
             tags: [StatementsKind.DeferScope],
             offsets: [0],
             defer_scope_start: [rewind_stmt.start],
-            defer_scope_len: [rewind_stmt.count]
+            defer_scope_len: [rewind_stmt.len]
         }
-    ]))
+    })
 
-    const joined = unpackSpan(collect([
-        writer,
-        [
+    const cleanup = unpackSpan(cleanup_res.span)
+
+    const joined_res = collectAstSpans({
+        emit: cleanup_res.emit,
+        starts: [
             cleanup.start,
             body.start
         ],
-        [
-            cleanup.count,
+        counts: [
+            cleanup.len,
             integers.narrow(body.count)
         ],
-        [],
-        0,
-        false,
-        false
-    ]))
+        parts: [],
+        last: 0,
+        at_tail: false,
+        declarations: false
+    })
+
+    const joined = unpackSpan(joined_res.span)
 
     return {
+        emit: joined_res.emit,
         loop: {
             ...body,
             start: joined.start,
-            count: joined.count
+            count: joined.len
         },
         reset: rewind_stmt.start
     }

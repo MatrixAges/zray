@@ -3,14 +3,23 @@ export { requireAllocation } from "memory"
 
 export {
     collectSpans as collectAstSpans,
-    astExpressionCount,
-    astFieldCount,
-    astStatementCount,
-    origin as readAstOrigin,
-    publish as appendAstFields,
-    publish as appendExpressionRows,
-    publish as appendStatementRows,
-    publish as appendSelectionRows
-} from "../../ast/rows"
-export { bindingColumns } from "../../ast/statements"
+    emitOrigin as readAstOrigin,
+    publishSpan
+} from "@/analysis/lower_state/emit"
+export { bindingColumns } from "@/ast/statements"
+
 export { default as lowerType } from "../types/lowering/type_expression"
+export {
+    publishBasic,
+    publishBinding
+} from "./row_emit"
+
+export type {
+    CollectSpansInput,
+    CollectSpansOutput as SpanOutput,
+    PublishSpanInput
+} from "@/analysis/lower_state/emit"
+export type {
+    PublishBasicInput,
+    PublishBindingInput
+} from "./row_emit"

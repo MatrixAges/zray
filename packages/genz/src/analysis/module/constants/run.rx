@@ -1,7 +1,8 @@
 <Module>
     <Type from="model" as="Constants" />
+    <Type from="@/analysis/lower_state/emit" as="Emit" />
 
-    <Args in={Constants.Source} out={void} />
+    <Args in={Constants.Source} out={Emit.EmitState} />
 
     <If on={$in.rows.count.is_not_zero}>
         <Call fn="open" in={$in} />
@@ -14,42 +15,52 @@
 
         <Call fn="operations.requireAllocation" in={$ctx.object.valid} />
 
-        <Call
-            fn="operations.publishFields"
-            in={[
-                $in.writer,
-                {
-                    field: {
-                        source: $ctx.field.fields,
-                        borrow_text: true
+        <Task name="after_fields" out={$ctx.emitPublish}>
+            <Call
+                fn="operations.emitPublish"
+                in={{
+                    state: $ctx.field.source.emit,
+                    publication: {
+                        field: {
+                            source: $ctx.field.fields,
+                            borrow_text: true
+                        }
                     }
-                }
-            ]}
-        />
+                }}
+            />
+        </Task>
 
-        <Call
-            fn="operations.publishObject"
-            in={[
-                $in.writer,
-                {
-                    expression: $ctx.object.expression
-                }
-            ]}
-        />
+        <Task name="after_obj" out={$ctx.emitPublish}>
+            <Call
+                fn="operations.emitPublish"
+                in={{
+                    state: $ctx.task.after_fields.state,
+                    publication: {
+                        expression: $ctx.object.expression
+                    }
+                }}
+            />
+        </Task>
 
         <Call fn="declaration" in={$ctx.object.root} />
 
-        <Call
-            fn="@/ast/rows/publish"
-            in={[
-                $in.writer,
-                {
-                    module_declarations: {
-                        rows: $ctx.declaration,
-                        borrow_text: true
+        <Task name="after_decl" out={$ctx.emitPublish}>
+            <Call
+                fn="operations.emitPublish"
+                in={{
+                    state: $ctx.task.after_obj.state,
+                    publication: {
+                        module_declarations: {
+                            rows: $ctx.declaration,
+                            borrow_text: true
+                        }
                     }
-                }
-            ]}
-        />
+                }}
+            />
+        </Task>
+
+        <Return value={$ctx.task.after_decl.state} />
     </If>
+
+    <Return value={$in.emit} />
 </Module>

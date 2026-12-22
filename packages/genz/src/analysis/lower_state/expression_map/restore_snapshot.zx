@@ -1,0 +1,54 @@
+import type {
+    ExpressionMap as Output,
+    RestoreSnapshotInput as Input
+} from "./model"
+
+export default function (in: Input): Output {
+    if (in.map.gens.is_empty || in.keys.is_empty) {
+        return in.map
+    }
+
+    return loop({
+        count: in.map.count,
+        current_gen: in.map.current_gen,
+        gens: in.map.gens,
+        values: in.map.values,
+        index: 0
+    }, {
+        while: s => s.index < in.keys.length && s.index < in.values.length,
+        next: s => {
+            const key: u64 = in.keys[s.index]
+            const prev = in.values[s.index]
+
+            if (prev.is_not_null) {
+                const gen = s.current_gen.is_zero ? 1 : s.current_gen
+
+                const extended = loop({
+                    gens: s.gens,
+                    values: s.values
+                }, {
+                    while: cur => cur.gens.length <= key,
+                    next: cur => {
+                        cur.gens = cur.gens.push(0).value
+                        cur.values = cur.values.push(0).value
+                    }
+                })
+
+                s.count = extended.gens[key] == gen ? s.count : s.count + 1
+                s.current_gen = gen
+                s.gens = extended.gens.with(key, gen)
+                s.values = extended.values.with(key, prev)
+            } else {
+                const in_range = s.count.is_not_zero && key < s.gens.length
+
+                if (in_range && s.gens[key] == s.current_gen) {
+                    s.count -= 1
+                    s.gens = s.gens.with(key, 0)
+                }
+            }
+
+            s.index += 1
+        },
+        return: s => s.omit("index")
+    })
+}

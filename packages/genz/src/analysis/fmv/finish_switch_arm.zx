@@ -1,15 +1,17 @@
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Done } from "../functions/body/execute/statements/outcome"
 import type { SwitchCursor } from "./lower_model"
 
 export type Input = {
-    cursor: SwitchCursor,
+    emit: EmitState,
+    cursor: SwitchCursor.Omit("emit"),
     done: Done
 }
 
 export type Output = SwitchCursor
 
 export default function (in: Input): Output {
-    const { cursor, done } = in
+    const { emit, cursor, done } = in
 
     const fmv = cursor.fmv
 
@@ -21,6 +23,7 @@ export default function (in: Input): Output {
 
     return {
         ...cursor,
+        emit,
         receipt: null,
         running: true,
         fmv: {

@@ -3,21 +3,60 @@
 
     <Args in={Phase.Resume} out={Phase.Outcome} />
 
-    <Call fn="init_switch" in={$in} />
+    <Call
+        fn="init_switch"
+        in={{
+            source: $in.source.omit("emit"),
+            state: $in.state,
+            reply: $in.reply
+        }}
+    />
 
     <If on={$ctx.init_switch.match_outcome.is_not_null}>
-        <Return value={$ctx.init_switch.match_outcome} />
+        <Return
+            value={{
+                ...$ctx.init_switch.match_outcome,
+                emit: $in.source.emit
+            }}
+        />
     </If>
 
     <If on={$ctx.init_switch.cursor.is_not_null}>
         <Loop on={$in.running}>
-            <Call module="lower_switch_step" in={$ctx.init_switch.cursor} />
+            <Call
+                module="lower_switch_step"
+                in={{
+                    ...$ctx.init_switch.cursor,
+                    emit: $in.source.emit
+                }}
+            />
         </Loop>
 
-        <Return value={$ctx.lower_switch_step.outcome ?? $ctx.init_switch.fallback} />
+        <If on={$ctx.lower_switch_step.outcome.is_not_null}>
+            <Return
+                value={{
+                    ...$ctx.lower_switch_step.outcome,
+                    emit: $ctx.lower_switch_step.emit
+                }}
+            />
+
+            <Else>
+                <Return
+                    value={{
+                        ...$ctx.init_switch.fallback,
+                        emit: $ctx.lower_switch_step.emit
+                    }}
+                />
+            </Else>
+        </If>
 
         <Else>
-            <Return value={$ctx.init_switch.fallback} />
+            <Return
+                value={{
+                    ...$ctx.init_switch.fallback,
+                    emit: $in.source.emit
+                }}
+            />
         </Else>
     </If>
 </Module>

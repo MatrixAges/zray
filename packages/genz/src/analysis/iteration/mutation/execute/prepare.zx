@@ -2,8 +2,8 @@ import decodeCollectionKind from "core/expression_table/decode/collection_kind"
 import { CollectionKind, ExpressionKind } from "core/expression_table/kinds"
 import columns from "memory/columns"
 
+import { emitOrigin } from "@/analysis/lower_state/emit"
 import lowerType from "@/analysis/types/lowering/type_expression"
-import { origin as readAstOrigin } from "@/ast/rows"
 
 import { Mode } from "../model"
 import bindOperand from "./bind_operand"
@@ -12,9 +12,9 @@ import type { Binding } from "../model"
 import type { Operands, Plan as Output, Progress as Input } from "./model"
 
 export default function (in: Input): Output {
-    const { cursor, value } = in
+    const { emit, cursor, value } = in
     const { source } = cursor
-    const { lower, writer, expressions, id } = source
+    const { expressions, id } = source
 
     const row: u64 = id
     const kind = expressions.kinds[row]
@@ -27,6 +27,7 @@ export default function (in: Input): Output {
 
     if (value.is_null) {
         return {
+            emit,
             request: {
                 cursor,
                 child: target_id
@@ -34,10 +35,12 @@ export default function (in: Input): Output {
         }
     }
 
-    const bound = bindOperand({
-        writer,
+    const bound_res = bindOperand({
+        emit,
         value
     })
+
+    const bound = bound_res.binding
 
     if (!updating) {
         const operation =
@@ -76,6 +79,7 @@ export default function (in: Input): Output {
         }
 
         return {
+            emit: bound_res.emit,
             request: {
                 cursor: {
                     ...cursor,
@@ -88,6 +92,7 @@ export default function (in: Input): Output {
 
     if (mode == Mode.Update && cursor.index.is_null) {
         return {
+            emit: bound_res.emit,
             request: {
                 cursor: {
                     ...cursor,
@@ -106,24 +111,28 @@ export default function (in: Input): Output {
 
     const list_type = expressions.types[target_id]
 
-    const list_layout = lowerType([
-        lower,
-        list_type,
-        true
-    ])
+    const list_res = lowerType({
+        state: bound_res.emit,
+        type_id: list_type,
+        iteration: true
+    })
 
-    const result_layout = match mode {
-        Mode.Update => 0,
-        _ => lowerType([
-            lower,
-            expressions.types[row],
-            true
-        ])
+    const result_res = match mode {
+        Mode.Update => ({
+            state: list_res.state,
+            id: 0
+        }),
+        _ => lowerType({
+            state: list_res.state,
+            type_id: expressions.types[row],
+            iteration: true
+        })
     }
 
-    const current = readAstOrigin(writer)
+    const current = emitOrigin(result_res.state)
 
     return {
+        emit: result_res.state,
         ready: {
             mode,
             target: cursor.target ?? bound,
@@ -131,8 +140,8 @@ export default function (in: Input): Output {
             value: mode == Mode.Pop ? blank : bound,
             detached: source.store_backed.is_not_empty &&
                 source.store_backed[target_id],
-            list_layout,
-            result_layout,
+            list_layout: list_res.id,
+            result_layout: result_res.id,
             bases: current
         }
     }

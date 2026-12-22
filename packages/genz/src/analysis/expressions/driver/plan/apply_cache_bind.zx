@@ -1,0 +1,26 @@
+import { bind as cacheBind } from "@/analysis/lower_state"
+
+import type { LowerState } from "@/analysis/lower_state"
+
+export type Input = {
+    lower: LowerState,
+    key: u32,
+    value: u32
+}
+
+export type Output = {
+    lower: LowerState,
+    binding: {
+        key: u32,
+        previous?: u32
+    }
+}
+
+export default function (in: Input): Output {
+    const res = cacheBind({ map: in.lower.cache, key: in.key, value: in.value })
+
+    return {
+        lower: { ...in.lower, cache: res.map },
+        binding: res.binding
+    }
+}

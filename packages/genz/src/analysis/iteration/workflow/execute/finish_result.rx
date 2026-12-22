@@ -32,14 +32,15 @@
         <Call
             fn="continuation/make_exit_skipped"
             in={{
-                source: $in[0].source,
-                value: $ctx.publish,
+                source: $in[0].source.omit("result"),
+                value: $ctx.publish.value,
                 history: $in[0].history
             }}
         />
 
         <Return
             value={{
+                emit: $ctx.publish.emit,
                 next: {
                     continuation: $ctx.make_exit_skipped
                 }
@@ -51,13 +52,14 @@
         <Call
             fn="continuation/make_exit_outer"
             in={{
-                source: $in[0].source,
-                value: $ctx.publish
+                source: $in[0].source.omit("result"),
+                value: $ctx.publish.value
             }}
         />
 
         <Return
             value={{
+                emit: $ctx.publish.emit,
                 next: {
                     drain: true,
                     continuation: $ctx.make_exit_outer
@@ -69,8 +71,14 @@
     <Call
         fn="finish_value"
         in={[
-            $in[0].source,
-            $ctx.publish,
+            {
+                ...$in[0].source.omit("result"),
+                result: {
+                    ...$in[0].source.result.omit("emit"),
+                    emit: $ctx.publish.emit
+                }
+            },
+            $ctx.publish.value,
             null,
             null
         ]}
@@ -78,7 +86,8 @@
 
     <Return
         value={{
-            expression: $ctx.finish_value
+            emit: $ctx.finish_value.emit,
+            expression: $ctx.finish_value.value
         }}
     />
 </Module>

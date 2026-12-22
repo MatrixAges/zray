@@ -3,14 +3,12 @@ import { ExpressionsBuiltinName } from "@/printer/model"
 
 import { slotPointer } from "../claim"
 import { context_name } from "../const"
-import retainSlotName from "../retain_slot_name"
+import slotName from "../slot_name"
 import { parent_name } from "./const"
 
 import type { State as Input, Readable as Output } from "./model"
 
 export default function (in: Input): Output {
-    const writer = in.source.writer
-
     const context = identifier({
         state: in.context,
         name: context_name.bytes
@@ -43,7 +41,6 @@ export default function (in: Input): Output {
             if (in.source.readable[index]) {
                 const pointer = slotPointer({
                     state: current.state.context,
-                    writer,
                     context: context.id,
                     slot: in.source.mapping[index]
                 })
@@ -59,12 +56,7 @@ export default function (in: Input): Output {
                     context: type_node.state
                 }
 
-                const name = retainSlotName([
-                    writer,
-                    index
-                ])
-
-                current.names = current.names.push(name).value
+                current.names = current.names.push(slotName(index)).value
                 current.types = current.types.push(type_node.id).value
                 current.values = current.values.push(pointer.id).value
             }

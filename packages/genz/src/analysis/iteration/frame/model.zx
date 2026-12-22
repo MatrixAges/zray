@@ -1,8 +1,8 @@
-import type { AstWriter } from "ast_rows"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { StatementsKind } from "@/printer/model"
 
 export type Input = {
-    writer: AstWriter,
+    emit: EmitState,
     condition: u32,
     scratch: bool,
     expression_base: u32,
@@ -46,4 +46,7 @@ export type Publication = [
     Branch?
 ]
 
-export type Output = u64
+export type Output = {
+    emit: EmitState,
+    span: u64
+}

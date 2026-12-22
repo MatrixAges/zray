@@ -1,60 +1,46 @@
 import { value as lowerValue } from "@/analysis/expressions/evaluate"
 
-import { PendingState, ValueMode } from "./model"
+import { ValueMode } from "./model"
 
 import type { LoweringTermRequest } from "lowering_host"
 import type {
-    Resume as ValueResume,
-    ValueModelOutput as ValueOutput
+    Request as Work,
+    ValueModelInput,
+    ValueSavedOutput
 } from "@/analysis/expressions/evaluate"
-import type { Dispatch as Output, Evaluation as Input } from "./model"
+import type { EmitState } from "@/analysis/lower_state/emit"
+
+export type Input = ValueModelInput.Omit("forced_capture", "forced_tuple") & {
+    mode: ValueMode
+}
+
+export type Output = {
+    emit: EmitState,
+    expression?: u32,
+    term?: LoweringTermRequest,
+    work?: Work,
+    pending?: ValueSavedOutput
+}
 
 export default function (in: Input): Output {
-    const mode = in.value_mode
-
-    const previous: ValueOutput? = match {
-        in.resume.is_not_null && in.resume.state.pending.is_not_null =>
-            match in.resume.state.pending {
-                PendingState.Value(value) => value,
-                _ => null
-            },
-        _ => null
-    }
-
-    const resumed: ValueResume? = match {
-        in.resume.is_not_null && previous.is_not_null => {
-            state: previous,
-            receipt: in.resume.receipt
-        },
-        _ => null
-    }
-
     const result = lowerValue({
-        shared: in.update.shared,
-        active: in.store.active,
-        cache: in.splice.regular,
-        flags: in.projection.flags,
-        frame: in.frame,
-        writer: in.writer,
-        expressions: in.expressions.pick(
-            "kinds",
-            "types",
-            "lhs",
-            "rhs",
-            "extra",
-            "strings"
-        ),
+        shared: in.shared,
+        active: in.active,
+        cache: in.cache,
+        flags: in.flags,
+        emit: in.emit,
+        expressions: in.expressions,
         functions: in.functions,
         native_names: in.native_names,
         types: in.types,
         id: in.id,
-        selected: in.projection.selected,
-        unboxed: in.projection.unboxed,
-        queries: in.store.queries,
-        value_functions: in.projection.value_functions,
-        forced_capture: mode == ValueMode.Capture,
-        forced_tuple: mode == ValueMode.Tuple,
-        resume: resumed
+        selected: in.selected,
+        unboxed: in.unboxed,
+        queries: in.queries,
+        value_functions: in.value_functions,
+        forced_capture: in.mode == ValueMode.Capture,
+        forced_tuple: in.mode == ValueMode.Tuple,
+        resume: in.resume
     })
 
     const term: LoweringTermRequest? = match {
@@ -65,14 +51,20 @@ export default function (in: Input): Output {
         _ => null
     }
 
-    const pending: PendingState? = match {
-        result.work.is_not_null => PendingState.Value(result),
+    const pending: ValueSavedOutput? = match {
+        result.work.is_not_null => {
+            tuple: result.tuple,
+            conditional: result.conditional,
+            capture: result.capture,
+            dereference: result.dereference,
+            expression: result.expression,
+            term: result.term
+        },
         _ => null
     }
 
     return {
-        uses_context: false,
-        uses_io: false,
+        emit: result.emit,
         expression: result.expression,
         term,
         work: result.work,

@@ -3,36 +3,39 @@ import { requireAllocation } from "memory"
 
 import { resultOwner } from "@/analysis/allocator"
 import { allocator_name } from "@/analysis/construction"
+import { emitOrigin, emitPublish } from "@/analysis/lower_state/emit"
 import {
     call,
     expressionStatement,
     identifier,
     initialize
 } from "@/ast/context"
-import { effects, origin, publish as publishAstRows } from "@/ast/rows"
-import { publishSpan } from "@/ast/statements/publish"
+import { effects } from "@/ast/rows"
 
 import { policy as transactionMode } from "../../store/transaction"
+import { publishSpan } from "../rows"
 import resultPublish from "./result_publish"
 
-import type { Body, Input as Emit } from "./model"
+import type { EmitState } from "@/analysis/lower_state/emit"
+import type { BodyEmit, Input as Emit } from "./model"
 
 export type Input = Emit.Pick("context") & {
-    callee: u32
+    emit: EmitState,
+    callee: u32,
+    consumed_previous: bool
 }
 
-export type Output = Body
+export type Output = BodyEmit
 
 export default function (in: Input): Output {
-    const { context, callee } = in
-    const { frame, writer } = context
+    const { emit, context, callee } = in
 
     const transaction = transactionMode([
         context.store_mode,
         context.store_count
     ])
 
-    const bases = origin(writer)
+    const bases = emitOrigin(emit)
 
     const base_state = initialize({
         capture: null,
@@ -75,27 +78,27 @@ export default function (in: Input): Output {
 
     requireAllocation(body.valid)
 
-    const published_expr = publishAstRows([
-        writer,
-        {
+    const published_expr = emitPublish({
+        state: emit,
+        publication: {
             expression: {
                 source: body.expressions,
                 forms: body.forms,
                 ownership: AstPayloadOwnership.Owned
             }
         }
-    ])
+    })
 
-    const span = publishSpan({
-        writer,
+    const spanned = publishSpan({
+        emit: published_expr.state,
         rows: body.statements,
         variables: null,
         ownership: AstPayloadOwnership.Owned
     })
 
-    const published_effects = publishAstRows([
-        writer,
-        {
+    const published_effects = emitPublish({
+        state: spanned.emit,
+        publication: {
             effects: {
                 ...effects([
                     body.serial,
@@ -105,17 +108,19 @@ export default function (in: Input): Output {
                 input: true
             }
         }
-    ])
+    })
+
+    const res = resultPublish({
+        emit: published_effects.state,
+        parts: [spanned.span],
+        transaction,
+        commit_apply: context.commit_apply,
+        value: null
+    })
 
     return {
-        span: resultPublish({
-            frame,
-            writer,
-            parts: [span],
-            transaction,
-            commit_apply: context.commit_apply,
-            value: null
-        }),
-        consumed_previous: false
+        emit: res.emit,
+        span: res.span,
+        consumed_previous: in.consumed_previous
     }
 }

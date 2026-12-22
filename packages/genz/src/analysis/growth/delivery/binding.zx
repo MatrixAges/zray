@@ -1,31 +1,49 @@
-import { publishBinding } from "@/ast/statements/publish"
+import { AstPayloadOwnership } from "ast_rows"
+
+import { emitPublish } from "@/analysis/lower_state/emit"
+import { packSpan } from "@/ast/log"
+import { empty } from "@/ast/statements"
 import { StatementsKind } from "@/printer/model"
 
-import type { AstWriter } from "ast_rows"
+import type { EmitState } from "@/analysis/lower_state/emit"
 
-export type Input = [AstWriter, u8[], u32]
+export type Input = [EmitState, u8[], u32]
 
-export type Output = u64
+export type Output = {
+    emit: EmitState,
+    span: u64
+}
 
 export default function (in: Input): Output {
-    const [writer, name, value] = in
+    const [emit, name, value] = in
 
-    return publishBinding({
-        writer,
-        rows: {
-            tags: [StatementsKind.Variable],
-            offsets: [0],
-            constant_name: [],
-            constant_type_expr: [],
-            constant_value: [],
-            constant_exported: [],
-            variable_name: [name],
-            variable_type_expr: [null],
-            variable_value: [value],
-            variable_exported: [false],
-            discard: [],
-            break_value_label: [],
-            break_value_value: []
+    const start = emit.log.stmt_count
+
+    const published = emitPublish({
+        state: emit,
+        publication: {
+            statement: {
+                source: {
+                    ...empty({}),
+                    tags: [StatementsKind.Variable],
+                    offsets: [0]
+                },
+                variables: {
+                    variable_name: [name],
+                    variable_type_expr: [null],
+                    variable_value: [value],
+                    variable_exported: [false]
+                },
+                ownership: AstPayloadOwnership.Borrowed
+            }
         }
     })
+
+    return {
+        emit: published.state,
+        span: packSpan({
+            start,
+            len: 1
+        })
+    }
 }

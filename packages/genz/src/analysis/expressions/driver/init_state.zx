@@ -1,0 +1,23 @@
+import { emptyFrames, emptyReceipt } from "./modes"
+
+import type { EmitState } from "@/analysis/lower_state/emit"
+import type { DriverState, FrameStack, NextAction } from "./model"
+
+export type Input = {
+    emit: EmitState,
+    next: NextAction,
+    frames?: FrameStack
+}
+
+export type Output = DriverState
+
+export default function (in: Input): Output {
+    return {
+        emit: in.emit,
+        frames: in.frames ?? emptyFrames({}),
+        next: in.next,
+        running: true,
+        result_value: 0,
+        result_receipt: emptyReceipt({})
+    }
+}

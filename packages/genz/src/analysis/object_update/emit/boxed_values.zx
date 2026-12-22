@@ -1,26 +1,28 @@
-import { astFieldCount } from "@/ast/rows"
-
 import boxedStep from "./boxed_step"
 
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { BoxProgress, Boxes, Cursor } from "./update_model"
 
 export type Input = {
+    emit: EmitState,
     cursor: Cursor.Pick("source", "box_progress"),
     value?: u32
 }
 
 export type Output = {
+    emit: EmitState,
     progress?: BoxProgress,
     ready?: Boxes,
     child?: u32
 }
 
 export default function (in: Input): Output {
-    const { cursor, value } = in
+    const { emit, cursor, value } = in
     const { source } = cursor
 
     if (source.selected) {
         return {
+            emit,
             ready: {
                 spans: []
             }
@@ -50,34 +52,42 @@ export default function (in: Input): Output {
         }
     }
 
-    const resolve = match {
+    const resolved = match {
         value.is_not_null => boxedStep({
+            emit,
             source,
             progress,
             value
         }),
-        _ => progress
+        _ => {
+            emit,
+            progress
+        }
     }
 
-    if (resolve.row == count) {
+    if (resolved.progress.row == count) {
+        const field_base = resolved.emit.log.field_count
+
         return {
+            emit: resolved.emit,
             ready: {
                 boxed: {
-                    values: resolve.values,
-                    field_base: astFieldCount(source.writer)
+                    values: resolved.progress.values,
+                    field_base
                 },
-                spans: resolve.spans
+                spans: resolved.progress.spans
             }
         }
     }
 
     const child = match {
         positions.is_empty => source.change.field_value,
-        _ => source.fields[positions[resolve.row]]
+        _ => source.fields[positions[resolved.progress.row]]
     }
 
     return {
-        progress: resolve,
+        emit: resolved.emit,
+        progress: resolved.progress,
         child
     }
 }

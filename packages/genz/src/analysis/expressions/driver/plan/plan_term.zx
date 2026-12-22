@@ -1,0 +1,48 @@
+import { LowerTerm } from "lowering_host"
+
+import { emptyMode } from "../modes"
+
+import type { CompactEvalMode } from "../model"
+
+export type Input = {
+    id: u32,
+    op: LowerTerm
+}
+
+export type Output = {
+    id: u32,
+    mode: CompactEvalMode,
+    is_sort_transform: bool
+}
+
+export default function (in: Input): Output {
+    const { id, op } = in
+
+    return match op {
+        LowerTerm.Match => {
+            id,
+            mode: { ...emptyMode({}), match_layout: false },
+            is_sort_transform: false
+        },
+        LowerTerm.BufferedCollection => {
+            id,
+            mode: emptyMode({}),
+            is_sort_transform: false
+        },
+        LowerTerm.RemovedCollection => {
+            id,
+            mode: { ...emptyMode({}), collection_removed: true },
+            is_sort_transform: false
+        },
+        LowerTerm.Transform => {
+            id,
+            mode: emptyMode({}),
+            is_sort_transform: true
+        },
+        _ => {
+            id,
+            mode: { ...emptyMode({}), scope_iteration: true },
+            is_sort_transform: false
+        }
+    }
+}

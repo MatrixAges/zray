@@ -1,0 +1,57 @@
+import { Names } from "@/analysis/binding/scope/model"
+import { reserveContext } from "@/analysis/functions/body/execute/driver"
+
+import buildEntryBody from "./build_entry_body"
+import emptyOperation from "./empty_operation"
+import entryRequestCount from "./entry_request_count"
+import initEmit from "./init_emit"
+
+import type { EntryDriverInput } from "@/analysis/lower_state"
+import type { EmitState } from "@/analysis/lower_state/emit"
+import type { EntryLoopState } from "./model"
+
+export type Input = EntryDriverInput
+
+export type Output = EntryLoopState
+
+export default function (in: Input): Output {
+    const req_count = entryRequestCount(in.program)
+    const body = buildEntryBody(in.program)
+
+    const raw_emit = initEmit({
+        program: in.program,
+        function_count: req_count
+    })
+
+    const has_body = !in.program.type_only ||
+        (in.program.c_exports.is_not_null &&
+            in.program.c_exports.count.is_not_zero)
+
+    const emit: EmitState = match {
+        has_body => {
+            log: raw_emit.log,
+            cache: raw_emit.cache,
+            lower: reserveContext({
+                lower: raw_emit.lower,
+                symbols: body.symbols.types.length,
+                expressions: body.expressions.kinds.length,
+                program_expressions: body.expressions.kinds.length,
+                name_source: Names.Own
+            })
+        },
+        _ => raw_emit
+    }
+
+    return {
+        emit,
+        program: in.program,
+        body,
+        entry_state: null,
+        reply: emptyOperation({}),
+        view_scope: null,
+        saved_parent_body: null,
+        saved_parent_scope: null,
+        valid: true,
+        running: true
+    }
+}

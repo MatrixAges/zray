@@ -1,0 +1,86 @@
+import integers from "std:integer"
+
+import { markUsed } from "@/analysis/lower_state"
+
+import type { LowerState } from "@/analysis/lower_state"
+
+export type Input = {
+    lower: LowerState,
+    used_symbol?: u32,
+    used_scratch?: bool,
+    used_string_append?: u32
+}
+
+export type Output = LowerState
+
+export default function (in: Input): Output {
+    const with_sym = markUsedSymbol(in.lower, in.used_symbol)
+
+    const used_scratch = in.used_scratch
+
+    const with_scratch = match {
+        used_scratch.is_not_null =>
+            markScratchFlag(with_sym, used_scratch),
+        _ => with_sym
+    }
+
+    const used_sa = in.used_string_append
+
+    return match {
+        used_sa.is_not_null =>
+            markStringAppendUsed(with_scratch, used_sa),
+        _ => with_scratch
+    }
+}
+
+function markUsedSymbol(lower: LowerState, sym: u32?): LowerState {
+    if (sym.is_null) {
+        return lower
+    }
+
+    const idx: u64 = sym
+
+    if (idx >= lower.used.length || lower.used[idx]) {
+        return lower
+    }
+
+    return markUsed({
+        state: {
+            ...lower,
+            used: copy(lower.used)
+        },
+        index: idx
+    })
+}
+
+function markScratchFlag(lower: LowerState, is_iter: bool): LowerState {
+    const bit: u64 = is_iter ? 2 : 1
+    const prev: u64 = lower.placement.used
+    const next = integers.narrow(integers.orBits(prev, bit))
+
+    return {
+        ...lower,
+        placement.used: next
+    }
+}
+
+function markStringAppendUsed(lower: LowerState, depth: u32): LowerState {
+    const len = lower.string_appends.length
+    const steps: u64 = depth
+
+    if (len.is_zero || steps >= len) {
+        return lower
+    }
+
+    const idx = len - 1 - steps
+    const cur = lower.string_appends[idx]
+
+    if (cur.used) {
+        return lower
+    }
+
+    return {
+        ...lower,
+        string_appends: copy(lower.string_appends).with(idx, { ...cur, used: true })
+    }
+}

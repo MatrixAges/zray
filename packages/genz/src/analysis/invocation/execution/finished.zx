@@ -1,11 +1,13 @@
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Invocation as Output } from "./model"
 
-export type Input = [u32, bool]
+export type Input = [EmitState, u32, bool]
 
 export default function (in: Input): Output {
-    const [root, uses_context] = in
+    const [emit, root, uses_context] = in
 
     return {
+        emit,
         value: {
             root,
             parts: [],

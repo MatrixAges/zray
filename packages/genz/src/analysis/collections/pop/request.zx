@@ -1,3 +1,4 @@
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Input as Bases } from "@/ast/context"
 import type { Input as Element } from "../../state/elements"
 import type { Operation } from "../workflow"
@@ -19,6 +20,10 @@ export type Source =
         "shared",
         "detached"
     ) & Pop.Pick("element_type", "length")
+
+export type RunInput = Source & {
+    emit: EmitState
+}
 
 export type Input = [
     Source,

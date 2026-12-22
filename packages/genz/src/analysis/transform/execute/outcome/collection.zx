@@ -1,11 +1,13 @@
 import { Outcome } from "../run_model"
 
-import type { CollectionTail } from "../run_model"
-
-export type Input = CollectionTail
-
-export type Output = Outcome
+import type {
+    CollectionPrepared as Input,
+    Dispatch as Output
+} from "../run_model"
 
 export default function (in: Input): Output {
-    return Outcome.Collection(in)
+    return {
+        emit: in.emit,
+        outcome: Outcome.Collection(in.tail)
+    }
 }

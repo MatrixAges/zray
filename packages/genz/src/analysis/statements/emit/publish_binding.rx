@@ -3,8 +3,7 @@
     <Type from="../../value/call/argument/borrow/model" as="Borrow" />
 
     <Args
-        in={{
-            source: Emit.Prepared,
+        in={Emit.PreparedInput & {
             borrowed: Borrow.BorrowedOperand
         }}
         out={Emit.Outcome}
@@ -13,34 +12,31 @@
     <Call
         fn="binding"
         in={[
-            $in.source.statement,
+            $in.emit,
+            $in.prepared.statement,
             $in.borrowed
         ]}
     />
 
-    <If on={$ctx.binding.publication.is_not_null}>
-        <Call
-            module="../../binding/execute/write_binding"
-            in={$ctx.binding.publication}
-        />
+    <Call
+        module="../../binding/execute/write_binding"
+    />
 
-        <Call
-            fn="publish"
-            in={[
-                $in.source.statement.context.writer,
-                $in.source.statement.index,
-                $in.source.prefix,
-                $ctx.write_binding,
-                false
-            ]}
-        />
+    <Call
+        fn="publish"
+        in={[
+            $ctx.write_binding.emit,
+            $in.prepared.statement.index,
+            $in.prepared.prefix,
+            $ctx.write_binding.span,
+            false
+        ]}
+    />
 
-        <Return
-            value={{
-                emitted: $ctx.publish
-            }}
-        />
-    </If>
-
-    <Return value={{}} />
+    <Return
+        value={{
+            emit: $ctx.publish.emit,
+            emitted: $ctx.publish.committed
+        }}
+    />
 </Module>

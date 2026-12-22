@@ -2,14 +2,16 @@ import { reference as unpackSpan } from "@/analysis/tasks/worker/execute"
 
 import { Action } from "../model"
 
-import type { StatementCases } from "lowering_host"
-import type { Step, StepResult as Output } from "./model"
+import type { StatementCases } from "./model"
+import type { Step, StepResult } from "./model"
 
 export type Input = {
     step: Step,
     comparison?: u32,
     literal?: u32
 }
+
+export type Output = StepResult.Omit("emit")
 
 export default function (in: Input): Output {
     const { state, placement, action, child } = in.step

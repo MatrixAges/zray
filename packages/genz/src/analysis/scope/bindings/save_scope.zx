@@ -1,0 +1,27 @@
+import type { Input as ScopeInput } from "./model"
+import type { SavedScope } from "./step_model"
+
+export type Input = ScopeInput
+
+export type Output = SavedScope
+
+export default function (in: Input): Output {
+    return {
+        ...in.omit(
+            "selection",
+            "types",
+            "expressions",
+            "names",
+            "symbol_types",
+            "loop_fields",
+            "shared",
+            "layout"
+        ),
+        selection: in.selection.pick(
+            "changes",
+            "borrowed",
+            "alias_sources",
+            "iteration"
+        )
+    }
+}

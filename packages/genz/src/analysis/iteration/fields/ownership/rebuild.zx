@@ -1,9 +1,9 @@
-import host from "lowering_host"
-import { StoredType } from "lowering_host"
+import { emitMaterialize } from "@/analysis/lower_state/emit"
+import { Representation } from "@/ast/builder/types"
 
 import type { Input as Execution, Output as Rebuilt } from "./execute_model"
 
-export type Input = Execution.Pick("frame", "type_id", "layout") & {
+export type Input = Execution.Pick("emit", "type_id", "layout") & {
     replacements: u32[],
     spans: u64[]
 }
@@ -11,11 +11,24 @@ export type Input = Execution.Pick("frame", "type_id", "layout") & {
 export type Output = Rebuilt
 
 export default function (in: Input): Output {
-    const layout =
-        in.layout ?? host.materializeType(in.frame, in.type_id, StoredType.Layout)
+    if (in.layout.is_not_null) {
+        return {
+            emit: in.emit,
+            layout: in.layout,
+            replacements: in.replacements,
+            spans: in.spans
+        }
+    }
+
+    const mat = emitMaterialize({
+        state: in.emit,
+        type_id: in.type_id,
+        representation: Representation.Layout
+    })
 
     return {
-        layout,
+        emit: mat.state,
+        layout: mat.id,
         replacements: in.replacements,
         spans: in.spans
     }

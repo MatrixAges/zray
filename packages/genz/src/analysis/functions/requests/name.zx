@@ -13,9 +13,14 @@ export default function (in: Input): Output {
         value: in.id
     })
 
-    return match {
-        in.variant == Variant.Regular => name,
-        in.variant == Variant.Value => name.concat(value_suffix.bytes).value,
-        _ => name.concat(thread_suffix.bytes).value
+    if (in.variant == Variant.Regular) {
+        return name
     }
+
+    const suffix = match in.variant {
+        Variant.Value => value_suffix.bytes,
+        _ => thread_suffix.bytes
+    }
+
+    return copy(name).concat(suffix).value
 }

@@ -1,9 +1,8 @@
-import type { AstWriter } from "ast_rows"
-import type { Lowering } from "lowering_host"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Output } from "../model"
 
 export type Execute = {
-    writer: AstWriter,
+    state: EmitState,
     type_id: u32,
     value: u32,
     state_active: bool,
@@ -18,13 +17,12 @@ export type Selection = Execute.Pick(
     "type_kinds"
 )
 
-export type Wrap = Selection & Execute.Pick("writer") & {
-    lower: Lowering,
-    value: u32,
-    owned?: bool
+export type PublishAst = {
+    state: EmitState,
+    output: Output
 }
 
-export type PublishAst = {
-    writer: AstWriter,
-    output: Output
+export type Published = {
+    state: EmitState,
+    root: u32
 }

@@ -1,0 +1,75 @@
+import type { Probe, State as ExpressionMap } from "../../expressions/cache"
+
+export type { Probe, State as ExpressionMap } from "../../expressions/cache"
+
+export type Binding = {
+    key: u32,
+    previous?: u32
+}
+
+export type RemoveResult = {
+    map: ExpressionMap,
+    removed: bool
+}
+
+export type BindResult = {
+    map: ExpressionMap,
+    binding: Binding
+}
+
+export type ObserveResult = {
+    map: ExpressionMap,
+    prior: u64
+}
+
+export type ReadResult = {
+    value?: u32,
+    reads: u64[]
+}
+
+export type KeyInput = {
+    map: ExpressionMap,
+    key: u32
+}
+
+export type PutInput = {
+    map: ExpressionMap,
+    key: u32,
+    value: u32
+}
+
+export type KeysInput = {
+    map: ExpressionMap,
+    keys: u32[]
+}
+
+export type RestoreEntryInput = {
+    map: ExpressionMap,
+    key: u32,
+    previous?: u32
+}
+
+export type RestoreBindingInput = {
+    map: ExpressionMap,
+    binding: Binding
+}
+
+export type RestoreSnapshotInput = {
+    map: ExpressionMap,
+    keys: u32[],
+    values: u32?[]
+}
+
+export type ObserveInput = {
+    map: ExpressionMap,
+    key: u32,
+    value: u32,
+    reads: u64[]
+}
+
+export type ReadInput = {
+    map: ExpressionMap,
+    key: u32,
+    reads: u64[],
+    probe: Probe
+}

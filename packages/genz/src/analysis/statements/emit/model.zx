@@ -1,3 +1,4 @@
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Receipt, Request as Work } from "../../expressions/evaluate"
 import type {
     Pending as Parallel,
@@ -15,6 +16,11 @@ export type Input = {
     route: u8
 }
 
+export type PrefixInput = {
+    emit: EmitState,
+    statement: Input
+}
+
 export type Output = Committed?
 
 export type Prepared = Plan & {
@@ -22,24 +28,36 @@ export type Prepared = Plan & {
     receipt?: Receipt
 }
 
+export type PreparedInput = {
+    emit: EmitState,
+    prepared: Prepared
+}
+
 export type Body = {
     span: u64,
     consumed_previous: bool
 }
 
+export type BodyEmit = Body & {
+    emit: EmitState
+}
+
 export type Result = {
+    emit: EmitState,
     statement: Input,
     sparse?: Sparse,
     receipt?: Receipt
 }
 
 export type ResultOutcome = {
+    emit: EmitState,
     sparse?: Sparse,
     body?: Body,
     work?: Work
 }
 
 export type Outcome = {
+    emit: EmitState,
     sparse?: Sparse,
     store_write?: u32,
     atomic_write?: u32,
@@ -52,6 +70,7 @@ export type Outcome = {
 }
 
 export type ParallelEmission = {
-    source: Prepared,
+    index: u64,
+    prefix: u64,
     outcome: ParallelOutcome
 }

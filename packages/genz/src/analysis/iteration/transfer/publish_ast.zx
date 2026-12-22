@@ -1,25 +1,26 @@
+import integers from "std:integer"
 import { AstAllocation, AstPayloadOwnership } from "ast_rows"
 import { requireAllocation } from "memory"
 
-import { astStatementCount, publish as publishAstRows } from "@/ast/rows"
-
-import { word_radix } from "../../node_headers/block"
+import { emitPublish } from "@/analysis/lower_state/emit"
+import { packSpan } from "@/ast/log"
 
 import type { Published as Output, PublishAst as Input } from "./execute_model"
 
 export default function (in: Input): Output {
-    const [writer, output] = in
+    const [emit, output] = in
 
     requireAllocation(output.valid)
 
-    const start =
-        astStatementCount(writer) + output.statements.tags.length
+    const start: u32 = integers.narrow(
+        emit.log.stmt_count + output.statements.tags.length
+    )
 
-    const count = output.prefix.tags.length
+    const count: u32 = integers.narrow(output.prefix.tags.length)
 
-    const published = publishAstRows([
-        writer,
-        {
+    const next_emit = emitPublish({
+        state: emit,
+        publication: {
             expression: {
                 source: output.expressions,
                 forms: output.forms,
@@ -31,23 +32,27 @@ export default function (in: Input): Output {
             },
             body: match {
                 count.is_zero => null,
-                _ => {
+                _ => ({
                     source: output.prefix,
                     variables: output.variables,
                     ownership: AstPayloadOwnership.Owned
-                }
+                })
             },
             effects: {
                 serial: output.serial,
                 allocation: AstAllocation.Required
             }
         }
-    ])
+    }).state
 
     return {
+        emit: next_emit,
         root: output.root,
         cached: output.record.value,
         record: output.record,
-        span: start * word_radix + count
+        span: packSpan({
+            start,
+            len: count
+        })
     }
 }

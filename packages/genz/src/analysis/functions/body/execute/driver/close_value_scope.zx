@@ -1,0 +1,53 @@
+import type { EmitState } from "@/analysis/lower_state/emit"
+import type { ValueScopeFrame } from "./model"
+
+export type Input = {
+    emit: EmitState,
+    scope: ValueScopeFrame
+}
+
+export type Output = EmitState
+
+export default function (in: Input): Output {
+    const lower = in.emit.lower
+    const prev_flags = lower.flags
+    const scope = in.scope
+
+    const next_abi = match {
+        scope.has_abi_state => scope.prior_abi_state,
+        _ => prev_flags.abi_state
+    }
+
+    const next_value = match {
+        scope.has_output => scope.prior_value_output,
+        _ => prev_flags.value_output
+    }
+
+    const next_state_active = match {
+        scope.has_represented => scope.saved_state_active,
+        _ => prev_flags.state_active
+    }
+
+    const next_cache = match {
+        scope.has_represented => scope.saved_cache,
+        _ => lower.cache
+    }
+
+    const next_state_sym = match {
+        scope.has_saved_state_sym => scope.saved_state_sym,
+        _ => lower.symbols.state_symbols
+    }
+
+    return {
+        log: in.emit.log,
+        cache: in.emit.cache,
+        lower: {
+            ...lower,
+            cache: next_cache,
+            symbols.state_symbols: next_state_sym,
+            flags.abi_state: next_abi,
+            flags.value_output: next_value,
+            flags.state_active: next_state_active
+        }
+    }
+}

@@ -1,15 +1,14 @@
-import { convertStateValue, StateValueMode } from "ast_rows"
+import { StateValueMode } from "ast_rows"
 
 import { borrowedField, publishOperand } from "@/analysis/aggregate/execute"
 import { Route } from "@/analysis/aggregate/layout/fields"
 import requireRow from "@/analysis/expressions/require_row"
+import { convertStateValue } from "@/analysis/state/conversion"
 
-import type { AstWriter, StatementSpan } from "ast_rows"
-import type { Lowering } from "lowering_host"
+import type { StatementSpan } from "ast_rows"
+import type { EmitState } from "@/analysis/lower_state/emit"
 
 export type Source = {
-    frame: Lowering,
-    writer: AstWriter,
     expression_types: u32[],
     fields: u32[],
     field_indices: u32[],
@@ -20,6 +19,7 @@ export type Source = {
 }
 
 export type Output = {
+    emit: EmitState,
     values: u32[],
     spans: StatementSpan[]
 }
@@ -31,73 +31,74 @@ export type Input = {
 }
 
 export default function (in: Input): Output {
-    const {
-        frame,
-        writer,
-        expression_types,
-        fields,
-        field_indices,
-        field_names,
-        plain,
-        routes,
-        projection_seed
-    } = in.source
+    const index = in.prior.values.length
+    const item = in.source.fields[index]
 
-    const { prior, value } = in
-
-    const index = prior.values.length
-    const item = fields[index]
-
-    const route = match routes.length {
-        0 => plain,
-        _ => routes[index]
+    const route = match in.source.routes.length {
+        0 => in.source.plain,
+        _ => in.source.routes[index]
     }
 
     if (route == Route.Direct) {
         return {
-            ...prior,
-            values: copy(prior.values).push(value).value
+            emit: in.prior.emit,
+            values: appendValue(in.prior.values, in.value),
+            spans: in.prior.spans
         }
     }
 
     if (route == Route.Borrowed) {
-        const name = field_names[field_indices[index]]
-        const seed = requireRow(projection_seed)
+        const name = in.source.field_names[in.source.field_indices[index]]
+        const seed = requireRow(in.source.projection_seed)
 
         const borrowed = borrowedField({
-            writer,
+            emit: in.prior.emit,
             seed,
             name,
-            evaluated: value
+            evaluated: in.value
         })
 
         return {
-            ...prior,
-            values: copy(prior.values).push(borrowed).value
+            emit: borrowed.emit,
+            values: appendValue(in.prior.values, borrowed.value),
+            spans: in.prior.spans
         }
     }
 
     const bound = publishOperand({
-        frame,
-        writer,
-        value
+        emit: in.prior.emit,
+        value: in.value
     })
 
-    const pointer = convertStateValue(
-        writer,
-        expression_types[item],
-        bound.root,
-        StateValueMode.Pointer,
-        false,
-        null
+    const res = convertStateValue({
+        state: bound.emit,
+        type_id: in.source.expression_types[item],
+        value: bound.root,
+        mode: StateValueMode.Pointer,
+        bind: false,
+        ownership: null
+    })
+
+    const pointer = res.conversion
+
+    const span_buf0: StatementSpan[] = Array.withCapacity(
+        in.prior.spans.length + pointer.parts.length + 2
     )
 
+    const span_buf1 = span_buf0.appendSliceAssumeCapacity(in.prior.spans)
+    const span_buf2 = span_buf1.appendAssumeCapacity(bound.span)
+    const span_buf3 = span_buf2.appendSliceAssumeCapacity(pointer.parts)
+
     return {
-        values: copy(prior.values).push(pointer.root).value,
-        spans:
-            copy(prior.spans).push(bound.span).value.concat(pointer.parts).value
-            .push(
-                pointer.last
-            ).value
+        emit: res.state,
+        values: appendValue(in.prior.values, pointer.root),
+        spans: span_buf3.appendAssumeCapacity(pointer.last)
     }
+}
+
+function appendValue(values: u32[], value: u32): u32[] {
+    const buf0: u32[] = Array.withCapacity(values.length + 1)
+    const buf1 = buf0.appendSliceAssumeCapacity(values)
+
+    return buf1.appendAssumeCapacity(value)
 }

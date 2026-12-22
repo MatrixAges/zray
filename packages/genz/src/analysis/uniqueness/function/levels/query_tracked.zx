@@ -1,12 +1,14 @@
 import index from "./slot_index"
 import visit from "./visit_tracked"
 
-import type { Context, Request, State, TrackedOutput as Output } from "./model"
+import type { Context, Request, State } from "./model"
+import type { Frame, Output } from "./visit_tracked"
 
 export type Input = {
     context: Context,
     state: State,
     slot_deps: u64[],
+    frames: Frame[],
     request: Request
 }
 
@@ -29,6 +31,7 @@ export default function (in: Input): Output {
         known: in.state.known,
         reads: in.state.reads,
         slot_deps: in.slot_deps,
+        frames: in.frames,
         request: in.request,
         destination
     })

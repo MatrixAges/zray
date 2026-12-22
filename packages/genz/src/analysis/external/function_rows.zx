@@ -3,15 +3,12 @@ import { max_u32 } from "core/const"
 import { requireAllocation } from "memory"
 
 import { functionValue as publish } from "../../ast/declarations"
-import { retainText } from "../../ast/rows"
 import { reference as unpackSpan } from "../tasks/worker/execute"
 
-import type { AstWriter } from "ast_rows"
 import type { AstPublication as Output } from "../../ast/rows"
 import type { Output as Signature } from "./prototype_model"
 
 export type Input = {
-    writer: AstWriter,
     signature: Signature,
     span: u64,
     declaration_base: u32,
@@ -31,10 +28,7 @@ export default function (in: Input): Output {
 
     const name: u8[] = match {
         exported => "call",
-        _ => retainText([
-            in.writer,
-            signature.name
-        ])
+        _ => signature.name
     }
 
     const count = signature.parameters.name.length

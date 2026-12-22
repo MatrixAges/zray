@@ -1,0 +1,51 @@
+import type { BodyDriverRequest } from "@/analysis/functions/body/execute/driver"
+import type { ProgramContext } from "@/analysis/lower_state"
+
+export type Input = {
+    program: ProgramContext,
+    function_id: u32,
+    internal: bool,
+    invoked: u32
+}
+
+export type Output = BodyDriverRequest
+
+export default function (in: Input): Output {
+    const idx: u64 = in.function_id
+
+    const errors: u8[][]? = match {
+        in.program.function_errors.is_not_null =>
+            optStringsToBytes(in.program.function_errors[idx]),
+        _ => null
+    }
+
+    return {
+        name: "call".bytes,
+        exported: false,
+        internal: in.internal,
+        prototype_only: true,
+        aggregate: false,
+        errors,
+        adapter: in.invoked
+    }
+}
+
+function optStringsToBytes(items: string[]?): u8[][]? {
+    if (items.is_null) {
+        return null
+    }
+
+    const empty: u8[][] = []
+
+    return loop({
+        idx: 0,
+        out: empty
+    }, {
+        while: s => s.idx < items.length,
+        next: s => {
+            s.out = s.out.push(items[s.idx].bytes).value
+            s.idx += 1
+        },
+        return: s => s.out
+    })
+}

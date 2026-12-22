@@ -1,31 +1,44 @@
-import { StateValueMode, convertStateValue } from "ast_rows"
+import { StateValueMode } from "ast_rows"
+
+import { convertStateValue } from "@/analysis/state/conversion"
 
 import requireRow from "../../require_row"
 
-import type { AstWriter } from "ast_rows"
+import type { EmitState } from "@/analysis/lower_state/emit"
 
 export type Input = {
-    writer: AstWriter,
+    emit: EmitState,
     type_id: u32,
     value?: u32,
     unboxed: bool
 }
 
-export type Output = u32
+export type Output = {
+    emit: EmitState,
+    value: u32
+}
 
 export default function (in: Input): Output {
     const value = requireRow(in.value)
 
     if (in.unboxed) {
-        return value
+        return {
+            emit: in.emit,
+            value
+        }
     }
 
-    return convertStateValue(
-        in.writer,
-        in.type_id,
+    const converted = convertStateValue({
+        state: in.emit,
+        type_id: in.type_id,
         value,
-        StateValueMode.Construct,
-        false,
-        null
-    ).root
+        mode: StateValueMode.Construct,
+        bind: false,
+        ownership: null
+    })
+
+    return {
+        emit: converted.state,
+        value: converted.conversion.root
+    }
 }

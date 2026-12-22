@@ -1,0 +1,38 @@
+import type { SpliceSource } from "@/analysis/expressions/read"
+import type { ExpressionMap, LowerState } from "@/analysis/lower_state"
+
+export type Input = LowerState
+
+export type Output = {
+    cache: ExpressionMap,
+    splice: SpliceSource
+}
+
+export default function (in: Input): Output {
+    const reg = in.cache
+    const has_iter = in.iteration_stack.is_not_empty
+
+    const iter = match {
+        has_iter => in.iteration_stack[in.iteration_stack.length - 1].cache,
+        _ => reg
+    }
+
+    const cloned = cloneMap(iter)
+
+    return {
+        cache: cloned,
+        splice: {
+            regular: reg,
+            iteration: cloned
+        }
+    }
+}
+
+function cloneMap(src: ExpressionMap): ExpressionMap {
+    return {
+        count: src.count,
+        current_gen: src.current_gen,
+        gens: copy(src.gens),
+        values: copy(src.values)
+    }
+}

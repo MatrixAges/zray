@@ -1280,6 +1280,7 @@ pub fn build(b: *std.Build) void {
         .{ .name = "zc1-projection-tests", .path = "tests/ownership/zc1_projection_test.zig" },
         .{ .name = "zc2-borrowing-tests", .path = "tests/ownership/zc2_borrowing_test.zig" },
         .{ .name = "zc3-call-thread-tests", .path = "tests/ownership/zc3_call_thread_test.zig" },
+        .{ .name = "zc3-thread-update-tests", .path = "tests/ownership/zc3_thread_update_test.zig" },
         .{ .name = "zc4-dx25-tests", .path = "tests/ownership/zc4_dx25_test.zig" },
     };
 

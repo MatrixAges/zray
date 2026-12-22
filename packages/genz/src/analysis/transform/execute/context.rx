@@ -1,17 +1,18 @@
 <Module>
-    <Type from="model" as="Flow" />
+    <Type from="model" as="Transform" />
+    <Type from="run_model" as="Flow" />
 
-    <Args in={Flow.ContextBinding} out={u64} />
+    <Args in={Transform.ContextBinding} out={Flow.ContextSpan} />
 
     <If on={$in.value.is_not_null}>
         <If on={$in.context_used}>
             <Call
                 fn="rows.lowerType"
-                in={[
-                    $in.ast.lower,
-                    $in.context_type,
-                    false
-                ]}
+                in={{
+                    emit: $in.ast.emit,
+                    type_id: $in.context_type,
+                    iteration: false
+                }}
             />
 
             <Call
@@ -19,20 +20,20 @@
                 in={{
                     context_used: true,
                     context_name: $in.context_name,
-                    type_expr: $ctx.lowerType,
+                    type_expr: $ctx.lowerType.id,
                     value: $in.value
                 }}
             />
 
             <Call
-                fn="@/ast/statements/publish/publish_binding"
+                fn="rows.publishBinding"
                 in={{
-                    writer: $in.ast.writer,
+                    emit: $ctx.lowerType.emit,
                     rows: $ctx.bind_context
                 }}
             />
 
-            <Return value={$ctx.publish_binding} />
+            <Return value={$ctx.publishBinding} />
         </If>
 
         <Call
@@ -46,15 +47,20 @@
         />
 
         <Call
-            fn="@/ast/statements/publish/publish_binding"
+            fn="rows.publishBinding"
             in={{
-                writer: $in.ast.writer,
+                emit: $in.ast.emit,
                 rows: $ctx.bind_context
             }}
         />
 
-        <Return value={$ctx.publish_binding} />
+        <Return value={$ctx.publishBinding} />
     </If>
 
-    <Return value={0} />
+    <Return
+        value={{
+            emit: $in.ast.emit,
+            span: 0
+        }}
+    />
 </Module>

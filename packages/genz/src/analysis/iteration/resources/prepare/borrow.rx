@@ -1,21 +1,27 @@
 <Module>
     <Type from="model" as="Preparation" />
+    <Type from="@/ast/builder/types" as="Types" />
 
     <Args in={Preparation.Borrow} out={Preparation.BorrowOutput} />
 
     <Call
-        fn="model.materializeType"
-        in={[
-            $in.frame,
-            $in.source.root,
-            Preparation.StoredType.Layout
-        ]}
+        fn="@/analysis/lower_state/emit.emitMaterialize"
+        in={{
+            state: $in.emit,
+            type_id: $in.source.root,
+            representation: Types.Representation.Layout
+        }}
     />
 
     <Call fn="../../borrow/operation" in={$in.source} />
 
     <If on={$ctx.operation == Preparation.BorrowOperation.Value}>
-        <Return value={null} />
+        <Return
+            value={{
+                emit: $ctx.emitMaterialize.state,
+                value: null
+            }}
+        />
     </If>
 
     <Call module="../../borrow/plan" in={$in.source} />
@@ -23,9 +29,9 @@
     <Call
         fn="../resolve"
         in={{
-            frame: $in.frame,
+            emit: $ctx.emitMaterialize.state,
             mode: Preparation.Mode.Borrow,
-            root: $ctx.materializeType,
+            root: $ctx.emitMaterialize.id,
             types: $ctx.plan.types,
             borrowed: $ctx.plan.kinds,
             operations: [],
@@ -36,8 +42,11 @@
 
     <Return
         value={{
-            plan: $ctx.plan,
-            layouts: $ctx.resolve.layouts
+            emit: $ctx.resolve.emit,
+            value: {
+                plan: $ctx.plan,
+                layouts: $ctx.resolve.layouts
+            }
         }}
     />
 </Module>

@@ -7,21 +7,22 @@
     <Call
         module="name"
         in={{
-            writer: $in.writer,
+            emit: $in.emit,
             kind: Label.Kind.Allocator
         }}
     />
 
     <Call
         fn="open_branches"
-        in={$in.omit("used", "names")}
+        in={$in.omit("emit", "used", "names")}
     />
 
     <Call
         module="branches"
         in={{
-            source: $in,
-            shared: $ctx.name,
+            emit: $ctx.name.emit,
+            source: $in.omit("emit"),
+            shared: $ctx.name.name,
             cursor: $ctx.open_branches
         }}
     />

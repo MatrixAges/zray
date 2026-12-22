@@ -1,6 +1,7 @@
 <Module>
     <Type from="emission_model" as="Loop" />
     <Type from="../../step/model" as="Step" />
+    <Type from="@/ast/rows" as="Ast" />
 
     <Args in={Loop.AssignmentValue} out={Loop.FieldResult} />
 
@@ -9,8 +10,7 @@
             module="bind_field_value"
             in={{
                 ...$in.pick(
-                    "frame",
-                    "writer",
+                    "emit",
                     "type_id",
                     "value"
                 ),
@@ -32,34 +32,27 @@
 
     <If on={$in.assignment == Step.Assignment.State}>
         <Call
-            fn="@/ast/rows/project_ownership"
-            in={[
-                $in.writer,
-                $in.body,
-                $in.value,
-                null,
-                null
-            ]}
+            fn="@/analysis/state/conversion.convertStateValue"
+            in={{
+                state: $in.emit,
+                type_id: null,
+                value: $in.value,
+                mode: Ast.StateValueMode.ProjectOwnership,
+                bind: false,
+                ownership: {
+                    origin: $in.body,
+                    slot: null
+                }
+            }}
         />
-
-        <If on={$ctx.project_ownership.binding.is_zero}>
-            <Return
-                value={{
-                    value: $ctx.project_ownership.root,
-                    spans: {
-                        parts: [],
-                        last: $ctx.project_ownership.body
-                    }
-                }}
-            />
-        </If>
 
         <Return
             value={{
-                value: $ctx.project_ownership.root,
+                emit: $ctx.convertStateValue.state,
+                value: $ctx.convertStateValue.conversion.root,
                 spans: {
-                    parts: [$ctx.project_ownership.binding],
-                    last: $ctx.project_ownership.body
+                    parts: $ctx.convertStateValue.conversion.parts,
+                    last: $ctx.convertStateValue.conversion.last
                 }
             }}
         />
@@ -67,6 +60,7 @@
 
     <Return
         value={{
+            emit: $in.emit,
             value: $in.value,
             spans: {
                 parts: [],

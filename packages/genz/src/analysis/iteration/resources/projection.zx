@@ -1,8 +1,10 @@
-import { materializeType, StoredType } from "lowering_host"
+import { emitMaterialize } from "@/analysis/lower_state/emit"
+import { Representation } from "@/ast/builder/types"
 
 import lowerType from "../../types/lowering/type_expression"
 import record from "./projection_row"
 
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Cursor } from "./projection_model"
 
 export type { Cursor, Resources, Values } from "./projection_model"
@@ -20,16 +22,9 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const cursor = match {
-        in.value.is_not_null => record([
-            in.cursor,
-            in.value
-        ]),
-        _ => in.cursor
-    }
+    const cursor = applyPending(in.cursor, in.value)
 
-    const { resources, plan } = cursor
-    const { frame } = resources
+    const { plan } = cursor
 
     if (!plan.valid) {
         return {
@@ -50,21 +45,18 @@ export default function (in: Input): Output {
                 state.running = false
             } else {
                 const id = plan.values[row]
+                const emit = state.cursor.resources.emit
 
-                const value = match requirement {
-                    Requirement.None => 0,
-                    Requirement.IterationType =>
-                        materializeType(frame, id, StoredType.IterationType),
-                    _ => lowerType([
-                        frame,
-                        id,
-                        false
-                    ])
+                const resolved = resolveRequirement(emit, requirement, id)
+
+                const updated_cursor: Cursor = {
+                    ...state.cursor,
+                    resources.emit: resolved.emit
                 }
 
                 state.cursor = record([
-                    state.cursor,
-                    value
+                    updated_cursor,
+                    resolved.id
                 ])
             }
         },
@@ -79,5 +71,56 @@ export default function (in: Input): Output {
     return {
         cursor: ready,
         child
+    }
+}
+
+function applyPending(
+    cursor: Cursor,
+    value: u32?
+): Cursor {
+    if (value.is_null) {
+        return cursor
+    }
+
+    return record([
+        cursor,
+        value
+    ])
+}
+
+function resolveRequirement(
+    emit: EmitState,
+    requirement: Requirement,
+    id: u32
+): { emit: EmitState, id: u32 } {
+    if (requirement == Requirement.None) {
+        return {
+            emit,
+            id: 0
+        }
+    }
+
+    if (requirement == Requirement.IterationType) {
+        const mat = emitMaterialize({
+            state: emit,
+            type_id: id,
+            representation: Representation.IterationType
+        })
+
+        return {
+            emit: mat.state,
+            id: mat.id
+        }
+    }
+
+    const lowered = lowerType({
+        state: emit,
+        type_id: id,
+        iteration: false
+    })
+
+    return {
+        emit: lowered.state,
+        id: lowered.id
     }
 }

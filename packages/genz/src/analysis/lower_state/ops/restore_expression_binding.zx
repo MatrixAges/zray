@@ -1,0 +1,14 @@
+import { restoreBinding } from "../expression_map"
+
+import type { LowerState as Output } from "../model"
+import type { RestoreExpressionBindingInput as Input } from "./model"
+
+export default function (in: Input): Output {
+    return {
+        ...in.state,
+        cache: restoreBinding({
+            map: in.state.cache,
+            binding: in.binding
+        })
+    }
+}

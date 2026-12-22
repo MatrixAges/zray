@@ -1,9 +1,10 @@
 <Module>
     <Type from="sequence_template_model" as="Template" />
+    <Type from="publish_sequence_template" as="Published" />
 
-    <Args in={Template.Input} out={u32} />
+    <Args in={Template.Input} out={Published.Output} />
 
-    <Call fn="@/ast/rows/origin" in={$in[0].writer} />
+    <Call fn="@/analysis/lower_state/emit/origin" in={$in[2]} />
 
     <Call
         fn="sequence_template_input"
@@ -18,8 +19,7 @@
     <Call
         fn="publish_sequence_template"
         in={[
-            $in[0].frame,
-            $in[0].writer,
+            $in[2],
             $ctx.build
         ]}
     />

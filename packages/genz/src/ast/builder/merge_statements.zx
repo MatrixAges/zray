@@ -1,7 +1,5 @@
 import { StatementsKind } from "@/printer/model"
 
-import rebaseOffsets from "./rebase_offsets"
-
 import type { Variables as StatementVariables } from "@/ast/context"
 import type { Columns as StatementColumns } from "@/ast/statements"
 import type { ScopeColumns } from "@/ast/statements/builder"
@@ -11,7 +9,8 @@ export type Input = {
     state: StatementState,
     statements: StatementColumns,
     variables?: StatementVariables,
-    loops?: ScopeColumns
+    loops?: ScopeColumns,
+    selected?: bool
 }
 
 export type Output = StatementState
@@ -21,21 +20,46 @@ export default function (in: Input): Output {
         return in.state
     }
 
+    if (in.selected.or_false) {
+        return mergeSelectedStatements(in)
+    }
+
     const s = in.statements
+    const s_tags = s.tags
+    const s_offsets = s.offsets
+    const base_counts = in.state.counts
     const prev = in.state.table
 
-    const indices = s.tags.map(tag => stmtTagIndex(tag)).value
+    const next_offsets = loop({
+        i: 0,
+        offsets: prev.offsets
+    }, {
+        while: st => st.i < s_tags.length,
+        next: st => {
+            const off = base_counts[stmtTagIndex(s_tags[st.i])] + s_offsets[st.i]
 
-    const rebased = rebaseOffsets({
-        indices,
-        offsets: s.offsets,
-        counts: in.state.counts
+            st.offsets = st.offsets.push(off).value
+            st.i += 1
+        },
+        return: st => st.offsets
+    })
+
+    const next_counts = loop({
+        i: 0,
+        counts: base_counts
+    }, {
+        while: st => st.i < s_tags.length,
+        next: st => {
+            st.counts[stmtTagIndex(s_tags[st.i])] += 1
+            st.i += 1
+        },
+        return: st => st.counts
     })
 
     const with_statements: MergedStatements = {
         ...prev,
-        tags: prev.tags.concat(s.tags).value,
-        offsets: prev.offsets.concat(rebased.offsets).value,
+        tags: prev.tags.concat(s_tags).value,
+        offsets: next_offsets,
         errdefer_expression: prev.errdefer_expression.concat(s.errdefer_expression).value,
         defer_expression: prev.defer_expression.concat(s.defer_expression).value,
         defer_scope_start: prev.defer_scope_start.concat(s.defer_scope_start).value,
@@ -78,19 +102,232 @@ export default function (in: Input): Output {
             prev.branch_error_capture.concat(s.branch_error_capture).value
     }
 
-    const with_variables = match {
-        in.variables.is_not_null => mergeVariables(with_statements, in.variables),
+    const v = in.variables
+
+    const with_variables: MergedStatements = match {
+        v.is_not_null => {
+            ...with_statements,
+            variable_name: with_statements.variable_name.concat(v.variable_name).value,
+            variable_type_expr:
+                with_statements.variable_type_expr.concat(v.variable_type_expr).value,
+            variable_value:
+                with_statements.variable_value.concat(v.variable_value).value,
+            variable_exported:
+                with_statements.variable_exported.concat(v.variable_exported).value
+        },
         _ => with_statements
     }
 
-    const table = match {
-        in.loops.is_not_null => mergeLoops(with_variables, in.loops),
+    const loops = in.loops
+
+    const table: MergedStatements = match {
+        loops.is_not_null => {
+            ...with_variables,
+            scope_start: with_variables.scope_start.concat(loops.scope_start).value,
+            scope_len: with_variables.scope_len.concat(loops.scope_len).value
+        },
         _ => with_variables
     }
 
     return {
         table,
-        counts: rebased.counts
+        counts: next_counts
+    }
+}
+
+function mergeSelectedStatements(req: Input): Output {
+    const s = req.statements
+    const s_tags = s.tags
+    const s_offsets = s.offsets
+    const payload = { statements: s, variables: req.variables, loops: req.loops }
+
+    return loop({
+        index: 0,
+        table: req.state.table,
+        counts: req.state.counts
+    }, {
+        while: st => st.index < s_tags.length,
+        next: st => {
+            const tag = s_tags[st.index]
+            const src: u64 = s_offsets[st.index]
+            const tag_idx = stmtTagIndex(tag)
+            const dst_off = st.counts[tag_idx]
+
+            st.counts[tag_idx] += 1
+            const next_table: MergedStatements = {
+                ...st.table,
+                tags: st.table.tags.push(tag).value,
+                offsets: st.table.offsets.push(dst_off).value
+            }
+
+            st.table = appendSelectedPayload(next_table, { tag, src }, payload)
+            st.index += 1
+        },
+        return: st => ({ table: st.table, counts: st.counts })
+    })
+}
+
+function appendSelectedPayload(
+    table: MergedStatements,
+    item: { tag: StatementsKind, src: u64 },
+    payload: {
+        statements: StatementColumns,
+        variables?: StatementVariables,
+        loops?: ScopeColumns
+    }
+): MergedStatements {
+    const { tag, src } = item
+
+    const s = payload.statements
+    const variables = payload.variables
+    const loops = payload.loops
+
+    switch (tag) {
+        case StatementsKind.Scope:
+            return match {
+                loops.is_not_null => {
+                    ...table,
+                    scope_start: table.scope_start.push(loops.scope_start[src]).value,
+                    scope_len: table.scope_len.push(loops.scope_len[src]).value
+                },
+                _ => table
+            }
+        case StatementsKind.DeferExpression:
+            return {
+                ...table,
+                defer_expression:
+                    table.defer_expression.push(s.defer_expression[src]).value
+            }
+        case StatementsKind.ErrdeferExpression:
+            return {
+                ...table,
+                errdefer_expression:
+                    table.errdefer_expression.push(s.errdefer_expression[src]).value
+            }
+        case StatementsKind.DeferScope:
+            return {
+                ...table,
+                defer_scope_start:
+                    table.defer_scope_start.push(s.defer_scope_start[src]).value,
+                defer_scope_len:
+                    table.defer_scope_len.push(s.defer_scope_len[src]).value
+            }
+        case StatementsKind.DiscardError:
+            return {
+                ...table,
+                discard_error: table.discard_error.push(s.discard_error[src]).value
+            }
+        case StatementsKind.Constant:
+            return {
+                ...table,
+                constant_name: table.constant_name.push(s.constant_name[src]).value,
+                constant_type_expr:
+                    table.constant_type_expr.push(s.constant_type_expr[src]).value,
+                constant_value: table.constant_value.push(s.constant_value[src]).value,
+                constant_exported:
+                    table.constant_exported.push(s.constant_exported[src]).value
+            }
+        case StatementsKind.Variable:
+            return match {
+                variables.is_not_null => {
+                    ...table,
+                    variable_name:
+                        table.variable_name.push(variables.variable_name[src]).value,
+                    variable_type_expr:
+                        table.variable_type_expr.push(
+                            variables.variable_type_expr[src]
+                        ).value,
+                    variable_value:
+                        table.variable_value.push(variables.variable_value[src]).value,
+                    variable_exported:
+                        table.variable_exported.push(
+                            variables.variable_exported[src]
+                        ).value
+                },
+                _ => table
+            }
+        case StatementsKind.Assignment:
+            return {
+                ...table,
+                assignment_target:
+                    table.assignment_target.push(s.assignment_target[src]).value,
+                assignment_value:
+                    table.assignment_value.push(s.assignment_value[src]).value
+            }
+        case StatementsKind.ForLoop:
+            return {
+                ...table,
+                for_loop_iterable:
+                    table.for_loop_iterable.push(s.for_loop_iterable[src]).value,
+                for_loop_capture:
+                    table.for_loop_capture.push(s.for_loop_capture[src]).value,
+                for_loop_body_start:
+                    table.for_loop_body_start.push(s.for_loop_body_start[src]).value,
+                for_loop_body_len:
+                    table.for_loop_body_len.push(s.for_loop_body_len[src]).value,
+                for_loop_capture_reference:
+                    table.for_loop_capture_reference.push(
+                        s.for_loop_capture_reference[src]
+                    ).value,
+                for_loop_index_capture:
+                    table.for_loop_index_capture.push(
+                        s.for_loop_index_capture[src]
+                    ).value
+            }
+        case StatementsKind.WhileLoop:
+            return {
+                ...table,
+                while_loop_condition:
+                    table.while_loop_condition.push(s.while_loop_condition[src]).value,
+                while_loop_body_start:
+                    table.while_loop_body_start.push(s.while_loop_body_start[src]).value,
+                while_loop_body_len:
+                    table.while_loop_body_len.push(s.while_loop_body_len[src]).value,
+                while_loop_capture:
+                    table.while_loop_capture.push(s.while_loop_capture[src]).value
+            }
+        case StatementsKind.BreakLoop: return table
+        case StatementsKind.ContinueLoop: return table
+        case StatementsKind.BreakValue:
+            return {
+                ...table,
+                break_value_label:
+                    table.break_value_label.push(s.break_value_label[src]).value,
+                break_value_value:
+                    table.break_value_value.push(s.break_value_value[src]).value
+            }
+        case StatementsKind.UnreachableStmt: return table
+        case StatementsKind.Result:
+            return { ...table, result: table.result.push(s.result[src]).value }
+        case StatementsKind.Branch:
+            return {
+                ...table,
+                branch_condition:
+                    table.branch_condition.push(s.branch_condition[src]).value,
+                branch_yes_start:
+                    table.branch_yes_start.push(s.branch_yes_start[src]).value,
+                branch_yes_len: table.branch_yes_len.push(s.branch_yes_len[src]).value,
+                branch_no_start:
+                    table.branch_no_start.push(s.branch_no_start[src]).value,
+                branch_no_len: table.branch_no_len.push(s.branch_no_len[src]).value,
+                branch_capture: table.branch_capture.push(s.branch_capture[src]).value,
+                branch_capture_reference:
+                    table.branch_capture_reference.push(
+                        s.branch_capture_reference[src]
+                    ).value,
+                branch_error_capture:
+                    table.branch_error_capture.push(s.branch_error_capture[src]).value
+            }
+        case StatementsKind.Discard:
+            return {
+                ...table,
+                discard: table.discard.push(s.discard[src]).value
+            }
+        case StatementsKind.Expression:
+            return {
+                ...table,
+                expression: table.expression.push(s.expression[src]).value
+            }
     }
 }
 
@@ -114,29 +351,5 @@ function stmtTagIndex(kind: StatementsKind): u64 {
         case StatementsKind.Branch: return 15
         case StatementsKind.Discard: return 16
         case StatementsKind.Expression: return 17
-    }
-}
-
-function mergeVariables(
-    acc: MergedStatements,
-    v: StatementVariables
-): MergedStatements {
-    return {
-        ...acc,
-        variable_name: acc.variable_name.concat(v.variable_name).value,
-        variable_type_expr: acc.variable_type_expr.concat(v.variable_type_expr).value,
-        variable_value: acc.variable_value.concat(v.variable_value).value,
-        variable_exported: acc.variable_exported.concat(v.variable_exported).value
-    }
-}
-
-function mergeLoops(
-    acc: MergedStatements,
-    loops: ScopeColumns
-): MergedStatements {
-    return {
-        ...acc,
-        scope_start: acc.scope_start.concat(loops.scope_start).value,
-        scope_len: acc.scope_len.concat(loops.scope_len).value
     }
 }

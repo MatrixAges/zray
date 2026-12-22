@@ -19,12 +19,13 @@ import type { Operand } from "./model"
 import type { Input, Outcome as Output } from "./progress"
 
 export default function (in: Input): Output {
-    const { cursor, value } = in
+    const { emit, cursor, value } = in
     const { source } = cursor
     const { projection, operand, action } = source
 
     if (source.action == ReadAction.Empty) {
         return complete({
+            emit,
             source,
             raw: false
         })
@@ -59,6 +60,7 @@ export default function (in: Input): Output {
 
         if (direct_aligned && cursor.index_target.is_null) {
             return list({
+                emit,
                 source,
                 value,
                 raw: true
@@ -68,6 +70,7 @@ export default function (in: Input): Output {
 
     if (cursor.index_target.is_not_null && value.is_not_null) {
         return list({
+            emit,
             source,
             value: cursor.index_target,
             raw: cursor.raw.or_false,
@@ -84,7 +87,7 @@ export default function (in: Input): Output {
     const planned = match {
         cursor.path.is_not_null => cursor.path.source,
         allow_raw && projection.is_not_null => rawProjection({
-            ...source.pick("frame", "writer", "operand"),
+            operand: source.operand,
             projection,
             type_id: source.target_type,
             nested: list_read
@@ -94,6 +97,7 @@ export default function (in: Input): Output {
 
     if (planned.is_not_null) {
         const current = path({
+            emit,
             source: planned,
             cursor: cursor.path,
             value
@@ -101,6 +105,7 @@ export default function (in: Input): Output {
 
         if (current.request.is_not_null) {
             return {
+                emit: current.emit,
                 used_symbol: current.used_symbol,
                 work: {
                     cursor: {
@@ -114,6 +119,7 @@ export default function (in: Input): Output {
 
         return {
             ...complete({
+                emit: current.emit,
                 source,
                 value: current.root,
                 raw: true
@@ -124,6 +130,7 @@ export default function (in: Input): Output {
 
     if (value.is_not_null) {
         return complete({
+            emit,
             source,
             value,
             raw: false
@@ -146,6 +153,7 @@ export default function (in: Input): Output {
     }
 
     return {
+        emit,
         work: {
             cursor,
             operand: request

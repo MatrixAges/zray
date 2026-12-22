@@ -1,0 +1,24 @@
+import type { EmitState } from "@/analysis/lower_state/emit"
+import type { Input as Output } from "../../store/adapter/execute"
+import type { StoreAccess } from "./model"
+
+export type Input = [EmitState, StoreAccess?]
+
+export default function (in: Input): Output {
+    const [emit, store] = in
+
+    if (store.is_not_null) {
+        return {
+            ...store,
+            emit
+        }
+    }
+
+    return {
+        emit,
+        mapping: [],
+        readable: [],
+        store_count: 0,
+        pending_name: []
+    }
+}

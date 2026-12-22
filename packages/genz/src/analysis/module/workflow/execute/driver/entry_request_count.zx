@@ -1,0 +1,18 @@
+import type { ProgramContext } from "@/analysis/lower_state"
+
+export type Input = ProgramContext
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const local = in.function_modules.is_null
+
+    const needs = !in.type_only ||
+        (in.c_exports.is_not_null && in.c_exports.count.is_not_zero)
+
+    if (local && needs) {
+        return in.functions.input_types.length
+    }
+
+    return 0
+}

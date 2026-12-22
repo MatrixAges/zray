@@ -2,12 +2,12 @@
     <Type from="model" as="Flow" />
     <Type from="../../state/elements/execute_model" as="Element" />
 
-    <Args in={Flow.ElementWrite} out={Flow.BoundValue} />
+    <Args in={Flow.ElementWrite} out={Flow.BoundValueOutput} />
 
     <Call
         module="../../state/elements/execute"
         in={{
-            source: $in.ast.conversion,
+            state: $in.emit,
             list: $in.source_type,
             operation: Element.Operation.Write,
             active: $in.ast.elements.active,
@@ -30,6 +30,7 @@
 
     <Return
         value={{
+            emit: $ctx.execute.state,
             root: $ctx.execute.root,
             spans: $ctx.append_spans
         }}

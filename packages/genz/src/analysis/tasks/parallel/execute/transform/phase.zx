@@ -21,8 +21,8 @@ export default function (in: Input): Output {
     const resume = e.resume
 
     const prior: Outcome? = match {
-        resume.is_not_null && resume.state.pending.is_not_null =>
-            match resume.state.pending {
+        resume.is_not_null && resume.pending.is_not_null =>
+            match resume.pending {
                 PendingState.Transform(value) => value,
                 _ => null
             },
@@ -66,8 +66,7 @@ export default function (in: Input): Output {
     return {
         source: {
             ast: {
-                writer: e.writer,
-                lower: e.frame,
+                emit: e.emit,
                 elements: {
                     types: e.types,
                     active: e.store.active,
@@ -89,7 +88,6 @@ export default function (in: Input): Output {
                         control: s.control,
                         root: s.root,
                         stores: e.store.count.is_not_zero,
-                        worker_writer: s.worker_writer,
                         worker_conversion: s.worker_conversion,
                         worker_names: s.worker_names,
                         worker_used: s.worker_used,

@@ -1,0 +1,78 @@
+import { effects as scopeEffects } from "@/analysis/functions/context"
+
+import type { EmitState } from "@/analysis/lower_state/emit"
+import type { PredicateSaved } from "./model"
+
+export type Input = {
+    child_emit: EmitState,
+    saved: PredicateSaved
+}
+
+export type Output = EmitState
+
+export default function (in: Input): Output {
+    const child = in.child_emit.lower
+    const child_flags = child.flags
+    const saved = in.saved
+
+    const parent_input = saved.used.is_not_empty && saved.used[0]
+    const child_input = child.used.is_not_empty && child.used[0]
+
+    const eff = scopeEffects({
+        parent: {
+            input: parent_input,
+            uses_allocator: saved.uses_allocator,
+            uses_io: saved.uses_io,
+            uses_parallel: false
+        },
+        child: {
+            input: child_input,
+            uses_allocator: child_flags.uses_allocator,
+            uses_io: child_flags.uses_io,
+            uses_parallel: false
+        },
+        publish: {
+            input: true,
+            uses_allocator: true,
+            uses_io: true,
+            uses_parallel: false
+        }
+    })
+
+    const next_used = match {
+        saved.used.is_not_empty => saved.used.with(0, eff.input),
+        _ => saved.used
+    }
+
+    return {
+        log: in.child_emit.log,
+        cache: in.child_emit.cache,
+        lower: {
+            ...child,
+            symbols: saved.symbols,
+            names: saved.names,
+            used: next_used,
+            cache_reads: saved.cache_reads,
+            cache: saved.cache,
+            capture: saved.capture,
+            iteration_stack: saved.iteration_stack,
+            loop_fields: saved.loop_fields,
+            serial: child.serial,
+            reference_storage: child.reference_storage,
+            placement: saved.placement,
+            env: saved.env,
+            flags: {
+                ...child_flags,
+                state_active: saved.state_active,
+                value_output: saved.value_output,
+                public_value_output: saved.public_value_output,
+                abi_state: saved.abi_state,
+                uses_allocator: eff.uses_allocator,
+                uses_io: eff.uses_io,
+                uses_process: saved.uses_process,
+                borrow_input: saved.borrow_input,
+                allows_allocation: saved.allows_allocation
+            }
+        }
+    }
+}

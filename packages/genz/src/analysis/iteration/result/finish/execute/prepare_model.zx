@@ -1,6 +1,7 @@
 import type { StateConversion } from "ast_rows"
 import type { State as History } from "@/analysis/iteration/transfer/history/model"
-import type { Applied } from "../../apply/model"
+import type { EmitState } from "@/analysis/lower_state/emit"
+import type { AppliedState } from "../../apply/model"
 import type { Output as Plan } from "../model"
 import type { Input as Request } from "./model"
 
@@ -11,11 +12,13 @@ export { withoutStatements } from "@/ast/statements"
 export type Input = [Request, Plan]
 
 export type Output = {
+    emit: EmitState,
     value: StateConversion,
     history: History
 }
 
 export type Prepare = {
-    source: Input,
-    projection?: Applied
+    emit: EmitState,
+    source: [Request.Omit("emit"), Plan],
+    projection?: AppliedState
 }

@@ -1,0 +1,326 @@
+<Module>
+    <Type from="model" as="Driver" />
+    <Type from="../phase" as="Phase" />
+
+    <Args
+        in={{
+            state: Driver.LoopState.Omit("emit"),
+            outcome: Phase.Outcome
+        }}
+        out={Driver.LoopState}
+    />
+
+    <Call
+        fn="apply_effects"
+        in={{
+            emit: $in.outcome.emit,
+            effects: $in.outcome.effects
+        }}
+    />
+
+    <If on={$in.outcome.result.is_not_null}>
+        <Return
+            value={{
+                ...$in.state,
+                emit: $ctx.apply_effects,
+                result: $in.outcome.result,
+                running: false
+            }}
+        />
+
+        <Else>
+            <Call fn="empty_reply" in={{}} />
+
+            <Call
+                fn="restore_if_needed"
+                in={{
+                    emit: $ctx.apply_effects,
+                    saved_symbols: $in.state.saved_symbols,
+                    synced_symbols: $in.state.synced_symbols,
+                    keep_symbols: $in.outcome.stmt_work.is_not_null ||
+                        $in.outcome.stmt_binding.is_not_null
+                }}
+            />
+
+            <If on={$in.outcome.open_value.is_not_null}>
+                <Call
+                    module="open_value"
+                    in={{
+                        emit: $ctx.restore_if_needed.emit,
+                        expression_types: $in.state.body.expressions.types,
+                        scope: $in.state.value_scope,
+                        abi_state: $in.outcome.open_value.abi_state
+                    }}
+                />
+
+                <Call
+                    fn="finish_open_value"
+                    in={{
+                        opened: $ctx.open_value,
+                        value: $in.outcome.open_value
+                    }}
+                />
+
+                <Return
+                    value={{
+                        ...$in.state,
+                        emit: $ctx.finish_open_value.emit,
+                        value_scope: $ctx.finish_open_value.scope,
+                        saved_symbols: $ctx.restore_if_needed.saved_symbols,
+                        synced_symbols: $ctx.restore_if_needed.synced_symbols,
+                        phase_state: $in.outcome.state,
+                        reply: $ctx.empty_reply
+                    }}
+                />
+
+                <Else>
+                    <If on={$in.outcome.prepare.is_not_null}>
+                        <Call
+                            fn="prepare_step"
+                            in={{
+                                emit: $ctx.restore_if_needed.emit,
+                                body: $in.state.body,
+                                prepare: $in.outcome.prepare,
+                                save_symbols: $in.outcome.state.is_not_null &&
+                                    $in.outcome.state.stage == Phase.Stage.Statements,
+                                prev_saved_symbols: $ctx.restore_if_needed.saved_symbols
+                            }}
+                        />
+
+                        <Return
+                            value={{
+                                ...$in.state,
+                                emit: $ctx.prepare_step.emit,
+                                body: $ctx.prepare_step.body,
+                                saved_symbols: $ctx.prepare_step.saved_symbols,
+                                synced_symbols: $ctx.restore_if_needed.synced_symbols,
+                                phase_state: $in.outcome.state,
+                                reply: {
+                                    ...$ctx.empty_reply,
+                                    stmt_sync: $ctx.prepare_step.stmt_sync
+                                }
+                            }}
+                        />
+
+                        <Else>
+                            <If on={$in.outcome.stmt_work.is_not_null}>
+                                <Call
+                                    fn="install_work_symbols"
+                                    in={{
+                                        emit: $ctx.restore_if_needed.emit,
+                                        symbols: $in.outcome.stmt_work.symbols,
+                                        work: $in.outcome.stmt_work.work
+                                    }}
+                                />
+
+                                <Call
+                                    fn="@/analysis/expressions/driver.emptyReceipt"
+                                    in={{}}
+                                />
+
+                                <Return
+                                    value={{
+                                        ...$in.state,
+                                        emit: $ctx.install_work_symbols.emit,
+                                        expr_running: true,
+                                        expr_next: $ctx.install_work_symbols.next,
+                                        expr_value: 0,
+                                        expr_receipt: $ctx.emptyReceipt,
+                                        saved_symbols:
+                                            $ctx.restore_if_needed.saved_symbols,
+                                        synced_symbols: true,
+                                        phase_state: $in.outcome.state
+                                    }}
+                                />
+
+                                <Else>
+                                    <If on={$in.outcome.stmt_binding.is_not_null}>
+                                        <Call
+                                            fn="binding_step"
+                                            in={{
+                                                emit: $ctx.restore_if_needed.emit,
+                                                selections: $in.state.selections,
+                                                binding: $in.outcome.stmt_binding
+                                            }}
+                                        />
+
+                                        <Return
+                                            value={{
+                                                ...$in.state,
+                                                emit: $ctx.binding_step.emit,
+                                                selections: $ctx.binding_step.selections,
+                                                saved_symbols:
+                                                    $ctx.restore_if_needed.saved_symbols,
+                                                synced_symbols:
+                                                    $ctx.restore_if_needed.synced_symbols,
+                                                phase_state: $in.outcome.state,
+                                                reply: {
+                                                    ...$ctx.empty_reply,
+                                                    stmt_sync:
+                                                        $ctx.binding_step.stmt_sync
+                                                }
+                                            }}
+                                        />
+
+                                        <Else>
+                                            <If
+                                                on={$in.outcome.open_predicate
+                                                    .is_not_null}
+                                            >
+                                                <Call
+                                                    module="predicate_step"
+                                                    in={{
+                                                        emit:
+                                                            $ctx.restore_if_needed.emit,
+                                                        program: $in.state.program,
+                                                        body: $in.state.body,
+                                                        predicate:
+                                                            $in.outcome.open_predicate
+                                                    }}
+                                                />
+
+                                                <Return
+                                                    value={{
+                                                        ...$in.state,
+                                                        emit: $ctx.predicate_step.emit,
+                                                        saved_symbols:
+                                                            $ctx.restore_if_needed
+                                                            .saved_symbols,
+                                                        synced_symbols:
+                                                            $ctx.restore_if_needed
+                                                            .synced_symbols,
+                                                        phase_state: $in.outcome.state,
+                                                        reply: {
+                                                            ...$ctx.empty_reply,
+                                                            predicate:
+                                                                $ctx.predicate_step
+                                                                .predicate
+                                                        }
+                                                    }}
+                                                />
+
+                                                <Else>
+                                                    <If
+                                                        on={$in.outcome.read_prelude
+                                                            .is_not_null}
+                                                    >
+                                                        <Call
+                                                            fn="read_prelude"
+                                                            in={$ctx.restore_if_needed
+                                                                .emit}
+                                                        />
+
+                                                        <Return
+                                                            value={{
+                                                                ...$in.state,
+                                                                emit:
+                                                                    $ctx
+                                                                    .restore_if_needed
+                                                                    .emit,
+                                                                saved_symbols:
+                                                                    $ctx
+                                                                    .restore_if_needed
+                                                                    .saved_symbols,
+                                                                synced_symbols:
+                                                                    $ctx
+                                                                    .restore_if_needed
+                                                                    .synced_symbols,
+                                                                phase_state:
+                                                                    $in.outcome.state,
+                                                                reply: {
+                                                                    ...$ctx.empty_reply,
+                                                                    prelude:
+                                                                        $ctx.read_prelude
+                                                                }
+                                                            }}
+                                                        />
+
+                                                        <Else>
+                                                            <If
+                                                                on={$in.outcome.publish
+                                                                    .is_not_null}
+                                                            >
+                                                                <Call
+                                                                    fn="publish_prelude"
+                                                                    in={{
+                                                                        emit:
+                                                                            $ctx
+                                                                            .restore_if_needed
+                                                                            .emit,
+                                                                        prelude:
+                                                                            $in.outcome
+                                                                            .publish
+                                                                    }}
+                                                                />
+
+                                                                <Return
+                                                                    value={{
+                                                                        ...$in.state,
+                                                                        emit:
+                                                                            $ctx
+                                                                            .publish_prelude
+                                                                            .emit,
+                                                                        saved_symbols:
+                                                                            $ctx
+                                                                            .restore_if_needed
+                                                                            .saved_symbols,
+                                                                        synced_symbols:
+                                                                            $ctx
+                                                                            .restore_if_needed
+                                                                            .synced_symbols,
+                                                                        phase_state:
+                                                                            $in.outcome
+                                                                            .state,
+                                                                        reply: {
+                                                                            ...$ctx
+                                                                                .empty_reply,
+                                                                            references:
+                                                                                $ctx
+                                                                                .publish_prelude
+                                                                                .references
+                                                                        }
+                                                                    }}
+                                                                />
+
+                                                                <Else>
+                                                                    <Return
+                                                                        value={{
+                                                                            ...$in.state,
+                                                                            emit:
+                                                                                $ctx
+                                                                                .restore_if_needed
+                                                                                .emit,
+                                                                            saved_symbols:
+                                                                                $ctx
+                                                                                .restore_if_needed
+                                                                                .saved_symbols,
+                                                                            synced_symbols:
+                                                                                $ctx
+                                                                                .restore_if_needed
+                                                                                .synced_symbols,
+                                                                            phase_state:
+                                                                                $in
+                                                                                .outcome
+                                                                                .state,
+                                                                            reply:
+                                                                                $ctx
+                                                                                .empty_reply
+                                                                        }}
+                                                                    />
+                                                                </Else>
+                                                            </If>
+                                                        </Else>
+                                                    </If>
+                                                </Else>
+                                            </If>
+                                        </Else>
+                                    </If>
+                                </Else>
+                            </If>
+                        </Else>
+                    </If>
+                </Else>
+            </If>
+        </Else>
+    </If>
+</Module>

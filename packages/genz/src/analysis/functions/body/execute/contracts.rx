@@ -16,6 +16,7 @@
     <If on={$ctx.next_required.running}>
         <Return
             value={{
+                emit: $in.source.emit,
                 state: {
                     ...$in.state,
                     stage: Phase.Stage.PredicateOpen,
@@ -31,25 +32,26 @@
     </If>
 
     <Call
-        fn="@/ast/rows/collect_spans"
-        in={[
-            $in.source.writer,
-            [],
-            [],
-            $ctx.next_required.spans,
-            0,
-            true,
-            false
-        ]}
+        fn="@/analysis/statements/rows.collectAstSpans"
+        in={{
+            emit: $in.source.emit,
+            starts: [],
+            counts: [],
+            parts: $ctx.next_required.spans,
+            last: 0,
+            at_tail: true,
+            declarations: false
+        }}
     />
 
     <Return
         value={{
+            emit: $ctx.collectAstSpans.emit,
             state: {
                 ...$in.state,
                 stage: Phase.Stage.Prelude,
                 contract_spans: [],
-                guards: $ctx.collect_spans
+                guards: $ctx.collectAstSpans.span
             },
             read_prelude: true,
             effects: $in.state.effects

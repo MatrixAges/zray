@@ -4,6 +4,8 @@ import type { Entry } from "../entry"
 
 export type Input = {
     cached: u32[],
+    sparse_ids?: u32[],
+    sparse_values?: u32[],
     entries: Entry[],
     id: u32
 }
@@ -15,6 +17,36 @@ export default function (in: Input): Output {
 
     if (pre != max_u32) {
         return pre
+    }
+
+    const sparse_ids = in.sparse_ids
+    const sparse_values = in.sparse_values
+
+    if (sparse_ids.is_not_null && sparse_values.is_not_null) {
+        const sparse = loop({
+            ids: sparse_ids,
+            values: sparse_values,
+            id: in.id,
+            pos: 0,
+            found: max_u32
+        }, {
+            while: scan =>
+                scan.found == max_u32 &&
+                scan.pos < scan.ids.length &&
+                scan.pos < scan.values.length,
+            next: scan => {
+                if (scan.ids[scan.pos] == scan.id) {
+                    scan.found = scan.values[scan.pos]
+                }
+
+                scan.pos += 1
+            },
+            return: scan => scan.found
+        })
+
+        if (sparse != max_u32) {
+            return sparse
+        }
     }
 
     const zero_u32: u32 = 0

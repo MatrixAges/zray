@@ -1,51 +1,47 @@
-import {
-    AstPayloadOwnership
-} from "ast_rows"
+import { AstPayloadOwnership } from "ast_rows"
 import { requireAllocation } from "memory"
 
-import {
-    effects,
-    origin as readAstOrigin,
-    publish as publishAstRows,
-    retainText
-} from "@/ast/rows"
+import { emitOrigin, emitPublish } from "@/analysis/lower_state/emit"
+import { effects } from "@/ast/rows"
 
 import { reference as unpackSpan } from "../../tasks/worker/execute"
 import { blockRows, breakRows, plan, resultInput } from "../binding"
 
-import type { AstWriter } from "ast_rows"
-import type { Lowering } from "lowering_host"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Guard } from "../binding"
 
 export type Input = [
-    Lowering,
-    AstWriter,
+    EmitState,
     u64,
     u32,
     Guard?
 ]
 
-export type Output = u32
+export type Output = {
+    emit: EmitState,
+    value: u32
+}
 
 export default function (in: Input): Output {
-    const frame = in[0]
-    const writer = in[1]
-    const span = in[2]
-    const value = in[3]
-    const guard = in[4]
+    const emit = in[0]
+    const span = in[1]
+    const value = in[2]
+    const guard = in[3]
 
     const unpacked = unpackSpan(span)
 
     if (unpacked.count.is_zero && guard.is_null) {
-        return value
+        return {
+            emit,
+            value
+        }
     }
 
-    const current = readAstOrigin(writer)
+    const current = emitOrigin(emit)
 
     const planned = plan(
         resultInput({
-            frame,
-            writer,
+            emit,
             block: {
                 value,
                 expression_base: current.expression_base,
@@ -59,10 +55,7 @@ export default function (in: Input): Output {
 
     requireAllocation(planned.valid)
 
-    const name = retainText([
-        writer,
-        planned.name
-    ])
+    const name = planned.name
 
     const break_statements = breakRows({
         name,
@@ -75,19 +68,19 @@ export default function (in: Input): Output {
         guard
     })
 
-    const published_break_statements = publishAstRows([
-        writer,
-        {
+    const published_break_statements = emitPublish({
+        state: emit,
+        publication: {
             statement: {
                 source: break_statements,
                 ownership: AstPayloadOwnership.Borrowed
             }
         }
-    ])
+    })
 
-    const published_block = publishAstRows([
-        writer,
-        {
+    const published_block = emitPublish({
+        state: published_break_statements.state,
+        publication: {
             effects: effects([
                 planned.serial,
                 false
@@ -98,7 +91,10 @@ export default function (in: Input): Output {
                 ownership: AstPayloadOwnership.Borrowed
             }
         }
-    ])
+    })
 
-    return planned.root
+    return {
+        emit: published_block.state,
+        value: planned.root
+    }
 }

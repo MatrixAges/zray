@@ -439,3 +439,291 @@ test "ZC-2: loop capture tuple with represented items and writer never emits unu
 
     try std.testing.expect(std.mem.indexOf(u8, state_body, ".@\"0\").len") == null);
 }
+
+fn runBorrowingModulesTest(
+    allocator: std.mem.Allocator,
+    source: []const u8,
+    check_bundle: fn (bundle: *const compiler.zig.ModuleBundle) anyerror!void,
+    runner_code: []const u8,
+) !void {
+    var analysis = try compiler.project.analyze(allocator, &.{
+        .{ .path = "main.zx", .source = source },
+    }, .{ .entry = "main.zx", .root_dir = "/project" });
+
+    defer analysis.deinit();
+
+    if (analysis.value == .diagnostic) {
+        std.debug.print("unexpected analysis diagnostic: {s}\n", .{analysis.value.diagnostic.message});
+
+        return error.TestUnexpectedCompileFailure;
+    }
+
+    try std.testing.expect(try compiler.validateIr(allocator, analysis.value.ir) == null);
+
+    var bundle = try compiler.zig.emitModules(allocator, &analysis);
+
+    defer bundle.deinit();
+
+    try check_bundle(&bundle);
+
+    var tmp = std.testing.tmpDir(.{});
+
+    defer tmp.cleanup();
+
+    const dir_path = try tmp.dir.realPathFileAlloc(std.testing.io, ".", allocator);
+
+    defer allocator.free(dir_path);
+
+    var arg_arena = std.heap.ArenaAllocator.init(allocator);
+
+    defer arg_arena.deinit();
+
+    const scratch = arg_arena.allocator();
+
+    const entry_file = if (std.mem.endsWith(u8, bundle.entry.name, ".zig"))
+        bundle.entry.name
+    else
+        try std.fmt.allocPrint(scratch, "{s}.zig", .{bundle.entry.name});
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "zxc_abi.zig", .data = bundle.types });
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = entry_file, .data = bundle.entry.source });
+
+    const ModuleSpec = struct {
+        stem: []const u8,
+        path: []const u8,
+        source: []const u8,
+    };
+
+    var mod_specs = try scratch.alloc(ModuleSpec, bundle.modules.len);
+
+    for (bundle.modules, 0..) |mod, i| {
+        const stem = if (std.mem.endsWith(u8, mod.name, ".zig"))
+            mod.name[0 .. mod.name.len - 4]
+
+        else
+            mod.name;
+
+        const file = if (std.mem.endsWith(u8, mod.name, ".zig"))
+            mod.name
+
+        else
+            try std.fmt.allocPrint(scratch, "{s}.zig", .{stem});
+        try tmp.dir.writeFile(std.testing.io, .{ .sub_path = file, .data = mod.source });
+
+        mod_specs[i] = .{
+            .stem = stem,
+            .path = try std.fs.path.join(scratch, &.{ dir_path, file }),
+            .source = mod.source,
+        };
+    }
+
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "runner.zig", .data = runner_code });
+
+    const runner_path = try std.fs.path.join(scratch, &.{ dir_path, "runner.zig" });
+    const entry_path = try std.fs.path.join(scratch, &.{ dir_path, entry_file });
+    const abi_path = try std.fs.path.join(scratch, &.{ dir_path, "zxc_abi.zig" });
+    var argv: std.ArrayList([]const u8) = .empty;
+    const root_arg = try std.fmt.allocPrint(scratch, "-Mroot={s}", .{runner_path});
+    const app_arg = try std.fmt.allocPrint(scratch, "-Mapplication={s}", .{entry_path});
+    const abi_arg = try std.fmt.allocPrint(scratch, "-Mzxc_abi={s}", .{abi_path});
+
+    try argv.appendSlice(scratch, &.{ "zig", "test", "--dep", "application", "--dep", "zxc_abi", root_arg, "--dep", "zxc_abi" });
+
+    for (mod_specs) |spec| {
+        if (std.mem.indexOf(u8, bundle.entry.source, spec.stem) != null) {
+            try argv.appendSlice(scratch, &.{ "--dep", spec.stem });
+        }
+    }
+
+    try argv.append(scratch, app_arg);
+
+    for (mod_specs) |spec| {
+        try argv.appendSlice(scratch, &.{ "--dep", "zxc_abi" });
+
+        for (mod_specs) |other| {
+            if (!std.mem.eql(u8, other.stem, spec.stem) and std.mem.indexOf(u8, spec.source, other.stem) != null) {
+                try argv.appendSlice(scratch, &.{ "--dep", other.stem });
+            }
+        }
+
+        const mod_arg = try std.fmt.allocPrint(scratch, "-M{s}={s}", .{ spec.stem, spec.path });
+
+        try argv.append(scratch, mod_arg);
+    }
+
+    try argv.append(scratch, abi_arg);
+
+    const proc = try std.process.run(allocator, std.testing.io, .{
+        .argv = argv.items,
+        .timeout = .{ .duration = .{ .raw = .fromSeconds(60), .clock = .awake } },
+    });
+
+    defer {
+        allocator.free(proc.stdout);
+        allocator.free(proc.stderr);
+    }
+
+    if (proc.term != .exited or proc.term.exited != 0) {
+        std.debug.print("emitted runner failed:\n{s}\n{s}\n--- entry ---\n{s}\n--- types ---\n{s}\n", .{ proc.stdout, proc.stderr, bundle.entry.source, bundle.types });
+
+        return error.ChildProcessFailed;
+    }
+}
+
+fn checkBranchScopedReferenceStorage(bundle: *const compiler.zig.ModuleBundle) !void {
+    const src = bundle.entry.source;
+
+    const fn_pos = std.mem.indexOf(u8, src, "fn executeState(") orelse
+        std.mem.indexOf(u8, src, "fn executeIn(") orelse
+
+        return error.TestUnexpectedResult;
+
+    const rest = src[fn_pos..];
+
+    const next_fn = std.mem.indexOfPos(u8, rest, 16, "\npub fn ") orelse
+        std.mem.indexOfPos(u8, rest, 16, "\nfn ") orelse rest.len;
+
+    const body = rest[0..next_fn];
+
+    const ref_pos = std.mem.indexOf(u8, body, "var state_reference_") orelse
+        return error.TestUnexpectedResult;
+
+    const switch_pos = std.mem.indexOf(u8, body, "switch (") orelse std.math.maxInt(usize);
+    const if_pos = std.mem.indexOf(u8, body, "if (") orelse std.math.maxInt(usize);
+    const first_branch = @min(switch_pos, if_pos);
+
+    try std.testing.expect(first_branch < ref_pos);
+}
+
+test "ZC-2: block-scoped reference_storage declares state_reference inside branches and executes" {
+    const source =
+        \\export type Frame = {
+        \\    items: u64[],
+        \\    a: u64,
+        \\    b: u64,
+        \\    c: u64,
+        \\    d: u64
+        \\}
+        \\export type StepReq = {
+        \\    frame: Frame,
+        \\    tag: u64
+        \\}
+        \\export type Input = { mode: u64, seed: u64 }
+        \\export type Output = u64
+        \\export default function (in: Input): Output {
+        \\    const seed_list: u64[] = Array.withCapacity(4)
+        \\    const base = seed_list.push(in.seed).value
+        \\    const grown = base.push(in.seed + 1).value
+        \\    switch (in.mode) {
+        \\        case 0:
+        \\            const f0: Frame = { items: grown, a: 1, b: 2, c: 3, d: 4 }
+        \\            const r0: StepReq = { frame: f0, tag: 10 }
+        \\            return scoreStep(r0)
+        \\        case 1:
+        \\            const f1: Frame = { items: grown, a: 5, b: 6, c: 7, d: 8 }
+        \\            const r1: StepReq = { frame: f1, tag: 20 }
+        \\            return scoreStep(r1)
+        \\        default:
+        \\            if (in.seed > 5) {
+        \\                const f2: Frame = { items: grown, a: 9, b: 10, c: 11, d: 12 }
+        \\                const r2: StepReq = { frame: f2, tag: 30 }
+        \\                return scoreStep(r2)
+        \\            } else {
+        \\                const f3: Frame = { items: grown, a: 13, b: 14, c: 15, d: 16 }
+        \\                const r3: StepReq = { frame: f3, tag: 40 }
+        \\                return scoreStep(r3)
+        \\            }
+        \\    }
+        \\}
+        \\function scoreStep(req: StepReq): u64 {
+        \\    return req.frame.items[0] + req.frame.items[1] + req.frame.a + req.frame.d + req.tag
+        \\}
+    ;
+
+    const runner =
+        \\const std = @import("std");
+        \\const app = @import("application");
+        \\
+        \\test "branch-scoped reference_storage execution" {
+        \\    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+        \\    defer arena.deinit();
+        \\    const alloc = arena.allocator();
+        \\    try std.testing.expectEqual(@as(u64, 22), try app.executeValue(alloc, .{ .mode = 0, .seed = 3 }));
+        \\    try std.testing.expectEqual(@as(u64, 40), try app.executeValue(alloc, .{ .mode = 1, .seed = 3 }));
+        \\    try std.testing.expectEqual(@as(u64, 72), try app.executeValue(alloc, .{ .mode = 2, .seed = 10 }));
+        \\    try std.testing.expectEqual(@as(u64, 74), try app.executeValue(alloc, .{ .mode = 2, .seed = 2 }));
+        \\}
+    ;
+
+    try runBorrowingModulesTest(std.testing.allocator, source, checkBranchScopedReferenceStorage, runner);
+}
+
+fn checkEntryReadOnlyBorrowed(bundle: *const compiler.zig.ModuleBundle) !void {
+    try std.testing.expect(hasConstPointerParam(bundle.types));
+}
+
+test "ZC-2: entry-owned read-only struct borrows as *const inside internal structs and executes" {
+    const source =
+        \\export type ProgramCtx = {
+        \\    items: u64[],
+        \\    weights: u64[],
+        \\    a: u64,
+        \\    b: u64,
+        \\    c: u64,
+        \\    d: u64,
+        \\    e: u64,
+        \\    f: u64
+        \\}
+        \\export type StepState = {
+        \\    ctx: ProgramCtx,
+        \\    idx: u64,
+        \\    acc: u64
+        \\}
+        \\export type Input = { ctx: ProgramCtx, limit: u64 }
+        \\export type Output = u64
+        \\export default function (in: Input): Output {
+        \\    return loop({ ctx: in.ctx, idx: 0, acc: 0 }, {
+        \\        while: s => s.idx < in.limit,
+        \\        next: s => {
+        \\            s.acc += stepScore(s)
+        \\            s.idx += 1
+        \\        },
+        \\        return: s => s.acc
+        \\    })
+        \\}
+        \\function stepScore(s: StepState): u64 {
+        \\    return readCtx(s.ctx, s.idx)
+        \\}
+        \\function readCtx(ctx: ProgramCtx, idx: u64): u64 {
+        \\    return ctx.items[idx] + ctx.weights[idx] + ctx.a + ctx.f
+        \\}
+    ;
+
+    const runner =
+        \\const std = @import("std");
+        \\const app = @import("application");
+        \\
+        \\test "entry-owned read-only borrowing execution" {
+        \\    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+        \\    defer arena.deinit();
+        \\    const alloc = arena.allocator();
+        \\    const items = [_]u64{ 10, 20 };
+        \\    const weights = [_]u64{ 1, 2 };
+        \\    const out = try app.executeValue(alloc, .{
+        \\        .ctx = .{
+        \\            .items = &items,
+        \\            .weights = &weights,
+        \\            .a = 3,
+        \\            .b = 4,
+        \\            .c = 5,
+        \\            .d = 6,
+        \\            .e = 7,
+        \\            .f = 8,
+        \\        },
+        \\        .limit = 2,
+        \\    });
+        \\    try std.testing.expectEqual(@as(u64, 55), out);
+        \\}
+    ;
+
+    try runBorrowingModulesTest(std.testing.allocator, source, checkEntryReadOnlyBorrowed, runner);
+}

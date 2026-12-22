@@ -1,0 +1,161 @@
+import inspectNested from "./inspect_nested"
+
+import type { Table } from "core/type_table/model"
+import type { ChildItem, ExpandItem } from "./inspect_nested"
+import type { NestedClear, NestedLeaf, NestedPlan } from "./model"
+import type { Change, MatchInput } from "./update_model"
+
+export type Input = {
+    in_place: bool,
+    selected: bool,
+    environment: MatchInput,
+    fields: u32[],
+    field_indices: u32[],
+    change: Change
+}
+
+export type Output = NestedPlan?
+
+export default function (in: Input): Output {
+    if (!in.in_place || !in.selected) {
+        return null
+    }
+
+    const types = in.environment.types
+    const stack = initialStack(in, types)
+    const leaves: NestedLeaf[] = []
+    const origin_clears: NestedClear[] = []
+
+    return loop({
+        stack,
+        leaves,
+        origin_clears,
+        did_expand: false
+    }, {
+        while: cur => cur.stack.is_not_empty,
+        next: cur => {
+            const [rest, item] = cur.stack.pop()
+            cur.stack = rest
+
+            if (item.is_not_null) {
+                const expanded = inspectNested({
+                    environment: in.environment,
+                    root_ref: in.change.reference,
+                    item
+                })
+
+                if (expanded.is_not_null) {
+                    cur.did_expand = true
+                    const origin_type = expanded.origin_type
+
+                    if (origin_type.is_not_null) {
+                        cur.origin_clears = cur.origin_clears.push({
+                            path_types: copy(item.path_types),
+                            path_fields: copy(item.path_fields),
+                            type_id: origin_type
+                        }).value
+                    }
+
+                    cur.stack = pushExpanded({
+                        stack: cur.stack,
+                        parent: item,
+                        child_type: expanded.child_type,
+                        children: expanded.children
+                    })
+                } else {
+                    cur.leaves = cur.leaves.push({
+                        path_types: item.path_types,
+                        path_fields: item.path_fields,
+                        value_expr: item.expr
+                    }).value
+                }
+            }
+        },
+        return: cur => match {
+            cur.did_expand => {
+                leaves: cur.leaves,
+                origin_clears: cur.origin_clears
+            },
+            _ => null
+        }
+    })
+}
+
+function initialStack(req: Input, types: Table): ExpandItem[] {
+    const empty: ExpandItem[] = []
+    const positions = req.change.positions
+
+    if (positions.is_empty) {
+        const parent: u64 = req.change.type_id
+        const offset: u64 = req.change.field_index
+        const expected_type = types.field_types[types.first[parent] + offset]
+
+        return empty.push({
+            expr: req.change.field_value,
+            path_types: [req.change.type_id],
+            path_fields: [req.change.field_index],
+            expected_type
+        }).value
+    }
+
+    const total = positions.length
+
+    return loop({
+        stack: empty,
+        index: 0
+    }, {
+        while: cur => cur.index < total,
+        next: cur => {
+            const pos: u64 = positions[total - 1 - cur.index]
+            const field_idx = req.field_indices[pos]
+            const parent: u64 = req.change.type_id
+            const offset: u64 = field_idx
+            const expected_type = types.field_types[types.first[parent] + offset]
+
+            cur.stack = cur.stack.push({
+                expr: req.fields[pos],
+                path_types: [req.change.type_id],
+                path_fields: [field_idx],
+                expected_type
+            }).value
+            cur.index += 1
+        },
+        return: cur => cur.stack
+    })
+}
+
+function pushExpanded(req: {
+    stack: ExpandItem[],
+    parent: ExpandItem,
+    child_type: u32,
+    children: ChildItem[]
+}): ExpandItem[] {
+    const total = req.children.length
+
+    return loop({
+        stack: req.stack,
+        index: 0
+    }, {
+        while: cur => cur.index < total,
+        next: cur => {
+            const child = req.children[total - 1 - cur.index]
+
+            const next_types = copy(req.parent.path_types)
+                .push(req.child_type)
+                .value
+
+            const next_fields = copy(req.parent.path_fields)
+                .push(child.field_idx)
+                .value
+
+            cur.stack = cur.stack.push({
+                expr: child.value_expr,
+                path_types: next_types,
+                path_fields: next_fields,
+                expected_type: child.expected_type
+            }).value
+            cur.index += 1
+        },
+        return: cur => cur.stack
+    })
+}

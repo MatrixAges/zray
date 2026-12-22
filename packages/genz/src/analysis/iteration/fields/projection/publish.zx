@@ -1,22 +1,19 @@
-import {
-    AstPayloadOwnership
-} from "ast_rows"
+import { AstPayloadOwnership } from "ast_rows"
 import { requireAllocation } from "memory"
 
-import { publish as publishAstRows } from "@/ast/rows"
+import { emitPublish } from "@/analysis/lower_state/emit"
 
-import type { AstWriter, ExpressionForms, ExpressionRows } from "ast_rows"
-import type { Result } from "./model"
+import type { ExpressionForms, ExpressionRows } from "ast_rows"
+import type { EmitState } from "@/analysis/lower_state/emit"
+import type { Output, Result } from "./model"
 
 export type Input = {
-    writer: AstWriter,
+    emit: EmitState,
     result: Result
 }
 
-export type Output = u32
-
 export default function (in: Input): Output {
-    const { result, writer } = in
+    const { result, emit } = in
     const { expressions } = result
 
     requireAllocation(result.valid)
@@ -84,26 +81,29 @@ export default function (in: Input): Output {
         aligned_const_slice_element: []
     }
 
-    const published_rows = publishAstRows([
-        writer,
-        {
+    const after_rows = emitPublish({
+        state: emit,
+        publication: {
             expression: {
                 source: rows,
-                forms: forms,
+                forms,
                 ownership: AstPayloadOwnership.Borrowed
             }
         }
-    ])
+    }).state
 
-    const published_fields = publishAstRows([
-        writer,
-        {
+    const after_fields = emitPublish({
+        state: after_rows,
+        publication: {
             field: {
                 source: result.fields,
                 borrow_text: true
             }
         }
-    ])
+    }).state
 
-    return result.root
+    return {
+        emit: after_fields,
+        value: result.root
+    }
 }

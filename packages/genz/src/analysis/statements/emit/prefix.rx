@@ -1,12 +1,18 @@
 <Module>
     <Type from="model" as="Emit" />
+    <Type from="../../store/begin/execute" as="Begin" />
 
-    <Args in={Emit.Input} out={u64?} />
+    <Args in={Emit.PrefixInput} out={Begin.Output} />
 
     <Call fn="prefix" in={$in} />
 
     <If on={!$ctx.prefix}>
-        <Return value={null} />
+        <Return
+            value={{
+                emit: $in.emit,
+                span: null
+            }}
+        />
     </If>
 
     <Call fn="prefix_input" in={$in} />

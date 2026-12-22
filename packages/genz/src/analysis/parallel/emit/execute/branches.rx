@@ -1,25 +1,29 @@
 <Module>
     <Type from="model" as="Parallel" />
-    <Type from="@/analysis/tasks/rows" as="AST" />
+    <Type from="@/ast/rows" as="AST" />
 
-    <Args in={Parallel.Active} out={Parallel.Outcome} />
+    <Args in={Parallel.BranchesInput} out={Parallel.Outcome} />
 
     <If on={$in.cursor.running}>
-        <Call fn="@/analysis/tasks/rows.readAstOrigin" in={$in.source.writer} />
+        <Call
+            fn="@/analysis/lower_state/emit.emitOrigin"
+            in={$in.emit}
+        />
 
         <Call
             fn="lead_names"
             in={[
-                $in.source.writer,
-                $ctx.readAstOrigin.serial
+                $in.emit,
+                $ctx.emitOrigin.serial
             ]}
         />
 
         <Return
             value={{
+                emit: $ctx.lead_names.emit,
                 pending: {
-                    active: $in,
-                    lead: $ctx.lead_names
+                    active: $in.omit("emit"),
+                    lead: $ctx.lead_names.omit("emit")
                 },
                 child: {
                     id: $in.source.arguments[$in.cursor.index],
@@ -29,7 +33,10 @@
         />
     </If>
 
-    <Call fn="@/analysis/tasks/rows.readAstOrigin" in={$in.source.writer} />
+    <Call
+        fn="@/analysis/lower_state/emit.emitOrigin"
+        in={$in.emit}
+    />
 
     <Call
         module="../build"
@@ -37,46 +44,26 @@
             ...$in.source.pick("used", "names"),
             shared: $in.shared,
             records: $in.cursor.records,
-            bases: $ctx.readAstOrigin
+            bases: $ctx.emitOrigin
         }}
     />
 
-    <Call fn="@/analysis/tasks/rows.requireAllocation" in={$ctx.build.valid} />
+    <Call fn="model.requireAllocation" in={$ctx.build.valid} />
 
     <Call
-        fn="@/analysis/tasks/rows.appendExpressionRows"
-        in={[
-            $in.source.writer,
-            {
+        fn="@/analysis/lower_state/emit.emitPublish"
+        in={{
+            state: $in.emit,
+            publication: {
                 expression: {
                     source: $ctx.build.expressions,
                     forms: $ctx.build.forms,
                     ownership: AST.AstPayloadOwnership.BorrowingText
-                }
-            }
-        ]}
-    />
-
-    <Call
-        fn="@/analysis/tasks/rows.appendAstFields"
-        in={[
-            $in.source.writer,
-            {
+                },
                 field: {
                     source: $ctx.build.fields,
                     borrow_text: true
-                }
-            }
-        ]}
-    />
-
-    <Call fn="@/analysis/tasks/rows.astStatementCount" in={$in.source.writer} />
-
-    <Call
-        fn="@/analysis/tasks/rows.appendStatementRows"
-        in={[
-            $in.source.writer,
-            {
+                },
                 statement: {
                     source: $ctx.build.statements,
                     variables: $ctx.build.variables,
@@ -87,13 +74,13 @@
                     }
                 }
             }
-        ]}
+        }}
     />
 
     <Call
         fn="outer_span"
         in={[
-            $ctx.astStatementCount,
+            $ctx.emitOrigin.statement_base,
             $ctx.build.statements.tags.length,
             $ctx.build.inner_count
         ]}
@@ -103,6 +90,7 @@
 
     <Return
         value={{
+            emit: $ctx.emitPublish.state,
             span: $ctx.outer_span,
             uses_context: $ctx.branch_effects.uses_context,
             uses_io: $ctx.branch_effects.uses_io

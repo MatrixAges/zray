@@ -1,0 +1,196 @@
+import { word_radix } from "@/analysis/node_headers/block"
+
+import type { SpanPublication } from "ast_rows"
+import type { AstState } from "@/ast/builder/state"
+import type { DeclarationsKind, StatementsKind } from "@/printer/model"
+
+export type Input = {
+    state: AstState,
+    span: SpanPublication
+}
+
+export type Output = AstState
+
+export default function (in: Input): Output {
+    if (in.span.declarations) {
+        return replayDeclarationSpan(in.state, in.span)
+    }
+
+    return replayStatementSpan(in.state, in.span)
+}
+
+function blockWord(span: SpanPublication, index: u64): u64 {
+    if (index < span.counts.length) {
+        const start: u64 = span.starts[index]
+        const count: u64 = span.counts[index]
+
+        return start * word_radix + count
+    }
+
+    return span.parts[index - span.counts.length]
+}
+
+function replayStatementSpan(state: AstState, span: SpanPublication): AstState {
+    const src_tags = state.statements.table.tags
+    const src_offsets = state.statements.table.offsets
+    const total = span.counts.length + span.parts.length
+    const init_tags: StatementsKind[] = []
+    const init_offsets: u32[] = []
+
+    const written = loop({
+        index: 0,
+        tags: init_tags,
+        offsets: init_offsets
+    }, {
+        while: s => s.index < total,
+        next: s => {
+            const word = blockWord(span, s.index)
+            const count = word % word_radix
+
+            if (count.is_not_zero) {
+                const start = word / word_radix
+                const end = start + count
+
+                const copied = loop({
+                    pos: start,
+                    tags: s.tags,
+                    offsets: s.offsets
+                }, {
+                    while: inner => inner.pos < end,
+                    next: inner => {
+                        inner.tags = inner.tags.push(src_tags[inner.pos]).value
+                        inner.offsets =
+                            inner.offsets.push(src_offsets[inner.pos]).value
+                        inner.pos += 1
+                    },
+                    return: inner => ({
+                        tags: inner.tags,
+                        offsets: inner.offsets
+                    })
+                })
+
+                s.tags = copied.tags
+                s.offsets = copied.offsets
+            }
+
+            s.index += 1
+        },
+        return: s => ({
+            tags: s.tags,
+            offsets: s.offsets
+        })
+    })
+
+    const tail_count = span.last % word_radix
+
+    const added = match {
+        tail_count.is_zero => written,
+        _ => loop({
+            pos: span.last / word_radix,
+            end: (span.last / word_radix) + tail_count,
+            tags: written.tags,
+            offsets: written.offsets
+        }, {
+            while: inner => inner.pos < inner.end,
+            next: inner => {
+                inner.tags = inner.tags.push(src_tags[inner.pos]).value
+                inner.offsets = inner.offsets.push(src_offsets[inner.pos]).value
+                inner.pos += 1
+            },
+            return: inner => ({
+                tags: inner.tags,
+                offsets: inner.offsets
+            })
+        })
+    }
+
+    return {
+        ...state,
+        statements.table.tags: state.statements.table.tags.concat(added.tags).value,
+        statements.table.offsets:
+            state.statements.table.offsets.concat(added.offsets).value
+    }
+}
+
+function replayDeclarationSpan(state: AstState, span: SpanPublication): AstState {
+    const src_tags = state.declarations.table.tags
+    const src_offsets = state.declarations.table.offsets
+    const total = span.counts.length + span.parts.length
+    const init_tags: DeclarationsKind[] = []
+    const init_offsets: u32[] = []
+
+    const written = loop({
+        index: 0,
+        tags: init_tags,
+        offsets: init_offsets
+    }, {
+        while: s => s.index < total,
+        next: s => {
+            const word = blockWord(span, s.index)
+            const count = word % word_radix
+
+            if (count.is_not_zero) {
+                const start = word / word_radix
+                const end = start + count
+
+                const copied = loop({
+                    pos: start,
+                    tags: s.tags,
+                    offsets: s.offsets
+                }, {
+                    while: inner => inner.pos < end,
+                    next: inner => {
+                        inner.tags = inner.tags.push(src_tags[inner.pos]).value
+                        inner.offsets =
+                            inner.offsets.push(src_offsets[inner.pos]).value
+                        inner.pos += 1
+                    },
+                    return: inner => ({
+                        tags: inner.tags,
+                        offsets: inner.offsets
+                    })
+                })
+
+                s.tags = copied.tags
+                s.offsets = copied.offsets
+            }
+
+            s.index += 1
+        },
+        return: s => ({
+            tags: s.tags,
+            offsets: s.offsets
+        })
+    })
+
+    const tail_count = span.last % word_radix
+
+    const added = match {
+        tail_count.is_zero => written,
+        _ => loop({
+            pos: span.last / word_radix,
+            end: (span.last / word_radix) + tail_count,
+            tags: written.tags,
+            offsets: written.offsets
+        }, {
+            while: inner => inner.pos < inner.end,
+            next: inner => {
+                inner.tags = inner.tags.push(src_tags[inner.pos]).value
+                inner.offsets = inner.offsets.push(src_offsets[inner.pos]).value
+                inner.pos += 1
+            },
+            return: inner => ({
+                tags: inner.tags,
+                offsets: inner.offsets
+            })
+        })
+    }
+
+    return {
+        ...state,
+        declarations.table.tags:
+            state.declarations.table.tags.concat(added.tags).value,
+        declarations.table.offsets:
+            state.declarations.table.offsets.concat(added.offsets).value
+    }
+}

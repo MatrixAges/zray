@@ -1,6 +1,8 @@
 import { arguments } from "core/expression_table/model"
 
-import type { Source as Input, Input as Output } from "./model"
+import type { Source, Input as Output } from "./model"
+
+export type Input = Source.Omit("emit")
 
 export default function (in: Input): Output {
     const argument = arguments({
@@ -16,8 +18,6 @@ export default function (in: Input): Output {
 
     return {
         ...in.pick(
-            "lowering",
-            "writer",
             "id",
             "state_active",
             "queries"

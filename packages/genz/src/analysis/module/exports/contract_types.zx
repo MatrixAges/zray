@@ -1,19 +1,55 @@
-import { StoredType, materializeType } from "lowering_host"
+import { emitMaterialize } from "@/analysis/lower_state/emit"
+import { Representation } from "@/ast/builder/types"
 
-import type { Input as Output } from "../aliases"
+import type { EmitState } from "@/analysis/lower_state/emit"
+import type { Input as Aliases } from "../aliases"
 import type { Contract as Input } from "./source"
 
+export type Output = {
+    emit: EmitState,
+    aliases: Aliases
+}
+
 export default function (in: Input): Output {
-    const { frame, input, output } = in
+    const { input, output } = in
+
+    const input_res = match {
+        in.missing_input => emitMaterialize({
+            state: in.emit,
+            type_id: input,
+            representation: Representation.Type
+        }),
+        _ => {
+            state: in.emit,
+            id: 0,
+            valid: true
+        }
+    }
+
+    const output_res = match {
+        in.missing_output => emitMaterialize({
+            state: input_res.state,
+            type_id: output,
+            representation: Representation.Type
+        }),
+        _ => {
+            state: input_res.state,
+            id: 0,
+            valid: true
+        }
+    }
 
     return {
-        input_type: match {
-            in.missing_input => materializeType(frame, input, StoredType.Type),
-            _ => null
-        },
-        output_type: match {
-            in.missing_output => materializeType(frame, output, StoredType.Type),
-            _ => null
+        emit: output_res.state,
+        aliases: {
+            input_type: match {
+                in.missing_input => input_res.id,
+                _ => null
+            },
+            output_type: match {
+                in.missing_output => output_res.id,
+                _ => null
+            }
         }
     }
 }

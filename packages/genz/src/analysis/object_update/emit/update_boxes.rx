@@ -1,8 +1,10 @@
 <Module>
     <Type from="update_model" as="Update" />
+    <Type from="@/analysis/lower_state/emit" as="Emit" />
 
     <Args
         in={{
+            emit: Emit.EmitState,
             cursor: Update.Cursor,
             value?: u32
         }}
@@ -12,16 +14,26 @@
     <Call
         fn="boxed_values"
         in={{
+            emit: $in.emit,
             cursor: $in.cursor.pick("source", "box_progress"),
             value: $in.value
         }}
     />
 
     <If on={$ctx.boxed_values.ready.is_not_null}>
-        <If on={$in.cursor.source.in_place && $ctx.boxed_values.ready.boxed.is_null}>
+        <Call
+            fn="ready_unboxed"
+            in={{
+                ready: $ctx.boxed_values.ready,
+                in_place: $in.cursor.source.in_place
+            }}
+        />
+
+        <If on={$ctx.ready_unboxed}>
             <Call
                 module="update_initial"
                 in={{
+                    emit: $ctx.boxed_values.emit,
                     cursor: {
                         ...$in.cursor.omit("box_progress", "boxes"),
                         box_progress: null,
@@ -36,6 +48,7 @@
 
         <Return
             value={{
+                emit: $ctx.boxed_values.emit,
                 work: {
                     cursor: {
                         ...$in.cursor.omit("box_progress", "boxes"),
@@ -51,6 +64,7 @@
     <If on={$ctx.boxed_values.child.is_not_null}>
         <Return
             value={{
+                emit: $ctx.boxed_values.emit,
                 work: {
                     cursor: {
                         ...$in.cursor.omit("box_progress"),
@@ -62,5 +76,9 @@
         />
     </If>
 
-    <Return value={{}} />
+    <Return
+        value={{
+            emit: $ctx.boxed_values.emit
+        }}
+    />
 </Module>

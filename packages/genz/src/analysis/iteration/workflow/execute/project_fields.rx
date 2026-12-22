@@ -1,17 +1,20 @@
 <Module>
     <Type from="emission_model" as="Loop" />
+    <Type from="@/analysis/lower_state/emit" as="Emit" />
 
-    <Args in={Loop.Projection} out={u32} />
-
-    <Call fn="@/analysis/statements/rows.astExpressionCount" in={$in.writer} />
-    <Call fn="@/analysis/statements/rows.astFieldCount" in={$in.writer} />
+    <Args
+        in={Loop.Projection}
+        out={{
+            emit: Emit.EmitState,
+            value: u32
+        }}
+    />
 
     <Call
         module="../../fields/projection/build"
         in={{
             ...$in.pick(
-                "frame",
-                "writer",
+                "emit",
                 "type_id",
                 "value",
                 "layout",
@@ -24,12 +27,20 @@
             operation: 0,
             active: false,
             ...$in.fields_update,
-            expression_base: $ctx.astExpressionCount,
-            field_base: $ctx.astFieldCount
+            expression_base: $in.emit.log.expr_count,
+            field_base: $in.emit.log.field_count
         }}
     />
 
-    <Call fn="@/analysis/statements/rows.requireAllocation" in={$ctx.build.is_not_null} />
+    <Call
+        fn="@/analysis/statements/rows.requireAllocation"
+        in={$ctx.build.value.is_not_null}
+    />
 
-    <Return value={$ctx.build.or_zero} />
+    <Return
+        value={{
+            emit: $ctx.build.emit,
+            value: $ctx.build.value.or_zero
+        }}
+    />
 </Module>

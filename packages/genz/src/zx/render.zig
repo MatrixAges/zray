@@ -1,12 +1,19 @@
 const std = @import("std");
 const zx = @import("zx");
-const Lower = @import("lower.zig");
 pub const modules = @import("modules.zig");
 pub const state_value = @import("state_value/root.zig");
 pub const references = @import("references.zig");
 pub const names = @import("names.zig");
 pub const function_analysis = @import("function_analysis.zig");
-const Error = Lower.Error;
+pub const Error = std.mem.Allocator.Error || error{InternalOverflow};
+
+pub fn mapFacadeError(err: anyerror) Error {
+    return switch (err) {
+        error.OutOfMemory => error.OutOfMemory,
+        error.IntegerOverflow, error.Overflow, error.TableFull => error.InternalOverflow,
+        else => unreachable,
+    };
+}
 
 pub const loop_copy = struct {
     pub const Kind = enum { list_push, list_append, list_concat, list_pop, list_splice, list_update, list_filter, list_map, list_sort, list_reverse, map_set, map_delete, set_add, set_delete, string_append, mutating_call, append_assume_capacity, append_slice_assume_capacity, assume_capacity_slice, aligned_slice_write, aligned_slice_copy_from, aligned_slice_fill };
@@ -65,11 +72,11 @@ pub const loop_copy = struct {
         var ret_aliases: zx.facade.DerefOptionalField(In, "return_aliases") = undefined;
 
         if (worker_count <= 1 or program.functions.roots.len <= 16) {
-            single_buf[0] = exports.loop_copy_analyze(sa.allocator(), zx.facade.ref(Param, &req)) catch |err| return @import("construction/publication.zig").failure(err);
+            single_buf[0] = exports.loop_copy_analyze(sa.allocator(), zx.facade.ref(Param, &req)) catch |err| return mapFacadeError(err);
         } else {
             if (include_non_loop) {
                 const RetParam = @typeInfo(@TypeOf(exports.loop_copy_return_aliases)).@"fn".param_types[1].?;
-                const r = exports.loop_copy_return_aliases(sa.allocator(), zx.facade.ref(RetParam, &zx.facade.DerefOne(RetParam){ .slot_counts = analyzed.basis.slots.counts, .slot_layout = zx.facade.ref(@FieldType(zx.facade.DerefOne(RetParam), "slot_layout"), &slot_layout), .functions = zx.facade.ref(@FieldType(zx.facade.DerefOne(RetParam), "functions"), &fns), .function_symbols = fn_syms })) catch |err| return @import("construction/publication.zig").failure(err);
+                const r = exports.loop_copy_return_aliases(sa.allocator(), zx.facade.ref(RetParam, &zx.facade.DerefOne(RetParam){ .slot_counts = analyzed.basis.slots.counts, .slot_layout = zx.facade.ref(@FieldType(zx.facade.DerefOne(RetParam), "slot_layout"), &slot_layout), .functions = zx.facade.ref(@FieldType(zx.facade.DerefOne(RetParam), "functions"), &fns), .function_symbols = fn_syms })) catch |err| return mapFacadeError(err);
 
                 ret_aliases = .{ .any = r.any, .rows = r.rows };
                 req.return_aliases = zx.facade.ref(@FieldType(In, "return_aliases"), &ret_aliases);
@@ -185,8 +192,7 @@ pub fn prepareWithWorkspace(allocator: std.mem.Allocator, workspace: std.mem.All
 
     var program_view: @import("function_analysis/generated.zig").ProgramView = .{};
     const source = program_view.bind(&program);
-    const failure = @import("construction/publication.zig").failure;
-    const planned = plan.executeCanonical(plan_scratch.allocator(), .{ .program = zx.facade.ref(@FieldType(PlanInput, "program"), &source), .plan = null, .window = null }) catch |err| return failure(err);
+    const planned = plan.executeCanonical(plan_scratch.allocator(), .{ .program = zx.facade.ref(@FieldType(PlanInput, "program"), &source), .plan = null, .window = null }) catch |err| return mapFacadeError(err);
     const inline_plan = planned.plan orelse return program;
     var retained: std.ArrayList(Rebuilt) = .empty;
     var entry_rebuilt: @FieldType(BatchOutput, "entry") = null;
@@ -199,15 +205,15 @@ pub fn prepareWithWorkspace(allocator: std.mem.Allocator, workspace: std.mem.All
             defer scratch.reset(256 << 10);
 
             const win: Window = .{ .first = first, .end = @min(first + 16, total + 1) };
-            const step = plan.executeCanonical(scratch.allocator(), .{ .program = zx.facade.ref(@FieldType(PlanInput, "program"), src), .plan = iplan, .window = zx.facade.ref(@FieldType(PlanInput, "window"), &win) }) catch |err| return failure(err);
+            const step = plan.executeCanonical(scratch.allocator(), .{ .program = zx.facade.ref(@FieldType(PlanInput, "program"), src), .plan = iplan, .window = zx.facade.ref(@FieldType(PlanInput, "window"), &win) }) catch |err| return mapFacadeError(err);
             const batch = step.rebuilt orelse return null;
 
             if (batch.functions.len == 0 and batch.entry == null) return null;
 
-            return publish.executeCanonical(out_alloc, zx.facade.val(batch)) catch |err| return failure(err);
+            return publish.executeCanonical(out_alloc, zx.facade.val(batch)) catch |err| return mapFacadeError(err);
         }
         fn collect(out_alloc: std.mem.Allocator, list_alloc: std.mem.Allocator, batch: anytype, list: *std.ArrayList(Rebuilt), entry_out: *@FieldType(BatchOutput, "entry"), comptime copy_first: bool) Error!void {
-            const kept = if (copy_first) publish.executeCanonical(out_alloc, zx.facade.val(batch)) catch |err| return failure(err) else batch;
+            const kept = if (copy_first) publish.executeCanonical(out_alloc, zx.facade.val(batch)) catch |err| return mapFacadeError(err) else batch;
 
             try list.appendSlice(list_alloc, kept.functions);
             if (kept.entry) |entry| entry_out.* = entry;
@@ -370,20 +376,34 @@ pub fn bundleConcurrent(allocator: std.mem.Allocator, program: zx.ir.Program) Er
     return render(allocator, program, true, true);
 }
 
+const Analysis = @import("function_analysis.zig");
+
 fn render(allocator: std.mem.Allocator, program: zx.ir.Program, comptime concurrent: bool, comptime with_types: bool) Error!Bundle {
     var arena = std.heap.ArenaAllocator.init(allocator);
 
     defer arena.deinit();
 
     const temporary = arena.allocator();
-    var lower = try initializePreparedWithConcurrency(temporary, allocator, try prepareWithWorkspace(temporary, allocator, program), concurrent);
-    const types = if (with_types) try modules.TypeBundle.render(allocator, &lower) else &.{};
+    const prepared_program = try prepareWithWorkspace(temporary, allocator, program);
+    const basis = try temporary.create(Analysis.Uniqueness.Basis);
+    basis.* = try .create(temporary, allocator, prepared_program, null);
+
+    const facts = if (concurrent)
+        try Analysis.analyzeConcurrent(temporary, allocator, prepared_program, &.{}, basis, null)
+    else
+        try Analysis.analyze(temporary, allocator, prepared_program, &.{}, basis, null);
+
+    const types = if (with_types) try modules.TypeBundle.renderPrepared(allocator, allocator, prepared_program, null, facts.value.state) else &.{};
 
     errdefer if (with_types) allocator.free(types);
 
-    lower.shared_types = with_types;
+    const source = modules.lowerEntrySource(allocator, allocator, prepared_program, facts, null, with_types, &.{}) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        error.InternalOverflow => return error.InternalOverflow,
+        error.InvalidNames, error.InvalidFunction => unreachable,
+    };
 
-    return .{ .source = try @import("../render.zig").renderStored(allocator, lower.builder.nodes, try lower.declarations()), .types = types };
+    return .{ .source = source, .types = types };
 }
 
 pub const Bundle = struct {
@@ -394,92 +414,6 @@ pub const Bundle = struct {
         allocator.free(self.types);
     }
 };
-
-/// Workspace backs short-lived analysis storage that is released before the lowering arena.
-pub fn initialize(temporary: std.mem.Allocator, workspace: std.mem.Allocator, source: zx.ir.Program) Error!Lower {
-    return initializePreparedWithConcurrency(temporary, workspace, try prepareWithWorkspace(temporary, workspace, source), false);
-}
-
-fn initializePreparedWithConcurrency(temporary: std.mem.Allocator, workspace: std.mem.Allocator, program: zx.ir.Program, comptime concurrent: bool) Error!Lower {
-    const basis = try temporary.create(Analysis.Uniqueness.Basis);
-    basis.* = try .create(temporary, workspace, program, null);
-
-    const facts = if (concurrent)
-        try Analysis.analyzeConcurrent(temporary, workspace, program, &.{}, basis, null)
-    else
-        try Analysis.analyze(temporary, workspace, program, &.{}, basis, null);
-
-    return initializeAnalyzed(temporary, workspace, program, facts, null, !program.type_only or program.c_exports.len != 0);
-}
-
-const TypeScratch = @import("types.zig").TypeScratch;
-const Analysis = @import("function_analysis.zig");
-
-pub fn initializeAnalyzed(temporary: std.mem.Allocator, workspace: std.mem.Allocator, program: zx.ir.Program, facts: Analysis, scratch: ?*TypeScratch, body: bool) Error!Lower {
-    const options = @as(u2, @intFromBool(scratch != null)) << 1 | @intFromBool(body);
-
-    return switch (options) {
-        inline else => |form| initializeWorkspace(temporary, workspace, program, facts, scratch, form & 2 != 0, form & 1 != 0),
-    };
-}
-
-fn initializeWorkspace(temporary: std.mem.Allocator, workspace: std.mem.Allocator, program: zx.ir.Program, facts: Analysis, scratch: ?*TypeScratch, comptime reusable: bool, comptime body: bool) Error!Lower {
-    @import("execution_hooks.zig").ensureRegistered();
-
-    const count = program.types.count();
-    const borrowed: TypeScratch.Columns = if (reusable) try scratch.?.prepare(count) else .{};
-    const builder = try @import("../builder.zig").init(temporary);
-    const columns = borrowed;
-
-    const expr_scratch = if (reusable) &scratch.?.expr_scratch else local: {
-        const created = try temporary.create(zx.Arena);
-        created.* = .init(temporary);
-
-        break :local created;
-    };
-
-    var lowering: Lower = .{
-        .allocator = temporary,
-        .workspace = workspace,
-        .expr_scratch = expr_scratch,
-        .program = program,
-        .entry_flags = facts.entry_flags,
-        .builder = builder,
-        .types = columns.abi_types,
-        .layouts = columns.abi_layouts,
-        .type_scratch = if (reusable) scratch else null,
-        .state_types = columns.state_types,
-        .state_layouts = columns.state_layouts,
-        .view_types = columns.views,
-        .state_plan = facts.value.state,
-        .state_symbols = .{},
-        .stack_symbols = .{},
-        .cache = .{ .allocator = temporary },
-        .layout_types = facts.layout_types,
-        .slot_counts = facts.basis.slots.counts,
-        .growth_functions = facts.grows,
-        .io_functions = facts.io,
-        .process_functions = facts.process,
-        .task_functions = facts.tasks,
-        .function_errors = if (facts.errors.len == program.functions.count()) facts.errors else null,
-        .callee_allocates = facts.callee_allocates,
-        .opaque_types = facts.opaque_types,
-        .value_functions = facts.value.values,
-        .pure_functions = facts.value.pure,
-        .identity_free_functions = facts.identity_free,
-        .local_functions = facts.value.local,
-        .fresh_outputs = facts.fresh_outputs,
-        .constructed_outputs = facts.constructed_outputs,
-        .heap_first = facts.heap_first,
-        .heap_flags = facts.heap_flags,
-        .plans = facts.uniqueness.functions,
-        .plan = facts.uniqueness.entry,
-    };
-
-    if (body) try @import("functions/context.zig").reserve(&lowering);
-
-    return lowering;
-}
 
 pub const partition = struct {
     pub const Input = struct {

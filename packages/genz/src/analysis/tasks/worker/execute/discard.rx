@@ -2,9 +2,9 @@
     <Type from="model" as="Worker" />
     <Type from="../../rows" as="AST" />
 
-    <Args in={Worker.Discard} out={u32} />
+    <Args in={Worker.Discard} out={Worker.DiscardOutput} />
 
-    <Call fn="@/ast/rows/uncaptured_origin" in={$in.writer} />
+    <Call fn="uncaptured_origin" in={$in.emit} />
 
     <Call
         fn="../discard"
@@ -23,36 +23,29 @@
     />
 
     <Call fn="../../rows.requireAllocation" in={$ctx.discard.valid} />
-
-    <Call
-        fn="../../rows.appendExpressionRows"
-        in={[
-            $in.writer,
-            {
-                expression: {
-                    source: $ctx.discard.expressions,
-                    ownership: AST.AstPayloadOwnership.BorrowingText
-                }
-            }
-        ]}
-    />
-
     <Call fn="discard_rows" in={$ctx.discard.statements} />
 
     <Call
-        fn="../../rows.appendStatementRows"
-        in={[
-            $in.writer,
-            {
+        fn="../../rows.emitPublish"
+        in={{
+            state: $in.emit,
+            publication: {
+                expression: {
+                    source: $ctx.discard.expressions,
+                    ownership: AST.AstPayloadOwnership.BorrowingText
+                },
                 statement: {
                     source: $ctx.discard_rows,
                     ownership: AST.AstPayloadOwnership.BorrowingText
                 }
             }
-        ]}
+        }}
     />
 
-    <Call fn="../../rows.astStatementCount" in={$in.writer} />
-
-    <Return value={$ctx.astStatementCount} />
+    <Return
+        value={{
+            emit: $ctx.emitPublish.state,
+            count: $ctx.emitPublish.state.log.stmt_count
+        }}
+    />
 </Module>

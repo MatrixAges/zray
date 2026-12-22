@@ -1,8 +1,15 @@
 import integers from "std:integer"
-import { AstPayloadOwnership, convertStateValue, StateValueMode } from "ast_rows"
+import { AstAllocation, AstPayloadOwnership, StateValueMode } from "ast_rows"
 import { requireAllocation } from "memory"
 
+import {
+    collectSpans,
+    emitOrigin,
+    emitPublish,
+    publishSpan
+} from "@/analysis/lower_state/emit"
 import { word_radix } from "@/analysis/node_headers/block"
+import { convertStateValue } from "@/analysis/state/conversion"
 import {
     call,
     field,
@@ -11,22 +18,16 @@ import {
     tryValue
 } from "@/ast/context"
 import { block, empty as emptyExpressions } from "@/ast/expressions"
-import {
-    collectSpans as collectAstSpans,
-    effects,
-    origin as readAstOrigin,
-    publish as publishAstRows
-} from "@/ast/rows"
 import { breakValue, empty as emptyStatements } from "@/ast/statements"
-import { publishSpan } from "@/ast/statements/publish"
 import { integer } from "@/printer/text"
 
-import type { AstOrigin, AstWriter } from "ast_rows"
+import type { AstOrigin } from "ast_rows"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Node as ContextNode } from "@/ast/context"
 import type { Cursor } from "./model"
 
 export type Input = {
-    writer: AstWriter,
+    emit: EmitState,
     state_active: bool,
     shared: bool,
     cursor: Cursor,
@@ -37,11 +38,13 @@ export type Input = {
     ctx_type_node: u32
 }
 
-export type Output = u32
+export type Output = {
+    emit: EmitState,
+    value: u32
+}
 
 export default function (in: Input): Output {
     const {
-        writer,
         state_active,
         shared,
         cursor,
@@ -53,7 +56,7 @@ export default function (in: Input): Output {
     } = in
 
     const next_serial = serial + 1
-    const origin = readAstOrigin(writer)
+    const origin = emitOrigin(in.emit)
 
     const zx_ref = emitZxRef(origin, shared)
 
@@ -95,35 +98,42 @@ export default function (in: Input): Output {
 
     requireAllocation(try_node.state.valid)
 
-    const published_call = publishAstRows([
-        writer,
-        {
+    const e1 = emitPublish({
+        state: in.emit,
+        publication: {
             expression: {
                 source: try_node.state.expressions,
                 ownership: AstPayloadOwnership.Owned
             },
-            effects: effects([
-                next_serial,
-                true
-            ])
+            effects: {
+                serial: next_serial,
+                allocation: AstAllocation.Required
+            }
         }
-    ])
+    }).state
 
     const empty_span: u64? = null
 
-    const [result_expr, out_span] = match {
-        state_active => convertOutput(writer, cursor.out_list_type, try_node.id),
-        _ => [try_node.id, empty_span]
+    const out = match {
+        state_active => convertOutput(e1, cursor.out_list_type, try_node.id),
+        _ => {
+            emit: e1,
+            root: try_node.id,
+            span: empty_span
+        }
     }
 
     const parts = collectPrefixSpans(
         cursor.target_span,
         cursor.ctx_span,
-        out_span
+        out.span
     )
 
     if (parts.is_empty) {
-        return result_expr
+        return {
+            emit: out.emit,
+            value: out.root
+        }
     }
 
     const label = integer({
@@ -131,57 +141,60 @@ export default function (in: Input): Output {
         value: next_serial
     })
 
-    const stmt_origin = readAstOrigin(writer)
+    const stmt_origin = emitOrigin(out.emit)
 
     const break_stmt = breakValue({
         table: emptyStatements({}),
         base: stmt_origin.statement_base,
         label,
-        value: result_expr
+        value: out.root
     })
 
     requireAllocation(break_stmt.valid)
 
-    const break_span = publishSpan({
-        writer,
+    const brk = publishSpan({
+        emit: out.emit,
         rows: break_stmt.table,
         variables: null,
         ownership: AstPayloadOwnership.Owned
     })
 
-    const block_span = collectAstSpans([
-        writer,
-        [],
-        [],
+    const blk = collectSpans({
+        emit: brk.emit,
+        starts: [],
+        counts: [],
         parts,
-        break_span,
-        true,
-        false
-    ])
+        last: brk.span,
+        at_tail: true,
+        declarations: false
+    })
 
-    const expr_origin = readAstOrigin(writer)
+    const expr_origin = emitOrigin(blk.emit)
 
     const block_expr = block({
         table: emptyExpressions({}),
         base: expr_origin.expression_base,
         label,
-        start: integers.narrow(block_span / word_radix),
-        count: integers.narrow(block_span % word_radix)
+        start: integers.narrow(blk.span / word_radix),
+        count: integers.narrow(blk.span % word_radix)
     })
 
     requireAllocation(block_expr.valid)
 
-    const published_block = publishAstRows([
-        writer,
-        {
+    const final_emit = emitPublish({
+        state: blk.emit,
+        publication: {
             expression: {
                 source: block_expr.table,
                 ownership: AstPayloadOwnership.Owned
             }
         }
-    ])
+    }).state
 
-    return block_expr.id
+    return {
+        emit: final_emit,
+        value: block_expr.id
+    }
 }
 
 function emitZxRef(origin: AstOrigin, shared: bool): ContextNode {
@@ -205,33 +218,34 @@ function emitZxRef(origin: AstOrigin, shared: bool): ContextNode {
 }
 
 function convertOutput(
-    writer: AstWriter,
+    emit: EmitState,
     out_list_type: u32,
     try_expr: u32
-): [u32, u64?] {
-    const conv = convertStateValue(
-        writer,
-        out_list_type,
-        try_expr,
-        StateValueMode.Value,
-        false,
-        null
-    )
+): { emit: EmitState, root: u32, span?: u64 } {
+    const converted = convertStateValue({
+        state: emit,
+        type_id: out_list_type,
+        value: try_expr,
+        mode: StateValueMode.Value,
+        bind: false,
+        ownership: null
+    })
 
-    const span = collectAstSpans([
-        writer,
-        [],
-        [],
-        conv.parts,
-        conv.last,
-        false,
-        false
-    ])
+    const collected = collectSpans({
+        emit: converted.state,
+        starts: [],
+        counts: [],
+        parts: converted.conversion.parts,
+        last: converted.conversion.last,
+        at_tail: false,
+        declarations: false
+    })
 
-    return [
-        conv.root,
-        span.is_not_zero ? span : null
-    ]
+    return {
+        emit: collected.emit,
+        root: converted.conversion.root,
+        span: collected.span.is_not_zero ? collected.span : null
+    }
 }
 
 function collectPrefixSpans(
@@ -239,11 +253,11 @@ function collectPrefixSpans(
     ctx_span: u64?,
     out_span: u64?
 ): u64[] {
-    const empty_spans: u64[] = []
+    const spans_init: u64[] = []
 
     const with_target = match {
         target_span.is_not_null => [target_span],
-        _ => empty_spans
+        _ => spans_init
     }
 
     const with_ctx = match {

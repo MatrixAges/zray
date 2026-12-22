@@ -13,29 +13,26 @@
     />
 
     <Call
-        fn="rows.collectAstSpans"
-        in={[
-            $in.prepared.source.worker_writer,
-            [],
-            [],
-            $in.state.references,
-            0,
-            false,
-            false
-        ]}
+        fn="rows.collectSpans"
+        in={{
+            emit: $in.lowered.emit,
+            starts: [],
+            counts: [],
+            parts: $in.state.references,
+            last: 0,
+            at_tail: false,
+            declarations: false
+        }}
     />
 
-    <Call fn="rows.reference" />
-
+    <Call fn="rows.reference" in={$ctx.collectSpans.span} />
     <Call fn="rows.leftOperandSpan" in={$in.lowered.operands.spans[0]} />
     <Call fn="rows.rightOperandSpan" in={$in.lowered.operands.spans[1]} />
 
     <Call
-        fn="@/ast/rows/uncaptured_origin"
-        in={$in.prepared.source.writer}
+        fn="../../rows.emitOrigin"
+        in={$ctx.collectSpans.emit}
     />
-
-    <Call fn="../../rows.astDeclarationCount" in={$in.prepared.source.writer} />
 
     <Call
         module="../build"
@@ -54,18 +51,26 @@
             references: $ctx.reference,
             left: $ctx.leftOperandSpan,
             right: $ctx.rightOperandSpan,
-            bases: $ctx.uncaptured_origin,
-            declaration_base: $ctx.astDeclarationCount
+            bases: {
+                ...$ctx.emitOrigin,
+                capture: null
+            },
+            declaration_base: $ctx.collectSpans.emit.log.decl_count
         }}
     />
 
     <Call
         module="publish"
         in={{
-            writer: $in.prepared.source.writer,
+            emit: $ctx.collectSpans.emit,
             fragment: $ctx.build
         }}
     />
 
-    <Return value={$ctx.astDeclarationCount} />
+    <Return
+        value={{
+            emit: $ctx.publish.emit,
+            value: $ctx.publish.value
+        }}
+    />
 </Module>

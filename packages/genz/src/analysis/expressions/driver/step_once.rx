@@ -1,0 +1,268 @@
+<Module>
+    <Type from="@/analysis/lower_state" as="Driver" />
+    <Type from="model" as="D" />
+
+    <Args
+        in={{
+            state: D.DriverState,
+            program: Driver.ProgramContext,
+            body: Driver.ActiveBody
+        }}
+        out={D.DriverState}
+    />
+
+    <Switch on={$in.state.next}>
+        <Case value={D.NextAction.Done}>
+            <Return
+                value={{
+                    emit: $in.state.emit,
+                    frames: $in.state.frames,
+                    next: $in.state.next,
+                    running: false,
+                    result_value: $in.state.result_value,
+                    result_receipt: $in.state.result_receipt
+                }}
+            />
+        </Case>
+
+        <Case value={D.NextAction.StartRegular}>
+            <Call
+                fn="prepare/open_regular"
+                in={{
+                    lower: $in.state.emit.lower,
+                    frames: $in.state.frames,
+                    action: $in.state.next.StartRegular,
+                    kinds: $in.body.expressions.kinds,
+                    lhs: $in.body.expressions.lhs,
+                    rhs: $in.body.expressions.rhs,
+                    extra: $in.body.expressions.extra
+                }}
+            />
+
+            <Call
+                module="step_start_regular"
+                in={{
+                    emit: {
+                        log: $in.state.emit.log,
+                        cache: $in.state.emit.cache,
+                        lower: $ctx.open_regular.lower
+                    },
+                    program: $in.program,
+                    body: $in.body,
+                    id: $ctx.open_regular.id,
+                    mode: $ctx.open_regular.mode,
+                    transform: $ctx.open_regular.transform,
+                    allow_thread_return: $ctx.open_regular.allow_thread_return,
+                    allow_pointer: $ctx.open_regular.allow_pointer
+                }}
+            />
+
+            <Call
+                fn="handle_start_result"
+                in={{
+                    dispatch: $ctx.step_start_regular,
+                    frames: $ctx.open_regular.frames,
+                    start: $ctx.open_regular.start,
+                    transform: $ctx.open_regular.transform,
+                    body_process: $in.body.entry_flags.body_process,
+                    lhs: $in.body.expressions.lhs,
+                    extra: $in.body.expressions.extra
+                }}
+            />
+
+            <Return
+                value={{
+                    emit: $ctx.handle_start_result.emit,
+                    frames: $ctx.handle_start_result.frames,
+                    next: $ctx.handle_start_result.next,
+                    running: true,
+                    result_value: $in.state.result_value,
+                    result_receipt: $in.state.result_receipt
+                }}
+            />
+        </Case>
+
+        <Case value={D.NextAction.ResumeRegular}>
+            <Call fn="prepare/resume_regular" in={$in.state.frames} />
+
+            <If on={$ctx.resume_regular.frame.is_not_null}>
+                <Call
+                    module="step_regular"
+                    in={{
+                        emit: $in.state.emit,
+                        program: $in.program,
+                        body: $in.body,
+                        id: $ctx.resume_regular.frame.id,
+                        mode: $ctx.resume_regular.frame.mode,
+                        transform: $ctx.resume_regular.transform,
+                        allow_thread_return:
+                            $ctx.resume_regular.frame.prev_thread_return,
+                        allow_pointer: $ctx.resume_regular.frame.prev_allow_pointer,
+                        resume: $ctx.resume_regular.resume
+                    }}
+                />
+
+                <Call
+                    fn="handle_resume_result"
+                    in={{
+                        dispatch: $ctx.step_regular,
+                        frames: $ctx.resume_regular.frames,
+                        new_frame: $ctx.resume_regular.frame,
+                        transform: $ctx.resume_regular.transform,
+                        body_process: $in.body.entry_flags.body_process,
+                        lhs: $in.body.expressions.lhs,
+                        extra: $in.body.expressions.extra
+                    }}
+                />
+
+                <Return
+                    value={{
+                        emit: $ctx.handle_resume_result.emit,
+                        frames: $ctx.handle_resume_result.frames,
+                        next: $ctx.handle_resume_result.next,
+                        running: true,
+                        result_value: $in.state.result_value,
+                        result_receipt: $in.state.result_receipt
+                    }}
+                />
+
+                <Else>
+                    <Return
+                        value={{
+                            ...$in.state,
+                            frames: $ctx.resume_regular.frames,
+                            next: D.NextAction.Done
+                        }}
+                    />
+                </Else>
+            </If>
+        </Case>
+
+        <Case value={D.NextAction.StartBuffered}>
+            <Call module="step_buffered_eval" in={$in} />
+
+            <Return value={$ctx.step_buffered_eval} />
+        </Case>
+
+        <Case value={D.NextAction.ResumeBuffered}>
+            <Call module="step_buffered_eval" in={$in} />
+
+            <Return value={$ctx.step_buffered_eval} />
+        </Case>
+
+        <Case value={D.NextAction.StartConsumer}>
+            <Call module="step_consumer_eval" in={$in} />
+
+            <Return value={$ctx.step_consumer_eval} />
+        </Case>
+
+        <Case value={D.NextAction.ResumeConsumer}>
+            <Call module="step_consumer_eval" in={$in} />
+
+            <Return value={$ctx.step_consumer_eval} />
+        </Case>
+
+        <Case value={D.NextAction.LoopRepresent}>
+            <Call
+                module="step_represent"
+                in={{
+                    emit: $in.state.emit,
+                    program: $in.program,
+                    body: $in.body
+                }}
+            />
+
+            <Call
+                fn="handle_loop_represent"
+                in={{
+                    lower: $ctx.step_represent.emit.lower,
+                    frames: $in.state.frames,
+                    repr_depth: $ctx.step_represent.repr_depth
+                }}
+            />
+
+            <Return
+                value={{
+                    emit: {
+                        log: $ctx.step_represent.emit.log,
+                        cache: $ctx.step_represent.emit.cache,
+                        lower: $ctx.handle_loop_represent.lower
+                    },
+                    frames: $ctx.handle_loop_represent.frames,
+                    next: $ctx.handle_loop_represent.next,
+                    running: true,
+                    result_value: $in.state.result_value,
+                    result_receipt: $in.state.result_receipt
+                }}
+            />
+        </Case>
+
+        <Case value={D.NextAction.MaterializeCollectionLayout}>
+            <Call
+                fn="materialize_layout"
+                in={{
+                    emit: $in.state.emit,
+                    id: $in.state.next.MaterializeCollectionLayout,
+                    expression_types: $in.body.expressions.types
+                }}
+            />
+
+            <Return
+                value={{
+                    emit: $ctx.materialize_layout.emit,
+                    frames: $in.state.frames,
+                    next: $ctx.materialize_layout.next,
+                    running: true,
+                    result_value: $in.state.result_value,
+                    result_receipt: $in.state.result_receipt
+                }}
+            />
+        </Case>
+
+        <Case value={D.NextAction.ReturnValue}>
+            <Call module="step_once_return" in={$in} />
+
+            <Return value={$ctx.step_once_return} />
+        </Case>
+
+        <Case value={D.NextAction.ReturnOutcome}>
+            <Call module="step_once_return" in={$in} />
+
+            <Return value={$ctx.step_once_return} />
+        </Case>
+
+        <Case value={D.NextAction.ReturnReceipt}>
+            <Call module="step_once_return" in={$in} />
+
+            <Return value={$ctx.step_once_return} />
+        </Case>
+
+        <Default>
+            <Call
+                fn="handle_start"
+                in={{
+                    lower: $in.state.emit.lower,
+                    frames: $in.state.frames,
+                    next: $in.state.next,
+                    program: $in.program,
+                    body: $in.body
+                }}
+            />
+
+            <Return
+                value={{
+                    emit: {
+                        log: $in.state.emit.log,
+                        cache: $in.state.emit.cache,
+                        lower: $ctx.handle_start.lower
+                    },
+                    frames: $ctx.handle_start.frames,
+                    next: $ctx.handle_start.next,
+                    running: true,
+                    result_value: $in.state.result_value,
+                    result_receipt: $in.state.result_receipt
+                }}
+            />
+        </Default>
+    </Switch>
+</Module>

@@ -1,57 +1,47 @@
 import { fresh } from "@/ast"
 import { identifier } from "@/ast/context"
-import { retainText } from "@/ast/rows"
 import { binding } from "@/ast/statements"
 
 import { output_prefix } from "./const"
 
-import type { AstWriter } from "ast_rows"
 import type { State as Output } from "./model"
 
-export type Input = [Output, AstWriter]
+export type Input = Output
 
 export default function (in: Input): Output {
-    const [state, writer] = in
-
-    const value = state.value
+    const value = in.value
 
     if (value.is_null) {
-        return state
+        return in
     }
 
     const fresh_name = fresh({
-        serial: state.context.serial,
+        serial: in.context.serial,
         prefix: output_prefix
     })
 
-    const name = retainText([
-        writer,
-        fresh_name.name
-    ])
-
     const reference = identifier({
         state: {
-            ...state.context,
+            ...in.context,
             serial: fresh_name.serial
         },
-        name
+        name: fresh_name.name
     })
 
     const saved = binding({
         table: reference.state.statements,
         base: 0,
-        name,
+        name: fresh_name.name,
         value
     })
 
     return {
-        frame: state.frame,
         context: {
             ...reference.state,
             statements: saved.table,
             valid: reference.state.valid && saved.valid
         },
-        commit_apply: state.commit_apply,
+        commit_apply: in.commit_apply,
         value: reference.id
     }
 }

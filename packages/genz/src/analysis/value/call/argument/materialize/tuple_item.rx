@@ -1,18 +1,27 @@
 <Module>
     <Type from="model" as="Argument" />
     <Type from="../borrow/model" as="Borrow" />
+    <Type from="@/analysis/lower_state/emit" as="Emit" />
 
     <Args
-        in={[Argument.TupleCursor, Borrow.BorrowedOperand]}
-        out={Argument.TupleCursor}
+        in={{
+            emit: Emit.EmitState,
+            cursor: Argument.TupleCursor,
+            receipt: Borrow.BorrowedOperand
+        }}
+        out={{
+            emit: Emit.EmitState,
+            cursor: Argument.TupleCursor
+        }}
     />
 
     <Call
         fn="append_tuple_item"
-        in={[
-            $in[0],
-            $in[1]
-        ]}
+        in={{
+            emit: $in.emit,
+            cursor: $in.cursor,
+            value: $in.receipt
+        }}
     />
 
     <Return value={$ctx.append_tuple_item} />

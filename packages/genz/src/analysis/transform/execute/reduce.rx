@@ -1,12 +1,13 @@
 <Module>
     <Type from="model" as="Transform" />
+    <Type from="run_model" as="Flow" />
 
-    <Args in={Transform.Reduce} out={u32} />
+    <Args in={Transform.Reduce} out={Flow.EmittedRoot} />
 
     <Call
         fn="rows.convertInitial"
         in={{
-            writer: $in.ast.writer,
+            emit: $in.ast.emit,
             result_type: $in.result_type,
             value: $in.initial_value,
             active: $in.state_active
@@ -15,22 +16,27 @@
 
     <Call
         module="renewal"
-        in={$in.pick(
-            "ast",
-            "id",
-            "result_type",
-            "accumulator",
-            "inline_lists",
-            "may_grow",
-            "shared",
-            "renewal_source"
-        )}
+        in={{
+            ...$in.pick(
+                "id",
+                "result_type",
+                "accumulator",
+                "inline_lists",
+                "may_grow",
+                "shared",
+                "renewal_source"
+            ),
+            ast: {
+                ...$in.ast,
+                emit: $ctx.convertInitial.emit
+            }
+        }}
     />
 
     <Call
         fn="rows.convertCallback"
         in={{
-            writer: $in.ast.writer,
+            emit: $ctx.renewal.emit,
             result_type: $in.result_type,
             value: $in.callback,
             active: $in.state_active
@@ -40,7 +46,10 @@
     <Call
         module="capture_element"
         in={{
-            ast: $in.ast,
+            ast: {
+                ...$in.ast,
+                emit: $ctx.convertCallback.emit
+            },
             list: $in.source_type,
             symbol: $in.element_symbol
         }}
@@ -49,77 +58,87 @@
     <Call
         fn="block_name"
         in={{
-            ast: $in.ast,
+            ast: {
+                ...$in.ast,
+                emit: $ctx.capture_element.state
+            },
             predicate: false
         }}
     />
 
-    <Call
-        fn="rows.outerBlock"
-        in={[
-            $in.ast.writer,
-            [],
-            [],
-            [
-                $in.source.span,
-                $ctx.convertInitial.binding
-            ],
-            $ctx.convertInitial.body,
-            false,
-            false
-        ]}
-    />
+    <Task name="outer_block" out={$ctx.collectSpans}>
+        <Call
+            fn="rows.collectSpans"
+            in={{
+                emit: $ctx.block_name.emit,
+                starts: [],
+                counts: [],
+                parts: [
+                    $in.source.span,
+                    $ctx.convertInitial.value.binding
+                ],
+                last: $ctx.convertInitial.value.body,
+                at_tail: false,
+                declarations: false
+            }}
+        />
+    </Task>
 
-    <Call
-        fn="rows.callbackBlock"
-        in={[
-            $in.ast.writer,
-            [],
-            [],
-            [$ctx.convertCallback.binding],
-            $ctx.convertCallback.body,
-            false,
-            false
-        ]}
-    />
+    <Task name="callback_block" out={$ctx.collectSpans}>
+        <Call
+            fn="rows.collectSpans"
+            in={{
+                emit: $ctx.task.outer_block.emit,
+                starts: [],
+                counts: [],
+                parts: [$ctx.convertCallback.value.binding],
+                last: $ctx.convertCallback.value.body,
+                at_tail: false,
+                declarations: false
+            }}
+        />
+    </Task>
 
-    <Call
-        fn="rows.elementBlock"
-        in={[
-            $in.ast.writer,
-            [],
-            [],
-            [$ctx.capture_element.binding],
-            $ctx.capture_element.body,
-            false,
-            false
-        ]}
-    />
+    <Task name="element_block" out={$ctx.collectSpans}>
+        <Call
+            fn="rows.collectSpans"
+            in={{
+                emit: $ctx.task.callback_block.emit,
+                starts: [],
+                counts: [],
+                parts: [$ctx.capture_element.binding],
+                last: $ctx.capture_element.body,
+                at_tail: false,
+                declarations: false
+            }}
+        />
+    </Task>
 
-    <Call fn="rows.reduceElementRange" />
+    <Call fn="rows.reduceElementRange" in={$ctx.task.element_block.span} />
+    <Call fn="rows.reduceCallbackRange" in={$ctx.task.callback_block.span} />
 
-    <Call fn="rows.reduceCallbackRange" in={$ctx.callbackBlock} />
+    <Task name="combined_block" out={$ctx.collectSpans}>
+        <Call
+            fn="rows.collectSpans"
+            in={{
+                emit: $ctx.task.element_block.emit,
+                starts: [
+                    $ctx.reduceElementRange.start,
+                    $ctx.reduceCallbackRange.start
+                ],
+                counts: [
+                    $ctx.reduceElementRange.count,
+                    $ctx.reduceCallbackRange.count
+                ],
+                parts: [],
+                last: 0,
+                at_tail: false,
+                declarations: false
+            }}
+        />
+    </Task>
 
-    <Call
-        fn="rows.collectAstSpans"
-        in={[
-            $in.ast.writer,
-            [
-                $ctx.reduceElementRange.start,
-                $ctx.reduceCallbackRange.start
-            ],
-            [
-                $ctx.reduceElementRange.count,
-                $ctx.reduceCallbackRange.count
-            ],
-            [],
-            0,
-            false,
-            false
-        ]}
-    />
-
-    <Call fn="../../tasks/worker/execute/reference" />
+    <Call fn="../../tasks/worker/execute/reference" in={$ctx.task.combined_block.span} />
 
     <Call
         fn="split_reduce_spans"
@@ -130,20 +149,20 @@
         }}
     />
 
-    <Call fn="rows.outerRange" in={$ctx.outerBlock} />
-    <Call fn="rows.enteredRange" in={$ctx.renewal} />
-    <Call fn="rows.readAstOrigin" in={$in.ast.writer} />
+    <Call fn="rows.outerRange" in={$ctx.task.outer_block.span} />
+    <Call fn="rows.enteredRange" in={$ctx.renewal.span} />
+    <Call fn="rows.readOrigin" in={$ctx.task.combined_block.emit} />
 
     <Call
         fn="reduce_input"
         in={[
             $in,
-            $ctx.readAstOrigin,
+            $ctx.readOrigin,
             $ctx.split_reduce_spans,
-            $ctx.convertInitial.root,
-            $ctx.convertCallback.root,
+            $ctx.convertInitial.value.root,
+            $ctx.convertCallback.value.root,
             $ctx.capture_element.name,
-            $ctx.block_name,
+            $ctx.block_name.name,
             $ctx.enteredRange,
             $ctx.outerRange
         ]}
@@ -154,14 +173,19 @@
     <Call
         fn="reduce_publication"
         in={[
-            $in.ast.writer,
+            $ctx.task.combined_block.emit,
             $ctx.build,
             $ctx.split_reduce_spans,
-            $ctx.outerBlock
+            $ctx.task.outer_block.span
         ]}
     />
 
     <Call module="../publication/append" />
 
-    <Return value={$ctx.build.root} />
+    <Return
+        value={{
+            emit: $ctx.append,
+            root: $ctx.build.root
+        }}
+    />
 </Module>

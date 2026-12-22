@@ -1,73 +1,87 @@
 import { AstPayloadOwnership } from "ast_rows"
-import host from "lowering_host"
-import { StoredType } from "lowering_host"
 import { requireAllocation } from "memory"
 
+import { emitMaterialize, emitPublish } from "@/analysis/lower_state/emit"
+import { Representation } from "@/ast/builder/types"
 import { empty as emptyExpressions } from "@/ast/expressions"
 import emptyForms from "@/ast/expressions/forms/empty"
-import { astExpressionCount, publish as publishAstRows } from "@/ast/rows"
 
 import emitStaticList from "../../static_list/emit"
 import emitValue from "./value"
 
-import type { AstWriter } from "ast_rows"
-import type { Lowering } from "lowering_host"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Literal } from "../../literals"
 
 export type Input = {
-    writer: AstWriter,
-    frame: Lowering,
+    emit: EmitState,
     type_id: u32,
     elem_type: u32,
     items: Literal[]
 }
 
-export type Output = u32
+export type Output = {
+    emit: EmitState,
+    root: u32
+}
 
 export default function (in: Input): Output {
-    const { writer, frame, type_id, elem_type, items } = in
+    const { type_id, elem_type, items } = in
 
     const values: u32[] = []
 
     const collected = loop({
         index: 0,
+        emit: in.emit,
         values
     }, {
         while: state => state.index < items.length,
         next: state => {
-            const v = emitValue([writer, items[state.index]])
+            const v = emitValue([state.emit, items[state.index]])
 
             requireAllocation(v.valid)
 
-            const published = publishAstRows([
-                writer,
-                {
+            const published = emitPublish({
+                state: state.emit,
+                publication: {
                     expression: v.expression
                 }
-            ])
+            })
 
+            state.emit = published.state
             state.values = state.values.push(v.root).value
             state.index += 1
         },
-        return: state => state.values
+        return: state => {
+            emit: state.emit,
+            values: state.values
+        }
     })
 
-    const element = host.materializeType(frame, elem_type, StoredType.Type)
-    const target = host.materializeType(frame, type_id, StoredType.AbiType)
+    const element = emitMaterialize({
+        state: collected.emit,
+        type_id: elem_type,
+        representation: Representation.Type
+    })
+
+    const target = emitMaterialize({
+        state: element.state,
+        type_id,
+        representation: Representation.AbiType
+    })
 
     const output = emitStaticList({
-        values: collected,
-        element,
-        target,
-        base: astExpressionCount(writer),
+        values: collected.values,
+        element: element.id,
+        target: target.id,
+        base: target.state.log.expr_count,
         in_comptime: true
     })
 
     requireAllocation(output.valid)
 
-    const published = publishAstRows([
-        writer,
-        {
+    const published = emitPublish({
+        state: target.state,
+        publication: {
             expression: {
                 source: {
                     ...emptyExpressions({}),
@@ -88,7 +102,10 @@ export default function (in: Input): Output {
                 ownership: AstPayloadOwnership.BorrowingText
             }
         }
-    ])
+    })
 
-    return output.root
+    return {
+        emit: published.state,
+        root: output.root
+    }
 }

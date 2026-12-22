@@ -2,24 +2,29 @@
     <Type from="model" as="Flow" />
     <Type from="run_model" as="Run" />
 
-    <Args in={Run.Emission} out={Flow.PublishedOperation} />
+    <Args in={Run.Emission} out={Flow.PublishedOperationOutput} />
 
     <Call fn="is_text" in={$in.bound.source_type} />
 
     <Call
         fn="emit_length"
         in={{
-            writer: $in.bound.ast.writer,
+            emit: $in.emit,
             items: $in.bound.items
         }}
     />
 
     <Call
         fn="row_layout"
-        in={$in.bound.pick("ast", "source_type", "represented")}
+        in={{
+            emit: $ctx.emit_length.emit,
+            ast: $in.bound.ast,
+            source_type: $in.bound.source_type,
+            represented: $in.bound.represented
+        }}
     />
 
-    <Call fn="model.readAstOrigin" in={$in.bound.ast.writer} />
+    <Call fn="model.emitOrigin" in={$ctx.row_layout.emit} />
 
     <Call
         module="../slice/build"
@@ -27,20 +32,19 @@
             source: $in.bound.items,
             start: $in.arguments.first,
             end: $in.arguments.second,
-            length: $ctx.emit_length,
+            length: $ctx.emit_length.value,
             proven: $in.bound.proven,
             text: $ctx.is_text,
             selected: $in.bound.represented,
-            layout: $ctx.row_layout,
-            bases: $ctx.readAstOrigin
+            layout: $ctx.row_layout.value,
+            bases: $ctx.emitOrigin
         }}
     />
 
     <Call
         fn="publish_ast"
         in={{
-            frame: $in.bound.ast.lower,
-            writer: $in.bound.ast.writer,
+            emit: $ctx.row_layout.emit,
             output: $ctx.build
         }}
     />
@@ -55,6 +59,7 @@
 
     <Return
         value={{
+            emit: $ctx.publish_ast.emit,
             root: $ctx.publish_ast.root,
             spans: $ctx.append_spans
         }}

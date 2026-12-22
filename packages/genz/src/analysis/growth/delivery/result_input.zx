@@ -1,10 +1,11 @@
 import integers from "std:integer"
 
-import { collectSpans } from "@/ast/rows"
+import { emitPublish } from "@/analysis/lower_state/emit"
 
-import { word_radix } from "../../node_headers/block"
+import { layout, word_radix } from "../../node_headers/block"
 
 import type { ResultRequest as Output } from "../../aggregate/binding"
+import type { LayoutRequest } from "../../node_headers/block"
 import type { Continuation } from "./execute_model"
 
 export type Input = [Continuation, u32, u64[]]
@@ -12,19 +13,40 @@ export type Input = [Continuation, u32, u64[]]
 export default function (in: Input): Output {
     const [request, value, spans] = in
 
-    const body = collectSpans([
-        request.writer,
-        [],
-        [],
-        spans,
-        0,
-        true,
-        false
-    ])
+    const span_request: LayoutRequest = {
+        starts: [],
+        counts: [],
+        parts: spans,
+        last: 0,
+        end: request.emit.log.stmt_count,
+        at_tail: true
+    }
+
+    const block = layout(span_request)
+
+    const emit = match {
+        block.append => emitPublish({
+            state: request.emit,
+            publication: {
+                span: {
+                    ...span_request.pick(
+                        "starts",
+                        "counts",
+                        "parts",
+                        "last"
+                    ),
+                    count: block.count,
+                    declarations: false
+                }
+            }
+        }).state,
+        _ => request.emit
+    }
+
+    const body = block.start * word_radix + block.count
 
     return {
-        writer: request.writer,
-        frame: request.frame,
+        emit,
         value,
         statement_base: integers.narrow(body / word_radix),
         body_count: body % word_radix

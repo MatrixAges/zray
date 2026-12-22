@@ -1,6 +1,6 @@
 <Module>
     <Type from="workflow" as="Update" />
-    <Type from="../../statements/rows" as="AST" />
+    <Type from="@/ast/rows" as="AST" />
 
     <Args in={Update.Receipt} out={Update.Dispatch} />
 
@@ -9,8 +9,7 @@
             <Call
                 module="../workflow/bind_operand"
                 in={{
-                    frame: $in.cursor.source.ast.lower,
-                    writer: $in.cursor.source.ast.writer,
+                    emit: $in.emit,
                     value: $in.value,
                     spans: $in.cursor.index.spans
                 }}
@@ -19,6 +18,7 @@
             <Call
                 module="../workflow/write_element"
                 in={{
+                    emit: $ctx.bind_operand.emit,
                     ast: $in.cursor.source.ast,
                     value: $ctx.bind_operand.root,
                     spans: $ctx.bind_operand.spans,
@@ -29,7 +29,7 @@
             <Call
                 fn="../../state/elements/materialize_type"
                 in={{
-                    frame: $in.cursor.source.ast.lower,
+                    state: $ctx.write_element.emit,
                     source: $in.cursor.source.ast.elements,
                     list: $in.cursor.source.source_type
                 }}
@@ -38,14 +38,16 @@
             <Call
                 module="finish_evaluation"
                 in={{
-                    ...$in.cursor.pick("source", "buffer"),
+                    emit: $ctx.materialize_type.state,
+                    source: $in.cursor.source,
+                    buffer: $in.cursor.buffer,
                     evaluated: {
                         items: $in.cursor.target.items,
                         target: $in.cursor.target.value,
                         index: $in.cursor.index.root,
                         value: $ctx.write_element.root,
                         spans: $ctx.write_element.spans,
-                        element: $ctx.materialize_type
+                        element: $ctx.materialize_type.id
                     }
                 }}
             />
@@ -56,8 +58,7 @@
         <Call
             module="../workflow/bind_operand"
             in={{
-                frame: $in.cursor.source.ast.lower,
-                writer: $in.cursor.source.ast.writer,
+                emit: $in.emit,
                 value: $in.value,
                 spans: $in.cursor.target.spans
             }}
@@ -66,6 +67,7 @@
         <If on={$in.cursor.source.proven}>
             <Return
                 value={{
+                    emit: $ctx.bind_operand.emit,
                     cursor: {
                         ...$in.cursor.omit("target", "index"),
                         target: {
@@ -86,14 +88,14 @@
         </If>
 
         <Call
-            fn="../../statements/rows.readAstOrigin"
-            in={$in.cursor.source.ast.writer}
+            fn="@/analysis/lower_state/emit.emitOrigin"
+            in={$ctx.bind_operand.emit}
         />
 
         <Call
             fn="check_bounds"
             in={{
-                bases: $ctx.readAstOrigin,
+                bases: $ctx.emitOrigin,
                 items: $in.cursor.target.items,
                 index: $ctx.bind_operand.root
             }}
@@ -102,15 +104,15 @@
         <Call
             module="../../intrinsics/guard/publish_children"
             in={{
-                writer: $in.cursor.source.ast.writer,
+                emit: $ctx.bind_operand.emit,
                 fragment: $ctx.check_bounds
             }}
         />
 
         <Call
-            fn="@/ast/statements/publish/publish_span"
+            fn="@/analysis/lower_state/emit.publishSpan"
             in={{
-                writer: $in.cursor.source.ast.writer,
+                emit: $ctx.publish_children.emit,
                 rows: $ctx.check_bounds.roots,
                 variables: null,
                 ownership: AST.AstPayloadOwnership.BorrowingText
@@ -121,12 +123,13 @@
             fn="../workflow/append_spans"
             in={[
                 $ctx.bind_operand.spans,
-                [$ctx.publish_span]
+                [$ctx.publishSpan.span]
             ]}
         />
 
         <Return
             value={{
+                emit: $ctx.publishSpan.emit,
                 cursor: {
                     ...$in.cursor.omit("target", "index"),
                     target: {
@@ -149,6 +152,7 @@
     <Call
         module="../workflow/bind_target"
         in={{
+            emit: $in.emit,
             ast: $in.cursor.source.ast,
             target: $in.cursor.source.target,
             evaluated: $in.value,
@@ -163,9 +167,10 @@
 
     <Return
         value={{
+            emit: $ctx.bind_target.emit,
             cursor: {
                 ...$in.cursor,
-                target: $ctx.bind_target
+                target: $ctx.bind_target.omit("emit")
             },
             child: $in.cursor.source.index
         }}

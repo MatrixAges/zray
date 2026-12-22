@@ -21,7 +21,8 @@
     <If on={$in.plan.argument == Call.CallArgument.Borrow}>
         <Return
             value={{
-                plan: $in.plan,
+                emit: $in.plan.emit,
+                plan: $in.plan.omit("emit"),
                 work: {
                     borrow: {
                         mode: Borrow.Mode.Auto,
@@ -35,7 +36,8 @@
     <If on={$in.plan.inline_object}>
         <Return
             value={{
-                plan: $in.plan,
+                emit: $in.plan.emit,
+                plan: $in.plan.omit("emit"),
                 work: {
                     expression: {
                         id: $in.plan.operand,
@@ -50,7 +52,8 @@
 
     <Return
         value={{
-            plan: $in.plan,
+            emit: $in.plan.emit,
+            plan: $in.plan.omit("emit"),
             work: {
                 expression: {
                     id: $in.plan.operand,

@@ -29,6 +29,7 @@
     <If on={$ctx.advance.next_id.is_not_null}>
         <Return
             value={{
+                emit: $in.eval.emit,
                 uses_context: false,
                 uses_io: false,
                 pending: Parallel.PendingState.Map($ctx.advance.cursor),
@@ -45,25 +46,29 @@
     <If on={$ctx.advance.map_type_id.is_not_null}>
         <Call
             fn="@/analysis/types/lowering/type_expression"
-            in={[
-                $in.eval.frame,
-                $ctx.advance.map_type_id,
-                false
-            ]}
+            in={{
+                state: $in.eval.emit,
+                type_id: $ctx.advance.map_type_id,
+                iteration: false
+            }}
         />
 
         <Call
             fn="emit"
             in={{
-                eval: $in.eval,
+                eval: {
+                    ...$in.eval,
+                    emit: $ctx.type_expression.state
+                },
                 cursor: $ctx.advance.cursor,
-                map_type_expr: $ctx.type_expression
+                map_type_expr: $ctx.type_expression.id
             }}
         />
 
         <Return
             value={{
-                expression: $ctx.emit,
+                emit: $ctx.emit.emit,
+                expression: $ctx.emit.value,
                 uses_context: false,
                 uses_io: false
             }}
@@ -73,25 +78,29 @@
     <If on={$ctx.advance.elem_type_id.is_not_null}>
         <Call
             fn="@/analysis/types/lowering/type_expression"
-            in={[
-                $in.eval.frame,
-                $ctx.advance.elem_type_id,
-                false
-            ]}
+            in={{
+                state: $in.eval.emit,
+                type_id: $ctx.advance.elem_type_id,
+                iteration: false
+            }}
         />
 
         <Call
             fn="emit"
             in={{
-                eval: $in.eval,
+                eval: {
+                    ...$in.eval,
+                    emit: $ctx.type_expression.state
+                },
                 cursor: $ctx.advance.cursor,
-                opt_elem_type_expr: $ctx.type_expression
+                opt_elem_type_expr: $ctx.type_expression.id
             }}
         />
 
         <Return
             value={{
-                expression: $ctx.emit,
+                emit: $ctx.emit.emit,
+                expression: $ctx.emit.value,
                 uses_context: false,
                 uses_io: false
             }}
@@ -108,7 +117,8 @@
 
     <Return
         value={{
-            expression: $ctx.emit,
+            emit: $ctx.emit.emit,
+            expression: $ctx.emit.value,
             uses_context: false,
             uses_io: false
         }}

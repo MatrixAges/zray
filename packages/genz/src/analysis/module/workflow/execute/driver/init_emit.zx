@@ -1,0 +1,52 @@
+import encoding from "std:encoding"
+
+import { emptyFlags, initLowerState } from "@/analysis/lower_state"
+import { initTypeCache } from "@/ast/builder/types"
+import { emptyLog } from "@/ast/log"
+
+import type { ProgramContext } from "@/analysis/lower_state"
+import type { EmitState } from "@/analysis/lower_state/emit"
+
+export type Input = {
+    program: ProgramContext,
+    function_count: u64
+}
+
+export type Output = EmitState
+
+export default function (in: Input): Output {
+    const program = in.program
+    const plan = program.state_plan
+
+    const cache = initTypeCache({
+        types: program.types,
+        names: program.type_names,
+        selected: plan.selected,
+        borrowed: plan.borrowed,
+        element_storage: plan.element_storage,
+        unboxed: plan.unboxed,
+        keys: plan.keys
+    })
+
+    const base_flags = emptyFlags({})
+
+    const lower = initLowerState({
+        function_count: in.function_count,
+        pending_name: encoding.decodeUtf8(program.pending_name),
+        env: {
+            queries: plan.queries,
+            expression_types: program.entry_expressions.types,
+            has_construct: true
+        },
+        flags: {
+            ...base_flags,
+            shared_types: program.shared_types
+        }
+    })
+
+    return {
+        log: emptyLog({}),
+        cache,
+        lower
+    }
+}

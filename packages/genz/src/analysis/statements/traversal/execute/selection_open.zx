@@ -1,47 +1,45 @@
-import {
-    effects,
-    origin as readAstOrigin,
-    publish as publishAstRows,
-    retainText
-} from "@/ast/rows"
+import { emitOrigin, emitPublish } from "@/analysis/lower_state/emit"
+import { effects } from "@/ast/rows"
 
 import switchName from "../../switch/name"
 
-import type { OpenSelection as Output, Step as Input } from "./model"
+import type { EmitState } from "@/analysis/lower_state/emit"
+import type { OpenSelection, StepInput as Input } from "./model"
+
+export type Output = OpenSelection & {
+    emit: EmitState
+}
 
 export default function (in: Input): Output {
-    const { context, state, scope, first } = in
-    const { writer, control } = context
+    const { emit, step } = in
+    const { context, state, scope, first } = step
+    const { control } = context
 
     const scope_first: u64 = state.scope_firsts[scope]
     const first_u64: u64 = first
     const row = scope_first + first_u64
     const payload = control.statement_payloads[row]
     const subject_ir = control.selection_subjects[payload]
-    const current = readAstOrigin(writer)
+    const current = emitOrigin(emit)
 
     const generated = switchName({
         serial: current.serial
     })
 
-    const name = retainText([
-        writer,
-        generated.name
-    ])
-
-    const published_effects = publishAstRows([
-        writer,
-        {
+    const published = emitPublish({
+        state: emit,
+        publication: {
             effects: effects([
                 generated.serial,
                 false
             ])
         }
-    ])
+    })
 
     return {
+        emit: published.state,
         payload,
         subject: subject_ir,
-        name
+        name: generated.name
     }
 }

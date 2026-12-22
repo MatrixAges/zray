@@ -1,6 +1,5 @@
-import type { AstWriter } from "ast_rows"
 import type { CollectionKind } from "core/expression_table/kinds"
-import type { Lowering } from "lowering_host"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Minimum } from "../../iteration/fields/projection/model"
 import type { Sequence } from "../../node_headers/block/sequence"
 import type { Source as ConversionSource } from "../../state/conversion/prepare/model"
@@ -8,18 +7,24 @@ import type { Source as ElementStorage } from "../../state/elements"
 import type { Preparation } from "../result/model"
 import type { ArgumentRows, CollectionRows } from "./row_shape"
 
+export { StateValueMode } from "ast_rows"
 export { CollectionKind } from "core/expression_table/kinds"
 
+export { emitOrigin } from "@/analysis/lower_state/emit"
+export { convertStateValue } from "@/analysis/state/conversion"
+
 export type Ast = {
-    lower: Lowering,
-    writer: AstWriter,
+    emit: EmitState,
     conversion: ConversionSource,
     elements: ElementStorage
 }
 
+export type SavedAst = Ast.Omit("emit")
+
+export type SavedConversion = Preparation.Omit("first", "count", "resources")
+
 export type BoundOperand = {
-    frame: Lowering,
-    writer: AstWriter,
+    emit: EmitState,
     value: u32
 }
 
@@ -31,11 +36,20 @@ export type BoundValue = Spans & {
     root: u32
 }
 
-export type Capacity = Minimum.Omit("writer", "operation")
+export type BoundValueOutput = BoundValue & {
+    emit: EmitState
+}
+
+export type ValueOutput = {
+    emit: EmitState,
+    value: u32
+}
+
+export type Capacity = Minimum.Omit("emit", "operation")
 
 export type Input = {
     id: u32,
-    ast: Ast,
+    ast: SavedAst,
     represented: bool,
     kind: CollectionKind,
     target: u32,
@@ -44,7 +58,7 @@ export type Input = {
     source_type: u32,
     expression_types: u32[],
     result_type: u32,
-    conversion: Preparation.Omit("first", "count"),
+    conversion: SavedConversion,
     arguments: u32[],
     frontier: bool,
     in_place: bool,
@@ -67,8 +81,13 @@ export type BoundTarget = Spans & {
     represented: bool
 }
 
+export type BoundTargetOutput = BoundTarget & {
+    emit: EmitState
+}
+
 export type TargetRequest = {
-    ast: Ast,
+    emit: EmitState,
+    ast: SavedAst,
     represented: bool,
     kind: CollectionKind,
     target: u32,
@@ -78,7 +97,8 @@ export type TargetRequest = {
 export type Arguments = Spans & ArgumentRows
 
 export type Argument = Spans & {
-    ast: Ast,
+    emit: EmitState,
+    ast: SavedAst,
     value: u32
 }
 
@@ -86,8 +106,16 @@ export type Operation = Input & BoundTarget & {
     detached: bool
 }
 
+export type OperationInput = Operation & {
+    emit: EmitState
+}
+
 export type PublishedOperation = BoundValue & {
     comparison?: u32
+}
+
+export type PublishedOperationOutput = PublishedOperation & {
+    emit: EmitState
 }
 
 export type Rows = Spans & Input.Pick(
@@ -107,6 +135,7 @@ export type Rows = Spans & Input.Pick(
     "shared",
     "scratch"
 ) & {
+    emit: EmitState,
     detached: bool,
     rows: CollectionRows
 }
@@ -116,9 +145,12 @@ export type RowEmission = Rows & {
     compare: u8[]
 }
 
-export type RowLayout = Rows.Pick("ast", "source_type", "represented")
-
-export { origin as readAstOrigin, astFieldCount } from "@/ast/rows"
+export type RowLayout = Rows.Pick(
+    "emit",
+    "ast",
+    "source_type",
+    "represented"
+)
 
 export type Outcome = Spans &
     Input.Pick(
@@ -130,30 +162,27 @@ export type Outcome = Spans &
         "conversion",
         "layout"
     ) & {
+        emit: EmitState,
         result: u32
     }
 
-export type TargetBinding = Spans & TargetRequest.Pick("ast", "target") & {
+export type TargetBinding = Spans & TargetRequest.Pick("emit", "ast", "target") & {
     evaluated: u32,
     represented: bool,
     clip: bool
 }
 
 export type ElementWrite = Spans & {
-    ast: Ast,
+    emit: EmitState,
+    ast: SavedAst,
     source_type: u32,
     value: u32
 }
 
 export type LayoutResult = {
-    writer: AstWriter,
+    emit: EmitState,
     result_type: u32,
     result_selected: bool,
     value: u32,
     layout: u32
 }
-
-export {
-    StateValueMode,
-    convertStateValue
-} from "ast_rows"

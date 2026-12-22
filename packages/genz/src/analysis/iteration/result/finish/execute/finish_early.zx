@@ -1,42 +1,55 @@
 import { finishStored } from "@/analysis/aggregate/execute"
+import { emitOrigin, emitPublish } from "@/analysis/lower_state/emit"
 import { word_radix } from "@/analysis/node_headers/block"
-import { effects, origin as readAstOrigin, publish as publishAstRows } from "@/ast/rows"
 import { withoutStatements } from "@/ast/statements"
 
 import { Preparation } from "../model"
 
-import type { StateConversion as Output } from "ast_rows"
+import type { StateConversion } from "ast_rows"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Input as Request } from "./model"
 
-export type Input = [Request.Pick("frame", "writer", "state"), Preparation]
+export type Input = [Request.Pick("emit", "state"), Preparation]
+
+export type Output = {
+    emit: EmitState,
+    value: StateConversion
+}
 
 export default function (in: Input): Output {
     const [request, preparation] = in
-    const { frame, writer, state } = request
+    const { emit, state } = request
 
-    const current = readAstOrigin(writer)
+    const current = emitOrigin(emit)
 
     if (preparation == Preparation.Block) {
         const statement_base: u64 = current.statement_base
 
-        return withoutStatements(finishStored([
-            frame,
-            writer,
+        const finished = finishStored([
+            emit,
             statement_base * word_radix,
             state,
             null
-        ]))
+        ])
+
+        return {
+            emit: finished.emit,
+            value: withoutStatements(finished.value)
+        }
     }
 
-    const published_effects = publishAstRows([
-        writer,
-        {
-            effects: effects([
-                current.serial + 1,
-                false
-            ])
+    const next_emit = emitPublish({
+        state: emit,
+        publication: {
+            effects: {
+                serial: current.serial + 1,
+                allocation: null
+            }
         }
-    ])
+    }).state
 
-    return withoutStatements(state)
+    return {
+        emit: next_emit,
+        value: withoutStatements(state)
+    }
 }

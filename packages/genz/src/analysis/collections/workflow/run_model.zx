@@ -1,10 +1,5 @@
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Arguments, Input as Prepared, Operation as Bound } from "./model"
-
-export type Outcome = {
-    root?: u32,
-    comparison?: u32,
-    work?: Work
-}
 
 export type BoundOperation = Bound.Omit("spans")
 
@@ -14,9 +9,9 @@ export type ArgumentsCursor = {
     values: Arguments
 }
 
-export type Progress = {
-    target?: Prepared,
-    arguments?: ArgumentsCursor
+export enum Progress {
+    Target(Prepared),
+    Arguments(ArgumentsCursor)
 }
 
 export type Work = {
@@ -24,17 +19,32 @@ export type Work = {
     child: u32
 }
 
+export type Outcome = {
+    emit: EmitState,
+    root?: u32,
+    comparison?: u32,
+    work?: Work
+}
+
 export type Receipt = {
+    emit: EmitState,
     work: Work,
     value: u32
 }
 
 export type ArgumentReceipt = {
+    emit: EmitState,
     cursor: ArgumentsCursor,
     value: u32
 }
 
+export type ArgumentNext = {
+    emit: EmitState,
+    cursor: ArgumentsCursor
+}
+
 export type Emission = {
+    emit: EmitState,
     bound: BoundOperation,
     arguments: Arguments
 }

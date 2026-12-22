@@ -1,18 +1,18 @@
-import { restoreFinish } from "../continuation"
+import { restoreFinishMeta } from "../continuation"
 
-import type { ProjectionFinish, ProjectionFinishState } from "../flow_model"
+import type { ProjectionFinishMeta, ProjectionFinishState } from "../flow_model"
 import type { BaseInput } from "../model"
 
-export type Input = [BaseInput, ProjectionFinishState]
+export type Input = [BaseInput.Omit("emit"), ProjectionFinishState]
 
-export type Output = ProjectionFinish
+export type Output = ProjectionFinishMeta
 
 export default function (in: Input): Output {
     const [source, matched] = in
 
     return {
         assembly: {
-            source: restoreFinish([
+            source: restoreFinishMeta([
                 source,
                 matched.assembly.source
             ]),

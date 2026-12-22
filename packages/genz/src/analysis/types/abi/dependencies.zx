@@ -29,12 +29,13 @@ export default function (in: Input): Output {
             const top_idx = current.stack.length - 1
             const top = current.stack[top_idx]
             const index: u64 = top.id
-            const cached = match {
-                index < current.source.cached.length => current.source.cached[index],
-                _ => max_u32
+            const in_cache = match {
+                index < current.source.cached.length =>
+                    current.source.cached[index] != max_u32,
+                _ => hasSparseId(current.source.sparse_ids, top.id)
             }
 
-            const already_ordered = cached != max_u32 || loop({
+            const already_ordered = in_cache || loop({
                 items: current.order,
                 target: top.id,
                 pos: 0,
@@ -96,4 +97,24 @@ export default function (in: Input): Output {
         order: result.order,
         child: 0
     }
+}
+
+function hasSparseId(ids: u32[]?, target: u32): bool {
+    if (ids.is_null) {
+        return false
+    }
+
+    return loop({
+        items: ids,
+        target,
+        pos: 0,
+        found: false
+    }, {
+        while: scan => !scan.found && scan.pos < scan.items.length,
+        next: scan => {
+            scan.found = scan.items[scan.pos] == scan.target
+            scan.pos += 1
+        },
+        return: scan => scan.found
+    })
 }

@@ -1,15 +1,12 @@
-import type { AstWriter, ElementStatements } from "ast_rows"
-import type { Lowering } from "lowering_host"
-import type { Input as Conversion } from "../conversion/emit/model"
-import type { Source } from "../conversion/prepare/model"
+import type { ElementStatements } from "ast_rows"
+import type { EmitState } from "@/analysis/lower_state/emit"
+import type { Input as Conversion } from "../conversion/emit"
 import type { Choice, Operation } from "./model"
-
-export { retainText } from "@/ast/rows"
 
 export { Operation } from "./model"
 
 export type Execute = {
-    source: Source,
+    state: EmitState,
     list: u32,
     operation: Operation,
     active: bool,
@@ -18,19 +15,25 @@ export type Execute = {
     name: u8[]
 }
 
-export type Prepare = Execute.Pick("source", "value") & {
-    choice: Choice
+export type Prepare = {
+    state: EmitState,
+    choice: Choice,
+    value: u32
 }
 
-export type Prepared = Conversion?
+export type Prepared = {
+    state: EmitState,
+    conversion?: Conversion
+}
 
 export type Publication = {
-    frame: Lowering,
-    writer: AstWriter,
+    state: EmitState,
     choice: Choice,
     conversion?: Conversion,
     value: u32,
     name: u8[]
 }
 
-export type Published = ElementStatements
+export type Published = ElementStatements & {
+    state: EmitState
+}

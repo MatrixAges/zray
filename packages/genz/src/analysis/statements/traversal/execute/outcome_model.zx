@@ -1,4 +1,5 @@
 import type { Receipt, Request as Work } from "@/analysis/expressions/evaluate"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Effects } from "../../emit/set_effects"
 import type {
     Input,
@@ -32,6 +33,11 @@ export enum Request {
     WalkReceipt(WalkReceipt)
 }
 
+export type RequestEnvelope = {
+    emit: EmitState,
+    request: Request
+}
+
 export type ResultOutcome = {
     result: Published
 }
@@ -57,4 +63,9 @@ export enum Outcome {
     Result(ResultOutcome),
     FlatWork(FlatWorkOutcome),
     Walk(WalkOutcome)
+}
+
+export type OutcomeEnvelope = {
+    emit: EmitState,
+    outcome: Outcome
 }

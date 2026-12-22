@@ -1,5 +1,8 @@
-import type { Input as Output } from "./existing"
-import type { FieldResult as Input } from "./model"
+import type { Existing, FieldResult as Input } from "./model"
+
+export type Output = Existing & {
+    value: u32
+}
 
 export default function (in: Input): Output {
     const { source } = in.cursor.observation
@@ -7,7 +10,7 @@ export default function (in: Input): Output {
     const id = source.fields[in.cursor.index]
 
     return {
-        ...source.pick("writer", "queries", "state_active"),
+        ...source.pick("queries", "state_active"),
         value: in.value,
         type_id: source.expression_types[id]
     }

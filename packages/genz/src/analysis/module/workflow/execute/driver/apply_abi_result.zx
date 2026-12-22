@@ -1,0 +1,59 @@
+import { appendAbiImport, appendMergedBundle } from "@/ast/log"
+
+import type { EmitState } from "@/analysis/lower_state/emit"
+import type { Rows as AbiRows } from "@/analysis/types/definitions/bundle_model"
+
+export type Input = {
+    emit: EmitState,
+    result?: AbiRows
+}
+
+export type Output = EmitState
+
+export default function (in: Input): Output {
+    const emit = in.emit
+    const result = in.result
+
+    if (result.is_null) {
+        return emit
+    }
+
+    const log1 = match {
+        result.imports.is_not_null => appendAbiImport({
+            log: emit.log,
+            chunk: result.imports
+        }),
+        _ => emit.log
+    }
+
+    const log2 = match {
+        result.bundle.is_not_null => appendMergedBundle({
+            log: log1,
+            bundle: result.bundle
+        }),
+        _ => log1
+    }
+
+    const next_cache = match {
+        result.workspace.is_not_null => {
+            ...emit.cache,
+            abi_types: result.workspace.abi_types,
+            abi_layouts: result.workspace.abi_layouts,
+            state_types: result.workspace.values,
+            state_layouts: result.workspace.layouts,
+            view_types: result.workspace.views
+        },
+        _ => emit.cache
+    }
+
+    const lower = emit.lower
+
+    return {
+        log: log2,
+        cache: next_cache,
+        lower: {
+            ...lower,
+            flags.uses_allocator: lower.flags.uses_allocator || result.uses_allocator
+        }
+    }
+}

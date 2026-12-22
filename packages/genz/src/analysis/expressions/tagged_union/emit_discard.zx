@@ -1,38 +1,35 @@
 import { AstPayloadOwnership } from "ast_rows"
 
+import { emitPublish } from "@/analysis/lower_state/emit"
 import { empty as emptyExpressions } from "@/ast/expressions"
-import {
-    astExpressionCount,
-    astStatementCount,
-    publish as publishAstRows
-} from "@/ast/rows"
 import { empty as emptyStatements } from "@/ast/statements"
 import { ExpressionsKind, StatementsKind } from "@/printer/model"
 
 import { finishStored } from "../../aggregate/execute"
 import { word_radix } from "../../node_headers/block"
 
-import type { AstWriter } from "ast_rows"
-import type { Lowering } from "lowering_host"
+import type { EmitState } from "@/analysis/lower_state/emit"
 
 export type Input = {
-    frame: Lowering,
-    writer: AstWriter,
+    emit: EmitState,
     name: u8[],
     result: u32
 }
 
-export type Output = u32
+export type Output = {
+    emit: EmitState,
+    value: u32
+}
 
 export default function (in: Input): Output {
-    const { frame, writer, name, result } = in
+    const { emit, name, result } = in
 
-    const expr_base = astExpressionCount(writer)
-    const stmt_base = astStatementCount(writer)
+    const expr_base = emit.log.expr_count
+    const stmt_base = emit.log.stmt_count
 
-    const published = publishAstRows([
-        writer,
-        {
+    const published = emitPublish({
+        state: emit,
+        publication: {
             expression: {
                 source: {
                     ...emptyExpressions({}),
@@ -52,14 +49,13 @@ export default function (in: Input): Output {
                 ownership: AstPayloadOwnership.Borrowed
             }
         }
-    ])
+    })
 
     const stmt_base_u64: u64 = stmt_base
     const span = stmt_base_u64 * word_radix + 1
 
     return finishStored([
-        frame,
-        writer,
+        published.state,
         span,
         result,
         null

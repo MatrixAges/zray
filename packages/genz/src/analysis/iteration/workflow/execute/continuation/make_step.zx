@@ -1,9 +1,27 @@
 import { Continuation } from "../flow_model"
 import packBody from "./pack_body"
 
-import type { StepRequest } from "../flow_model"
+import type { Tracker } from "@/analysis/iteration/state/model"
+import type { StepPhase } from "../flow_model"
+import type { Body, InitialValue, ParametersOutcome } from "../model"
+import type { Evaluate } from "../update_model"
 
-export type Input = StepRequest
+export type Input = {
+    phase: StepPhase,
+    step: {
+        prepared: {
+            body: Body.Omit("emit"),
+            initial: InitialValue,
+            parameters: ParametersOutcome,
+            source: Evaluate.Omit("emit")
+        },
+        first?: u32,
+        condition?: u32,
+        value?: u32,
+        in_place?: bool,
+        mark?: Tracker
+    }
+}
 
 export type Output = Continuation
 
@@ -19,8 +37,6 @@ export default function (in: Input): Output {
                 initial: prepared.initial,
                 parameters: prepared.parameters,
                 source: prepared.source.omit(
-                    "frame",
-                    "writer",
                     "type_id",
                     "initial_plan"
                 )

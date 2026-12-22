@@ -1,31 +1,43 @@
 import { PendingState } from "../../tasks/parallel/execute/model"
 
-import type { Dispatch as Output } from "../../tasks/parallel/execute/model"
+import type { EmitState } from "@/analysis/lower_state/emit"
+import type { Dispatch } from "../../tasks/parallel/execute/model"
 import type { Outcome as Input } from "./progress"
+
+export type Output = {
+    emit: EmitState,
+    dispatch: Dispatch.Omit("emit")
+}
 
 export default function (in: Input): Output {
     const work = in.work
 
     if (work.is_not_null) {
         return {
-            used_symbol: in.used_symbol,
-            pending: PendingState.Read(work.cursor),
-            work: {
-                expression: {
-                    id: work.operand.id,
-                    layout: work.operand.layout,
-                    allow_pointer: work.operand.allow_pointer
-                }
-            },
-            uses_context: false,
-            uses_io: false
+            emit: in.emit,
+            dispatch: {
+                used_symbol: in.used_symbol,
+                pending: PendingState.Read(work.cursor),
+                work: {
+                    expression: {
+                        id: work.operand.id,
+                        layout: work.operand.layout,
+                        allow_pointer: work.operand.allow_pointer
+                    }
+                },
+                uses_context: false,
+                uses_io: false
+            }
         }
     }
 
     return {
-        used_symbol: in.used_symbol,
-        expression: in.expression,
-        uses_context: false,
-        uses_io: false
+        emit: in.emit,
+        dispatch: {
+            used_symbol: in.used_symbol,
+            expression: in.expression,
+            uses_context: false,
+            uses_io: false
+        }
     }
 }

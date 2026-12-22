@@ -1,0 +1,125 @@
+<Module>
+    <Type from="@/analysis/lower_state" as="Driver" />
+    <Type from="@/analysis/lower_state/emit" as="Emit" />
+    <Type from="@/analysis/functions/body/execute/result_model" as="BodyResult" />
+    <Type from="../kind/operation" as="Op" />
+
+    <Args
+        in={{
+            emit: Emit.EmitState,
+            program: Driver.ProgramContext,
+            body: Driver.ActiveBody,
+            req: Op.BodyRequest,
+            function_id?: u32
+        }}
+        out={{
+            emit: Emit.EmitState,
+            body: Driver.ActiveBody,
+            result: BodyResult.Output
+        }}
+    />
+
+    <Call
+        fn="enter_body_flags"
+        in={{
+            emit: $in.emit,
+            req: $in.req
+        }}
+    />
+
+    <If on={$in.req.adapter_id.is_not_null && $in.function_id.is_not_null}>
+        <Call
+            fn="enter_adapter"
+            in={{
+                emit: $ctx.enter_body_flags.emit,
+                req: $in.req
+            }}
+        />
+
+        <Call
+            module="@/analysis/expressions/driver/pointer_invocation"
+            in={{
+                emit: $ctx.enter_adapter.emit,
+                program: $in.program,
+                body: $in.body,
+                function_id: $in.function_id,
+                argument: $in.req.adapter_id,
+                bind: $ctx.enter_adapter.bind
+            }}
+        />
+
+        <Call
+            fn="build_adapter_request"
+            in={{
+                program: $in.program,
+                function_id: $in.function_id,
+                internal: $in.req.internal,
+                invoked: $ctx.pointer_invocation.value
+            }}
+        />
+
+        <Call
+            module="@/analysis/functions/body/execute/driver/run"
+            in={{
+                emit: $ctx.pointer_invocation.emit,
+                program: $in.program,
+                body: $in.body,
+                request: $ctx.build_adapter_request
+            }}
+        />
+
+        <Call
+            fn="restore_adapter"
+            in={{
+                emit: $ctx.run.emit,
+                saved: $ctx.enter_adapter.saved
+            }}
+        />
+
+        <Call
+            fn="restore_body_flags"
+            in={{
+                emit: $ctx.restore_adapter,
+                saved: $ctx.enter_body_flags.saved
+            }}
+        />
+
+        <Return
+            value={{
+                emit: $ctx.restore_body_flags,
+                body: $ctx.run.body,
+                result: $ctx.run.result
+            }}
+        />
+
+        <Else>
+            <Call fn="build_regular_request" in={$in.req} />
+
+            <Call
+                module="@/analysis/functions/body/execute/driver/run"
+                in={{
+                    emit: $ctx.enter_body_flags.emit,
+                    program: $in.program,
+                    body: $in.body,
+                    request: $ctx.build_regular_request
+                }}
+            />
+
+            <Call
+                fn="restore_body_flags"
+                in={{
+                    emit: $ctx.run.emit,
+                    saved: $ctx.enter_body_flags.saved
+                }}
+            />
+
+            <Return
+                value={{
+                    emit: $ctx.restore_body_flags,
+                    body: $ctx.run.body,
+                    result: $ctx.run.result
+                }}
+            />
+        </Else>
+    </If>
+</Module>

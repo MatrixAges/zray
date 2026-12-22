@@ -1,0 +1,27 @@
+import type { LowerState } from "@/analysis/lower_state"
+import type { Storage as LocalsStorage } from "@/analysis/value/locals"
+
+export type Input = {
+    lower: LowerState,
+    storage: LocalsStorage
+}
+
+export type Output = LowerState
+
+export default function (in: Input): Output {
+    const storage = in.storage
+
+    return {
+        ...in.lower,
+        symbols.state_symbols: {
+            count: storage.state_count,
+            keys: storage.state_keys,
+            buckets: storage.state_buckets
+        },
+        symbols.stack_symbols: {
+            count: storage.stack_count,
+            keys: storage.stack_keys,
+            buckets: storage.stack_buckets
+        }
+    }
+}

@@ -1,34 +1,17 @@
 import { AstPayloadOwnership } from "ast_rows"
 
+import { emitPublish } from "@/analysis/lower_state/emit"
 import { empty as emptyExpressions } from "@/ast/expressions"
 import emptyForms from "@/ast/expressions/forms/empty"
-import { publish as publishAstRows, retainText } from "@/ast/rows"
 
-import type { Publish as Input } from "./execute_model"
-
-export type Output = u32
+import type { ExecuteOutput as Output, Publish as Input } from "./execute_model"
 
 export default function (in: Input): Output {
-    const { writer, output } = in
-
-    const count = output.nodes.identifier.length
-
-    const function_name: u8[]? = match {
-        output.request => retainText([
-            writer,
-            output.nodes.identifier[count - 1]
-        ]),
-        _ => null
-    }
+    const { emit, output } = in
 
     const rows = {
         ...emptyExpressions({}),
-        ...output.nodes.omit("string"),
-        identifier: match {
-            function_name.is_not_null =>
-                output.nodes.identifier.with(count - 1, function_name),
-            _ => output.nodes.identifier
-        }
+        ...output.nodes.omit("string")
     }
 
     const forms = {
@@ -36,16 +19,19 @@ export default function (in: Input): Output {
         string: output.nodes.string
     }
 
-    const published = publishAstRows([
-        writer,
-        {
+    const published = emitPublish({
+        state: emit,
+        publication: {
             expression: {
                 source: rows,
                 forms: forms,
                 ownership: AstPayloadOwnership.BorrowingText
             }
         }
-    ])
+    })
 
-    return output.root
+    return {
+        emit: published.state,
+        root: output.root
+    }
 }

@@ -1,0 +1,49 @@
+<Module>
+    <Type from="@/analysis/lower_state/emit" as="Emit" />
+    <Type from="@/analysis/functions/body/execute/driver/model" as="BodyDriver" />
+    <Type from="../kind/operation" as="Op" />
+
+    <Args
+        in={{
+            emit: Emit.EmitState,
+            expression_types: u32[],
+            op: Op.State
+        }}
+        out={{
+            emit: Emit.EmitState,
+            view_scope: BodyDriver.ValueScopeFrame,
+            reply: Op.State
+        }}
+    />
+
+    <Call
+        fn="@/analysis/functions/body/execute/driver.emptyValueScope"
+        in={$in.emit}
+    />
+
+    <Call
+        module="@/analysis/functions/body/execute/driver/open_value"
+        in={{
+            emit: $in.emit,
+            expression_types: $in.expression_types,
+            scope: $ctx.emptyValueScope,
+            abi_state: $in.emit.lower.flags.abi_state
+        }}
+    />
+
+    <Call
+        fn="prepare_view_reply"
+        in={{
+            emit: $ctx.open_value.emit,
+            op: $in.op
+        }}
+    />
+
+    <Return
+        value={{
+            emit: $ctx.prepare_view_reply.emit,
+            view_scope: $ctx.open_value.scope,
+            reply: $ctx.prepare_view_reply.reply
+        }}
+    />
+</Module>

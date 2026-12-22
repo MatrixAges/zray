@@ -1,30 +1,39 @@
 import { AstPayloadOwnership } from "ast_rows"
 import { requireAllocation } from "memory"
 
-import { publish } from "@/ast/rows"
+import { emitPublish } from "@/analysis/lower_state/emit"
 
-import type { AstWriter } from "ast_rows"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Node } from "@/ast/context"
 
-export type Input = [AstWriter, Node]
+export type Input = {
+    emit: EmitState,
+    node: Node
+}
 
-export type Output = u32
+export type Output = {
+    emit: EmitState,
+    root: u32
+}
 
 export default function (in: Input): Output {
-    const [writer, node] = in
+    const { emit, node } = in
 
     requireAllocation(node.state.valid)
 
-    const published = publish([
-        writer,
-        {
+    const published = emitPublish({
+        state: emit,
+        publication: {
             expression: {
                 source: node.state.expressions,
                 forms: node.state.forms,
                 ownership: AstPayloadOwnership.Owned
             }
         }
-    ])
+    })
 
-    return node.id
+    return {
+        emit: published.state,
+        root: node.id
+    }
 }

@@ -5,7 +5,7 @@
     <Args in={Program.Progress} out={Program.Output} />
 
     <If on={$in.resume.state.phase == Program.Phase.Open}>
-        <Call module="standard" in={$in.source.writer} />
+        <Call module="standard" in={$in.source.emit} />
 
         <Call
             fn="adapter_selection"
@@ -19,6 +19,7 @@
 
         <Return
             value={{
+                emit: $ctx.standard,
                 valid: true,
                 next: {
                     operation: $ctx.submit,
@@ -43,8 +44,9 @@
 
         <Return
             value={{
+                emit: $ctx.function_sections.emit,
                 valid: true,
-                next: $ctx.function_sections
+                next: $ctx.function_sections.next
             }}
         />
     </If>
@@ -57,7 +59,7 @@
         <Call
             module="publish_body"
             in={{
-                writer: $in.source.writer,
+                emit: $in.source.emit,
                 publish_exported: true,
                 body: $in.resume.reply.body
             }}
@@ -73,6 +75,7 @@
 
         <Return
             value={{
+                emit: $ctx.publish_body.emit,
                 valid: true,
                 next: $ctx.function_bodies
             }}
@@ -84,8 +87,7 @@
             module="finish"
             in={[
                 {
-                    writer: $in.source.writer,
-                    frame: $in.source.frame,
+                    emit: $in.source.emit,
                     function_file: true
                 },
                 $in.resume.reply
@@ -94,9 +96,10 @@
 
         <Return
             value={{
+                emit: $ctx.finish.emit,
                 valid: true,
                 next: {
-                    operation: $ctx.finish,
+                    operation: $ctx.finish.operation,
                     state: {
                         ...$in.resume.state,
                         phase: Program.Phase.Auxiliary
@@ -108,6 +111,7 @@
 
     <Return
         value={{
+            emit: $in.source.emit,
             valid: true
         }}
     />

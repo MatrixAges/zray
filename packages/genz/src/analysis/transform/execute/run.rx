@@ -1,7 +1,7 @@
 <Module>
     <Type from="run_model" as="Run" />
 
-    <Args in={Run.Request} out={Run.Outcome} />
+    <Args in={Run.Request} out={Run.Dispatch} />
 
     <Switch on={$in.phase}>
         <Case value={Run.Phase.Receipt}>
@@ -23,6 +23,7 @@
                     <Call
                         module="../../simd/execute/resume"
                         in={{
+                            emit: $in.source.ast.emit,
                             work: $in.phase.Receipt.work.kind.Simd,
                             value: $in.phase.Receipt.value
                         }}
@@ -37,6 +38,7 @@
                     <Call
                         module="../../sorting/execute/resume"
                         in={{
+                            emit: $in.source.ast.emit,
                             progress: $in.phase.Receipt.work.kind.Sort,
                             value: $in.phase.Receipt.value
                         }}
@@ -52,10 +54,14 @@
         <Case value={Run.Phase.SortBody}>
             <Call
                 module="../../sorting/worker/execute/lower_body"
-                in={[
-                    $in.phase.SortBody.worker,
-                    $in.phase.SortBody.value
-                ]}
+                in={{
+                    emit: $in.source.ast.emit,
+                    prepared: {
+                        ...$in.phase.SortBody.worker,
+                        used: $in.phase.SortBody.state.used
+                    },
+                    value: $in.phase.SortBody.value
+                }}
             />
 
             <Call
@@ -70,11 +76,12 @@
             <Call
                 module="../../sorting/execute/run"
                 in={{
+                    emit: $ctx.complete.emit,
                     source: $in.phase.SortBody.prepared.source,
                     name: $in.phase.SortBody.prepared.name,
                     child: $in.phase.SortBody.prepared.child,
                     comparator: {
-                        declaration: $ctx.complete,
+                        declaration: $ctx.complete.value,
                         io: $in.phase.SortBody.state.uses_io,
                         process: $in.phase.SortBody.state.uses_process
                     }
@@ -87,9 +94,20 @@
         </Case>
 
         <Case value={Run.Phase.Collection}>
-            <Call module="finish_collect" in={$in.phase.Collection} />
+            <Call
+                module="finish_collect"
+                in={{
+                    emit: $in.source.ast.emit,
+                    tail: $in.phase.Collection
+                }}
+            />
 
-            <Return value={Run.Outcome.Root($ctx.finish_collect)} />
+            <Return
+                value={{
+                    emit: $ctx.finish_collect.emit,
+                    outcome: Run.Outcome.Root($ctx.finish_collect.root)
+                }}
+            />
         </Case>
 
         <Case value={Run.Phase.Scope}>
@@ -151,12 +169,10 @@
                 <Call
                     module="../../sorting/worker/execute/prepare_worker"
                     in={{
+                        emit: $ctx.prepare.emit,
                         source: {
-                            writer: $in.source.ast.writer,
-                            lower: $in.source.ast.lower,
-                            worker_writer: $in.source.sort.worker_writer,
                             conversion: $in.source.sort.worker_conversion,
-                            transform: $ctx.prepare.source.id,
+                            transform: $ctx.prepare.prepared.source.id,
                             expressions: $in.source.expressions.pick(
                                 "types",
                                 "lhs",
@@ -165,8 +181,8 @@
                             ),
                             facts: $in.source.facts,
                             state_active: $in.source.sort.worker_state_active,
-                            child: $ctx.prepare.child,
-                            errors: $ctx.prepare.source.errors
+                            child: $ctx.prepare.prepared.child,
+                            errors: $ctx.prepare.prepared.source.errors
                         },
                         names: $in.source.sort.worker_names,
                         used: $in.source.sort.worker_used
@@ -174,10 +190,13 @@
                 />
 
                 <Return
-                    value={Run.Outcome.SortWorker({
-                        prepared: $ctx.prepare,
-                        worker: $ctx.prepare_worker
-                    })}
+                    value={{
+                        emit: $ctx.prepare_worker.emit,
+                        outcome: Run.Outcome.SortWorker({
+                            prepared: $ctx.prepare.prepared,
+                            worker: $ctx.prepare_worker.prepared
+                        })
+                    }}
                 />
             </If>
 
@@ -203,14 +222,17 @@
             <Call module="../../state/locals/parameters" />
 
             <Return
-                value={Run.Outcome.Scope({
-                    members: $ctx.parameters,
-                    scope: {
-                        source_type: $ctx.type_ids.source,
-                        result_type: $ctx.type_ids.result,
-                        symbols: $ctx.symbols
-                    }
-                })}
+                value={{
+                    emit: $in.source.ast.emit,
+                    outcome: Run.Outcome.Scope({
+                        members: $ctx.parameters,
+                        scope: {
+                            source_type: $ctx.type_ids.source,
+                            result_type: $ctx.type_ids.result,
+                            symbols: $ctx.symbols
+                        }
+                    })
+                }}
             />
         </Case>
     </Switch>

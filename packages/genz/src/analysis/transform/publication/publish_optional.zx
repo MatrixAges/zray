@@ -1,0 +1,94 @@
+import { collectSpans, emitPublish } from "@/analysis/lower_state/emit"
+
+import type { EmitState } from "@/analysis/lower_state/emit"
+import type { Input as PublicationInput } from "./model"
+import type { Output as Spans } from "./spans"
+
+export type Input = {
+    input: PublicationInput,
+    spans: Spans
+}
+
+export type Output = EmitState
+
+export default function (in: Input): Output {
+    const src = in.input
+
+    const after_expr = emitPublish({
+        state: src.emit,
+        publication: {
+            expression: {
+                source: src.expressions,
+                forms: src.forms,
+                ownership: src.ownership
+            }
+        }
+    }).state
+
+    const after_prelude = match {
+        src.prelude.is_not_null => emitPublish({
+            state: after_expr,
+            publication: {
+                statement: {
+                    source: src.prelude,
+                    ownership: src.ownership
+                }
+            }
+        }).state,
+        _ => after_expr
+    }
+
+    const after_element = collectSpans({
+        emit: after_prelude,
+        starts: [],
+        counts: [],
+        parts: in.spans.element,
+        last: 0,
+        at_tail: true,
+        declarations: false
+    }).emit
+
+    const after_step = emitPublish({
+        state: after_element,
+        publication: {
+            statement: {
+                source: src.step,
+                ownership: src.ownership
+            }
+        }
+    }).state
+
+    const after_remainder = match {
+        src.remainder.is_not_null => collectSpans({
+            emit: after_step,
+            starts: [],
+            counts: [],
+            parts: in.spans.remainder,
+            last: 0,
+            at_tail: true,
+            declarations: false
+        }).emit,
+        _ => after_step
+    }
+
+    const after_outer = collectSpans({
+        emit: after_remainder,
+        starts: [],
+        counts: [],
+        parts: in.spans.outer,
+        last: 0,
+        at_tail: true,
+        declarations: false
+    }).emit
+
+    return emitPublish({
+        state: after_outer,
+        publication: {
+            statement: {
+                source: src.result,
+                variables: src.variables,
+                ownership: src.ownership
+            }
+        }
+    }).state
+}

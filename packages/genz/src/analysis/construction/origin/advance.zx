@@ -38,7 +38,7 @@ export default function (in: Input): Output {
 
                 const value = tuple({
                     state: absent.state,
-                    values: values.push(absent.id).value
+                    values: copy(values).push(absent.id).value
                 })
 
                 return {
@@ -70,11 +70,15 @@ export default function (in: Input): Output {
             no: state.result,
             capture: match {
                 generated => state.context.forms.conditional_capture[payload],
-                _ => in.source.table.conditional_capture[payload]
+                _ => cloneCapture(
+                    in.source.table.conditional_capture[payload]
+                )
             },
             error_capture: match {
                 generated => state.context.forms.conditional_error_capture[payload],
-                _ => in.source.table.conditional_error_capture[payload]
+                _ => cloneCapture(
+                    in.source.table.conditional_error_capture[payload]
+                )
             }
         })
 
@@ -131,4 +135,12 @@ export default function (in: Input): Output {
         yes: results,
         depth: state.depth + 1
     }
+}
+
+function cloneCapture(value: u8[]?): u8[]? {
+    if (value.is_null) {
+        return null
+    }
+
+    return copy(value)
 }

@@ -4,21 +4,24 @@ import entering from "./entering"
 import invalidate from "./invalidate_all"
 import meet from "./meet"
 import { Knowledge } from "./model"
-import query from "./query"
+import queryReuse from "./query_reuse"
 
 import type { Settlement as Input } from "./closure_model"
 import type { State as Output } from "./model"
+import type { Frame } from "./visit_levels"
 
 export default function (in: Input): Output {
     const owners = in.state.carried.owners
     const offsets = in.state.carried.offsets
     const repetition = in.repetitions[0]
     const size = in.state.carried.values.length
+    const empty_frames: Frame[] = []
 
     const result = loop({
         known: in.state.known,
         carried_values: in.state.carried.values,
         reads: in.state.reads,
+        frames: empty_frames,
         changed: true,
         first: true
     }, {
@@ -37,6 +40,7 @@ export default function (in: Input): Output {
                 known: current.known,
                 carried_values: current.carried_values,
                 reads: current.reads,
+                frames: current.frames,
                 slot: 0,
                 changed: false
             }, {
@@ -49,7 +53,7 @@ export default function (in: Input): Output {
                         slots_scope.first ||
                             previous != Knowledge.Deferred
                     ) {
-                        const before = query({
+                        const before = queryReuse({
                             context: slots_scope.context,
                             state: {
                                 known: item.known,
@@ -60,6 +64,7 @@ export default function (in: Input): Output {
                                 },
                                 reads: item.reads
                             },
+                            frames: item.frames,
                             request: {
                                 node: slots_scope.repetition.initial,
                                 slot,
@@ -87,10 +92,11 @@ export default function (in: Input): Output {
                         ) {
                             item.known = before.known
                             item.reads = before.reads
+                            item.frames = before.frames
                             item.carried_values[item.slot] = Knowledge.Deferred
                             item.changed = true
                         } else {
-                            const body = query({
+                            const body = queryReuse({
                                 context: slots_scope.context,
                                 state: {
                                     known: before.known,
@@ -101,6 +107,7 @@ export default function (in: Input): Output {
                                     },
                                     reads: before.reads
                                 },
+                                frames: before.frames,
                                 request: {
                                     node: slots_scope.repetition.body,
                                     slot,
@@ -115,6 +122,7 @@ export default function (in: Input): Output {
 
                             item.known = body.known
                             item.reads = body.reads
+                            item.frames = body.frames
 
                             if (next != previous) {
                                 item.carried_values[item.slot] = next
@@ -133,6 +141,7 @@ export default function (in: Input): Output {
             }
             current.carried_values = slots.carried_values
             current.reads = slots.reads
+            current.frames = slots.frames
             current.changed = slots.changed
             current.first = false
         }

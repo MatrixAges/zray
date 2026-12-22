@@ -1,6 +1,5 @@
-import type { AstWriter } from "ast_rows"
 import type { Table } from "core/type_table/model"
-import type { Lowering } from "lowering_host"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Columns as Fields } from "@/ast/fields"
 import type { ExpressionsKind } from "@/printer/model"
 import type { Capacity } from "../model"
@@ -17,8 +16,7 @@ export enum Mode {
 }
 
 export type Input = {
-    frame: Lowering,
-    writer: AstWriter,
+    emit: EmitState,
     types: Table,
     type_id: u32,
     borrowed: bool[],
@@ -49,7 +47,7 @@ export type Expressions = {
 }
 
 export type Minimum = Input.Pick(
-    "writer",
+    "emit",
     "types",
     "type_id",
     "capacity",
@@ -59,8 +57,6 @@ export type Minimum = Input.Pick(
 ) & {
     target_name: u8[]
 }
-
-export { astExpressionCount } from "@/ast/rows"
 
 export type State = {
     source: Input,
@@ -81,4 +77,7 @@ export type Result = {
     valid: bool
 }
 
-export type Output = u32?
+export type Output = {
+    emit: EmitState,
+    value?: u32
+}

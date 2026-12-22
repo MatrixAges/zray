@@ -1,0 +1,32 @@
+import appendFunctions from "./append_functions"
+import appendModuleConstants from "./append_module_constants"
+
+import type { DeclarationPublication } from "ast_rows"
+import type { AstLog } from "./model"
+
+export type Input = {
+    log: AstLog,
+    declaration: DeclarationPublication
+}
+
+export type Output = AstLog
+
+export default function (in: Input): Output {
+    const { log, declaration } = in
+
+    if (declaration.module_constants.is_not_null) {
+        return appendModuleConstants({
+            log,
+            rows: declaration.module_constants
+        })
+    }
+
+    if (declaration.functions.is_not_null && declaration.parameter_base.is_null) {
+        return appendFunctions({
+            log,
+            rows: declaration.functions
+        })
+    }
+
+    return log
+}

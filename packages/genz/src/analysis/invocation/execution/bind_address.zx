@@ -1,37 +1,34 @@
-import {
-    AstPayloadOwnership,
-    readAstProjectionRows
-} from "ast_rows"
+import { AstPayloadOwnership } from "ast_rows"
 
-import {
-    addressColumns,
-    astExpressionCount,
-    publish as publishAstRows
-} from "@/ast/rows"
+import { emitPublish, emitReadProjections } from "@/analysis/lower_state/emit"
+import { addressColumns } from "@/ast/rows"
 import { ExpressionsKind } from "@/printer/model"
 
 import { publishOperand } from "../../aggregate/execute"
 
-import type { AstWriter, StateConversion } from "ast_rows"
-import type { Lowering } from "lowering_host"
+import type { StateConversion } from "ast_rows"
+import type { EmitState } from "@/analysis/lower_state/emit"
 
 export type Input = {
-    frame: Lowering,
-    writer: AstWriter,
+    emit: EmitState,
     value: u32
 }
 
-export type Output = StateConversion
+export type Output = {
+    emit: EmitState,
+    conversion: StateConversion
+}
 
 export type Target = {
+    emit: EmitState,
     root: u32,
     span: u64
 }
 
 export default function (in: Input): Output {
-    const { writer } = in
+    const { emit } = in
 
-    const rows = readAstProjectionRows(writer)
+    const rows = emitReadProjections(emit)
 
     const addressable = loop({
         id: in.value,
@@ -64,17 +61,17 @@ export default function (in: Input): Output {
 
     const target: Target = match {
         addressable => {
+            emit,
             root: in.value,
             span: 0
         },
         _ => publishOperand({
-            frame: in.frame,
-            writer,
+            emit,
             value: in.value
-        }).pick("root", "span")
+        }).pick("emit", "root", "span")
     }
 
-    const address = astExpressionCount(writer)
+    const address = target.emit.log.expr_count
 
     const columns = addressColumns({
         tags: [ExpressionsKind.AddressOf],
@@ -84,20 +81,23 @@ export default function (in: Input): Output {
         address_of: [target.root]
     })
 
-    const published = publishAstRows([
-        writer,
-        {
+    const published = emitPublish({
+        state: target.emit,
+        publication: {
             expression: {
                 source: columns.rows,
                 forms: columns.forms,
                 ownership: AstPayloadOwnership.Borrowed
             }
         }
-    ])
+    })
 
     return {
-        root: address,
-        parts: [],
-        last: target.span
+        emit: published.state,
+        conversion: {
+            root: address,
+            parts: [],
+            last: target.span
+        }
     }
 }

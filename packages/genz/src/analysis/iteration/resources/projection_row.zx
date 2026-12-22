@@ -1,4 +1,4 @@
-import { effects, origin as readAstOrigin, publish as publishAstRows } from "@/ast/rows"
+import { emitOrigin, emitPublish } from "@/analysis/lower_state/emit"
 
 import type { Cursor as Output } from "./projection_model"
 
@@ -7,22 +7,27 @@ export type Input = [Output, u32]
 export default function (in: Input): Output {
     const [cursor, value] = in
     const { resources, plan, row } = cursor
-    const { writer } = resources
 
-    const origin = readAstOrigin(writer)
+    const origin = emitOrigin(resources.emit)
 
-    const published = publishAstRows([
-        writer,
-        {
-            effects: effects([
-                origin.serial + plan.fresh[row],
-                false
-            ])
+    const next_emit = emitPublish({
+        state: resources.emit,
+        publication: {
+            effects: {
+                serial: origin.serial + plan.fresh[row],
+                allocation: null,
+                io: null,
+                process: null
+            }
         }
-    ])
+    }).state
 
     return {
         ...cursor,
+        resources: {
+            ...resources,
+            emit: next_emit
+        },
         row: row + 1,
         prepared: copy(cursor.prepared).push(value).value,
         serials: copy(cursor.serials).push(origin.serial).value,

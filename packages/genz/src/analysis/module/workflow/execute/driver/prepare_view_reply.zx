@@ -1,0 +1,40 @@
+import { ResetForm, resetLower } from "@/analysis/functions/body/execute/driver"
+import { readErrorUnion } from "@/ast/log"
+
+import type { EmitState } from "@/analysis/lower_state/emit"
+import type { State as Operation } from "../kind/operation"
+
+export type Input = {
+    emit: EmitState,
+    op: Operation
+}
+
+export type Output = {
+    emit: EmitState,
+    reply: Operation
+}
+
+export default function (in: Input): Output {
+    const reset_emit = resetLower({
+        emit: in.emit,
+        form: ResetForm.StateView
+    })
+
+    const expr_id = in.op.view_return_type.or_zero
+
+    const eu = readErrorUnion({
+        log: reset_emit.log,
+        expr_id
+    })
+
+    return {
+        emit: reset_emit,
+        reply: {
+            ...in.op,
+            view: {
+                errors: eu.errors,
+                inferred: eu.inferred
+            }
+        }
+    }
+}

@@ -35,8 +35,6 @@ export default function (in: Input): Output {
     const abi = "zxc_abi"
     const signatures = "zxc_signatures"
     const standard = "zxc_standard"
-    const ast_rows = "ast_rows"
-    const lowering_host = "lowering_host"
     const import_builtin = "@import"
     const const_keyword = "const"
     const empty_bytes: u8[] = ""
@@ -208,17 +206,7 @@ export default function (in: Input): Output {
                                 }
                             }
                         } else if (!state.abi_whole) {
-                            const mod = call.module
-                            const is_std = bytes.equals(mod, standard)
-                            const is_ast = bytes.equals(mod, ast_rows)
-                            const is_host = bytes.equals(mod, lowering_host)
-                            const needs_native = (
-                                - is_std
-                                - or is_ast
-                                - or is_host
-                            )
-
-                            if (needs_native) {
+                            if (bytes.equals(call.module, standard)) {
                                 const native = mark({
                                     index: sources.abi,
                                     member: "native"

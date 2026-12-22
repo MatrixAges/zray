@@ -2,17 +2,15 @@ import integers from "std:integer"
 import { AstPayloadOwnership } from "ast_rows"
 import { requireAllocation } from "memory"
 
+import { emitPublish } from "@/analysis/lower_state/emit"
 import { empty as emptyExpressions } from "@/ast/expressions"
-import { effects, publish as publishAstRows, retainText } from "@/ast/rows"
 import { empty as emptyStatements } from "@/ast/statements"
 import { StatementsKind } from "@/printer/model"
 
-import type { Assignments, Publication as Input, Write } from "./model"
-
-export type Output = u32
+import type { Assignments, Output, Publication as Input, Write } from "./model"
 
 export default function (in: Input): Output {
-    const { writer, state, mark } = in
+    const { emit, state, mark } = in
 
     requireAllocation(state.valid)
 
@@ -30,51 +28,12 @@ export default function (in: Input): Output {
         _ => snapshots.offsets.concat(writes.offsets).value
     }
 
-    const empty_names: u8[][] = []
+    const names = state.expressions.identifier
+    const fields = state.expressions.field_name
 
-    const names = loop({
-        items: empty_names,
-        row: 0
-    }, {
-        while: current => current.row < state.expressions.identifier.length,
-        next: current => {
-            const retained = retainText([
-                writer,
-                state.expressions.identifier[current.row]
-            ])
-
-            current.items = current.items.push(retained).value
-            current.row += 1
-        },
-        return: current => current.items
-    })
-
-    const fields = loop({
-        items: empty_names,
-        row: 0
-    }, {
-        while: current => current.row < state.field_name_source.length,
-        next: current => {
-            const origin = state.field_name_source[current.row]
-            const raw = state.expressions.field_name[current.row]
-            const retained: u8[] = match {
-                origin.is_null => raw,
-                origin == current.row => retainText([
-                    writer,
-                    raw
-                ]),
-                _ => current.items[origin ?? current.row]
-            }
-
-            current.items = current.items.push(retained).value
-            current.row += 1
-        },
-        return: current => current.items
-    })
-
-    const published_expression = publishAstRows([
-        writer,
-        {
+    const after_expr = emitPublish({
+        state: emit,
+        publication: {
             expression: {
                 source: {
                     ...emptyExpressions({}),
@@ -85,15 +44,17 @@ export default function (in: Input): Output {
                 ownership: AstPayloadOwnership.Borrowed
             }
         }
-    ])
+    }).state
 
-    const published_statement = publishAstRows([
-        writer,
-        {
-            effects: effects([
-                state.serial,
-                false
-            ]),
+    const after_stmt = emitPublish({
+        state: after_expr,
+        publication: {
+            effects: {
+                serial: state.serial,
+                allocation: null,
+                io: null,
+                process: null
+            },
             statement: {
                 source: {
                     ...emptyStatements({}),
@@ -109,9 +70,12 @@ export default function (in: Input): Output {
                 ownership: AstPayloadOwnership.Borrowed
             }
         }
-    ])
+    }).state
 
-    return integers.narrow(tags.length)
+    return {
+        emit: after_stmt,
+        count: integers.narrow(tags.length)
+    }
 }
 
 function writeAssignment(assignments: Assignments, mark: Write?): Assignments {

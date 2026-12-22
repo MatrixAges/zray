@@ -9,6 +9,7 @@ import {
 } from "core/type_table/const"
 import { requireAllocation } from "memory"
 
+import { emitOrigin, emitPublish } from "@/analysis/lower_state/emit"
 import { fresh } from "@/ast"
 import {
     binary,
@@ -22,7 +23,7 @@ import {
     primitive
 } from "@/ast/context"
 import { header } from "@/ast/expressions"
-import { effects, origin as astOrigin, publish as publishAstRows } from "@/ast/rows"
+import { effects } from "@/ast/rows"
 import {
     ExpressionsBinaryOperator,
     ExpressionsBuiltinName,
@@ -30,19 +31,24 @@ import {
     ExpressionsPrimitive
 } from "@/printer/model"
 
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Node, State } from "@/ast/context"
 import type { Unary } from "./operator"
 
 export type Input = Unary.Omit("operand") & {
+    emit: EmitState,
     value: u32
 }
 
-export type Output = u32
+export type Output = {
+    emit: EmitState,
+    value: u32
+}
 
 export default function (in: Input): Output {
-    const { writer } = in
+    const { emit } = in
 
-    const origin = astOrigin(writer)
+    const origin = emitOrigin(emit)
     const start = initialize(origin)
 
     const label = fresh({
@@ -193,9 +199,9 @@ export default function (in: Input): Output {
 
     requireAllocation(wrapped.state.valid)
 
-    const published = publishAstRows([
-        writer,
-        {
+    const published = emitPublish({
+        state: emit,
+        publication: {
             expression: {
                 source: wrapped.state.expressions,
                 forms: wrapped.state.forms,
@@ -211,9 +217,12 @@ export default function (in: Input): Output {
                 false
             ])
         }
-    ])
+    })
 
-    return wrapped.id
+    return {
+        emit: published.state,
+        value: wrapped.id
+    }
 }
 
 function floatBound(state: State, bits: u64, is_f32: bool): Node {

@@ -3,7 +3,6 @@ import integers from "std:integer"
 import { fresh } from "@/ast"
 import { binding, block, identifier, object } from "@/ast/context"
 import { appendValues } from "@/ast/fields"
-import { retainText } from "@/ast/rows"
 
 import { block_prefix, context_prefix } from "./const"
 import container from "./container"
@@ -11,17 +10,12 @@ import container from "./container"
 import type { Readable as Input, Output } from "./model"
 
 export default function (in: Input): Output {
-    const writer = in.state.source.writer
-
     const name = fresh({
         serial: in.state.context.serial,
         prefix: context_prefix
     })
 
-    const context_name = retainText([
-        writer,
-        name.name
-    ])
+    const context_name = name.name
 
     const type_node = identifier({
         state: in.state.context,
@@ -51,10 +45,7 @@ export default function (in: Input): Output {
         prefix: block_prefix
     })
 
-    const block_name = retainText([
-        writer,
-        label.name
-    ])
+    const block_name = label.name
 
     const fields_first = integers.narrow(
         in.state.source.bases.field_base + values.name.length

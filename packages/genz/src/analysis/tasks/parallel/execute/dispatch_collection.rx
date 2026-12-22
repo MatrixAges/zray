@@ -1,0 +1,152 @@
+<Module>
+    <Type from="model" as="Parallel" />
+
+    <Args in={Parallel.Evaluation} out={Parallel.Dispatch} />
+
+    <Call
+        fn="model.header"
+        in={{
+            ...$in.expressions.pick("kinds", "types"),
+            id: $in.id
+        }}
+    />
+
+    <If
+        on={$ctx.header.kind == Parallel.ExpressionKind.Template &&
+            $in.string_append_loops.is_not_empty}
+    >
+        <Call
+            fn="string_append/find_match"
+            in={{
+                loops: $in.string_append_loops,
+                types: $in.types,
+                id: $in.id
+            }}
+        />
+
+        <If on={$ctx.find_match.is_not_null}>
+            <Call
+                module="string_append/run"
+                in={{
+                    eval: $in.omit("resume"),
+                    cursor: $ctx.find_match.cursor
+                }}
+            />
+
+            <Return
+                value={{
+                    ...$ctx.run,
+                    used_string_append: $ctx.find_match.depth
+                }}
+            />
+        </If>
+    </If>
+
+    <If
+        on={$ctx.header.kind == Parallel.ExpressionKind.Map ||
+            $ctx.header.kind == Parallel.ExpressionKind.Length ||
+            $ctx.header.kind == Parallel.ExpressionKind.ListOperation}
+    >
+        <Call
+            fn="map/check"
+            in={{
+                kinds: $in.expressions.kinds,
+                expr_types: $in.expressions.types,
+                lhs: $in.expressions.lhs,
+                rhs: $in.expressions.rhs,
+                extra: $in.expressions.extra,
+                type_kinds: $in.types.kinds,
+                id: $in.id
+            }}
+        />
+
+        <If on={$ctx.check.is_not_null}>
+            <Call
+                module="map/run"
+                in={{
+                    eval: $in.omit("resume"),
+                    cursor: {
+                        ...$ctx.check,
+                        pos: 0,
+                        lowered: []
+                    }
+                }}
+            />
+
+            <Return value={$ctx.run} />
+        </If>
+    </If>
+
+    <If
+        on={$in.collection_layout.is_not_null ||
+            ($in.collection_removed.or_false)}
+    >
+        <Call
+            module="@/analysis/collections/workflow/lower"
+            in={{
+                emit: $in.emit,
+                proven_bounds: $in.projection.proven_bounds,
+                id: $in.id,
+                ast: {
+                    conversion: $in.conversion,
+                    elements: {
+                        types: $in.types,
+                        active: $in.store.active,
+                        selected: $in.projection.selected,
+                        element_storage: $in.projection.element_storage
+                    }
+                },
+                rows: $in.expressions.pick(
+                    "types",
+                    "lhs",
+                    "extra",
+                    "rhs"
+                ),
+                flags: $in.projection.flags,
+                loop_fields: $in.collection_loop,
+                loop_capacities: $in.loop_capacities,
+                store_backed: $in.update.store_backed,
+                shared: $in.update.shared,
+                removed_only: $in.collection_removed.or_false,
+                scratch: $in.collection_removed.or_false ? null : $in.scratch,
+                named: $in.named,
+                layout: $in.collection_layout
+            }}
+        />
+
+        <Call
+            fn="@/analysis/collections/workflow/dispatch"
+            in={{
+                outcome: $ctx.lower,
+                comparisons: $in.comparisons
+            }}
+        />
+
+        <If on={!$in.collection_removed.or_false}>
+            <Call
+                fn="with_scratch"
+                in={[
+                    $ctx.dispatch,
+                    $in.scratch
+                ]}
+            />
+
+            <Return value={$ctx.with_scratch} />
+        </If>
+
+        <Return value={$ctx.dispatch} />
+    </If>
+
+    <If
+        on={$ctx.header.kind == Parallel.ExpressionKind.Template ||
+            $ctx.header.kind == Parallel.ExpressionKind.ListOperation}
+    >
+        <Call module="dispatch_expr_ops_a" in={$in} />
+
+        <Return value={$ctx.dispatch_expr_ops_a} />
+    </If>
+
+    <Call module="dispatch_expr_core" in={$in} />
+
+    <Return value={$ctx.dispatch_expr_core} />
+</Module>

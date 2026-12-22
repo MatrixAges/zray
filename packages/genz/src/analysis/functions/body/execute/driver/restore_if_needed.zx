@@ -1,0 +1,42 @@
+import restoreSymbols from "./restore_symbols"
+
+import type { EmitState } from "@/analysis/lower_state/emit"
+import type { SavedSymbols } from "./model"
+
+export type Input = {
+    emit: EmitState,
+    saved_symbols?: SavedSymbols,
+    synced_symbols: bool,
+    keep_symbols: bool
+}
+
+export type Output = {
+    emit: EmitState,
+    synced_symbols: bool,
+    saved_symbols?: SavedSymbols
+}
+
+export default function (in: Input): Output {
+    const can_restore = in.synced_symbols && !in.keep_symbols
+
+    if (can_restore && in.saved_symbols.is_not_null) {
+        return {
+            emit: {
+                log: in.emit.log,
+                cache: in.emit.cache,
+                lower: restoreSymbols({
+                    lower: in.emit.lower,
+                    saved: in.saved_symbols
+                })
+            },
+            synced_symbols: false,
+            saved_symbols: null
+        }
+    }
+
+    return {
+        emit: in.emit,
+        synced_symbols: in.synced_symbols,
+        saved_symbols: in.saved_symbols
+    }
+}

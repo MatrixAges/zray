@@ -1,0 +1,9 @@
+import type { LowerState as Output } from "../model"
+import type { ScopedBindingsInput as Input } from "./model"
+
+export default function (in: Input): Output {
+    return {
+        ...in.state,
+        scoped_bindings: in.state.scoped_bindings.push(in.keys).value
+    }
+}

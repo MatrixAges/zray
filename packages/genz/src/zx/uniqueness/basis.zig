@@ -4,7 +4,7 @@ const ir = zx.ir;
 const Memo = @import("memo.zig");
 const Slots = @import("slots.zig");
 const Self = @This();
-const publication = @import("../construction/publication.zig");
+const mapFacadeError = @import("../render.zig").mapFacadeError;
 const Error = @import("root.zig").Error;
 const retaining = @import("generated_genz_exports").uniqueness_retain_flow;
 const Retention = zx.facade.DerefOne(@typeInfo(@TypeOf(retaining)).@"fn".param_types[1].?);
@@ -58,7 +58,7 @@ pub fn create(allocator: std.mem.Allocator, workspace: std.mem.Allocator, progra
         .functions = zx.facade.ref(@FieldType(Input, "functions"), &functions),
         .symbols = symbols,
         .memo = if (kept != null) zx.facade.ref(@FieldType(Input, "memo"), &memo_view) else null,
-    }) catch |err| return publication.failure(err);
+    }) catch |err| return mapFacadeError(err);
 
     if (kept) |cache| {
         const table = &cache.flowed;
@@ -67,7 +67,7 @@ pub fn create(allocator: std.mem.Allocator, workspace: std.mem.Allocator, progra
             const Publication = zx.facade.DerefOptionalField(Retention, "publication");
             const pub_val = zx.columns.view(Publication, &.{ .records = out.flow.publish, .placements = batch.placements });
             const pub_req: Retention = .{ .tables = null, .slots = null, .effects = null, .publication = zx.facade.ref(@FieldType(Retention, "publication"), &pub_val) };
-            const pub_ret = retaining(cache.arena.allocator(), &pub_req) catch |err| return publication.failure(err);
+            const pub_ret = retaining(cache.arena.allocator(), &pub_req) catch |err| return mapFacadeError(err);
 
             if (batch.reserved) |reserve| try table.installCapacity(cache.arena.child_allocator, reserve.limit, reserve.buckets);
             for (pub_ret.writes) |record| table.install(record.key[0..@sizeOf(Memo.Digest)].*, zx.columns.view(Memo.Flowed, record.rows), record.slot);
@@ -88,7 +88,7 @@ pub fn create(allocator: std.mem.Allocator, workspace: std.mem.Allocator, progra
         .publication = null,
     };
 
-    const retained = retaining(allocator, &ret_req) catch |err| return publication.failure(err);
+    const retained = retaining(allocator, &ret_req) catch |err| return mapFacadeError(err);
     const flow_ret = retained.tables.?;
     const eff_ret = retained.effects.?;
 

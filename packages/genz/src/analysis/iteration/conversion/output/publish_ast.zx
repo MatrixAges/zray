@@ -1,63 +1,66 @@
-import { AstPayloadOwnership } from "ast_rows"
+import { AstAllocation, AstPayloadOwnership } from "ast_rows"
 import { requireAllocation } from "memory"
 
-import { effects, publish as publishAstRows } from "@/ast/rows"
+import { emitPublish } from "@/analysis/lower_state/emit"
 
-import type { PublishAst as Input } from "./execute_model"
+import type { PublishAst as Input, Published as Output } from "./execute_model"
 
-export type Output = u32
+export type { Published as Output } from "./execute_model"
 
 export default function (in: Input): Output {
-    const [writer, output] = in
+    const [emit, output] = in
     const { result } = output
 
     requireAllocation(result.valid)
 
-    const published_expressions = publishAstRows([
-        writer,
-        {
+    const after_expr = emitPublish({
+        state: emit,
+        publication: {
             expression: {
                 source: result.expressions,
                 forms: result.forms,
                 ownership: AstPayloadOwnership.Owned
             }
         }
-    ])
+    }).state
 
-    const published_statements = publishAstRows([
-        writer,
-        {
+    const after_stmt = emitPublish({
+        state: after_expr,
+        publication: {
             statement: {
                 source: result.statements,
                 ownership: AstPayloadOwnership.Owned
             }
         }
-    ])
+    }).state
 
-    const published_fields = publishAstRows([
-        writer,
-        {
-            effects: effects([
-                result.serial,
-                result.uses_allocator
-            ]),
+    const after_fields = emitPublish({
+        state: after_stmt,
+        publication: {
+            effects: {
+                serial: result.serial,
+                allocation: result.uses_allocator ? AstAllocation.Required : null
+            },
             field: {
                 source: result.fields,
                 borrow_text: true
             }
         }
-    ])
+    }).state
 
-    const published_storage = publishAstRows([
-        writer,
-        {
+    const after_storage = emitPublish({
+        state: after_fields,
+        publication: {
             statement: {
                 source: output.storage,
                 variables: result.variables,
                 ownership: AstPayloadOwnership.Hoisted
             }
         }
-    ])
+    }).state
 
-    return result.root
+    return {
+        emit: after_storage,
+        value: result.root
+    }
 }

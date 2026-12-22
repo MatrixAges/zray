@@ -1,6 +1,6 @@
 const std = @import("std");
 const zx = @import("zx");
-pub const Error = @import("../lower.zig").Error;
+pub const Error = @import("../render.zig").Error;
 const ir = @import("zx").ir;
 const Function = @import("function.zig");
 const Trace = @import("trace.zig");

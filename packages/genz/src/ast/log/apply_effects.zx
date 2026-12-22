@@ -1,0 +1,21 @@
+import type { AstEffects } from "ast_rows"
+import type { AstLog } from "./model"
+
+export type Input = {
+    log: AstLog,
+    effects: AstEffects
+}
+
+export type Output = AstLog
+
+export default function (in: Input): Output {
+    const { log, effects } = in
+
+    return {
+        ...log,
+        serial: effects.serial ?? log.serial,
+        uses_allocator: log.uses_allocator || effects.allocation.is_not_null,
+        uses_io: log.uses_io || (effects.io == true),
+        uses_process: log.uses_process || (effects.process == true)
+    }
+}

@@ -1,9 +1,9 @@
 <Module>
     <Type from="model" as="Execution" />
 
-    <Args in={Execution.ScopeWalk} out={Execution.ScopeWalk} />
+    <Args in={Execution.ScopeRun} out={Execution.ScopeRun} />
 
-    <Loop on={$in.running && !$in.waiting}>
+    <Loop on={$in.walk.running && !$in.walk.waiting}>
         <Call module="next_statement" in={$in} />
     </Loop>
 

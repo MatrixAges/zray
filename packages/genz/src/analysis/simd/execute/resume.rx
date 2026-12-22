@@ -10,6 +10,7 @@
         <Call
             module="literals"
             in={{
+                emit: $in.emit,
                 cursor: $in.work.cursor,
                 source: $in.work.cursor.source,
                 element_type: $in.work.cursor.element_type,
@@ -28,6 +29,7 @@
         <Call
             module="literals"
             in={{
+                emit: $in.emit,
                 cursor: {
                     ...$in.work.cursor,
                     initial: $in.value
@@ -40,7 +42,8 @@
                     vector: [],
                     tail: [],
                     vector_complete: false
-                }
+                },
+                value: null
             }}
         />
 
@@ -58,26 +61,28 @@
     >
         <Call
             fn="../../types/lowering/type_expression"
-            in={[
-                $in.work.cursor.input.frame,
-                $in.work.cursor.analysis.candidate.scalar,
-                false
-            ]}
+            in={{
+                state: $in.emit,
+                type_id: $in.work.cursor.analysis.candidate.scalar,
+                iteration: false
+            }}
         />
 
         <Call
             module="literals"
             in={{
+                emit: $ctx.type_expression.state,
                 cursor: $in.work.cursor,
                 source: $in.value,
-                element_type: $ctx.type_expression,
+                element_type: $ctx.type_expression.id,
                 literals: {
                     nodes: $in.work.cursor.analysis.expression.nodes,
                     index: 0,
                     vector: [],
                     tail: [],
                     vector_complete: false
-                }
+                },
+                value: null
             }}
         />
 
@@ -87,7 +92,7 @@
     <Call
         fn="source"
         in={{
-            ...$in.work.cursor.input.pick("frame", "writer"),
+            emit: $in.emit,
             id: $in.work.cursor.analysis.candidate.source,
             types: $in.work.cursor.input.analysis.expressions.types,
             value: $in.value
@@ -96,22 +101,23 @@
 
     <Call
         fn="../../types/lowering/type_expression"
-        in={[
-            $in.work.cursor.input.frame,
-            $in.work.cursor.analysis.candidate.scalar,
-            false
-        ]}
+        in={{
+            state: $ctx.source.emit,
+            type_id: $in.work.cursor.analysis.candidate.scalar,
+            iteration: false
+        }}
     />
 
     <If on={$in.work.cursor.analysis.candidate.reduce.is_not_null}>
         <Return
             value={{
+                emit: $ctx.type_expression.state,
                 work: {
                     child: $in.work.cursor.analysis.candidate.reduce.initial,
                     cursor: {
                         ...$in.work.cursor,
-                        source: $ctx.source,
-                        element_type: $ctx.type_expression
+                        source: $ctx.source.root,
+                        element_type: $ctx.type_expression.id
                     }
                 }
             }}
@@ -121,16 +127,18 @@
     <Call
         module="literals"
         in={{
+            emit: $ctx.type_expression.state,
             cursor: $in.work.cursor,
-            source: $ctx.source,
-            element_type: $ctx.type_expression,
+            source: $ctx.source.root,
+            element_type: $ctx.type_expression.id,
             literals: {
                 nodes: $in.work.cursor.analysis.expression.nodes,
                 index: 0,
                 vector: [],
                 tail: [],
                 vector_complete: false
-            }
+            },
+            value: null
         }}
     />
 

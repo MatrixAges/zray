@@ -10,7 +10,7 @@
             callback: u32,
             context_value?: u32
         }}
-        out={u32}
+        out={Flow.EmittedRoot}
     />
 
     <Call
@@ -29,49 +29,56 @@
     <Call
         module="capture_element"
         in={{
-            ast: $in.source.ast,
+            ast: {
+                ...$in.source.ast,
+                emit: $ctx.context.emit
+            },
             list: $in.source.source_type,
             symbol: $in.source.element_symbol
         }}
     />
 
-    <Call
-        fn="rows.outerBlock"
-        in={[
-            $in.source.ast.writer,
-            [],
-            [],
-            [
-                $in.bound.span,
-                $ctx.context
-            ],
-            0,
-            false,
-            false
-        ]}
-    />
+    <Task name="outer_block" out={$ctx.collectSpans}>
+        <Call
+            fn="rows.collectSpans"
+            in={{
+                emit: $ctx.capture_element.state,
+                starts: [],
+                counts: [],
+                parts: [
+                    $in.bound.span,
+                    $ctx.context.span
+                ],
+                last: 0,
+                at_tail: false,
+                declarations: false
+            }}
+        />
+    </Task>
 
-    <Call
-        fn="rows.elementBlock"
-        in={[
-            $in.source.ast.writer,
-            [],
-            [],
-            [$ctx.capture_element.binding],
-            $ctx.capture_element.body,
-            false,
-            false
-        ]}
-    />
+    <Task name="element_block" out={$ctx.collectSpans}>
+        <Call
+            fn="rows.collectSpans"
+            in={{
+                emit: $ctx.task.outer_block.emit,
+                starts: [],
+                counts: [],
+                parts: [$ctx.capture_element.binding],
+                last: $ctx.capture_element.body,
+                at_tail: false,
+                declarations: false
+            }}
+        />
+    </Task>
 
-    <Call fn="rows.outerRange" in={$ctx.outerBlock} />
-    <Call fn="rows.elementRange" in={$ctx.elementBlock} />
-    <Call fn="rows.readAstOrigin" in={$in.source.ast.writer} />
+    <Call fn="rows.outerRange" in={$ctx.task.outer_block.span} />
+    <Call fn="rows.elementRange" in={$ctx.task.element_block.span} />
+    <Call fn="rows.readOrigin" in={$ctx.task.element_block.emit} />
 
     <Call
         fn="predicate_input"
         in={[
-            $ctx.readAstOrigin,
+            $ctx.readOrigin,
             $in.source.kind,
             $in.bound.root,
             $in.callback,
@@ -87,14 +94,19 @@
     <Call
         fn="predicate_publication"
         in={[
-            $in.source.ast.writer,
+            $ctx.task.element_block.emit,
             $ctx.build,
-            $ctx.elementBlock,
-            $ctx.outerBlock
+            $ctx.task.element_block.span,
+            $ctx.task.outer_block.span
         ]}
     />
 
     <Call module="../publication/append" />
 
-    <Return value={$ctx.build.root} />
+    <Return
+        value={{
+            emit: $ctx.append,
+            root: $ctx.build.root
+        }}
+    />
 </Module>

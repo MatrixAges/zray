@@ -1,0 +1,24 @@
+import type { AstCapture } from "ast_rows"
+import type { LogOrigin as Output } from "@/ast/log"
+import type { EmitState as Input } from "./model"
+
+export default function (in: Input): Output {
+    const cap = in.lower.capture
+
+    const capture: AstCapture? = match {
+        cap.is_not_null => {
+            name: cap.name.bytes,
+            label: cap.label.bytes,
+            failure: cap.failure
+        },
+        _ => null
+    }
+
+    return {
+        expression_base: in.log.expr_count,
+        statement_base: in.log.stmt_count,
+        field_base: in.log.field_count,
+        serial: in.log.serial,
+        capture
+    }
+}

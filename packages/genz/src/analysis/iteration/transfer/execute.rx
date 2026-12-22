@@ -4,14 +4,14 @@
     <Args in={Transfer.Execute} out={Transfer.Published} />
 
     <Call fn="resolve" in={$in} />
-    <Call fn="@/ast/rows/origin" in={$in.writer} />
+    <Call fn="@/analysis/lower_state/emit.emitOrigin" in={$ctx.resolve.emit} />
 
     <Call
         fn="build_input"
         in={[
             $in,
             $ctx.resolve,
-            $ctx.origin
+            $ctx.emitOrigin
         ]}
     />
 
@@ -20,23 +20,28 @@
     <Call
         fn="publish_ast"
         in={[
-            $in.writer,
+            $ctx.resolve.emit,
             $ctx.build
         ]}
     />
 
     <Call
-        fn="@/ast/rows/publish"
-        in={[
-            $in.writer,
-            {
+        fn="@/analysis/lower_state/emit.emitPublish"
+        in={{
+            state: $ctx.publish_ast.emit,
+            publication: {
                 iteration_spans: {
                     parts: [$ctx.publish_ast.span],
                     last: 0
                 }
             }
-        ]}
+        }}
     />
 
-    <Return value={$ctx.publish_ast} />
+    <Return
+        value={{
+            ...$ctx.publish_ast,
+            emit: $ctx.emitPublish.state
+        }}
+    />
 </Module>

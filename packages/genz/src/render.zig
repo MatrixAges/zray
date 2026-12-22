@@ -1,23 +1,87 @@
 const std = @import("std");
 const zx = @import("zx");
-const Range = @import("node/stored.zig").Declarations;
-const Storage = @import("node/storage.zig");
 pub const Error = std.mem.Allocator.Error || error{InternalOverflow};
 
-pub fn renderStored(allocator: std.mem.Allocator, nodes: *@import("node/storage.zig"), selected: Range) Error![]u8 {
-    return Generated.renderStored(allocator, nodes.allocator, nodes, &.{selected}, false);
+pub const Schema = struct {
+    const printer = zx.facade.OperationWith(@import("generated_host_facade"), "PrinterSelection", "printer_selection", .{ .wrap_out = true });
+    pub const Ast = zx.facade.DerefOne(std.meta.Elem(@FieldType(zx.facade.DerefOne(printer.Input), "ast")));
+    pub const Expressions = table("expressions");
+    pub const Statements = table("statements");
+    pub const Declarations = table("declarations");
+    pub const Fields = table("fields");
+    pub const Arms = table("arms");
+
+    fn table(comptime name: []const u8) type {
+        return zx.facade.DerefField(Ast, name);
+    }
+};
+
+pub const PureAstBundle = struct {
+    const schema = Schema;
+
+    expressions: schema.Expressions,
+    statements: schema.Statements,
+    declarations: schema.Declarations,
+    fields: schema.Fields,
+    arms: schema.Arms,
+    range_starts: []const u32,
+    range_lens: []const u32,
+    pub fn fromSource(source: anytype, range_starts: []const u32, range_lens: []const u32) PureAstBundle {
+        return .{ .expressions = zx.columns.view(schema.Expressions, source.expressions), .statements = zx.columns.view(schema.Statements, source.statements), .declarations = zx.columns.view(schema.Declarations, source.declarations), .fields = zx.columns.view(schema.Fields, source.fields), .arms = zx.columns.view(schema.Arms, source.arms), .range_starts = range_starts, .range_lens = range_lens };
+    }
+
+    pub fn Borrowed(comptime Target: type) type {
+        return struct {
+            expressions: zx.facade.DerefField(Target, "expressions"),
+            statements: zx.facade.DerefField(Target, "statements"),
+            declarations: zx.facade.DerefField(Target, "declarations"),
+            fields: zx.facade.DerefField(Target, "fields"),
+            arms: zx.facade.DerefField(Target, "arms"),
+            pub fn bind(self: *const @This()) Target {
+                return .{ .expressions = zx.facade.ref(@FieldType(Target, "expressions"), &self.expressions), .statements = zx.facade.ref(@FieldType(Target, "statements"), &self.statements), .declarations = zx.facade.ref(@FieldType(Target, "declarations"), &self.declarations), .fields = zx.facade.ref(@FieldType(Target, "fields"), &self.fields), .arms = zx.facade.ref(@FieldType(Target, "arms"), &self.arms) };
+            }
+        };
+    }
+
+    pub fn borrow(self: *const PureAstBundle, comptime Target: type) Borrowed(Target) {
+        const B = Borrowed(Target);
+
+        return .{ .expressions = zx.columns.view(@FieldType(B, "expressions"), self.expressions), .statements = zx.columns.view(@FieldType(B, "statements"), self.statements), .declarations = zx.columns.view(@FieldType(B, "declarations"), self.declarations), .fields = zx.columns.view(@FieldType(B, "fields"), self.fields), .arms = zx.columns.view(@FieldType(B, "arms"), self.arms) };
+    }
+    pub fn asPrinterAst(self: *const PureAstBundle) schema.Ast {
+        return .{ .expressions = zx.facade.ref(@FieldType(schema.Ast, "expressions"), &self.expressions), .statements = zx.facade.ref(@FieldType(schema.Ast, "statements"), &self.statements), .declarations = zx.facade.ref(@FieldType(schema.Ast, "declarations"), &self.declarations), .fields = zx.facade.ref(@FieldType(schema.Ast, "fields"), &self.fields), .arms = zx.facade.ref(@FieldType(schema.Ast, "arms"), &self.arms) };
+    }
+};
+
+fn failure(err: anyerror) Error {
+    return switch (err) {
+        error.OutOfMemory => error.OutOfMemory,
+        error.Overflow, error.IntegerOverflow, error.TableFull => error.InternalOverflow,
+        else => unreachable,
+    };
 }
 
-pub fn renderStoredScoped(allocator: std.mem.Allocator, workspace: std.mem.Allocator, nodes: *@import("node/storage.zig"), ranges: []const Range) Error![]u8 {
-    return Generated.renderStored(allocator, workspace, nodes, ranges, true);
-}
-
-pub fn renderPureSlices(allocator: std.mem.Allocator, workspace: std.mem.Allocator, bundle: *const @import("zx/modules.zig").PureAstBundle, rows: []const u32) Error![]const []const u8 {
+pub fn renderPureSlices(allocator: std.mem.Allocator, workspace: std.mem.Allocator, bundle: *const PureAstBundle, rows: []const u32) Error![]const []const u8 {
     return Generated.renderPureSlices(allocator, workspace, bundle, rows);
 }
 
-pub fn renderPureSpans(allocator: std.mem.Allocator, workspace: std.mem.Allocator, bundle: *const @import("zx/modules.zig").PureAstBundle) Error![]u8 {
+pub fn renderPureSpans(allocator: std.mem.Allocator, workspace: std.mem.Allocator, bundle: *const PureAstBundle) Error![]u8 {
     return Generated.renderPureSpans(allocator, workspace, bundle);
+}
+
+pub fn renderPureOp(allocator: std.mem.Allocator, backing: std.mem.Allocator, comptime op: type, input: anytype) Error![]u8 {
+    var arena = zx.Arena.init(backing);
+
+    defer arena.deinit();
+
+    const output = op.executeCanonical(arena.allocator(), input) catch |err| return failure(err);
+
+    if (!output.valid) return error.OutOfMemory;
+
+    const bundle = output.bundle orelse return error.OutOfMemory;
+    const pure = PureAstBundle.fromSource(bundle.ast, bundle.range_starts, bundle.range_lens);
+
+    return renderPureSpans(allocator, backing, &pure);
 }
 
 /// The rendered chunks are borrowed until copied to the destination allocator.
@@ -35,11 +99,7 @@ pub fn copyGeneratedChunks(allocator: std.mem.Allocator, scratch: std.mem.Alloca
     const rendered = (if (comptime info == .pointer and info.pointer.size == .slice)
         entry.executeValue(scratch, input)
     else
-        zx.columns.invoke(entry.executeValue, scratch, &input)) catch |err| switch (@as(anyerror, err)) {
-        error.OutOfMemory => return error.OutOfMemory,
-        error.IntegerOverflow, error.Overflow, error.TableFull => return error.InternalOverflow,
-        else => unreachable,
-    };
+        zx.columns.invoke(entry.executeValue, scratch, &input)) catch |err| return failure(err);
 
     if (comptime @TypeOf(rejected) != @TypeOf(null)) {
         if (rendered.rejected) return rejected;
@@ -84,9 +144,8 @@ pub const Generated = struct {
     const AstElem = std.meta.Elem(@FieldType(Selection, "ast"));
     const Ast = zx.facade.DerefOne(AstElem);
     const Batch = @typeInfo(@typeInfo(@TypeOf(selection.executeValue)).@"fn".return_type.?).error_union.payload;
-    const schema = @import("node/columns.zig").Schema;
-    const view = @import("node/view.zig");
-    const Shape = enum { range, scoped };
+    const schema = Schema;
+    const Range = struct { start: u32, len: u32 };
 
     pub fn render(allocator: std.mem.Allocator, workspace: std.mem.Allocator, comptime Module: type, module: anytype) Error![]u8 {
         var output: zx.memory.ByteWriter = .{ .allocator = allocator };
@@ -144,33 +203,13 @@ pub const Generated = struct {
 
         try appendSpan(output.allocator, &output.buffer, &arena, &ast, .{ .start = first, .len = length });
     }
-    pub fn renderStored(allocator: std.mem.Allocator, workspace: std.mem.Allocator, nodes: *Storage, ranges: []const Range, comptime scoped: bool) Error![]u8 {
-        return if (scoped)
-            renderStoredRows(allocator, workspace, nodes, .scoped, ranges)
-        else
-            renderStoredRows(allocator, workspace, nodes, .range, ranges[0]);
-    }
-
-    const BorrowedAst = struct {
-        expressions: schema.Expressions,
-        statements: schema.Statements,
-        declarations: schema.Declarations,
-        fields: schema.Fields,
-        arms: schema.Arms,
-        fn init(nodes: *const Storage) @This() {
-            return .{ .expressions = view.rows(schema.Expressions, &nodes.expressions), .statements = view.rows(schema.Statements, &nodes.statements), .declarations = view.rows(schema.Declarations, &nodes.declaration_rows), .fields = view.members(schema.Fields, &nodes.field_columns), .arms = view.members(schema.Arms, &nodes.arm_columns) };
-        }
-        fn bind(self: *const @This()) schema.Ast {
-            return .{ .expressions = zx.facade.ref(@FieldType(schema.Ast, "expressions"), &self.expressions), .statements = zx.facade.ref(@FieldType(schema.Ast, "statements"), &self.statements), .declarations = zx.facade.ref(@FieldType(schema.Ast, "declarations"), &self.declarations), .fields = zx.facade.ref(@FieldType(schema.Ast, "fields"), &self.fields), .arms = zx.facade.ref(@FieldType(schema.Ast, "arms"), &self.arms) };
-        }
-    };
     fn chunksForSpan(allocator: std.mem.Allocator, ast: *const schema.Ast, first: u32, count: u32) Error!@typeInfo(Batch).optional.child {
         const span_value: zx.facade.DerefOptionalField(Selection, "span") = .{ .first = first, .count = count };
         const ast_item = zx.facade.ref(AstElem, ast);
 
         return (try selectedChunks(allocator, &.{ .ast = &.{ast_item}, .span = zx.facade.ref(@FieldType(Selection, "span"), &span_value), .ranges = null, .indices = null, .slices = null })) orelse return error.OutOfMemory;
     }
-    pub fn renderPureSlices(allocator: std.mem.Allocator, workspace: std.mem.Allocator, bundle: *const @import("zx/modules.zig").PureAstBundle, rows: []const u32) Error![]const []const u8 {
+    pub fn renderPureSlices(allocator: std.mem.Allocator, workspace: std.mem.Allocator, bundle: *const PureAstBundle, rows: []const u32) Error![]const []const u8 {
         const ast = bundle.asPrinterAst();
         const ast_item = zx.facade.ref(AstElem, &ast);
         var arena = zx.Arena.init(workspace);
@@ -195,7 +234,7 @@ pub const Generated = struct {
 
         return sources;
     }
-    pub fn renderPureSpans(allocator: std.mem.Allocator, workspace: std.mem.Allocator, bundle: *const @import("zx/modules.zig").PureAstBundle) Error![]u8 {
+    pub fn renderPureSpans(allocator: std.mem.Allocator, workspace: std.mem.Allocator, bundle: *const PureAstBundle) Error![]u8 {
         const ast = bundle.asPrinterAst();
         var arena = zx.Arena.init(workspace);
 
@@ -210,38 +249,6 @@ pub const Generated = struct {
         }
 
         return output.toOwnedSlice(allocator);
-    }
-    fn renderStoredRows(
-        allocator: std.mem.Allocator,
-        workspace: std.mem.Allocator,
-        nodes: *Storage,
-        comptime shape: Shape,
-        rows: switch (shape) {
-            .range => Range,
-            .scoped => []const Range,
-        },
-    ) Error![]u8 {
-        const borrowed = BorrowedAst.init(nodes);
-        const ast = borrowed.bind();
-        var arena = zx.Arena.init(workspace);
-
-        defer arena.deinit();
-
-        if (shape == .scoped or (shape == .range and rows.len > 256)) {
-            var output: std.ArrayList(u8) = .empty;
-
-            errdefer output.deinit(allocator);
-
-            if (shape == .scoped) {
-                for (rows) |range| try appendSpan(allocator, &output, &arena, &ast, range);
-            } else try appendSpan(allocator, &output, &arena, &ast, rows);
-
-            return output.toOwnedSlice(allocator);
-        }
-
-        const batch = try chunksForSpan(arena.allocator(), &ast, rows.start, rows.len);
-
-        return measuredBytes(allocator, batch.chunks, batch.size);
     }
     fn appendSpan(allocator: std.mem.Allocator, output: *std.ArrayList(u8), arena: *zx.Arena, ast: *const Ast, range: Range) Error!void {
         var offset: u32 = 0;
@@ -266,14 +273,6 @@ pub const Generated = struct {
     }
     fn selectedChunks(allocator: std.mem.Allocator, input: *const Selection) Error!Batch {
         return zx.columns.invoke(selection.executeValue, allocator, input) catch |err| return failure(err);
-    }
-
-    fn failure(err: anyerror) Error {
-        return switch (err) {
-            error.OutOfMemory => error.OutOfMemory,
-            error.Overflow, error.IntegerOverflow, error.TableFull => error.InternalOverflow,
-            else => unreachable,
-        };
     }
     fn project(comptime Target: type, sources: anytype) Target {
         @setEvalBranchQuota(100_000);

@@ -1,16 +1,18 @@
 import { reference as unpackSpan } from "@/analysis/tasks/worker/execute"
-import { publishBasic } from "@/ast/statements/publish"
 
 import branch from "../../basic/branch"
+import { publishBasic } from "../../rows"
 import { Action } from "../model"
 import finishScope from "./close_scope"
 import saveScopeWrites from "./save_scope_writes"
 import selectionResolve from "./selection_resolve"
 
 import type { Write } from "../commit"
-import type { Step as Input, StepResult as Output } from "./model"
+import type { StepInput as Input, StepResult as Output } from "./model"
 
 export default function (in: Input): Output {
+    const { emit, step } = in
+
     const {
         action,
         context,
@@ -21,7 +23,7 @@ export default function (in: Input): Output {
         placement,
         child
     } =
-        in
+        step
 
     if (action == Action.Condition) {
         const scope_first: u64 = state.scope_firsts[scope]
@@ -29,10 +31,11 @@ export default function (in: Input): Output {
         const row = scope_first + first_u64
         const payload: u64 = context.control.statement_payloads[row]
 
-        const cond = in.operand
+        const cond = step.operand
 
         if (cond.is_null) {
             return {
+                emit,
                 ok: true,
                 child,
                 state,
@@ -44,6 +47,7 @@ export default function (in: Input): Output {
         }
 
         return {
+            emit,
             ok: true,
             child,
             state: {
@@ -57,6 +61,7 @@ export default function (in: Input): Output {
         const yes = unpackSpan(child)
 
         return {
+            emit,
             ok: true,
             child,
             state: {
@@ -75,18 +80,18 @@ export default function (in: Input): Output {
         const yes_count = state.scope_yes_counts[scope]
         const no = unpackSpan(child)
 
-        const span = publishBasic([
-            context.writer,
-            branch({
+        const published = publishBasic({
+            emit,
+            basic: branch({
                 condition,
                 yes_start,
                 yes_count,
                 no_start: no.start,
                 no_count: no.count
             })
-        ])
+        })
 
-        const joined = unpackSpan(span)
+        const joined = unpackSpan(published.span)
 
         const write: Write = {
             row: first,
@@ -95,6 +100,7 @@ export default function (in: Input): Output {
         }
 
         return {
+            emit: published.emit,
             ok: true,
             child,
             state: saveScopeWrites([
@@ -106,15 +112,22 @@ export default function (in: Input): Output {
     }
 
     if (action == Action.Close) {
+        const reference_base: u64? = match {
+            scope.is_not_zero => state.scope_reference_bases[scope],
+            _ => null
+        }
+
         const finished = finishScope({
-            writer: context.writer,
+            emit,
             count: state.scope_counts[scope],
-            writes: state.scope_writes[scope]
+            writes: state.scope_writes[scope],
+            reference_base
         })
 
         return {
+            emit: finished.emit,
             ok: true,
-            child: finished,
+            child: finished.span,
             state
         }
     }
@@ -123,6 +136,7 @@ export default function (in: Input): Output {
         const fallback: u64? = child
 
         return {
+            emit,
             ok: true,
             child,
             state: {
@@ -147,6 +161,7 @@ export default function (in: Input): Output {
     }
 
     return {
+        emit,
         ok: result.ok,
         binding: result.binding,
         child,

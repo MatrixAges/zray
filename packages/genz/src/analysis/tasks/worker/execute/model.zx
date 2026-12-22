@@ -1,11 +1,9 @@
-import type { AstWriter } from "ast_rows"
-import type { Lowering } from "lowering_host"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Input as WorkerFinish, Output as Final } from "../finish_model"
 import type { WorkerState } from "./worker_snapshot"
 
 export type Input = {
-    lower: Lowering,
-    writer: AstWriter,
+    emit: EmitState,
     auxiliary_base: u64,
     captures: u32[],
     symbol_types: u32[],
@@ -16,22 +14,38 @@ export type Input = {
 }
 
 export type Output = {
+    emit: EmitState,
     worker: u32,
     captures: u32[]
 }
 
-export type Slot = [AstWriter, u64]
+export type Slot = [EmitState, u64]
 
 export type Reservation = {
-    writer: AstWriter,
+    emit: EmitState,
     slot: u64
+}
+
+export type ReserveOutput = {
+    emit: EmitState,
+    name: u8[]
+}
+
+export type DiscardOutput = {
+    emit: EmitState,
+    count: u32
+}
+
+export type PublishOutput = {
+    emit: EmitState,
+    worker: u32
+}
+
+export type Finish = WorkerFinish.Omit("declaration_base", "bases") & Reservation & {
 }
 
 export type Publication = [Finish, Final]
 
-export type Discard = Input.Pick("writer", "process", "captures") & {
+export type Discard = Input.Pick("emit", "process", "captures") & {
     body: WorkerState
-}
-
-export type Finish = WorkerFinish.Omit("declaration_base", "bases") & Reservation & {
 }

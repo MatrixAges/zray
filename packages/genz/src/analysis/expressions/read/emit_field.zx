@@ -2,23 +2,27 @@ import {
     AstPayloadOwnership
 } from "ast_rows"
 
-import { accessColumns, astExpressionCount, publish as publishAstRows } from "@/ast/rows"
+import { emitPublish } from "@/analysis/lower_state/emit"
+import { accessColumns } from "@/ast/rows"
 
 import { field } from "../../access"
 
-import type { AstWriter } from "ast_rows"
+import type { EmitState } from "@/analysis/lower_state/emit"
 
 export type Input = {
-    writer: AstWriter,
+    emit: EmitState,
     target: u32,
     name: u8[],
     owned_name?: bool
 }
 
-export type Output = u32
+export type Output = {
+    emit: EmitState,
+    value: u32
+}
 
 export default function (in: Input): Output {
-    const root = astExpressionCount(in.writer)
+    const root = in.emit.log.expr_count
 
     const rows = field({
         target: in.target,
@@ -40,16 +44,19 @@ export default function (in: Input): Output {
         _ => AstPayloadOwnership.Borrowed
     }
 
-    const published = publishAstRows([
-        in.writer,
-        {
+    const published = emitPublish({
+        state: in.emit,
+        publication: {
             expression: {
                 source: columns.rows,
                 forms: columns.forms,
-                ownership: ownership
+                ownership
             }
         }
-    ])
+    })
 
-    return root
+    return {
+        emit: published.state,
+        value: root
+    }
 }

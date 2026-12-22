@@ -1,7 +1,8 @@
+import { ExpressionsKind } from "@/printer/model"
+
 import exprTagIndex from "../expression_tag_index"
 import mergeExpressionRows from "../merge_expression_rows"
 import mergeFormsPayload from "../merge_forms_payload"
-import rebaseOffsets from "../rebase_offsets"
 
 import type { ExpressionDetails, ExpressionForms, ExpressionRows } from "ast_rows"
 import type { MergedExpressions } from "../model"
@@ -17,27 +18,102 @@ export type Input = {
 export type Output = AstState
 
 export default function (in: Input): Output {
-    if (in.source.tags.is_empty) {
+    const src = in.source
+    const src_tags = src.tags
+
+    if (src_tags.is_empty) {
         return in.state
     }
 
-    const indices = in.source.tags.map(tag => exprTagIndex(tag)).value
+    const src_offsets = src.offsets
+    const base_counts = in.state.expressions.counts
+    const base_table = in.state.expressions.table
 
-    const rebased = rebaseOffsets({
-        indices,
-        offsets: in.source.offsets,
-        counts: in.state.expressions.counts
+    if (src_tags.is_single) {
+        const tag = src_tags[0]
+        const idx = exprTagIndex(tag)
+        const base_count = base_counts[idx]
+
+        const with_headers: MergedExpressions = {
+            ...base_table,
+            tags: base_table.tags.push(tag).value,
+            offsets: base_table.offsets.push(base_count + src_offsets[0]).value
+        }
+
+        const next_counts = base_counts.with(idx, base_count + 1)
+
+        if (in.forms.is_null && in.details.is_null) {
+            return {
+                ...in.state,
+                expressions: {
+                    table: mergeSingleRow(with_headers, tag, src),
+                    counts: next_counts
+                }
+            }
+        }
+
+        const with_rows = mergeExpressionRows({
+            table: with_headers,
+            rows: src
+        })
+
+        const with_forms = match {
+            in.forms.is_not_null => mergeFormsPayload({
+                table: with_rows,
+                forms: in.forms
+            }),
+            _ => with_rows
+        }
+
+        const with_details = match {
+            in.details.is_not_null => mergeDetails(with_forms, in.details),
+            _ => with_forms
+        }
+
+        return {
+            ...in.state,
+            expressions: {
+                table: with_details,
+                counts: next_counts
+            }
+        }
+    }
+
+    const next_offsets = loop({
+        i: 0,
+        offsets: base_table.offsets
+    }, {
+        while: s => s.i < src_tags.length,
+        next: s => {
+            const off = base_counts[exprTagIndex(src_tags[s.i])] + src_offsets[s.i]
+
+            s.offsets = s.offsets.push(off).value
+            s.i += 1
+        },
+        return: s => s.offsets
+    })
+
+    const next_counts = loop({
+        i: 0,
+        counts: base_counts
+    }, {
+        while: s => s.i < src_tags.length,
+        next: s => {
+            s.counts[exprTagIndex(src_tags[s.i])] += 1
+            s.i += 1
+        },
+        return: s => s.counts
     })
 
     const with_headers: MergedExpressions = {
-        ...in.state.expressions.table,
-        tags: in.state.expressions.table.tags.concat(in.source.tags).value,
-        offsets: in.state.expressions.table.offsets.concat(rebased.offsets).value
+        ...base_table,
+        tags: base_table.tags.concat(src_tags).value,
+        offsets: next_offsets
     }
 
     const with_rows = mergeExpressionRows({
         table: with_headers,
-        rows: in.source
+        rows: src
     })
 
     const with_forms = match {
@@ -48,7 +124,7 @@ export default function (in: Input): Output {
         _ => with_rows
     }
 
-    const table = match {
+    const with_details = match {
         in.details.is_not_null => mergeDetails(with_forms, in.details),
         _ => with_forms
     }
@@ -56,9 +132,100 @@ export default function (in: Input): Output {
     return {
         ...in.state,
         expressions: {
-            table,
-            counts: rebased.counts
+            table: with_details,
+            counts: next_counts
         }
+    }
+}
+
+function mergeSingleRow(
+    table: MergedExpressions,
+    tag: ExpressionsKind,
+    src: ExpressionRows
+): MergedExpressions {
+    switch (tag) {
+        case ExpressionsKind.Identifier:
+            return {
+                ...table,
+                identifier: table.identifier.push(src.identifier[0]).value
+            }
+        case ExpressionsKind.Integer:
+            return {
+                ...table,
+                integer: table.integer.push(src.integer[0]).value
+            }
+        case ExpressionsKind.Field:
+            return {
+                ...table,
+                field_target: table.field_target.push(src.field_target[0]).value,
+                field_name: table.field_name.push(src.field_name[0]).value
+            }
+        case ExpressionsKind.Call:
+            return {
+                ...table,
+                call_callee: table.call_callee.push(src.call_callee[0]).value,
+                call_arguments: table.call_arguments.push(src.call_arguments[0]).value
+            }
+        case ExpressionsKind.Binary:
+            return {
+                ...table,
+                binary_operator:
+                    table.binary_operator.push(src.binary_operator[0]).value,
+                binary_left: table.binary_left.push(src.binary_left[0]).value,
+                binary_right: table.binary_right.push(src.binary_right[0]).value
+            }
+        case ExpressionsKind.Unary:
+            return {
+                ...table,
+                unary_operator: table.unary_operator.push(src.unary_operator[0]).value,
+                unary_operand: table.unary_operand.push(src.unary_operand[0]).value
+            }
+        case ExpressionsKind.Builtin:
+            return {
+                ...table,
+                builtin_name: table.builtin_name.push(src.builtin_name[0]).value,
+                builtin_arguments:
+                    table.builtin_arguments.push(src.builtin_arguments[0]).value
+            }
+        case ExpressionsKind.TryValue:
+            return {
+                ...table,
+                try_value: table.try_value.push(src.try_value[0]).value
+            }
+        case ExpressionsKind.Dereference:
+            return {
+                ...table,
+                dereference: table.dereference.push(src.dereference[0]).value
+            }
+        case ExpressionsKind.Index:
+            return {
+                ...table,
+                index_target: table.index_target.push(src.index_target[0]).value,
+                index_index: table.index_index.push(src.index_index[0]).value
+            }
+        case ExpressionsKind.Slice:
+            return {
+                ...table,
+                slice_target: table.slice_target.push(src.slice_target[0]).value,
+                slice_start: table.slice_start.push(src.slice_start[0]).value,
+                slice_end: table.slice_end.push(src.slice_end[0]).value
+            }
+        case ExpressionsKind.Block:
+            return {
+                ...table,
+                block_label: table.block_label.push(src.block_label[0]).value,
+                block_statements_start:
+                    table.block_statements_start.push(
+                        src.block_statements_start[0]
+                    ).value,
+                block_statements_len:
+                    table.block_statements_len.push(src.block_statements_len[0]).value
+            }
+        default:
+            return mergeExpressionRows({
+                table,
+                rows: src
+            })
     }
 }
 

@@ -1,0 +1,23 @@
+import type { LowerState as Output } from "../model"
+import type { IterationSpansInput as Input } from "./model"
+
+export default function (in: Input): Output {
+    if (in.spans.is_empty) {
+        return in.state
+    }
+
+    if (in.state.iteration_spans.is_empty) {
+        return {
+            ...in.state,
+            iteration_spans: [in.spans]
+        }
+    }
+
+    const top = in.state.iteration_spans.length - 1
+    const merged = in.state.iteration_spans[top].concat(in.spans).value
+
+    return {
+        ...in.state,
+        iteration_spans: in.state.iteration_spans.with(top, merged)
+    }
+}

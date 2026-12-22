@@ -1,21 +1,22 @@
-import type { AstWriter, StatementVariables } from "ast_rows"
+import type { StatementVariables } from "ast_rows"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Columns as Statements } from "@/ast/statements"
 import type { StatementCursor as Output } from "./dense_model"
 
 export type Input = {
-    writer: AstWriter,
+    emit: EmitState,
     statements: Statements[],
     row: u64,
     variables?: StatementVariables
 }
 
 export default function (in: Input): Output {
-    const { writer, statements, row, variables } = in
+    const { emit, statements, row, variables } = in
 
     const running = row < statements.length
 
     return {
-        writer,
+        emit,
         statements,
         row,
         running,

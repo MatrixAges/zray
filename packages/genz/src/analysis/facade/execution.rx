@@ -28,17 +28,11 @@
 
         <Case value={Facade.Request.LowerEntryDeclarations}>
             <Call
-                module="../module/workflow/execute/entry"
+                module="../module/workflow/execute/driver/entry"
                 in={$in.LowerEntryDeclarations}
             />
 
             <Return value={Result.Response.LowerEntryDeclarations($ctx.entry)} />
-        </Case>
-
-        <Case value={Facade.Request.ExecuteSimd}>
-            <Call module="../simd/execute/run" in={$in.ExecuteSimd} />
-
-            <Return value={Result.Response.ExecuteSimd($ctx.run)} />
         </Case>
 
         <Case value={Facade.Request.LowerModuleSignatures}>
@@ -70,61 +64,17 @@
             <Return value={Result.Response.LowerTypeOnlyEntry($ctx.run)} />
         </Case>
 
-        <Case value={Facade.Request.LowerBuffered}>
-            <Call
-                module="../expressions/evaluate/buffered"
-                in={$in.LowerBuffered}
-            />
-
-            <Return value={Result.Response.LowerBuffered($ctx.buffered)} />
-        </Case>
-
-        <Case value={Facade.Request.LowerFunctionBody}>
-            <Call
-                module="../functions/body/execute/run"
-                in={$in.LowerFunctionBody}
-            />
-
-            <Return value={Result.Response.LowerFunctionBody($ctx.run)} />
-        </Case>
-
         <Case value={Facade.Request.LowerFunctionDeclarations}>
             <Call
-                module="../module/workflow/execute/function_declarations"
+                module="../module/workflow/execute/driver/lower_function"
                 in={$in.LowerFunctionDeclarations}
             />
 
             <Return
                 value={Result.Response.LowerFunctionDeclarations(
-                    $ctx.function_declarations
+                    $ctx.lower_function
                 )}
             />
-        </Case>
-
-        <Case value={Facade.Request.SharedState}>
-            <Call module="../types/cache/prepare" in={$in.SharedState} />
-
-            <Return
-                value={Result.Response.SharedState({ value: $ctx.prepare })}
-            />
-        </Case>
-
-        <Case value={Facade.Request.StateConversionEmit}>
-            <Call
-                module="../state/conversion/emit/run"
-                in={$in.StateConversionEmit}
-            />
-
-            <Return value={Result.Response.StateConversionEmit($ctx.run)} />
-        </Case>
-
-        <Case value={Facade.Request.LowerParallel}>
-            <Call
-                module="../tasks/parallel/execute/run"
-                in={$in.LowerParallel}
-            />
-
-            <Return value={Result.Response.LowerParallel($ctx.run)} />
         </Case>
     </Switch>
 </Module>

@@ -2,10 +2,15 @@
     <Type from="prepare" as="Prelude" />
     <Type from="@/analysis/module/exports/source" as="Ast" />
 
-    <Args in={Prelude.Source} out={u8[][]} />
+    <Args in={Prelude.Source} out={Prelude.Result} />
 
     <If on={!$in.local}>
-        <Return value={[]} />
+        <Return
+            value={{
+                emit: $in.emit,
+                aliases: []
+            }}
+        />
     </If>
 
     <Call fn="prepare" in={$in.omit("local")} />
@@ -14,42 +19,50 @@
 
     <Call fn="@/analysis/module/exports/source.requireAllocation" in={$ctx.build.valid} />
 
-    <Call
-        fn="@/analysis/module/exports/source.publishAstRows"
-        in={[
-            $in.writer,
-            {
-                expression: {
-                    source: $ctx.build.expressions,
-                    forms: $ctx.build.forms,
-                    ownership: Ast.AstPayloadOwnership.Owned
+    <Task name="after_expr" out={$ctx.emitPublish}>
+        <Call
+            fn="@/analysis/module/exports/source.emitPublish"
+            in={{
+                state: $in.emit,
+                publication: {
+                    expression: {
+                        source: $ctx.build.expressions,
+                        forms: $ctx.build.forms,
+                        ownership: Ast.AstPayloadOwnership.Owned
+                    }
                 }
-            }
-        ]}
-    />
+            }}
+        />
+    </Task>
 
     <Call
-        fn="@/analysis/imports/retain_aliases"
+        fn="aliases"
         in={{
-            writer: $in.writer,
             prelude_names: $in.standard.declarations.constant_name,
             declarations: $ctx.build.declarations,
             offsets: $ctx.build.alias_offsets
         }}
     />
 
-    <Call
-        fn="@/ast/rows/publish"
-        in={[
-            $in.writer,
-            {
-                module_declarations: {
-                    rows: $ctx.retain_aliases.declarations,
-                    borrow_text: true
+    <Task name="after_decl" out={$ctx.emitPublish}>
+        <Call
+            fn="@/analysis/module/exports/source.emitPublish"
+            in={{
+                state: $ctx.task.after_expr.state,
+                publication: {
+                    module_declarations: {
+                        rows: $ctx.build.declarations,
+                        borrow_text: true
+                    }
                 }
-            }
-        ]}
-    />
+            }}
+        />
+    </Task>
 
-    <Return value={$ctx.retain_aliases.aliases} />
+    <Return
+        value={{
+            emit: $ctx.task.after_decl.state,
+            aliases: $ctx.aliases
+        }}
+    />
 </Module>

@@ -1,14 +1,15 @@
 <Module>
     <Type from="collect" as="Collect" />
 
-    <Args in={Collect.Cursor} out={Collect.Cursor} />
+    <Args in={Collect.Step} out={Collect.Step} />
 
-    <If on={$in.binding.is_not_null}>
+    <If on={$in.cursor.binding.is_not_null}>
         <Call
             module="execute_binding"
             in={{
-                cursor: $in,
-                request: $in.binding
+                emit: $in.emit,
+                cursor: $in.cursor,
+                request: $in.cursor.binding
             }}
         />
 
@@ -18,9 +19,9 @@
     <Call
         fn="next"
         in={[
-            $in.selection,
-            $in.remaining,
-            $in.aliased_used
+            $in.cursor.selection,
+            $in.cursor.remaining,
+            $in.cursor.aliased_used
         ]}
     />
 
@@ -28,19 +29,24 @@
         <Call
             fn="skip_binding"
             in={[
-                $in,
+                $in.cursor,
                 $ctx.next
             ]}
         />
 
-        <Return value={$ctx.skip_binding} />
+        <Return
+            value={{
+                emit: $in.emit,
+                cursor: $ctx.skip_binding
+            }}
+        />
     </If>
 
     <If on={$ctx.next.action == Collect.Action.Reuse}>
         <Call
             fn="select_reuse"
             in={{
-                source: $in.source,
+                source: $in.cursor.source,
                 binding: $ctx.next
             }}
         />
@@ -50,7 +56,8 @@
                 <Call
                     module="collect_branch"
                     in={{
-                        cursor: $in,
+                        emit: $in.emit,
+                        cursor: $in.cursor,
                         change: $ctx.select_reuse
                     }}
                 />
@@ -58,13 +65,17 @@
                 <Return value={$ctx.collect_branch} />
             </If>
 
-            <If on={$in.receipt.is_not_null && $in.receipt.expression.is_not_null}>
+            <If
+                on={$in.cursor.receipt.is_not_null &&
+                    $in.cursor.receipt.expression.is_not_null}
+            >
                 <Call
                     module="reuse"
                     in={{
-                        ...$in.source.pick("frame", "writer", "types"),
+                        emit: $in.emit,
+                        ...$in.cursor.source.pick("types"),
                         change: $ctx.select_reuse,
-                        value: $in.receipt.expression
+                        value: $in.cursor.receipt.expression
                     }}
                 />
 
@@ -72,29 +83,35 @@
                     fn="advance"
                     in={[
                         {
-                            ...$in,
+                            ...$in.cursor,
                             receipt: null
                         },
                         $ctx.next.position,
-                        $ctx.reuse
+                        $ctx.reuse.span
                     ]}
                 />
 
                 <Return
                     value={{
-                        ...$ctx.advance,
-                        reused: $ctx.select_reuse.previous
+                        emit: $ctx.reuse.emit,
+                        cursor: {
+                            ...$ctx.advance,
+                            reused: $ctx.select_reuse.previous
+                        }
                     }}
                 />
             </If>
 
             <Return
                 value={{
-                    ...$in,
-                    work: {
-                        expression: {
-                            id: $ctx.select_reuse.value,
-                            layout: false
+                    emit: $in.emit,
+                    cursor: {
+                        ...$in.cursor,
+                        work: {
+                            expression: {
+                                id: $ctx.select_reuse.value,
+                                layout: false
+                            }
                         }
                     }
                 }}
@@ -106,32 +123,39 @@
         <Call
             fn="task_input"
             in={[
-                $in.source,
+                $in.cursor.source,
                 $ctx.next
             ]}
         />
 
-        <If on={$in.receipt.is_not_null && $in.receipt.task.is_not_null}>
+        <If on={$in.cursor.receipt.is_not_null && $in.cursor.receipt.task.is_not_null}>
             <Call
                 fn="advance"
                 in={[
                     {
-                        ...$in,
+                        ...$in.cursor,
                         receipt: null,
-                        work: null
+                        work: null,
+                        task: null
                     },
                     $ctx.next.position,
-                    $in.receipt.task.span
+                    $in.cursor.receipt.task.span
                 ]}
             />
 
-            <Return value={$ctx.advance} />
+            <Return
+                value={{
+                    emit: $in.emit,
+                    cursor: $ctx.advance
+                }}
+            />
         </If>
 
         <Return
             value={{
-                ...$in,
-                work: {
+                emit: $in.emit,
+                cursor: {
+                    ...$in.cursor,
                     task: $ctx.task_input
                 }
             }}
@@ -141,7 +165,7 @@
     <Call
         fn="binding_request"
         in={[
-            $in,
+            $in.cursor,
             $ctx.next
         ]}
     />
@@ -149,7 +173,8 @@
     <Call
         module="execute_binding"
         in={{
-            cursor: $in,
+            emit: $in.emit,
+            cursor: $in.cursor,
             request: $ctx.binding_request
         }}
     />

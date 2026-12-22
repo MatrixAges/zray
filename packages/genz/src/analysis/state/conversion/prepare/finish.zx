@@ -1,43 +1,45 @@
-import { readAstProjectionRows } from "ast_rows"
-
-import { origin } from "@/ast/rows"
+import { emitOrigin, emitReadProjections } from "@/analysis/lower_state/emit"
 
 import resolve from "../../resources/resolve"
 
-import type { Input as Output } from "../emit/model"
+import type { Emission } from "../emit"
 import type { Plan } from "../model"
-import type { Input as Request } from "./model"
+import type { Input as Request, Output } from "./model"
 
 export type Input = [Request, Plan]
 
 export default function (in: Input): Output {
     const [request, plan] = in
-    const { source } = request
-    const { frame, writer, tables, types, referenced, unboxed, shared } = source
 
     const resources = resolve({
-        frame,
-        writer,
-        types: tables,
-        table: types,
-        referenced,
-        element_storage: source.element_storage,
+        state: request.state,
         plan
     })
 
-    const bases = origin(writer)
-    const operands = readAstProjectionRows(writer)
+    const bases = emitOrigin(resources.state)
+    const operands = emitReadProjections(resources.state)
+    const referenced = resources.state.cache.borrowed
+    const unboxed = resources.state.cache.unboxed
+    const shared = resources.state.lower.flags.shared_types
 
-    return {
+    const emission: Emission = {
         ...bases,
-        ...resources,
+        layouts: resources.layouts,
+        targets: resources.targets,
+        elements: resources.elements,
+        origins: resources.origins,
         plan,
         referenced,
         unboxed,
         operands,
-        writer,
+        emit: null,
         initial_expression_base: bases.expression_base,
         value: request.value,
         shared
+    }
+
+    return {
+        state: resources.state,
+        emission
     }
 }

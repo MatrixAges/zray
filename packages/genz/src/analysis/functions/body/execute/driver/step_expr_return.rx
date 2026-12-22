@@ -1,0 +1,108 @@
+<Module>
+    <Type from="model" as="Driver" />
+    <Type from="@/analysis/expressions/driver" as="Expr" />
+
+    <Args in={Driver.LoopState} out={Driver.LoopState} />
+
+    <Call
+        fn="@/analysis/expressions/driver.handleReturnFast"
+        in={{
+            lower: $in.emit.lower,
+            frames: $in.expr_frames,
+            next: $in.expr_next
+        }}
+    />
+
+    <If on={$ctx.handleReturnFast.handled}>
+        <If on={$ctx.handleReturnFast.running}>
+            <Return
+                value={{
+                    ...$in,
+                    emit: {
+                        ...$in.emit,
+                        lower: $ctx.handleReturnFast.lower
+                    },
+                    expr_frames: $ctx.handleReturnFast.frames,
+                    expr_next: $ctx.handleReturnFast.next
+                }}
+            />
+
+            <Else>
+                <Call fn="read_sync" in={$ctx.handleReturnFast.lower} />
+                <Call fn="empty_reply" in={{}} />
+
+                <Return
+                    value={{
+                        ...$in,
+                        emit: {
+                            ...$in.emit,
+                            lower: $ctx.handleReturnFast.lower
+                        },
+                        expr_frames: $ctx.handleReturnFast.frames,
+                        expr_next: $ctx.handleReturnFast.next,
+                        expr_running: false,
+                        expr_value: $ctx.handleReturnFast.result_value,
+                        expr_receipt: $ctx.handleReturnFast.result_receipt,
+                        reply: {
+                            ...$ctx.empty_reply,
+                            stmt_receipt: $ctx.handleReturnFast.result_receipt,
+                            stmt_sync: $ctx.read_sync
+                        }
+                    }}
+                />
+            </Else>
+        </If>
+
+        <Else>
+            <Call
+                fn="@/analysis/expressions/driver.handleReturn"
+                in={{
+                    lower: $ctx.handleReturnFast.lower,
+                    frames: $ctx.handleReturnFast.frames,
+                    next: $ctx.handleReturnFast.next,
+                    program: $in.program,
+                    body: $in.body
+                }}
+            />
+
+            <If on={$ctx.handleReturn.running}>
+                <Return
+                    value={{
+                        ...$in,
+                        emit: {
+                            ...$in.emit,
+                            lower: $ctx.handleReturn.lower
+                        },
+                        expr_frames: $ctx.handleReturn.frames,
+                        expr_next: $ctx.handleReturn.next
+                    }}
+                />
+
+                <Else>
+                    <Call fn="read_sync" in={$ctx.handleReturn.lower} />
+                    <Call fn="empty_reply" in={{}} />
+
+                    <Return
+                        value={{
+                            ...$in,
+                            emit: {
+                                ...$in.emit,
+                                lower: $ctx.handleReturn.lower
+                            },
+                            expr_frames: $ctx.handleReturn.frames,
+                            expr_next: $ctx.handleReturn.next,
+                            expr_running: false,
+                            expr_value: $ctx.handleReturn.result_value,
+                            expr_receipt: $ctx.handleReturn.result_receipt,
+                            reply: {
+                                ...$ctx.empty_reply,
+                                stmt_receipt: $ctx.handleReturn.result_receipt,
+                                stmt_sync: $ctx.read_sync
+                            }
+                        }}
+                    />
+                </Else>
+            </If>
+        </Else>
+    </If>
+</Module>

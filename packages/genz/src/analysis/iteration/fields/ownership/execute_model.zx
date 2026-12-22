@@ -1,10 +1,8 @@
-import type { AstWriter } from "ast_rows"
-import type { Lowering } from "lowering_host"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Expressions, Requests } from "./model"
 
 export type Input = {
-    frame: Lowering,
-    writer: AstWriter,
+    emit: EmitState,
     origin: u32,
     expressions: Expressions,
     requests: Requests,
@@ -14,6 +12,7 @@ export type Input = {
 }
 
 export type Output = {
+    emit: EmitState,
     layout: u32,
     replacements: u32[],
     spans: u64[]

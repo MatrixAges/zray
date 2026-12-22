@@ -1,0 +1,31 @@
+import type { Update as NameUpdate } from "@/analysis/scope/names"
+
+export type Input = {
+    names: u8[][],
+    updates: NameUpdate[]
+}
+
+export type Output = u8[][]
+
+export default function (in: Input): Output {
+    const { names, updates } = in
+
+    if (updates.is_empty) {
+        return names
+    }
+
+    return loop({ idx: 0, items: copy(names) }, {
+        while: s => s.idx < updates.length,
+        next: s => {
+            const u = updates[s.idx]
+            const sym: u64 = u.symbol
+
+            if (sym < s.items.length) {
+                s.items[sym] = u.name
+            }
+
+            s.idx += 1
+        },
+        return: s => s.items
+    })
+}

@@ -1,32 +1,45 @@
 <Module>
     <Type from="model" as="Argument" />
     <Type from="../borrow/model" as="Borrow" />
+    <Type from="@/analysis/lower_state/emit" as="Emit" />
 
-    <Args in={Argument.ObservationCursor} out={Argument.Outcome} />
+    <Args
+        in={{
+            emit: Emit.EmitState,
+            cursor: Argument.ObservationCursor
+        }}
+        out={Argument.Outcome}
+    />
 
-    <If on={$in.running}>
+    <If on={$in.cursor.running}>
         <Return
             value={{
+                emit: $in.emit,
                 work: {
                     mode: Borrow.Mode.Auto,
-                    id: $in.source.evaluation[$in.index]
+                    id: $in.cursor.source.evaluation[$in.cursor.index]
                 },
                 pending: {
-                    object: $in
+                    object: $in.cursor
                 }
             }}
         />
+
+        <Else>
+            <Call
+                module="fields"
+                in={{
+                    emit: $in.emit,
+                    cursor: {
+                        observation: $in.cursor,
+                        values: [],
+                        parts: [],
+                        index: 0
+                    }
+                }}
+            />
+
+            <Return value={$ctx.fields} />
+        </Else>
     </If>
-
-    <Call
-        module="fields"
-        in={{
-            observation: $in,
-            values: [],
-            parts: [],
-            index: 0
-        }}
-    />
-
-    <Return value={$ctx.fields} />
 </Module>

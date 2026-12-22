@@ -1,0 +1,28 @@
+import { FrameKind } from "../model"
+
+import type { ConsumerFrame, FrameStack } from "../model"
+
+export type Input = FrameStack
+
+export type Output = {
+    frames: FrameStack,
+    frame?: ConsumerFrame
+}
+
+export default function (in: Input): Output {
+    if (in.entries.is_empty || in.consumers.is_empty) {
+        return { frames: in, frame: null }
+    }
+
+    if (in.entries[in.entries.length - 1].kind != FrameKind.Consumer) {
+        return { frames: in, frame: null }
+    }
+
+    const ep = in.entries.pop()
+    const cp = in.consumers.pop()
+
+    return {
+        frames: { ...in, entries: ep[0], consumers: cp[0] },
+        frame: cp[1]
+    }
+}

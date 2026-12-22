@@ -8,10 +8,10 @@ import usage from "./usage"
 import value from "./value"
 import want from "./want"
 
-import type { Context, Knowledge } from "./model"
+import type { Environment, Knowledge } from "./model"
 
 export type Input = {
-    context: Context,
+    environment: Environment,
     node: u32,
     slot: u32,
     value: Knowledge
@@ -22,7 +22,7 @@ export type Output = Knowledge
 export default function (in: Input): Output {
     const normalized = match {
         in.slot.is_zero => want({
-            values: in.context.normalized,
+            values: in.environment.context.normalized,
             kind: GrowthKind.Normalized,
             owner: in.node,
             slot: 0
@@ -33,7 +33,7 @@ export default function (in: Input): Output {
     const wanted = match {
         normalized.is_not_null => normalized,
         _ => want({
-            values: in.context.renewed,
+            values: in.environment.context.renewed,
             kind: GrowthKind.Value,
             owner: in.node,
             slot: in.slot
@@ -57,10 +57,10 @@ export default function (in: Input): Output {
     const node: u64 = in.node
 
     const linear =
-        in.context.body.expressions.kinds[node] != ExpressionKind.Reference &&
+        in.environment.context.body.expressions.kinds[node] != ExpressionKind.Reference &&
         usage({
-            body: in.context.body,
-            root: integers.narrow(in.context.body.symbols + node),
+            body: in.environment.context.body,
+            root: integers.narrow(in.environment.context.body.symbols + node),
             slot: in.slot,
             observe: false
         })

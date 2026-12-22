@@ -1,9 +1,10 @@
 <Module>
     <Type from="model" as="Transform" />
     <Type from="../publication/model" as="Publication" />
+    <Type from="rows" as="Rows" />
     <Type from="run_model" as="Run" />
 
-    <Args in={Transform.Collection} out={Run.CollectionTail} />
+    <Args in={Transform.Collection} out={Run.CollectionPrepared} />
 
     <Call
         module="context"
@@ -20,17 +21,24 @@
 
     <Call
         fn="prepare_collection"
-        in={$in.pick("ast", "kind", "result_type")}
+        in={{
+            ast: {
+                ...$in.ast,
+                emit: $ctx.context.emit
+            },
+            kind: $in.kind,
+            result_type: $in.result_type
+        }}
     />
 
-    <Call fn="rows.readAstOrigin" in={$in.ast.writer} />
+    <Call fn="rows.readOrigin" in={$ctx.prepare_collection.emit} />
 
     <Call fn="rows.initialBases" />
 
     <Call
         module="../collect/prepare"
         in={{
-            ...$ctx.prepare_collection,
+            ...$ctx.prepare_collection.pick("name", "element", "map"),
             bases: $ctx.initialBases,
             source: $in.source.root,
             in_place: $in.in_place,
@@ -41,24 +49,26 @@
 
     <Call fn="rows.requireAllocation" in={$ctx.prepare.state.valid} />
 
-    <Call
-        fn="../publication/rows.appendExpressionRows"
-        in={[
-            $in.ast.writer,
-            {
-                expression: {
-                    source: $ctx.prepare.state.expressions,
-                    forms: $ctx.prepare.state.forms,
-                    ownership: Publication.AstPayloadOwnership.BorrowingText
+    <Task name="expr_publish" out={$ctx.emitPublish}>
+        <Call
+            fn="rows.emitPublish"
+            in={{
+                state: $ctx.prepare_collection.emit,
+                publication: {
+                    expression: {
+                        source: $ctx.prepare.state.expressions,
+                        forms: $ctx.prepare.state.forms,
+                        ownership: Publication.AstPayloadOwnership.BorrowingText
+                    }
                 }
-            }
-        ]}
-    />
+            }}
+        />
+    </Task>
 
     <Call
-        fn="@/ast/statements/publish/publish_span"
+        fn="rows.publishSpan"
         in={{
-            writer: $in.ast.writer,
+            emit: $ctx.task.expr_publish.state,
             rows: $ctx.prepare.state.statements,
             variables: $ctx.prepare.state.variables,
             ownership: Publication.AstPayloadOwnership.BorrowingText
@@ -67,37 +77,59 @@
 
     <If on={$ctx.prepare_collection.map && $in.scratch.is_null}>
         <If on={!($in.in_place.or_false) || $in.raw_source.is_not_null}>
-            <Call
-                fn="@/ast/rows/effects"
-                in={[
-                    null,
-                    true
-                ]}
-            />
+            <Task name="allocator_effects" out={$ctx.emitPublish}>
+                <Call
+                    fn="rows.emitPublish"
+                    in={{
+                        state: $ctx.publishSpan.emit,
+                        publication: {
+                            effects: {
+                                allocation: Rows.AstAllocation.Required
+                            }
+                        }
+                    }}
+                />
+            </Task>
 
-            <Call
-                fn="@/ast/rows/effects.publishAstRows"
-                in={[
-                    $in.ast.writer,
-                    {
-                        effects: $ctx.effects
+            <Return
+                value={{
+                    emit: $ctx.task.allocator_effects.state,
+                    tail: {
+                        source: {
+                            ...$in.omit("ast"),
+                            ast: $in.ast.omit("emit")
+                        },
+                        map: $ctx.prepare_collection.map,
+                        in_place: $in.in_place,
+                        needs_allocator: true,
+                        name: $ctx.prepare_collection.name,
+                        result: $ctx.prepare.id,
+                        context: $ctx.context.span,
+                        statements: $ctx.publishSpan.span
                     }
-                ]}
+                }}
             />
         </If>
     </If>
 
     <Return
         value={{
-            source: $in,
-            map: $ctx.prepare_collection.map,
-            in_place: $in.in_place,
-            needs_allocator: (!($in.in_place.or_false) || $in.raw_source.is_not_null) &&
-                $in.scratch.is_null,
-            name: $ctx.prepare_collection.name,
-            result: $ctx.prepare.id,
-            context: $ctx.context,
-            statements: $ctx.publish_span
+            emit: $ctx.publishSpan.emit,
+            tail: {
+                source: {
+                    ...$in.omit("ast"),
+                    ast: $in.ast.omit("emit")
+                },
+                map: $ctx.prepare_collection.map,
+                in_place: $in.in_place,
+                needs_allocator:
+                    (!($in.in_place.or_false) || $in.raw_source.is_not_null) &&
+                    $in.scratch.is_null,
+                name: $ctx.prepare_collection.name,
+                result: $ctx.prepare.id,
+                context: $ctx.context.span,
+                statements: $ctx.publishSpan.span
+            }
         }}
     />
 </Module>

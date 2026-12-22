@@ -1,0 +1,39 @@
+import type { LoopCapacity } from "@/analysis/iteration/fields/projection/model"
+import type { HostOp as LoopHostOp } from "@/analysis/tasks/parallel/execute/loop/model"
+import type { LoopCapProgress } from "../model"
+
+export type Input = {
+    cap: LoopCapProgress,
+    op: LoopHostOp,
+    value: u32
+}
+
+export type Output = LoopCapProgress
+
+export default function (in: Input): Output {
+    const { cap, op, value } = in
+
+    const caps = op.capacities
+
+    if (caps.is_null) {
+        return cap
+    }
+
+    const e = caps.entries[cap.index]
+
+    const entry: LoopCapacity = {
+        operation: e.operation,
+        source: e.source,
+        kind: e.kind,
+        minimum: value
+    }
+
+    return {
+        ...cap,
+        entries: copy(cap.entries).push(entry).value,
+        index: cap.index + 1,
+        last_source: e.source,
+        last_expr: value,
+        has_last: true
+    }
+}

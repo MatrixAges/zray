@@ -1,0 +1,146 @@
+import type { Rows as ConstantRows } from "core/constant/rows"
+import type { Contracts } from "core/contract_table/model"
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+import type { StoreMode } from "core/function_table/complete"
+import type { Table as FunctionTable } from "core/function_table/model"
+import type { Modules as NativeModules } from "core/native_module_table/model"
+import type { Stores } from "core/store_table/model"
+import type { Symbols } from "core/symbol_table/model"
+import type { Table as TypeTable } from "core/type_table/model"
+import type { Flags as EntryFlags } from "@/analysis/entry/model"
+import type { NativeSignatures } from "@/analysis/external"
+import type { Rows as ExportRows } from "@/analysis/module/exports/source"
+import type { CExports } from "@/analysis/module/workflow/execute/c_exports/model"
+import type { Input as PublicExportsSource } from "@/analysis/public_exports/model"
+import type { Query } from "@/analysis/state/queries"
+import type { Layout as LayoutType } from "@/analysis/types"
+import type { Renewals } from "@/analysis/uniqueness/renewals"
+import type { AstBundle } from "@/ast/builder/state"
+import type { EmitState } from "./emit"
+
+export type UniquenessPlan = {
+    flags: u8[],
+    slot_first: u32[],
+    transfers: u64[],
+    renewals: Renewals
+}
+
+export type StatePlan = {
+    selected: bool[],
+    element_storage: bool[],
+    borrowed: bool[],
+    unboxed: bool[],
+    keys: u8[],
+    queries: Query[]
+}
+
+export type ProgramContext = {
+    types: TypeTable,
+    functions: FunctionTable,
+    function_symbols: Symbols[],
+    function_files: u8[][],
+    function_store_modes: StoreMode[],
+    native_modules: NativeModules,
+    native_signatures: NativeSignatures,
+    entry_input_type: u32,
+    entry_output_type: u32,
+    entry_symbols: Symbols,
+    entry_expressions: Expressions,
+    entry_control: Control,
+    entry_root?: u32,
+    entry_stores: Stores,
+    entry_store_mode: StoreMode,
+    entry_contracts: Contracts,
+    entry_flags: EntryFlags,
+    constants: ConstantRows,
+    exports: ExportRows,
+    type_only: bool,
+    shared_types: bool,
+    pending_name: u8[],
+    type_names?: string[],
+    function_modules?: string[],
+    c_exports?: CExports,
+    public_exports?: PublicExportsSource.Omit("emit"),
+    state_plan: StatePlan,
+    layout_types: LayoutType[],
+    slot_counts: u32[],
+    growth_functions: bool[],
+    io_functions: bool[],
+    process_functions: bool[],
+    task_functions: bool[],
+    value_functions: bool[],
+    pure_functions: bool[],
+    identity_free_functions: bool[],
+    local_functions: bool[],
+    callee_allocates: bool[],
+    opaque_types: bool[],
+    fresh_outputs: bool[],
+    constructed_outputs: bool[],
+    heap_first: u32[],
+    heap_flags: bool[],
+    function_errors?: string[]?[],
+    entry_plan: UniquenessPlan,
+    function_plans: UniquenessPlan[],
+    target_symbol?: Symbols,
+    target_plan?: UniquenessPlan
+}
+
+export type ActiveBody = {
+    self_function?: u32,
+    input_type: u32,
+    output_type: u32,
+    symbols: Symbols,
+    expressions: Expressions,
+    control: Control,
+    root?: u32,
+    stores: Stores,
+    store_mode: StoreMode,
+    effective_store_mode?: StoreMode,
+    contracts: Contracts,
+    plan: UniquenessPlan,
+    entry_flags: EntryFlags,
+    local_regular_function: bool
+}
+
+export type EvalExprInput = {
+    emit: EmitState,
+    program: ProgramContext,
+    body: ActiveBody,
+    id: u32
+}
+
+export type EvalExprOutput = {
+    emit: EmitState,
+    value: u32
+}
+
+export type PointerInvocationInput = {
+    emit: EmitState,
+    program: ProgramContext,
+    body: ActiveBody,
+    function_id: u32,
+    argument: u32,
+    bind?: u8[]
+}
+
+export type PointerInvocationOutput = {
+    emit: EmitState,
+    value: u32
+}
+
+export type EntryDriverInput = {
+    program: ProgramContext
+}
+
+export type FunctionDriverInput = {
+    program: ProgramContext,
+    id: u32,
+    regular: bool,
+    thread_needed: bool[]
+}
+
+export type DriverOutput = {
+    valid: bool,
+    bundle?: AstBundle
+}

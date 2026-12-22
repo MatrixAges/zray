@@ -1,9 +1,9 @@
-import type { AstWriter } from "ast_rows"
-import type { Lowering } from "lowering_host"
+import type { EmitState } from "@/analysis/lower_state/emit"
+
+export { requireAllocation } from "memory"
 
 export type Input = {
-    frame: Lowering,
-    writer: AstWriter,
+    emit: EmitState,
     callee: u32,
     input_type: u32,
     output_type: u32,
@@ -12,4 +12,7 @@ export type Input = {
     borrow_input: bool
 }
 
-export type Output = u32
+export type Output = {
+    emit: EmitState,
+    root: u32
+}

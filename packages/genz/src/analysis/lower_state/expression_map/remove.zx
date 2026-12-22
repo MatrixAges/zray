@@ -1,0 +1,23 @@
+import type { KeyInput as Input, RemoveResult as Output } from "./model"
+
+export default function (in: Input): Output {
+    const index: u64 = in.key
+    const out_of_range = in.map.count.is_zero || index >= in.map.gens.length
+
+    if (out_of_range || in.map.gens[index] != in.map.current_gen) {
+        return {
+            map: in.map,
+            removed: false
+        }
+    }
+
+    return {
+        map: {
+            count: in.map.count - 1,
+            current_gen: in.map.current_gen,
+            gens: in.map.gens.with(index, 0),
+            values: in.map.values
+        },
+        removed: true
+    }
+}

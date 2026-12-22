@@ -2,6 +2,12 @@ import integers from "std:integer"
 import { AstPayloadOwnership } from "ast_rows"
 import { requireAllocation } from "memory"
 
+import {
+    collectSpans,
+    emitOrigin,
+    emitPublish,
+    publishSpan
+} from "@/analysis/lower_state/emit"
 import { reference as unpackSpan } from "@/analysis/tasks/worker/execute"
 import { fresh } from "@/ast"
 import {
@@ -13,47 +19,38 @@ import {
 } from "@/ast/context"
 import { appendFunction, emptyFunctions } from "@/ast/declarations"
 import { append as appendField, empty as emptyFields } from "@/ast/fields"
-import {
-    astFieldCount,
-    collectSpans as collectAstSpans,
-    origin as readAstOrigin,
-    publish as publishAstRows,
-    retainText
-} from "@/ast/rows"
 import { header as statementHeader } from "@/ast/statements"
-import { publishSpan } from "@/ast/statements/publish"
 import { StatementsKind } from "@/printer/model"
 
 import { Form } from "./model"
 
-import type { AstWriter, FieldRows } from "ast_rows"
+import type { FieldRows } from "ast_rows"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { State } from "@/ast/context"
 import type { FunctionColumns } from "@/ast/declarations"
 import type { Plan } from "./model"
 
 export type Input = {
-    writer: AstWriter,
+    emit: EmitState,
     input_type: u32,
     return_type: u32,
     fmv: Plan
 }
 
 export type Output = {
+    emit: EmitState,
     functions: FunctionColumns,
     arm_names: u8[][],
     param_names: u8[][]
 }
 
 export default function (in: Input): Output {
-    const { writer, fmv } = in
+    const { fmv } = in
 
     const alloc = optField({
         enabled: fmv.uses_allocator,
-        state: initialize(readAstOrigin(writer)),
-        path: [
-            "mem",
-            "Allocator"
-        ]
+        state: initialize(emitOrigin(in.emit)),
+        path: ["mem", "Allocator"]
     })
 
     const io = optField({
@@ -65,79 +62,60 @@ export default function (in: Input): Output {
     const proc = optField({
         enabled: fmv.uses_process,
         state: io.state,
-        path: [
-            "process",
-            "Init",
-            "Minimal"
-        ]
+        path: ["process", "Init", "Minimal"]
     })
 
     requireAllocation(proc.state.valid)
 
-    if (proc.state.expressions.tags.is_not_empty) {
-        const published = publishAstRows([
-            writer,
-            {
+    const emit_after_types = match {
+        proc.state.expressions.tags.is_not_empty => emitPublish({
+            state: in.emit,
+            publication: {
                 expression: {
                     source: proc.state.expressions,
                     forms: proc.state.forms,
                     ownership: AstPayloadOwnership.BorrowingText
                 }
             }
-        ])
+        }).state,
+        _ => in.emit
     }
 
-    const empty_fields = emptyFields({})
-
-    const with_alloc: FieldRows = match {
-        alloc.id.is_not_null => appendField({
-            table: empty_fields,
-            name: "allocator".bytes,
-            value: alloc.id,
-            default_value: null,
-            comptime_parameter: false
-        }),
-        _ => empty_fields
+    const input_id: u32? = match {
+        fmv.used_input => in.input_type,
+        _ => null
     }
 
-    const with_input: FieldRows = match {
-        fmv.used_input => appendField({
-            table: with_alloc,
-            name: "in".bytes,
-            value: in.input_type,
-            default_value: null,
-            comptime_parameter: false
-        }),
-        _ => with_alloc
-    }
+    const with_alloc = appendOptField({
+        table: emptyFields({}),
+        name: "allocator".bytes,
+        value: alloc.id
+    })
 
-    const with_io: FieldRows = match {
-        io.id.is_not_null => appendField({
-            table: with_input,
-            name: "io".bytes,
-            value: io.id,
-            default_value: null,
-            comptime_parameter: false
-        }),
-        _ => with_input
-    }
+    const with_input = appendOptField({
+        table: with_alloc,
+        name: "in".bytes,
+        value: input_id
+    })
 
-    const param_fields: FieldRows = match {
-        proc.id.is_not_null => appendField({
-            table: with_io,
-            name: "process".bytes,
-            value: proc.id,
-            default_value: null,
-            comptime_parameter: false
-        }),
-        _ => with_io
-    }
+    const with_io = appendOptField({
+        table: with_input,
+        name: "io".bytes,
+        value: io.id
+    })
+
+    const param_fields = appendOptField({
+        table: with_io,
+        name: "process".bytes,
+        value: proc.id
+    })
 
     const param_names = param_fields.name
     const param_count = integers.narrow(param_fields.name.length)
     const arm_names_init: u8[][] = []
 
     const built = loop({
+        emit: emit_after_types,
         idx: 0,
         functions: emptyFunctions({}),
         arm_names: arm_names_init
@@ -149,32 +127,28 @@ export default function (in: Input): Output {
                 prefix: "_arm_"
             })
 
-            const arm_name = retainText([
-                writer,
-                generated.name
-            ])
-
-            const param_start = integers.narrow(astFieldCount(writer))
+            const arm_name = generated.name
+            const param_start = s.emit.log.field_count
 
             if (param_fields.name.is_not_empty) {
-                const published_fields = publishAstRows([
-                    writer,
-                    {
+                s.emit = emitPublish({
+                    state: s.emit,
+                    publication: {
                         field: {
                             source: param_fields,
                             borrow_text: true
                         }
                     }
-                ])
+                }).state
             }
 
-            const ctx_init = initialize(readAstOrigin(writer))
-            const empty_u32: u32[] = []
+            const ctx_init = initialize(emitOrigin(s.emit))
+            const discard_init: u32[] = []
 
             const discards = loop({
                 p: 0,
                 state: ctx_init,
-                values: empty_u32
+                values: discard_init
             }, {
                 while: d => d.p < param_names.length,
                 next: d => {
@@ -220,21 +194,21 @@ export default function (in: Input): Output {
             requireAllocation(body_state.valid)
 
             if (body_state.expressions.tags.is_not_empty) {
-                const published_exprs = publishAstRows([
-                    writer,
-                    {
+                s.emit = emitPublish({
+                    state: s.emit,
+                    publication: {
                         expression: {
                             source: body_state.expressions,
                             forms: body_state.forms,
                             ownership: AstPayloadOwnership.BorrowingText
                         }
                     }
-                ])
+                }).state
             }
 
-            const local_span = match {
+            const local = match {
                 body_state.statements.tags.is_not_empty => publishSpan({
-                    writer,
+                    emit: s.emit,
                     rows: {
                         ...body_state.statements,
                         discard: discards.values
@@ -242,29 +216,34 @@ export default function (in: Input): Output {
                     variables: body_state.variables,
                     ownership: AstPayloadOwnership.BorrowingText
                 }),
-                _ => 0
+                _ => {
+                    emit: s.emit,
+                    span: 0
+                }
             }
 
-            const arm_span = match fmv.form {
-                Form.Match => local_span,
+            const arm_res = match fmv.form {
+                Form.Match => local,
                 _ => match {
-                    local_span.is_not_zero => collectAstSpans([
-                        writer,
-                        [],
-                        [],
-                        [
-                            local_span,
-                            fmv.block_spans[s.idx]
-                        ],
-                        0,
-                        false,
-                        false
-                    ]),
-                    _ => fmv.block_spans[s.idx],
+                    local.span.is_not_zero => collectSpans({
+                        emit: local.emit,
+                        starts: [],
+                        counts: [],
+                        parts: [local.span, fmv.block_spans[s.idx]],
+                        last: 0,
+                        at_tail: false,
+                        declarations: false
+                    }),
+                    _ => {
+                        emit: local.emit,
+                        span: fmv.block_spans[s.idx]
+                    },
                 },
             }
 
-            const arm_block = unpackSpan(arm_span)
+            s.emit = arm_res.emit
+
+            const arm_block = unpackSpan(arm_res.span)
 
             const appended = appendFunction({
                 table: s.functions,
@@ -294,6 +273,7 @@ export default function (in: Input): Output {
     })
 
     return {
+        emit: built.emit,
         functions: built.functions,
         arm_names: built.arm_names,
         param_names
@@ -324,4 +304,22 @@ function optField(spec: {
         state: res.state,
         id: res.id
     }
+}
+
+function appendOptField(spec: {
+    table: FieldRows,
+    name: u8[],
+    value?: u32
+}): FieldRows {
+    if (spec.value.is_null) {
+        return spec.table
+    }
+
+    return appendField({
+        table: spec.table,
+        name: spec.name,
+        value: spec.value,
+        default_value: null,
+        comptime_parameter: false
+    })
 }

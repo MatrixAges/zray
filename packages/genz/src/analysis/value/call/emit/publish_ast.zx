@@ -1,88 +1,57 @@
-import { AstPayloadOwnership } from "ast_rows"
+import integers from "std:integer"
+import { AstAllocation, AstPayloadOwnership } from "ast_rows"
 
-import { effects, publish as publishAstRows, retainText } from "@/ast/rows"
-import { publishSpan } from "@/ast/statements/publish"
+import { emitPublish } from "@/analysis/lower_state/emit"
+import { packSpan } from "@/ast/log"
 
 import type { PublishAst as Input, Published as Output } from "./execute_model"
 
 export type { Published as Output } from "./execute_model"
 
 export default function (in: Input): Output {
-    const { writer, has_body, output } = in
+    const { has_body, output } = in
 
-    const function_name: u8[]? = match {
-        output.request => retainText([
-            writer,
-            output.context.expressions.identifier[0]
-        ]),
+    const stmt_start = in.emit.log.stmt_count
+    const stmt_count = output.body.tags.length
+
+    const alloc_opt: AstAllocation? = match output.uses_allocator {
+        true => AstAllocation.Required,
         _ => null
     }
 
-    const has_operand = output.name.is_not_empty
-
-    const operand_name: u8[]? = match {
-        has_operand => retainText([
-            writer,
-            output.name
-        ]),
-        _ => null
-    }
-
-    const generated = output.context.expressions
-
-    const references = match {
-        function_name.is_not_null => generated.identifier.with(0, function_name),
-        _ => generated.identifier
-    }
-
-    const identifiers = match {
-        operand_name.is_not_null => references.with(output.name_index, operand_name),
-        _ => references
-    }
-
-    const published = publishAstRows([
-        writer,
-        {
+    const published = emitPublish({
+        state: in.emit,
+        publication: {
             expression: {
-                source: {
-                    ...generated,
-                    identifier: identifiers
-                },
+                source: output.context.expressions,
                 forms: output.context.forms,
                 ownership: AstPayloadOwnership.BorrowingText
+            },
+            statement: match {
+                has_body && stmt_count.is_not_zero => {
+                    source: output.body,
+                    variables: output.context.variables,
+                    ownership: AstPayloadOwnership.SelectedBorrowingText
+                },
+                _ => null
+            },
+            effects: {
+                serial: output.context.serial,
+                allocation: alloc_opt
             }
         }
-    ])
-
-    const statements = match {
-        operand_name.is_not_null && output.body.constant_name.is_not_empty => ({
-            ...output.body,
-            constant_name: [operand_name]
-        }),
-        _ => output.body
-    }
+    })
 
     const span = match {
-        has_body => publishSpan({
-            writer,
-            rows: statements,
-            variables: output.context.variables,
-            ownership: AstPayloadOwnership.SelectedBorrowingText
+        has_body => packSpan({
+            start: stmt_start,
+            len: integers.narrow(stmt_count)
         }),
         _ => 0
     }
 
-    const published_effects = publishAstRows([
-        writer,
-        {
-            effects: effects([
-                output.context.serial,
-                output.uses_allocator
-            ])
-        }
-    ])
-
     return {
+        emit: published.state,
         root: output.root,
         span
     }

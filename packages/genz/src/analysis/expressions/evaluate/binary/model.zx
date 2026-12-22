@@ -1,7 +1,6 @@
-import type { AstWriter } from "ast_rows"
 import type { BinaryOperator } from "core/expression_table/kinds"
 import type { Table } from "core/type_table/model"
-import type { Lowering } from "lowering_host"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Source as Conversion } from "@/analysis/state/conversion/prepare/model"
 import type { ArrayLayout } from "../allocate_array"
 import type { BinaryExpressions } from "../state/model"
@@ -9,8 +8,7 @@ import type { BinaryExpressions } from "../state/model"
 export { requireAllocation } from "memory"
 
 export type Input = {
-    frame: Lowering,
-    writer: AstWriter,
+    emit: EmitState,
     array?: ArrayLayout,
     expressions: BinaryExpressions,
     types: Table,
@@ -20,7 +18,10 @@ export type Input = {
     right_ir: u32
 }
 
-export type Output = u32
+export type Output = {
+    emit: EmitState,
+    value: u32
+}
 
 export type Resolved = {
     conversion?: Conversion,

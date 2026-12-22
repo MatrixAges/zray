@@ -6,12 +6,19 @@ import {
 } from "../block/const"
 import storeWrite from "./store_write"
 
-import type { Outcome as Result, Input } from "./model"
+import type { EmitState } from "@/analysis/lower_state/emit"
+import type { Outcome as Result, Input as Statement } from "./model"
+
+export type Input = {
+    emit: EmitState,
+    statement: Statement
+}
 
 export type Output = Result
 
 export default function (in: Input): Output {
-    const { context, statement, route } = in
+    const { emit } = in
+    const { context, statement, route } = in.statement
 
     const operation = integers.andBits(route, operation_mask)
     const control = context.control
@@ -26,6 +33,7 @@ export default function (in: Input): Output {
                 context.atomic_slots[slot_idx]
         ) {
             return {
+                emit,
                 atomic_write: slot,
                 work: {
                     expression: {
@@ -37,12 +45,13 @@ export default function (in: Input): Output {
         }
 
         const target = storeWrite({
-            writer: context.writer,
+            emit,
             slot
         })
 
         return {
-            store_write: target,
+            emit: target.emit,
+            store_write: target.root,
             work: {
                 expression: {
                     id: control.setter_values[payload],
@@ -52,5 +61,7 @@ export default function (in: Input): Output {
         }
     }
 
-    return {}
+    return {
+        emit
+    }
 }

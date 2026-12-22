@@ -1,4 +1,3 @@
-import type { AstWriter } from "ast_rows"
 import type {
     AliasInput as Alias,
     ForwardInput as ForwardSource,
@@ -6,16 +5,17 @@ import type {
 } from "@/analysis/entry/public"
 import type { Target } from "@/analysis/entry/public/state/view_model"
 import type { Environment } from "@/analysis/functions/requests/reference/model"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Facts as Ownership } from "@/analysis/state/ownership"
 import type { Query } from "@/analysis/state/queries"
 
 export { AstPayloadOwnership } from "ast_rows"
 
 export { Value } from "@/analysis/entry/public"
-export { publish as publishAstRows } from "@/ast/rows"
+export { emitOrigin, emitPublish } from "@/analysis/lower_state/emit"
 
 export type Input = Alias.Omit("bases") & {
-    writer: AstWriter
+    emit: EmitState
 }
 
 export type Facts = {
@@ -51,6 +51,6 @@ export type StateEntry = Target & {
     route: Route
 }
 
-export type ValueEntry = Target.Pick("writer") & {
+export type ValueEntry = Target.Pick("state") & {
     route: Route
 }

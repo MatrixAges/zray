@@ -1,13 +1,38 @@
-import type { Changes } from "./model"
+import integers from "std:integer"
+
+import type { Changes, NestedPlan } from "./model"
 import type { Input as Update } from "./update_model"
 
 export type Input = Update.Pick("selected", "change", "field_indices") & {
+    nested?: NestedPlan,
     values: u32[]
 }
 
 export type Output = Changes?
 
 export default function (in: Input): Output {
+    if (in.nested.is_not_null) {
+        const empty: u32[] = []
+
+        const positions = loop({
+            positions: empty,
+            index: 0
+        }, {
+            while: cur => cur.index < in.values.length,
+            next: cur => {
+                cur.positions = cur.positions.push(integers.narrow(cur.index)).value
+                cur.index += 1
+            },
+            return: cur => cur.positions
+        })
+
+        return {
+            indices: [],
+            positions,
+            values: in.values
+        }
+    }
+
     const { positions } = in.change
 
     if (!in.selected || positions.is_empty) {

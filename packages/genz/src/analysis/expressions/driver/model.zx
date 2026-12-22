@@ -1,0 +1,325 @@
+import type { StateConversion } from "ast_rows"
+import type { Index as MemberIndex } from "core/integer/index/model"
+import type { LoopConsumer, LoweringTermRequest } from "lowering_host"
+import type {
+    Input as ConsumerInput,
+    Pending as ConsumerPending,
+    Resolved as ConsumerResolved
+} from "@/analysis/consumer/execute"
+import type { Probe } from "@/analysis/expressions/cache"
+import type {
+    BufferedModelWork as BufferedWork,
+    Expression as OperandExpression,
+    Receipt,
+    Request as EvalWork
+} from "@/analysis/expressions/evaluate"
+import type {
+    Local as CallLocal,
+    Operation as CallOperation
+} from "@/analysis/invocation/execution/model"
+import type { FieldPlan } from "@/analysis/iteration/fields/model"
+import type {
+    ArgumentBinding,
+    CaptureState,
+    ExpressionMap,
+    LowerFlags,
+    LoopCapacityScope,
+    PlacementState,
+    StringAppendLoop
+} from "@/analysis/lower_state"
+import type { EmitState } from "@/analysis/lower_state/emit"
+import type { Work as SimdWork } from "@/analysis/simd/execute/model"
+import type { HostOp as LoopHostOp } from "@/analysis/tasks/parallel/execute/loop/model"
+import type {
+    Dispatch,
+    HostReply,
+    LoopOverride,
+    PendingState,
+    TaskStarted,
+    TransformInput,
+    ValueMode
+} from "@/analysis/tasks/parallel/execute/model"
+import type { Input as TaskStartSource } from "@/analysis/tasks/start/execute/request"
+import type {
+    Request as BorrowRequest
+} from "@/analysis/value/call/argument/borrow/model"
+import type {
+    BufferedFrame,
+    GuardRestore,
+    LoopCapProgress,
+    LoopGuardFull,
+    SavedWorker
+} from "./guard_model"
+
+export type {
+    BorrowAliasRestore,
+    BufferedFrame,
+    GuardRestore,
+    LoopCapProgress,
+    LoopGuardFull,
+    LoopParamsState,
+    MutableRestoreEntry,
+    PmSyms,
+    SavedWorker,
+    ScopeGuardState
+} from "./guard_model"
+
+export { WorkerKind } from "./guard_model"
+
+export type CallMode = {
+    borrowed: bool,
+    pointer?: bool,
+    local?: CallLocal,
+    op?: CallOperation
+}
+
+export type MaterializeMode = {
+    evaluation?: u32[]
+}
+
+export type CompactEvalMode = {
+    collection_layout?: u32,
+    collection_removed: bool,
+    object_layout: bool,
+    value_mode?: ValueMode,
+    match_layout?: bool,
+    scope_iteration: bool,
+    task_start?: TaskStartSource,
+    call?: CallMode,
+    materialize?: MaterializeMode,
+    growth?: u32,
+    loop_mode?: LoopOverride
+}
+
+export type LowerSnapshot = {
+    cache: ExpressionMap,
+    iter_cache?: ExpressionMap,
+    iter_inline_lists: bool,
+    iter_symbols?: MemberIndex,
+    iter_reads: u64[],
+    iter_argument?: ArgumentBinding,
+    has_iter: bool,
+    state_symbols: MemberIndex,
+    stack_symbols: MemberIndex,
+    borrowed_symbols: bool[],
+    mutable_symbols: bool[],
+    names: u8[][],
+    used: bool[],
+    cache_reads: u64[],
+    auxiliary_count: u64,
+    comparisons: u32[],
+    loop_state_symbol?: u32,
+    loop_fields?: FieldPlan,
+    loop_capacities?: LoopCapacityScope,
+    string_appends: StringAppendLoop[],
+    placement: PlacementState,
+    capture?: CaptureState,
+    flags: LowerFlags
+}
+
+export enum OutcomeKind {
+    Ready,
+    EmptyLoop,
+    RegularFallback,
+    Term,
+    TaskStarted,
+    Converted
+}
+
+export type EvalOutcome = {
+    kind: OutcomeKind,
+    expression: u32,
+    probe?: Probe,
+    term?: LoweringTermRequest,
+    task_started?: TaskStarted,
+    converted?: StateConversion
+}
+
+export type RegularFrame = {
+    id: u32,
+    mode: CompactEvalMode,
+    receipt: Receipt,
+    action_reply?: HostReply,
+    guard: GuardRestore,
+    loop_guard?: LoopGuardFull,
+    child_saved_loop_sym?: u32,
+    child_saved_loop_ip: bool,
+    child_saved_sa_depth: u64,
+    child_saved_caps?: LoopCapacityScope,
+    child_eligible: bool,
+    child_has_guard: bool,
+    waiting_child_thread: bool,
+    child_prev_thread: bool,
+    child_prev_loop_sym?: u32,
+    child_restore_loop_sym: bool,
+    loop_cap?: LoopCapProgress,
+    loop_pending_op?: LoopHostOp,
+    loop_child_expr?: u32,
+    loop_child_in_place?: bool,
+    loop_after_child: bool,
+    waiting_loop_deref: bool,
+    waiting_worker: bool,
+    worker_id: u32,
+    prev_thread_return: bool,
+    prev_allow_pointer: bool
+}
+
+export type RegularStart = {
+    id: u32,
+    mode: CompactEvalMode,
+    guard: GuardRestore,
+    prev_thread_return: bool,
+    prev_allow_pointer: bool
+}
+
+export type ConsumerFrame = {
+    source: ConsumerInput,
+    resolved?: ConsumerResolved,
+    pending?: ConsumerPending,
+    simd_work?: SimdWork
+}
+
+export enum FrameKind {
+    Regular,
+    Buffered,
+    Consumer,
+    Operand,
+    Request,
+    EvalExpr,
+    FinishTerm,
+    ValueModeResult,
+    DiscardResult,
+    ConsumeResult,
+    BorrowResult,
+    TaskResult,
+    PointerResult,
+    Worker,
+    GuardOnly
+}
+
+export type CompactRegularFrame = RegularFrame.Omit(
+    "action_reply",
+    "guard",
+    "loop_guard",
+    "loop_cap",
+    "loop_pending_op"
+)
+
+export type PoppedRegular = {
+    frames: FrameStack,
+    frame?: RegularFrame,
+    pending?: PendingState,
+    transform?: TransformInput
+}
+
+export type CompactBufferedFrame = BufferedFrame.Omit("guard", "work")
+
+export type FrameEntry = {
+    kind: FrameKind,
+    id: u32,
+    flags: u32
+}
+
+export type FrameStack = {
+    entries: FrameEntry[],
+    regulars: CompactRegularFrame[],
+    dispatch_pendings: PendingState[],
+    action_replies: HostReply[],
+    loop_guards: LoopGuardFull[],
+    loop_caps: LoopCapProgress[],
+    loop_ops: LoopHostOp[],
+    buffereds: CompactBufferedFrame[],
+    buffered_works: BufferedWork[],
+    consumers: ConsumerFrame[],
+    workers: SavedWorker[],
+    guards: GuardRestore[],
+    transforms: TransformInput[]
+}
+
+export type StartRegularAction = {
+    id: u32,
+    mode?: CompactEvalMode,
+    has_transform: bool
+}
+
+export type StartBufferedAction = {
+    id: u32,
+    probe: Probe
+}
+
+export type ResumeBufferedAction = {
+    receipt?: u32,
+    prior?: u64,
+    cond_result?: u32,
+    unpacked?: u32,
+    call_result?: u32
+}
+
+export type StartExprAction = {
+    id: u32,
+    probe?: Probe
+}
+
+export type StartValueModeAction = {
+    id: u32,
+    value_mode: ValueMode
+}
+
+export type StartConsumeAction = {
+    id: u32,
+    consumer?: LoopConsumer
+}
+
+export type ResumeConsumerAction = {
+    root?: u32,
+    simd_receipt?: u32
+}
+
+export type StartPointerAction = {
+    function_id: u32,
+    argument: u32,
+    bind?: u8[]
+}
+
+export enum NextAction {
+    Done,
+    ResumeRegular,
+    LoopRepresent,
+    LoopCapNext,
+    LoopAfterChild,
+    StartRegular(StartRegularAction),
+    StartBuffered(StartBufferedAction),
+    ResumeBuffered(ResumeBufferedAction),
+    StartExpr(StartExprAction),
+    StartEvalExpr(StartExprAction),
+    StartValueMode(StartValueModeAction),
+    StartDiscard(u32),
+    StartConsume(StartConsumeAction),
+    StartConsumer(ConsumerInput),
+    ResumeConsumer(ResumeConsumerAction),
+    StartResolve(EvalWork),
+    StartOperand(OperandExpression),
+    StartPointer(StartPointerAction),
+    StartBorrow(BorrowRequest),
+    StartTask(TaskStartSource),
+    MaterializeCollectionLayout(u32),
+    ReturnValue(u32),
+    ReturnOutcome(EvalOutcome),
+    ReturnReceipt(Receipt)
+}
+
+export type DriverState = {
+    emit: EmitState,
+    frames: FrameStack,
+    next: NextAction,
+    running: bool,
+    result_value: u32,
+    result_receipt: Receipt
+}
+
+export type DriverOutput = {
+    emit: EmitState,
+    value: u32,
+    receipt: Receipt,
+    frames: FrameStack
+}

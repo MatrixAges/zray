@@ -1,0 +1,118 @@
+<Module>
+    <Type from="model" as="Driver" />
+    <Type from="@/analysis/lower_state/emit" as="Emit" />
+
+    <Args
+        in={{
+            emit: Emit.EmitState,
+            expression_types: u32[],
+            scope: Driver.ValueScopeFrame,
+            abi_state: bool
+        }}
+        out={{
+            emit: Emit.EmitState,
+            scope: Driver.ValueScopeFrame
+        }}
+    />
+
+    <If on={$in.emit.lower.flags.state_active}>
+        <Return
+            value={{
+                emit: {
+                    log: $in.emit.log,
+                    cache: $in.emit.cache,
+                    lower: {
+                        ...$in.emit.lower,
+                        flags: {
+                            ...$in.emit.lower.flags,
+                            abi_state: $in.abi_state
+                        }
+                    }
+                },
+                scope: {
+                    ...$in.scope,
+                    prior_abi_state: $in.emit.lower.flags.abi_state,
+                    has_abi_state: true
+                }
+            }}
+        />
+
+        <Else>
+            <If on={$in.emit.lower.cache.count.is_zero}>
+                <Call fn="@/analysis/lower_state.emptyExpressionMap" in={{}} />
+
+                <Return
+                    value={{
+                        emit: {
+                            log: $in.emit.log,
+                            cache: $in.emit.cache,
+                            lower: {
+                                ...$in.emit.lower,
+                                cache: $ctx.emptyExpressionMap,
+                                flags: {
+                                    ...$in.emit.lower.flags,
+                                    abi_state: $in.abi_state,
+                                    state_active: true
+                                }
+                            }
+                        },
+                        scope: {
+                            ...$in.scope,
+                            prior_abi_state: $in.emit.lower.flags.abi_state,
+                            has_abi_state: true,
+                            has_represented: true,
+                            saved_state_active: $in.emit.lower.flags.state_active,
+                            saved_cache: $in.emit.lower.cache
+                        }
+                    }}
+                />
+
+                <Else>
+                    <Call
+                        fn="build_entry_facts"
+                        in={{
+                            emit: $in.emit,
+                            expression_types: $in.expression_types,
+                            scope: $in.scope
+                        }}
+                    />
+
+                    <Call
+                        module="@/analysis/state/entry/emit/execute"
+                        in={{
+                            state: $in.emit,
+                            facts: $ctx.build_entry_facts.facts
+                        }}
+                    />
+
+                    <Call
+                        fn="build_converted_map"
+                        in={{
+                            slots: $ctx.execute.slots,
+                            values: $ctx.execute.values
+                        }}
+                    />
+
+                    <Return
+                        value={{
+                            emit: {
+                                log: $ctx.execute.state.log,
+                                cache: $ctx.execute.state.cache,
+                                lower: {
+                                    ...$ctx.execute.state.lower,
+                                    cache: $ctx.build_converted_map,
+                                    flags: {
+                                        ...$ctx.execute.state.lower.flags,
+                                        abi_state: $in.abi_state,
+                                        state_active: true
+                                    }
+                                }
+                            },
+                            scope: $ctx.build_entry_facts.scope
+                        }}
+                    />
+                </Else>
+            </If>
+        </Else>
+    </If>
+</Module>

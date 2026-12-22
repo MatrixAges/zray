@@ -1,0 +1,215 @@
+<Module>
+    <Type from="model" as="Driver" />
+    <Type from="@/analysis/expressions/driver" as="Expr" />
+
+    <Args in={Driver.LoopState} out={Driver.LoopState} />
+
+    <Switch on={$in.expr_next}>
+        <Case value={Expr.NextAction.Done}>
+            <Call fn="read_sync" in={$in.emit.lower} />
+            <Call fn="empty_reply" in={{}} />
+
+            <Return
+                value={{
+                    ...$in,
+                    expr_running: false,
+                    reply: {
+                        ...$ctx.empty_reply,
+                        stmt_receipt: $in.expr_receipt,
+                        stmt_sync: $ctx.read_sync
+                    }
+                }}
+            />
+        </Case>
+
+        <Case value={Expr.NextAction.StartRegular}>
+            <Call
+                fn="@/analysis/expressions/driver.openRegular"
+                in={{
+                    lower: $in.emit.lower,
+                    frames: $in.expr_frames,
+                    action: $in.expr_next.StartRegular,
+                    kinds: $in.body.expressions.kinds,
+                    lhs: $in.body.expressions.lhs,
+                    rhs: $in.body.expressions.rhs,
+                    extra: $in.body.expressions.extra
+                }}
+            />
+
+            <Call
+                module="@/analysis/expressions/driver/step_start_regular"
+                in={{
+                    emit: {
+                        log: $in.emit.log,
+                        cache: $in.emit.cache,
+                        lower: $ctx.openRegular.lower
+                    },
+                    program: $in.program,
+                    body: $in.body,
+                    id: $ctx.openRegular.id,
+                    mode: $ctx.openRegular.mode,
+                    transform: $ctx.openRegular.transform,
+                    allow_thread_return: $ctx.openRegular.allow_thread_return,
+                    allow_pointer: $ctx.openRegular.allow_pointer
+                }}
+            />
+
+            <Call
+                fn="@/analysis/expressions/driver.handleStartResult"
+                in={{
+                    dispatch: $ctx.step_start_regular,
+                    frames: $ctx.openRegular.frames,
+                    start: $ctx.openRegular.start,
+                    transform: $ctx.openRegular.transform,
+                    body_process: $in.body.entry_flags.body_process,
+                    lhs: $in.body.expressions.lhs,
+                    extra: $in.body.expressions.extra
+                }}
+            />
+
+            <Return
+                value={{
+                    ...$in,
+                    emit: $ctx.handleStartResult.emit,
+                    expr_frames: $ctx.handleStartResult.frames,
+                    expr_next: $ctx.handleStartResult.next
+                }}
+            />
+        </Case>
+
+        <Case value={Expr.NextAction.ResumeRegular}>
+            <Call
+                fn="@/analysis/expressions/driver.resumeRegular"
+                in={$in.expr_frames}
+            />
+
+            <If on={$ctx.resumeRegular.frame.is_not_null}>
+                <Call
+                    module="@/analysis/expressions/driver/step_regular"
+                    in={{
+                        emit: $in.emit,
+                        program: $in.program,
+                        body: $in.body,
+                        id: $ctx.resumeRegular.frame.id,
+                        mode: $ctx.resumeRegular.frame.mode,
+                        transform: $ctx.resumeRegular.transform,
+                        allow_thread_return: $ctx.resumeRegular.frame.prev_thread_return,
+                        allow_pointer: $ctx.resumeRegular.frame.prev_allow_pointer,
+                        resume: $ctx.resumeRegular.resume
+                    }}
+                />
+
+                <Call
+                    fn="@/analysis/expressions/driver.handleResumeResult"
+                    in={{
+                        dispatch: $ctx.step_regular,
+                        frames: $ctx.resumeRegular.frames,
+                        new_frame: $ctx.resumeRegular.frame,
+                        transform: $ctx.resumeRegular.transform,
+                        body_process: $in.body.entry_flags.body_process,
+                        lhs: $in.body.expressions.lhs,
+                        extra: $in.body.expressions.extra
+                    }}
+                />
+
+                <Return
+                    value={{
+                        ...$in,
+                        emit: $ctx.handleResumeResult.emit,
+                        expr_frames: $ctx.handleResumeResult.frames,
+                        expr_next: $ctx.handleResumeResult.next
+                    }}
+                />
+
+                <Else>
+                    <Return
+                        value={{
+                            ...$in,
+                            expr_frames: $ctx.resumeRegular.frames,
+                            expr_next: Expr.NextAction.Done
+                        }}
+                    />
+                </Else>
+            </If>
+        </Case>
+
+        <Case value={Expr.NextAction.StartBuffered}>
+            <Call module="step_expr_cold" in={$in} />
+
+            <Return value={$ctx.step_expr_cold} />
+        </Case>
+
+        <Case value={Expr.NextAction.ResumeBuffered}>
+            <Call module="step_expr_cold" in={$in} />
+
+            <Return value={$ctx.step_expr_cold} />
+        </Case>
+
+        <Case value={Expr.NextAction.StartConsumer}>
+            <Call module="step_expr_cold" in={$in} />
+
+            <Return value={$ctx.step_expr_cold} />
+        </Case>
+
+        <Case value={Expr.NextAction.ResumeConsumer}>
+            <Call module="step_expr_cold" in={$in} />
+
+            <Return value={$ctx.step_expr_cold} />
+        </Case>
+
+        <Case value={Expr.NextAction.LoopRepresent}>
+            <Call module="step_expr_cold" in={$in} />
+
+            <Return value={$ctx.step_expr_cold} />
+        </Case>
+
+        <Case value={Expr.NextAction.MaterializeCollectionLayout}>
+            <Call module="step_expr_cold" in={$in} />
+
+            <Return value={$ctx.step_expr_cold} />
+        </Case>
+
+        <Case value={Expr.NextAction.ReturnValue}>
+            <Call module="step_expr_return" in={$in} />
+
+            <Return value={$ctx.step_expr_return} />
+        </Case>
+
+        <Case value={Expr.NextAction.ReturnOutcome}>
+            <Call module="step_expr_return" in={$in} />
+
+            <Return value={$ctx.step_expr_return} />
+        </Case>
+
+        <Case value={Expr.NextAction.ReturnReceipt}>
+            <Call module="step_expr_return" in={$in} />
+
+            <Return value={$ctx.step_expr_return} />
+        </Case>
+
+        <Default>
+            <Call
+                fn="@/analysis/expressions/driver.handleStart"
+                in={{
+                    lower: $in.emit.lower,
+                    frames: $in.expr_frames,
+                    next: $in.expr_next,
+                    program: $in.program,
+                    body: $in.body
+                }}
+            />
+
+            <Return
+                value={{
+                    ...$in,
+                    emit: {
+                        ...$in.emit,
+                        lower: $ctx.handleStart.lower
+                    },
+                    expr_frames: $ctx.handleStart.frames,
+                    expr_next: $ctx.handleStart.next
+                }}
+            />
+        </Default>
+    </Switch>
+</Module>

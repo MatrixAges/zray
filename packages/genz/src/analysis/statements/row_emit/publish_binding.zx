@@ -1,0 +1,23 @@
+import { AstPayloadOwnership } from "ast_rows"
+
+import { publishSpan } from "@/analysis/lower_state/emit"
+import { bindingColumns } from "@/ast/statements"
+
+import type { BindingRows } from "ast_rows"
+import type {
+    CollectSpansOutput as Output,
+    EmitState
+} from "@/analysis/lower_state/emit"
+
+export type Input = {
+    emit: EmitState,
+    rows: BindingRows
+}
+
+export default function (in: Input): Output {
+    return publishSpan({
+        emit: in.emit,
+        ...bindingColumns(in.rows),
+        ownership: AstPayloadOwnership.BorrowingText
+    })
+}

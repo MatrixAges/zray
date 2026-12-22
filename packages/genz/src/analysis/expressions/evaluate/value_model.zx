@@ -1,8 +1,7 @@
 import { LowerTerm } from "lowering_host"
 
-import type { AstWriter } from "ast_rows"
 import type { Table } from "core/type_table/model"
-import type { Lowering } from "lowering_host"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { CaptureExpressions, Plan as CapturePlan } from "../../capture"
 import type { Query } from "../../state/queries"
 import type { Evaluation as TupleCursor, SequenceColumns } from "../aggregate/execute"
@@ -12,13 +11,30 @@ import type { EndianExpressions, NativeFunctions } from "./endianness"
 import type { Receipt, Request as Work } from "./requests"
 import type { ConditionalExpressions } from "./state/model"
 
+export type Output = {
+    emit: EmitState,
+    work?: Work,
+    tuple?: TupleCursor,
+    conditional?: ConditionalPending,
+    capture?: CapturePlan,
+    dereference?: bool,
+    expression?: u32,
+    term?: LowerTerm
+}
+
+export type SavedOutput = Output.Omit("emit")
+
+export type Resume = {
+    state: SavedOutput,
+    receipt: Receipt
+}
+
 export type Input = {
     shared: bool,
     active: bool,
     cache: Cache,
     flags: u8[],
-    frame: Lowering,
-    writer: AstWriter,
+    emit: EmitState,
     expressions: ConditionalExpressions & CaptureExpressions &
         SequenceColumns & EndianExpressions,
     functions: NativeFunctions,
@@ -32,19 +48,4 @@ export type Input = {
     forced_capture: bool,
     forced_tuple: bool,
     resume?: Resume
-}
-
-export type Output = {
-    work?: Work,
-    tuple?: TupleCursor,
-    conditional?: ConditionalPending,
-    capture?: CapturePlan,
-    dereference?: bool,
-    expression?: u32,
-    term?: LowerTerm
-}
-
-export type Resume = {
-    state: Output,
-    receipt: Receipt
 }

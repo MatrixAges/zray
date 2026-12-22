@@ -6,7 +6,12 @@
     <Call fn="../../conversion/operation" in={$in.source.source} />
 
     <If on={$ctx.operation == Preparation.ConversionOperation.Value}>
-        <Return value={null} />
+        <Return
+            value={{
+                emit: $in.emit,
+                value: null
+            }}
+        />
     </If>
 
     <Call module="../../conversion/output/plan" in={$in.source} />
@@ -14,7 +19,7 @@
     <Call
         fn="../resolve"
         in={{
-            frame: $in.frame,
+            emit: $in.emit,
             mode: Preparation.Mode.Returned,
             root: $in.root,
             types: $ctx.plan.plan.types,
@@ -27,8 +32,12 @@
 
     <Return
         value={{
-            plan: $ctx.plan,
-            ...$ctx.resolve
+            emit: $ctx.resolve.emit,
+            value: {
+                plan: $ctx.plan,
+                layouts: $ctx.resolve.layouts,
+                operands: $ctx.resolve.operands
+            }
         }}
     />
 </Module>

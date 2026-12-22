@@ -1,9 +1,11 @@
 import type { Index } from "core/integer/index/model"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Bindings, WorkerState } from "@/analysis/tasks/worker/execute"
 import type { Input as Source } from "./comparator_source"
 import type { Input as Worker, OperandCursor } from "./model"
 
 export type Open = {
+    emit: EmitState,
     source: Source,
     names: u8[][],
     used: bool[]
@@ -17,10 +19,22 @@ export type Prepared = {
     bindings: Index & Bindings
 }
 
+export type PreparedOutput = {
+    emit: EmitState,
+    prepared: Prepared
+}
+
+export type LowerRequest = {
+    emit: EmitState,
+    prepared: Prepared,
+    value: u32
+}
+
 export type Lowered = {
+    emit: EmitState,
     value: u32,
     output_type: u32,
-    operands: OperandCursor
+    operands: OperandCursor.Omit("emit")
 }
 
 export type Body = {

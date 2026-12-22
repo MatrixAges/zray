@@ -3,23 +3,27 @@ import {
 } from "ast_rows"
 import { requireAllocation } from "memory"
 
-import { accessColumns, astExpressionCount, publish as publishAstRows } from "@/ast/rows"
+import { emitPublish } from "@/analysis/lower_state/emit"
+import { accessColumns } from "@/ast/rows"
 
 import { optional } from "../../access"
 
-import type { AstWriter } from "ast_rows"
+import type { EmitState } from "@/analysis/lower_state/emit"
 
 export type Input = {
-    writer: AstWriter,
+    emit: EmitState,
     type_expr?: u32,
     value?: u32
 }
 
-export type Output = u32
+export type Output = {
+    emit: EmitState,
+    value: u32
+}
 
 export default function (in: Input): Output {
     const output = optional({
-        base: astExpressionCount(in.writer),
+        base: in.emit.log.expr_count,
         type_expr: in.type_expr,
         value: in.value
     })
@@ -36,16 +40,19 @@ export default function (in: Input): Output {
         arguments: output.rows.builtin_arguments
     })
 
-    const published = publishAstRows([
-        in.writer,
-        {
+    const published = emitPublish({
+        state: in.emit,
+        publication: {
             expression: {
                 source: columns.rows,
                 forms: columns.forms,
                 ownership: AstPayloadOwnership.BorrowingText
             }
         }
-    ])
+    })
 
-    return output.root
+    return {
+        emit: published.state,
+        value: output.root
+    }
 }

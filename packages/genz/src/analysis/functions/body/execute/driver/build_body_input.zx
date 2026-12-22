@@ -1,0 +1,130 @@
+import type { ActiveBody, ProgramContext } from "@/analysis/lower_state"
+import type { EmitState } from "@/analysis/lower_state/emit"
+import type { Input as BodyInput, StatementsSource } from "../model"
+import type { BodyDriverRequest } from "./model"
+
+export type Input = {
+    emit: EmitState,
+    program: ProgramContext,
+    body: ActiveBody,
+    request: BodyDriverRequest,
+    stmt_plain: bool,
+    store_handles: u8[][],
+    store_paths: u8[][],
+    symbol_names: u8[][]
+}
+
+export type Output = BodyInput
+
+export default function (in: Input): Output {
+    const { program, body, request } = in
+
+    const lower = in.emit.lower
+    const flags = lower.flags
+    const root = body.root
+
+    const root_first: u64 = match {
+        root.is_not_null => body.control.block_first[root],
+        _ => 0
+    }
+
+    const root_count: u64 = match {
+        root.is_not_null => body.control.block_count[root],
+        _ => 0
+    }
+
+    const stmt_src: StatementsSource? = match {
+        in.stmt_plain => {
+            function_modes: program.function_store_modes,
+            io_functions: program.io_functions,
+            modules: program.function_modules,
+            local_regular: body.local_regular_function,
+            state_active: flags.state_active,
+            scalar: body.entry_flags.scalar,
+            symbol_types: body.symbols.types,
+            symbol_names: body.symbols.names,
+            selected: program.state_plan.selected,
+            constructed_outputs: program.constructed_outputs,
+            value_functions: program.value_functions
+        },
+        _ => null
+    }
+
+    return {
+        emit: in.emit,
+        name: request.name,
+        input_id: body.input_type,
+        output_id: body.output_type,
+        store_count: body.stores.paths.length,
+        exported: request.exported,
+        inlined: body.entry_flags.inlined,
+        io: body.entry_flags.io,
+        process: body.entry_flags.process,
+        parallel: body.entry_flags.parallel,
+        aggregate: request.aggregate,
+        internal: request.internal,
+        state_active: flags.state_active,
+        borrowed: program.state_plan.borrowed,
+        queries: program.state_plan.queries,
+        value: flags.value_output,
+        public_value: flags.public_value_output,
+        thread: flags.thread_state,
+        shared_types: flags.shared_types,
+        placement: {
+            expressions: body.expressions,
+            symbols: body.symbols.types.length,
+            types: program.types,
+            externals: program.functions.externals,
+            pure: program.pure_functions,
+            local: program.local_functions,
+            function_errors: program.function_errors,
+            callee_allocates: program.callee_allocates,
+            opaque_types: program.opaque_types,
+            tasks: body.entry_flags.tasks,
+            functions: {
+                store_modes: program.function_store_modes,
+                expressions: program.functions.expressions,
+                input_types: program.functions.input_types,
+                output_types: program.functions.output_types
+            },
+            current_fn: null,
+            heap_first: program.heap_first,
+            heap_flags: program.heap_flags
+        },
+        error_source: {
+            functions: program.functions,
+            contracts: body.contracts,
+            known: program.function_errors
+        },
+        selected_function: body.self_function,
+        contracts: {
+            kinds: body.contracts.kinds,
+            predicates: body.contracts.predicates
+        },
+        transaction: {
+            source: {
+                raw_mode: body.store_mode,
+                handles: in.store_handles,
+                paths: in.store_paths,
+                writable: body.stores.writable,
+                function_files: program.function_files,
+                symbol_names: in.symbol_names,
+                function_stores: program.functions.stores,
+                value_functions: program.value_functions,
+                function_modules: program.function_modules
+            },
+            name: lower.pending_name.bytes,
+            control: body.control,
+            first: root_first,
+            count: root_count,
+            block: body.root
+        },
+        adapter: request.adapter,
+        prototype_only: request.prototype_only,
+        prototype_errors: request.errors,
+        names_count: lower.names.length,
+        used_count: lower.used.length,
+        read_count: lower.cache_reads.length,
+        statements: stmt_src
+    }
+}

@@ -1,34 +1,43 @@
 <Module>
     <Type from="model" as="Execution" />
 
-    <Args in={Execution.Step} out={Execution.StepResult} />
+    <Args in={Execution.StepInput} out={Execution.StepResult} />
 
-    <If on={$in.pending_action.is_not_null}>
-        <If on={$in.pending_action.literal == true}>
+    <If on={$in.step.pending_action.is_not_null}>
+        <If on={$in.step.pending_action.literal == true}>
             <Call
                 fn="apply_case"
                 in={{
-                    step: $in,
-                    literal: $in.operand
+                    step: $in.step,
+                    literal: $in.step.operand
                 }}
             />
 
-            <Return value={$ctx.apply_case} />
+            <Return
+                value={{
+                    ...$ctx.apply_case,
+                    emit: $in.emit
+                }}
+            />
         </If>
 
-        <If on={$in.pending_action.comparison.is_not_null && $in.operand.is_not_null}>
-            <If on={$in.pending_action.left.is_null}>
+        <If
+            on={$in.step.pending_action.comparison.is_not_null &&
+                $in.step.operand.is_not_null}
+        >
+            <If on={$in.step.pending_action.left.is_null}>
                 <Return
                     value={{
-                        ...$in.pick("state", "child"),
+                        ...$in.step.pick("state", "child"),
+                        emit: $in.emit,
                         ok: true,
                         work: {
-                            id: $in.pending_action.comparison.right_ir,
+                            id: $in.step.pending_action.comparison.right_ir,
                             layout: false
                         },
                         pending_action: {
-                            ...$in.pending_action,
-                            left: $in.operand
+                            ...$in.step.pending_action,
+                            left: $in.step.operand
                         }
                     }}
                 />
@@ -37,30 +46,39 @@
             <Call
                 module="@/analysis/expressions/evaluate/binary/resolved"
                 in={{
-                    source: $in.pending_action.comparison,
-                    left: $in.pending_action.left.or_zero,
-                    right: $in.operand
+                    source: {
+                        ...$in.step.pending_action.comparison,
+                        emit: $in.emit
+                    },
+                    left: $in.step.pending_action.left.or_zero,
+                    right: $in.step.operand
                 }}
             />
 
             <Call
                 fn="apply_case"
                 in={{
-                    step: $in,
-                    comparison: $ctx.resolved
+                    step: $in.step,
+                    comparison: $ctx.resolved.value
                 }}
             />
 
-            <Return value={$ctx.apply_case} />
+            <Return
+                value={{
+                    ...$ctx.apply_case,
+                    emit: $ctx.resolved.emit
+                }}
+            />
         </If>
     </If>
 
-    <Call fn="case_plan" in={$in} />
+    <Call fn="case_plan" in={$in.step} />
 
     <If on={$ctx.case_plan.comparison.is_not_null}>
         <Return
             value={{
-                ...$in.pick("state", "child"),
+                ...$in.step.pick("state", "child"),
+                emit: $in.emit,
                 ok: true,
                 work: {
                     id: $ctx.case_plan.comparison.left_ir,
@@ -74,10 +92,11 @@
     <If on={$ctx.case_plan.literal == true}>
         <Return
             value={{
-                ...$in.pick("state", "child"),
+                ...$in.step.pick("state", "child"),
+                emit: $in.emit,
                 ok: true,
                 work: {
-                    id: $in.first,
+                    id: $in.step.first,
                     layout: false,
                     checked_regular: true
                 },
@@ -89,9 +108,14 @@
     <Call
         fn="apply_case"
         in={{
-            step: $in
+            step: $in.step
         }}
     />
 
-    <Return value={$ctx.apply_case} />
+    <Return
+        value={{
+            ...$ctx.apply_case,
+            emit: $in.emit
+        }}
+    />
 </Module>

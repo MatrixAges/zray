@@ -1,0 +1,130 @@
+import { applyDispatchEffects } from "./guards"
+import handleRegularActions from "./handle_regular_actions"
+import handleRegularFinish from "./handle_regular_finish"
+import { emptyReceipt } from "./modes"
+
+import type { EmitState } from "@/analysis/lower_state/emit"
+import type {
+    Dispatch,
+    TransformInput
+} from "@/analysis/tasks/parallel/execute/model"
+import type {
+    FrameStack,
+    NextAction,
+    RegularFrame,
+    RegularStart
+} from "./model"
+
+export type Input = {
+    dispatch: Dispatch,
+    frames: FrameStack,
+    start: RegularStart,
+    transform?: TransformInput,
+    body_process: bool,
+    lhs: u32[],
+    extra: u32[]
+}
+
+export type Output = {
+    emit: EmitState,
+    frames: FrameStack,
+    next: NextAction
+}
+
+export default function (in: Input): Output {
+    const with_eff = applyDispatchEffects({
+        lower: in.dispatch.emit.lower,
+        used_symbol: in.dispatch.used_symbol,
+        used_scratch: in.dispatch.used_scratch,
+        used_string_append: in.dispatch.used_string_append
+    })
+
+    const is_suspending =
+        in.dispatch.work.is_not_null || in.dispatch.action.is_not_null
+
+    if (!is_suspending) {
+        const res = handleRegularFinish({
+            lower: with_eff,
+            frames: in.frames,
+            guard: in.start.guard,
+            loop_guard: null,
+            mode: in.start.mode,
+            prev_thread_return: in.start.prev_thread_return,
+            prev_allow_pointer: in.start.prev_allow_pointer,
+            uses_context: in.dispatch.uses_context,
+            uses_io: in.dispatch.uses_io,
+            comparison: in.dispatch.comparison,
+            task_started: in.dispatch.task_started,
+            converted: in.dispatch.converted,
+            term: in.dispatch.term,
+            expression: in.dispatch.expression
+        })
+
+        return {
+            emit: {
+                log: in.dispatch.emit.log,
+                cache: in.dispatch.emit.cache,
+                lower: res.lower
+            },
+            frames: res.frames,
+            next: res.next
+        }
+    }
+
+    const res = handleRegularActions({
+        ctx: {
+            lower: with_eff,
+            frames: in.frames,
+            reg: materializeStart(in.start),
+            work: in.dispatch.work,
+            action: in.dispatch.action,
+            pending: in.dispatch.pending,
+            forward_loop_state: in.dispatch.forward_loop_state,
+            transform: in.transform
+        },
+        body_process: in.body_process,
+        lhs: in.lhs,
+        extra: in.extra
+    })
+
+    return {
+        emit: {
+            log: in.dispatch.emit.log,
+            cache: in.dispatch.emit.cache,
+            lower: res.lower
+        },
+        frames: res.frames,
+        next: res.next
+    }
+}
+
+function materializeStart(start: RegularStart): RegularFrame {
+    return {
+        id: start.id,
+        mode: start.mode,
+        receipt: emptyReceipt({}),
+        action_reply: null,
+        guard: start.guard,
+        loop_guard: null,
+        child_saved_loop_sym: null,
+        child_saved_loop_ip: false,
+        child_saved_sa_depth: 0,
+        child_saved_caps: null,
+        child_eligible: false,
+        child_has_guard: false,
+        waiting_child_thread: false,
+        child_prev_thread: false,
+        child_prev_loop_sym: null,
+        child_restore_loop_sym: false,
+        loop_cap: null,
+        loop_pending_op: null,
+        loop_child_expr: null,
+        loop_child_in_place: null,
+        loop_after_child: false,
+        waiting_loop_deref: false,
+        waiting_worker: false,
+        worker_id: 0,
+        prev_thread_return: start.prev_thread_return,
+        prev_allow_pointer: start.prev_allow_pointer
+    }
+}

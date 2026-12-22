@@ -1,0 +1,246 @@
+import { ValueMode } from "@/analysis/tasks/parallel/execute/model"
+
+import { enterOperandGuard } from "./guards"
+import { FrameKind, NextAction } from "./model"
+import {
+    emptyMode,
+    emptyReceipt,
+    pushGuardFrame,
+    pushTagFrame
+} from "./modes"
+import { applyCacheObserve, applyCachePut } from "./plan"
+
+import type {
+    Expression as OperandExpression,
+    Request as EvalWork
+} from "@/analysis/expressions/evaluate"
+import type { LowerState } from "@/analysis/lower_state"
+import type { FrameStack } from "./model"
+
+export type Input = {
+    lower: LowerState,
+    frames: FrameStack,
+    request?: EvalWork,
+    operand?: OperandExpression,
+    is_operand: bool
+}
+
+export type Output = {
+    lower: LowerState,
+    frames: FrameStack,
+    next: NextAction
+}
+
+export default function (in: Input): Output {
+    if (in.is_operand) {
+        return handleStartOperand(in.lower, in.frames, in.operand)
+    }
+
+    return handleStartResolve(in.lower, in.frames, in.request)
+}
+
+function pushKind(frames: FrameStack, kind: FrameKind, id: u32): FrameStack {
+    return pushTagFrame({ frames, kind, id })
+}
+
+function handleStartResolve(
+    lower: LowerState,
+    frames: FrameStack,
+    req: EvalWork?
+): Output {
+    if (req.is_null) {
+        return {
+            lower,
+            frames,
+            next: NextAction.ReturnReceipt(emptyReceipt({}))
+        }
+    }
+
+    const borrow = req.borrow
+
+    if (borrow.is_not_null) {
+        return {
+            lower,
+            frames: pushKind(frames, FrameKind.Request, 0),
+            next: NextAction.StartBorrow(borrow)
+        }
+    }
+
+    const task = req.task
+
+    if (task.is_not_null) {
+        return {
+            lower,
+            frames: pushKind(frames, FrameKind.Request, 0),
+            next: NextAction.StartTask(task)
+        }
+    }
+
+    const consumer = req.consumer
+
+    if (consumer.is_not_null) {
+        return {
+            lower,
+            frames: pushKind(frames, FrameKind.Request, 0),
+            next: NextAction.StartConsumer(consumer)
+        }
+    }
+
+    const observe = req.observe
+
+    if (observe.is_not_null) {
+        const res = applyCacheObserve({
+            lower,
+            key: observe.key,
+            reference: observe.reference,
+            in_iter: false
+        })
+
+        return {
+            lower: res.lower,
+            frames,
+            next: NextAction.ReturnReceipt({ ...emptyReceipt({}), prior: res.prior })
+        }
+    }
+
+    const bind_cache = req.bind_cache
+
+    if (bind_cache.is_not_null) {
+        return {
+            lower: applyCachePut({
+                lower,
+                key: bind_cache.key,
+                reference: bind_cache.reference
+            }),
+            frames,
+            next: NextAction.ReturnReceipt(emptyReceipt({}))
+        }
+    }
+
+    const expr = req.expression
+
+    if (expr.is_null) {
+        return {
+            lower,
+            frames,
+            next: NextAction.ReturnReceipt(emptyReceipt({}))
+        }
+    }
+
+    return {
+        lower,
+        frames: pushKind(frames, FrameKind.Request, expr.id),
+        next: NextAction.StartOperand(expr)
+    }
+}
+
+function handleStartOperand(
+    lower: LowerState,
+    frames: FrameStack,
+    op: OperandExpression?
+): Output {
+    if (op.is_null) {
+        return {
+            lower,
+            frames,
+            next: NextAction.ReturnReceipt(emptyReceipt({}))
+        }
+    }
+
+    const id = op.id
+
+    if (op.discard.or_false) {
+        return wrapOperand({ lower, frames }, op, NextAction.StartDiscard(id))
+    }
+
+    if (op.tuple.or_false) {
+        return wrapOperand(
+            { lower, frames },
+            op,
+            NextAction.StartValueMode({ id, value_mode: ValueMode.Tuple })
+        )
+    }
+
+    if (op.object.or_false) {
+        return wrapOperand(
+            { lower, frames },
+            op,
+            NextAction.StartRegular({
+                id,
+                mode: { ...emptyMode({}), object_layout: true },
+                has_transform: false
+            })
+        )
+    }
+
+    if (op.forced_capture.or_false) {
+        return wrapOperand(
+            { lower, frames },
+            op,
+            NextAction.StartValueMode({ id, value_mode: ValueMode.Capture })
+        )
+    }
+
+    if (op.checked_regular.or_false) {
+        const wrapped = wrapOperand(
+            { lower, frames },
+            op,
+            NextAction.StartRegular({
+                id,
+                mode: emptyMode({}),
+                has_transform: false
+            })
+        )
+
+        return {
+            ...wrapped,
+            frames: pushKind(wrapped.frames, FrameKind.FinishTerm, id)
+        }
+    }
+
+    if (op.thread_return.or_false) {
+        return wrapOperand(
+            { lower, frames },
+            op,
+            NextAction.StartValueMode({ id, value_mode: ValueMode.Normal })
+        )
+    }
+
+    if (op.layout) {
+        return wrapOperand(
+            { lower, frames },
+            op,
+            NextAction.StartValueMode({ id, value_mode: ValueMode.Normal })
+        )
+    }
+
+    const probe = match {
+        op.boundary.is_not_null => { checked: false, value: null },
+        _ => op.probe ?? { checked: false, value: null }
+    }
+
+    return wrapOperand(
+        { lower, frames },
+        op,
+        NextAction.StartEvalExpr({ id, probe })
+    )
+}
+
+function wrapOperand(
+    req: { lower: LowerState, frames: FrameStack },
+    op: OperandExpression,
+    inner: NextAction
+): Output {
+    const guarded = enterOperandGuard({ lower: req.lower, req: op })
+
+    return {
+        lower: guarded.lower,
+        frames: pushGuardFrame({
+            frames: req.frames,
+            kind: FrameKind.Operand,
+            id: op.id,
+            guard: guarded.guard
+        }),
+        next: inner
+    }
+}

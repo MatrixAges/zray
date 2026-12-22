@@ -2,7 +2,7 @@ import type { State as Cache } from "@/analysis/expressions/cache"
 import type { Request as Output } from "../../fields/prepare/model"
 import type { PrepareFields } from "./model"
 
-export type Input = [PrepareFields, Cache]
+export type Input = [PrepareFields.Omit("emit"), Cache]
 
 export default function (in: Input): Output {
     const [source, cached] = in
@@ -10,8 +10,6 @@ export default function (in: Input): Output {
     const { expressions, symbol_types, flags } = source
 
     return {
-        frame: source.frame,
-        writer: source.writer,
         postcondition: source.postcondition,
         types,
         selected,

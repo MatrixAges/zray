@@ -1,0 +1,64 @@
+import { enterBufferedGuard } from "../guards"
+import { pushBufferedFrame } from "../modes"
+
+import type { Probe } from "@/analysis/expressions/cache"
+import type { ActiveBody, LowerState } from "@/analysis/lower_state"
+import type { BufferedFrame, FrameStack, StartBufferedAction } from "../model"
+
+export type Input = [
+    LowerState,
+    FrameStack,
+    StartBufferedAction,
+    ActiveBody
+]
+
+export type Output = {
+    lower: LowerState,
+    frames: FrameStack,
+    id: u32,
+    probe: Probe,
+    allow_pointer: bool
+}
+
+export default function (in: Input): Output {
+    const lower = in[0]
+    const frames = in[1]
+    const next = in[2]
+    const body = in[3]
+    const id = next.id
+    const probe: Probe = next.probe
+    const exprs = body.expressions
+
+    const guarded = enterBufferedGuard({
+        lower,
+        id,
+        kind: exprs.kinds[id],
+        lhs: exprs.lhs,
+        rhs: exprs.rhs,
+        extra: exprs.extra
+    })
+
+    const bf: BufferedFrame = {
+        id,
+        probe,
+        guard: guarded.guard,
+        work: null,
+        request: null,
+        cond_shared: false,
+        cond_vector_select: false,
+        cond_test: null,
+        cond_yes: null,
+        cond_step: 0,
+        call_prepared: null,
+        prev_allow_pointer: guarded.allow_pointer,
+        restore_allow_pointer: false
+    }
+
+    return {
+        lower: guarded.lower,
+        frames: pushBufferedFrame({ frames, buf: bf }),
+        id,
+        probe,
+        allow_pointer: guarded.allow_pointer
+    }
+}

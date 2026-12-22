@@ -2,41 +2,45 @@
     <Type from="model" as="Execution" />
     <Type from="outcome_model" as="Outcome" />
 
-    <Args
+    <Args in={Execution.FlatRowsInput} out={Outcome.OutcomeEnvelope} />
+
+    <Call
+        module="scope"
         in={{
-            flat: Execution.Planned,
-            stack: Execution.ScopeCheckpoint,
-            rows: Execution.ScopeWalk
+            emit: $in.emit,
+            walk: $in.rows
         }}
-        out={Outcome.Outcome}
     />
 
-    <Call module="scope" in={$in.rows} />
-
-    <If on={$ctx.scope.waiting && $ctx.scope.step.is_not_null}>
-        <Switch on={$ctx.scope.step}>
+    <If on={$ctx.scope.walk.waiting && $ctx.scope.walk.step.is_not_null}>
+        <Switch on={$ctx.scope.walk.step}>
             <Case value={Execution.ScopeStep.Work}>
                 <Call
                     fn="outcome/flat_work"
                     in={{
                         flat: $in.flat,
                         stack: $in.stack,
-                        rows: $ctx.scope,
-                        work: $ctx.scope.step.Work
+                        rows: $ctx.scope.walk,
+                        work: $ctx.scope.walk.step.Work
                     }}
                 />
 
-                <Return value={$ctx.flat_work} />
+                <Return
+                    value={{
+                        emit: $ctx.scope.emit,
+                        outcome: $ctx.flat_work
+                    }}
+                />
             </Case>
         </Switch>
     </If>
 
-    <If on={!$ctx.scope.valid}>
+    <If on={!$ctx.scope.walk.valid}>
         <Call
             fn="publication"
             in={[
                 null,
-                $ctx.scope.effects
+                $ctx.scope.walk.effects
             ]}
         />
 
@@ -47,23 +51,28 @@
             }}
         />
 
-        <Return value={$ctx.result} />
+        <Return
+            value={{
+                emit: $ctx.scope.emit,
+                outcome: $ctx.result
+            }}
+        />
     </If>
 
     <Call
         fn="close_scope"
         in={{
-            writer: $in.flat.context.writer,
+            emit: $ctx.scope.emit,
             count: $in.flat.count,
-            writes: $ctx.scope.writes
+            writes: $ctx.scope.walk.writes
         }}
     />
 
     <Call
         fn="publication"
         in={[
-            $ctx.close_scope,
-            $ctx.scope.effects
+            $ctx.close_scope.span,
+            $ctx.scope.walk.effects
         ]}
     />
 
@@ -74,5 +83,10 @@
         }}
     />
 
-    <Return value={$ctx.result} />
+    <Return
+        value={{
+            emit: $ctx.close_scope.emit,
+            outcome: $ctx.result
+        }}
+    />
 </Module>

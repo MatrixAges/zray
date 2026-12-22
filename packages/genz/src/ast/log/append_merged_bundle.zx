@@ -1,0 +1,47 @@
+import integers from "std:integer"
+
+import mergeMergedAst from "./merge_merged_ast"
+
+import type { MergedAst } from "@/ast/builder"
+import type { AstState } from "@/ast/builder/state"
+import type { AstLog } from "./model"
+
+export type Input = {
+    log: AstLog,
+    bundle: MergedAst
+}
+
+export type Output = AstLog
+
+export default function (in: Input): Output {
+    const { log, bundle } = in
+
+    const expr_delta: u32 = integers.narrow(bundle.expressions.tags.length)
+    const stmt_delta: u32 = integers.narrow(bundle.statements.tags.length)
+    const field_delta: u32 = integers.narrow(bundle.fields.name.length)
+    const decl_delta: u32 = integers.narrow(bundle.declarations.tags.length)
+    const arm_delta: u32 = integers.narrow(bundle.arms.result.length)
+
+    const with_spans: AstState = match {
+        bundle.root_spans.is_not_empty => {
+            ...log.state,
+            root_spans: log.state.root_spans.concat(bundle.root_spans).value
+        },
+        _ => log.state
+    }
+
+    const next_state = mergeMergedAst({
+        state: with_spans,
+        bundle
+    })
+
+    return {
+        ...log,
+        state: next_state,
+        expr_count: log.expr_count + expr_delta,
+        stmt_count: log.stmt_count + stmt_delta,
+        field_count: log.field_count + field_delta,
+        decl_count: log.decl_count + decl_delta,
+        arm_count: log.arm_count + arm_delta
+    }
+}

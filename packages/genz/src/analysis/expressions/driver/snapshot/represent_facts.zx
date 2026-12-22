@@ -1,0 +1,22 @@
+import type { ActiveBody, ProgramContext } from "@/analysis/lower_state"
+import type { Facts as RepresentFacts } from "@/analysis/state/entry/model"
+import type { LowerSnapshot } from "../model"
+
+export type Input = [LowerSnapshot, ProgramContext, ActiveBody]
+
+export type Output = RepresentFacts
+
+export default function (in: Input): Output {
+    const snapshot = in[0]
+    const program = in[1]
+    const body = in[2]
+
+    return {
+        count: snapshot.cache.count,
+        current_gen: snapshot.cache.current_gen,
+        gens: snapshot.cache.gens,
+        values: snapshot.cache.values,
+        types: body.expressions.types,
+        queries: program.state_plan.queries
+    }
+}

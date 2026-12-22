@@ -1,0 +1,337 @@
+import encoding from "std:encoding"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import { buildCallInput, buildScopeSource } from "./snapshot"
+
+import type { LoopFields as CollectionLoopFields } from "@/analysis/collections/workflow"
+import type { StoreFacts } from "@/analysis/expressions/evaluate/state/model"
+import type {
+    Environment as ReadEnv,
+    LoopFields
+} from "@/analysis/expressions/read"
+import type {
+    ActiveBody,
+    LowerState,
+    ProgramContext,
+    StringAppendLoop
+} from "@/analysis/lower_state"
+import type {
+    Source as ConversionSource
+} from "@/analysis/state/conversion/prepare/model"
+import type {
+    Evaluation,
+    EvaluationResume,
+    LoopCapacityScope,
+    LoopContext,
+    MaterializeInput,
+    ObjectContext,
+    ParallelStringAppendLoop,
+    TaskStartInput,
+    TransformInput
+} from "@/analysis/tasks/parallel/execute/model"
+import type { CallMode, CompactEvalMode } from "./model"
+
+export type Input = {
+    lower: LowerState,
+    program: ProgramContext,
+    body: ActiveBody,
+    id: u32,
+    mode: CompactEvalMode,
+    transform?: TransformInput,
+    allow_thread_return: bool,
+    allow_pointer: bool,
+    resume?: EvaluationResume
+}
+
+export type Output = Evaluation.Omit("emit")
+
+export default function (in: Input): Output {
+    const flags = in.lower.flags
+    const plan = in.body.plan
+    const state_plan = in.program.state_plan
+    const exprs = in.body.expressions
+    const iter_stack = in.lower.iteration_stack
+    const has_iter = iter_stack.is_not_empty
+    const iter_i: u64 = has_iter ? iter_stack.length - 1 : 0
+
+    const references: ReadEnv = {
+        names: in.lower.names,
+        stack: in.lower.symbols.stack_symbols,
+        state: in.lower.symbols.state_symbols,
+        active: flags.state_active,
+        public_value_output: flags.public_value_output,
+        abi_state: flags.abi_state,
+        thread: flags.thread_state,
+        borrow_input: flags.borrow_input,
+        borrowed_symbols: in.lower.symbols.borrowed_symbols,
+        allow_pointer: in.allow_pointer
+    }
+
+    const conversion: ConversionSource = {
+        types: in.program.types,
+        queries: state_plan.queries,
+        selected: state_plan.selected,
+        element_storage: state_plan.element_storage,
+        referenced: state_plan.borrowed,
+        unboxed: state_plan.unboxed,
+        shared: in.program.shared_types
+    }
+
+    const empty_bytes: u8[][] = []
+
+    const store: StoreFacts = {
+        queries: state_plan.queries,
+        active: flags.state_active,
+        count: in.body.stores.handles.length,
+        ephemeral_getters: in.lower.placement.ephemeral_getters,
+        raw_mode: in.body.store_mode,
+        handles: match {
+            in.body.stores.handles.is_empty => empty_bytes,
+            _ => in.body.stores.handles.map(h => h.bytes).value
+        },
+        paths: match {
+            in.body.stores.paths.is_empty => empty_bytes,
+            _ => in.body.stores.paths.map(p => p.bytes).value
+        },
+        writable: in.body.stores.writable
+    }
+
+    const lf = in.lower.loop_fields
+
+    const loop_fields: LoopFields? = match {
+        lf.is_not_null => { states: lf.states, borrowed: lf.borrowed },
+        _ => null
+    }
+
+    const projection = {
+        field_names: in.program.types.field_names,
+        selected: state_plan.selected,
+        unboxed: state_plan.unboxed,
+        element_storage: state_plan.element_storage,
+        value_functions: in.program.value_functions,
+        flags: plan.flags,
+        iteration: has_iter,
+        proven_bounds: in.lower.placement.proven_bounds,
+        loop_fields
+    }
+
+    const update = {
+        first: plan.slot_first,
+        transfers: plan.transfers,
+        store_backed: in.lower.placement.store_backed,
+        deferred_lists: flags.deferred_lists,
+        iteration: has_iter || lf.is_not_null,
+        may_grow: flags.may_grow,
+        shared: in.program.shared_types
+    }
+
+    const object: ObjectContext = {
+        layout_only: in.mode.object_layout,
+        thread_return: in.allow_thread_return,
+        projection_layout: match {
+            lf.is_not_null => lf.layout,
+            _ => null
+        },
+        symbol_types: in.body.symbols.types,
+        borrowed: state_plan.borrowed,
+        cache_reads: in.lower.cache_reads
+    }
+
+    const iter_inline_lists = has_iter ? iter_stack[iter_i].inline_lists : false
+
+    const scope = buildScopeSource({
+        flags,
+        program: in.program,
+        body: in.body,
+        used: in.lower.used,
+        mutable_symbols: in.lower.symbols.mutable_symbols,
+        in_place_state: in.lower.loop_state_symbol,
+        loop_symbols: match {
+            lf.is_not_null => lf.symbols,
+            _ => null
+        },
+        iter_stack,
+        scope_iteration: in.mode.scope_iteration
+    })
+
+    const call_mode: CallMode = in.mode.call ?? {
+        borrowed: false,
+        pointer: null,
+        local: null,
+        op: null
+    }
+
+    const call = buildCallInput({
+        state_active: flags.state_active,
+        allows_allocation: flags.allows_allocation,
+        program: in.program,
+        body: in.body,
+        mode: call_mode,
+        direct: in.mode.call.is_not_null
+    })
+
+    const lc = in.lower.loop_capacities
+
+    const loop_caps: LoopCapacityScope? = match {
+        lc.is_not_null => {
+            type_id: lc.type_id,
+            target_name:
+                resolveCapTargetName(lc.seed_name, lc.state_symbol, in.lower.names),
+            entries: lc.entries
+        },
+        _ => null
+    }
+
+    const scratch_idx: u64 = in.id
+
+    const scratch: bool? = match {
+        scratch_idx < in.lower.placement.scratch_sites.length =>
+            in.lower.placement.scratch_sites[scratch_idx],
+        _ => null
+    }
+
+    const is_template = exprs.kinds[in.id] == ExpressionKind.Template
+
+    const empty_sa: ParallelStringAppendLoop[] = []
+
+    const sa_loops = match !has_iter && is_template {
+        true => reverseStringAppends(in.lower.string_appends, in.lower.names),
+        _ => empty_sa
+    }
+
+    const loop_context: LoopContext = {
+        scratch_loops: in.lower.placement.scratch_loops,
+        slot_counts: in.program.slot_counts,
+        symbol_count: in.body.symbols.names.length,
+        fields_allowed: lf.is_null && !has_iter && in.lower.capture.is_null,
+        identity_free_functions: in.program.identity_free_functions
+    }
+
+    const collection_loop: CollectionLoopFields? = match {
+        lf.is_not_null => { type_id: lf.type_id, seed: lf.seed },
+        _ => null
+    }
+
+    const ts = in.mode.task_start
+
+    const task_start: TaskStartInput? = match {
+        ts.is_not_null => {
+            source: ts,
+            auxiliary_base: in.lower.auxiliary.tags.length,
+            process: in.body.entry_flags.body_process,
+            borrow_input: flags.borrow_input
+        },
+        _ => null
+    }
+
+    const mat = in.mode.materialize
+
+    const materialize: MaterializeInput? = match {
+        mat.is_not_null => {
+            constructed_outputs: in.program.constructed_outputs,
+            evaluation: mat.evaluation
+        },
+        _ => null
+    }
+
+    return {
+        conversion,
+        references,
+        store,
+        projection,
+        types: in.program.types,
+        id: in.id,
+        expressions: {
+            kinds: exprs.kinds,
+            types: exprs.types,
+            lhs: exprs.lhs,
+            rhs: exprs.rhs,
+            extra: exprs.extra,
+            strings: exprs.strings
+        },
+        core_expressions: exprs,
+        functions: {
+            externals: in.program.functions.externals,
+            external: in.program.functions.external
+        },
+        native_names: in.program.native_modules.import_names,
+        renewals: plan.renewals,
+        used: in.lower.used,
+        inline_lists: iter_inline_lists,
+        scratch,
+        resume: in.resume,
+        update,
+        collection_loop,
+        loop_capacities: loop_caps,
+        collection_layout: in.mode.collection_layout,
+        collection_removed: in.mode.collection_removed,
+        named: in.program.type_names.is_not_null,
+        comparisons: in.lower.comparisons,
+        object,
+        value_mode: in.mode.value_mode,
+        match_layout: in.mode.match_layout,
+        transform: in.transform,
+        scope,
+        task_start,
+        call,
+        materialize,
+        growth: in.mode.growth,
+        string_append_loops: sa_loops,
+        loop_mode: in.mode.loop_mode,
+        loop_context
+    }
+}
+
+function resolveCapTargetName(
+    seed_name: u8[]?,
+    state_symbol: u32,
+    names: u8[][]
+): u8[] {
+    if (seed_name.is_not_null) {
+        return seed_name
+    }
+
+    const idx: u64 = state_symbol
+
+    if (idx < names.length) {
+        return names[idx]
+    }
+
+    return []
+}
+
+function reverseStringAppends(
+    items: StringAppendLoop[],
+    names: u8[][]
+): ParallelStringAppendLoop[] {
+    if (items.is_empty) {
+        return []
+    }
+
+    const empty: ParallelStringAppendLoop[] = []
+
+    return loop({
+        idx: items.length,
+        out: empty
+    }, {
+        while: s => s.idx.is_positive,
+        next: s => {
+            s.idx -= 1
+            const item = items[s.idx]
+            const sym: u64 = item.state_symbol
+            const state_name = match sym < names.length {
+                true => encoding.decodeUtf8(names[sym]),
+                _ => item.state_name
+            }
+
+            s.out = s.out.push({
+                buf_names: item.buf_names,
+                init_names: item.init_names,
+                state_name,
+                state_type_id: item.state_type_id,
+                matches: item.matches
+            }).value
+        },
+        return: s => s.out
+    })
+}

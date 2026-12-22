@@ -5,7 +5,11 @@ import {
 } from "@/analysis/statements/traversal/execute"
 
 import type { Receipt } from "@/analysis/expressions/evaluate"
-import type { Input as StmtInput } from "@/analysis/statements/traversal/execute"
+import type { EmitState } from "@/analysis/lower_state/emit"
+import type {
+    RequestEnvelope,
+    Input as StmtInput
+} from "@/analysis/statements/traversal/execute"
 import type {
     Body,
     StatementsSource,
@@ -13,7 +17,8 @@ import type {
 } from "../functions/body/execute/phase"
 
 export type Input = {
-    source: Body,
+    emit: EmitState,
+    source: Body.Omit("emit"),
     abi_state: bool,
     statements: StatementsSource,
     sync: StatementsSync,
@@ -23,17 +28,15 @@ export type Input = {
     receipt?: Receipt
 }
 
-export type Output = StmtRequest
+export type Output = RequestEnvelope
 
 export default function (in: Input): Output {
-    const { source, statements, sync, prior, receipt } = in
+    const { emit, source, statements, sync, prior, receipt } = in
 
     const empty_bools: bool[] = []
 
     const start: StmtInput = {
         context: {
-            frame: source.frame,
-            writer: source.writer,
             control: source.transaction.control,
             expressions: source.placement.expressions,
             types: source.placement.types,
@@ -85,10 +88,13 @@ export default function (in: Input): Output {
     }
 
     if (prior.is_null) {
-        return StmtRequest.Start(start)
+        return {
+            emit,
+            request: StmtRequest.Start(start)
+        }
     }
 
-    return match prior {
+    const request = match prior {
         StmtOutcome.FlatWork(fw) =>
             match {
                 receipt.is_null => StmtRequest.Start(start),
@@ -137,5 +143,10 @@ export default function (in: Input): Output {
                     }
             },
         StmtOutcome.Result(_) => StmtRequest.Start(start)
+    }
+
+    return {
+        emit,
+        request
     }
 }

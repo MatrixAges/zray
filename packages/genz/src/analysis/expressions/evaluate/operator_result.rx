@@ -1,25 +1,35 @@
 <Module>
     <Type from="operator" as="Operator" />
+    <Type from="@/analysis/lower_state/emit" as="Emit" />
     <Type from="../../tasks/parallel/execute/model" as="Parallel" />
 
-    <Args in={Parallel.OperatorInput} out={Parallel.Dispatch} />
+    <Args
+        in={Parallel.OperatorInput}
+        out={{
+            emit: Emit.EmitState,
+            dispatch: Parallel.Dispatch.Omit("emit")
+        }}
+    />
 
     <If on={$in.state.binary.is_not_null}>
         <If on={$in.state.left.is_null}>
             <Return
                 value={{
-                    pending: Parallel.PendingState.Operands({
-                        ...$in.state,
-                        left: $in.value
-                    }),
-                    work: {
-                        expression: {
-                            id: $in.state.binary.right_ir,
-                            layout: false
-                        }
-                    },
-                    uses_context: false,
-                    uses_io: false
+                    emit: $in.emit,
+                    dispatch: {
+                        pending: Parallel.PendingState.Operands({
+                            ...$in.state,
+                            left: $in.value
+                        }),
+                        work: {
+                            expression: {
+                                id: $in.state.binary.right_ir,
+                                layout: false
+                            }
+                        },
+                        uses_context: false,
+                        uses_io: false
+                    }
                 }}
             />
         </If>
@@ -27,7 +37,10 @@
         <Call
             module="binary/resolved"
             in={{
-                source: $in.state.binary,
+                source: {
+                    ...$in.state.binary,
+                    emit: $in.emit
+                },
                 conversion: $in.conversion,
                 left: $in.state.left.or_zero,
                 right: $in.value
@@ -36,9 +49,12 @@
 
         <Return
             value={{
-                expression: $ctx.resolved,
-                uses_context: false,
-                uses_io: false
+                emit: $ctx.resolved.emit,
+                dispatch: {
+                    expression: $ctx.resolved.value,
+                    uses_context: false,
+                    uses_io: false
+                }
             }}
         />
     </If>
@@ -48,23 +64,30 @@
             fn="unary_result"
             in={{
                 ...$in.state.unary.omit("operand"),
+                emit: $in.emit,
                 value: $in.value
             }}
         />
 
         <Return
             value={{
-                expression: $ctx.unary_result,
-                uses_context: false,
-                uses_io: false
+                emit: $ctx.unary_result.emit,
+                dispatch: {
+                    expression: $ctx.unary_result.value,
+                    uses_context: false,
+                    uses_io: false
+                }
             }}
         />
     </If>
 
     <Return
         value={{
-            uses_context: false,
-            uses_io: false
+            emit: $in.emit,
+            dispatch: {
+                uses_context: false,
+                uses_io: false
+            }
         }}
     />
 </Module>

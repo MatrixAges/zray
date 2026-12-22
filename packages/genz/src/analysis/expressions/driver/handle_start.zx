@@ -1,0 +1,327 @@
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import { Mode as LoopMode } from "@/analysis/iteration/layout/model"
+
+import handleStartBorrow from "./handle_start_borrow"
+import handleStartLoop from "./handle_start_loop"
+import handleStartResolve from "./handle_start_resolve"
+import { FrameKind, NextAction } from "./model"
+import {
+    emptyMode,
+    pushTagFrame
+} from "./modes"
+import { applyCacheRead } from "./plan"
+
+import type { Probe } from "@/analysis/expressions/cache"
+import type { ActiveBody, LowerState, ProgramContext } from "@/analysis/lower_state"
+import type { Input as TaskStartSource } from "@/analysis/tasks/start/execute/request"
+import type { FrameStack, StartConsumeAction, StartExprAction } from "./model"
+
+export type Input = {
+    lower: LowerState,
+    frames: FrameStack,
+    next: NextAction,
+    program: ProgramContext,
+    body: ActiveBody
+}
+
+export type Output = {
+    lower: LowerState,
+    frames: FrameStack,
+    next: NextAction
+}
+
+export default function (in: Input): Output {
+    switch (in.next.tag_name) {
+        case "StartExpr":
+            return match in.next {
+                NextAction.StartExpr(ev) => startExpr(
+                    { lower: in.lower, frames: in.frames, ev },
+                    in.body.expressions.kinds
+                ),
+                _ => ({ lower: in.lower, frames: in.frames, next: in.next })
+            }
+
+        case "StartEvalExpr":
+            return match in.next {
+                NextAction.StartEvalExpr(ev) => ({
+                    lower: in.lower,
+                    frames: pushKind(in.frames, FrameKind.EvalExpr, ev.id),
+                    next: NextAction.StartExpr({
+                        id: ev.id,
+                        probe: ev.probe ?? { checked: false, value: null }
+                    })
+                }),
+                _ => ({ lower: in.lower, frames: in.frames, next: in.next })
+            }
+
+        case "StartOperand":
+            return match in.next {
+                NextAction.StartOperand(op) => handleStartResolve({
+                    lower: in.lower,
+                    frames: in.frames,
+                    request: null,
+                    operand: op,
+                    is_operand: true
+                }),
+                _ => ({ lower: in.lower, frames: in.frames, next: in.next })
+            }
+
+        case "StartResolve":
+            return match in.next {
+                NextAction.StartResolve(req) => handleStartResolve({
+                    lower: in.lower,
+                    frames: in.frames,
+                    request: req,
+                    operand: null,
+                    is_operand: false
+                }),
+                _ => ({ lower: in.lower, frames: in.frames, next: in.next })
+            }
+
+        case "StartValueMode":
+            return match in.next {
+                NextAction.StartValueMode(vm) => ({
+                    lower: in.lower,
+                    frames: pushKind(in.frames, FrameKind.FinishTerm, vm.id),
+                    next: NextAction.StartRegular({
+                        id: vm.id,
+                        mode: {
+                            ...emptyMode({}),
+                            value_mode: vm.value_mode
+                        },
+                        has_transform: false
+                    })
+                }),
+                _ => ({ lower: in.lower, frames: in.frames, next: in.next })
+            }
+
+        case "StartDiscard":
+            return match in.next {
+                NextAction.StartDiscard(id) => startDiscard(
+                    in.lower,
+                    in.frames,
+                    { id, kinds: in.body.expressions.kinds }
+                ),
+                _ => ({ lower: in.lower, frames: in.frames, next: in.next })
+            }
+
+        case "StartConsume":
+            return match in.next {
+                NextAction.StartConsume(sc) => startConsume(
+                    in.lower,
+                    in.frames,
+                    { sc, types: in.body.expressions.types }
+                ),
+                _ => ({ lower: in.lower, frames: in.frames, next: in.next })
+            }
+
+        case "StartBorrow":
+            return match in.next {
+                NextAction.StartBorrow(borrow) => handleStartBorrow({
+                    lower: in.lower,
+                    frames: in.frames,
+                    borrow,
+                    body: in.body
+                }),
+                _ => ({ lower: in.lower, frames: in.frames, next: in.next })
+            }
+
+        case "StartTask":
+            return match in.next {
+                NextAction.StartTask(task) => handleStartTask(in.lower, in.frames, task),
+                _ => ({ lower: in.lower, frames: in.frames, next: in.next })
+            }
+
+        case "StartPointer":
+            return match in.next {
+                NextAction.StartPointer(pt) => ({
+                    lower: in.lower,
+                    frames: pushKind(in.frames, FrameKind.PointerResult, pt.argument),
+                    next: NextAction.StartRegular({
+                        id: pt.argument,
+                        mode: {
+                            ...emptyMode({}),
+                            call: {
+                                borrowed: false,
+                                pointer: true,
+                                local: null,
+                                op: {
+                                    function: pt.function_id,
+                                    operand: pt.argument,
+                                    mapping: [],
+                                    bind: pt.bind
+                                }
+                            }
+                        },
+                        has_transform: false
+                    })
+                }),
+                _ => ({ lower: in.lower, frames: in.frames, next: in.next })
+            }
+
+        case "LoopCapNext":
+            return handleStartLoop({
+                lower: in.lower,
+                frames: in.frames,
+                is_cap_next: true,
+                program: in.program,
+                body: in.body
+            })
+
+        case "LoopAfterChild":
+            return handleStartLoop({
+                lower: in.lower,
+                frames: in.frames,
+                is_cap_next: false,
+                program: in.program,
+                body: in.body
+            })
+
+        default:
+            return { lower: in.lower, frames: in.frames, next: in.next }
+    }
+}
+
+function pushKind(frames: FrameStack, kind: FrameKind, id: u32): FrameStack {
+    return pushTagFrame({ frames, kind, id })
+}
+
+function startExpr(
+    req: { lower: LowerState, frames: FrameStack, ev: StartExprAction },
+    kinds: ExpressionKind[]
+): Output {
+    const id = req.ev.id
+    const probe: Probe = req.ev.probe ?? { checked: false, value: null }
+    const is_sys = kinds[id] == ExpressionKind.SystemOp
+
+    if (req.lower.iteration_stack.is_not_empty && !is_sys) {
+        return {
+            lower: req.lower,
+            frames: pushKind(req.frames, FrameKind.FinishTerm, id),
+            next: NextAction.StartBuffered({ id, probe })
+        }
+    }
+
+    if (req.lower.iteration_stack.is_empty) {
+        const read = applyCacheRead({ lower: req.lower, id, probe })
+        const read_val = read.value
+
+        if (read_val.is_not_null) {
+            return {
+                lower: read.lower,
+                frames: req.frames,
+                next: NextAction.ReturnValue(read_val)
+            }
+        }
+
+        return {
+            lower: read.lower,
+            frames: pushKind(req.frames, FrameKind.FinishTerm, id),
+            next: NextAction.StartRegular({
+                id,
+                mode: emptyMode({}),
+                has_transform: false
+            })
+        }
+    }
+
+    return {
+        lower: req.lower,
+        frames: pushKind(req.frames, FrameKind.FinishTerm, id),
+        next: NextAction.StartRegular({
+            id,
+            mode: emptyMode({}),
+            has_transform: false
+        })
+    }
+}
+
+function startDiscard(
+    lower: LowerState,
+    frames: FrameStack,
+    req: { id: u32, kinds: ExpressionKind[] }
+): Output {
+    if (req.kinds[req.id] != ExpressionKind.Iteration) {
+        return {
+            lower,
+            frames,
+            next: NextAction.StartExpr({
+                id: req.id,
+                probe: { checked: false, value: null }
+            })
+        }
+    }
+
+    return {
+        lower,
+        frames: pushKind(frames, FrameKind.DiscardResult, req.id),
+        next: NextAction.StartRegular({
+            id: req.id,
+            mode: {
+                ...emptyMode({}),
+                loop_mode: { mode: LoopMode.Discard, consumer: null }
+            },
+            has_transform: false
+        })
+    }
+}
+
+function startConsume(
+    lower: LowerState,
+    frames: FrameStack,
+    req: { sc: StartConsumeAction, types: u32[] }
+): Output {
+    const c = req.sc.consumer
+
+    if (c.is_null) {
+        return {
+            lower,
+            frames,
+            next: NextAction.StartExpr({
+                id: req.sc.id,
+                probe: { checked: false, value: null }
+            })
+        }
+    }
+
+    const c_res: u64 = c.result
+    const result_type = c_res < req.types.length ? req.types[c_res] : 0
+
+    return {
+        lower,
+        frames: pushKind(frames, FrameKind.ConsumeResult, req.sc.id),
+        next: NextAction.StartRegular({
+            id: req.sc.id,
+            mode: {
+                ...emptyMode({}),
+                loop_mode: {
+                    mode: LoopMode.Consume,
+                    consumer: {
+                        symbol: c.symbol,
+                        result: c.result,
+                        result_type,
+                        layout: c.layout
+                    }
+                }
+            },
+            has_transform: false
+        })
+    }
+}
+
+function handleStartTask(
+    lower: LowerState,
+    frames: FrameStack,
+    task: TaskStartSource
+): Output {
+    return {
+        lower,
+        frames: pushKind(frames, FrameKind.TaskResult, task.task),
+        next: NextAction.StartRegular({
+            id: task.task,
+            mode: { ...emptyMode({}), task_start: task },
+            has_transform: false
+        })
+    }
+}

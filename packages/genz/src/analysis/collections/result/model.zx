@@ -1,15 +1,15 @@
-import type { AstCapture, AstWriter } from "ast_rows"
-import type { Lowering } from "lowering_host"
+import type { AstCapture } from "ast_rows"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Input as Bases } from "@/ast/context"
 import type { Input as ConversionSource } from "../../state/conversion"
-import type {
-    Published as ConversionPublication
-} from "../../state/conversion/emit/lowering/execute_model"
 import type {
     Input as Conversion,
     State as ConversionState,
     Output as Emission
-} from "../../state/conversion/emit/model"
+} from "../../state/conversion/emit"
+import type {
+    Published as ConversionPublication
+} from "../../state/conversion/emit/lowering/execute_model"
 import type { Input as Resources } from "../../state/resources/resolve"
 
 export type Input = {
@@ -38,8 +38,7 @@ export type Preparation = {
 }
 
 export type Execution = {
-    frame: Lowering,
-    writer: AstWriter,
+    emit: EmitState,
     source: Input.Omit("members"),
     preparation: Preparation
 }
@@ -59,7 +58,7 @@ export type Publication = Member.Pick("state", "value") & {
 }
 
 export type PrepareCursor = {
-    writer: AstWriter,
+    emit: EmitState,
     capture?: AstCapture,
     preparation: Preparation,
     members: Conversion?[],
@@ -67,6 +66,8 @@ export type PrepareCursor = {
     running: bool
 }
 
-export { origin as readAstOrigin, astFieldCount } from "@/ast/rows"
+export { emitOrigin } from "@/analysis/lower_state/emit"
 
-export type Published = ConversionPublication
+export type Published = ConversionPublication & {
+    emit: EmitState
+}

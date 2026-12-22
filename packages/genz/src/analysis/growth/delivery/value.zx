@@ -1,4 +1,4 @@
-import { origin } from "@/ast/rows"
+import { emitOrigin } from "@/analysis/lower_state/emit"
 
 import { Operation } from "../const"
 
@@ -15,7 +15,7 @@ export default function (in: Input): Output {
 
     return {
         source: {
-            ...origin(request.writer).omit("field_base"),
+            ...emitOrigin(request.emit).omit("field_base"),
             operation: Operation.Renew,
             element: 0,
             value,

@@ -1,19 +1,23 @@
 import { AstPayloadOwnership } from "ast_rows"
 
 import { identifierRows } from "@/analysis/aggregate/binding"
-import { astExpressionCount, publish as publishAstRows } from "@/ast/rows"
+import { emitPublish } from "@/analysis/lower_state/emit"
 
 import { Completion } from "../../model"
 
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Input as Request } from "../model"
 
 export type Input = [Request, Completion]
 
-export type Output = u32?
+export type Output = {
+    emit: EmitState,
+    condition?: u32
+}
 
 export default function (in: Input): Output {
     const [request, completion] = in
-    const { writer, changed_name } = request
+    const { emit, changed_name } = request
 
     const skip =
         completion == Completion.Prepared ||
@@ -21,20 +25,26 @@ export default function (in: Input): Output {
         changed_name.is_empty
 
     if (skip) {
-        return null
+        return {
+            emit,
+            condition: null
+        }
     }
 
-    const condition = astExpressionCount(writer)
+    const condition = emit.log.expr_count
 
-    const published = publishAstRows([
-        writer,
-        {
+    const next_emit = emitPublish({
+        state: emit,
+        publication: {
             expression: {
                 source: identifierRows(changed_name),
                 ownership: AstPayloadOwnership.Borrowed
             }
         }
-    ])
+    }).state
 
-    return condition
+    return {
+        emit: next_emit,
+        condition
+    }
 }

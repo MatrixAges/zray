@@ -1,0 +1,23 @@
+import { take as takeRequest } from "../../functions/requests"
+
+import type {
+    TakeFunctionRequestInput as Input,
+    TakeFunctionRequestOutput as Output
+} from "./model"
+
+export default function (in: Input): Output {
+    const taken = takeRequest({
+        ids: in.state.function_requests.ids,
+        forms: in.state.function_requests.forms,
+        next: in.state.function_requests.next,
+        externals: in.externals
+    })
+
+    return {
+        state: {
+            ...in.state,
+            function_requests.next: taken.next
+        },
+        taken
+    }
+}

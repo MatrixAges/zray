@@ -7,6 +7,7 @@
         <Return
             value={{
                 ...$in.cursor,
+                emit: $in.result.emit,
                 pending: $in.result.work
             }}
         />
@@ -17,16 +18,12 @@
 
             <If on={$ctx.transfer_operand.cached.is_not_null}>
                 <Call
-                    fn="@/ast/rows/publish"
-                    in={[
-                        $in.cursor.writer,
-                        {
-                            expression_binding: {
-                                id: $ctx.transfer_operand.id,
-                                value: $ctx.transfer_operand.cached
-                            }
-                        }
-                    ]}
+                    fn="@/analysis/lower_state/emit.emitBindExpression"
+                    in={{
+                        state: $in.result.emit,
+                        id: $ctx.transfer_operand.id,
+                        value: $ctx.transfer_operand.cached
+                    }}
                 />
 
                 <Call
@@ -34,6 +31,7 @@
                     in={[
                         {
                             ...$in.cursor,
+                            emit: $ctx.emitBindExpression,
                             pending: null
                         },
                         null
@@ -46,7 +44,11 @@
                     <Call
                         fn="transfer_request"
                         in={[
-                            $in.cursor,
+                            {
+                                ...$in.cursor,
+                                emit: $in.result.emit,
+                                pending: null
+                            },
                             $ctx.transfer_operand.id,
                             $ctx.require_row
                         ]}
@@ -69,23 +71,20 @@
                     />
 
                     <Call
-                        fn="@/ast/rows/publish"
-                        in={[
-                            $in.cursor.writer,
-                            {
-                                expression_binding: {
-                                    id: $ctx.transfer_operand.id,
-                                    value: $ctx.execute.root
-                                }
-                            }
-                        ]}
+                        fn="@/analysis/lower_state/emit.emitBindExpression"
+                        in={{
+                            state: $ctx.execute.emit,
+                            id: $ctx.transfer_operand.id,
+                            value: $ctx.execute.root
+                        }}
                     />
 
                     <Call
                         fn="advance_transfer"
                         in={[
                             {
-                                ...$in.cursor.omit("history", "pending"),
+                                ...$in.cursor.omit("history"),
+                                emit: $ctx.emitBindExpression,
                                 history: $ctx.append,
                                 pending: null
                             },

@@ -1,3 +1,5 @@
+import type { ExpressionExtensions, FieldRows } from "ast_rows"
+import type { EmitState } from "@/analysis/lower_state/emit"
 import type { State as Context, Input as Bases, Variables } from "@/ast/context"
 import type {
     FunctionColumns as Functions,
@@ -7,14 +9,17 @@ import type { ModelColumns as Expressions } from "@/ast/expressions"
 import type { Columns as Forms } from "@/ast/expressions/forms/model"
 import type { Columns as Statements } from "@/ast/statements"
 
-export type Input = {
-    writer: AstWriter,
+export type Source = {
     mapping: u32[],
     readable: bool[],
     store_count: u64,
     pending_name: u8[],
     bases: Bases,
     declaration_base: u32
+}
+
+export type Input = Source & {
+    emit: EmitState
 }
 
 export type Extra = ExpressionExtensions.Pick(
@@ -29,7 +34,7 @@ export type Extra = ExpressionExtensions.Pick(
 )
 
 export type State = {
-    source: Input,
+    source: Source,
     context: Context,
     extra: Extra,
     fields: FieldRows,
@@ -67,5 +72,3 @@ export type Output = {
     serial: u64,
     valid: bool
 }
-
-import type { AstWriter, ExpressionExtensions, FieldRows } from "ast_rows"

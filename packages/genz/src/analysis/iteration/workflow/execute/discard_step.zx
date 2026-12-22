@@ -1,22 +1,26 @@
 import { AstPayloadOwnership } from "ast_rows"
 
-import { publish as publishAstRows } from "@/ast/rows"
+import { emitPublish } from "@/analysis/lower_state/emit"
 import { empty as emptyStatements } from "@/ast/statements"
 import { StatementsKind } from "@/printer/model"
 
-import type { AstWriter, StatementRows } from "ast_rows"
+import type { StatementRows } from "ast_rows"
+import type { EmitState as LowerEmit } from "@/analysis/lower_state/emit"
 import type { Tracker } from "../../state/model"
 
 export type Input = {
-    writer: AstWriter,
+    emit: LowerEmit,
     value: u32,
     mark?: Tracker
 }
 
-export type Output = u32
+export type Output = {
+    emit: LowerEmit,
+    count: u32
+}
 
 export default function (in: Input): Output {
-    const { writer, value, mark } = in
+    const { emit, value, mark } = in
 
     const base = emptyStatements({})
 
@@ -43,15 +47,18 @@ export default function (in: Input): Output {
         }
     }
 
-    const published = publishAstRows([
-        writer,
-        {
+    const next_emit = emitPublish({
+        state: emit,
+        publication: {
             statement: {
                 source: stmt_rows,
                 ownership: AstPayloadOwnership.Borrowed
             }
         }
-    ])
+    }).state
 
-    return mark.is_not_null ? 2 : 1
+    return {
+        emit: next_emit,
+        count: mark.is_not_null ? 2 : 1
+    }
 }
