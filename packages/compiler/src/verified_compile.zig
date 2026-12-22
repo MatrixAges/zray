@@ -227,6 +227,11 @@ fn checkRequirements(allocator: std.mem.Allocator, options: Options, program: co
 
     defer first_buf.deinit();
 
+    var line_arena = std.heap.ArenaAllocator.init(allocator);
+
+    defer line_arena.deinit();
+
+    var lines: compiler.loop_copy.LineCache = .empty;
     var first_src: ?usize = null;
 
     for (conflicts, 0..) |c, idx| {
@@ -237,7 +242,9 @@ fn checkRequirements(allocator: std.mem.Allocator, options: Options, program: co
 
         if (idx == 0) first_src = si;
 
-        try compiler.loop_copy.formatConflict(if (idx == 0) &first_buf.writer else options.writer, path, text, c);
+        const offsets = try compiler.loop_copy.cachedLines(&lines, line_arena.allocator(), path, text);
+
+        try compiler.loop_copy.formatConflictWithLines(if (idx == 0) &first_buf.writer else options.writer, path, text, c, offsets);
     }
 
     const raw = std.mem.trimEnd(u8, first_buf.written(), "\r\n");

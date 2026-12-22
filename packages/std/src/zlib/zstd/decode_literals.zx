@@ -201,10 +201,9 @@ function decodeOneStream(stream: u8[], count: u64, table: HuffTable): u8[] {
 
     const res = loop({
         bit_pos: rev.bit_pos,
-        out,
-        err: false
+        out
     }, {
-        while: s => !s.err && s.out.length < count,
+        while: s => s.out.length < count,
         next: s => {
             const peek = readRevBits({
                 data: rev.data,
@@ -217,18 +216,14 @@ function decodeOneStream(stream: u8[], count: u64, table: HuffTable): u8[] {
             const nb: u64 = table.num_bits[peek.value]
 
             if (nb.is_zero || s.bit_pos + nb > rev.total_bits) {
-                s.err = true
-            } else {
-                s.bit_pos += nb
-                s.out = s.out.appendAssumeCapacity(sym)
+                throw error.UnexpectedEndOfLiteralStream
             }
+
+            s.bit_pos += nb
+            s.out = s.out.appendAssumeCapacity(sym)
         },
         return: s => s
     })
-
-    if (res.err) {
-        throw error.UnexpectedEndOfLiteralStream
-    }
 
     if (res.bit_pos != rev.total_bits) {
         throw error.InvalidBitStream

@@ -1,3 +1,4 @@
+import lineMap from "./line_map"
 import { ConflictReason, WarningKind } from "./model"
 
 import type { FormatInput } from "./model"
@@ -8,28 +9,12 @@ export type Output = string
 
 export default function (in: Input): Output {
     const raw = in.source.bytes
-    const start = in.warning.span_start < raw.length ? in.warning.span_start : raw.length
 
-    const loc = loop({
-        pos: 0,
-        line: 1,
-        column: 1
-    }, {
-        while: s => s.pos < start,
-        next: s => {
-            if (raw[s.pos] == 10) {
-                s.line += 1
-                s.column = 1
-            } else {
-                s.column += 1
-            }
-
-            s.pos += 1
-        },
-        return: s => ({
-            line: s.line,
-            column: s.column
-        })
+    const loc = lineMap({
+        source: raw,
+        line_offsets: in.line_offsets,
+        start: in.warning.span_start,
+        witness: in.warning.alias_span_start
     })
 
     const op_name = match in.warning.kind {
@@ -59,29 +44,6 @@ export default function (in: Input): Output {
 
     const label = `${op_name} on`
 
-    const witness_line = match {
-        in.warning.alias_span_start.is_not_null => loop({
-            pos: 0,
-            line: 1,
-            limit: match {
-                in.warning.alias_span_start < raw.length =>
-                    in.warning.alias_span_start,
-                _ => raw.length
-            }
-        }, {
-            while: s => s.pos < s.limit,
-            next: s => {
-                if (raw[s.pos] == 10) {
-                    s.line += 1
-                }
-
-                s.pos += 1
-            },
-            return: s => s.line
-        }),
-        _ => loc.line
-    }
-
     const has_source = raw.is_not_empty
     const witness_offset = in.warning.alias_span_start ?? in.warning.span_start
 
@@ -91,7 +53,7 @@ export default function (in: Input): Output {
     }
 
     const witness_loc = match {
-        has_source => `line ${witness_line}`,
+        has_source => `line ${loc.witness_line}`,
         _ => `byte offset ${witness_offset}`
     }
 
@@ -109,24 +71,24 @@ export default function (in: Input): Output {
 
         return match in.warning.reason {
             ConflictReason.SubsequentRef =>
-                `${prefix} because '${alias_label}' is still live at ${witness_loc}; remove the later reference, wrap with explicit copy(${target}), or move shared state to <State>\n`,
+                `${prefix} because '${alias_label}' is still live at ${witness_loc}; reorder reads so '${alias_label}' is not used after ${op_loc}, or wrap with explicit copy(${target})\n`,
             ConflictReason.LoopCapture =>
-                `${prefix} because '${target}' is captured from outside the enclosing loop at ${witness_loc}; pass it through loop state, wrap with explicit copy(${target}), or move shared state to <State>\n`,
+                `${prefix} because '${target}' is captured from outside the enclosing loop at ${witness_loc}; thread '${target}' through loop state or wrap with explicit copy(${target})\n`,
             ConflictReason.AliasBinding =>
-                `${prefix} because '${alias_label}' at ${witness_loc} aliases it across ${op_loc}; remove the alias, wrap with explicit copy(${target}), or move shared state to <State>\n`,
+                `${prefix} because '${alias_label}' at ${witness_loc} aliases it across ${op_loc}; remove the alias or wrap with explicit copy(${target})\n`,
             ConflictReason.BorrowedInput => match {
                 in.warning.kind == WarningKind.MutatingCall &&
                     in.warning.alias_name.is_not_null =>
-                    `${prefix} because '${target}' is a read-only borrow from input (mutated inside '${in.warning.alias_name}'); wrap with explicit copy(${target}) to create an owned copy, or move shared state to <State>\n`,
+                    `${prefix} because '${target}' is a read-only borrow from input (mutated inside '${in.warning.alias_name}'); wrap with explicit copy(${target}) to create an owned mutable copy\n`,
                 _ =>
-                    `${prefix} because '${target}' is a read-only borrow from input; wrap with explicit copy(${target}) to create an owned copy, or move shared state to <State>\n`
+                    `${prefix} because '${target}' is a read-only borrow from input; wrap with explicit copy(${target}) to create an owned mutable copy\n`
             },
             ConflictReason.MissingCapacity =>
                 `${prefix} because '${target}' was not pre-allocated with Array.withCapacity(n) or Array.filled(n, value); pre-allocate it before calling ${op_name}\n`,
             ConflictReason.ReadonlyConstant =>
                 `${prefix} because '${target}' references read-only constant or literal storage; wrap with explicit copy(${target}) to create an owned mutable copy\n`,
             _ =>
-                `${prefix} because its storage is shared across uses; remove the conflicting reference, wrap with explicit copy(${target}), or move shared state to <State>\n`
+                `${prefix} because its storage is shared across uses; remove the conflicting reference, wrap with explicit copy(${target}), or move cross-call shared state to <State>\n`
         }
     }
 

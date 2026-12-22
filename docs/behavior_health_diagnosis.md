@@ -1,23 +1,23 @@
 # 行为健康诊断
 
-- **最新更新时间**：`2026-12-22 15:05`
-- **当前状态**：**健康（13:08 全部纠偏项已落实；无止损指令，按当前计划继续推进；严禁切新会话）**
+- **最新更新时间**：`2026-12-22 17:08`
+- **当前状态**：**健康（`15:05` 事项与 `AR-15`/`DX-24` 已合入；无止损指令，继续按 `plan-570` 正常收尾；严禁切新会话）**
 - **目标会话**：`11aa87e1-3710-49b5-ba56-3bbfc5b59495`（手动 `/goal` 会话，严禁开新会话、严禁调 `relay_goal_session.py`；严禁放宽 `scripts/smoke_stage1.py` 默认阈值 `1200MB / 12.0s`）
 
 ## 1. 当前进展核实
 
-- `13:08` 诊断要求已全部闭环：`DX-22`/`AR-17` + `DX-27`（统一 `discard_operand.zx`）、`DX-26`（`.omit`/`.pick` 零拷贝下推与表达式级 `reference_storage` 块级收口）均已提交推送（`14f2cde29`、`ef445f4de`），`HANDOFF.md` 已同步为 `CODEX_DELEGATION=on`。
-- `smoke_stage1.py` 空闲成绩连续向好：`11.53s`（`439–440 MB`）→ `11.32s`（`428–432 MB`）→ **`11.26s`（`422–427 MB`，`14.21 MB`）**，距 `12.0s` 红线余量从 `0.54s` 扩至 **`0.72s`**（仍建议后续专项继续留意耗时余量）。
-- `plan-569`（`AR-15` + `DX-24`）已先建计划、按 `CODEX_DELEGATION=on` 并发推进并进入集成收尾。
+- `ac6d0869f` 已合入 `AR-15` + `DX-24`（全仓净删 `-1,314` 行），三阶段逐字节一致晋升 `w569-stage3`（`14.25 MB`）；空闲 3× `smoke_stage1.py` 为 `11.39s / 11.34s / 11.29s`（均值 **`11.34s`**，峰值 RSS **`425–428 MB`**），较上次 `11.26s` 慢 `0.08s`，距 `12.0s` 红线余量 **`0.66s`**，后续需持续留意耗时余量。
+- `plan-570` 先建计划再按 4 轨并发推进并回收销毁全部子会话，首轮定向验证已通过 297/298 项，仅余 `dx123:1734`（`DX-28` 枚举穷举测试）正在定位。
 
-## 2. 本轮新增待办与轻量提醒（不打断在途 `plan-569`）
+## 2. 本轮新增待办与轻量提醒（不打断在途 `plan-570`）
 
-1. **已自动排入 `DX-28`（[docs/todos_self_hosted.md](todos_self_hosted.md)）：枚举 `match` 无 `_ =>` 穷举校验与发射**：
-    - `plan-569` 新增 `packages/compiler/src/zx/modules/intrinsic/state_api_name.zx:8-17` 触发 `syntax: match requires a final _ => result branch`。
-    - 经源码核查，解析器 `match_variant_arms.zx:36` 已接受 `Enum.Variant => expr`，缺口在 `matching/{subject.zx:78-88,next.zx:20-45}` 仅对 `Kind.TaggedUnion` 开放无 `_ =>` 穷举（影响全仓 82+ 处 `return match in { ... }`）。
-    - **处置**：**严禁在 `plan-569` 夹带修改 `matching/`**（遵守 `AR-31`）；当前 `state_api_name.zx` 先补临时 `_ =>` 完成 `plan-569` 验证与收口，后续将 `DX-28` 作为独立编译器小项处理。
-2. **在途 `plan-569` 留意两处小债（收口后随既有计划自然消除）**：
-    - 当前 `PROD_ZIG +433/-156`（净 `+277`，`MAX_SINGLE=+34 <= 50`、`AUDIT=PASS`），属宿主胶水；`ahead.zig:784-794` 镜像了 `pascal_to_snake.zx`（含 `Logger -> "log"`），`analyze.zig` 与 `project.zig` 各有一段 `internalUse` 复查（防语义缓存绕过），后续 `SH-4.3` 迁出 `ahead.zig` 时应统一收口、避免跨 Zig/ZX 逻辑漂移。
+1. **已自动排入 `DX-30`（[docs/todos_self_hosted.md](todos_self_hosted.md)）：自举 `std:*` 打包声明化（含 `std:bytes/scan`）、误导诊断修正与重复 `buildLineOffsets` 收口**：
+    - 经源码核查，`packages/compiler/build/standard.zig:97-116` 硬编码 17 个 `bootstrap` 模块名单并漏掉 `packages/std/modules.json:22-25` 已注册的 `std:bytes/scan`（导致 `ST-2` 声称接入后编译器/`genz` 仍零调用方）。
+    - `packages/compiler/src/zx/modules/project/execution/delivery/constants/const.zx:11,13` 对未入自举包的 `std:*` 误报 `external interfaces require a default function import` / `this module has no registered pure interfaces`，迫使本批在 `packages/genz/src/analysis/loop_copy/line_map.zx:28-45`（标量 `indexOfScalar` + `found.try_u32.or_zero` 静默截断）与 `packages/genz/src/zx/render.zig:158-170`（`+33` 行 Zig + `@intCast`）双份重写行首表。
+    - **处置**：**严禁打断或在途 `plan-570` 中夹带修改 `standard.zig` / `delivery/`**；先完成 `dx123:1734` 与 `plan-570` 正常收口，晋升 `w570-stage3` 后再按 `DX-30` 独立处理。
+2. **两项非阻断轻量提醒**：
+    - **编辑前先做局部格式与 lint 检查**：本批集成期曾在 `line_map.zx` 上连续触发 4 次 `stage1` 重建才逐个清掉语法/lint 报错；后续修改 `.zx` 后先跑局部 `zxc format --write` 与 `zxc lint` 再启动 `stage1` 构建。
+    - **后续顺手清理 `advisory.zx` 两处小债**：`packages/lint/src/policy/advisory.zx:281-283` 中 `throws()` 遇到嵌套 `Branch`/`Switch` 会提前停止下探（漏报 `if (s.err != 0) { if (...) throw ... }`），且第 `98`/`137` 行魔法数字 `13`/`14` 与 `packages/cli/src/cli/lint/policy/const.zx:27-29` 重复；待后续独立 lint 整理时收口。
 
 ## 3. 使用说明
 

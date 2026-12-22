@@ -1,5 +1,7 @@
 import decodeOptional from "core/expression_table/decode/optional"
 import { ExpressionKind } from "core/expression_table/kinds"
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
 
 import { PendingState } from "../../tasks/parallel/execute/model"
 import emitValue from "./emit_value"
@@ -34,9 +36,9 @@ export default function (in: Input): Output {
     const { emit, expressions, types, id, state_active, layout } = in
 
     const row: u64 = id
-    const kind = expressions.kinds[row]
+    const expression_kind = expressions.kinds[row]
 
-    if (kind == ExpressionKind.UnionValue) {
+    if (expression_kind == ExpressionKind.UnionValue) {
         const type_id = expressions.types[row]
         const variant: u64 = expressions.lhs[row]
         const payload_ir = decodeOptional(expressions.rhs[row])
@@ -100,6 +102,7 @@ export default function (in: Input): Output {
     const fallback = decodeOptional(expressions.extra[offset + 1])
 
     const subject_type: u64 = expressions.types[subject_ir]
+    const is_enum = kind(types.kinds[subject_type]) == Kind.Enumeration
     const variant_first: u64 = types.first[subject_type]
 
     const empty_names: u8[][] = []
@@ -120,9 +123,12 @@ export default function (in: Input): Output {
             )
             const result = expressions.extra[offset + 2 + 2 * count + state.position]
 
-            state.variant_names = state.variant_names.push(
-                types.field_names[variant_first + variant].bytes
-            ).value
+            const variant_name = match {
+                is_enum => types.names[variant_first + variant].bytes,
+                _ => types.field_names[variant_first + variant].bytes
+            }
+
+            state.variant_names = state.variant_names.push(variant_name).value
             state.symbols = state.symbols.push(symbol).value
             state.results = state.results.push(result).value
             state.position += 1

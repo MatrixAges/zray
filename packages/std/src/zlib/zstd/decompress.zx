@@ -21,13 +21,12 @@ export default function zstdDecompress(in: Input): Output {
     const max_win: u64 = in.max_window_length
     const empty: u8[] = []
 
-    const state = loop({
+    return loop({
         offset: 0,
         combined: empty,
-        has_prior: false,
-        err: 0
+        has_prior: false
     }, {
-        while: s => s.err.is_zero && s.offset < data.length,
+        while: s => s.offset < data.length,
         next: s => {
             const frame = readFrame({
                 data,
@@ -40,83 +39,55 @@ export default function zstdDecompress(in: Input): Output {
                 const remaining = max_out - s.combined.length
 
                 if (frame.has_content_size && frame.content_size > remaining) {
-                    s.err = 1
-                } else {
-                    const frame_res = decodeFrameBlocks(
-                        data,
-                        frame,
-                        remaining
-                    )
+                    throw error.OutputTooLarge
+                }
 
-                    if (frame_res.err) {
-                        s.err = 1
-                    } else {
-                        const frame_out = frame_res.out
+                const frame_out = decodeFrameBlocks(data, frame, remaining)
 
-                        if (
-                            frame.has_content_size &&
-                                frame_out.length != frame.content_size
-                        ) {
-                            s.err = 2
-                        } else if (frame.has_checksum) {
-                            const actual =
-                                (xxhash64(frame_out) & 0xffffffff).try_u32.or_zero
+                if (
+                    frame.has_content_size && frame_out.length != frame.content_size
+                ) {
+                    throw error.MalformedFrame
+                }
 
-                            if (actual != frame.checksum) {
-                                s.err = 3
-                            }
-                        }
+                if (frame.has_checksum) {
+                    const actual = (xxhash64(frame_out) & 0xffffffff).try_u32.or_zero
 
-                        if (s.err.is_zero) {
-                            if (!s.has_prior && next_offset >= data.length) {
-                                s.combined = frame_out
-                            } else if (frame_out.length.is_not_zero) {
-                                const merged: u8[] = Array.withCapacity(
-                                    s.combined.length + frame_out.length
-                                )
-
-                                s.combined = merged
-                                    .appendSliceAssumeCapacity(
-                                        s.combined
-                                    )
-                                    .appendSliceAssumeCapacity(
-                                        frame_out
-                                    )
-                            }
-
-                            s.has_prior = true
-                        }
+                    if (actual != frame.checksum) {
+                        throw error.InvalidChecksum
                     }
                 }
+
+                if (!s.has_prior && next_offset >= data.length) {
+                    s.combined = frame_out
+                } else if (frame_out.length.is_not_zero) {
+                    const merged: u8[] = Array.withCapacity(
+                        s.combined.length + frame_out.length
+                    )
+
+                    s.combined = merged
+                        .appendSliceAssumeCapacity(
+                            s.combined
+                        )
+                        .appendSliceAssumeCapacity(
+                            frame_out
+                        )
+                }
+
+                s.has_prior = true
             }
 
-            if (s.err.is_zero) {
-                s.offset = next_offset
-            }
+            s.offset = next_offset
         },
-        return: s => s
+        return: s => s.combined
     })
-
-    if (state.err == 1) {
-        throw error.OutputTooLarge
-    }
-
-    if (state.err == 2) {
-        throw error.MalformedFrame
-    }
-
-    if (state.err == 3) {
-        throw error.InvalidChecksum
-    }
-
-    return state.combined
 }
 
 function decodeFrameBlocks(
     data: u8[],
     frame: FrameInfo,
     max_output_length: u64
-): { out: u8[], err: bool } {
+): u8[] {
     const empty_u8: u8[] = []
     const empty_u16: u16[] = []
 
@@ -133,7 +104,7 @@ function decodeFrameBlocks(
         baselines: empty_u16
     }
 
-    const res = loop({
+    return loop({
         pos: frame.header_end,
         out: empty_u8,
         has_huff: false,
@@ -147,10 +118,9 @@ function decodeFrameBlocks(
         rep0: 1,
         rep1: 4,
         rep2: 8,
-        done: false,
-        err: false
+        done: false
     }, {
-        while: s => !s.done && !s.err,
+        while: s => !s.done,
         next: s => {
             const b0: u64 = data[s.pos]
             const b1: u64 = data[s.pos + 1]
@@ -163,47 +133,47 @@ function decodeFrameBlocks(
 
             if (btype.is_zero) {
                 if (bsize > max_output_length - s.out.length) {
-                    s.err = true
-                } else {
-                    const payload_end = payload_start + bsize
-
-                    if (bsize.is_not_zero) {
-                        const grown: u8[] = Array.withCapacity(s.out.length + bsize)
-
-                        s.out = grown
-                            .appendSliceAssumeCapacity(
-                                s.out
-                            )
-                            .appendSliceAssumeCapacity(
-                                data.slice(
-                                    payload_start,
-                                    payload_end
-                                )
-                            )
-                    }
-
-                    s.pos = payload_end
+                    throw error.OutputTooLarge
                 }
+
+                const payload_end = payload_start + bsize
+
+                if (bsize.is_not_zero) {
+                    const grown: u8[] = Array.withCapacity(s.out.length + bsize)
+
+                    s.out = grown
+                        .appendSliceAssumeCapacity(
+                            s.out
+                        )
+                        .appendSliceAssumeCapacity(
+                            data.slice(
+                                payload_start,
+                                payload_end
+                            )
+                        )
+                }
+
+                s.pos = payload_end
             } else if (btype == 1) {
                 if (bsize > max_output_length - s.out.length) {
-                    s.err = true
-                } else {
-                    if (bsize.is_not_zero) {
-                        const fill_byte = data[payload_start]
-                        const run: u8[] = Array.filled(bsize, fill_byte)
-                        const grown: u8[] = Array.withCapacity(s.out.length + bsize)
-
-                        s.out = grown
-                            .appendSliceAssumeCapacity(
-                                s.out
-                            )
-                            .appendSliceAssumeCapacity(
-                                run
-                            )
-                    }
-
-                    s.pos = payload_start + 1
+                    throw error.OutputTooLarge
                 }
+
+                if (bsize.is_not_zero) {
+                    const fill_byte = data[payload_start]
+                    const run: u8[] = Array.filled(bsize, fill_byte)
+                    const grown: u8[] = Array.withCapacity(s.out.length + bsize)
+
+                    s.out = grown
+                        .appendSliceAssumeCapacity(
+                            s.out
+                        )
+                        .appendSliceAssumeCapacity(
+                            run
+                        )
+                }
+
+                s.pos = payload_start + 1
             } else {
                 const payload_end = payload_start + bsize
                 const lit_res = decodeLiterals({
@@ -248,12 +218,8 @@ function decodeFrameBlocks(
                 s.pos = payload_end
             }
 
-            if (!s.err) {
-                s.done = last
-            }
+            s.done = last
         },
-        return: s => ({ out: s.out, err: s.err })
+        return: s => s.out
     })
-
-    return res
 }

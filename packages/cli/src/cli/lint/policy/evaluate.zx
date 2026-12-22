@@ -6,8 +6,10 @@ import {
     const_function,
     explicit_message,
     filename,
+    large_input,
     memory_escape,
     micro_wrapper,
+    prefer_loop_throw,
     prefer_message,
     rx_boundary,
     rx_deep,
@@ -66,7 +68,8 @@ export default function (in: Input): Output {
             const message = result.message
 
             if (message.is_not_null) {
-                const warning = kind == rx_deep || kind == zx_deep
+                const hint = kind == large_input || kind == prefer_loop_throw
+                const warning = kind == rx_deep || kind == zx_deep || hint
                 const line = render(request.path, item, message)
 
                 s.lines = s.lines.push(line).value
@@ -125,6 +128,10 @@ function messageFor(item: Finding, paths: Paths): string? {
             `forbidden low-level memory/atomic escape '${text}.${extra}'`,
         kind == const_function =>
             "*.const.zx files may only contain imports, types, enums, and constants; move functions to a .zx module",
+        kind == large_input =>
+            "export type Input has more than 10 fields; consider grouping related fields by responsibility",
+        kind == prefer_loop_throw =>
+            `loop tracks error flag '${text}' only to throw after exiting; throw directly inside the loop instead`,
         _ => null
     }
 }
@@ -138,6 +145,8 @@ function render(path: string, item: Finding, message: string): string {
 
     const label = match {
         kind == rx_deep || kind == zx_deep => "warning[deep-relative-import]",
+        kind == large_input => "hint[large-input]",
+        kind == prefer_loop_throw => "hint[prefer-loop-throw]",
         kind == const_function => "error[const-file]",
         kind == micro_wrapper => "error[micro-wrapper]",
         kind == rx_self || kind == rx_explicit => "error[barrel]",

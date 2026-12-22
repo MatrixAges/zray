@@ -344,6 +344,30 @@ test "file-private helpers: 1 to 3 params, DAG order independence, and zero owne
     try runGeneratedRunner(allocator, code, runner);
 }
 
+test "file-private helpers: four and five positional parameters" {
+    const allocator = std.testing.allocator;
+
+    const code = try compileSingle(allocator,
+        \\export type Input = u64
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    return sumFive(in, 1, 2, 3, 4)
+        \\}
+        \\
+        \\function sumFive(a: u64, b: u64, c: u64, d: u64, e: u64): u64 {
+        \\    return sumFour(a, b, c, d) + e
+        \\}
+        \\
+        \\function sumFour(a: u64, b: u64, c: u64, d: u64): u64 {
+        \\    return a + b + c + d
+        \\}
+    );
+
+    defer allocator.free(code);
+}
+
 test "file-private helpers: loop, match, collections, imports, try, constants, and recursive default" {
     const allocator = std.testing.allocator;
 
@@ -832,13 +856,13 @@ test "file-private helpers: reject forbidden modifiers, signatures, cycles, unus
         \\export type Output = u64
         \\
         \\export default function (in: Input): Output {
-        \\    return bad(in, 1, 2, 3)
+        \\    return bad(in, 1, 2, 3, 4, 5)
         \\}
         \\
-        \\function bad(a: u64, b: u64, c: u64, d: u64): u64 {
-        \\    return a + b + c + d
+        \\function bad(a: u64, b: u64, c: u64, d: u64, e: u64, f: u64): u64 {
+        \\    return a + b + c + d + e + f
         \\}
-    , "contract", "at most 3 parameters");
+    , "contract", "at most 5 parameters");
 
     try expectCompileError(allocator,
         \\export type Input = u64

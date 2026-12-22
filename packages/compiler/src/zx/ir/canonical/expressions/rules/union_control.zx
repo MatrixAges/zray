@@ -58,7 +58,10 @@ export default function (in: Input): Output {
 
     const subject_type: u64 = expressions.types[subject]
 
-    if (kind(table.kinds[subject_type]) != Kind.TaggedUnion) {
+    const subject_kind = kind(table.kinds[subject_type])
+    const is_enum = subject_kind == Kind.Enumeration
+
+    if (subject_kind != Kind.TaggedUnion && !is_enum) {
         return false
     }
 
@@ -127,8 +130,11 @@ export default function (in: Input): Output {
             } else {
                 current.seen[variant] = true
 
-                const payload_type =
-                    ctx.table.field_types[current.variant_first + variant]
+                const payload_type = match {
+                    is_enum => type_id_void,
+                    _ => ctx.table.field_types[current.variant_first + variant]
+                }
+
                 const sym = decodeOptional(exps.extra[pos + current.count])
 
                 const valid_symbol = match {

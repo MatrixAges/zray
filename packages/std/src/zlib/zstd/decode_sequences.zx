@@ -156,10 +156,9 @@ export default function decodeSequences(in: Input): Output {
         rep0: in.rep0,
         rep1: in.rep1,
         rep2: in.rep2,
-        out: in.out,
-        err: 0
+        out: in.out
     }, {
-        while: s => s.err.is_zero && s.i < hdr.count,
+        while: s => s.i < hdr.count,
         next: s => {
             const of_code: u64 = of_table.symbols[s.of_state]
             const ml_code: u64 = ml_table.symbols[s.ml_state]
@@ -167,89 +166,91 @@ export default function decodeSequences(in: Input): Output {
             const bad_codes = of_code > 31 || ml_code > 52 || ll_code > 35
 
             if (bad_codes) {
-                s.err = 1
-            } else {
-                const of_r = readRevBits({
-                    data: rev.data,
-                    bit_pos: s.bit_pos,
-                    total_bits: rev.total_bits,
-                    count: of_code,
-                    strict: true
-                })
-                const offset_val = (one64 << (of_code & 63)) + of_r.value
-
-                const ml_extra_bits: u64 = ml_extra[ml_code]
-                const ml_r = readRevBits({
-                    data: rev.data,
-                    bit_pos: of_r.bit_pos,
-                    total_bits: rev.total_bits,
-                    count: ml_extra_bits,
-                    strict: true
-                })
-                const ml_b: u64 = ml_base[ml_code]
-                const match_len = ml_b + ml_r.value
-
-                const ll_extra_bits: u64 = ll_extra[ll_code]
-                const ll_r = readRevBits({
-                    data: rev.data,
-                    bit_pos: ml_r.bit_pos,
-                    total_bits: rev.total_bits,
-                    count: ll_extra_bits,
-                    strict: true
-                })
-                const ll_b: u64 = ll_base[ll_code]
-                const lit_len = ll_b + ll_r.value
-
-                s.bit_pos = ll_r.bit_pos
-
-                const resolved = resolveOffset({
-                    offset_val,
-                    lit_len,
-                    rep0: s.rep0,
-                    rep1: s.rep1,
-                    rep2: s.rep2
-                })
-
-                s.rep0 = resolved.rep0
-                s.rep1 = resolved.rep1
-                s.rep2 = resolved.rep2
-
-                if (lit_len > in.literals.length - s.lit_pos) {
-                    s.err = 1
-                } else if (lit_len + match_len > in.max_output_length - s.out.length) {
-                    s.err = 2
-                } else {
-                    const lit_end = s.lit_pos + lit_len
-
-                    if (lit_len.is_not_zero) {
-                        s.out = appendBytesBounded(
-                            s.out,
-                            in.literals.slice(s.lit_pos, lit_end),
-                            in.max_output_length
-                        )
-                    }
-
-                    s.lit_pos = lit_end
-
-                    const offset = resolved.offset
-                    const bad_off =
-                        offset.is_zero || offset > s.out.length || offset > in.window_size
-
-                    if (bad_off) {
-                        s.err = 1
-                    } else {
-                        s.out = copyMatch({
-                            out: s.out,
-                            offset,
-                            len: match_len,
-                            max_out: in.max_output_length
-                        })
-                        s.i += 1
-                    }
-                }
+                throw error.MalformedSequence
             }
 
-            if (s.err.is_zero && s.i < hdr.count) {
+            const of_r = readRevBits({
+                data: rev.data,
+                bit_pos: s.bit_pos,
+                total_bits: rev.total_bits,
+                count: of_code,
+                strict: true
+            })
+            const offset_val = (one64 << (of_code & 63)) + of_r.value
+
+            const ml_extra_bits: u64 = ml_extra[ml_code]
+            const ml_r = readRevBits({
+                data: rev.data,
+                bit_pos: of_r.bit_pos,
+                total_bits: rev.total_bits,
+                count: ml_extra_bits,
+                strict: true
+            })
+            const ml_b: u64 = ml_base[ml_code]
+            const match_len = ml_b + ml_r.value
+
+            const ll_extra_bits: u64 = ll_extra[ll_code]
+            const ll_r = readRevBits({
+                data: rev.data,
+                bit_pos: ml_r.bit_pos,
+                total_bits: rev.total_bits,
+                count: ll_extra_bits,
+                strict: true
+            })
+            const ll_b: u64 = ll_base[ll_code]
+            const lit_len = ll_b + ll_r.value
+
+            s.bit_pos = ll_r.bit_pos
+
+            const resolved = resolveOffset({
+                offset_val,
+                lit_len,
+                rep0: s.rep0,
+                rep1: s.rep1,
+                rep2: s.rep2
+            })
+
+            s.rep0 = resolved.rep0
+            s.rep1 = resolved.rep1
+            s.rep2 = resolved.rep2
+
+            if (lit_len > in.literals.length - s.lit_pos) {
+                throw error.MalformedSequence
+            }
+
+            if (lit_len + match_len > in.max_output_length - s.out.length) {
+                throw error.OutputTooLarge
+            }
+
+            const lit_end = s.lit_pos + lit_len
+
+            if (lit_len.is_not_zero) {
+                s.out = appendBytesBounded(
+                    s.out,
+                    in.literals.slice(s.lit_pos, lit_end),
+                    in.max_output_length
+                )
+            }
+
+            s.lit_pos = lit_end
+
+            const offset = resolved.offset
+            const bad_off =
+                offset.is_zero || offset > s.out.length || offset > in.window_size
+
+            if (bad_off) {
+                throw error.MalformedSequence
+            }
+
+            s.out = copyMatch({
+                out: s.out,
+                offset,
+                len: match_len,
+                max_out: in.max_output_length
+            })
+            s.i += 1
+
+            if (s.i < hdr.count) {
                 const ll_nb: u64 = ll_table.bits[s.ll_state]
                 const ll_base_s: u64 = ll_table.baselines[s.ll_state]
                 const next_ll = readRevBits({
@@ -288,14 +289,6 @@ export default function decodeSequences(in: Input): Output {
         },
         return: s => s
     })
-
-    if (exec.err == 1) {
-        throw error.MalformedSequence
-    }
-
-    if (exec.err == 2) {
-        throw error.OutputTooLarge
-    }
 
     if (exec.bit_pos != rev.total_bits) {
         throw error.InvalidBitStream

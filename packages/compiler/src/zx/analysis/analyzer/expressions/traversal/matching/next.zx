@@ -1,3 +1,4 @@
+import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 
 import { ExprKind } from "@/zx/frontend/parser/expressions/state"
@@ -32,7 +33,11 @@ export default function (in: Input): Output {
                     ...in,
                     state.diagnostic: {
                         code: "type_mismatch",
-                        message: "non-exhaustive match on tagged union",
+                        message: match {
+                            target.kind == Kind.Enumeration =>
+                                "non-exhaustive match on enum",
+                            _ => "non-exhaustive match on tagged union"
+                        },
                         start: node.span.start,
                         end: node.span.end
                     }

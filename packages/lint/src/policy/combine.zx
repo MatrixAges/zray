@@ -4,13 +4,14 @@ export type Input = {
     filename: Finding[],
     findings: Finding[],
     boundary?: Finding[],
-    extra?: Finding[]
+    extra?: Finding[],
+    advisory?: Finding[]
 }
 
 export type Output = Finding[]
 
 export default function (in: Input): Output {
-    const { filename, findings, boundary, extra } = in
+    const { filename, findings, boundary, extra, advisory } = in
 
     const first = filename.is_empty ? findings : filename.concat(findings).value
 
@@ -19,9 +20,14 @@ export default function (in: Input): Output {
         _ => first
     }
 
-    if (extra.is_null) {
-        return with_boundary
+    const items = match {
+        extra.is_not_null => with_boundary.concat(extra).value,
+        _ => with_boundary
     }
 
-    return with_boundary.concat(extra).value
+    if (advisory.is_null || advisory.is_empty) {
+        return items
+    }
+
+    return items.is_empty ? advisory : items.concat(advisory).value
 }

@@ -407,11 +407,9 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
     };
 }
 
-fn resolveAuditSource(io: std.Io, alloc: std.mem.Allocator, source_roots: []const SourceRoot, raw_path: []const u8) struct { path: []const u8, text: []const u8 } {
-    const file_part = if (std.mem.indexOfScalar(u8, raw_path, '#')) |hash| raw_path[0..hash] else raw_path;
+const AuditSource = struct { path: []const u8, text: []const u8 };
 
-    if (file_part.len == 0 or file_part[0] == '<') return .{ .path = raw_path, .text = "" };
-
+fn resolveAuditSource(io: std.Io, alloc: std.mem.Allocator, source_roots: []const SourceRoot, file_part: []const u8) AuditSource {
     var best: ?SourceRoot = null;
 
     for (source_roots) |root| {
@@ -449,14 +447,26 @@ fn auditOwnershipFromAnalysis(io: std.Io, source_roots: []const SourceRoot, writ
 
     var counts: [@typeInfo(loop_copy.Reason).@"enum".field_names.len]usize = @splat(0);
     var buf: std.Io.Writer.Allocating = .init(alloc);
+    var sources: std.StringHashMapUnmanaged(AuditSource) = .empty;
+    var lines: loop_copy.LineCache = .empty;
 
     for (conflicts) |c| {
         counts[@backingInt(c.reason)] += 1;
 
         const raw_path = if (c.function_index) |i| if (i < program.functions.files.len) program.functions.files[i] else "<entry>" else "<entry>";
-        const resolved = resolveAuditSource(io, alloc, source_roots, raw_path);
+        const file = std.mem.sliceTo(raw_path, '#');
+        const virtual = file.len == 0 or file[0] == '<';
+        const key = if (virtual) raw_path else file;
+        const entry = try sources.getOrPut(alloc, key);
 
-        loop_copy.formatConflict(&buf.writer, resolved.path, resolved.text, c) catch return error.OutOfMemory;
+        if (!entry.found_existing) {
+            entry.value_ptr.* = if (virtual) .{ .path = raw_path, .text = "" } else resolveAuditSource(io, alloc, source_roots, file);
+        }
+
+        const resolved = entry.value_ptr.*;
+        const offsets = try loop_copy.cachedLines(&lines, alloc, resolved.path, resolved.text);
+
+        loop_copy.formatConflictWithLines(&buf.writer, resolved.path, resolved.text, c, offsets) catch return error.OutOfMemory;
     }
 
     const fmt = "{s}[ownership-audit] total={d} subsequent_ref={d} alias_binding={d} loop_capture={d} borrowed_input={d} shared_storage={d} missing_capacity={d} readonly_constant={d}\n";

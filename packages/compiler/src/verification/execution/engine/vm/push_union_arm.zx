@@ -1,4 +1,6 @@
 import strings from "std:string"
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
 
 import { smt_false, disjunction as disjoin, enumWidth } from "@/verification/scalar"
 
@@ -31,8 +33,13 @@ export default function (in: Input): Output {
     const tag_w = enumWidth(vm.program.types.second[subj_tid])
     const sn = vm.state.pool.nodes[f.val_a]
     const sn_first: u64 = sn.first
-    const tag_id = vm.state.pool.children[sn_first]
-    const tag = vm.state.pool.nodes[tag_id].scalar ?? smt_false
+    const subject_kind = kind(vm.program.types.kinds[subj_tid])
+
+    const tag = match {
+        subject_kind == Kind.Enumeration => sn.scalar ?? smt_false,
+        _ => vm.state.pool.nodes[vm.state.pool.children[sn_first]].scalar ?? smt_false
+    }
+
     const v: u64 = exprs.extra[first + 2 + idx]
     const cap = exprs.extra[first + 2 + count + idx]
 

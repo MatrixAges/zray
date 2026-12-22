@@ -1,0 +1,70 @@
+import bytes from "std:bytes"
+
+export type Input = {
+    source: u8[],
+    line_offsets?: u32[],
+    start: u64,
+    witness?: u64
+}
+
+export type Output = { line: u64, column: u64, witness_line: u64 }
+
+export default function (in: Input): Output {
+    const offsets = in.line_offsets ?? buildOffsets(in.source)
+
+    const length = in.source.length
+    const start = in.start < length ? in.start : length
+    const loc = locate(offsets, start)
+    const witness = in.witness ?? start
+
+    const witness_line = match {
+        witness == start => loc.line,
+        _ => locate(offsets, witness < length ? witness : length).line
+    }
+
+    return { line: loc.line, column: loc.column, witness_line }
+}
+
+function buildOffsets(source: u8[]): u32[] {
+    const out: u32[] = []
+
+    return loop({ pos: 0, done: false, out }, {
+        while: s => !s.done,
+        next: s => {
+            const found = bytes.indexOfScalar(source, s.pos, 10)
+
+            if (found.is_not_null) {
+                s.out = s.out.push(found.try_u32.or_zero).value
+                s.pos = found + 1
+            } else {
+                s.done = true
+            }
+        },
+        return: s => s.out
+    })
+}
+
+function locate(offsets: u32[], offset: u64): { line: u64, column: u64 } {
+    const lo = loop({ lo: 0, hi: offsets.length }, {
+        while: s => s.lo < s.hi,
+        next: s => {
+            const mid = s.lo + (s.hi - s.lo) / 2
+            const newline: u64 = offsets[mid]
+
+            if (newline < offset) {
+                s.lo = mid + 1
+            } else {
+                s.hi = mid
+            }
+        },
+        return: s => s.lo
+    })
+
+    if (lo.is_zero) {
+        return { line: 1, column: offset + 1 }
+    }
+
+    const previous: u64 = offsets[lo - 1]
+
+    return { line: lo + 1, column: offset - previous }
+}

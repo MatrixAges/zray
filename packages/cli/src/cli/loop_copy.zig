@@ -145,21 +145,23 @@ fn reportProgram(allocator: std.mem.Allocator, backing: std.mem.Allocator, input
     }
 
     const copy = compiler.loop_copy;
+    var lines: copy.LineCache = .empty;
 
     inline for (.{ false, true }) |ownership| {
         const enabled = if (ownership) plan.ownership else plan.loop_copy;
 
         if (enabled) {
             const analyze = if (ownership) copy.analyzeOwnershipConflicts else copy.analyze;
-            const format = if (ownership) copy.formatConflict else copy.formatWarning;
+            const format = if (ownership) copy.formatConflictWithLines else copy.formatWarningWithLines;
             const warnings = try analyze(allocator, backing, program, exported_ids.items);
             var lookup = input;
 
             for (warnings) |w| {
                 lookup.function_index = if (w.function_index) |fi| @as(u64, fi) else null;
                 const loc = try api.loop_resolve_source(allocator, &lookup);
+                const offsets = try copy.cachedLines(&lines, allocator, loc.path, loc.source);
 
-                try format(stderr, loc.path, loc.source, w);
+                try format(stderr, loc.path, loc.source, w, offsets);
             }
 
             if (ownership) conflicts = warnings.len;

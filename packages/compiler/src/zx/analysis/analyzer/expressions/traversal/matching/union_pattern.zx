@@ -1,5 +1,5 @@
 import integers from "std:integer"
-import { cursor_step_label } from "core/type_table/const"
+import { cursor_step_label, scalar_void } from "core/type_table/const"
 import member from "core/type_table/member"
 import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
@@ -38,6 +38,8 @@ export default function (in: Input): Output {
         id: frame.subject_type
     })
 
+    const is_enum = target.kind == Kind.Enumeration
+
     const is_cursor_step =
         target.kind == Kind.TaggedUnion && target.label == cursor_step_label
 
@@ -47,14 +49,21 @@ export default function (in: Input): Output {
     const variant_expr = in.source.tree.nodes[variant_node]
     const bare = is_cursor_step && variant_expr.kind == ExprKind.Identifier
 
-    if (!bare && variant_expr.kind != ExprKind.Field) {
+    const enum_binding = is_enum && is_call
+    const invalid_pattern = !bare && variant_expr.kind != ExprKind.Field
+
+    if (enum_binding || invalid_pattern) {
         return {
             variant_id: 0,
             payload_type: 0,
             is_field: false,
             diagnostic: {
                 code: "type_mismatch",
-                message: "match arm on tagged union must be a variant pattern",
+                message: match {
+                    enum_binding => "enum member pattern does not take a binding",
+                    is_enum => "match arm on enum must be a member pattern",
+                    _ => "match arm on tagged union must be a variant pattern"
+                },
                 start: pat.span.start,
                 end: pat.span.end
             }
@@ -86,7 +95,10 @@ export default function (in: Input): Output {
                 is_field: false,
                 diagnostic: {
                     code: "type_mismatch",
-                    message: "variant pattern does not match subject union type",
+                    message: match {
+                        is_enum => "enum member pattern does not match subject enum type",
+                        _ => "variant pattern does not match subject union type"
+                    },
                     start: pat.span.start,
                     end: pat.span.end
                 }
@@ -104,7 +116,7 @@ export default function (in: Input): Output {
     })
 
     const found = member({
-        names: table.field_names,
+        names: is_enum ? table.names : table.field_names,
         first,
         count: target.second,
         name: variant_name.text
@@ -135,7 +147,10 @@ export default function (in: Input): Output {
             is_field: false,
             diagnostic: {
                 code: "type_mismatch",
-                message: "duplicate union variant pattern in match arm",
+                message: match {
+                    is_enum => "duplicate enum member pattern in match arm",
+                    _ => "duplicate union variant pattern in match arm"
+                },
                 start: pat.span.start,
                 end: pat.span.end
             }
@@ -144,7 +159,7 @@ export default function (in: Input): Output {
 
     return {
         variant_id,
-        payload_type: table.field_types[first + found],
+        payload_type: is_enum ? scalar_void : table.field_types[first + found],
         is_field,
         diagnostic: {
             code: "",

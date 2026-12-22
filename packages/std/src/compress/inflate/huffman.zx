@@ -1,8 +1,5 @@
 import { dist_base, dist_extra, len_base, len_extra } from "../tables.const"
 import {
-    err_invalid_dynamic_block_header,
-    err_none,
-    err_oversubscribed_huffman_tree,
     huffdec_end_of_block,
     huffdec_exceptional,
     huffdec_literal,
@@ -16,7 +13,6 @@ import {
 } from "./const"
 import fillHuffmanTable from "./huffman_fill"
 import { TreeKind } from "./model"
-import raise from "./raise"
 
 export type Input = {
     kind: TreeKind,
@@ -56,32 +52,27 @@ export default function buildHuffmanTable(in: Input): Output {
     const counted = loop({
         idx: 0,
         max_len: 0,
-        counts: Array.filled(16, zero64),
-        err: err_none
+        counts: Array.filled(16, zero64)
     }, {
-        while: s => s.err == err_none && s.idx < lens.length,
+        while: s => s.idx < lens.length,
         next: s => {
             const len: u64 = lens[s.idx]
 
             if (len.is_not_zero) {
                 if (len > max_code_bits) {
-                    s.err = err_invalid_dynamic_block_header
-                } else {
-                    s.counts[len] += 1
+                    throw error.InvalidDynamicBlockHeader
+                }
 
-                    if (len > s.max_len) {
-                        s.max_len = len
-                    }
+                s.counts[len] += 1
+
+                if (len > s.max_len) {
+                    s.max_len = len
                 }
             }
 
             s.idx += 1
         }
     })
-
-    if (counted.err != err_none) {
-        raise(counted.err)
-    }
 
     const base_table: u32[] = match {
         in.table.length >= table_size => in.table,
@@ -107,26 +98,21 @@ export default function buildHuffmanTable(in: Input): Output {
 
     const kraft = loop({
         len: 1,
-        left: 1,
-        err: err_none
+        left: 1
     }, {
-        while: s => s.err == err_none && s.len <= max_code_bits,
+        while: s => s.len <= max_code_bits,
         next: s => {
             const doubled = s.left << 1
             const count = counted.counts[s.len]
 
             if (count > doubled) {
-                s.err = err_oversubscribed_huffman_tree
-            } else {
-                s.left = doubled - count
-                s.len += 1
+                throw error.OversubscribedHuffmanTree
             }
+
+            s.left = doubled - count
+            s.len += 1
         }
     })
-
-    if (kraft.err != err_none) {
-        raise(kraft.err)
-    }
 
     if (kraft.left.is_not_zero) {
         if (kind == TreeKind.Precode || counted.max_len != 1) {

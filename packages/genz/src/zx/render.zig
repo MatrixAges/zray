@@ -151,13 +151,44 @@ pub const loop_copy = struct {
 
         allocator.free(warnings);
     }
+
+    pub const LineOffsets = []const u32;
+    pub const LineCache = std.StringHashMapUnmanaged(LineOffsets);
+
+    pub fn buildLineOffsets(allocator: std.mem.Allocator, source: []const u8) !LineOffsets {
+        var offsets: std.ArrayList(u32) = .empty;
+        var start: usize = 0;
+
+        errdefer offsets.deinit(allocator);
+
+        while (std.mem.indexOfScalarPos(u8, source, start, '\n')) |pos| {
+            try offsets.append(allocator, @intCast(pos));
+
+            start = pos + 1;
+        }
+
+        return offsets.toOwnedSlice(allocator);
+    }
+    pub fn cachedLines(cache: *LineCache, arena: std.mem.Allocator, path: []const u8, source: []const u8) !LineOffsets {
+        const entry = try cache.getOrPut(arena, path);
+
+        if (!entry.found_existing) entry.value_ptr.* = try buildLineOffsets(arena, source);
+
+        return entry.value_ptr.*;
+    }
+    pub fn formatWarningWithLines(writer: *std.Io.Writer, path: []const u8, source: []const u8, w: Warning, line_offsets: LineOffsets) std.Io.Writer.Error!void {
+        return formatWithMode(writer, path, source, w, false, line_offsets);
+    }
+    pub fn formatConflictWithLines(writer: *std.Io.Writer, path: []const u8, source: []const u8, w: Warning, line_offsets: LineOffsets) std.Io.Writer.Error!void {
+        return formatWithMode(writer, path, source, w, true, line_offsets);
+    }
     pub fn formatWarning(writer: *std.Io.Writer, path: []const u8, source: []const u8, w: Warning) std.Io.Writer.Error!void {
-        return formatWithMode(writer, path, source, w, false);
+        return formatWithMode(writer, path, source, w, false, null);
     }
     pub fn formatConflict(writer: *std.Io.Writer, path: []const u8, source: []const u8, w: Warning) std.Io.Writer.Error!void {
-        return formatWithMode(writer, path, source, w, true);
+        return formatWithMode(writer, path, source, w, true, null);
     }
-    fn formatWithMode(writer: *std.Io.Writer, path: []const u8, source: []const u8, w: Warning, strict: bool) std.Io.Writer.Error!void {
+    fn formatWithMode(writer: *std.Io.Writer, path: []const u8, source: []const u8, w: Warning, strict: bool, line_offsets: ?LineOffsets) std.Io.Writer.Error!void {
         var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
 
         defer arena.deinit();
@@ -165,7 +196,7 @@ pub const loop_copy = struct {
         const Param = @typeInfo(@TypeOf(exports.loop_copy_format)).@"fn".param_types[1].?;
         const FmtIn = zx.facade.DerefOne(Param);
         const warn_val: zx.facade.DerefField(FmtIn, "warning") = .{ .kind = @fromBackingInt(@intCast(@backingInt(w.kind))), .reason = @fromBackingInt(@intCast(@backingInt(w.reason))), .in_loop = w.in_loop, .target_name = w.target_name, .span_start = w.span_start, .span_end = w.span_end, .alias_name = w.alias_name, .alias_span_start = w.alias_span_start, .function_index = w.function_index };
-        const req: FmtIn = .{ .path = path, .source = source, .warning = zx.facade.ref(@FieldType(FmtIn, "warning"), &warn_val), .strict = strict };
+        const req: FmtIn = .{ .path = path, .source = source, .line_offsets = line_offsets, .warning = zx.facade.ref(@FieldType(FmtIn, "warning"), &warn_val), .strict = strict };
 
         try writer.writeAll(exports.loop_copy_format(arena.allocator(), zx.facade.ref(Param, &req)) catch return);
     }

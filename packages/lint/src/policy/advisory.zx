@@ -1,0 +1,293 @@
+import bytes from "std:bytes"
+import encoding from "std:encoding"
+
+import { locate } from "@/comments"
+
+import { StatementKind } from "../../zx/frontend/parser/body"
+import { ExprKind } from "../../zx/frontend/parser/expressions/state"
+import { TypeKind } from "../../zx/frontend/parser/types/model"
+import expression from "./expression"
+import finding from "./finding"
+import { Kind } from "./model"
+import statement from "./statement"
+
+import type { Span } from "@/source"
+import type { Body } from "@/syntax/model"
+import type { Statement } from "../../zx/frontend/parser/body"
+import type { ExprNode } from "../../zx/frontend/parser/expressions/state"
+import type { Finding, Parsed, Visit } from "./model"
+
+export type Input = Parsed
+
+export type Output = Finding[]
+
+export default function (in: Input): Output {
+    const { source, header } = in
+
+    const rows = header.blocks
+    const initial = largeInput(in)
+
+    const flags: { span: Span, text: string }[] = []
+
+    const matches = loop({ index: 0, offset: 1, flags }, {
+        while: s => s.index < rows.blocks.length,
+        next: s => {
+            const block = rows.blocks[s.index]
+
+            if (s.offset < block.count) {
+                const edge = block.head + s.offset
+                const branch = rows.statements[rows.extra_data[edge]]
+                const binding = rows.statements[rows.extra_data[edge - 1]]
+
+                const pair = binding.kind == StatementKind.Constant &&
+                    branch.kind == StatementKind.Branch
+
+                if (pair) {
+                    const flag = loopFlag(in, binding, branch)
+
+                    if (flag.is_not_null) {
+                        s.flags = s.flags.push(flag).value
+                    }
+                }
+
+                s.offset += 1
+            } else {
+                s.index += 1
+                s.offset = 1
+            }
+        },
+        return: s => s.flags
+    })
+
+    if (matches.is_empty) {
+        return initial
+    }
+
+    const less: i64 = -1
+    const greater: i64 = 1
+    const equal: i64 = 0
+
+    const ordered = matches.sort((a, b) => match {
+        a.span.start < b.span.start => less,
+        a.span.start == b.span.start => equal,
+        _ => greater
+    }).value
+
+    return loop({
+        items: initial,
+        index: 0,
+        offset: 0,
+        line: 1,
+        column: 1
+    }, {
+        while: s => s.index < ordered.length,
+        next: s => {
+            const flag = ordered[s.index]
+            const { start, end } = flag.span
+            const pos = locate(
+                {
+                    source: source.slice(s.offset, start),
+                    offset: start - s.offset
+                }
+            )
+
+            s.line += pos.line - 1
+            s.column = pos.line == 1 ? s.column + pos.column - 1 : pos.column
+            s.offset = start
+            s.items = s.items.push({
+                kind: 14,
+                line: s.line,
+                column: s.column,
+                start,
+                end,
+                text: flag.text,
+                extra: ""
+            }).value
+            s.index += 1
+        },
+        return: s => s.items
+    })
+}
+
+function largeInput(req: Parsed): Finding[] {
+    const { source, header } = req
+
+    const decl = header.declarations.find(item =>
+        bytes.equals(source.slice(item.name.start, item.name.end), "Input")
+    )
+
+    if (decl.is_null) {
+        return []
+    }
+
+    const special = decl.enumeration || decl.capability || decl.hook
+
+    if (special || decl.c_extern) {
+        return []
+    }
+
+    const node = header.types.nodes[decl.value]
+
+    if (node.kind != TypeKind.Object || node.count <= 10) {
+        return []
+    }
+
+    return [finding({
+        source,
+        kind: 13,
+        span: decl.name,
+        text: "Input",
+        extra: ""
+    })]
+}
+
+function loopFlag(
+    req: Parsed,
+    binding: Statement,
+    branch: Statement
+): { span: Span, text: string }? {
+    const { source, header } = req
+
+    const tree = header.expressions
+    const call = tree.nodes[binding.first]
+
+    if (call.kind != ExprKind.Call || call.count != 2) {
+        return null
+    }
+
+    const callee = tree.nodes[call.first]
+    const name = source.slice(callee.span.start, callee.span.end)
+
+    if (callee.kind != ExprKind.Identifier || !bytes.equals(name, "loop")) {
+        return null
+    }
+
+    const initial = tree.nodes[tree.extra_data[call.head]]
+
+    if (initial.kind != ExprKind.Object) {
+        return null
+    }
+
+    const condition = tree.nodes[branch.first]
+    const target = source.slice(binding.name.start, binding.name.end)
+
+    const field = match {
+        condition.kind == ExprKind.Binary => binaryFlag(req, condition, target),
+        _ => flagRead(req, condition, target)
+    }
+
+    if (field.is_null) {
+        return null
+    }
+
+    const fields = tree.extra_data.slice(initial.head, initial.head + initial.count)
+
+    const tracked = fields.some(row => {
+        const item = tree.fields[row]
+        const key = source.slice(item.name.start, item.name.end)
+
+        if (item.spread || !bytes.equals(key, field)) {
+            return false
+        } else {
+            const value = tree.nodes[item.value]
+            const literal = source.slice(value.span.start, value.span.end)
+
+            return match value.kind {
+                ExprKind.Number => bytes.equals(literal, "0"),
+                ExprKind.Boolean => bytes.equals(literal, "false"),
+                _ => false
+            }
+        }
+    })
+
+    if (!tracked || !throws(header.pick("blocks", "expressions"), branch.second)) {
+        return null
+    }
+
+    return { span: call.span, text: encoding.decodeUtf8(field) }
+}
+
+function binaryFlag(req: Parsed, node: ExprNode, target: u8[]): u8[]? {
+    const nodes = req.header.expressions.nodes
+    const first = flagRead(req, nodes[node.first], target)
+
+    if (first.is_not_null) {
+        return first
+    }
+
+    return flagRead(req, nodes[node.second], target)
+}
+
+function flagRead(req: Parsed, node: ExprNode, target: u8[]): u8[]? {
+    if (node.kind != ExprKind.Field) {
+        return null
+    }
+
+    const { source, header } = req
+
+    const nodes = header.expressions.nodes
+    const member = source.slice(node.name.start, node.name.end)
+    const field = bytes.equals(member, "is_not_zero") ? nodes[node.first] : node
+
+    if (field.kind != ExprKind.Field) {
+        return null
+    }
+
+    const base = nodes[field.first]
+    const name = source.slice(base.span.start, base.span.end)
+
+    if (base.kind != ExprKind.Identifier || !bytes.equals(name, target)) {
+        return null
+    }
+
+    const key = source.slice(field.name.start, field.name.end)
+
+    const known = bytes.equals(key, "err") || bytes.equals(key, "error_code") ||
+        bytes.equals(key, "err_code")
+
+    return known ? key : null
+}
+
+function throws(tables: Body.Pick("blocks", "expressions"), body: u64): bool {
+    const work: Visit[] = [{ kind: Kind.Block, row: body }]
+    const rows = tables.blocks
+    const tree = tables.expressions
+
+    return loop({ work, found: false }, {
+        while: s => !s.found && s.work.is_not_empty,
+        next: s => {
+            const [rest, visit] = s.work.pop()
+
+            s.work = rest
+
+            if (visit.is_not_null) {
+                if (visit.kind == Kind.Expression) {
+                    const node = tree.nodes[visit.row]
+
+                    if (node.kind == ExprKind.Throw) {
+                        s.found = true
+                    } else if (
+                        node.kind != ExprKind.Lambda &&
+                            node.kind != ExprKind.StateBlock
+                    ) {
+                        s.work = expression({ tree, node, work: s.work })
+                    }
+                } else if (visit.kind == Kind.Statement) {
+                    const stmt = rows.statements[visit.row]
+
+                    if (stmt.kind == StatementKind.Throw) {
+                        s.found = true
+                    } else if (
+                        stmt.kind != StatementKind.Branch &&
+                            stmt.kind != StatementKind.Switch
+                    ) {
+                        s.work = statement({ rows, visit, work: s.work })
+                    }
+                } else {
+                    s.work = statement({ rows, visit, work: s.work })
+                }
+            }
+        },
+        return: s => s.found
+    })
+}

@@ -3243,7 +3243,7 @@ test "ownership conflicts detect straight-line subsequent live reference with ex
     try std.testing.expect(std.mem.indexOf(u8, formatted, "error[ownership-conflict]") != null);
     try std.testing.expect(std.mem.indexOf(u8, formatted, "still live at line 7") != null);
     try std.testing.expect(std.mem.indexOf(u8, formatted, "copy(a)") != null);
-    try std.testing.expect(std.mem.indexOf(u8, formatted, "<State>") != null);
+    try std.testing.expect(std.mem.indexOf(u8, formatted, "<State>") == null);
 }
 
 test "ownership conflicts detect aliased binding across straight-line reverse" {

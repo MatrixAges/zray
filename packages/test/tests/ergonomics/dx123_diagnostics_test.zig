@@ -1706,3 +1706,62 @@ test "DX-22(2) / AR-17: linear StateBlock field updates flatten without O(n * fi
         try testing.expect(conflicts.len >= 1);
     }
 }
+
+test "DX-28: exhaustive enum match without fallback emits exhaustive Zig switch" {
+    const color =
+        \\export enum Color {
+        \\    Red,
+        \\    Green,
+        \\    Blue
+        \\}
+        \\
+        \\
+    ;
+    const prefix = color ++
+        \\export type Input = Color
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    return match in {
+        \\
+    ;
+    const suffix = "\n    }\n}\n";
+    const exhaustive = prefix ++ "        Color.Red => 1, Color.Green => 2, Color.Blue => 3" ++ suffix;
+    var analysis = try analyzeSingle(exhaustive);
+
+    defer analysis.deinit();
+
+    try testing.expect(analysis.value == .ir);
+    try testing.expect(try compiler.validateIr(testing.allocator, analysis.value.ir) == null);
+
+    const generated = try compileVerified(exhaustive);
+
+    defer generated.deinit(testing.allocator);
+
+    try testing.expect(generated == .source);
+
+    for ([_][]const u8{ "switch (", ".Red =>", ".Green =>", ".Blue =>" }) |fragment| {
+        try testing.expect(std.mem.indexOf(u8, generated.source, fragment) != null);
+    }
+
+    try testing.expect(std.mem.indexOf(u8, generated.source, "else =>") == null);
+    try expectCompilesVerified(prefix ++ "        Color.Red => 1, _ => 2" ++ suffix);
+
+    try expectCompilesVerified(color ++
+        \\export type Input = { actual: Color, expected: Color }
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    return match in.actual { in.expected => 1, _ => 2 }
+        \\}
+    );
+
+    try expectDiagContains(prefix ++ "Color.Red => 1, Color.Green => 2" ++ suffix, .type_mismatch, "non-exhaustive match on enum");
+    try expectDiagContains(prefix ++ "Color.Red => 1, Color.Red => 2, Color.Blue => 3" ++ suffix, .type_mismatch, "duplicate enum member pattern in match arm");
+    try expectDiagContains(prefix ++ "Color.Red(x) => 1, Color.Green => 2, Color.Blue => 3" ++ suffix, .type_mismatch, "enum member pattern does not take a binding");
+    try expectDiagContains("export enum Other { A, B }\n" ++ prefix ++ "Other.A => 1, Color.Green => 2, Color.Blue => 3" ++ suffix, .type_mismatch, "enum member pattern does not match subject enum type");
+    try expectDiagContains(prefix ++ "Color.Purple => 1" ++ suffix, .name, "unknown enum member");
+    try expectDiagContains(prefix ++ "Red => 1" ++ suffix, .type_mismatch, "match arm on enum must be a member pattern");
+}

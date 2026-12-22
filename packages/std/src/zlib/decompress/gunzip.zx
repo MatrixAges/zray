@@ -13,14 +13,13 @@ export default function gunzip(in: Input): Output {
     const max_out: u64 = in.max_output_length
     const empty: u8[] = []
 
-    const state = loop({
+    return loop({
         offset: 0,
         out: empty,
         first: true,
-        done: false,
-        err: 0
+        done: false
     }, {
-        while: s => !s.done && s.err.is_zero,
+        while: s => !s.done,
         next: s => {
             const hdr = parseGzipHeader({ data, offset: s.offset })
             const remaining = max_out - s.out.length
@@ -34,65 +33,51 @@ export default function gunzip(in: Input): Output {
             const trailer = hdr.payload_offset + res.consumed
 
             if (data.length - trailer < 8) {
-                s.err = 1
-            } else {
-                const c0: u32 = data[trailer]
-                const c1: u32 = data[trailer + 1]
-                const c2: u32 = data[trailer + 2]
-                const c3: u32 = data[trailer + 3]
-                const expected_crc = c0 | (c1 << 8) | (c2 << 16) | (c3 << 24)
-
-                if (crc32(res.bytes) != expected_crc) {
-                    s.err = 2
-                } else {
-                    const s0: u32 = data[trailer + 4]
-                    const s1: u32 = data[trailer + 5]
-                    const s2: u32 = data[trailer + 6]
-                    const s3: u32 = data[trailer + 7]
-                    const expected_isize = s0 | (s1 << 8) | (s2 << 16) | (s3 << 24)
-                    const actual_isize = (res.bytes.length & 0xffffffff).try_u32.or_zero
-
-                    if (actual_isize != expected_isize) {
-                        s.err = 3
-                    } else {
-                        const next_offset = trailer + 8
-
-                        if (s.first) {
-                            s.out = res.bytes
-                            s.first = false
-                        } else if (res.bytes.length.is_not_zero) {
-                            const combined: u8[] = Array.withCapacity(
-                                s.out.length + res.bytes.length
-                            )
-
-                            s.out = combined.appendSliceAssumeCapacity(
-                                s.out
-                            )
-                                .appendSliceAssumeCapacity(
-                                    res.bytes
-                                )
-                        }
-
-                        s.offset = next_offset
-                        s.done = next_offset >= data.length
-                    }
-                }
+                throw error.EndOfStream
             }
+
+            const c0: u32 = data[trailer]
+            const c1: u32 = data[trailer + 1]
+            const c2: u32 = data[trailer + 2]
+            const c3: u32 = data[trailer + 3]
+            const expected_crc = c0 | (c1 << 8) | (c2 << 16) | (c3 << 24)
+
+            if (crc32(res.bytes) != expected_crc) {
+                throw error.InvalidChecksum
+            }
+
+            const s0: u32 = data[trailer + 4]
+            const s1: u32 = data[trailer + 5]
+            const s2: u32 = data[trailer + 6]
+            const s3: u32 = data[trailer + 7]
+            const expected_isize = s0 | (s1 << 8) | (s2 << 16) | (s3 << 24)
+            const actual_isize = (res.bytes.length & 0xffffffff).try_u32.or_zero
+
+            if (actual_isize != expected_isize) {
+                throw error.InvalidLength
+            }
+
+            const next_offset = trailer + 8
+
+            if (s.first) {
+                s.out = res.bytes
+                s.first = false
+            } else if (res.bytes.length.is_not_zero) {
+                const combined: u8[] = Array.withCapacity(
+                    s.out.length + res.bytes.length
+                )
+
+                s.out = combined.appendSliceAssumeCapacity(
+                    s.out
+                )
+                    .appendSliceAssumeCapacity(
+                        res.bytes
+                    )
+            }
+
+            s.offset = next_offset
+            s.done = next_offset >= data.length
         },
-        return: s => s
+        return: s => s.out
     })
-
-    if (state.err == 1) {
-        throw error.EndOfStream
-    }
-
-    if (state.err == 2) {
-        throw error.InvalidChecksum
-    }
-
-    if (state.err == 3) {
-        throw error.InvalidLength
-    }
-
-    return state.out
 }

@@ -75,7 +75,11 @@ export default function (in: Input): Output {
         }
     }
 
-    if (!is_union && !node.flag) {
+    const exhaustive_enum = is_enum && !node.flag
+
+    const variant_match = is_union || exhaustive_enum
+
+    if (!variant_match && !node.flag) {
         return {
             ...work,
             state.diagnostic: {
@@ -93,7 +97,7 @@ export default function (in: Input): Output {
             ...frame,
             subject: work.value,
             subject_type: in.type_id,
-            is_union
+            is_union: variant_match
         })
     })
 }

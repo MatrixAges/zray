@@ -191,10 +191,10 @@ test "DX-9: empty source fallback, source_roots #helper resolution, ReadonlyCons
     try testing.expectError(error.OwnershipConflict, compiler.zig.emitLibraryFilesCachedConcurrentWith(testing.allocator, testing.allocator, &lib, null, .{ .ownership_audit_io = testing.io, .source_roots = &.{.{ .prefix = "pkg/", .path = dir }}, .ownership_audit_writer = &buf.writer }));
     try testing.expect(std.mem.indexOf(u8, buf.written(), "mod.zx:16:") != null and std.mem.indexOf(u8, buf.written(), "readonly_constant=1") != null and std.mem.indexOf(u8, buf.written(), "missing_capacity=0") != null and std.mem.indexOf(u8, buf.written(), ":1:1:") == null and std.mem.indexOf(u8, buf.written(), "#helper") == null and std.mem.indexOf(u8, buf.written(), "<State>") == null);
 
-    for ([_]struct { []const u8, compiler.loop_copy.Reason, bool }{
-        .{ "export const header_text: string = \"abc\"\n\nexport type Input = u8[]\n\nexport type Output = u8[]\n\nexport default function (in: Input): Output {\n    return header_text.bytes.concat(in).value\n}\n", .readonly_constant, true },
-        .{ "export const header_text: string = \"abc\"\n\nexport type Input = u8[]\n\nexport type Output = u8[]\n\nexport default function (in: Input): Output {\n    const b = header_text.bytes\n\n    return b.concat(in).value\n}\n", .readonly_constant, true },
-        .{ "export type Input = { xs: u64[] }\n\nexport type Output = [u64[], u64[]]\n\nexport default function (in: Input): Output {\n    const a = in.xs\n    const { xs } = in\n\n    return [a, xs.push(1).value]\n}\n", .borrowed_input, false },
+    for ([_]struct { []const u8, compiler.loop_copy.Reason }{
+        .{ "export const header_text: string = \"abc\"\n\nexport type Input = u8[]\n\nexport type Output = u8[]\n\nexport default function (in: Input): Output {\n    return header_text.bytes.concat(in).value\n}\n", .readonly_constant },
+        .{ "export const header_text: string = \"abc\"\n\nexport type Input = u8[]\n\nexport type Output = u8[]\n\nexport default function (in: Input): Output {\n    const b = header_text.bytes\n\n    return b.concat(in).value\n}\n", .readonly_constant },
+        .{ "export type Input = { xs: u64[] }\n\nexport type Output = [u64[], u64[]]\n\nexport default function (in: Input): Output {\n    const a = in.xs\n    const { xs } = in\n\n    return [a, xs.push(1).value]\n}\n", .borrowed_input },
     }) |case| {
         var item = try compiler.project.analyze(testing.allocator, &.{.{ .path = "main.zx", .source = case[0] }}, .{ .entry = "main.zx" });
 
@@ -209,7 +209,7 @@ test "DX-9: empty source fallback, source_roots #helper resolution, ReadonlyCons
         try testing.expectEqual(@as(usize, 1), conflicts.len);
         try testing.expectEqual(case[1], conflicts[0].reason);
         try compiler.loop_copy.formatConflict(&buf.writer, "main.zx", case[0], conflicts[0]);
-        try testing.expect(std.mem.indexOf(u8, buf.written(), "copy(") != null and (!case[2] or std.mem.indexOf(u8, buf.written(), "<State>") == null));
+        try testing.expect(std.mem.indexOf(u8, buf.written(), "copy(") != null and std.mem.indexOf(u8, buf.written(), "<State>") == null);
     }
 }
 
@@ -330,4 +330,87 @@ test "DX-19(2): allocate guards empty mem.copy and Array.concat moves math.add i
 
     try testing.expect(add_pos > else_pos);
     try testing.expect(std.mem.indexOf(u8, exec_body[else_pos..], "!= 0") == null);
+}
+
+test "ownership diagnostics give a specific remedy for each conflict" {
+    const copy = compiler.loop_copy;
+    const push = "main.zx:2:2: error[ownership-conflict]: list.push on 'xs' cannot consume exclusively because ";
+    const call = "main.zx:2:2: error[ownership-conflict]: mutating call on 'xs' cannot consume exclusively because ";
+
+    const Case = struct {
+        reason: copy.Reason,
+        kind: copy.Kind = .list_push,
+        alias: ?[]const u8 = null,
+        expected: []const u8,
+    };
+
+    const cases = [_]Case{
+        .{ .reason = .subsequent_ref, .alias = "view", .expected = push ++ "'view' is still live at line 3; reorder reads so 'view' is not used after line 2, or wrap with explicit copy(xs)\n" },
+        .{ .reason = .loop_capture, .expected = push ++ "'xs' is captured from outside the enclosing loop at line 3; thread 'xs' through loop state or wrap with explicit copy(xs)\n" },
+        .{ .reason = .alias_binding, .alias = "view", .expected = push ++ "'view' at line 3 aliases it across line 2; remove the alias or wrap with explicit copy(xs)\n" },
+        .{ .reason = .borrowed_input, .kind = .mutating_call, .alias = "change", .expected = call ++ "'xs' is a read-only borrow from input (mutated inside 'change'); wrap with explicit copy(xs) to create an owned mutable copy\n" },
+        .{ .reason = .borrowed_input, .kind = .mutating_call, .expected = call ++ "'xs' is a read-only borrow from input; wrap with explicit copy(xs) to create an owned mutable copy\n" },
+        .{ .reason = .missing_capacity, .expected = push ++ "'xs' was not pre-allocated with Array.withCapacity(n) or Array.filled(n, value); pre-allocate it before calling list.push\n" },
+        .{ .reason = .readonly_constant, .expected = push ++ "'xs' references read-only constant or literal storage; wrap with explicit copy(xs) to create an owned mutable copy\n" },
+        .{ .reason = .shared_storage, .expected = push ++ "its storage is shared across uses; remove the conflicting reference, wrap with explicit copy(xs), or move cross-call shared state to <State>\n" },
+    };
+
+    const source = "abc\ndef\nghi";
+    const offsets = try copy.buildLineOffsets(testing.allocator, source);
+
+    defer testing.allocator.free(offsets);
+
+    try testing.expectEqualSlices(u32, &.{ 3, 7 }, offsets);
+
+    var buf: std.Io.Writer.Allocating = .init(testing.allocator);
+
+    defer buf.deinit();
+
+    for (cases) |case| {
+        const warning: copy.Warning = .{ .kind = case.kind, .reason = case.reason, .target_name = "xs", .span_start = 5, .span_end = 6, .alias_name = case.alias, .alias_span_start = 8 };
+
+        buf.clearRetainingCapacity();
+
+        try copy.formatConflictWithLines(&buf.writer, "main.zx", source, warning, offsets);
+        try testing.expectEqualStrings(case.expected, buf.written());
+
+        buf.clearRetainingCapacity();
+
+        try copy.formatConflict(&buf.writer, "main.zx", source, warning);
+        try testing.expectEqualStrings(case.expected, buf.written());
+    }
+}
+
+test "ownership locations count bytes before the position and clamp both spans at EOF" {
+    const copy = compiler.loop_copy;
+    var buf: std.Io.Writer.Allocating = .init(testing.allocator);
+
+    defer buf.deinit();
+
+    for ([_]struct { []const u8, u64, []const u8, []const u8 }{
+        .{ "abc\ndef", 0, "1:1", "2" },
+        .{ "abc\ndef", 3, "1:4", "2" },
+        .{ "abc\ndef", 4, "2:1", "2" },
+        .{ "abc\ndef", 99, "2:4", "2" },
+        .{ "abc", 99, "1:4", "1" },
+        .{ "é\n\n", 2, "1:3", "3" },
+        .{ "é\n\n", 99, "3:1", "3" },
+    }) |case| {
+        const offsets = try copy.buildLineOffsets(testing.allocator, case[0]);
+
+        defer testing.allocator.free(offsets);
+
+        buf.clearRetainingCapacity();
+
+        try copy.formatConflictWithLines(&buf.writer, "main.zx", case[0], .{ .kind = .list_push, .reason = .subsequent_ref, .target_name = "xs", .span_start = case[1], .span_end = case[1], .alias_span_start = 99 }, offsets);
+
+        var scratch: [64]u8 = undefined;
+        const prefix = try std.fmt.bufPrint(&scratch, "main.zx:{s}: ", .{case[2]});
+
+        try testing.expect(std.mem.startsWith(u8, buf.written(), prefix));
+
+        const witness = try std.fmt.bufPrint(&scratch, "still live at line {s};", .{case[3]});
+
+        try testing.expect(std.mem.indexOf(u8, buf.written(), witness) != null);
+    }
 }
