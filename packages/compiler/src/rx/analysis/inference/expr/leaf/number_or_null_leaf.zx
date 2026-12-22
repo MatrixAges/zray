@@ -34,6 +34,7 @@ export type Output = {
     result?: u32,
     need_bool: bool,
     need_restrict?: u32,
+    restrict_row: u64,
     stack: Frame[]
 }
 
@@ -56,7 +57,7 @@ export default function (in: Input): Output {
             count: 1,
             site: {
                 source: SpanSource.Node,
-                row: 0
+                row: state.buf.core.parents.length
             }
         })
 
@@ -72,6 +73,7 @@ export default function (in: Input): Output {
             }),
             result: added.id,
             need_bool: false,
+            restrict_row: 0,
             stack
         }
     }
@@ -86,7 +88,7 @@ export default function (in: Input): Output {
             negative: false,
             site: {
                 source: SpanSource.Node,
-                row: 0
+                row: state.buf.core.parents.length
             }
         })
 
@@ -102,6 +104,7 @@ export default function (in: Input): Output {
             }),
             result: added.id,
             need_bool: false,
+            restrict_row: 0,
             stack
         }
     }
@@ -112,6 +115,7 @@ export default function (in: Input): Output {
             state,
             spans,
             need_bool: false,
+            restrict_row: 0,
             stack
         }
     }
@@ -122,6 +126,7 @@ export default function (in: Input): Output {
             state,
             spans,
             need_bool: true,
+            restrict_row: 0,
             stack
         }
     }
@@ -138,7 +143,7 @@ export default function (in: Input): Output {
             negative: true,
             site: {
                 source: SpanSource.Node,
-                row: 0
+                row: state.buf.core.parents.length
             }
         })
 
@@ -154,11 +159,13 @@ export default function (in: Input): Output {
             }),
             result: added.id,
             need_bool: false,
+            restrict_row: 0,
             stack
         }
     }
 
     const empty_u32: u32[] = []
+    const node_row = state.buf.core.parents.length
 
     const added = appendNode([
         state,
@@ -169,7 +176,7 @@ export default function (in: Input): Output {
         },
         {
             source: SpanSource.Node,
-            row: 0
+            row: node_row
         }
     ])
 
@@ -182,6 +189,7 @@ export default function (in: Input): Output {
         },
         need_bool: false,
         need_restrict: added.id,
+        restrict_row: node_row,
         stack: stack.push({
             ...emptyFrame(FrameKind.ReturnVal),
             value: added.id

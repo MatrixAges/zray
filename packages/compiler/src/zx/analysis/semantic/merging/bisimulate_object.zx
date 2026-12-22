@@ -93,15 +93,21 @@ export default function (in: Input): Output {
                         s.ok = in.source.first[l_local] == r_tbl.first[r_local]
                     } else if (lk == Kind.PageRegion) {
                         s.ok = true
+                    } else if (lk == Kind.Vector) {
+                        s.ok = in.source.first[l_local] == r_tbl.first[r_local] &&
+                            in.source.second[l_local] == r_tbl.second[r_local]
                     } else if (
-                        lk == Kind.Vector ||
+                        lk == Kind.FixedArray ||
                             lk == Kind.AlignedSlice
                     ) {
-                        s.ok = in.source.first[l_local] == r_tbl.first[r_local] &&
-                            in.source.second[l_local] == r_tbl.second[r_local]
-                    } else if (lk == Kind.FixedArray) {
-                        s.ok = in.source.first[l_local] == r_tbl.first[r_local] &&
-                            in.source.second[l_local] == r_tbl.second[r_local]
+                        if (in.source.second[l_local] != r_tbl.second[r_local]) {
+                            s.ok = false
+                        } else {
+                            s.stack_left =
+                                s.stack_left.push(in.source.first[l_local]).value
+                            s.stack_right =
+                                s.stack_right.push(r_tbl.first[r_local]).value
+                        }
                     } else if (single_child) {
                         s.stack_left =
                             s.stack_left.push(in.source.first[l_local]).value

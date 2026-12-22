@@ -12,6 +12,14 @@
     />
 
     <Call
+        fn="reuse_changes"
+        in={{
+            change: $in.change,
+            values: $in.values
+        }}
+    />
+
+    <Call
         fn="../../transform/execute/fresh_name"
         in={{
             emit: $in.emit
@@ -27,12 +35,12 @@
             ...$in.change.pick("type_id", "field"),
             target_name: $in.change.target_name,
             value_name: $ctx.fresh_name.name,
-            value: $in.value,
+            value: $ctx.reuse_changes.value,
             expression_base: $ctx.emitOrigin.expression_base,
             statement_base: $ctx.emitOrigin.statement_base,
             clear_origin: $in.change.clear_origin,
             in_place: false,
-            changes: null
+            changes: $ctx.reuse_changes.changes
         }}
     />
 

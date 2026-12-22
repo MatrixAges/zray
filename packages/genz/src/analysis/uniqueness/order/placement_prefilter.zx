@@ -32,6 +32,13 @@ export default function (in: Input): Output {
     }
 
     if (in.store_count.is_not_zero || in.thread) {
+        if (
+            in.store_count.is_not_zero &&
+                expressions.kinds.some(kind => kind == ExpressionKind.StoreGet)
+        ) {
+            return true
+        }
+
         return expressions.kinds.some(
             (kind, row) => match kind {
                 ExpressionKind.Call => callEligible([

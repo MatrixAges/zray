@@ -1,0 +1,69 @@
+import { Kind } from "core/type_table/model"
+import row from "core/type_table/row"
+
+import { lookup } from "@/zx/analysis/analyzer/bindings"
+import { lookup as injected } from "@/zx/analysis/analyzer/expressions/injected"
+import { name as readName } from "@/zx/analysis/analyzer/source"
+import { NameKind } from "@/zx/analysis/analyzer/source/state/model"
+import { ExprKind } from "@/zx/frontend/parser/expressions/state"
+
+import type { Work } from "../model"
+
+export type Input = {
+    work: Work,
+    node: u64,
+    state_symbol: u32
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    if (in.state_symbol.is_zero) {
+        return false
+    }
+
+    const type_id = in.work.state.local.symbols.types[in.state_symbol]
+
+    const target = row({
+        tables: {
+            base: in.work.state.types.context.base,
+            delta: in.work.state.types.delta
+        },
+        id: type_id
+    })
+
+    if (target.kind != Kind.Object) {
+        return false
+    }
+
+    const expr = in.work.source.tree.nodes[in.node]
+
+    if (expr.kind != ExprKind.Identifier) {
+        return false
+    }
+
+    const inj = injected({
+        local: in.work.state.local,
+        source: in.work.source,
+        node: in.node
+    })
+
+    if (inj.unit || inj.symbol.is_not_null) {
+        return false
+    }
+
+    const name = readName({
+        source: in.work.source,
+        kind: NameKind.Expression,
+        index: in.node
+    })
+
+    const found = lookup({
+        active: in.work.state.local.active,
+        names: in.work.state.local.symbols.names,
+        scope_floor: in.work.state.local.scope_floor,
+        name: name.text
+    })
+
+    return found.is_not_null && found == in.state_symbol
+}

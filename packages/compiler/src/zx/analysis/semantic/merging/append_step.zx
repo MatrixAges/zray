@@ -1,7 +1,8 @@
 import integers from "std:integer"
 
 import { delta } from "../constructing"
-import { insert } from "../types/hash_index"
+import { candidate as entry } from "../entries"
+import { hash, insert } from "../types/hash_index"
 import candidate from "./candidate"
 import { Status } from "./model"
 import nominal from "./nominal"
@@ -22,11 +23,13 @@ export type Input = {
     identity: Origin,
     nom_hash: u64,
     base_index?: TypeHashIndex,
+    delta_index?: TypeHashIndex,
     nominal_index?: TypeHashIndex
 }
 
 export type Output = {
     state: State,
+    delta_index?: TypeHashIndex,
     nominal_index?: TypeHashIndex
 }
 
@@ -51,6 +54,12 @@ export default function (in: Input): Output {
         delta: in.state.delta
     }
 
+    const key = match {
+        !in.is_nom && (in.base_index.is_not_null || in.delta_index.is_not_null) =>
+            hash(entry(value)),
+        _ => 0
+    }
+
     const result = match {
         in.is_nom => nominal({
             tables,
@@ -67,8 +76,8 @@ export default function (in: Input): Output {
             tables,
             candidate: value,
             base_index: in.base_index,
-            delta_index: null,
-            hash: null
+            delta_index: in.delta_index,
+            hash: key
         })
     }
 
@@ -79,6 +88,7 @@ export default function (in: Input): Output {
                 references: remapped,
                 status: Status.Conflict
             },
+            delta_index: in.delta_index,
             nominal_index: in.nominal_index
         }
     }
@@ -107,6 +117,14 @@ export default function (in: Input): Output {
         _ => in.state.origins
     }
 
+    const updated_delta: TypeHashIndex? = match {
+        result.is_zero && in.delta_index.is_not_null => insert([
+            in.delta_index,
+            key
+        ]),
+        _ => in.delta_index
+    }
+
     const updated_nom: TypeHashIndex? = match {
         result.is_zero && in.is_nom && in.nominal_index.is_not_null => insert([
             in.nominal_index,
@@ -123,6 +141,7 @@ export default function (in: Input): Output {
             references: remapped,
             status: Status.Ready
         },
+        delta_index: updated_delta,
         nominal_index: updated_nom
     }
 }

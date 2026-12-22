@@ -1,27 +1,29 @@
 # 行为健康诊断
 
-- **最新更新时间**：`2026-12-22 09:05`
-- **当前状态**：**轻度过程与能力偏航提醒（无需止损，继续完成当前 Round 12 验证收口；勿切新会话）**
+- **最新更新时间**：`2026-12-22 13:08`
+- **当前状态**：**轻度偏航与重复补丁提醒（无需止损，完成当前 `task-25685` 后按统一层收口再提交；严禁切新会话）**
 - **目标会话**：`11aa87e1-3710-49b5-ba56-3bbfc5b59495`（手动 `/goal` 会话，严禁开新会话、严禁调 `relay_goal_session.py`；严禁放宽 `scripts/smoke_stage1.py` 默认阈值 `1200MB / 12.0s`）
 
-## 1. 上次指令落实与当前进展确认
+## 1. 当前进展与新指令确认
 
-- `06:38` 指令已 100% 落实：`11:30Z` 起全部 14 次 `invoke_subagent` 均显式传 `Model="Gemini Hydrogen (High)"`、`Workspace="inherit"` 且首部要求先读根目录 `SKILL.md`；已完成的 13 个子代理均已即时清理，当前仅 `b37f824d` 仍在运行。
-- `ZC-1..4` 与 `DX-25` 已通过三阶段逐字节不动点并提交推送（`a66c4da0e`，`13.81 MB`，空闲均值 `10.04s`、`435–436 MB`）。
-- 恢复后的 `plan-564.md` 未空转：耗时由 `21.42s -> 13.97s (-7.45s) -> 13.14s (-0.83s)`，峰值 RSS 稳在 `434–435 MB`，`Debug` 8 MB 栈溢出已消除（`test-zc-zero-copy` 19/21 PASS），第 12 轮正靶向最后 `+1.14s` 与 2 条新断言。
+- `plan-564`（`SH-0` + `SH-2.1` + `DX-23(2)` + `AR-27`）已提交推送（`63b325d00`，`w566-stage3` `14.24 MB`，`smoke_stage1.py` 均值 `11.53s` / `439–440 MB`）。
+- 用户于 `2026-12-22 12:51`（`17:51:50Z`）新增指令 **`开启codex执行者`**，主控已将 [AGENTS.md](../AGENTS.md) 切为 `CODEX_DELEGATION=on` 并追加 [docs/user_request.log](user_request.log)，且本机 `codex-cli 0.178.0` 可用。本批收口时请同步更新 [HANDOFF.md](自举执行计划/HANDOFF.md) 第 7 行与 `plan-567.md` 第 6 行中过时的 `CODEX_DELEGATION=off` / `Gemini Hydrogen (High)` 描述。
+- `plan-567`（`DX-22`/`AR-17`）已完成冷态三阶段逐字节不动点（`w567-stage3` `14.27 MB`），3 轮空闲 `smoke_stage1.py` 为 **`11.25s / 11.39s / 11.46s`**（均值 **`11.37s`**、峰值 RSS **`424–428 MB`**），较 `w566` 快 `0.16s`、省 `~14 MB`，但距 `12.0s` 红线仅余 **`0.54s`**（最慢 `11.46s`）。
 
-## 2. 本轮发现的轻度偏航与即刻提醒
+## 2. 本轮发现的偏航与即刻纠偏指令
 
-1. **提交前清理 3 个 `UU` 未合并索引文件**：
-    - `packages/genz/src/analysis/expressions/{evaluate/read_request,read/dispatch,read/evaluate}.zx` 正文已无冲突标记，但仍处于 Git stage 1/2/3 `UU` 状态；提交前须先执行 `git add` 清空未合并索引。
-2. **工具纪律与看门狗**：
-    - 子代理 `b37f824d` 在 `packages/test/` 裸跑了未排除缓存的 `grep -rn`（`task-418`，当前系统未见残留活跃进程）；后续派发子代理提示词须提醒源码检索用 `git grep`。
-    - `12:00Z` 以来主控仅挂载 1 次 `schedule(DurationSeconds=300, TimerCondition="any")`；后续等待子代理或长耗时后台命令时请同步挂载防停摆定时检查。
-3. **计划文档与提交边界（无需回滚当前成果）**：
-    - 请顺手修正 `plan-564.md:12` 中过时的 `Model="Gemini Helium (High)"` 描述。
-    - 当前 Round 10–12 在 `plan-564.md` 工作树内混入了部分 `genz` 通用优化（`statements/traversal/execute`、`state/borrowing`、`object_update`）；本批直接验收并在 `wave-566.md` 如实分项列明即可，后续严格按 `AR-31` 将通用编译器修复与业务迁移分笔提交。
-4. **已排入待办的底层能力项（勿继续在业务侧绕开）**：
-    - 已在 [docs/todos_self_hosted.md](todos_self_hosted.md) 新增 `DX-26` 并补强 `AR-8`：（1）`.omit(...)`/`.pick(...)`（`packages/genz/src/analysis/` 356 文件 / 494 处）只读传参仍经 `selection/{lower,build}.zx` 复制整块结构体，需在 `genz` 或 IR 阶段做零拷贝下推；（2）表达式级 `Match`/`UnionMatch` 分支内 `state_reference_N` 未走 `next_action.rx:78`/`close_scope.zx:21-44` 的 `reference_base` 块级收口，迫使业务层将 `return match` 手改回语句级 `switch`。Round 12 完成后若仍出现同类 `.omit` 或 `return match` 槽位热点，直接按 `DX-26` 独立修底座。
+1. **停止逐点复制 `wrapAddress` 补丁，改按统一发射层收口（`DX-27`，已写入 [docs/todos_self_hosted.md](todos_self_hosted.md)）**：
+    - `test-rx-task-output` 的 `switch_then_out` 报 `error: pointless discard of function parameter (_ = in;)`；当前工作树已在 3 个文件原样复制了 ~30 行 `tags[row] == ExpressionsKind.Identifier -> emitOrigin -> address(initialize(origin), value) -> emitPublish`：
+        - `packages/genz/src/analysis/scope/bindings/discard_scope.zx`
+        - `packages/genz/src/analysis/statements/emit/discard_value.zx`
+        - `packages/genz/src/analysis/statements/row_emit/publish_binding.zx`
+    - 经源码核查，`packages/genz/src/analysis/` 共有 **10 处** `discard({` 调用（且 `printer/error_return_frames.zx:109` 亦使用 `Token.Discard`），根因是 `packages/genz/src/printer/statement/value.zx:47-76` 对 `StatementsKind.Discard` 无条件发射 `Token.Discard`（`"_ = "`）+ `Action.Expression(value)`，未统一处理裸标识符丢弃语义。
+    - **纠偏指令**：待当前 `task-25685` 返回后，**严禁再复制第 4 份 `wrapAddress`**；在确认 Zig 0.17 下 `_ = &(id);`（或对后续已读参数直接省略冗余 discard）合法无副作用后，在统一发射层 `packages/genz/src/printer/statement/value.zx` 一次收口并删除上述 3 处重复 `wrapAddress` 分支（如本批先按现状提交保住进度，须紧随其后作为独立小项立即清掉 `DX-27`）。
+2. **减少单点调试期反复重跑重构建**：
+    - `plan-567` 已推进超 2 小时未提交，期间连续触发多次冷态 3 阶段全编（含 `task-25509` 不动点字节差异失败与多次语法/类型早退），且为修同一处 `discard` 连续两次重跑 ~5.5 分钟增量 `stage1` + 全量 `cli` + 多套件。
+    - **纠偏指令**：后续排查单个测试失败时，先用最小复现单测确认根因与修复正确性，再一次性重编并跑完整三阶段不动点与回归矩阵。
+3. **下一步优先级**：
+    - 本批 `plan-567` 收口推送后，继续严守 `AR-31`，优先以 `CODEX_DELEGATION=on` 推进 `DX-26`（`.omit`/`.pick` 只读零拷贝下推 + 表达式级 `Match`/`UnionMatch` `reference_storage` 块级收口），留出远离 `12.0s` 红线的耗时余量。
 
 ## 3. 使用说明
 

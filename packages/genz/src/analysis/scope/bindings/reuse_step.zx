@@ -1,0 +1,74 @@
+import type { Cursor } from "./collect"
+import type { Change } from "./model"
+
+export type Input = {
+    cursor: Cursor,
+    change: Change
+}
+
+export type Output = {
+    cursor: Cursor,
+    values?: u32[]
+}
+
+export default function (in: Input): Output {
+    const { cursor, change } = in
+
+    const receipt = cursor.receipt
+
+    if (receipt.is_not_null && receipt.expression.is_not_null) {
+        const expr = receipt.expression
+
+        if (change.extra_values.is_empty) {
+            return {
+                cursor: {
+                    ...cursor,
+                    receipt: null
+                },
+                values: [expr]
+            }
+        }
+
+        const next_values = copy(cursor.reuse_values).push(expr).value
+        const total = 1 + change.extra_values.length
+
+        if (next_values.length >= total) {
+            return {
+                cursor: {
+                    ...cursor,
+                    receipt: null,
+                    reuse_values: []
+                },
+                values: next_values
+            }
+        }
+
+        return {
+            cursor: {
+                ...cursor,
+                receipt: null,
+                reuse_values: next_values,
+                work: {
+                    expression: {
+                        id: change.extra_values[next_values.length - 1],
+                        layout: false
+                    }
+                }
+            },
+            values: null
+        }
+    }
+
+    return {
+        cursor: {
+            ...cursor,
+            work: {
+                expression: {
+                    id: change.value,
+                    layout: false
+                }
+            }
+        },
+        values: null
+    }
+}

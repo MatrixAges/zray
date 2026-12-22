@@ -22,6 +22,7 @@ export type Output = {
     state: State,
     spans: CollectSpans,
     result: u32,
+    result_row: u64,
     need_restrict: bool,
     restrict_mask?: u16,
     stack: Frame[]
@@ -64,10 +65,13 @@ export default function (in: Input): Output {
         })
     }
 
+    const result_row: u64 = target.id
+
     return {
         state: target.state,
         spans: target.spans,
         result: target.id,
+        result_row,
         need_restrict: op.allowed.is_not_null,
         restrict_mask: op.allowed,
         stack: stack.push(tail_frame).value.push({

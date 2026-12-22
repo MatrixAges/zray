@@ -1,11 +1,21 @@
-import { prepare, replace } from "@/zx/analysis/analyzer/iteration/update"
+import { ExpressionKind } from "core/expression_table/kinds"
+import { Kind } from "core/type_table/model"
+import row from "core/type_table/row"
+
+import reference from "@/zx/analysis/analyzer/expressions/reference"
+import { replace } from "@/zx/analysis/analyzer/iteration/update"
 import { advance } from "@/zx/analysis/analyzer/statements/scopes"
 import { Operator } from "@/zx/frontend/parser/expressions/prepare"
 
-import { binary, classify, decode, right } from "../../operators"
+import { binary, classify, decode } from "../../operators"
 import { Phase, Action } from "../model"
+import updatePending from "./update_pending"
+import updateTarget from "./update_target"
 
-import type { Work } from "../model"
+import type { Place } from "@/zx/analysis/analyzer/iteration/update"
+import type { Prepared } from "@/zx/analysis/analyzer/model"
+import type { Span } from "@/zx/frontend/lexer"
+import type { PendingField, Work } from "../model"
 
 export type Input = {
     work: Work,
@@ -24,65 +34,17 @@ export default function (in: Input): Output {
     const flags = classify(operator)
 
     if (in.action == Action.StateTarget) {
-        const state_symbol = work.scopes.frames[work.scopes.frames.length -
-            1].state_symbol
-
-        const prepared = prepare({
-            state: work.state,
-            scopes: work.scopes,
-            target: work.value,
-            state_symbol: state_symbol,
-            read_value: statement.operator != Operator.None
+        return updateTarget({
+            work,
+            position,
+            frame,
+            target_node: work.value,
+            read_value: statement.operator != Operator.None,
+            operator,
+            shift: flags.shift,
+            second: statement.second,
+            span: statement.span
         })
-
-        if (prepared.state.diagnostic.message.is_not_empty) {
-            return {
-                ...work,
-                state: prepared.state,
-                scopes: prepared.scopes
-            }
-        }
-
-        const {state, scopes, places} = prepared
-
-        const target = places[places.length - 1].value
-
-        const updates = work.frames.updates.with(position, {
-            ...frame,
-            places,
-            target
-        })
-
-        const type_id = state.local.expressions.types[target]
-
-        const operand = match {
-            !flags.shift => {
-                state,
-                expected: type_id,
-                left: target
-            },
-            _ => right({
-                state,
-                tree: work.source.tree,
-                operator,
-                left: target,
-                right: statement.second,
-                span: statement.span
-            })
-        }
-
-        const action = flags.shift ? Action.StateShift : Action.StateValue
-
-        return {
-            ...work,
-            state: operand.state,
-            scopes,
-            node: statement.second,
-            expected: operand.expected,
-            phase: Phase.Evaluate,
-            frames.updates: updates,
-            frames.actions: work.frames.actions.push(action).value
-        }
     }
 
     const value = match {
@@ -100,12 +62,53 @@ export default function (in: Input): Output {
     }
 
     if (value.state.diagnostic.message.is_not_empty) {
-        return {...work, state: value.state}
+        return { ...work, state: value.state }
+    }
+
+    const top_depth = work.scopes.frames.length - 1
+    const top_frame = work.scopes.frames[top_depth]
+    const state_symbol = top_frame.state_symbol
+    const has_more_statements = top_frame.next < top_frame.statements.length
+    const has_pending = hasPendingAtDepth(work.frames.pending_fields, top_depth)
+    const should_defer = has_more_statements || has_pending
+
+    const direct_field =
+        frame.places.length == 2 && frame.places[1].kind == ExpressionKind.Field
+
+    const can_defer =
+        direct_field && should_defer && isObjectSymbol(value.state, state_symbol)
+
+    if (can_defer) {
+        return updatePending({
+            work,
+            state: value.state,
+            value: value.value,
+            top_depth,
+            field_index: frame.places[1].index,
+            span: statement.span
+        })
+    }
+
+    const stale_root =
+        direct_field &&
+        value.state.local.expressions.lhs[frame.places[0].value] != state_symbol
+
+    const refreshed = match stale_root {
+        true => refreshRoot({
+            state: value.state,
+            field: frame.places[1],
+            state_symbol,
+            span: statement.span
+        }),
+        _ => {
+            state: value.state,
+            places: frame.places
+        }
     }
 
     const replaced = replace({
-        state: value.state,
-        places: frame.places,
+        state: refreshed.state,
+        places: refreshed.places,
         value: value.value
     })
 
@@ -127,4 +130,70 @@ export default function (in: Input): Output {
         phase: Phase.ScopeNext,
         frames.updates: work.frames.updates.pop().value
     }
+}
+
+function refreshRoot(arg: {
+    state: Prepared,
+    field: Place,
+    state_symbol: u32,
+    span: Span
+}): {
+    state: Prepared,
+    places: Place[]
+} {
+    const ref = reference({
+        expressions: arg.state.local.expressions,
+        tables: {
+            base: arg.state.types.context.base,
+            delta: arg.state.types.delta
+        },
+        facts: arg.state.local.refinement.facts,
+        type_id: arg.state.local.symbols.types[arg.state_symbol],
+        symbol: arg.state_symbol,
+        span: arg.span
+    })
+
+    return {
+        state: {
+            ...arg.state,
+            local.expressions: ref.expressions
+        },
+        places: [
+            { value: ref.value, kind: ExpressionKind.Reference, index: 0 },
+            arg.field
+        ]
+    }
+}
+
+function hasPendingAtDepth(pending: PendingField[], depth: u64): bool {
+    return loop({
+        pending,
+        depth,
+        pos: 0,
+        found: false
+    }, {
+        while: cur => !cur.found && cur.pos < cur.pending.length,
+        next: cur => {
+            if (cur.pending[cur.pos].frame_depth == cur.depth) {
+                cur.found = true
+            } else {
+                cur.pos += 1
+            }
+        },
+        return: cur => cur.found
+    })
+}
+
+function isObjectSymbol(state: Prepared, symbol: u32): bool {
+    if (symbol.is_zero) {
+        return false
+    }
+
+    return row({
+        tables: {
+            base: state.types.context.base,
+            delta: state.types.delta
+        },
+        id: state.local.symbols.types[symbol]
+    }).kind == Kind.Object
 }

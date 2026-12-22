@@ -16,7 +16,8 @@ export type Frame = {
     count: u64,
     index: u64,
     incoming?: u32,
-    current?: u32
+    current?: u32,
+    fallback?: u32
 }
 
 export type Work = {
@@ -122,7 +123,8 @@ export default function (in: Input): Output {
                         id: child_id,
                         members,
                         count: nested_count,
-                        index: 0
+                        index: 0,
+                        fallback: frame.fallback
                     }
                 } else {
                     state.running = false
@@ -169,6 +171,7 @@ function accept(env: Environment, frame: Frame, previous: u32): Frame? {
         ...frame,
         incoming: incoming ?? previous,
         current: symbol,
+        fallback: symbol,
         members: insert({
             index: copy(frame.members),
             key: symbol

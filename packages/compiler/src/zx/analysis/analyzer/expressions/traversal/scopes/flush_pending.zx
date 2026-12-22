@@ -1,0 +1,90 @@
+import { aggregateBatch } from "@/zx/analysis/analyzer/iteration/update"
+import { advance } from "@/zx/analysis/analyzer/statements/scopes"
+
+import type { PendingUpdate } from "@/zx/analysis/analyzer/iteration/update"
+import type { PendingField, Work } from "../model"
+
+export type Input = Work
+
+export type Output = Work
+
+export default function (in: Input): Output {
+    if (in.frames.pending_fields.is_empty || in.scopes.frames.is_empty) {
+        return in
+    }
+
+    const depth = in.scopes.frames.length - 1
+    const partitioned = partitionPending(in.frames.pending_fields, depth)
+
+    if (partitioned.matching.is_empty) {
+        return in
+    }
+
+    const frame = in.scopes.frames[depth]
+    const last_span = partitioned.matching[partitioned.matching.length - 1].span
+
+    const built = aggregateBatch({
+        state: in.state,
+        state_symbol: frame.state_symbol,
+        pending: partitioned.matching,
+        span: last_span
+    })
+
+    const advanced = advance({
+        scopes: in.scopes,
+        local: built.state.local,
+        value: built.value,
+        span: last_span
+    })
+
+    return {
+        ...in,
+        state: {
+            ...built.state,
+            local: advanced.local,
+            diagnostic: advanced.diagnostic
+        },
+        scopes: advanced.scopes,
+        frames.pending_fields: partitioned.remaining
+    }
+}
+
+function partitionPending(
+    pending: PendingField[],
+    depth: u64
+): {
+    matching: PendingUpdate[],
+    remaining: PendingField[]
+} {
+    const empty_updates: PendingUpdate[] = []
+    const empty_fields: PendingField[] = []
+
+    return loop({
+        pending,
+        depth,
+        pos: 0,
+        matching: empty_updates,
+        remaining: empty_fields
+    }, {
+        while: cur => cur.pos < cur.pending.length,
+        next: cur => {
+            const item = cur.pending[cur.pos]
+
+            if (item.frame_depth == cur.depth) {
+                cur.matching = cur.matching.push({
+                    index: item.index,
+                    symbol: item.symbol,
+                    span: item.span
+                }).value
+            } else {
+                cur.remaining = cur.remaining.push(item).value
+            }
+
+            cur.pos += 1
+        },
+        return: cur => {
+            matching: cur.matching,
+            remaining: cur.remaining
+        }
+    })
+}

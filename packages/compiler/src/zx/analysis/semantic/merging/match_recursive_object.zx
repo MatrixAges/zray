@@ -43,10 +43,10 @@ export default function (in: Input): Output {
             const local = delta ? s.pos - base_count : s.pos
 
             const same_kind = kind(tbl.kinds[local]) == src_kind
-            const same_label = tbl.labels[local] == in.source.labels[in.src_index]
-            const same_head = same_kind && same_label
+            const same_count = tbl.second[local] == src_count
+            const same_head = same_kind && same_count
 
-            if (same_head && tbl.second[local] == src_count) {
+            if (same_head && tbl.labels[local] == in.source.labels[in.src_index]) {
                 const tgt_first: u64 = tbl.first[local]
                 const cnt: u64 = src_count
 

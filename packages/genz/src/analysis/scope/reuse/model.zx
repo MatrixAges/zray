@@ -13,7 +13,9 @@ export type Arm = {
     nested?: u32,
     condition?: u32,
     field?: u32,
-    value?: u32
+    value?: u32,
+    extra_fields: u32[],
+    extra_values: u32[]
 }
 
 export type Candidates = {
@@ -22,7 +24,10 @@ export type Candidates = {
     types: u32[],
     branches: Arm[][],
     field_indices: u32[],
-    field_values: u32[]
+    field_values: u32[],
+    extra_fields: u32[][],
+    extra_values: u32[][],
+    all_changed: bool[]
 }
 
 export type Bindings = {
@@ -82,10 +87,6 @@ export type Scan = {
     source: Source,
     found: Candidates,
     row: u64,
-    running: bool
-}
-
-export type Add = Scan.Pick("found", "row") & {
-    change: Change,
-    branches: Arm[]
+    running: bool,
+    active_state?: u32
 }

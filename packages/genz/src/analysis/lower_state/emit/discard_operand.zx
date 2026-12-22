@@ -1,0 +1,54 @@
+import { AstPayloadOwnership } from "ast_rows"
+
+import { address, initialize } from "@/ast/context"
+import { ExpressionsKind } from "@/printer/model"
+
+import emitOrigin from "./origin"
+import emitPublish from "./publish"
+
+import type { EmitState } from "./model"
+
+export type Input = {
+    emit: EmitState,
+    value: u32
+}
+
+export type Output = {
+    emit: EmitState,
+    value: u32
+}
+
+export default function (in: Input): Output {
+    const tags = in.emit.log.state.expressions.table.tags
+    const row: u64 = in.value
+
+    if (row >= tags.length || tags[row] != ExpressionsKind.Identifier) {
+        return {
+            emit: in.emit,
+            value: in.value
+        }
+    }
+
+    const origin = emitOrigin(in.emit)
+
+    const wrapped = address({
+        state: initialize(origin),
+        value: in.value
+    })
+
+    const published = emitPublish({
+        state: in.emit,
+        publication: {
+            expression: {
+                source: wrapped.state.expressions,
+                forms: wrapped.state.forms,
+                ownership: AstPayloadOwnership.Owned
+            }
+        }
+    }).state
+
+    return {
+        emit: published,
+        value: wrapped.id
+    }
+}

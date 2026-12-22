@@ -9,6 +9,8 @@ export default function (in: Input): Output {
     const empty: u32? = null
     const initial: u32 = 0
     const positions: u32[] = []
+    const extra_fields: u32[] = []
+    const extra_values: u32[] = []
 
     return loop({
         index: 0,
@@ -16,32 +18,42 @@ export default function (in: Input): Output {
         field_index: empty,
         field_value: initial,
         positions,
-        valid: true
+        extra_fields,
+        extra_values
     }, {
-        while: state => state.valid && state.index < in.root.count,
+        while: state => state.index < in.root.count,
         next: state => {
             if (!unchanged({
                 candidate: in,
                 index: state.index
             })) {
+                const expressions = in.root.source.expressions
+                const field = in.root.first + state.index
+                const field_idx = expressions.extra[field]
+                const field_val = expressions.extra[field + in.root.count]
+
                 if (state.field_index.is_null) {
-                    const expressions = in.root.source.expressions
-                    const field = in.root.first + state.index
-
                     state.first_position = state.index
-                    state.field_index = expressions.extra[field]
-                    state.field_value = expressions.extra[field + in.root.count]
-                } else if (in.root.source.evaluated) {
-                    if (state.positions.is_empty) {
-                        const first = integers.narrow(state.first_position)
-
-                        state.positions = state.positions.push(first).value
-                    }
-
-                    state.positions =
-                        state.positions.push(integers.narrow(state.index)).value
+                    state.field_index = field_idx
+                    state.field_value = field_val
                 } else {
-                    state.valid = false
+                    state.extra_fields = state.extra_fields.push(field_idx).value
+                    state.extra_values = state.extra_values.push(field_val).value
+
+                    if (in.root.source.evaluated) {
+                        if (state.positions.is_empty) {
+                            const first = integers.narrow(state.first_position)
+
+                            state.positions = state.positions.push(first).value
+                        }
+
+                        state.positions =
+                            state.positions.push(
+                                integers.narrow(
+                                    state.index
+                                )
+                            ).value
+                    }
                 }
             }
 
@@ -53,7 +65,8 @@ export default function (in: Input): Output {
                 "field_index",
                 "field_value",
                 "positions",
-                "valid"
+                "extra_fields",
+                "extra_values"
             )
         })
     })

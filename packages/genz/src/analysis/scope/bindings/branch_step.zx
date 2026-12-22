@@ -53,7 +53,9 @@ export default function (in: Input): Output {
         change: {
             ...change,
             field: arm.field ?? change.field,
-            value: arm.value ?? change.value
+            value: arm.value ?? change.value,
+            extra_fields: arm.value.is_not_null ? arm.extra_fields : change.extra_fields,
+            extra_values: arm.value.is_not_null ? arm.extra_values : change.extra_values
         },
         condition: arm.condition,
         write: arm.value.is_not_null

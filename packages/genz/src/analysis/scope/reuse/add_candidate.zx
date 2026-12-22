@@ -1,16 +1,42 @@
 import integers from "std:integer"
 
-import type { Add as Input, Candidates as Output } from "./model"
+import type { Arm, Change, Scan } from "./model"
+
+export type Input = {
+    scan: Scan,
+    symbol: u32,
+    change: Change,
+    branches: Arm[]
+}
+
+export type Output = Scan
 
 export default function (in: Input): Output {
-    const { found, row, change } = in
+    const { scan, symbol, change, branches } = in
+    const { found, row, source, active_state } = scan
 
-    return {
+    const next_found = {
         bindings: found.bindings.push(integers.narrow(row)).value,
         previous: found.previous.push(change.previous).value,
         types: found.types.push(change.type_id).value,
-        branches: found.branches.push(in.branches).value,
+        branches: found.branches.push(branches).value,
         field_indices: found.field_indices.push(change.field_index).value,
-        field_values: found.field_values.push(change.field_value).value
+        field_values: found.field_values.push(change.field_value).value,
+        extra_fields: found.extra_fields.push(change.extra_fields).value,
+        extra_values: found.extra_values.push(change.extra_values).value,
+        all_changed: found.all_changed.push(change.all_changed).value
+    }
+
+    const same_state = active_state.is_not_null && change.previous == active_state
+    const same_type = source.matching.symbol_types[symbol] == change.type_id
+    const advance = same_state && same_type
+    const next_row = row + 1
+
+    return {
+        ...scan,
+        found: next_found,
+        row: next_row,
+        running: next_row < source.symbols.length,
+        active_state: advance ? symbol : active_state
     }
 }

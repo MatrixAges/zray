@@ -1,0 +1,225 @@
+import integers from "std:integer"
+import { scalar_u8 } from "core/type_table/const"
+import { Kind } from "core/type_table/model"
+import row from "core/type_table/row"
+
+import reference from "@/zx/analysis/analyzer/expressions/reference"
+import { name as readName } from "@/zx/analysis/analyzer/source"
+import { NameKind } from "@/zx/analysis/analyzer/source/state/model"
+import { ExprKind } from "@/zx/frontend/parser/expressions/state"
+
+import { Action, Phase } from "../model"
+import directStateRef from "./direct_state_ref"
+import findPending from "./find_pending"
+import flushPending from "./flush_pending"
+
+import type { Prepared } from "@/zx/analysis/analyzer/model"
+import type { Span } from "@/zx/frontend/lexer"
+import type { Frames, PendingField, Work } from "../model"
+
+export type Input = Work
+
+export type Output = {
+    handled: bool,
+    work: Work
+}
+
+export default function (in: Input): Output {
+    if (in.frames.pending_fields.is_empty || in.scopes.frames.is_empty) {
+        return {
+            handled: false,
+            work: in
+        }
+    }
+
+    const top_depth = in.scopes.frames.length - 1
+
+    if (!hasPendingForDepth(in.frames.pending_fields, top_depth)) {
+        return {
+            handled: false,
+            work: in
+        }
+    }
+
+    const node = in.source.tree.nodes[in.node]
+    const top_frame = in.scopes.frames[top_depth]
+
+    const top_action: Action? = match {
+        in.frames.actions.is_empty => null,
+        _ => in.frames.actions[in.frames.actions.length - 1]
+    }
+
+    if (node.kind == ExprKind.Async || node.kind == ExprKind.Lambda) {
+        return {
+            handled: false,
+            work: flushPending(in)
+        }
+    }
+
+    const can_read_field =
+        node.kind == ExprKind.Field &&
+        top_action != Action.StateTarget &&
+        directStateRef({
+            work: in,
+            node: node.first,
+            state_symbol: top_frame.state_symbol
+        })
+
+    if (can_read_field) {
+        const field_name = readName({
+            source: in.source,
+            kind: NameKind.Expression,
+            index: in.node
+        }).text
+
+        const field_idx = lookupFieldIndex(in.state, top_frame.state_symbol, field_name)
+
+        if (field_idx.is_not_null) {
+            const pending = findPending({
+                pending: in.frames.pending_fields,
+                depth: top_depth,
+                index: field_idx
+            })
+
+            if (pending.is_not_null) {
+                const frames = withCoercion(in.frames, in.expected, node.span)
+
+                const ref = reference({
+                    expressions: in.state.local.expressions,
+                    tables: {
+                        base: in.state.types.context.base,
+                        delta: in.state.types.delta
+                    },
+                    facts: in.state.local.refinement.facts,
+                    type_id: in.state.local.symbols.types[pending.symbol],
+                    symbol: pending.symbol,
+                    span: node.span
+                })
+
+                return {
+                    handled: true,
+                    work: {
+                        ...in,
+                        frames,
+                        state.local.expressions: ref.expressions,
+                        value: ref.value,
+                        phase: Phase.Complete
+                    }
+                }
+            }
+        }
+
+        return {
+            handled: false,
+            work: in
+        }
+    }
+
+    const whole_state_ref =
+        node.kind == ExprKind.Identifier &&
+        top_action != Action.Field &&
+        directStateRef({
+            work: in,
+            node: in.node,
+            state_symbol: top_frame.state_symbol
+        })
+
+    if (whole_state_ref) {
+        return {
+            handled: false,
+            work: flushPending(in)
+        }
+    }
+
+    return {
+        handled: false,
+        work: in
+    }
+}
+
+function hasPendingForDepth(pending: PendingField[], depth: u64): bool {
+    return loop({
+        pending,
+        depth,
+        pos: 0,
+        found: false
+    }, {
+        while: cur => !cur.found && cur.pos < cur.pending.length,
+        next: cur => {
+            if (cur.pending[cur.pos].frame_depth == cur.depth) {
+                cur.found = true
+            } else {
+                cur.pos += 1
+            }
+        },
+        return: cur => cur.found
+    })
+}
+
+function lookupFieldIndex(state: Prepared, symbol: u32, name: string): u32? {
+    const tables = {
+        base: state.types.context.base,
+        delta: state.types.delta
+    }
+
+    const target = row({
+        tables,
+        id: state.local.symbols.types[symbol]
+    })
+
+    if (target.kind != Kind.Object) {
+        return null
+    }
+
+    const table = target.delta ? tables.delta : tables.base
+    const first: u64 = target.first
+    const count: u64 = target.second
+
+    const found = loop({
+        names: table.field_names,
+        first,
+        count,
+        name,
+        index: 0
+    }, {
+        while: cur =>
+            cur.index < cur.count && cur.names[cur.first + cur.index] != cur.name,
+        next: cur => { cur.index += 1 }
+    })
+
+    if (found.index == found.count) {
+        return null
+    }
+
+    return integers.narrow(found.index)
+}
+
+function withCoercion(frames: Frames, expected: u32?, span: Span): Frames {
+    if (expected.is_null) {
+        return frames
+    }
+
+    const actions = frames.actions
+
+    const shift = match {
+        actions.is_empty => false,
+        _ => match actions[actions.length - 1] {
+            Action.BinaryShift => true,
+            Action.StateShift => true,
+            _ => false
+        }
+    }
+
+    if (shift && expected != scalar_u8) {
+        return frames
+    }
+
+    return {
+        ...frames,
+        actions: frames.actions.push(Action.Coerce).value,
+        coercions: frames.coercions.push({
+            expected,
+            span
+        }).value
+    }
+}

@@ -32,6 +32,7 @@ export type Cursor = Request & {
     remaining: u64,
     spans: u64[],
     aliased_used: u32[],
+    reuse_values: u32[],
     running: bool,
     value: u32,
     reused?: u32,
@@ -58,6 +59,7 @@ export default function (in: Input): Output {
 
     const empty: u64[] = []
     const empty_used: u32[] = []
+    const empty_reuse: u32[] = []
 
     const initial_spans = loop({
         index: 0,
@@ -80,6 +82,7 @@ export default function (in: Input): Output {
         parents: [],
         spans: initial_spans,
         aliased_used: empty_used,
+        reuse_values: empty_reuse,
         running: count.is_not_zero,
         value,
         reused: null

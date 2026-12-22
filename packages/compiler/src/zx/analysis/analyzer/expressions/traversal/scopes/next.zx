@@ -1,14 +1,18 @@
 import { scalar_bool } from "core/type_table/const"
 
 import { StatementKind } from "@/zx/frontend/parser/body"
+import { ExprKind } from "@/zx/frontend/parser/expressions/state"
 
 import { yieldEnter } from "../generator"
 import { Phase, Action } from "../model"
 import blockType from "./block_type"
 import complete from "./complete"
 import constantStmt from "./constant_stmt"
+import directStateRef from "./direct_state_ref"
 import { errorLiteral, isErrorLiteral, throwExpr } from "./divergence"
+import flushPending from "./flush_pending"
 
+import type { Frame } from "@/zx/analysis/analyzer/statements/scopes"
 import type { Work } from "../model"
 
 export type Input = Work
@@ -55,12 +59,15 @@ export default function (in: Input): Output {
     }
 
     if (statement.kind == StatementKind.Throw) {
+        const flushed_work = flushPending(work)
+        const flushed_frame = flushed_work.scopes.frames[position]
+
         if (
-            work.frames.drafts.is_not_empty ||
-                work.state.local.draft_symbol.is_not_null
+            flushed_work.frames.drafts.is_not_empty ||
+                flushed_work.state.local.draft_symbol.is_not_null
         ) {
             return {
-                ...work,
+                ...flushed_work,
                 state.diagnostic: {
                     code: "unsupported",
                     message: "throw is not supported inside state draft blocks",
@@ -73,31 +80,31 @@ export default function (in: Input): Output {
         const error_index = statement.first - 1
 
         if (isErrorLiteral({
-            source: work.source,
+            source: flushed_work.source,
             index: error_index
         })) {
             const lit = errorLiteral({
-                state: work.state,
-                source: work.source,
+                state: flushed_work.state,
+                source: flushed_work.source,
                 index: error_index
             })
 
             if (lit.state.diagnostic.message.is_not_empty) {
                 return {
-                    ...work,
+                    ...flushed_work,
                     state: lit.state
                 }
             }
 
             const target = blockType({
                 state: lit.state,
-                frame,
+                frame: flushed_frame,
                 span: statement.span
             })
 
             if (target.state.diagnostic.message.is_not_empty) {
                 return {
-                    ...work,
+                    ...flushed_work,
                     state: target.state
                 }
             }
@@ -110,10 +117,10 @@ export default function (in: Input): Output {
             })
 
             return {
-                ...work,
+                ...flushed_work,
                 state: thrown.state,
-                scopes.frames: work.scopes.frames.with(position, {
-                    ...work.scopes.frames[position],
+                scopes.frames: flushed_work.scopes.frames.with(position, {
+                    ...flushed_work.scopes.frames[position],
                     result: thrown.value
                 }),
                 phase: Phase.ScopeNext
@@ -121,11 +128,13 @@ export default function (in: Input): Output {
         }
 
         return {
-            ...work,
+            ...flushed_work,
             node: error_index,
             expected: null,
-            frames.statements: work.frames.statements.push(id).value,
-            frames.actions: work.frames.actions.push(Action.StateEvaluate).value
+            frames.statements: flushed_work.frames.statements.push(id).value,
+            frames.actions: flushed_work.frames.actions.push(
+                Action.StateEvaluate
+            ).value
         }
     }
 
@@ -141,7 +150,7 @@ export default function (in: Input): Output {
 
     if (active_yield && statement.first.is_not_zero) {
         return yieldEnter({
-            work,
+            work: flushPending(work),
             is_all: statement.kind == StatementKind.YieldAll,
             node: statement.first - 1,
             start: statement.span.start,
@@ -238,38 +247,51 @@ export default function (in: Input): Output {
     }
 
     if (statement.kind == StatementKind.StateUpdate) {
+        const prepared_work = match isDirectFieldUpdate(work, frame, statement.first) {
+            true => work,
+            _ => flushPending(work)
+        }
+
         return {
-            ...work,
-            frames.updates: work.frames.updates.push({
+            ...prepared_work,
+            frames.updates: prepared_work.frames.updates.push({
                 statement: id,
                 places: [],
                 target: 0
             }).value,
-            frames.actions: work.frames.actions.push(Action.StateTarget).value
+            frames.actions: prepared_work.frames.actions.push(
+                Action.StateTarget
+            ).value
         }
     }
 
     if (statement.kind == StatementKind.Branch) {
+        const flushed_work = flushPending(work)
+
         return {
-            ...work,
+            ...flushed_work,
             expected: scalar_bool,
-            frames.branches: work.frames.branches.push({
+            frames.branches: flushed_work.frames.branches.push({
                 statement: id,
                 condition: 0,
                 yes: 0,
-                state_symbol: frame.state_symbol,
+                state_symbol: flushed_work.scopes.frames[position].state_symbol,
                 mark: {
                     nonnull: 0,
                     captures: 0
                 }
             }).value,
-            frames.actions: work.frames.actions.push(Action.StateCondition).value
+            frames.actions: flushed_work.frames.actions.push(
+                Action.StateCondition
+            ).value
         }
     }
 
     if (statement.kind == StatementKind.Switch) {
+        const flushed_work = flushPending(work)
+
         return {
-            ...work,
+            ...flushed_work,
             node: id,
             phase: Phase.StateSwitch
         }
@@ -285,4 +307,26 @@ export default function (in: Input): Output {
             }
         ).value
     }
+}
+
+function isDirectFieldUpdate(
+    work: Work,
+    frame: Frame,
+    target_node: u64
+): bool {
+    if (frame.value_block) {
+        return false
+    }
+
+    const node = work.source.tree.nodes[target_node]
+
+    if (node.kind != ExprKind.Field) {
+        return false
+    }
+
+    return directStateRef({
+        work,
+        node: node.first,
+        state_symbol: frame.state_symbol
+    })
 }

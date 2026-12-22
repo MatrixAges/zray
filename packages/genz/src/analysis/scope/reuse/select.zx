@@ -31,13 +31,18 @@ export default function (in: Input): Output {
     }
 
     const symbol = in.source.candidates.previous[in.row]
+    const all_changed = in.source.candidates.all_changed[in.row]
 
     const last = get({
         last: in.last,
         symbol
     })
 
-    if (last.is_null || last != in.binding) {
+    if (all_changed) {
+        if (last.is_not_null && last > in.binding) {
+            return fail
+        }
+    } else if (last.is_null || last != in.binding) {
         return fail
     }
 
@@ -52,6 +57,10 @@ export default function (in: Input): Output {
             position: null,
             in_place: true
         }
+    }
+
+    if (all_changed) {
+        return fail
     }
 
     if (!in.source.state_active || in.source.candidates.branches[in.row].is_not_empty) {

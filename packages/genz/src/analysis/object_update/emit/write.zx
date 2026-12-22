@@ -1,10 +1,20 @@
 import { assignment, binding, field, identifier } from "@/ast/context"
+import { integer } from "@/printer/text"
 
 import clearOrigin from "./clear_origin"
 
-import type { State as Input, State as Output } from "./model"
+import type { Changes, State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
+    const changes = in.source.changes
+
+    if (changes.is_not_null) {
+        return writeMulti({
+            state: in,
+            changes
+        })
+    }
+
     const target = identifier({
         state: in.context,
         name: in.source.in_place ? "in" : in.source.target_name
@@ -41,5 +51,80 @@ export default function (in: Input): Output {
         ...in,
         target: target.id,
         context: written
+    })
+}
+
+function writeMulti(req: {
+    state: Input,
+    changes: Changes
+}): Output {
+    const { state, changes } = req
+
+    const target = identifier({
+        state: state.context,
+        name: state.source.in_place ? "in" : state.source.target_name
+    })
+
+    const bound_context = loop({
+        context: target.state,
+        index: 0
+    }, {
+        while: cur => cur.index < changes.values.length,
+        next: cur => {
+            cur.context = binding({
+                state: cur.context,
+                name: indexedValueName(state.source.value_name, cur.index),
+                value: changes.values[cur.index]
+            })
+            cur.index += 1
+        },
+        return: cur => cur.context
+    })
+
+    const type_id: u64 = state.source.type_id
+    const fields: u64 = state.source.types.first[type_id]
+
+    const written_context = loop({
+        context: bound_context,
+        index: 0
+    }, {
+        while: cur => cur.index < changes.values.length,
+        next: cur => {
+            const position: u64 = changes.positions[cur.index]
+            const index = fields + changes.indices[position]
+
+            const value = identifier({
+                state: cur.context,
+                name: indexedValueName(state.source.value_name, cur.index)
+            })
+
+            const member = field({
+                state: value.state,
+                target: target.id,
+                name: state.source.types.field_names[index].bytes
+            })
+
+            cur.context = assignment({
+                state: member.state,
+                target: member.id,
+                value: value.id
+            })
+
+            cur.index += 1
+        },
+        return: cur => cur.context
+    })
+
+    return clearOrigin({
+        ...state,
+        target: target.id,
+        context: written_context
+    })
+}
+
+function indexedValueName(base: u8[], index: u64): u8[] {
+    return integer({
+        output: copy(base).concatText("_").value,
+        value: index
     })
 }

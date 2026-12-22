@@ -5,11 +5,12 @@ export type Input = {
     field_index?: u32,
     field_value: u32,
     positions: u32[],
-    valid: bool
+    extra_fields: u32[],
+    extra_values: u32[]
 }
 
 export default function (in: Input): Output {
-    if (!in.valid || in.field_index.is_null) {
+    if (in.field_index.is_null) {
         return null
     }
 
@@ -19,6 +20,9 @@ export default function (in: Input): Output {
         field_index: in.field_index,
         field_value: in.field_value,
         type_id: in.candidate.root.type_id,
-        positions: in.positions
+        positions: in.positions,
+        all_changed: in.candidate.all_changed,
+        extra_fields: in.extra_fields,
+        extra_values: in.extra_values
     }
 }

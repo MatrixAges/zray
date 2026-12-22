@@ -16,6 +16,7 @@ export type Input = Work
 
 export type Output = {
     handled: bool,
+    needs_flush: bool,
     work: Work
 }
 
@@ -24,7 +25,7 @@ export default function (in: Input): Output {
     const callee = in.source.tree.nodes[node.first]
 
     if (callee.kind != ExprKind.Field) {
-        return { handled: false, work: in }
+        return { handled: false, needs_flush: false, work: in }
     }
 
     const term_name = readName({
@@ -36,7 +37,7 @@ export default function (in: Input): Output {
     const term_kind = terminalKindFor(term_name.text)
 
     if (term_kind.is_null) {
-        return { handled: false, work: in }
+        return { handled: false, needs_flush: false, work: in }
     }
 
     const empty_u64: u64[] = []
@@ -64,7 +65,7 @@ export default function (in: Input): Output {
     }
 
     if (root_node.kind != ExprKind.Call || root_callee.kind != ExprKind.Identifier) {
-        return { handled: false, work: in }
+        return { handled: false, needs_flush: false, work: in }
     }
 
     const root_name = readName({
@@ -82,7 +83,7 @@ export default function (in: Input): Output {
     })
 
     if (matched.is_null) {
-        return { handled: false, work: in }
+        return { handled: false, needs_flush: false, work: in }
     }
 
     const gen = matched
@@ -101,10 +102,25 @@ export default function (in: Input): Output {
     if (chain.diagnostic.message.is_not_empty) {
         return {
             handled: true,
+            needs_flush: false,
             work: {
                 ...in,
                 state.diagnostic: chain.diagnostic
             }
+        }
+    }
+
+    const needs_flush =
+        in.scopes.frames.is_not_empty &&
+        in.frames.pending_fields.some(
+            item => item.frame_depth == in.scopes.frames.length - 1
+        )
+
+    if (needs_flush) {
+        return {
+            handled: false,
+            needs_flush: true,
+            work: in
         }
     }
 
@@ -148,6 +164,7 @@ export default function (in: Input): Output {
     if (chain.pending.is_empty) {
         return {
             handled: true,
+            needs_flush: false,
             work: probeStages(work)
         }
     }
@@ -156,6 +173,7 @@ export default function (in: Input): Output {
 
     return {
         handled: true,
+        needs_flush: false,
         work: {
             ...work,
             node: first.node,

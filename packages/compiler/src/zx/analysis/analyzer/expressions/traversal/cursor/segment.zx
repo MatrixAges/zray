@@ -4,20 +4,23 @@ import { scalar_void } from "core/type_table/const"
 import { reference, symbol } from "@/zx/analysis/analyzer/collections/building"
 import { rangeCondition } from "@/zx/analysis/analyzer/statements/selection"
 
+import { flushPending } from "../scopes"
 import delegate from "./delegate"
 import findThrow from "./find_throw"
 import finish from "./finish"
 import { Mode, Op } from "./model"
 import resumePoint from "./resume_point"
 
-import type { Plan, Point, Request, Arm, Bindings } from "./model"
+import type { Plan, Point, Request, Arm } from "./model"
 
 export type Input = Request
 
 export type Output = Plan
 
 export default function (in: Input): Output {
-    const { sig, work, inputs, op, arms, points } = in
+    const { sig, inputs, op, arms, points } = in
+
+    const work = flushPending(in.work)
 
     if (work.state.diagnostic.message.is_not_empty) {
         return {
@@ -44,12 +47,9 @@ export default function (in: Input): Output {
     }
 
     const p = points[arms.length]
-
-    const { slot } = p
-    const { blocks } = work.source
-
+    const slot = p.slot
+    const blocks = work.source.blocks
     const block = blocks.blocks[p.block]
-
     const active = work.state.local.active
 
     const state_symbol = match {
@@ -86,7 +86,7 @@ export default function (in: Input): Output {
     }
 
     if (op == Op.Delegate || p.delegate.is_not_null) {
-        return delegate({request: in, arm: base})
+        return delegate({request: {...in, work}, arm: base})
     }
 
     if (p.mode == Mode.Check) {
@@ -293,18 +293,16 @@ export default function (in: Input): Output {
 
     const env = copy(inputs).push(bound.symbol).value
 
-    const bindings: Bindings = {
-        symbols: [bound.symbol],
-        values: [work.value],
-        borrows: [false]
-    }
-
     const jump = {
         ...pending,
         work.state: bound.state,
         arm.op: Op.Jump,
         arm.outputs: env,
-        arm.bindings: bindings
+        arm.bindings: {
+            symbols: [bound.symbol],
+            values: [work.value],
+            borrows: [false]
+        }
     }
 
     if (op == Op.Select) {

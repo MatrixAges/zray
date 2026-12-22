@@ -1,6 +1,6 @@
 import { AstPayloadOwnership } from "ast_rows"
 
-import { publishSpan } from "@/analysis/lower_state/emit"
+import { discardOperand, publishSpan } from "@/analysis/lower_state/emit"
 import { bindingColumns } from "@/ast/statements"
 
 import type { BindingRows } from "ast_rows"
@@ -15,6 +15,22 @@ export type Input = {
 }
 
 export default function (in: Input): Output {
+    if (in.rows.discard.is_single) {
+        const prepared = discardOperand({
+            emit: in.emit,
+            value: in.rows.discard[0]
+        })
+
+        return publishSpan({
+            emit: prepared.emit,
+            ...bindingColumns({
+                ...in.rows,
+                discard: [prepared.value]
+            }),
+            ownership: AstPayloadOwnership.BorrowingText
+        })
+    }
+
     return publishSpan({
         emit: in.emit,
         ...bindingColumns(in.rows),

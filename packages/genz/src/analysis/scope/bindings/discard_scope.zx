@@ -1,6 +1,6 @@
 import { AstPayloadOwnership } from "ast_rows"
 
-import { emitPublish } from "@/analysis/lower_state/emit"
+import { discardOperand, emitPublish } from "@/analysis/lower_state/emit"
 import { packSpan } from "@/ast/log"
 import { empty as emptyStatements } from "@/ast/statements"
 
@@ -21,12 +21,17 @@ export type Output = {
 export default function (in: Input): Output {
     const start = in.emit.log.stmt_count
 
-    const rows = discard({
+    const prepared = discardOperand({
+        emit: in.emit,
         value: in.value
     })
 
+    const rows = discard({
+        value: prepared.value
+    })
+
     const published = emitPublish({
-        state: in.emit,
+        state: prepared.emit,
         publication: {
             statement: {
                 source: {

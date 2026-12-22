@@ -1,0 +1,31 @@
+import type { PendingField } from "../model"
+
+export type Input = {
+    pending: PendingField[],
+    depth: u64,
+    index: u32
+}
+
+export type Output = PendingField?
+
+export default function (in: Input): Output {
+    return loop({
+        pending: in.pending,
+        depth: in.depth,
+        index: in.index,
+        pos: 0,
+        found: false
+    }, {
+        while: cur => !cur.found && cur.pos < cur.pending.length,
+        next: cur => {
+            const item = cur.pending[cur.pos]
+
+            if (item.frame_depth == cur.depth && item.index == cur.index) {
+                cur.found = true
+            } else {
+                cur.pos += 1
+            }
+        },
+        return: cur => cur.found ? cur.pending[cur.pos] : null
+    })
+}

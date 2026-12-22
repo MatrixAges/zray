@@ -1442,3 +1442,246 @@ test "TypeMerge: structural union merges cleanly across module boundary without 
         return error.TestUnexpectedDiagnostic;
     }
 }
+
+test "DX-22(2) / AR-17: linear StateBlock field updates flatten without O(n * fields) Object chain" {
+    const allocator = testing.allocator;
+    // 1. 525 sequential `s.i += 1` + `s.out = s.out.push(in.x).value` on a 12-field object
+    //    must flatten to just 2 Object IR nodes (initial literal + 1 flushed StateBlock object).
+    {
+        var src: std.ArrayList(u8) = .empty;
+
+        defer src.deinit(allocator);
+
+        try src.appendSlice(allocator,
+            \\export type Input = { x: u32 }
+            \\
+            \\export type Output = u64
+            \\
+            \\export default function (in: Input): Output {
+            \\    const empty: u32[] = []
+            \\
+            \\    return loop({
+            \\        i: 0,
+            \\        f1: 1,
+            \\        f2: 2,
+            \\        f3: 3,
+            \\        f4: 4,
+            \\        f5: 5,
+            \\        f6: 6,
+            \\        f7: 7,
+            \\        f8: 8,
+            \\        f9: 9,
+            \\        f10: 10,
+            \\        out: empty
+            \\    }, {
+            \\        while: s => s.i < 600,
+            \\        next: s => {
+            \\
+        );
+
+        var idx: usize = 0;
+
+        while (idx < 525) : (idx += 1) {
+            try src.appendSlice(allocator, "            s.i += 1\n");
+        }
+
+        try src.appendSlice(allocator,
+            \\            s.out = s.out.push(in.x).value
+            \\        },
+            \\        return: s => s.out.length + s.f10
+            \\    })
+            \\}
+            \\
+        );
+
+        var analyzed = try analyzeSingle(src.items);
+
+        defer analyzed.deinit();
+
+        try testing.expect(analyzed.value == .ir);
+
+        var object_count: usize = 0;
+
+        for (0..analyzed.value.ir.expressions.count()) |i| {
+            if (analyzed.value.ir.expressions.at(i).value == .object) {
+                object_count += 1;
+            }
+        }
+
+        try testing.expect(object_count <= 2);
+        try expectCompilesVerified(src.items);
+    }
+
+    // 2. Multi-field sequential updates, cross-field reads, overwrites, and consecutive
+    //    in-place `s.xs = s.xs.push(...).value` flatten into a single Object node.
+    {
+        const multi_src =
+            \\export type Input = { n: u64 }
+            \\
+            \\export type Output = u64
+            \\
+            \\export default function (in: Input): Output {
+            \\    const empty_a: u64[] = []
+            \\    const empty_b: u64[] = []
+            \\
+            \\    return loop({
+            \\        a: 0,
+            \\        b: 1,
+            \\        c: 2,
+            \\        d: 3,
+            \\        e: 4,
+            \\        f: 5,
+            \\        g: 6,
+            \\        h: 7,
+            \\        xs: empty_a,
+            \\        ys: empty_b
+            \\    }, {
+            \\        while: s => s.a < in.n,
+            \\        next: s => {
+            \\            s.a += 1
+            \\            s.b = s.a + 2
+            \\            s.c = s.b * 3
+            \\            s.a = s.a + 10
+            \\            s.d += s.c
+            \\            s.xs = s.xs.push(s.a).value
+            \\            s.xs = s.xs.push(s.b).value
+            \\            s.ys = s.ys.push(s.d).value
+            \\        },
+            \\        return: s => s.xs.length + s.ys.length + s.h
+            \\    })
+            \\}
+            \\
+        ;
+
+        var analyzed = try analyzeSingle(multi_src);
+
+        defer analyzed.deinit();
+
+        try testing.expect(analyzed.value == .ir);
+
+        var object_count: usize = 0;
+
+        for (0..analyzed.value.ir.expressions.count()) |i| {
+            if (analyzed.value.ir.expressions.at(i).value == .object) {
+                object_count += 1;
+            }
+        }
+
+        try testing.expect(object_count <= 2);
+        try expectCompilesVerified(multi_src);
+    }
+    // 3. Soundness flush points: error-throwing RHS before overwrite, whole-object escape,
+    //    nested field update, branch/switch, and lambda capture reading updated pending fields.
+    {
+        const throw_overwrite_src =
+            \\export type Input = { limit: u64 }
+            \\
+            \\export type Output = u64
+            \\
+            \\export default function (in: Input): Output {
+            \\    return loop({ i: 0, a: 0, b: 0 }, {
+            \\        while: s => s.i < 2,
+            \\        next: s => {
+            \\            s.a = checkLimit(s.i, in.limit)
+            \\            s.a = 99
+            \\            s.i += 1
+            \\        },
+            \\        return: s => s.a + s.b
+            \\    })
+            \\}
+            \\
+            \\function checkLimit(v: u64, limit: u64): u64 {
+            \\    if (v > limit) {
+            \\        throw error.LimitExceeded
+            \\    }
+            \\
+            \\    return v + 1
+            \\}
+            \\
+        ;
+
+        var analyzed = try analyzeSingle(throw_overwrite_src);
+
+        defer analyzed.deinit();
+
+        try testing.expect(analyzed.value == .ir);
+
+        var call_count: usize = 0;
+
+        for (0..analyzed.value.ir.expressions.count()) |i| {
+            if (analyzed.value.ir.expressions.at(i).value == .call) {
+                call_count += 1;
+            }
+        }
+
+        try testing.expect(call_count >= 1);
+        try expectCompilesVerified(throw_overwrite_src);
+    }
+
+    try expectCompilesVerified(
+        \\export type Input = { items: u64[], limit: u64 }
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    return loop({
+        \\        i: 0,
+        \\        a: 0,
+        \\        b: 0,
+        \\        inner: { x: 1, y: 2 }
+        \\    }, {
+        \\        while: s => s.i < 2,
+        \\        next: s => {
+        \\            s.a = 10
+        \\            const picked = s.pick("a")
+        \\            s.b = picked.a + 5
+        \\            s.inner.x = s.b + 1
+        \\            const mapped = in.items.map(v => v + s.a).value
+        \\            if (s.a > 5) {
+        \\                s.b += mapped.length
+        \\            }
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.b + s.inner.x
+        \\    })
+        \\}
+        \\
+    );
+
+    // 4. Ownership conflict detection preserved across deferred pending field updates.
+    {
+        const conflict_src =
+            \\export type Input = u64
+            \\
+            \\export type Output = u64
+            \\
+            \\export default function (in: Input): Output {
+            \\    const empty: u64[] = []
+            \\
+            \\    return loop({ i: 0, xs: empty }, {
+            \\        while: s => s.i < in,
+            \\        next: s => {
+            \\            s.xs = s.xs.push(1).value
+            \\            const alias = s.xs
+            \\            s.xs = s.xs.push(2).value
+            \\            s.i += alias[0]
+            \\        },
+            \\        return: s => s.xs.length
+            \\    })
+            \\}
+            \\
+        ;
+
+        var analyzed = try analyzeSingle(conflict_src);
+
+        defer analyzed.deinit();
+
+        try testing.expect(analyzed.value == .ir);
+
+        const conflicts = try compiler.loop_copy.analyzeOwnershipConflicts(testing.allocator, testing.allocator, analyzed.value.ir, &.{});
+
+        defer compiler.loop_copy.deinitWarnings(testing.allocator, conflicts);
+
+        try testing.expect(conflicts.len >= 1);
+    }
+}

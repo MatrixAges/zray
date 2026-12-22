@@ -5,6 +5,7 @@ import imported from "../imported/enter/enter"
 import iteration from "../iteration/enter"
 import { Phase, Action } from "../model"
 import parallel from "../parallel/enter"
+import { flushPending } from "../scopes"
 import { constructor as walkConstructor, enter as walkEnter } from "../walk"
 import arrayStatic from "./array_static"
 import copyEnter from "./copy_enter"
@@ -48,7 +49,16 @@ export default function (in: Input): Output {
             return union.work
         }
 
-        const gen = generatorDetect(union.work)
+        const gen_first = generatorDetect(union.work)
+
+        if (gen_first.handled) {
+            return gen_first.work
+        }
+
+        const gen = match gen_first.needs_flush {
+            true => generatorDetect(flushPending(gen_first.work)),
+            _ => gen_first
+        }
 
         if (gen.handled) {
             return gen.work
@@ -108,9 +118,9 @@ export default function (in: Input): Output {
             work,
             index: result.index
         }),
-        Route.Loop => iteration(work),
-        Route.Draft => draftEnter(work),
-        Route.Walk => walkEnter(work),
-        _ => parallel(work)
+        Route.Loop => iteration(flushPending(work)),
+        Route.Draft => draftEnter(flushPending(work)),
+        Route.Walk => walkEnter(flushPending(work)),
+        _ => parallel(flushPending(work))
     }
 }

@@ -1,3 +1,5 @@
+import { discardOperand } from "@/analysis/lower_state/emit"
+
 import discard from "../basic/discard"
 import { publishBasic } from "../rows"
 
@@ -10,10 +12,15 @@ export type Input = {
 }
 
 export default function (in: Input): Output {
-    return publishBasic({
+    const prepared = discardOperand({
         emit: in.emit,
+        value: in.value
+    })
+
+    return publishBasic({
+        emit: prepared.emit,
         basic: discard({
-            value: in.value
+            value: prepared.value
         })
     })
 }

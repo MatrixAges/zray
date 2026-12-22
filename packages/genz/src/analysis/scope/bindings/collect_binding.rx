@@ -65,27 +65,29 @@
                 <Return value={$ctx.collect_branch} />
             </If>
 
-            <If
-                on={$in.cursor.receipt.is_not_null &&
-                    $in.cursor.receipt.expression.is_not_null}
-            >
+            <Call
+                fn="reuse_step"
+                in={{
+                    cursor: $in.cursor,
+                    change: $ctx.select_reuse
+                }}
+            />
+
+            <If on={$ctx.reuse_step.values.is_not_null}>
                 <Call
                     module="reuse"
                     in={{
                         emit: $in.emit,
                         ...$in.cursor.source.pick("types"),
                         change: $ctx.select_reuse,
-                        value: $in.cursor.receipt.expression
+                        values: $ctx.reuse_step.values
                     }}
                 />
 
                 <Call
                     fn="advance"
                     in={[
-                        {
-                            ...$in.cursor,
-                            receipt: null
-                        },
+                        $ctx.reuse_step.cursor,
                         $ctx.next.position,
                         $ctx.reuse.span
                     ]}
@@ -105,15 +107,7 @@
             <Return
                 value={{
                     emit: $in.emit,
-                    cursor: {
-                        ...$in.cursor,
-                        work: {
-                            expression: {
-                                id: $ctx.select_reuse.value,
-                                layout: false
-                            }
-                        }
-                    }
+                    cursor: $ctx.reuse_step.cursor
                 }}
             />
         </If>

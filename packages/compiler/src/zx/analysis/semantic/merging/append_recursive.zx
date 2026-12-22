@@ -22,6 +22,7 @@ export type Input = {
     initial: State,
     first: u64,
     base_index?: TypeHashIndex,
+    delta_index?: TypeHashIndex,
     nominal_index?: TypeHashIndex
 }
 
@@ -33,6 +34,7 @@ export default function (in: Input): Output {
 
     const pass1 = loop({
         state: in.initial,
+        delta_index: in.delta_index,
         nominal_index: in.nominal_index,
         index: in.first,
         deferred: empty_deferred
@@ -126,6 +128,15 @@ export default function (in: Input): Output {
                                     nom_hash
                                 ])
                             }
+
+                            const delta_idx = cur.delta_index
+
+                            if (delta_idx.is_not_null) {
+                                cur.delta_index = insert([
+                                    delta_idx,
+                                    0
+                                ])
+                            }
                         }
 
                         cur.state.mapping = cur.state.mapping.with(self_global, id)
@@ -160,6 +171,15 @@ export default function (in: Input): Output {
                                 index,
                                 delta: cur.state.delta
                             })
+                            const delta_idx = cur.delta_index
+
+                            if (delta_idx.is_not_null) {
+                                cur.delta_index = insert([
+                                    delta_idx,
+                                    0
+                                ])
+                            }
+
                             cur.deferred = cur.deferred.push({
                                 source_index: index,
                                 target_id: id,
@@ -179,10 +199,12 @@ export default function (in: Input): Output {
                         identity,
                         nom_hash,
                         base_index: in.base_index,
+                        delta_index: cur.delta_index,
                         nominal_index: cur.nominal_index
                     })
 
                     cur.state = step_res.state
+                    cur.delta_index = step_res.delta_index
                     cur.nominal_index = step_res.nominal_index
                 }
             }

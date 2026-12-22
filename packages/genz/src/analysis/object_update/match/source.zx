@@ -1,3 +1,4 @@
+import eligible from "./eligible"
 import owner from "./owner"
 import reference from "./reference"
 
@@ -24,7 +25,33 @@ export default function (in: Input): Output {
     })
 
     if (found.is_null) {
-        return null
+        const fallback = in.source.fallback_previous
+
+        if (fallback.is_null) {
+            return null
+        }
+
+        const fallback_index: u64 = fallback
+
+        if (
+            fallback_index >= in.source.symbol_types.length ||
+                in.source.symbol_types[fallback_index] != in.type_id
+        ) {
+            return null
+        }
+
+        const candidate: Candidate = {
+            root: in,
+            previous: fallback,
+            reference: 0,
+            all_changed: true
+        }
+
+        if (!eligible(candidate)) {
+            return null
+        }
+
+        return candidate
     }
 
     const previous = owner({
@@ -40,6 +67,7 @@ export default function (in: Input): Output {
     return {
         root: in,
         previous,
-        reference: found
+        reference: found,
+        all_changed: false
     }
 }

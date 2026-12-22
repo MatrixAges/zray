@@ -5,11 +5,11 @@ import { ExprKind } from "@/zx/frontend/parser/expressions/state"
 
 import { construct } from "../../types"
 import leaf from "../leaf"
-import member from "../projections/member"
+import { member } from "../projections"
 import dispatch from "./dispatch"
 import { Phase, Action } from "./model"
 import { enter as pipeline, placeholder } from "./pipeline"
-import { enterValue } from "./scopes"
+import { enterPending, enterValue, flushPending } from "./scopes"
 
 import type { Work } from "./model"
 
@@ -23,14 +23,14 @@ export default function (in: Input): Output {
     if (
         first_node.kind == ExprKind.StateBlock && in.state.local.lambda_depth.is_not_zero
     ) {
-        return enterValue(in)
+        return enterValue(flushPending(in))
     }
 
     if (
         first_node.kind == ExprKind.StateBlock && in.state.local.draft_symbol.is_not_null
     ) {
         return {
-            ...in,
+            ...flushPending(in),
             phase: Phase.StateBlock
         }
     }
@@ -52,7 +52,14 @@ export default function (in: Input): Output {
     return enterWork(in)
 }
 
-function enterWork(current: Work): Output {
+function enterWork(input: Work): Output {
+    const pending = enterPending(input)
+
+    if (pending.handled) {
+        return pending.work
+    }
+
+    const current = pending.work
     const node = current.source.tree.nodes[current.node]
     const expected = current.expected
 

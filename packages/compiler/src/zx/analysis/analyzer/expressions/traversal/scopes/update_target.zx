@@ -1,0 +1,256 @@
+import { BinaryOperator, ExpressionKind } from "core/expression_table/kinds"
+import { Kind } from "core/type_table/model"
+import row from "core/type_table/row"
+
+import reference from "@/zx/analysis/analyzer/expressions/reference"
+import { path, prepare } from "@/zx/analysis/analyzer/iteration/update"
+
+import { right } from "../../operators"
+import { Phase, Action } from "../model"
+import findPending from "./find_pending"
+import flushPending from "./flush_pending"
+
+import type { Place } from "@/zx/analysis/analyzer/iteration/update"
+import type { Prepared } from "@/zx/analysis/analyzer/model"
+import type { Scopes } from "@/zx/analysis/analyzer/statements/scopes"
+import type {
+    StateUpdate
+} from "@/zx/analysis/analyzer/statements/scopes/continuations/continuations"
+import type { Span } from "@/zx/frontend/lexer"
+import type { Work } from "../model"
+
+export type Input = {
+    work: Work,
+    position: u64,
+    frame: StateUpdate,
+    target_node: u32,
+    read_value: bool,
+    operator: BinaryOperator,
+    shift: bool,
+    second: u64,
+    span: Span
+}
+
+export type Output = Work
+
+export default function (in: Input): Output {
+    const work = in.work
+    const top_depth = work.scopes.frames.length - 1
+    const state_symbol = work.scopes.frames[top_depth].state_symbol
+
+    const target_node = match {
+        !in.read_value &&
+            work.state.local.expressions.kinds[in.target_node] ==
+            ExpressionKind.OptionalValue =>
+            work.state.local.expressions.lhs[in.target_node],
+        _ => in.target_node
+    }
+
+    const source = path({
+        state: work.state,
+        target: target_node,
+        state_symbol,
+        read_value: in.read_value
+    })
+
+    if (source.diagnostic.message.is_not_empty) {
+        return {
+            ...work,
+            state.diagnostic: source.diagnostic
+        }
+    }
+
+    const is_direct =
+        source.frames.length == 2 &&
+        work.state.local.expressions.kinds[source.frames[0].expression] ==
+        ExpressionKind.Field &&
+        isObjectSymbol(work.state, state_symbol)
+
+    if (is_direct) {
+        const field_expr = source.frames[0].expression
+        const ref_expr = source.frames[1].expression
+        const field_index = work.state.local.expressions.rhs[field_expr]
+
+        const places: Place[] = [
+            { value: ref_expr, kind: ExpressionKind.Reference, index: 0 },
+            { value: field_expr, kind: ExpressionKind.Field, index: field_index }
+        ]
+
+        const resolved = resolveDirectTarget({
+            work,
+            top_depth,
+            field_index,
+            field_expr,
+            read_value: in.read_value,
+            span: in.span
+        })
+
+        return finishTarget({
+            work,
+            position: in.position,
+            frame: in.frame,
+            places,
+            target: resolved.target,
+            state: resolved.state,
+            scopes: work.scopes,
+            operator: in.operator,
+            shift: in.shift,
+            second: in.second,
+            span: in.span
+        })
+    }
+
+    const flushed = flushPending(work)
+    const flushed_sym = flushed.scopes.frames[top_depth].state_symbol
+
+    const prepared = prepare({
+        state: flushed.state,
+        scopes: flushed.scopes,
+        target: target_node,
+        state_symbol: flushed_sym,
+        read_value: in.read_value
+    })
+
+    if (prepared.state.diagnostic.message.is_not_empty) {
+        return {
+            ...flushed,
+            state: prepared.state,
+            scopes: prepared.scopes
+        }
+    }
+
+    const { state, scopes, places } = prepared
+
+    const target = places[places.length - 1].value
+
+    return finishTarget({
+        work: flushed,
+        position: in.position,
+        frame: in.frame,
+        places,
+        target,
+        state,
+        scopes,
+        operator: in.operator,
+        shift: in.shift,
+        second: in.second,
+        span: in.span
+    })
+}
+
+function isObjectSymbol(state: Prepared, symbol: u32): bool {
+    if (symbol.is_zero) {
+        return false
+    }
+
+    return row({
+        tables: {
+            base: state.types.context.base,
+            delta: state.types.delta
+        },
+        id: state.local.symbols.types[symbol]
+    }).kind == Kind.Object
+}
+
+function resolveDirectTarget(arg: {
+    work: Work,
+    top_depth: u64,
+    field_index: u32,
+    field_expr: u32,
+    read_value: bool,
+    span: Span
+}): {
+    state: Prepared,
+    target: u32
+} {
+    if (!arg.read_value) {
+        return {
+            state: arg.work.state,
+            target: arg.field_expr
+        }
+    }
+
+    const pending = findPending({
+        pending: arg.work.frames.pending_fields,
+        depth: arg.top_depth,
+        index: arg.field_index
+    })
+
+    if (pending.is_null) {
+        return {
+            state: arg.work.state,
+            target: arg.field_expr
+        }
+    }
+
+    const ref = reference({
+        expressions: arg.work.state.local.expressions,
+        tables: {
+            base: arg.work.state.types.context.base,
+            delta: arg.work.state.types.delta
+        },
+        facts: arg.work.state.local.refinement.facts,
+        type_id: arg.work.state.local.symbols.types[pending.symbol],
+        symbol: pending.symbol,
+        span: arg.span
+    })
+
+    return {
+        state: {
+            ...arg.work.state,
+            local.expressions: ref.expressions
+        },
+        target: ref.value
+    }
+}
+
+function finishTarget(arg: {
+    work: Work,
+    position: u64,
+    frame: StateUpdate,
+    places: Place[],
+    target: u32,
+    state: Prepared,
+    scopes: Scopes,
+    operator: BinaryOperator,
+    shift: bool,
+    second: u64,
+    span: Span
+}): Work {
+    const updates = arg.work.frames.updates.with(arg.position, {
+        ...arg.frame,
+        places: arg.places,
+        target: arg.target
+    })
+
+    const type_id = arg.state.local.expressions.types[arg.target]
+
+    const operand = match {
+        !arg.shift => {
+            state: arg.state,
+            expected: type_id,
+            left: arg.target
+        },
+        _ => right({
+            state: arg.state,
+            tree: arg.work.source.tree,
+            operator: arg.operator,
+            left: arg.target,
+            right: arg.second,
+            span: arg.span
+        })
+    }
+
+    const action = arg.shift ? Action.StateShift : Action.StateValue
+
+    return {
+        ...arg.work,
+        state: operand.state,
+        scopes: arg.scopes,
+        node: arg.second,
+        expected: operand.expected,
+        phase: Phase.Evaluate,
+        frames.updates: updates,
+        frames.actions: arg.work.frames.actions.push(action).value
+    }
+}

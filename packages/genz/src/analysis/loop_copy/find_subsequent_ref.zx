@@ -1,3 +1,4 @@
+import strings from "std:string"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import type { Expressions } from "core/expression_table/model"
@@ -54,6 +55,7 @@ export default function (in: Input): Output {
     return loop({
         idx: 0,
         found: false,
+        synthetic: true,
         name: "",
         span_start: zero_u64
     }, {
@@ -71,9 +73,9 @@ export default function (in: Input): Output {
                 const e_start = span_ok ? in.expressions.spans[s.idx * 2] : zero_u64
 
                 const later = e_start.is_not_zero && e_start >= in.op_span_end
-                const earlier_hit = !s.found || e_start < s.span_start
+                const may_improve = !s.found || s.synthetic || e_start < s.span_start
 
-                if (later && earlier_hit) {
+                if (later && may_improve) {
                     const kind = in.expressions.kinds[s.idx]
                     const sym_opt: u32? = match kind {
                         ExpressionKind.Reference => match {
@@ -105,10 +107,19 @@ export default function (in: Input): Output {
                                     in.symbols.names[si],
                                 _ => ""
                             }
+                            const is_synthetic = strings.startsWith(raw, "$")
+                            const better_tier = s.synthetic && !is_synthetic
+                            const same_tier =
+                                s.synthetic == is_synthetic &&
+                                e_start < s.span_start
+                            const beats = !s.found || better_tier || same_tier
 
-                            s.found = true
-                            s.name = raw.is_not_empty ? raw : "value"
-                            s.span_start = e_start
+                            if (beats) {
+                                s.found = true
+                                s.synthetic = is_synthetic
+                                s.name = raw.is_not_empty ? raw : "value"
+                                s.span_start = e_start
+                            }
                         }
                     }
                 }

@@ -1,0 +1,85 @@
+import { bindPending } from "@/zx/analysis/analyzer/statements/scopes"
+
+import { Phase } from "../model"
+
+import type { Prepared } from "@/zx/analysis/analyzer/model"
+import type { Span } from "@/zx/frontend/lexer"
+import type { PendingField, Work } from "../model"
+
+export type Input = {
+    work: Work,
+    state: Prepared,
+    value: u32,
+    top_depth: u64,
+    field_index: u32,
+    span: Span
+}
+
+export type Output = Work
+
+export default function (in: Input): Output {
+    const work = in.work
+
+    const bound = bindPending({
+        scopes: work.scopes,
+        local: in.state.local,
+        name: {
+            text: "$state_field",
+            start: in.span.start,
+            end: in.span.end
+        },
+        value: in.value
+    })
+
+    const pending = upsertPending(work.frames.pending_fields, {
+        frame_depth: in.top_depth,
+        index: in.field_index,
+        symbol: bound.symbol,
+        span: in.span
+    })
+
+    return {
+        ...work,
+        state: {
+            ...in.state,
+            local: bound.local,
+            diagnostic: bound.diagnostic
+        },
+        scopes: bound.scopes,
+        phase: Phase.ScopeNext,
+        frames.updates: work.frames.updates.pop().value,
+        frames.pending_fields: pending
+    }
+}
+
+function upsertPending(
+    pending: PendingField[],
+    entry: PendingField
+): PendingField[] {
+    const found = loop({
+        pending,
+        entry,
+        pos: 0,
+        matched: false
+    }, {
+        while: cur => !cur.matched && cur.pos < cur.pending.length,
+        next: cur => {
+            const item = cur.pending[cur.pos]
+
+            if (
+                item.frame_depth == cur.entry.frame_depth &&
+                    item.index == cur.entry.index
+            ) {
+                cur.matched = true
+            } else {
+                cur.pos += 1
+            }
+        }
+    })
+
+    if (found.matched) {
+        return pending.with(found.pos, entry)
+    }
+
+    return pending.push(entry).value
+}

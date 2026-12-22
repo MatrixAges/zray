@@ -2,6 +2,7 @@ import { TransformOp } from "@/zx/analysis/analyzer/collections/model"
 import { payload } from "@/zx/analysis/analyzer/types"
 
 import { Phase, Action } from "../model"
+import { flushPending } from "../scopes"
 import callback from "./callback"
 
 import type { Frame } from "@/zx/analysis/analyzer/collections/model"
@@ -68,9 +69,11 @@ export default function (in: Input): Output {
         result_type: 0
     }
 
+    const flushed = flushPending(in.work)
+
     const work = {
-        ...in.work,
-        frames.transforms: in.work.frames.transforms.push(frame).value
+        ...flushed,
+        frames.transforms: flushed.frames.transforms.push(frame).value
     }
 
     if (arguments.is_single) {
