@@ -1,3 +1,4 @@
+import { isStructuralUnion } from "core/type_table"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
@@ -121,9 +122,13 @@ export default function (in: Input): Output {
                         const r_cnt: u64 = r_tbl.second[r_local]
                         const l_fst: u64 = in.source.first[l_local]
                         const r_fst: u64 = r_tbl.first[r_local]
-                        const is_nom = lk == Kind.Enumeration ||
-                            lk == Kind.NativeReference ||
-                            lk == Kind.TaggedUnion
+                        const is_nom = match lk {
+                            Kind.Enumeration => true,
+                            Kind.NativeReference => true,
+                            Kind.TaggedUnion =>
+                                !isStructuralUnion(in.source.labels[l_local]),
+                            _ => false
+                        }
 
                         if (is_nom) {
                             s.ok = checkNominal({
@@ -190,7 +195,7 @@ export default function (in: Input): Output {
 
                         const is_rec_kind = lk == Kind.Object || lk == Kind.TaggedUnion
 
-                        if (s.ok && lk == Kind.Object) {
+                        if (s.ok && is_rec_kind) {
                             s.ok = in.source.labels[l_local] == r_tbl.labels[r_local]
                         }
 

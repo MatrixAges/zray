@@ -1,5 +1,6 @@
 import integers from "std:integer"
 import { max_u32 } from "core/const"
+import decodeOptional from "core/expression_table/decode/optional"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import { aggregate, projection, usage } from "../levels"
@@ -112,6 +113,44 @@ function peelOne(body: Body, start_node: u32, start_slot: u32): Peeled {
                         state.node = selected.node
                         state.slot = selected.slot
                         state.steps += 1
+                    }
+                }
+            } else if (kind == ExpressionKind.UnionValue) {
+                const usable = usage({
+                    body,
+                    root: integers.narrow(body.symbols + idx),
+                    slot: state.slot,
+                    observe: false
+                })
+
+                if (!usable) {
+                    state.active = false
+                } else {
+                    const variant: u64 = expressions.lhs[idx]
+                    const payload = decodeOptional(expressions.rhs[idx])
+                    const owner: u64 = body.layout.unwrapped[expressions.types[idx]]
+                    const offsets = body.layout.offsets[owner]
+                    const members = body.layout.members[owner]
+
+                    const has_variant =
+                        payload.is_not_null &&
+                        variant < offsets.length &&
+                        variant < members.length
+
+                    if (has_variant) {
+                        const v_off = offsets[variant]
+                        const v_type: u64 = members[variant]
+                        const v_cnt = v_type.is_not_zero ? body.counts[v_type] : 0
+
+                        if (state.slot >= v_off && state.slot < v_off + v_cnt) {
+                            state.node = payload
+                            state.slot -= v_off
+                            state.steps += 1
+                        } else {
+                            state.active = false
+                        }
+                    } else {
+                        state.active = false
                     }
                 }
             } else {

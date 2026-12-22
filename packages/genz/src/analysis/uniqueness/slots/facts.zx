@@ -32,6 +32,12 @@ export default function (in: Input): Output {
                 - or target == Kind.AlignedSlice
             )
 
+            const is_product = (
+                - target == Kind.Object
+                - or target == Kind.Tuple
+                - or target == Kind.TaggedUnion
+            )
+
             if (target == Kind.Scalar) {
                 current.texts[current.index] = first == type_id_string
             } else if (target == Kind.Task) {
@@ -48,16 +54,17 @@ export default function (in: Input): Output {
             } else if (target == Kind.Optional) {
                 current.counts[current.index] = current.counts[first]
                 current.texts[current.index] = current.texts[first]
-            } else if (target == Kind.Object || target == Kind.Tuple) {
+            } else if (is_product) {
                 const total = sum({
                     counts: current.counts,
                     texts: current.texts,
                     members: match {
-                        target == Kind.Object => current.types.field_types,
-                        _ => current.types.children
+                        target == Kind.Tuple => current.types.children,
+                        _ => current.types.field_types
                     },
                     first,
-                    count: current.types.second[current.index]
+                    count: current.types.second[current.index],
+                    skip_zero: target == Kind.TaggedUnion
                 })
 
                 current.counts[current.index] = total.count

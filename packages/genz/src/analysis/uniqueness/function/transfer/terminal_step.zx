@@ -15,11 +15,13 @@ export type Input = {
     body: Body,
     node: u64,
     offset: u64,
+    slot: u32,
     kind: ExpressionKind
 }
 
 export type Output = {
     next_node?: u32,
+    next_slot: u32,
     done: bool,
     valid: bool
 }
@@ -27,29 +29,63 @@ export type Output = {
 export default function (in: Input): Output {
     const expressions = in.body.expressions
 
+    if (in.kind == ExpressionKind.UnionValue) {
+        const variant: u64 = expressions.lhs[in.node]
+        const payload = decodeOptional(expressions.rhs[in.node])
+        const owner: u64 = in.body.layout.unwrapped[expressions.types[in.node]]
+        const offsets = in.body.layout.offsets[owner]
+        const members = in.body.layout.members[owner]
+
+        const has_variant =
+            payload.is_not_null &&
+            variant < offsets.length &&
+            variant < members.length
+
+        if (has_variant) {
+            const v_off = offsets[variant]
+            const v_type: u64 = members[variant]
+            const v_cnt = v_type.is_not_zero ? in.body.counts[v_type] : 0
+
+            if (in.slot >= v_off && in.slot < v_off + v_cnt) {
+                return {
+                    next_node: payload,
+                    next_slot: in.slot - v_off,
+                    done: false,
+                    valid: true
+                }
+            }
+        }
+
+        return {
+            next_node: null,
+            next_slot: in.slot,
+            done: true,
+            valid: true
+        }
+    }
+
     return match in.kind {
         ExpressionKind.Scope => {
             next_node: expressions.extra[in.offset],
+            next_slot: in.slot,
             done: false,
             valid: true
         },
         ExpressionKind.OptionalValue => {
             next_node: expressions.lhs[in.node],
+            next_slot: in.slot,
             done: false,
             valid: true
         },
         ExpressionKind.Some => {
             next_node: expressions.lhs[in.node],
+            next_slot: in.slot,
             done: false,
-            valid: true
-        },
-        ExpressionKind.UnionValue => {
-            next_node: decodeOptional(expressions.rhs[in.node]),
-            done: decodeOptional(expressions.rhs[in.node]).is_null,
             valid: true
         },
         ExpressionKind.Unary => {
             next_node: null,
+            next_slot: in.slot,
             done: true,
             valid: match decodeUnaryOperator(expressions.rhs[in.node]) {
                 UnaryOperator.Copy => true,
@@ -61,6 +97,7 @@ export default function (in: Input): Output {
         _ => match in.kind {
             ExpressionKind.Binary => {
                 next_node: null,
+                next_slot: in.slot,
                 done:
                     decodeBinaryOperator(expressions.rhs[in.node]) !=
                     BinaryOperator.Coalesce,
@@ -70,6 +107,7 @@ export default function (in: Input): Output {
             },
             ExpressionKind.SystemOp => {
                 next_node: null,
+                next_slot: in.slot,
                 done: true,
                 valid: match decodeSystemOpKind(
                     expressions.extra[expressions.lhs[in.node]]
@@ -81,6 +119,7 @@ export default function (in: Input): Output {
             },
             _ => {
                 next_node: null,
+                next_slot: in.slot,
                 done: true,
                 valid: !match in.kind {
                     ExpressionKind.Capture => true,

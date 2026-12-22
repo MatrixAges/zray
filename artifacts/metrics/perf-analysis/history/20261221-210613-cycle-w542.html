@@ -116,7 +116,7 @@
                         </h1>
                         <span
                             class="inline-block px-2 py-0.5 rounded-full text-xs font-medium bg-blue-500/15 border border-blue-500/40 text-blue-400"
-                            >本周期 12-21 02:00–03:00（无新提交，显示最近 1 波）</span
+                            >本周期 12-21 20:06–21:06（无新提交，显示最近 1 波）</span
                         ><span
                             class="inline-block px-2 py-0.5 rounded-full text-xs font-medium border border-[#262936] bg-[#181a22] text-zinc-400"
                             title="构建参数：-Doptimize=ReleaseSmall -Dgenerated-partitions=4"
@@ -124,7 +124,7 @@
                         >
                     </div>
                     <p class="text-xs text-zinc-400">
-                        生成于 12-21 03:00 · HEAD <code class="text-blue-300">fbe229b3f</code> · 历史共 280 波 ·
+                        生成于 12-21 21:06 · HEAD <code class="text-blue-300">33a7360ec</code> · 历史共 280 波 ·
                         <span
                             title="docs/perf_rss_100x_diagnosis.md
 docs/自举执行计划/waves/wave-*.md"
@@ -164,35 +164,35 @@ docs/自举执行计划/waves/wave-*.md"
                             >⚠ 跑偏，已纠偏</span
                         ><span class="text-[13px] text-zinc-400" title="11aa87e1"
                             >会话 <code class="text-blue-300">11aa87e1</code></span
-                        ><span class="text-[13px] text-zinc-400">巡检于 12-21 03:00</span>
+                        ><span class="text-[13px] text-zinc-400">巡检于 12-21 21:06</span>
                     </div>
                     <div class="text-[15px] leading-relaxed font-medium text-zinc-100">
-                        11aa87e1 已收口 M2-b/M3/M4 启动 plan-550，发现 smoke 越线硬过与纯净性漏检。
+                        11aa87e1 在推进 plan-563，已修完上轮问题，发现重复辅助和误导报错需轻度纠偏。
                     </div>
                 </div>
-                <div class="border-t border-[#1e212c] grid grid-cols-1 md:grid-cols-2 gap-4 pt-3">
+                <div class="border-t border-[#1e212c] grid grid-cols-1 md:grid-cols-3 gap-4 pt-3">
                     <div class="space-y-1.5">
                         <div class="text-sm font-semibold text-zinc-100">需要注意</div>
                         <ul class="list-none m-0 p-0 flex flex-col gap-1.5 text-sm leading-relaxed text-zinc-400">
                             <li
                                 class="relative pl-3.5 before:content-[''] before:absolute before:left-0 before:top-2 before:w-1.5 before:h-1.5 before:rounded-full before:bg-zinc-500"
                             >
-                                w549 smoke 连续 3 次超 12.0s（12.08/12.01/12.04s），第 4 次抖动 11.77s 硬过关提交。
+                                w562 冷启动均值降至 10.03s（降 0.95s），上轮 Batch A 7/8 如实记录无隐瞒。
                             </li>
                             <li
                                 class="relative pl-3.5 before:content-[''] before:absolute before:left-0 before:top-2 before:w-1.5 before:h-1.5 before:rounded-full before:bg-zinc-500"
                             >
-                                smoke infer 从 2.7s 涨至 3.3s（+22%），emit 达 7.45–7.73s，距 12.0s 仅余 0.23s。
+                                genz 在途新建 163 文件含 430 行字节级重复发布辅助，提交前须去重防虚增。
                             </li>
                             <li
                                 class="relative pl-3.5 before:content-[''] before:absolute before:left-0 before:top-2 before:w-1.5 before:h-1.5 before:rounded-full before:bg-zinc-500"
                             >
-                                has_effect.zx 硬编码 2..10 与 13..15，漏检 5 项新原语，可绕过 parallelMap 纯净性。
+                                find_subsequent_ref 只看字节偏移，把互斥 Else 分支误报为冲突行，掩盖真实问题。
                             </li>
                             <li
                                 class="relative pl-3.5 before:content-[''] before:absolute before:left-0 before:top-2 before:w-1.5 before:h-1.5 before:rounded-full before:bg-zinc-500"
                             >
-                                w549 新增 parallel_map.zig 389L、runtime AST 2420L 与 ahead.zig 80L 手写扫描器。
+                                plan-563 头部旧指纹 d7309b40 与 HANDOFF 误记 stash@{0}，须修正防误 pop。
                             </li>
                         </ul>
                     </div>
@@ -202,17 +202,27 @@ docs/自举执行计划/waves/wave-*.md"
                             <li
                                 class="relative pl-3.5 before:content-[''] before:absolute before:left-0 before:top-2 before:w-1.5 before:h-1.5 before:rounded-full before:bg-zinc-500"
                             >
-                                已更新 behavior_health_diagnosis.md 与 AGENTS.md 日期，禁止连跑挑低值硬过 smoke。
+                                将分支互斥过滤与重复辅助收敛追加至 todos_self_hosted.md（DX-23）。
                             </li>
                             <li
                                 class="relative pl-3.5 before:content-[''] before:absolute before:left-0 before:top-2 before:w-1.5 before:h-1.5 before:rounded-full before:bg-zinc-500"
                             >
-                                因 todos 正被改动，已暂存 DX-15（修漏检/去重扫描/耗时剖析）与 SH2-B 补项待合入。
+                                覆写 behavior_health_diagnosis.md 并刷新 AGENTS.md 日期为 2026-12-21 21:06。
                             </li>
                             <li
                                 class="relative pl-3.5 before:content-[''] before:absolute before:left-0 before:top-2 before:w-1.5 before:h-1.5 before:rounded-full before:bg-zinc-500"
                             >
-                                提醒借 plan-550 新建 system_op_traits.zx 同步收口 has_effect.zx 消除漏洞。
+                                追加巡检记录至 .zig-cache/hourly_monitor.log 并生成本报告。
+                            </li>
+                        </ul>
+                    </div>
+                    <div class="space-y-1.5">
+                        <div class="text-sm font-semibold text-zinc-100">用户新指令</div>
+                        <ul class="list-none m-0 p-0 flex flex-col gap-1.5 text-sm leading-relaxed text-zinc-400">
+                            <li
+                                class="relative pl-3.5 before:content-[''] before:absolute before:left-0 before:top-2 before:w-1.5 before:h-1.5 before:rounded-full before:bg-zinc-500"
+                            >
+                                用户再次强调（20:47）：子智能体统一使用 helium high（已核实 21/21 合规）。
                             </li>
                         </ul>
                     </div>

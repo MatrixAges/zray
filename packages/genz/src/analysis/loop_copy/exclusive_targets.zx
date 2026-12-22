@@ -1,0 +1,118 @@
+import { StatementKind } from "core/control_table/model"
+
+import type { Control } from "core/control_table/model"
+
+export type StackState = {
+    exprs: u32[],
+    blocks: u32[]
+}
+
+export type Input = {
+    control: Control,
+    start: u64,
+    end: u64,
+    exprs: u32[],
+    blocks: u32[]
+}
+
+export type Output = StackState
+
+export default function (in: Input): Output {
+    return loop({
+        pos: in.start,
+        exprs: in.exprs,
+        blocks: in.blocks
+    }, {
+        while: s => s.pos < in.end,
+        next: s => {
+            const out = pushStmtTargets({
+                control: in.control,
+                pos: s.pos,
+                exprs: s.exprs,
+                blocks: s.blocks
+            })
+
+            s.exprs = out.exprs
+            s.blocks = out.blocks
+            s.pos += 1
+        },
+        return: s => ({ exprs: s.exprs, blocks: s.blocks })
+    })
+}
+
+function pushStmtTargets(req: {
+    control: Control,
+    pos: u64,
+    exprs: u32[],
+    blocks: u32[]
+}): StackState {
+    const { control, pos, exprs, blocks } = req
+
+    const sk = control.statement_kinds[pos]
+    const pl: u64 = control.statement_payloads[pos]
+
+    const direct: u32? = match sk {
+        StatementKind.Evaluate => control.evaluations[pl],
+        StatementKind.Constant => control.constant_values[pl],
+        StatementKind.Destructure => control.destructure_values[pl],
+        StatementKind.StoreSet => control.setter_values[pl],
+        StatementKind.Result => control.results[pl],
+        _ => null
+    }
+
+    if (direct.is_not_null) {
+        return { exprs: exprs.push(direct).value, blocks }
+    }
+
+    if (sk == StatementKind.Parallel) {
+        const pf: u64 = control.parallel_first[pl]
+        const pe = pf + control.parallel_count[pl]
+
+        return {
+            exprs: loop({ p: pf, exprs }, {
+                while: s => s.p < pe,
+                next: s => {
+                    s.exprs = s.exprs.push(control.parallel_values[s.p]).value
+                    s.p += 1
+                },
+                return: s => s.exprs
+            }),
+            blocks
+        }
+    }
+
+    if (sk == StatementKind.Branch) {
+        const yes_blk = blocks.push(control.branch_yes[pl]).value
+
+        return {
+            exprs: exprs.push(control.branch_conditions[pl]).value,
+            blocks: yes_blk.push(control.branch_no[pl]).value
+        }
+    }
+
+    if (sk == StatementKind.Switch) {
+        const cf: u64 = control.selection_first[pl]
+        const ce = cf + control.selection_count[pl]
+
+        return loop({
+            c: cf,
+            exprs: exprs.push(control.selection_subjects[pl]).value,
+            blocks
+        }, {
+            while: s => s.c < ce,
+            next: s => {
+                const cv = control.case_values[s.c]
+
+                if (cv.is_not_null) {
+                    s.exprs = s.exprs.push(cv).value
+                }
+
+                s.blocks = s.blocks.push(control.case_bodies[s.c]).value
+                s.c += 1
+            },
+            return: s => ({ exprs: s.exprs, blocks: s.blocks })
+        })
+    }
+
+    return { exprs, blocks }
+}

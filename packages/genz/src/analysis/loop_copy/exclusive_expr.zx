@@ -1,0 +1,171 @@
+import decodeOptional from "core/expression_table/decode/optional"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import children from "../ir/children"
+
+import type { Expressions } from "core/expression_table/model"
+
+export type Input = {
+    expressions: Expressions,
+    idx: u64,
+    has_op_expr: bool[],
+    active_exprs: u32[],
+    mark_exprs: u32[]
+}
+
+export type Output = {
+    active_exprs: u32[],
+    mark_exprs: u32[]
+}
+
+export default function (in: Input): Output {
+    const { expressions, idx, has_op_expr, active_exprs, mark_exprs } = in
+
+    const kind = expressions.kinds[idx]
+    const lhs: u64 = expressions.lhs[idx]
+
+    if (kind == ExpressionKind.Conditional) {
+        const cond = expressions.rhs[idx]
+        const yes = expressions.extra[lhs]
+        const no = expressions.extra[lhs + 1]
+        const cond_has = flag(has_op_expr, cond)
+        const yes_has = flag(has_op_expr, yes)
+        const no_has = flag(has_op_expr, no)
+        const next_active = pushIf(active_exprs, has_op_expr, cond)
+
+        if (!cond_has && yes_has != no_has) {
+            return {
+                active_exprs: next_active.push(yes_has ? yes : no).value,
+                mark_exprs: mark_exprs.push(yes_has ? no : yes).value
+            }
+        }
+
+        return {
+            active_exprs: pushIf(
+                pushIf(next_active, has_op_expr, yes),
+                has_op_expr,
+                no
+            ),
+            mark_exprs
+        }
+    }
+
+    if (kind == ExpressionKind.Match || kind == ExpressionKind.UnionMatch) {
+        const is_union = kind == ExpressionKind.UnionMatch
+        const count: u64 = expressions.rhs[idx]
+
+        const subj_opt: u32? = match {
+            is_union => expressions.extra[lhs],
+            _ => decodeOptional(expressions.extra[lhs])
+        }
+
+        const fb_opt: u32? = match {
+            is_union => decodeOptional(expressions.extra[lhs + 1]),
+            _ => expressions.extra[lhs + 1]
+        }
+
+        const res_base = is_union ? lhs + 2 + 2 * count : lhs + 2 + count
+        const cond_base = lhs + 2
+        const subj_has = subj_opt.is_not_null && flag(has_op_expr, subj_opt)
+        const fb_has = fb_opt.is_not_null && flag(has_op_expr, fb_opt)
+
+        const scan = loop({
+            i: 0,
+            any_cond: false,
+            hit_count: fb_has ? 1 : 0,
+            only_fb: fb_has,
+            only_i: 0
+        }, {
+            while: m => m.i < count,
+            next: m => {
+                if (
+                    !is_union &&
+                        flag(has_op_expr, expressions.extra[cond_base + m.i])
+                ) {
+                    m.any_cond = true
+                }
+
+                if (flag(has_op_expr, expressions.extra[res_base + m.i])) {
+                    m.hit_count += 1
+                    m.only_fb = false
+                    m.only_i = m.i
+                }
+
+                m.i += 1
+            },
+            return: m => m
+        })
+
+        const exclusive = !subj_has && !scan.any_cond && scan.hit_count == 1
+
+        const s0 = match {
+            subj_has => active_exprs.push(subj_opt).value,
+            _ => active_exprs
+        }
+
+        const s1 = fb_has ? s0.push(fb_opt).value : s0
+
+        const m0 = match {
+            exclusive && !scan.only_fb && fb_opt.is_not_null =>
+                mark_exprs.push(fb_opt).value,
+            _ => mark_exprs
+        }
+
+        return loop({ i: 0, active_exprs: s1, mark_exprs: m0 }, {
+            while: m => m.i < count,
+            next: m => {
+                if (!is_union) {
+                    m.active_exprs = pushIf(
+                        m.active_exprs,
+                        has_op_expr,
+                        expressions.extra[cond_base + m.i]
+                    )
+                }
+
+                const arm_res = expressions.extra[res_base + m.i]
+                const exclude_arm =
+                    exclusive && (scan.only_fb || m.i != scan.only_i)
+
+                if (exclude_arm) {
+                    m.mark_exprs = m.mark_exprs.push(arm_res).value
+                } else {
+                    m.active_exprs = pushIf(
+                        m.active_exprs,
+                        has_op_expr,
+                        arm_res
+                    )
+                }
+
+                m.i += 1
+            },
+            return: m => ({
+                active_exprs: m.active_exprs,
+                mark_exprs: m.mark_exprs
+            })
+        })
+    }
+
+    const kids = children({ table: expressions, id: idx })
+
+    return {
+        active_exprs: loop({ pos: 0, active: active_exprs }, {
+            while: k => k.pos < kids.length,
+            next: k => {
+                k.active = pushIf(k.active, has_op_expr, kids[k.pos])
+                k.pos += 1
+            },
+            return: k => k.active
+        }),
+        mark_exprs
+    }
+}
+
+function flag(flags: bool[], id: u32): bool {
+    const idx: u64 = id
+
+    return idx < flags.length && flags[idx]
+}
+
+function pushIf(list: u32[], flags: bool[], id: u32): u32[] {
+    return flag(flags, id) ? list.push(id).value : list
+}

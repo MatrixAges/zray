@@ -14,12 +14,11 @@ Hard gates always enforced:
 
 Proof-of-Work & governance release gate (`--wave-gate`, required before solo
 closeout and before commit/push — fails with exit code 1 if unmet):
-  - Production .rx/.zx added lines (--min-rxzx-add, default 3000): total added lines across
-      non-test .rx/.zx files under packages/ (with -M rename detection so moves/renames cannot
-      inflate added lines); blocks --wave-gate (do not git commit) if < 3000
-  - Anti-cheating / anti-padding floor: substantive effective RX/ZX added lines (excluding
-      blanks, comments, braces, pure imports, barrels, and .d.zx declarations) MUST be at
-      least half of --min-rxzx-add (1500 when default 3000), blocking boilerplate/wrapper/blank padding
+  - Production .rx/.zx added lines (--min-rxzx-add, default 0 = disabled): the former 3000-line
+      commit floor was removed by the user on 2026-12-21 to stop writing code just to hit a count;
+      commits are gated per completed module/subsystem instead. Added lines are still reported
+      (with -M rename detection). Passing a positive value re-enables the floor and its
+      anti-padding half-floor on substantive effective lines for ad-hoc audits only
   - Independent plan file (--no-require-plan disables, enabled by default on --wave-gate
       working-tree mode): requires at least one added/modified .md plan file under
       docs/自举执行计划/plans/ (created before implementation begins and kept updated based
@@ -223,10 +222,10 @@ def main() -> int:
     ap.add_argument("--cap", type=int, default=50, help="Max allowed net add per prod .zig file (default: 50)")
     ap.add_argument("--max-ratio", type=float, default=0.0, help="Max allowed prod Zig add/del ratio (default: 0 disables ratio gating; observational only)")
     ap.add_argument("--wave-gate", action="store_true", help="Enforce Proof-of-Work & whole-file retirement release gate (blocks if unmet)")
-    ap.add_argument("--diagnosis-gate", action="store_true", help="Diagnosis/feature/perf gate: enforce architecture/governance/hygiene/unref checks while exempting 3000-line PoW ONLY when no Zig-to-RX/ZX migration is mixed in")
+    ap.add_argument("--diagnosis-gate", action="store_true", help="Diagnosis/feature/perf gate: enforce architecture/governance/hygiene/unref checks and block mixing Zig-to-RX/ZX migrations into diagnosis commits")
     ap.add_argument("--allow-retire-only", action="store_true", help="With --diagnosis-gate, allow post-stage0 Zig retirement + minor edits to existing RX/ZX (still rejects any newly added .rx/.zx files)")
     ap.add_argument("--min-eff-rxzx", type=int, default=0, help="PoW floor: net effective RX/ZX lines added (default: 0, disabled per DeepThink Phase 1)")
-    ap.add_argument("--min-rxzx-add", type=int, default=3000, help="PoW commit floor: production .rx/.zx added lines required before git commit (default: 3000; 0 disables)")
+    ap.add_argument("--min-rxzx-add", type=int, default=0, help="Optional production .rx/.zx added-line floor (default: 0 = disabled; the 3000-line commit floor was removed)")
     ap.add_argument("--no-require-plan", action="store_true", help="Disable requiring an independent plan file under docs/自举执行计划/plans/ in --wave-gate")
     ap.add_argument("--min-zig-cut", type=int, default=0, help="Optional PoW floor: prod Zig net lines removed (default: 0, disabled; evaluated via module Proof-of-Work)")
     ap.add_argument("--min-del-zig-files", type=int, default=0, help="Optional PoW floor: prod .zig files physically deleted (default: 0, disabled; evaluated via module Proof-of-Work)")
@@ -580,12 +579,12 @@ def main() -> int:
             and (len(new_prod_rxzx) > 0 or prod_rx_a >= 150)
         )
         retire_only_ok = args.allow_retire_only and len(new_prod_rxzx) == 0
-        if migration_in_diagnosis and not retire_only_ok and pow_fails:
+        if migration_in_diagnosis and not retire_only_ok:
             diagnosis_migration_bypass = True
             hard_fails.append(
                 f"diagnosis_gate_migration_bypass(prod_zig_net={prod_zig_net:+d}, del_zig={len(deleted_prod_zig)}, "
-                f"new_prod_rxzx={len(new_prod_rxzx)}, prod_rxzx_add={prod_rx_a}<{args.min_rxzx_add}; "
-                f"Zig-to-RX/ZX migration cannot bypass the {args.min_rxzx_add}-line floor via --diagnosis-gate)"
+                f"new_prod_rxzx={len(new_prod_rxzx)}, prod_rxzx_add={prod_rx_a}; "
+                f"Zig-to-RX/ZX migration must use --wave-gate instead of --diagnosis-gate)"
             )
 
     extra_worktrees = check_extra_worktrees(workdir)

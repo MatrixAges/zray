@@ -4,6 +4,7 @@ import aliasWitness from "./alias_witness"
 import aliasesRelated from "./aliases_related"
 import boundInLoop from "./bound_in_loop"
 import classifyReadonly from "./classify_readonly"
+import exclusiveMask from "./exclusive_mask"
 import exprMask from "./expr_mask"
 import findSubsequentRef from "./find_subsequent_ref"
 import localBindings from "./local_bindings"
@@ -122,10 +123,18 @@ export default function (in: Input): Output {
     })
 
     if (op_end.is_not_zero) {
+        const excluded_branch = exclusiveMask({
+            control: in.control,
+            expressions: in.expressions,
+            root_block: in.root_block,
+            op_expr_id: in.op_expr_id
+        })
+
         const sub = findSubsequentRef({
             symbols: in.symbols,
             expressions: in.expressions,
             in_op_subtree: op_mask,
+            excluded_branch,
             op_span_end: op_end,
             related,
             root_field: in.root_field

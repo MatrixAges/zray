@@ -1,0 +1,290 @@
+import { StatementKind } from "core/control_table/model"
+
+import children from "../ir/children"
+import pushBlockStatements from "./exclusive_targets"
+
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+
+export type Input = {
+    control: Control,
+    expressions: Expressions,
+    root_block: u32,
+    op_expr_id: u32
+}
+
+export type Output = {
+    has_op_expr: bool[],
+    has_op_block: bool[]
+}
+
+export default function (in: Input): Output {
+    const reach = collectReachable(in.control, in.root_block)
+
+    const has_op_expr = computeHasOpExpr(
+        in.expressions,
+        reach.exprs,
+        in.op_expr_id
+    )
+
+    const op_i: u64 = in.op_expr_id
+
+    if (!has_op_expr[op_i]) {
+        return {
+            has_op_expr,
+            has_op_block: Array.filled(in.control.block_first.length, false)
+        }
+    }
+
+    return {
+        has_op_expr,
+        has_op_block: computeHasOpBlock(in.control, reach.blocks, has_op_expr)
+    }
+}
+
+function collectReachable(
+    control: Control,
+    root_block: u32
+): { blocks: bool[], exprs: u32[] } {
+    const block_count = control.block_first.length
+    const empty_u32: u32[] = []
+
+    return loop({
+        stack: [root_block],
+        blocks: Array.filled(block_count, false),
+        exprs: empty_u32
+    }, {
+        while: s => s.stack.is_not_empty,
+        next: s => {
+            const popped = s.stack.pop()
+            const blk_opt = popped[1]
+
+            s.stack = popped[0]
+
+            if (blk_opt.is_not_null) {
+                const blk: u64 = blk_opt
+
+                if (blk < block_count && !s.blocks[blk]) {
+                    s.blocks[blk] = true
+                    const first: u64 = control.block_first[blk]
+                    const end = first + control.block_count[blk]
+                    const out = pushBlockStatements({
+                        control,
+                        start: first,
+                        end,
+                        exprs: s.exprs,
+                        blocks: s.stack
+                    })
+
+                    s.exprs = out.exprs
+                    s.stack = out.blocks
+                }
+            }
+        },
+        return: s => ({ blocks: s.blocks, exprs: s.exprs })
+    })
+}
+
+function computeHasOpExpr(
+    expressions: Expressions,
+    roots: u32[],
+    op_expr_id: u32
+): bool[] {
+    const count = expressions.kinds.length
+
+    return loop({
+        ids: roots,
+        done: Array.filled(roots.length, false),
+        visited: Array.filled(count, false),
+        has_op: Array.filled(count, false)
+    }, {
+        while: s => s.ids.is_not_empty,
+        next: s => {
+            const p_id = s.ids.pop()
+            const p_flag = s.done.pop()
+            const id_opt = p_id[1]
+            const is_done = p_flag[1]
+
+            s.ids = p_id[0]
+            s.done = p_flag[0]
+
+            if (id_opt.is_not_null) {
+                const idx: u64 = id_opt
+
+                if (idx < count) {
+                    const kids = children({ table: expressions, id: idx })
+
+                    if (is_done.or_false) {
+                        const hit = id_opt == op_expr_id || loop({
+                            pos: 0,
+                            found: false
+                        }, {
+                            while: k => !k.found && k.pos < kids.length,
+                            next: k => {
+                                k.found = exprFlag(s.has_op, kids[k.pos])
+                                k.pos += 1
+                            },
+                            return: k => k.found
+                        })
+
+                        if (hit) {
+                            s.has_op[idx] = true
+                        }
+                    } else if (!s.visited[idx]) {
+                        s.visited[idx] = true
+                        s.ids = s.ids.push(id_opt).value
+                        s.done = s.done.push(true).value
+
+                        const pushed = loop({
+                            pos: 0,
+                            ids: s.ids,
+                            done: s.done
+                        }, {
+                            while: k => k.pos < kids.length,
+                            next: k => {
+                                const child = kids[k.pos]
+                                const ci: u64 = child
+
+                                if (ci < count && !s.visited[ci]) {
+                                    k.ids = k.ids.push(child).value
+                                    k.done = k.done.push(false).value
+                                }
+
+                                k.pos += 1
+                            },
+                            return: k => ({ ids: k.ids, done: k.done })
+                        })
+
+                        s.ids = pushed.ids
+                        s.done = pushed.done
+                    }
+                }
+            }
+        },
+        return: s => s.has_op
+    })
+}
+
+function computeHasOpBlock(
+    control: Control,
+    reachable: bool[],
+    has_op_expr: bool[]
+): bool[] {
+    const block_count = control.block_first.length
+
+    return loop({
+        blk: 0,
+        has_op: Array.filled(block_count, false)
+    }, {
+        while: s => s.blk < block_count,
+        next: s => {
+            if (reachable[s.blk]) {
+                const first: u64 = control.block_first[s.blk]
+                const end = first + control.block_count[s.blk]
+
+                const hit = loop({ pos: first, found: false }, {
+                    while: st => !st.found && st.pos < end,
+                    next: st => {
+                        st.found = stmtHasOp({
+                            control,
+                            pos: st.pos,
+                            blk: s.blk,
+                            has_op_expr,
+                            has_op_block: s.has_op
+                        })
+                        st.pos += 1
+                    },
+                    return: st => st.found
+                })
+
+                if (hit) {
+                    s.has_op[s.blk] = true
+                }
+            }
+
+            s.blk += 1
+        },
+        return: s => s.has_op
+    })
+}
+
+function stmtHasOp(req: {
+    control: Control,
+    pos: u64,
+    blk: u64,
+    has_op_expr: bool[],
+    has_op_block: bool[]
+}): bool {
+    const { control, pos, blk, has_op_expr, has_op_block } = req
+
+    const sk = control.statement_kinds[pos]
+    const pl: u64 = control.statement_payloads[pos]
+
+    const direct: u32? = match sk {
+        StatementKind.Evaluate => control.evaluations[pl],
+        StatementKind.Constant => control.constant_values[pl],
+        StatementKind.Destructure => control.destructure_values[pl],
+        StatementKind.StoreSet => control.setter_values[pl],
+        StatementKind.Result => control.results[pl],
+        _ => null
+    }
+
+    if (direct.is_not_null) {
+        return exprFlag(has_op_expr, direct)
+    }
+
+    if (sk == StatementKind.Parallel) {
+        const pf: u64 = control.parallel_first[pl]
+        const pe = pf + control.parallel_count[pl]
+
+        return loop({ p: pf, found: false }, {
+            while: s => !s.found && s.p < pe,
+            next: s => {
+                s.found = exprFlag(has_op_expr, control.parallel_values[s.p])
+                s.p += 1
+            },
+            return: s => s.found
+        })
+    }
+
+    if (sk == StatementKind.Branch) {
+        return exprFlag(has_op_expr, control.branch_conditions[pl]) ||
+            blockFlag(has_op_block, blk, control.branch_yes[pl]) ||
+            blockFlag(has_op_block, blk, control.branch_no[pl])
+    }
+
+    if (sk == StatementKind.Switch) {
+        if (exprFlag(has_op_expr, control.selection_subjects[pl])) {
+            return true
+        }
+
+        const cf: u64 = control.selection_first[pl]
+        const ce = cf + control.selection_count[pl]
+
+        return loop({ c: cf, found: false }, {
+            while: s => !s.found && s.c < ce,
+            next: s => {
+                const cv = control.case_values[s.c]
+
+                s.found = (cv.is_not_null && exprFlag(has_op_expr, cv)) ||
+                    blockFlag(has_op_block, blk, control.case_bodies[s.c])
+                s.c += 1
+            },
+            return: s => s.found
+        })
+    }
+
+    return false
+}
+
+function exprFlag(flags: bool[], id: u32): bool {
+    const idx: u64 = id
+
+    return idx < flags.length && flags[idx]
+}
+
+function blockFlag(flags: bool[], limit: u64, id: u32): bool {
+    const idx: u64 = id
+
+    return idx < limit && idx < flags.length && flags[idx]
+}

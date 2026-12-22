@@ -6157,7 +6157,20 @@ test "ownership conflict reports real nested tagged union field path and callee 
         \\    return []
         \\}
     ;
-    const main_rx =
+    const wrap_src =
+        \\import type { Payload } from "./types"
+        \\
+        \\export type Input = {
+        \\    payload: Payload
+        \\}
+        \\
+        \\export type Output = Payload
+        \\
+        \\export default function (in: Input): Output {
+        \\    return in.payload
+        \\}
+    ;
+    const linear_rx =
         \\<Module>
         \\    <Type from="types" as="T" />
         \\    <Type from="mutate" as="M" />
@@ -6177,6 +6190,52 @@ test "ownership conflict reports real nested tagged union field path and callee 
         \\    </Switch>
         \\</Module>
     ;
+    const main_rx =
+        \\<Module>
+        \\    <Type from="types" as="T" />
+        \\    <Type from="mutate" as="M" />
+        \\
+        \\    <Args in={T.Request} out={[T.Payload, M.Output]} />
+        \\
+        \\    <Switch on={$in}>
+        \\        <Case value={T.Request.Empty}>
+        \\            <Return value={[{ inner: null }, []]} />
+        \\        </Case>
+        \\
+        \\        <Case value={T.Request.Patch}>
+        \\            <Call fn="wrap" in={{ payload: $in.Patch }} />
+        \\            <Call fn="mutate" in={$in.Patch} />
+        \\
+        \\            <Return value={[$ctx.wrap, $ctx.mutate]} />
+        \\        </Case>
+        \\    </Switch>
+        \\</Module>
+    ;
+
+    var linear_parsed = try rx.parseXml(allocator, linear_rx);
+
+    defer linear_parsed.deinit();
+
+    try std.testing.expect(linear_parsed.value == .node);
+
+    var linear_inferred = try rx_analysis.project.infer(allocator, .{
+        .entry = "linear.rx",
+        .modules = &.{.{ .path = "linear.rx", .node = linear_parsed.value.node }},
+        .sources = &.{
+            .{ .path = "types.zx", .source = types_src },
+            .{ .path = "mutate.zx", .source = mutate_src },
+        },
+    });
+
+    defer linear_inferred.deinit();
+
+    try std.testing.expect(linear_inferred.value == .contract);
+
+    const linear_conflicts = try compiler.loop_copy.analyzeOwnershipConflicts(allocator, allocator, linear_inferred.value.contract.program, &.{});
+
+    defer compiler.loop_copy.deinitWarnings(allocator, linear_conflicts);
+
+    try std.testing.expectEqual(@as(usize, 0), linear_conflicts.len);
 
     var parsed = try rx.parseXml(allocator, main_rx);
 
@@ -6189,6 +6248,7 @@ test "ownership conflict reports real nested tagged union field path and callee 
         .modules = &.{.{ .path = "main.rx", .node = parsed.value.node }},
         .sources = &.{
             .{ .path = "types.zx", .source = types_src },
+            .{ .path = "wrap.zx", .source = wrap_src },
             .{ .path = "mutate.zx", .source = mutate_src },
         },
     });

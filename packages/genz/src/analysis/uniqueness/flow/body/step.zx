@@ -73,6 +73,41 @@ export default function (in: Input): Output {
         }
     }
 
+    if (kind == ExpressionKind.UnionValue) {
+        const variant: u64 = expressions.lhs[node]
+        const payload = decodeOptional(expressions.rhs[node])
+        const owner: u64 = body.layout.unwrapped[expressions.types[node]]
+        const offsets = body.layout.offsets[owner]
+        const members = body.layout.members[owner]
+
+        const has_variant =
+            payload.is_not_null &&
+            variant < offsets.length &&
+            variant < members.length
+
+        if (has_variant) {
+            const v_off = offsets[variant]
+            const v_type: u64 = members[variant]
+            const v_cnt = v_type.is_not_zero ? body.counts[v_type] : 0
+
+            if (slot >= v_off && slot < v_off + v_cnt) {
+                return {
+                    ...in.state,
+                    queue: push({
+                        queue: in.state.queue,
+                        first: body.prepared.first,
+                        point: {
+                            node: payload,
+                            slot: slot - v_off
+                        }
+                    })
+                }
+            }
+        }
+
+        return in.state
+    }
+
     const condition_2 = (
         match kind {
             ExpressionKind.OptionalValue => true,

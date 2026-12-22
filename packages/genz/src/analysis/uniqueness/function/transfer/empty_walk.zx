@@ -92,10 +92,33 @@ export default function emptyWalk(in: Input): Output {
     }
 
     if (kind == ExpressionKind.UnionValue) {
+        const variant: u64 = expressions.lhs[node]
         const payload = decodeOptional(expressions.rhs[node])
+        const owner: u64 = body.layout.unwrapped[expressions.types[node]]
+        const offsets = body.layout.offsets[owner]
+        const members = body.layout.members[owner]
 
-        return payload.is_null ||
-            emptyWalk({ ...in, node: payload, depth: next_depth })
+        const has_variant =
+            payload.is_not_null &&
+            variant < offsets.length &&
+            variant < members.length
+
+        if (has_variant) {
+            const v_off = offsets[variant]
+            const v_type: u64 = members[variant]
+            const v_cnt = v_type.is_not_zero ? body.counts[v_type] : 0
+
+            if (in.slot >= v_off && in.slot < v_off + v_cnt) {
+                return emptyWalk({
+                    ...in,
+                    node: payload,
+                    slot: in.slot - v_off,
+                    depth: next_depth
+                })
+            }
+        }
+
+        return true
     }
 
     if (kind == ExpressionKind.Conditional || kind == ExpressionKind.Binary) {

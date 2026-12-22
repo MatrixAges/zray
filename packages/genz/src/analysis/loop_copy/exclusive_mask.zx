@@ -1,0 +1,243 @@
+import controlTerminates from "core/control_table/terminates"
+
+import children from "../ir/children"
+import walkActiveBlock from "./exclusive_block"
+import walkActiveExpr from "./exclusive_expr"
+import opReach from "./exclusive_reach"
+import pushBlockStatements from "./exclusive_targets"
+
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+import type { StackState } from "./exclusive_targets"
+
+export type Input = {
+    control: Control,
+    expressions: Expressions,
+    root_block: u32,
+    op_expr_id: u32
+}
+
+export type Output = bool[]
+
+export default function (in: Input): Output {
+    const expr_count = in.expressions.kinds.length
+    const block_count = in.control.block_first.length
+    const op_i: u64 = in.op_expr_id
+    const root_i: u64 = in.root_block
+
+    const invalid_input =
+        expr_count.is_zero || op_i >= expr_count || root_i >= block_count
+
+    if (invalid_input) {
+        return Array.filled(expr_count, false)
+    }
+
+    const reach = opReach(in)
+
+    if (!reach.has_op_expr[op_i] || !reach.has_op_block[root_i]) {
+        return Array.filled(expr_count, false)
+    }
+
+    const terminates = controlTerminates(in.control)
+
+    const marked_seeds = collectExcludedSeeds({
+        control: in.control,
+        expressions: in.expressions,
+        root_block: in.root_block,
+        has_op_expr: reach.has_op_expr,
+        has_op_block: reach.has_op_block,
+        terminates
+    })
+
+    return drainExcluded({
+        control: in.control,
+        expressions: in.expressions,
+        has_op_expr: reach.has_op_expr,
+        seeds: marked_seeds
+    })
+}
+
+function collectExcludedSeeds(req: {
+    control: Control,
+    expressions: Expressions,
+    root_block: u32,
+    has_op_expr: bool[],
+    has_op_block: bool[],
+    terminates: bool[]
+}): StackState {
+    const empty_u32: u32[] = []
+    const block_count = req.control.block_first.length
+    const expr_count = req.expressions.kinds.length
+
+    const after_blocks = loop({
+        active_blocks: [req.root_block],
+        active_exprs: empty_u32,
+        mark_blocks: empty_u32,
+        mark_exprs: empty_u32,
+        block_seen: Array.filled(block_count, false)
+    }, {
+        while: s => s.active_blocks.is_not_empty,
+        next: s => {
+            const popped = s.active_blocks.pop()
+            const blk_opt = popped[1]
+
+            s.active_blocks = popped[0]
+
+            if (blk_opt.is_not_null) {
+                const blk: u64 = blk_opt
+
+                if (blk < block_count && !s.block_seen[blk]) {
+                    s.block_seen[blk] = true
+                    const first: u64 = req.control.block_first[blk]
+                    const end = first + req.control.block_count[blk]
+
+                    const out = walkActiveBlock({
+                        control: req.control,
+                        first,
+                        end,
+                        has_op_expr: req.has_op_expr,
+                        has_op_block: req.has_op_block,
+                        terminates: req.terminates,
+                        active_blocks: s.active_blocks,
+                        active_exprs: s.active_exprs,
+                        mark_blocks: s.mark_blocks,
+                        mark_exprs: s.mark_exprs
+                    })
+
+                    s.active_blocks = out.active_blocks
+                    s.active_exprs = out.active_exprs
+                    s.mark_blocks = out.mark_blocks
+                    s.mark_exprs = out.mark_exprs
+                }
+            }
+        },
+        return: s => ({
+            active_exprs: s.active_exprs,
+            mark_blocks: s.mark_blocks,
+            mark_exprs: s.mark_exprs
+        })
+    })
+
+    return loop({
+        active_exprs: after_blocks.active_exprs,
+        mark_blocks: after_blocks.mark_blocks,
+        mark_exprs: after_blocks.mark_exprs,
+        expr_seen: Array.filled(expr_count, false)
+    }, {
+        while: s => s.active_exprs.is_not_empty,
+        next: s => {
+            const popped = s.active_exprs.pop()
+            const id_opt = popped[1]
+
+            s.active_exprs = popped[0]
+
+            if (id_opt.is_not_null) {
+                const idx: u64 = id_opt
+
+                const should_visit =
+                    idx < expr_count &&
+                    !s.expr_seen[idx] &&
+                    req.has_op_expr[idx]
+
+                if (should_visit) {
+                    s.expr_seen[idx] = true
+                    const out = walkActiveExpr({
+                        expressions: req.expressions,
+                        idx,
+                        has_op_expr: req.has_op_expr,
+                        active_exprs: s.active_exprs,
+                        mark_exprs: s.mark_exprs
+                    })
+
+                    s.active_exprs = out.active_exprs
+                    s.mark_exprs = out.mark_exprs
+                }
+            }
+        },
+        return: s => ({ exprs: s.mark_exprs, blocks: s.mark_blocks })
+    })
+}
+
+function drainExcluded(req: {
+    control: Control,
+    expressions: Expressions,
+    has_op_expr: bool[],
+    seeds: StackState
+}): bool[] {
+    const { control, expressions, has_op_expr, seeds } = req
+
+    const expr_count = expressions.kinds.length
+    const block_count = control.block_first.length
+
+    const expr_seeds = loop({
+        blocks: seeds.blocks,
+        exprs: seeds.exprs,
+        block_marked: Array.filled(block_count, false)
+    }, {
+        while: s => s.blocks.is_not_empty,
+        next: s => {
+            const popped = s.blocks.pop()
+            const blk_opt = popped[1]
+
+            s.blocks = popped[0]
+
+            if (blk_opt.is_not_null) {
+                const blk: u64 = blk_opt
+
+                if (blk < block_count && !s.block_marked[blk]) {
+                    s.block_marked[blk] = true
+                    const first: u64 = control.block_first[blk]
+                    const end = first + control.block_count[blk]
+                    const out = pushBlockStatements({
+                        control,
+                        start: first,
+                        end,
+                        exprs: s.exprs,
+                        blocks: s.blocks
+                    })
+
+                    s.exprs = out.exprs
+                    s.blocks = out.blocks
+                }
+            }
+        },
+        return: s => s.exprs
+    })
+
+    return loop({
+        exprs: expr_seeds,
+        excluded: Array.filled(expr_count, false)
+    }, {
+        while: s => s.exprs.is_not_empty,
+        next: s => {
+            const popped = s.exprs.pop()
+            const id_opt = popped[1]
+
+            s.exprs = popped[0]
+
+            if (id_opt.is_not_null) {
+                const idx: u64 = id_opt
+
+                const should_mark =
+                    idx < expr_count &&
+                    !s.excluded[idx] &&
+                    !has_op_expr[idx]
+
+                if (should_mark) {
+                    s.excluded[idx] = true
+                    const kids = children({ table: expressions, id: idx })
+
+                    s.exprs = loop({ pos: 0, exprs: s.exprs }, {
+                        while: k => k.pos < kids.length,
+                        next: k => {
+                            k.exprs = k.exprs.push(kids[k.pos]).value
+                            k.pos += 1
+                        },
+                        return: k => k.exprs
+                    })
+                }
+            }
+        },
+        return: s => s.excluded
+    })
+}

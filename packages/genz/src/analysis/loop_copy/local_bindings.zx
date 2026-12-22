@@ -83,6 +83,41 @@ export default function (in: Input): Output {
                 st.is_local = so.is_local
                 st.has_rhs = so.has_rhs
                 st.rhs = so.rhs
+            } else if (kind == ExpressionKind.UnionMatch) {
+                const count: u64 = in.expressions.rhs[st.idx]
+                const subj = in.expressions.extra[lhs]
+
+                const um = loop({
+                    pos: 0,
+                    is_local: st.is_local,
+                    is_part: st.is_part,
+                    part_rhs: st.part_rhs,
+                    part_index: st.part_index
+                }, {
+                    while: k => k.pos < count,
+                    next: k => {
+                        const sym = decodeOptional(
+                            in.expressions.extra[lhs + 2 + count + k.pos]
+                        )
+
+                        if (sym.is_not_null && sym < in.symbol_count) {
+                            const si: u64 = sym
+
+                            k.is_local[si] = true
+                            k.is_part[si] = true
+                            k.part_rhs[si] = subj
+                            k.part_index[si] = in.expressions.extra[lhs + 2 + k.pos]
+                        }
+
+                        k.pos += 1
+                    },
+                    return: k => k
+                })
+
+                st.is_local = um.is_local
+                st.is_part = um.is_part
+                st.part_rhs = um.part_rhs
+                st.part_index = um.part_index
             }
 
             st.idx += 1

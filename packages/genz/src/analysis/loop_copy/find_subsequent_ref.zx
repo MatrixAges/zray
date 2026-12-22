@@ -7,6 +7,7 @@ export type Input = {
     symbols: Symbols,
     expressions: Expressions,
     in_op_subtree: bool[],
+    excluded_branch: bool[],
     op_span_end: u64,
     related: u32[],
     root_field?: u32
@@ -20,15 +21,7 @@ export type Output = {
 
 export default function (in: Input): Output {
     const count = in.expressions.kinds.length
-    const empty_bools: bool[] = []
-
-    const other_field_base = loop(empty_bools, {
-        while: m => m.length < count,
-        next: m => {
-            m = m.push(false).value
-        },
-        return: m => m
-    })
+    const other_field_base: bool[] = Array.filled(count, false)
 
     const excluded = match {
         in.root_field.is_not_null => loop({
@@ -66,7 +59,14 @@ export default function (in: Input): Output {
     }, {
         while: s => s.idx < count,
         next: s => {
-            if (!in.in_op_subtree[s.idx] && !excluded[s.idx]) {
+            const is_excluded =
+                excluded[s.idx] ||
+                (
+                    s.idx < in.excluded_branch.length &&
+                        in.excluded_branch[s.idx]
+                )
+
+            if (!in.in_op_subtree[s.idx] && !is_excluded) {
                 const span_ok = s.idx * 2 + 1 < in.expressions.spans.length
                 const e_start = span_ok ? in.expressions.spans[s.idx * 2] : zero_u64
 

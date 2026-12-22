@@ -28,6 +28,7 @@ export default function (in: Input): Output {
     const total = base_count + in.tables.delta.kinds.length
     const src_count = in.source.second[in.src_index]
     const src_first: u64 = in.source.first[in.src_index]
+    const src_kind = kind(in.source.kinds[in.src_index])
     const src_global = integers.narrow(in.source_first + in.src_index)
     const found: u32? = null
 
@@ -41,7 +42,7 @@ export default function (in: Input): Output {
             const tbl = delta ? in.tables.delta : in.tables.base
             const local = delta ? s.pos - base_count : s.pos
 
-            const same_kind = kind(tbl.kinds[local]) == Kind.Object
+            const same_kind = kind(tbl.kinds[local]) == src_kind
             const same_label = tbl.labels[local] == in.source.labels[in.src_index]
             const same_head = same_kind && same_label
 

@@ -572,9 +572,25 @@ class ZxcBuiltInEnforcementProofTests(unittest.TestCase):
             self.assertEqual(pass_res.returncode, 0, f"expected check_repo_rules pass:\n{pass_res.stderr}")
             self.assertIn("REPO_RULES=PASS", pass_res.stdout)
 
+            audit_repo = root / "audit_repo"
+            audit_repo.mkdir()
+            subprocess.run(["git", "-C", str(audit_repo), "init", "-q"], check=True)
+            subprocess.run(["git", "-C", str(audit_repo), "config", "user.email", "test@example.com"], check=True)
+            subprocess.run(["git", "-C", str(audit_repo), "config", "user.name", "Test"], check=True)
+            (audit_repo / "packages" / "demo" / "src").mkdir(parents=True)
+            (audit_repo / "packages" / "demo" / "src" / "old.zig").write_text("pub const x = 1;\n", encoding="utf-8")
+            subprocess.run(["git", "-C", str(audit_repo), "add", "."], check=True)
+            subprocess.run(["git", "-C", str(audit_repo), "commit", "-q", "-m", "init"], check=True)
+
+            audit_env = os.environ.copy()
+            local_zxc = REPO_ROOT / "packages" / "cli" / "zig-out" / "bin" / "zxc"
+            if local_zxc.is_file():
+                audit_env.setdefault("ZXC_BIN", str(local_zxc))
+
             audit_fail = subprocess.run(
-                [sys.executable, str(REPO_ROOT / "skills" / "codex-executor" / "scripts" / "audit_wave.py"), "--diagnosis-gate", "--unreferenced-json", str(p1)],
+                [sys.executable, str(REPO_ROOT / "skills" / "codex-executor" / "scripts" / "audit_wave.py"), "-C", str(audit_repo), "--diagnosis-gate", "--no-require-plan", "--unreferenced-json", str(p1)],
                 cwd=str(REPO_ROOT),
+                env=audit_env,
                 text=True,
                 capture_output=True,
             )
@@ -582,13 +598,26 @@ class ZxcBuiltInEnforcementProofTests(unittest.TestCase):
             self.assertIn("unref_repo(", audit_fail.stdout)
 
             audit_pass = subprocess.run(
-                [sys.executable, str(REPO_ROOT / "skills" / "codex-executor" / "scripts" / "audit_wave.py"), "--diagnosis-gate", "--unreferenced-json", str(clean_p)],
+                [sys.executable, str(REPO_ROOT / "skills" / "codex-executor" / "scripts" / "audit_wave.py"), "-C", str(audit_repo), "--diagnosis-gate", "--no-require-plan", "--unreferenced-json", str(clean_p)],
                 cwd=str(REPO_ROOT),
+                env=audit_env,
                 text=True,
                 capture_output=True,
             )
             self.assertEqual(audit_pass.returncode, 0, f"expected audit_wave pass:\n{audit_pass.stdout}\n{audit_pass.stderr}")
             self.assertIn("unref_repo=0f/0e", audit_pass.stdout)
+
+            (audit_repo / "packages" / "demo" / "src" / "old.zig").unlink()
+            (audit_repo / "packages" / "demo" / "src" / "migrated.zx").write_text("export type Input = u64\nexport type Output = u64\nexport default function (in: Input): Output {\n    return in\n}\n", encoding="utf-8")
+            audit_bypass = subprocess.run(
+                [sys.executable, str(REPO_ROOT / "skills" / "codex-executor" / "scripts" / "audit_wave.py"), "-C", str(audit_repo), "--diagnosis-gate", "--no-require-plan"],
+                cwd=str(REPO_ROOT),
+                env=audit_env,
+                text=True,
+                capture_output=True,
+            )
+            self.assertNotEqual(audit_bypass.returncode, 0)
+            self.assertIn("diagnosis_gate_migration_bypass(", audit_bypass.stdout)
 
     def test_zxc_check_report_unreferenced_zx_and_rx(self) -> None:
         with tempfile.TemporaryDirectory() as td:

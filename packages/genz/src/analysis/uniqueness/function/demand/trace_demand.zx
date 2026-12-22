@@ -165,20 +165,38 @@ export default function trace(in: Input): Output {
                             },
                             return: push_state => push_state.stack
                         })
-                    } else if (
-                        kind == ExpressionKind.Some ||
-                            kind == ExpressionKind.UnionValue
-                    ) {
-                        const value: u32? = match kind {
-                            ExpressionKind.Some => lhs,
-                            _ => decodeOptional(rhs)
+                    } else if (kind == ExpressionKind.Some) {
+                        state.current = {
+                            ...active,
+                            node: lhs,
+                            outer: null
                         }
+                    } else if (kind == ExpressionKind.UnionValue) {
+                        const variant: u64 = lhs
+                        const value = decodeOptional(rhs)
+                        const owner: u64 = body.layout.unwrapped[type_id]
+                        const offsets = body.layout.offsets[owner]
+                        const members = body.layout.members[owner]
 
-                        if (value.is_not_null) {
-                            state.current = {
-                                ...active,
-                                node: value,
-                                outer: null
+                        const has_variant =
+                            value.is_not_null &&
+                            variant < offsets.length &&
+                            variant < members.length
+
+                        if (has_variant) {
+                            const v_off = offsets[variant]
+                            const v_type: u64 = members[variant]
+                            const v_cnt = v_type.is_not_zero ? body.counts[v_type] : 0
+
+                            if (
+                                active.slot >= v_off && active.slot < v_off + v_cnt
+                            ) {
+                                state.current = {
+                                    ...active,
+                                    node: value,
+                                    slot: active.slot - v_off,
+                                    outer: null
+                                }
                             }
                         }
                     } else if (paired || selection) {

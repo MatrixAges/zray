@@ -227,12 +227,14 @@ export default function qualify(in: Input): Output {
                                 body,
                                 node,
                                 offset,
+                                slot: cur_slot,
                                 kind
                             }),
                             _ => ({
                                 done: false,
                                 valid: true,
-                                next_node: null
+                                next_node: null,
+                                next_slot: cur_slot
                             })
                         }
 
@@ -356,6 +358,7 @@ export default function qualify(in: Input): Output {
                             body,
                             node,
                             offset,
+                            slot: cur_slot,
                             kind
                         })
 
@@ -365,7 +368,7 @@ export default function qualify(in: Input): Output {
                             }
                         } else {
                             state.cur_node = leaf.next_node
-                            state.cur_slot = cur_slot
+                            state.cur_slot = leaf.next_slot
                             state.cur_check = cur_check
                             state.has_cur = true
                         }

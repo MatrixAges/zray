@@ -52,7 +52,7 @@ flowchart TD
 3. **边界只减不增红线**：在正向吸收底层 Zig 的前提下，`compiler/build/entries.zig`、`cli/build/*.json`、全仓 `.d.zx` `declare function` 及 `@ptrCast`/`anyopaque` 数量每阶段应同步净下降；不得以删 RX/ZX 退回 Zig 伪装“降边界”，亦不得新增纯选项/路径 `.d.zx` getter 或在 ZX 内使用 `mutable_opaque` 副作用回调（纯值直接入参，运行期共享可变对象由 `.state.zx` `createState` 与 `<State>` 显式承载）。
 4. **禁止“活体双轨”继续生长**：停止新增 `*_seed.zig` 与 `if (generated)` 分支；阶段收口切换固定 `stage0` 引导器，旧实现直接物理删除。
 5. **禁止 UB 换通过**：严禁使用 `*const anyopaque` + `@constCast` 写入宿主内存，严禁以 `noinline` 掩盖 `ReleaseSmall` 优化错误。
-6. **1,500–3,000 行大步垂直收口与分层验证**：开发期仅跑受影响包/最小复现；禁止每微批跑全量 17,560 文件对照与三轮交错计时，仅在大阶段收口时集中验收并更新本目录各分包计划与总览。
+6. **按完整子系统垂直收口与分层验证（不设行数下限）**：开发期仅跑受影响包/最小复现；禁止每微批跑全量 17,560 文件对照与三轮交错计时，仅在大阶段收口时集中验收并更新本目录各分包计划与总览。
 
 ---
 

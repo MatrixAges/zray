@@ -1127,3 +1127,318 @@ test "TypeMerge: structural deduplication across forward-referenced types with b
         return error.TestUnexpectedDiagnostic;
     }
 }
+
+test "TaggedUnion ownership precision: optional TaggedUnion access does not falsely conflict on sibling readonly field" {
+    try expectCompilesVerified(
+        \\export enum PendingUnion {
+        \\    Empty,
+        \\    Chunk(u32[])
+        \\}
+        \\
+        \\export type State = {
+        \\    items: u32[]
+        \\}
+        \\
+        \\export type ReadOnly = {
+        \\    data: u32[]
+        \\}
+        \\
+        \\export type Input = {
+        \\    state: State,
+        \\    ro: ReadOnly,
+        \\    pending?: PendingUnion
+        \\}
+        \\
+        \\export type Output = {
+        \\    items: u32[],
+        \\    sum: u64
+        \\}
+        \\
+        \\export default function (in: Input): Output {
+        \\    const owned_state: State = {
+        \\        items: copy(in.state.items)
+        \\    }
+        \\
+        \\    const stepped = applyPending(owned_state, in.ro, in.pending)
+        \\    const first: u64 = in.ro.data.is_not_empty ? in.ro.data[0] : 0
+        \\
+        \\    return {
+        \\        items: stepped.items,
+        \\        sum: first + stepped.sum
+        \\    }
+        \\}
+        \\
+        \\function extractPending(pending: PendingUnion): u32 {
+        \\    return match pending {
+        \\        PendingUnion.Chunk(xs) => xs.is_not_empty ? xs[0] : 0,
+        \\        PendingUnion.Empty => 0
+        \\    }
+        \\}
+        \\
+        \\function applyPending(state: State, ro: ReadOnly, pending: PendingUnion?): Output {
+        \\    const extra: u32 = pending.is_not_null ? extractPending(pending) : 0
+        \\    const next_items = state.items.push(extra).value
+        \\    const first: u64 = ro.data.is_not_empty ? ro.data[0] : 0
+        \\
+        \\    return {
+        \\        items: next_items,
+        \\        sum: first
+        \\    }
+        \\}
+    );
+}
+
+test "DX-23: mutually exclusive if/else reports borrowed_input instead of subsequent_ref" {
+    const src =
+        \\export type Input = { flag: bool, xs: u64[] }
+        \\
+        \\export type Output = [u64[], u64[]]
+        \\
+        \\export default function (in: Input): Output {
+        \\    const a = in.xs
+        \\
+        \\    if (in.flag) {
+        \\        return [a, in.xs.push(1).value]
+        \\    } else {
+        \\        return [a, in.xs]
+        \\    }
+        \\}
+        \\
+    ;
+
+    var analyzed = try analyzeSingle(src);
+
+    defer analyzed.deinit();
+
+    try testing.expect(analyzed.value == .ir);
+
+    const conflicts = try compiler.loop_copy.analyzeOwnershipConflicts(testing.allocator, testing.allocator, analyzed.value.ir, &.{});
+
+    defer compiler.loop_copy.deinitWarnings(testing.allocator, conflicts);
+
+    try testing.expectEqual(@as(usize, 1), conflicts.len);
+    try testing.expectEqual(compiler.loop_copy.Reason.borrowed_input, conflicts[0].reason);
+}
+
+test "ObjDone ConcreteMismatch span points to the mismatched object literal rather than first assignment" {
+    const first_zx =
+        \\export type Input = u64
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    return in
+        \\}
+        \\
+    ;
+
+    const make_obj_zx =
+        \\export type Input = { count: u64, label: string }
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    return in.count
+        \\}
+        \\
+    ;
+
+    const main_rx =
+        \\<Module>
+        \\    <Args in={u64} out={u64} />
+        \\
+        \\    <Call fn="./first.zx" in={$in} />
+        \\
+        \\    <Call
+        \\        fn="./make_obj.zx"
+        \\        in={{
+        \\            count: $ctx.first
+        \\        }}
+        \\    />
+        \\
+        \\    <Return value={$ctx.make_obj} />
+        \\</Module>
+        \\
+    ;
+
+    var tmp = testing.tmpDir(.{});
+
+    defer tmp.cleanup();
+
+    try tmp.dir.writeFile(testing.io, .{ .sub_path = "first.zx", .data = first_zx });
+    try tmp.dir.writeFile(testing.io, .{ .sub_path = "make_obj.zx", .data = make_obj_zx });
+    try tmp.dir.writeFile(testing.io, .{ .sub_path = "main.rx", .data = main_rx });
+
+    const tmp_path = try tmp.dir.realPathFileAlloc(testing.io, ".", testing.allocator);
+
+    defer testing.allocator.free(tmp_path);
+
+    const out = try std.process.run(testing.allocator, testing.io, .{
+        .argv = &.{ options.zxc_path, "check", "main.rx" },
+        .cwd = .{ .path = tmp_path },
+        .stdout_limit = .limited(64 * 1024),
+        .stderr_limit = .limited(64 * 1024),
+    });
+
+    defer testing.allocator.free(out.stdout);
+    defer testing.allocator.free(out.stderr);
+
+    try testing.expect(out.term != .exited or out.term.exited != 0);
+
+    const combined = if (out.stderr.len > 0) out.stderr else out.stdout;
+
+    const on_obj_line = std.mem.indexOf(u8, combined, "main.rx:8:") != null or
+        std.mem.indexOf(u8, combined, "main.rx:9:") != null or
+        std.mem.indexOf(u8, combined, "main.rx:10:") != null;
+
+    if (!on_obj_line or
+        std.mem.indexOf(u8, combined, "main.rx:1:") != null or
+        std.mem.indexOf(u8, combined, "main.rx:4:") != null)
+    {
+        std.debug.print("unexpected ObjDone diagnostic span:\n{s}\n", .{combined});
+
+        return error.TestExpectedDiagnostic;
+    }
+}
+
+test "TypeMerge: structural union merges cleanly across module boundary without ConcreteMismatch" {
+    const a_zx =
+        \\export type Input = u64
+        \\
+        \\export type Output = {
+        \\    step: CursorStep<u64, bool>,
+        \\    kids: Output[]
+        \\}
+        \\
+        \\export default function (in: Input): Output {
+        \\    const c = gen(in)
+        \\
+        \\    const [_, step] = c.next()
+        \\
+        \\    return {
+        \\        step,
+        \\        kids: []
+        \\    }
+        \\}
+        \\
+        \\function gen(x: u64): Cursor<u64, bool> {
+        \\    yield x
+        \\
+        \\    return true
+        \\}
+        \\
+    ;
+
+    const b_zx =
+        \\export type Input = u64
+        \\
+        \\export type Output = {
+        \\    step: CursorStep<u64, bool>,
+        \\    kids: Output[]
+        \\}
+        \\
+        \\export default function (in: Input): Output {
+        \\    const c = gen(in)
+        \\
+        \\    const [_, step] = c.next()
+        \\
+        \\    return {
+        \\        step,
+        \\        kids: []
+        \\    }
+        \\}
+        \\
+        \\function gen(x: u64): Cursor<u64, bool> {
+        \\    yield x + 1
+        \\
+        \\    return false
+        \\}
+        \\
+    ;
+
+    const consume_zx =
+        \\export type Node = {
+        \\    step: CursorStep<u64, bool>,
+        \\    kids: Node[]
+        \\}
+        \\
+        \\export type Input = Node
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    return match in.step {
+        \\        Yielded(v) => v,
+        \\        Done(ok) => ok ? 1 : 0
+        \\    }
+        \\}
+        \\
+    ;
+
+    const call_a_rx =
+        \\<Module>
+        \\    <Args in={u64} out={u64} />
+        \\
+        \\    <Call fn="./a.zx" in={$in} />
+        \\    <Call fn="./consume.zx" in={$ctx.a} />
+        \\
+        \\    <Return value={$ctx.consume} />
+        \\</Module>
+        \\
+    ;
+
+    const call_b_rx =
+        \\<Module>
+        \\    <Args in={u64} out={u64} />
+        \\
+        \\    <Call fn="./b.zx" in={$in} />
+        \\    <Call fn="./consume.zx" in={$ctx.b} />
+        \\
+        \\    <Return value={$ctx.consume} />
+        \\</Module>
+        \\
+    ;
+
+    const main_rx =
+        \\<Module>
+        \\    <Args in={u64} out={u64} />
+        \\
+        \\    <Call module="./call_a.rx" in={$in} />
+        \\    <Call module="./call_b.rx" in={$ctx.call_a} />
+        \\
+        \\    <Return value={$ctx.call_b} />
+        \\</Module>
+        \\
+    ;
+
+    var tmp = testing.tmpDir(.{});
+
+    defer tmp.cleanup();
+
+    try tmp.dir.writeFile(testing.io, .{ .sub_path = "a.zx", .data = a_zx });
+    try tmp.dir.writeFile(testing.io, .{ .sub_path = "b.zx", .data = b_zx });
+    try tmp.dir.writeFile(testing.io, .{ .sub_path = "consume.zx", .data = consume_zx });
+    try tmp.dir.writeFile(testing.io, .{ .sub_path = "call_a.rx", .data = call_a_rx });
+    try tmp.dir.writeFile(testing.io, .{ .sub_path = "call_b.rx", .data = call_b_rx });
+    try tmp.dir.writeFile(testing.io, .{ .sub_path = "main.rx", .data = main_rx });
+
+    const tmp_path = try tmp.dir.realPathFileAlloc(testing.io, ".", testing.allocator);
+
+    defer testing.allocator.free(tmp_path);
+
+    const out = try std.process.run(testing.allocator, testing.io, .{
+        .argv = &.{ options.zxc_path, "check", "main.rx" },
+        .cwd = .{ .path = tmp_path },
+        .stdout_limit = .limited(64 * 1024),
+        .stderr_limit = .limited(64 * 1024),
+    });
+
+    defer testing.allocator.free(out.stdout);
+    defer testing.allocator.free(out.stderr);
+
+    if (out.term != .exited or out.term.exited != 0) {
+        std.debug.print("zxc check failed for structural union TypeMerge test:\nstdout: {s}\nstderr: {s}\n", .{ out.stdout, out.stderr });
+
+        return error.TestUnexpectedDiagnostic;
+    }
+}

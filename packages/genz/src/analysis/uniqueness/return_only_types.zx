@@ -40,6 +40,12 @@ export default function (in: Input): Output {
                 - or target == Kind.Enumeration
             )
 
+            const is_product = (
+                - target == Kind.Object
+                - or target == Kind.Tuple
+                - or target == Kind.TaggedUnion
+            )
+
             if (leaf_pure) {
                 state.pure_value[index] = true
                 state.nested_collection[index] = false
@@ -63,16 +69,17 @@ export default function (in: Input): Output {
                 state.pure_value[index] = state.pure_value[first]
                 state.nested_collection[index] =
                     state.counts[first].is_not_zero || state.nested_collection[first]
-            } else if (target == Kind.Object || target == Kind.Tuple) {
+            } else if (is_product) {
                 const children = returnOnlyChildren({
                     pure_value: state.pure_value,
                     nested_collection: state.nested_collection,
                     members: match {
-                        target == Kind.Object => state.types.field_types,
-                        _ => state.types.children
+                        target == Kind.Tuple => state.types.children,
+                        _ => state.types.field_types
                     },
                     first,
-                    count: state.types.second[index]
+                    count: state.types.second[index],
+                    skip_zero: target == Kind.TaggedUnion
                 })
 
                 state.pure_value[index] = children.pure

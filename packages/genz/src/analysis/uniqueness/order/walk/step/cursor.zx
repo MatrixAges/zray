@@ -1,3 +1,5 @@
+import decodeOptional from "core/expression_table/decode/optional"
+
 import alternatives from "../../alternatives"
 import { Action, Definition } from "../../model"
 import push from "../../push"
@@ -5,6 +7,7 @@ import statement from "../../statement"
 import arms from "../arms"
 import batch from "../batch"
 import bindLoop from "../bind_loop"
+import { arm_union_match } from "../const"
 import parts from "../parts"
 import range from "../range"
 import scope from "../scope"
@@ -83,6 +86,29 @@ export default function (in: Input): Output {
                 first: event.first + 1,
                 second: event.second - 1
             })
+        }
+    }
+
+    if (event.action == Action.Arms && event.fourth == arm_union_match) {
+        const index: u64 = event.first
+        const cur: u64 = event.second
+        const lhs: u64 = source.expressions.lhs[index]
+        const count: u64 = source.expressions.rhs[index]
+        const binding = decodeOptional(source.expressions.extra[lhs + 2 + count + cur])
+
+        return {
+            has_def: binding.is_not_null,
+            symbol: binding.or_zero,
+            kind: Definition.Part,
+            value: source.expressions.extra[lhs],
+            index: source.expressions.extra[lhs + 2 + cur],
+            update_index: binding.is_not_null,
+            batch: arms({
+                source,
+                event
+            }),
+            has_pre: false,
+            pre: blank
         }
     }
 

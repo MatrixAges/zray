@@ -82,6 +82,40 @@ export default function (in: Input): Output {
         }
     }
 
+    if (kind == ExpressionKind.UnionValue) {
+        const variant: u64 = in.expressions.lhs[id]
+        const payload = decodeOptional(in.expressions.rhs[id])
+        const type_id: u64 = in.expressions.types[id]
+        const owner: u64 = in.slot_layout.unwrapped[type_id]
+        const offsets = in.slot_layout.offsets[owner]
+        const members = in.slot_layout.members[owner]
+
+        const has_variant =
+            payload.is_not_null &&
+            variant < offsets.length &&
+            variant < members.length
+
+        if (has_variant) {
+            const v_off = offsets[variant]
+            const v_type: u64 = members[variant]
+            const v_cnt = v_type.is_not_zero ? in.slot_counts[v_type] : 0
+
+            if (in.slot >= v_off && in.slot < v_off + v_cnt) {
+                return {
+                    stepped: true,
+                    expr_id: payload,
+                    slot: in.slot - v_off
+                }
+            }
+        }
+
+        return {
+            stepped: false,
+            expr_id: in.expr_id,
+            slot: in.slot
+        }
+    }
+
     if (kind == ExpressionKind.Object || kind == ExpressionKind.Tuple) {
         const type_id: u64 = in.expressions.types[id]
         const owner: u64 = in.slot_layout.unwrapped[type_id]

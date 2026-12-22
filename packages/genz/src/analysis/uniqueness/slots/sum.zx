@@ -3,7 +3,8 @@ export type Input = {
     texts: bool[],
     members: u32[],
     first: u64,
-    count: u64
+    count: u64,
+    skip_zero?: bool
 }
 
 export type Output = {
@@ -20,6 +21,7 @@ export default function (in: Input): Output {
         members: in.members,
         first: in.first,
         count: in.count,
+        skip_zero: in.skip_zero.or_false,
         index: 0,
         total: zero,
         text: false
@@ -28,8 +30,11 @@ export default function (in: Input): Output {
         next: current => {
             const child = current.members[current.first + current.index]
 
-            current.total += current.counts[child]
-            current.text = current.text || current.texts[child]
+            if (!current.skip_zero || child.is_not_zero) {
+                current.total += current.counts[child]
+                current.text = current.text || current.texts[child]
+            }
+
             current.index += 1
         }
     })

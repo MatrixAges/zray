@@ -45,11 +45,16 @@ export default function (in: Input): Output {
                 action: Action.Operand,
                 first: in.id,
                 second: operand,
+                third: match kind {
+                    ExpressionKind.UnionValue => table.lhs[payload],
+                    _ => null
+                },
                 role: match kind {
                     ExpressionKind.Some => Role.flow,
                     ExpressionKind.Length => Role.observe,
                     ExpressionKind.Unary => Role.observe,
                     ExpressionKind.Call => Role.argument,
+                    ExpressionKind.UnionValue => Role.member,
                     _ => Role.use
                 }
             })

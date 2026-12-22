@@ -1,0 +1,208 @@
+import { StatementKind } from "core/control_table/model"
+
+import pushBlockStatements from "./exclusive_targets"
+
+import type { Control } from "core/control_table/model"
+
+export type Input = {
+    control: Control,
+    first: u64,
+    end: u64,
+    has_op_expr: bool[],
+    has_op_block: bool[],
+    terminates: bool[],
+    active_blocks: u32[],
+    active_exprs: u32[],
+    mark_blocks: u32[],
+    mark_exprs: u32[]
+}
+
+export type Output = {
+    active_blocks: u32[],
+    active_exprs: u32[],
+    mark_blocks: u32[],
+    mark_exprs: u32[]
+}
+
+export default function (in: Input): Output {
+    const control = in.control
+
+    return loop({
+        pos: in.first,
+        active_blocks: in.active_blocks,
+        active_exprs: in.active_exprs,
+        mark_blocks: in.mark_blocks,
+        mark_exprs: in.mark_exprs
+    }, {
+        while: s => s.pos < in.end,
+        next: s => {
+            const sk = control.statement_kinds[s.pos]
+            const pl: u64 = control.statement_payloads[s.pos]
+
+            if (sk == StatementKind.Branch) {
+                const cond = control.branch_conditions[pl]
+                const yes = control.branch_yes[pl]
+                const no = control.branch_no[pl]
+                const cond_has = flag(in.has_op_expr, cond)
+                const yes_has = flag(in.has_op_block, yes)
+                const no_has = flag(in.has_op_block, no)
+                const only_yes = !cond_has && yes_has && !no_has
+                const only_no = !cond_has && no_has && !yes_has
+
+                if (only_yes || only_no) {
+                    const taken = only_yes ? yes : no
+                    const skipped = only_yes ? no : yes
+
+                    s.mark_blocks = s.mark_blocks.push(skipped).value
+
+                    if (flag(in.terminates, taken)) {
+                        const tail = pushBlockStatements({
+                            control,
+                            start: s.pos + 1,
+                            end: in.end,
+                            exprs: s.mark_exprs,
+                            blocks: s.mark_blocks
+                        })
+
+                        s.mark_exprs = tail.exprs
+                        s.mark_blocks = tail.blocks
+                    }
+                }
+
+                s.active_exprs = pushIf(s.active_exprs, in.has_op_expr, cond)
+                s.active_blocks = pushIf(s.active_blocks, in.has_op_block, yes)
+                s.active_blocks = pushIf(s.active_blocks, in.has_op_block, no)
+            } else if (sk == StatementKind.Switch) {
+                const out = walkSwitch(in, pl, s)
+
+                s.active_blocks = out.active_blocks
+                s.active_exprs = out.active_exprs
+                s.mark_blocks = out.mark_blocks
+                s.mark_exprs = out.mark_exprs
+            } else {
+                const empty_b: u32[] = []
+                const direct = pushBlockStatements({
+                    control,
+                    start: s.pos,
+                    end: s.pos + 1,
+                    exprs: s.active_exprs,
+                    blocks: empty_b
+                })
+
+                s.active_exprs = direct.exprs
+            }
+
+            s.pos += 1
+        },
+        return: s => ({
+            active_blocks: s.active_blocks,
+            active_exprs: s.active_exprs,
+            mark_blocks: s.mark_blocks,
+            mark_exprs: s.mark_exprs
+        })
+    })
+}
+
+function walkSwitch(
+    req: Input,
+    pl: u64,
+    st: {
+        pos: u64,
+        active_blocks: u32[],
+        active_exprs: u32[],
+        mark_blocks: u32[],
+        mark_exprs: u32[]
+    }
+): Output {
+    const control = req.control
+    const subj = control.selection_subjects[pl]
+    const subj_has = flag(req.has_op_expr, subj)
+    const cf: u64 = control.selection_first[pl]
+    const ce = cf + control.selection_count[pl]
+
+    const scan = loop({
+        c: cf,
+        any_val: false,
+        hit_count: 0,
+        only_c: cf
+    }, {
+        while: sw => sw.c < ce,
+        next: sw => {
+            const cv = control.case_values[sw.c]
+
+            if (cv.is_not_null && flag(req.has_op_expr, cv)) {
+                sw.any_val = true
+            }
+
+            if (flag(req.has_op_block, control.case_bodies[sw.c])) {
+                sw.hit_count += 1
+                sw.only_c = sw.c
+            }
+
+            sw.c += 1
+        },
+        return: sw => sw
+    })
+
+    const exclusive = !subj_has && !scan.any_val && scan.hit_count == 1
+    const seeded = pushIf(st.active_exprs, req.has_op_expr, subj)
+
+    const sw_out = loop({
+        c: cf,
+        active_blocks: st.active_blocks,
+        active_exprs: seeded,
+        mark_blocks: st.mark_blocks
+    }, {
+        while: sw => sw.c < ce,
+        next: sw => {
+            const cv = control.case_values[sw.c]
+            const body = control.case_bodies[sw.c]
+
+            if (cv.is_not_null) {
+                sw.active_exprs = pushIf(sw.active_exprs, req.has_op_expr, cv)
+            }
+
+            if (exclusive && sw.c != scan.only_c) {
+                sw.mark_blocks = sw.mark_blocks.push(body).value
+            } else {
+                sw.active_blocks = pushIf(
+                    sw.active_blocks,
+                    req.has_op_block,
+                    body
+                )
+            }
+
+            sw.c += 1
+        },
+        return: sw => sw
+    })
+
+    const tail = match {
+        exclusive && flag(req.terminates, control.case_bodies[scan.only_c]) =>
+            pushBlockStatements({
+                control,
+                start: st.pos + 1,
+                end: req.end,
+                exprs: st.mark_exprs,
+                blocks: sw_out.mark_blocks
+            }),
+        _ => { exprs: st.mark_exprs, blocks: sw_out.mark_blocks }
+    }
+
+    return {
+        active_blocks: sw_out.active_blocks,
+        active_exprs: sw_out.active_exprs,
+        mark_blocks: tail.blocks,
+        mark_exprs: tail.exprs
+    }
+}
+
+function flag(flags: bool[], id: u32): bool {
+    const idx: u64 = id
+
+    return idx < flags.length && flags[idx]
+}
+
+function pushIf(list: u32[], flags: bool[], id: u32): u32[] {
+    return flag(flags, id) ? list.push(id).value : list
+}

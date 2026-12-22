@@ -158,13 +158,12 @@ Standard `OUTCOME / SUMMARY / FILES_MODIFIED / VERIFICATION / BLOCKERS` return f
     `--wave-gate` enforces the 4 architecture anti-regression hard blocks
     (`commit_fn <= 0`, `compiler`/`genz` `.store.rx <= 0`, `op_switch <= 0`,
     `entries.zig <= 0`), `MAX_SINGLE <= +50` (with monolith exemption),
-    `SEED_NET <= 0`, zero new escapes, `unref=0`, **`prod_rxzx_add >= 3000`**
-    (do NOT `git commit` if production `.rx`/`.zx` added lines are `< 3000`;
-    keep accumulating planned modules across parallel passes until `>= 3000`;
-    **strictly forbid any line-padding cheating** such as bloated boilerplate,
+    `SEED_NET <= 0`, zero new escapes, `unref=0`, **one completed module/subsystem per commit**
+    (the former `prod_rxzx_add >= 3000` floor was removed on 2026-12-21; no line-count floor,
+    deleting hand-written Zig and workaround code counts as positive work;
+    **strictly forbid any line-padding** such as bloated boilerplate,
     micro-fragments/forwarding shells, moving/renaming existing `.rx`/`.zx` files,
-    or dead/unreferenced exports — enforced via `-M` rename detection,
-    substantive `eff_rxzx_add >= 1500`, and `unref=0`),
+    or dead/unreferenced exports — enforced via `-M` rename detection and `unref=0`),
     and an **independent plan file** under `docs/自举执行计划/plans/*.md`
     created before implementation begins (plan first, adjust based on real
     feedback, never backfill before commit) that all parallel workers follow strictly. Mechanical Zig line-count and
