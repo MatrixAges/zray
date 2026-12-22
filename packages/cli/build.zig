@@ -234,8 +234,13 @@ pub fn build(b: *std.Build) void {
 
     b.step("test-runtime", "Run generated ZX runtime regression cases").dependOn(&run_runtime_tests.step);
 
+    const run_cache_identity_tests = cache_identity.addTest(b);
+
+    b.step("test-cache-identity", "Run cache identity stdlib and package index regression tests").dependOn(&run_cache_identity_tests.step);
+
     const test_step = b.step("test", "Run CLI generated program regressions");
 
+    test_step.dependOn(&run_cache_identity_tests.step);
     test_step.dependOn(&run_runtime_tests.step);
     test_step.dependOn(&run_store_tests.step);
 
