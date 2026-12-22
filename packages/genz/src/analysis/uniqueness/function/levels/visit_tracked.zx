@@ -1,15 +1,50 @@
+import integers from "std:integer"
+
 import complete from "./complete_tracked"
+import meet from "./meet"
 import { Knowledge } from "./model"
 import read from "./read"
 import index from "./slot_index"
-import { carriedInfo, childTarget, mergeStep, resolve, rightNode } from "./visit"
+import { carriedInfo, childTarget, resolve, rightNode } from "./visit"
 
 import type {
     Environment,
+    Operation,
     Read,
     Request,
     TrackedOutput as Output
 } from "./model"
+
+export type Frame = {
+    request: Request,
+    destination?: u64,
+    operation: Operation,
+    linear_root: u32,
+    empty: bool,
+    base: Knowledge,
+    base_mask: u64,
+    value: Knowledge,
+    dep_mask: u64,
+    carried_present: bool,
+    paired: bool,
+    arms_first: u64,
+    arms_count: u64,
+    cursor: u64,
+    phase: u8
+}
+
+export type LoopState = {
+    known: Knowledge[],
+    reads: Read[],
+    slot_deps: u64[],
+    frames: Frame[],
+    request: Request,
+    destination?: u64,
+    value: Knowledge,
+    dep_mask: u64,
+    returning: bool,
+    done: bool
+}
 
 export type Input = {
     environment: Environment,
@@ -21,7 +56,8 @@ export type Input = {
 }
 
 export default function visit(in: Input): Output {
-    const context = in.environment.context
+    const environment = in.environment
+    const context = environment.context
     const body = context.body
 
     const { request, destination } = in
@@ -44,26 +80,8 @@ export default function visit(in: Input): Output {
         }
     }
 
-    const dependency = resolve({
-        body,
-        function_index: context.function_index,
-        request
-    })
-
-    const carried = carriedInfo({
-        carried: in.environment.carried,
-        carried_node: dependency.carried_node,
-        fallback: dependency.value,
-        slot: request.slot
-    })
-
     const expressions = body.expressions
-
-    const child = childTarget({
-        expressions,
-        iteration_owner: dependency.iteration_owner,
-        child_node: dependency.child_node
-    })
+    const results = expressions.extra
 
     const slots = {
         first: body.facts.usage.slot_first,
@@ -72,161 +90,246 @@ export default function visit(in: Input): Output {
 
     const zero_mask: u64 = 0
 
-    const first: Output = match {
-        child.is_not_null => visit({
-            environment: in.environment,
-            known: in.known,
-            reads: in.reads,
-            slot_deps: in.slot_deps,
-            request: {
-                node: child,
-                slot: dependency.child_slot,
-                raw: false
-            },
-            destination: index({
-                ...slots,
-                node: child,
-                slot: dependency.child_slot
-            })
-        }),
-        dependency.read_table.is_not_null => {
-            known: in.known,
-            ...read({
-                context,
-                reads: in.reads,
-                table: dependency.read_table,
-                function_index: dependency.read_function,
-                slot: request.slot
-            }),
-            slot_deps: in.slot_deps,
-            dep_mask: zero_mask
-        },
-        _ => {
-            known: in.known,
-            reads: in.reads,
-            value: carried.value,
-            slot_deps: in.slot_deps,
-            dep_mask: zero_mask
-        }
-    }
-
-    const initial = mergeStep({
-        value: carried.value,
-        mask: carried.mask,
-        output: first,
-        apply: dependency.carried_node.is_not_null && child.is_not_null
-    })
-
-    const leaf = (
-        - child.is_null
-        - and !dependency.paired
-        - and dependency.arms_count.is_zero
-    )
-
-    if (leaf) {
-        return complete({
-            context,
-            request,
-            destination,
-            operation: dependency.operation,
-            linear_root: dependency.linear_root,
-            empty: dependency.empty,
-            ...initial
-        })
-    }
-
-    const initial_value = initial.value
-    const initial_mask = initial.dep_mask
-
-    const right_node: u32? = match {
-        !dependency.paired => null,
-        _ => rightNode({
-            table: expressions,
-            node: request.node
-        })
-    }
-
-    const right = match {
-        right_node.is_null => initial,
-        _ => visit({
-            environment: in.environment,
-            known: initial.known,
-            reads: initial.reads,
-            slot_deps: initial.slot_deps,
-            request: {
-                node: right_node,
-                slot: request.slot,
-                raw: false
-            },
-            destination: index({
-                ...slots,
-                node: right_node,
-                slot: request.slot
-            })
-        })
-    }
-
-    const paired = mergeStep({
-        value: initial_value,
-        mask: initial_mask,
-        output: right,
-        apply: dependency.paired
-    })
-
-    const environment = in.environment
-    const results = expressions.extra
-    const first_arm = dependency.arms_first
-    const arm_count = dependency.arms_count
-    const slot = request.slot
-
-    const result = loop({
-        ...paired,
-        cursor: 0
-    }, {
-        while: state => state.cursor < arm_count,
-        next: state => {
-            const node = results[first_arm + state.cursor]
-            const previous_value = state.value
-            const previous_mask = state.dep_mask
-            const next_cursor = state.cursor + 1
-
-            const arm = visit({
-                environment,
-                known: state.known,
-                reads: state.reads,
-                slot_deps: state.slot_deps,
-                request: {
-                    node,
-                    slot,
-                    raw: false
-                },
-                destination: index({
-                    ...slots,
-                    node,
-                    slot
-                })
-            })
-
-            state = {
-                ...mergeStep({
-                    value: previous_value,
-                    mask: previous_mask,
-                    output: arm,
-                    apply: true
-                }),
-                cursor: next_cursor
-            }
-        },
-        return: state => state.omit("cursor")
-    })
-
-    return complete({
-        context,
+    const init: LoopState = {
+        known: in.known,
+        reads: in.reads,
+        slot_deps: in.slot_deps,
+        frames: [],
         request,
         destination,
-        operation: dependency.operation,
-        linear_root: dependency.linear_root,
-        empty: dependency.empty,
-        ...result
+        value: Knowledge.Unknown,
+        dep_mask: zero_mask,
+        returning: false,
+        done: false
+    }
+
+    return loop(init, {
+        while: state => !state.done,
+        next: state => {
+            if (!state.returning) {
+                const hit = match {
+                    state.destination.is_null => Knowledge.Unknown,
+                    _ => state.known[state.destination]
+                }
+
+                if (hit != Knowledge.Unknown) {
+                    const hit_mask: u64 = match {
+                        state.destination.is_not_null &&
+                            state.destination < state.slot_deps.length =>
+                            state.slot_deps[state.destination],
+                        _ => zero_mask
+                    }
+
+                    state.value = hit
+                    state.dep_mask = hit_mask
+                    state.returning = true
+                } else {
+                    const dependency = resolve({
+                        body,
+                        function_index: context.function_index,
+                        request: state.request
+                    })
+
+                    const carried = carriedInfo({
+                        carried: environment.carried,
+                        carried_node: dependency.carried_node,
+                        fallback: dependency.value,
+                        slot: state.request.slot
+                    })
+
+                    const child = childTarget({
+                        expressions,
+                        iteration_owner: dependency.iteration_owner,
+                        child_node: dependency.child_node
+                    })
+
+                    const frame_base: Frame = {
+                        request: state.request,
+                        destination: state.destination,
+                        ...dependency.pick(
+                            "operation",
+                            "linear_root",
+                            "empty",
+                            "paired",
+                            "arms_first",
+                            "arms_count"
+                        ),
+                        base: carried.value,
+                        base_mask: zero_mask,
+                        value: Knowledge.Unknown,
+                        dep_mask: zero_mask,
+                        carried_present: false,
+                        cursor: 0,
+                        phase: 0
+                    }
+
+                    if (child.is_not_null) {
+                        state.frames = state.frames.push({
+                            ...frame_base,
+                            base_mask: carried.mask,
+                            carried_present: dependency.carried_node.is_not_null
+                        }).value
+                        state.request = {
+                            node: child,
+                            slot: dependency.child_slot,
+                            raw: false
+                        }
+                        state.destination = index({
+                            ...slots,
+                            node: child,
+                            slot: dependency.child_slot
+                        })
+                    } else {
+                        const first = match {
+                            dependency.read_table.is_not_null => read({
+                                context,
+                                reads: state.reads,
+                                table: dependency.read_table,
+                                function_index: dependency.read_function,
+                                slot: state.request.slot
+                            }),
+                            _ => {
+                                reads: state.reads,
+                                value: carried.value
+                            }
+                        }
+
+                        state.reads = first.reads
+
+                        const leaf = !dependency.paired && dependency.arms_count.is_zero
+
+                        if (leaf) {
+                            const finished = complete({
+                                context,
+                                ...state.pick(
+                                    "request",
+                                    "destination",
+                                    "known",
+                                    "reads",
+                                    "slot_deps"
+                                ),
+                                ...dependency.pick(
+                                    "operation",
+                                    "linear_root",
+                                    "empty"
+                                ),
+                                value: first.value,
+                                dep_mask: carried.mask
+                            })
+
+                            state.known = finished.known
+                            state.reads = finished.reads
+                            state.slot_deps = finished.slot_deps
+                            state.value = finished.value
+                            state.dep_mask = finished.dep_mask
+                        } else {
+                            state.frames = state.frames.push(frame_base).value
+                            state.value = first.value
+                            state.dep_mask = carried.mask
+                        }
+
+                        state.returning = true
+                    }
+                }
+            } else if (state.frames.is_empty) {
+                state.done = true
+            } else {
+                const frame = state.frames[state.frames.length - 1]
+                state.frames = state.frames.pop().value
+
+                const start_right: u32? = match {
+                    frame.phase.is_zero && frame.paired => rightNode({
+                        table: expressions,
+                        node: frame.request.node
+                    }),
+                    _ => null
+                }
+
+                const next_value = match {
+                    frame.phase.is_zero => match {
+                        frame.carried_present => meet({
+                            left: frame.base,
+                            right: state.value
+                        }),
+                        _ => state.value
+                    },
+                    _ => meet({
+                        left: frame.value,
+                        right: state.value
+                    })
+                }
+
+                const next_mask = integers.orBits(
+                    frame.phase.is_zero ? frame.base_mask : frame.dep_mask,
+                    state.dep_mask
+                )
+
+                const ready_value = match {
+                    start_right.is_null && frame.phase.is_zero && frame.paired =>
+                        meet({
+                            left: next_value,
+                            right: next_value
+                        }),
+                    _ => next_value
+                }
+
+                const next_node: u32? = match {
+                    start_right.is_not_null => start_right,
+                    frame.cursor < frame.arms_count =>
+                        results[frame.arms_first + frame.cursor],
+                    _ => null
+                }
+
+                if (next_node.is_not_null) {
+                    const slot = frame.request.slot
+                    const is_right = start_right.is_not_null
+                    state.frames = state.frames.push({
+                        ...frame,
+                        value: ready_value,
+                        dep_mask: next_mask,
+                        cursor: is_right ? frame.cursor : frame.cursor + 1,
+                        phase: is_right ? 1 : 2
+                    }).value
+                    state.request = {
+                        node: next_node,
+                        slot,
+                        raw: false
+                    }
+                    state.destination = index({
+                        ...slots,
+                        node: next_node,
+                        slot
+                    })
+                    state.returning = false
+                } else {
+                    const finished = complete({
+                        context,
+                        ...frame.pick(
+                            "request",
+                            "destination",
+                            "operation",
+                            "linear_root",
+                            "empty"
+                        ),
+                        ...state.pick("known", "reads", "slot_deps"),
+                        value: ready_value,
+                        dep_mask: next_mask
+                    })
+
+                    state.known = finished.known
+                    state.reads = finished.reads
+                    state.slot_deps = finished.slot_deps
+                    state.value = finished.value
+                    state.dep_mask = finished.dep_mask
+                }
+            }
+        },
+        return: state => state.pick(
+            "known",
+            "reads",
+            "value",
+            "slot_deps",
+            "dep_mask"
+        )
     })
 }

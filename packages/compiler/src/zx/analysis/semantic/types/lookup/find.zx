@@ -39,9 +39,12 @@ export default function (in: Input): Output {
 
     const expected = entry(candidate)
 
+    const provided = in.hash ?? 0
+
     const key = match {
         base_index.is_null && delta_index.is_null => 0,
-        _ => in.hash ?? hash(expected)
+        provided.is_not_zero => provided,
+        _ => hash(expected)
     }
 
     const base = match {

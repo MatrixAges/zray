@@ -1,26 +1,24 @@
 # 行为健康诊断
 
-- **最新更新时间**：`2026-12-21 17:07`
-- **当前状态**：**需纠偏（提交前必须清理 `node --test` 误跑造成的 127 处工作树污染、补查 `Batch A` 失败项，并合入 `DX-21` 栈溢出待办；勿切新会话）**
+- **最新更新时间**：`2026-12-21 19:06`
+- **当前状态**：**轻度纠偏（继续完成当前 `plan-562` 修复与三阶段晋升，禁止跳过 `Batch A` 失败项误报全过，晋升后立即恢复 `SH-0/SH-2` 并勿手动倒排类型定义；勿切新会话）**
 - **目标会话**：`11aa87e1-3710-49b5-ba56-3bbfc5b59495`（手动 `/goal` 会话，严禁开新会话、严禁调 `relay_goal_session.py`；严禁放宽 `scripts/smoke_stage1.py` 默认阈值 `1200MB / 12.0s`）
 
-## 1. 立即纠偏指令（提交 `DX-20` 前必做）
+## 1. 上次纠偏闭环与当前推进核实
 
-1. **清理 `node --test` 误跑导致的 127 处工作树污染（`16:57:08–16:57:10`）**：
-    - 原因：前次误执行 `node --test packages/test/tests/ergonomics/doc_examples_drift_test.ts -- "$ZXC" "$ROOT"`，Node.js 将 `"$ROOT"` 当作目录遍历执行了 `docs/2026-10-03..06/` 与 `packages/test/src/generate_*.ts` 下的旧生成脚本（与历史事故 `111ff8dfc` 同类）。
-    - 实证影响：工作树现存 **127 处**非 `DX-20` 脏变更——**96** 个被旧生成器改写的 `packages/test/tests/built_ins/**` 文件、**4** 个被改写的 `packages/test/tests/language/**` 文件（`comparison/whitespace.zx`、`conditional/boolean.zx`、`match/scalar_types.jsonl`、`types/object_fields/cases.jsonl`）、**19** 个未跟踪 `docs/2026-10-06/字符串空尾与常量回调原文适配/**` 草稿目录及 **8** 个未跟踪 `packages/test/tests/language/expressions/**` 文件（时间戳均为 `12-21 16:57`）。
-    - 操作：严禁把这些文件带入提交；先确认 `packages/compiler/`、`packages/genz/`、`packages/test/tests/ergonomics/dx123_diagnostics_test.zig` 与 `plan-561.md` 不受影响后，执行 `git checkout -- packages/test/tests/built_ins packages/test/tests/language` 并删除上述 `16:57` 生成的 `docs/2026-10-06/字符串空尾与常量回调原文适配/草稿/` 与 8 个未跟踪测试文件（随后复核 `git status --short` 仅余 `DX-20` 改动）。以后运行文档漂移测试一律直接调用 `node packages/test/tests/ergonomics/doc_examples_drift_test.ts "$ZXC" "$ROOT"`，**严禁使用 `node --test ... -- "$ROOT"`**。
-2. **补查并跑通 `verify_tier1.py` `[9/13] packages/test Batch A` 失败项**：
-    - 实证：`verify_tier1.py` 在 `[9/13] packages/test Batch A` 退出码 `1`（`compile-rx-io (workflow.zxlib) failure` / `FAIL (TestExpectedEqual)`），后续仅补跑了 `--skip-core --skip-tests` 跳过该失败项。
-    - 操作：清理完上述 127 处测试污染后，单独重跑 `packages/test Batch A`（`test-rx-runtime` / `compile-rx-io`），确认是测试夹具污染导致还是真实回归；未转绿前严禁提交。
-3. **继续推进节奏提醒**：
-    - `DX-19`（`c2309f697`，空闲 3× smoke `10.97s / 10.91s / 10.94s`，均值 **`10.94s`**）与 `DX-20`（`w561-stage3`，空闲 3× smoke `11.00s / 10.99s / 10.95s`，均值 **`10.98s`**）性能稳健，均远低于 `12.0s / 1200 MB` 红线。`DX-20` 按上述要求收口后，尽快切入 `SH-0` + `SH-2` 里程碑 A（`>= 3,000` 生产 `.rx`/`.zx` 新增行），避免持续停留在纯清理小波。
+- **已闭环**：`17:07` 指出的 `node --test` 127 处测试污染已全部恢复，`DX-21` 已合入 `docs/todos_self_hosted.md`，`379f2fab1`（`w561-stage3`，空闲 3× smoke 均值 **`10.98s`** / `432–436 MB` / `13.81 MB`）已推送；近 2 小时内 24 个子代理全部显式传 `Model="Gemini Helium (High)"`，23 个完成后已立即清理。
+- **当前动作合理**：`SH-0/SH-2` 迁移期间撞上阻塞性的编译器 `TypeMerge` 前向引用 `hash: 0` 去重失效缺陷，已妥善将 `genz` 在途改动暂存至 `stash@{0}` 并切回 `plan-562.md` 集中修复 `TypeMerge` 与 `DX-21`（三大递归遍历改为显式迭代栈，3 文件均 `<= 335L`）。
 
-## 2. `(g)` 源码深挖新增待办（请合入 `docs/todos_self_hosted.md` `DX-*` 章节）
+## 2. 纠偏与后续执行指令（不打断在途 `plan-562` 收口）
 
-> 并发安全说明：因活跃会话正处于收口阶段，监控员未直接修改 `docs/todos_self_hosted.md`；请在提交 `DX-20` 时或下一轮计划前将以下条目原样合入 `docs/todos_self_hosted.md`（不带波次编号，无新公开语法）：
-
-- [ ] `DX-21`：修复线性顺序 `StateUpdate` 语句块导致 `zxc check`/`emit` 在 ~300–400 条语句即栈溢出崩溃（归类：**已有能力的局部缺陷**，零新公开语法）：（1）实证现象：`ReleaseSafe` `zxc check` 与 `zxc emit` 编译仅含 400–525 条顺序 `s.i += 1` 的 `loop { next: s => { ... } }` 时触发栈守卫页 `Segmentation fault`（`exit -6`，地址 `0x16...`；`n=300` 通过、`n=400` 崩溃，即使显式注解 `const empty: u32[] = []` 仍崩溃），而改写为 35 分支 × 18 语句 `switch`（630 语句）可通过；（2）已核实源码边界：`packages/compiler/src/zx/frontend/parser/expressions/parse_state_block.zx:19-29` 与 `packages/compiler/src/zx/analysis/analyzer/expressions/traversal/run_walk.zx:14-34` 均为显式 `loop` 迭代，但 `packages/compiler/src/zx/analysis/analyzer/iteration/update/replace.zx:19-63` 与 `aggregate.zx:47-95` 对每次 `s.i += 1` 都基于上一版 `parent` 构造全字段投影的新 `Object` 节点（产生深度随语句数线性增长的不可变表达式链）；（3）第一性原理改法：先用带栈追踪的有界复现定位 `n=400` 实际溢出的递归函数帧（重点核查 `ir/canonical/refinement`、`expressions` DAG 遍历与 `genz` 下降），改为显式栈/循环迭代或在线性 `StateBlock` 内压平连续字段更新，严禁用“改成 `switch`”绕过；（4）验证口径：将 `dx123_diagnostics_test.zig` 中的大语句块用例恢复/新增 525 条以上纯顺序 `s.i += 1` 回归测试并确保 `zxc check`/`emit` 均通过且不回退 `smoke_stage1.py`。
+1. **禁止跳过 `Batch A` 失败项并误报 `TIER1_VERIFY=PASS`**：
+    - 实证：`scripts/verify_tier1.py` `[9/13] packages/test Batch A` 实际包含 `test-rx-runtime`，前次 `17:04` 运行因 `packages/test/tests/stores/loop/batch_test.zig:84`（`expected 3, found 0`）退出码 `1`，而 `17:09` 仅重跑了剔除该项的 `7/8`；另 `packages/test/tests/rx/runtime/io_compile.zig:70` 仍断言迁移前的 `"std:fs"`（现已为 `"std:sys/io"`）。
+    - 指令：`plan-562` 验收时如实记录 `Batch A` 实跑结果（严禁跳过红灯仍写 `TIER1_VERIFY=PASS`）；这两处既有红灯已排入 **`DX-22(3)`**，可在后续验证或独立清理中一并核实修至 8/8 全绿。
+2. **修复并晋升 `w562-stage3` 后立即恢复 `stash@{0}` 冲刺 `SH-0 + SH-2` 里程碑 A**：
+    - 实证：此前因未定位到 `hash: 0` 根因，子代理曾被迫手动倒序重排 33 个 `.zx` 文件的 `type`/`enum` 定义顺序以规避前向引用；**切勿再做此类人工倒排绕写**。
+    - 指令：`w562-stage3` 晋升为新 `stage0` 后，直接基于修复后的编译器恢复 `stash@{0}` 推进 `>= 3,000` 行生产 `.rx`/`.zx` 新增提交，避免持续停留在纯缺陷小波。
+3. **保留已直接写入 `docs/todos_self_hosted.md` 的 `DX-22`**：
+    - 并发安全核实：`docs/todos_self_hosted.md` 当时无未提交变更，监控员已直接追加 **`DX-22`**（含 `append_step.zx:70` `delta_index: null`、`hash_index/find.zx:33-50` 命中早退、`row_has_forward`/`match_recursive_object` 复核、线性 `StateBlock` 连续字段更新压平与 `Batch A` 两处红灯修复），无需再次合入；`plan-562` 收口勾选 `DX-21` 时保留 `DX-22` 即可。
 
 ## 3. 使用说明
 

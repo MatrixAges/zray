@@ -860,3 +860,270 @@ test "DX-20: loop empty-list inference removes step, frame, unwrap, and annotati
         try expectDiagContains(buf.items, .type_mismatch, "an empty list requires a declared element type");
     }
 }
+
+test "DX-21: linear sequential StateUpdate block with 525 statements checks and compiles without stack overflow" {
+    const allocator = testing.allocator;
+    // (a) Unannotated `out: []` with 525 sequential `s.i += 1` statements.
+    var unannotated_src: std.ArrayList(u8) = .empty;
+
+    defer unannotated_src.deinit(allocator);
+
+    try unannotated_src.appendSlice(allocator,
+        \\export type Input = { x: u32 }
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    return loop({ i: 0, out: [] }, {
+        \\        while: s => s.i < 600,
+        \\        next: s => {
+        \\
+    );
+
+    var idx: usize = 0;
+
+    while (idx < 525) : (idx += 1) {
+        try unannotated_src.appendSlice(allocator, "            s.i += 1\n");
+    }
+
+    try unannotated_src.appendSlice(allocator,
+        \\            s.out = s.out.push(in.x).value
+        \\        },
+        \\        return: s => s.out.length
+        \\    })
+        \\}
+        \\
+    );
+
+    try expectCompilesVerified(unannotated_src.items);
+
+    var tmp = testing.tmpDir(.{});
+
+    defer tmp.cleanup();
+
+    try tmp.dir.writeFile(testing.io, .{ .sub_path = "dx21_525.zx", .data = unannotated_src.items });
+
+    const abs_path = try tmp.dir.realPathFileAlloc(testing.io, "dx21_525.zx", allocator);
+
+    defer allocator.free(abs_path);
+
+    const out = try std.process.run(allocator, testing.io, .{
+        .argv = &.{ options.zxc_path, "check", abs_path },
+        .stdout_limit = .limited(64 * 1024),
+        .stderr_limit = .limited(64 * 1024),
+    });
+
+    defer allocator.free(out.stdout);
+    defer allocator.free(out.stderr);
+
+    if (out.term != .exited or out.term.exited != 0) {
+        std.debug.print("zxc check failed for dx21_525.zx:\nstdout: {s}\nstderr: {s}\n", .{ out.stdout, out.stderr });
+
+        return error.TestUnexpectedDiagnostic;
+    }
+
+    // (b) Explicitly typed list `const empty: u32[] = []` with 525 sequential `s.i += 1` statements.
+    var typed_src: std.ArrayList(u8) = .empty;
+
+    defer typed_src.deinit(allocator);
+
+    try typed_src.appendSlice(allocator,
+        \\export type Input = { x: u32 }
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const empty: u32[] = []
+        \\
+        \\    return loop({ i: 0, out: empty }, {
+        \\        while: s => s.i < 600,
+        \\        next: s => {
+        \\
+    );
+
+    idx = 0;
+
+    while (idx < 525) : (idx += 1) {
+        try typed_src.appendSlice(allocator, "            s.i += 1\n");
+    }
+
+    try typed_src.appendSlice(allocator,
+        \\            s.out = s.out.push(in.x).value
+        \\        },
+        \\        return: s => s.out.length
+        \\    })
+        \\}
+        \\
+    );
+
+    try expectCompilesVerified(typed_src.items);
+
+    // (c) Two-loop case exercising `visit_tracked` alongside `visit_levels` and `trace_demand`.
+    var two_loop_src: std.ArrayList(u8) = .empty;
+
+    defer two_loop_src.deinit(allocator);
+
+    try two_loop_src.appendSlice(allocator,
+        \\export type Input = { x: u32 }
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const first = loop({ i: 0, out: [] }, {
+        \\        while: s => s.i < 500,
+        \\        next: s => {
+        \\
+    );
+
+    idx = 0;
+
+    while (idx < 450) : (idx += 1) {
+        try two_loop_src.appendSlice(allocator, "            s.i += 1\n");
+    }
+
+    try two_loop_src.appendSlice(allocator,
+        \\            s.out = s.out.push(in.x).value
+        \\        },
+        \\        return: s => s.out.length
+        \\    })
+        \\
+        \\    const second = loop({ j: 0, acc: [] }, {
+        \\        while: t => t.j < 3,
+        \\        next: t => {
+        \\            t.acc = t.acc.push(in.x).value
+        \\            t.j += 1
+        \\        },
+        \\        return: t => t.acc.length
+        \\    })
+        \\
+        \\    return first + second
+        \\}
+        \\
+    );
+
+    try expectCompilesVerified(two_loop_src.items);
+}
+
+test "TypeMerge: structural deduplication across forward-referenced types with base_count >= 64" {
+    const allocator = testing.allocator;
+    const type_count: usize = 72;
+    var types_src: std.ArrayList(u8) = .empty;
+
+    defer types_src.deinit(allocator);
+
+    var i: usize = 0;
+
+    while (i < type_count) : (i += 1) {
+        try types_src.print(allocator, "export type T{d} = {{ f{d}: u64, v{d}: u32 }}\n\n", .{ i, i, i });
+    }
+
+    try types_src.appendSlice(allocator,
+        \\export type Outer = { inner: Inner, tag: u32 }
+        \\
+        \\export type Inner = { payload: u64, flag: bool }
+        \\
+        \\export type Rec = { val: u32, kids: Rec[] }
+        \\
+    );
+
+    var import_list: std.ArrayList(u8) = .empty;
+
+    defer import_list.deinit(allocator);
+
+    var field_list: std.ArrayList(u8) = .empty;
+
+    defer field_list.deinit(allocator);
+
+    i = 0;
+
+    while (i < type_count) : (i += 1) {
+        if (i != 0) {
+            try import_list.appendSlice(allocator, ", ");
+            try field_list.appendSlice(allocator, ", ");
+        }
+
+        try import_list.print(allocator, "T{d}", .{i});
+        try field_list.print(allocator, "t{d}: T{d}", .{ i, i });
+    }
+
+    var a_src: std.ArrayList(u8) = .empty;
+
+    defer a_src.deinit(allocator);
+
+    try a_src.print(allocator,
+        \\import type {{ Outer, Rec, {s} }} from "./types"
+        \\
+        \\export type Input = {{ outer: Outer, rec: Rec, {s} }}
+        \\
+        \\export type Output = Outer
+        \\
+        \\export default function (in: Input): Output {{
+        \\    return in.outer
+        \\}}
+        \\
+    , .{ import_list.items, field_list.items });
+
+    var b_src: std.ArrayList(u8) = .empty;
+
+    defer b_src.deinit(allocator);
+
+    try b_src.print(allocator,
+        \\import type {{ Outer, Rec, {s} }} from "./types"
+        \\
+        \\export type Input = {{ outer: Outer, rec: Rec, {s} }}
+        \\
+        \\export type Output = Outer
+        \\
+        \\export default function (in: Input): Output {{
+        \\    return {{ inner: in.outer.inner, tag: in.outer.tag + 1 }}
+        \\}}
+        \\
+    , .{ import_list.items, field_list.items });
+
+    const leaf_rx =
+        \\<Module>
+        \\  <Call fn="./a.zx" in={$in}/>
+        \\  <Return value={$ctx.a}/>
+        \\</Module>
+        \\
+    ;
+
+    const main_rx =
+        \\<Module>
+        \\  <Call module="./leaf.rx" in={$in}/>
+        \\  <Call fn="./b.zx" in={$in}/>
+        \\  <Return value={$ctx.b}/>
+        \\</Module>
+        \\
+    ;
+
+    var tmp = testing.tmpDir(.{});
+
+    defer tmp.cleanup();
+
+    try tmp.dir.writeFile(testing.io, .{ .sub_path = "types.zx", .data = types_src.items });
+    try tmp.dir.writeFile(testing.io, .{ .sub_path = "a.zx", .data = a_src.items });
+    try tmp.dir.writeFile(testing.io, .{ .sub_path = "b.zx", .data = b_src.items });
+    try tmp.dir.writeFile(testing.io, .{ .sub_path = "leaf.rx", .data = leaf_rx });
+    try tmp.dir.writeFile(testing.io, .{ .sub_path = "main.rx", .data = main_rx });
+
+    const tmp_path = try tmp.dir.realPathFileAlloc(testing.io, ".", allocator);
+
+    defer allocator.free(tmp_path);
+
+    const out = try std.process.run(allocator, testing.io, .{
+        .argv = &.{ options.zxc_path, "check-rx", "--entry", "main.rx" },
+        .cwd = .{ .path = tmp_path },
+        .stdout_limit = .limited(64 * 1024),
+        .stderr_limit = .limited(64 * 1024),
+    });
+
+    defer allocator.free(out.stdout);
+    defer allocator.free(out.stderr);
+
+    if (out.term != .exited or out.term.exited != 0) {
+        std.debug.print("zxc check-rx failed for TypeMerge test:\nstdout: {s}\nstderr: {s}\n", .{ out.stdout, out.stderr });
+
+        return error.TestUnexpectedDiagnostic;
+    }
+}

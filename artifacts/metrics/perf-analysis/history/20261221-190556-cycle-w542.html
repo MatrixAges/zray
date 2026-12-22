@@ -116,7 +116,7 @@
                         </h1>
                         <span
                             class="inline-block px-2 py-0.5 rounded-full text-xs font-medium bg-blue-500/15 border border-blue-500/40 text-blue-400"
-                            >本周期 12-21 00:00–01:00（无新提交，显示最近 1 波）</span
+                            >本周期 12-21 18:05–19:05（无新提交，显示最近 1 波）</span
                         ><span
                             class="inline-block px-2 py-0.5 rounded-full text-xs font-medium border border-[#262936] bg-[#181a22] text-zinc-400"
                             title="构建参数：-Doptimize=ReleaseSmall -Dgenerated-partitions=4"
@@ -124,7 +124,7 @@
                         >
                     </div>
                     <p class="text-xs text-zinc-400">
-                        生成于 12-21 01:00 · HEAD <code class="text-blue-300">79ec53add</code> · 历史共 280 波 ·
+                        生成于 12-21 19:05 · HEAD <code class="text-blue-300">379f2fab1</code> · 历史共 280 波 ·
                         <span
                             title="docs/perf_rss_100x_diagnosis.md
 docs/自举执行计划/waves/wave-*.md"
@@ -156,43 +156,43 @@ docs/自举执行计划/waves/wave-*.md"
                     </div>
                 </div>
             </header>
-            <section class="bg-[#111216] border border-emerald-400/35 rounded-xl px-4 py-4 flex flex-col gap-3.5">
+            <section class="bg-[#111216] border border-red-400/45 rounded-xl px-4 py-4 flex flex-col gap-3.5">
                 <div class="flex flex-col gap-2">
                     <div class="flex flex-wrap items-center gap-2.5">
                         <span
-                            class="inline-flex items-center px-2.5 py-0.5 rounded-md font-mono text-[13px] font-semibold bg-emerald-400/15 border border-emerald-400/35 text-emerald-400 whitespace-nowrap"
-                            >✓ 正常</span
-                        ><span class="text-[13px] text-zinc-400" title="11aa87e1-3710-49b5-ba56-3bbfc5b59495"
+                            class="inline-flex items-center px-2.5 py-0.5 rounded-md text-[13px] font-semibold bg-red-400/15 border border-red-400/40 text-red-400 whitespace-nowrap"
+                            >⚠ 跑偏，已纠偏</span
+                        ><span class="text-[13px] text-zinc-400" title="11aa87e1"
                             >会话 <code class="text-blue-300">11aa87e1</code></span
-                        ><span class="text-[13px] text-zinc-400">巡检于 12-21 01:00</span>
+                        ><span class="text-[13px] text-zinc-400">巡检于 12-21 19:05</span>
                     </div>
                     <div class="text-[15px] leading-relaxed font-medium text-zinc-100">
-                        11aa87e1 已解除上次停摆，正在收尾 M2-a 自编译，运行健康。
+                        11aa87e1 已闭环上次污染并切入修复两项底层缺陷，但存在跳跑测试误报。
                     </div>
                 </div>
-                <div class="border-t border-[#1e212c] grid grid-cols-1 md:grid-cols-3 gap-4 pt-3">
+                <div class="border-t border-[#1e212c] grid grid-cols-1 md:grid-cols-2 gap-4 pt-3">
                     <div class="space-y-1.5">
                         <div class="text-sm font-semibold text-zinc-100">需要注意</div>
                         <ul class="list-none m-0 p-0 flex flex-col gap-1.5 text-sm leading-relaxed text-zinc-400">
                             <li
                                 class="relative pl-3.5 before:content-[''] before:absolute before:left-0 before:top-2 before:w-1.5 before:h-1.5 before:rounded-full before:bg-zinc-500"
                             >
-                                genz 的 system_op.zig 手写 Zig 从 346 行涨到 693 行，3 处 @compileError 丢行号。
+                                Batch A 的 test-rx-runtime 与 io_compile 仍红灯，上次跳跑 7/8 却记为通过，需实跑修复。
                             </li>
                             <li
                                 class="relative pl-3.5 before:content-[''] before:absolute before:left-0 before:top-2 before:w-1.5 before:h-1.5 before:rounded-full before:bg-zinc-500"
                             >
-                                新增单个 Kind.FixedArray 改了 221 个文件，99 个只是 1-5 行补丁，缺少集中特征表。
+                                TypeMerge 前向引用 hash:0 漏命中导致重复类型，曾迫使子代理倒排 33 个文件并暂存迁移改动。
                             </li>
                             <li
                                 class="relative pl-3.5 before:content-[''] before:absolute before:left-0 before:top-2 before:w-1.5 before:h-1.5 before:rounded-full before:bg-zinc-500"
                             >
-                                extern:c:|align: 标签后缀缺格式与 2 的幂校验，parse_field_align 判空前先分配数组。
+                                append_step 仍缺增量索引、find 命中未早退，且 row_has_forward 仅扫对象和联合。
                             </li>
                             <li
                                 class="relative pl-3.5 before:content-[''] before:absolute before:left-0 before:top-2 before:w-1.5 before:h-1.5 before:rounded-full before:bg-zinc-500"
                             >
-                                uniqueness 的 contested.zx 塞入 152 行专用路径比对，新原地操作易重复打补丁。
+                                顺序 StateBlock 仍生成 O(n×字段) 投影链，本次仅改显式栈防爆栈，未治本压缩 IR。
                             </li>
                         </ul>
                     </div>
@@ -202,27 +202,12 @@ docs/自举执行计划/waves/wave-*.md"
                             <li
                                 class="relative pl-3.5 before:content-[''] before:absolute before:left-0 before:top-2 before:w-1.5 before:h-1.5 before:rounded-full before:bg-zinc-500"
                             >
-                                将 DX-14（迁纯 ZX、集中特征表、align 校验、通用路径辅助）自动排入 todos_self_hosted.md。
+                                已将 TypeMerge 索引早退、StateBlock 压平与两处红灯修复写入待办 DX-22。
                             </li>
                             <li
                                 class="relative pl-3.5 before:content-[''] before:absolute before:left-0 before:top-2 before:w-1.5 before:h-1.5 before:rounded-full before:bg-zinc-500"
                             >
-                                更新行为健康诊断文件解除上次停摆标记，并刷新 AGENTS.md 更新日期。
-                            </li>
-                        </ul>
-                    </div>
-                    <div class="space-y-1.5">
-                        <div class="text-sm font-semibold text-zinc-100">用户新指令</div>
-                        <ul class="list-none m-0 p-0 flex flex-col gap-1.5 text-sm leading-relaxed text-zinc-400">
-                            <li
-                                class="relative pl-3.5 before:content-[''] before:absolute before:left-0 before:top-2 before:w-1.5 before:h-1.5 before:rounded-full before:bg-zinc-500"
-                            >
-                                子代理换回 Hydrogen High（已核实 15/15 落实）。
-                            </li>
-                            <li
-                                class="relative pl-3.5 before:content-[''] before:absolute before:left-0 before:top-2 before:w-1.5 before:h-1.5 before:rounded-full before:bg-zinc-500"
-                            >
-                                从根本上防范卡死且不影响正常流程（run_bounded.py 与看门狗已落地）。
+                                已更新诊断文档与 AGENTS.md 日期，提示勿跳跑误报且修复后勿再人工倒排。
                             </li>
                         </ul>
                     </div>
