@@ -53,6 +53,32 @@
             </If>
         </Case>
 
+        <Case value={Facade.Op.LintPitfallSource}>
+            <If on={$in.lint_pitfall_source.is_not_null}>
+                <Call
+                    module="../semantic/pitfalls/source/entry"
+                    in={$in.lint_pitfall_source}
+                />
+
+                <Return
+                    value={{ lint_pitfall_source: { items: $ctx.entry } }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.LintPitfallSemantic}>
+            <If on={$in.lint_pitfall_semantic.is_not_null}>
+                <Call
+                    fn="../semantic/pitfalls/semantic/collect"
+                    in={$in.lint_pitfall_semantic}
+                />
+
+                <Return
+                    value={{ lint_pitfall_semantic: { items: $ctx.collect } }}
+                />
+            </If>
+        </Case>
+
         <Case value={Facade.Op.LintRedundantWiden}>
             <If on={$in.lint_redundant_widen.is_not_null}>
                 <Call

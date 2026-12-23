@@ -114,6 +114,7 @@ fn reportProgram(allocator: std.mem.Allocator, backing: std.mem.Allocator, input
             else
                 try shortcuts.reportGeneratorFile(allocator, file.path, file.source, stderr);
 
+            if (pass == .Generator) _ = try shortcuts.reportPitfallFile(allocator, file.path, file.source, stderr);
             if (file.entry) entry_spans = spans;
             if (pass == .Semantic) semantic += spans.len;
         }
@@ -125,6 +126,10 @@ fn reportProgram(allocator: std.mem.Allocator, backing: std.mem.Allocator, input
             const exprs = if (entry) program.expressions else functions.expressions[i - 1];
             const control = if (entry) program.body.control.* else functions.control[i - 1];
             const seen: []const zx.Span = if (loc.entry) entry_spans else &.{};
+
+            if (pass == .Semantic) {
+                _ = try shortcuts.reportPitfallTable(allocator, loc.path, loc.source, exprs, control, functions, program.native_modules, program.types, &.{}, stderr);
+            }
 
             switch (pass) {
                 .Semantic => semantic += try shortcuts.reportSemanticTable(allocator, loc.path, loc.source, exprs, control, functions, program.native_modules, program.types, seen, plan.fail_shortcuts, stderr),

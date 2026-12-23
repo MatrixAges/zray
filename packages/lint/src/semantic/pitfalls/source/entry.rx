@@ -1,0 +1,23 @@
+<Module>
+    <Type from="@/syntax/style/shortcut/model" as="Shortcut" />
+    <Type from="model" as="Request" />
+
+    <Args in={Request.Input} out={Shortcut.Output} />
+
+    <Call
+        module="@/syntax/parsed_view"
+        in={{ source: $in.source }}
+    />
+
+    <Call
+        fn="@/source/style_input"
+        in={[$in.source, $ctx.parsed_view]}
+    />
+
+    <Call
+        fn="collect"
+        in={{ path: $in.path, source: $in.source, header: $ctx.style_input.header }}
+    />
+
+    <Return value={$ctx.collect} />
+</Module>

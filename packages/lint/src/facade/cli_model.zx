@@ -14,6 +14,10 @@ import type {
     Input as LintPipelineInput
 } from "../semantic/pipeline/model"
 import type {
+    Input as LintPitfallSemanticInput
+} from "../semantic/pitfalls/semantic/model"
+import type { Input as LintPitfallSourceInput } from "../semantic/pitfalls/source/model"
+import type {
     Input as LintSemanticShortcutsInput
 } from "../semantic/shortcut/model"
 import type {
@@ -27,6 +31,8 @@ export enum Op {
     LintPipeline,
     LintGenerators,
     LintGeneratorSource,
+    LintPitfallSource,
+    LintPitfallSemantic,
     LintRedundantWiden,
     LintBarrel,
     LintPolicy,
@@ -39,6 +45,8 @@ export type Request = {
     lint_pipeline?: LintPipelineInput,
     lint_generators?: LintGeneratorsInput,
     lint_generator_source?: LintSourceOnlyInput,
+    lint_pitfall_source?: LintPitfallSourceInput,
+    lint_pitfall_semantic?: LintPitfallSemanticInput,
     lint_redundant_widen?: LintRedundantWidenInput,
     lint_barrel?: LintBarrelInput,
     lint_policy?: LintPolicyInput,
@@ -50,6 +58,8 @@ export type Response = {
     lint_pipeline?: { items: ShortcutIssue[] },
     lint_generators?: { items: ShortcutIssue[] },
     lint_generator_source?: { items: ShortcutIssue[] },
+    lint_pitfall_source?: { items: ShortcutIssue[] },
+    lint_pitfall_semantic?: { items: ShortcutIssue[] },
     lint_redundant_widen?: { items: ShortcutIssue[] },
     lint_barrel?: { items: ShortcutIssue[] },
     lint_policy?: LintPolicyOutput,

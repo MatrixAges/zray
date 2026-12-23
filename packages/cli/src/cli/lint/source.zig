@@ -83,6 +83,7 @@ pub fn run(context: Compile.Context) !Compile.Status {
 
                     if (!is_state) {
                         _ = try @import("../shortcuts.zig").reportGeneratorFile(allocator, input.input_path, input.source, context.stderr);
+                        _ = try @import("../shortcuts.zig").reportPitfallFile(allocator, input.input_path, input.source, context.stderr);
                         const shortcut_spans = try @import("../shortcuts.zig").reportFile(allocator, input.input_path, input.source, true, context.stderr);
                         shortcut_count = shortcut_spans.len;
                     }

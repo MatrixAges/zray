@@ -1,0 +1,153 @@
+import bytes from "std:bytes"
+import strings from "std:string"
+
+import { StatementKind } from "../../../../zx/frontend/parser/body/model"
+import { ExprKind } from "../../../../zx/frontend/parser/expressions/state/model"
+import { TypeKind } from "../../../../zx/frontend/parser/types/model"
+import walkScope from "../../generator/source/walk_scope"
+
+import type { Span } from "@/source"
+import type { Output } from "@/syntax/style/shortcut/model"
+import type { Context, Walk } from "./model"
+
+export type Input = Context & { path: string }
+
+export default function (in: Input): Output {
+    const { header, source } = in
+
+    const root = header.body
+
+    if (root.is_null || !isTest(in)) {
+        return []
+    }
+
+    const blocks = header.blocks
+    const exprs = header.expressions
+    const scope = walkScope({ blocks, exprs, root_block: root })
+
+    if (hasAssertion(in, scope)) {
+        return []
+    }
+
+    const checked = loop({ i: 0, found: false }, {
+        while: s => s.i < scope.exprs.length && !s.found,
+        next: s => {
+            const call = exprs.nodes[scope.exprs[s.i]]
+
+            if (call.kind == ExprKind.Call) {
+                const target = exprs.nodes[call.first]
+
+                if (target.kind == ExprKind.Identifier) {
+                    const a = target.span
+                    const id = header.private_functions.findIndex(
+                        f => sameName(source, a, f.name)
+                    )
+
+                    if (id.is_not_null) {
+                        const helper = header.private_functions[id]
+
+                        if (!helper.c_extern) {
+                            const sub = walkScope({
+                                blocks,
+                                exprs,
+                                root_block: helper.body
+                            })
+
+                            s.found = hasAssertion(in, sub)
+                        }
+                    }
+                }
+            }
+
+            s.i += 1
+        },
+        return: s => s.found
+    })
+
+    if (checked) {
+        return []
+    }
+
+    return [{
+        span: blocks.blocks[root].span,
+        message:
+            "assertless-test: test function contains no assertion, throw, or assert/expect/check/verify call"
+    }]
+}
+
+function isTest(ctx: Input): bool {
+    const { path, source, header } = ctx
+
+    const suffix =
+        strings.endsWith(path, "_test.zx") || strings.endsWith(path, "_tests.zx")
+
+    const dir =
+        strings.startsWith(path, "tests/") || strings.indexOf(path, "/tests/").is_not_null
+
+    if (suffix || !dir) {
+        return suffix
+    }
+
+    const output =
+        header.declarations.findIndex(
+            d => bytes.equals(source.slice(d.name.start, d.name.end), "Output")
+        )
+
+    if (output.is_null) {
+        return false
+    }
+
+    const decl = header.declarations[output]
+
+    if (decl.enumeration) {
+        return false
+    }
+
+    const node = header.types.nodes[decl.value]
+    const name = source.slice(node.name.start, node.name.end)
+
+    return node.kind == TypeKind.Named && bytes.equals(name, "void")
+}
+
+function hasAssertion(ctx: Input, scope: Walk): bool {
+    const stmts = ctx.header.blocks.statements
+
+    if (scope.stmts.some(i => stmts[i].kind == StatementKind.Throw)) {
+        return true
+    }
+
+    return scope.exprs.some(i => assertionCall(ctx, i))
+}
+
+function assertionCall(ctx: Input, row: u64): bool {
+    const nodes = ctx.header.expressions.nodes
+    const node = nodes[row]
+
+    if (node.kind != ExprKind.Call) {
+        return false
+    }
+
+    const fn_node = nodes[node.first]
+
+    if (fn_node.kind != ExprKind.Identifier && fn_node.kind != ExprKind.Field) {
+        return false
+    }
+
+    const span = fn_node.kind == ExprKind.Field ? fn_node.name : fn_node.span
+    const name = ctx.source.slice(span.start, span.end)
+
+    const prefixes: string[] = [
+        "assert",
+        "expect",
+        "check",
+        "verify"
+    ]
+
+    return prefixes.some(prefix => bytes.startsWithTextIgnoreAsciiCase(name, prefix))
+}
+
+function sameName(source: u8[], a: Span, b: Span): bool {
+    const name = source.slice(a.start, a.end)
+
+    return bytes.equals(name, source.slice(b.start, b.end))
+}

@@ -1,0 +1,424 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import createFixture from './fixture.ts'
+
+type Example = {
+    source: string
+    file?: string
+    warns: boolean
+}
+
+function pitfall(rule: string, examples: Record<string, Example>) {
+    for (const [name, { source, file = 'main.zx', warns }] of Object.entries(examples)) {
+        test(`pitfall lint / ${rule} / ${name}`, () => {
+            const semantic = rule === 'discarded-allocating-call'
+            const files: Record<string, string> = { [file]: source }
+
+            if (semantic) {
+                files['pkg.yaml'] = 'name: pitfalls\nversion: 1.0.0\n\nexports:\n  .: main.zx\n'
+            }
+
+            const fixture = createFixture(files)
+
+            try {
+                const result = semantic ? fixture.run(['lint', '--semantic', file]) : fixture.run(['lint', file])
+                assert.equal(result.status, 0, result.stderr)
+
+                const findings = result.stderr.match(/(?:warning|error)\[.*$/gm) ?? []
+                assert.equal(findings.length, warns ? 1 : 0, result.stderr)
+
+                if (warns) {
+                    assert.match(result.stderr, new RegExp(`warning\\[pitfall\\]:.*\\b${rule}:`))
+                } else {
+                    assert.doesNotMatch(result.stderr, new RegExp(rule))
+                }
+            } finally {
+                fixture.cleanup()
+            }
+        })
+    }
+}
+
+function scalar(body: string): string {
+    return `export type Input = u64
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    ${body}
+}
+`
+}
+
+pitfall('loop-transient-buffer', {
+    'uses only the length': {
+        warns: true,
+        source: scalar(`return loop({ i: 0, sum: 0 }, {
+        while: state => state.i < in,
+        next: state => {
+            const tmp: u64[] = []
+            const next_tmp = tmp.push(state.i).value
+
+            state.sum += next_tmp.length
+            state.i += 1
+        },
+        return: state => state.sum
+    })`)
+    },
+    'keeps the buffer in state': {
+        warns: false,
+        source: `export type Input = u64
+
+export type Output = u64[]
+
+export default function (in: Input): Output {
+    const out: u64[] = []
+
+    return loop({ i: 0, out }, {
+        while: state => state.i < in,
+        next: state => {
+            const tmp: u64[] = []
+
+            state.out = tmp.push(state.i).value
+            state.i += 1
+        },
+        return: state => state.out
+    })
+}
+`
+    }
+})
+
+function queue(step: string): string {
+    return `export type Input = u64[]
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    return loop({ items: copy(in), count: 0 }, {
+        while: state => state.items.is_not_empty,
+        next: state => {
+            ${step}
+            state.count += 1
+        },
+        return: state => state.count
+    })
+}
+`
+}
+
+pitfall('remove-front-in-loop', {
+    tail: { warns: true, source: queue('state.items = state.items.tail') },
+    slice: { warns: true, source: queue('state.items = state.items.slice(1, state.items.length)') },
+    splice: { warns: true, source: queue('state.items = state.items.splice(0, 1, []).value') },
+    pop: { warns: false, source: queue('state.items = state.items.pop().value') },
+    'reads the tail without writing it back': {
+        warns: false,
+        source: `export type Input = u64[]
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    return loop({ items: in, i: 0 }, {
+        while: state => state.i < state.items.length,
+        next: state => {
+            const rest = state.items.tail
+
+            state.i += rest.length + 1
+        },
+        return: state => state.i
+    })
+}
+`
+    }
+})
+
+function listCall(body: string): string {
+    return `${scalar(body)}
+function makeList(x: u64): u64[] {
+    return [x]
+}
+`
+}
+
+pitfall('discarded-allocating-call', {
+    'discards a list': {
+        warns: true,
+        source: listCall(`const unused = makeList(in)
+
+    return in`)
+    },
+    'discards a string': {
+        warns: true,
+        source: `import strings from "std:string"
+
+export type Input = string[]
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const unused = strings.join(",", in)
+
+    return in.length
+}
+`
+    },
+    'uses the allocated list': {
+        warns: false,
+        source: listCall(`const items = makeList(in)
+
+    return items.length`)
+    },
+    'ignores a pure scalar': {
+        warns: false,
+        source: scalar(`const unused = in + 1
+
+    return in`)
+    },
+    'calls a void function': {
+        warns: false,
+        source: `${scalar(`requirePositive(in)
+
+    return in`)}
+function requirePositive(x: u64): void {
+    if (x.is_zero) {
+        throw error.Empty
+    }
+}
+`
+    }
+})
+
+function attempt(body: string): string {
+    return `${scalar(body)}
+function fallible(x: u64): u64 {
+    if (x.is_zero) {
+        throw error.Empty
+    }
+
+    return x + 1
+}
+`
+}
+
+pitfall('silent-try-discard', {
+    'drops the error': {
+        warns: true,
+        source: attempt(`const [_, _] = try fallible(in)
+
+    return in`)
+    },
+    'never reads the error': {
+        warns: true,
+        source: attempt(`const [err, val] = try fallible(in)
+
+    return val.or_zero`)
+    },
+    'uses fallback on the optional result': {
+        warns: false,
+        source: attempt(`const [_, val] = try fallible(in)
+
+    return val.or_zero`)
+    },
+    'handles the error': {
+        warns: false,
+        source: attempt(`const [err, val] = try fallible(in)
+
+    if (err.is_not_null) {
+        return 0
+    }
+
+    return val.or_zero`)
+    }
+})
+
+pitfall('swappable-str-params', {
+    'four adjacent fields': {
+        warns: true,
+        source: `export type Input = {
+    a: string,
+    b: string,
+    c: string,
+    d: string
+}
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    return in.a.length + in.b.length + in.c.length + in.d.length
+}
+`
+    },
+    'four positional parameters': {
+        warns: true,
+        source: `export type Input = string
+
+export type Output = string
+
+export default function (in: Input): Output {
+    return combine(
+        in,
+        "b",
+        "c",
+        "d"
+    )
+}
+
+function combine(
+    a: string,
+    b: string,
+    c: string,
+    d: string
+): string {
+    return \`\${a}\${b}\${c}\${d}\`
+}
+`
+    },
+    'three fields and parameters': {
+        warns: false,
+        source: `export type Input = { a: string, b: string, c: string }
+
+export type Output = string
+
+export default function (in: Input): Output {
+    return combine(in.a, in.b, in.c)
+}
+
+function combine(a: string, b: string, c: string): string {
+    return \`\${a}\${b}\${c}\`
+}
+`
+    },
+    'interleaved fields': {
+        warns: false,
+        source: `export type Input = {
+    a: string,
+    n: u64,
+    b: string,
+    c: string,
+    d: string
+}
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    return in.a.length + in.n + in.b.length + in.c.length + in.d.length
+}
+`
+    }
+})
+
+function kindMatch(body: string): string {
+    return `export enum Kind {
+    A,
+    B,
+    C
+}
+
+export type Input = { kind: Kind, opt?: Kind }
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    ${body}
+}
+`
+}
+
+const match_kind = `if (in.kind == Kind.A || in.kind == Kind.B) {
+        return match in.kind {
+            Kind.A => 1,
+            Kind.B => 2,
+            _ => 0
+        }
+    }`
+
+pitfall('redundant-check-before-match', {
+    'rechecks enum values': {
+        warns: true,
+        source: kindMatch(`${match_kind}
+
+    return 0`)
+    },
+    'rechecks presence': {
+        warns: true,
+        source: kindMatch(`if (in.opt.is_not_null) {
+        return match {
+            in.opt.is_not_null => 1,
+            _ => 0
+        }
+    }
+
+    return 0`)
+    },
+    'narrows an optional before matching its value': {
+        warns: false,
+        source: kindMatch(`if (in.opt.is_not_null) {
+        return match in.opt {
+            Kind.A => 1,
+            _ => 0
+        }
+    }
+
+    return 0`)
+    },
+    'has an else branch': {
+        warns: false,
+        source: kindMatch(`${match_kind} else {
+        return 3
+    }`)
+    }
+})
+
+const increment = scalar(`const x = in + 1
+
+    return x`)
+
+pitfall('assertless-test', {
+    'only computes a value': { warns: true, file: 'foo_test.zx', source: increment },
+    'throws on failure': {
+        warns: false,
+        file: 'bar_test.zx',
+        source: scalar(`if (in != 1) {
+        throw error.Failed
+    }
+
+    return in`)
+    },
+    'checks through a local helper': {
+        warns: false,
+        file: 'baz_test.zx',
+        source: `${scalar(`runCase(in)
+
+    return in`)}
+function runCase(value: u64): void {
+    const x = value + 1
+
+    expectEq(x, 2)
+}
+
+function expectEq(actual: u64, expected: u64): void {
+    if (actual != expected) {
+        throw error.Failed
+    }
+}
+`
+    },
+    'ordinary module': { warns: false, file: 'math_util.zx', source: increment }
+})
+
+pitfall('unchecked-hash-mul', {
+    'checked multiplication after mixing': {
+        warns: true,
+        source: scalar(`const h = in ^ (in >> 33)
+
+    return h * 0x9e3779b97f4a7c15`)
+    },
+    'wrapping multiplication after mixing': {
+        warns: false,
+        source: scalar(`const h = in ^ (in >> 33)
+
+    return h *% 0x9e3779b97f4a7c15`)
+    },
+    'ordinary multiplication': { warns: false, source: scalar('return in * 100001') }
+})

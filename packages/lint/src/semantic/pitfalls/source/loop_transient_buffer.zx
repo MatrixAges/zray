@@ -1,0 +1,167 @@
+import bytes from "std:bytes"
+
+import { StatementKind } from "../../../../zx/frontend/parser/body/model"
+import { ExprKind } from "../../../../zx/frontend/parser/expressions/state/model"
+import sameText from "../../generator/source/same_text"
+import bufferEscapes from "./buffer_escapes"
+
+import type { Span } from "@/source"
+import type { Output } from "@/syntax/style/shortcut/model"
+import type { Statement } from "../../../../zx/frontend/parser/body/model"
+import type { ExprNode } from "../../../../zx/frontend/parser/expressions/state/model"
+import type { Step as Input } from "./model"
+
+export default function (in: Input): Output {
+    const { scope, header } = in
+
+    const issues: Output = []
+
+    return loop({ i: 0, issues }, {
+        while: s => s.i < scope.stmts.length,
+        next: s => {
+            const stmt = header.blocks.statements[scope.stmts[s.i]]
+
+            if (stmt.kind == StatementKind.Constant && emptyBuffer(in, stmt.first)) {
+                if (transient(in, stmt)) {
+                    s.issues = s.issues.push({
+                        span: stmt.span,
+                        message:
+                            "loop-transient-buffer: temporary array allocated and grown inside loop step without escaping; hoist buffer outside loop with Array.withCapacity or fold directly"
+                    }).value
+                }
+            }
+
+            s.i += 1
+        },
+        return: s => s.issues
+    })
+}
+
+function emptyBuffer(ctx: Input, row: u64): bool {
+    const nodes = ctx.header.expressions.nodes
+    const node = nodes[row]
+
+    if (node.kind != ExprKind.Call) {
+        return node.kind == ExprKind.List && node.count.is_zero
+    }
+
+    const method = nodes[node.first]
+
+    if (method.kind != ExprKind.Field) {
+        return false
+    }
+
+    const name = ctx.source.slice(method.name.start, method.name.end)
+    const base = nodes[method.first]
+    const owner = ctx.source.slice(base.span.start, base.span.end)
+
+    return base.kind == ExprKind.Identifier && bytes.equals(owner, "Array") &&
+        bytes.equals(name, "withCapacity")
+}
+
+function transient(ctx: Input, decl: Statement): bool {
+    const { scope, header } = ctx
+
+    const tree = header.blocks
+    const nodes = header.expressions.nodes
+
+    const limit = loop({
+        i: 0,
+        end: tree.blocks[ctx.block].span.end
+    }, {
+        while: s => s.i < tree.blocks.length,
+        next: s => {
+            const span = tree.blocks[s.i].span
+
+            if (span.start <= decl.span.start && span.end >= decl.span.end) {
+                if (span.end < s.end) {
+                    s.end = span.end
+                }
+            }
+
+            s.i += 1
+        },
+        return: s => s.end
+    })
+
+    const names: Span[] = [decl.name]
+
+    const grown = scope.exprs.some(i => grows(
+        ctx,
+        nodes[i],
+        names,
+        limit
+    ))
+
+    if (!grown) {
+        return false
+    }
+
+    const aliases = loop({ i: 0, names }, {
+        while: s => s.i < scope.stmts.length,
+        next: s => {
+            const stmt = tree.statements[scope.stmts[s.i]]
+
+            if (stmt.kind == StatementKind.Constant) {
+                const rhs = nodes[stmt.first]
+                const field = rhs.kind == ExprKind.Field || rhs.kind == ExprKind.Index
+                const call = field ? nodes[rhs.first] : rhs
+
+                if (grows(
+                    ctx,
+                    call,
+                    s.names,
+                    limit
+                )) {
+                    s.names = s.names.push(stmt.name).value
+                }
+            }
+
+            s.i += 1
+        },
+        return: s => s.names
+    })
+
+    return !scope.stmts.some(i => bufferEscapes({
+        ctx,
+        stmt: tree.statements[i],
+        names: aliases,
+        limit
+    }))
+}
+
+function grows(
+    ctx: Input,
+    call: ExprNode,
+    names: Span[],
+    limit: u64
+): bool {
+    if (call.kind != ExprKind.Call || call.span.end > limit) {
+        return false
+    }
+
+    const nodes = ctx.header.expressions.nodes
+    const method = nodes[call.first]
+
+    if (method.kind != ExprKind.Field) {
+        return false
+    }
+
+    const name = ctx.source.slice(method.name.start, method.name.end)
+    const grows_list = bytes.equals(name, "push") || bytes.equals(name, "concat")
+
+    if (!grows_list && !bytes.equals(name, "append")) {
+        return false
+    }
+
+    const base = nodes[method.first]
+
+    return base.kind == ExprKind.Identifier &&
+        names.some(a => refers(ctx.source, a, base.span))
+}
+
+function refers(source: u8[], a: Span, b: Span): bool {
+    const later = a.end <= b.start
+
+    return later && sameText({ source, a, b })
+}

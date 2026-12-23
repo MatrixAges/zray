@@ -1,0 +1,14 @@
+import type { Span } from "@/source"
+import type { Statement } from "../../../../zx/frontend/parser/body/model"
+import type { Program } from "../../../../zx/frontend/parser/syntax/model"
+import type { ScopeWalk } from "../../generator/source/model"
+
+export type Input = { path: string, source: u8[] }
+
+export type Context = { source: u8[], header: Program }
+
+export type Position = Context & { stmt: Statement, next_row: u64, end: u64 }
+
+export type Step = Context & { state_name: Span, scope: ScopeWalk, block: u64 }
+
+export type Walk = ScopeWalk

@@ -1,0 +1,139 @@
+import strings from "std:string"
+import { StatementKind } from "core/control_table/model"
+import { ExpressionKind } from "core/expression_table/kinds"
+import { scalar_string } from "core/type_table/const"
+import kindOf from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import type { Input, Output } from "./model"
+
+export default function (in: Input): Output {
+    const issues: Output = []
+
+    return loop({ i: 0, issues }, {
+        while: s => s.i < in.control_statement_kinds.length,
+        next: s => {
+            const row = discardedCall(in, s.i)
+
+            if (row.is_not_null) {
+                const offset = row * 2
+
+                s.issues = s.issues.push({
+                    span: {
+                        start: in.expr_spans[offset],
+                        end: in.expr_spans[offset + 1]
+                    },
+                    message:
+                        "discarded-allocating-call: pure call returning heap container or string discards its result; use the value or remove the dead call"
+                }).value
+            }
+
+            s.i += 1
+        },
+        return: s => s.issues
+    })
+}
+
+function discardedCall(req: Input, i: u64): u64? {
+    const kind = req.control_statement_kinds[i]
+    const payload = req.control_statement_payloads[i]
+
+    if (kind == StatementKind.Evaluate) {
+        const row: u64 = req.control_evaluations[payload]
+
+        return pureCall(req, row) && allocates(req, row) ? row : null
+    }
+
+    if (kind != StatementKind.Constant) {
+        return null
+    }
+
+    const valid = payload < req.control_constant_symbols.length &&
+        payload < req.control_constant_values.length
+
+    if (!valid) {
+        return null
+    }
+
+    const sym = req.control_constant_symbols[payload]
+    const val: u64 = req.control_constant_values[payload]
+
+    const allocating = pureCall(req, val) && allocates(req, val)
+
+    if (allocating && !symbolReferenced(req, sym)) {
+        return val
+    }
+
+    return null
+}
+
+function symbolReferenced(req: Input, sym: u32): bool {
+    return loop({ r: 0, found: false }, {
+        while: s => !s.found && s.r < req.expr_kinds.length,
+        next: s => {
+            s.found = req.expr_kinds[s.r] == ExpressionKind.Reference &&
+                req.expr_lhs[s.r] == sym
+
+            s.r += 1
+        },
+        return: s => s.found
+    })
+}
+
+function allocates(req: Input, row: u64): bool {
+    const ty = req.expr_types[row]
+
+    if (ty == scalar_string) {
+        return true
+    }
+
+    if (ty >= req.type_kinds.length) {
+        return false
+    }
+
+    return match kindOf(req.type_kinds[ty]) {
+        Kind.List => true,
+        Kind.Map => true,
+        Kind.Set => true,
+        _ => false
+    }
+}
+
+function pureCall(req: Input, row: u64): bool {
+    const kind = req.expr_kinds[row]
+
+    if (kind != ExpressionKind.Call) {
+        return kind == ExpressionKind.ListOperation
+    }
+
+    const id: u64 = req.expr_extra[req.expr_lhs[row]]
+
+    if (id >= req.fn_stores.length || id >= req.fn_externals.length) {
+        return false
+    }
+
+    if (req.fn_stores[id].paths.is_not_empty) {
+        return false
+    }
+
+    const ext = req.fn_externals[id]
+
+    if (ext.is_null) {
+        return true
+    }
+
+    const known = ext < req.ext_modules.length && ext < req.ext_io.length
+
+    if (!known || ext >= req.ext_process.length) {
+        return false
+    }
+
+    if (req.ext_io[ext] || req.ext_process[ext]) {
+        return false
+    }
+
+    const mod = req.ext_modules[ext]
+
+    return mod < req.native_specifiers.length &&
+        strings.startsWith(req.native_specifiers[mod], "std:")
+}

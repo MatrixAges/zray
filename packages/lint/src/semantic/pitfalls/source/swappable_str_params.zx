@@ -1,0 +1,94 @@
+import bytes from "std:bytes"
+
+import { TypeKind } from "../../../../zx/frontend/parser/types/model"
+
+import type { Span } from "@/source"
+import type { Output, ShortcutIssue } from "@/syntax/style/shortcut/model"
+import type { Context as Input } from "./model"
+
+export default function (in: Input): Output {
+    const { header, source } = in
+
+    const issues: Output = []
+
+    const private_issues = loop({ i: 0, issues }, {
+        while: s => s.i < header.private_functions.length,
+        next: s => {
+            const f = header.private_functions[s.i]
+
+            if (hasRun(
+                in,
+                f.first_parameter,
+                f.parameter_count,
+                false
+            )) {
+                s.issues = s.issues.push(warning(f.span)).value
+            }
+
+            s.i += 1
+        },
+        return: s => s.issues
+    })
+
+    return loop({ i: 0, issues: private_issues }, {
+        while: s => s.i < header.declarations.length,
+        next: s => {
+            const d = header.declarations[s.i]
+            const name = source.slice(d.name.start, d.name.end)
+
+            if (!d.enumeration && bytes.equals(name, "Input")) {
+                const ty = header.types.nodes[d.value]
+                const object = ty.kind == TypeKind.Object
+
+                if (object && hasRun(
+                    in,
+                    ty.head,
+                    ty.count,
+                    true
+                )) {
+                    s.issues = s.issues.push(warning(d.span)).value
+                }
+            }
+
+            s.i += 1
+        },
+        return: s => s.issues
+    })
+}
+
+function hasRun(
+    ctx: Input,
+    start: u64,
+    count: u64,
+    fields: bool
+): bool {
+    const { header, source } = ctx
+
+    const types = header.types
+
+    return loop({ i: 0, run: 0 }, {
+        while: s => s.i < count && s.run < 4,
+        next: s => {
+            const pos = start + s.i
+            const row = match {
+                fields => types.fields[types.extra_data[pos]].value,
+                _ => header.private_parameters[pos].value
+            }
+            const node = types.nodes[row]
+            const text = source.slice(node.name.start, node.name.end)
+            const str = node.kind == TypeKind.Named && bytes.equals(text, "string")
+
+            s.run = str ? s.run + 1 : 0
+            s.i += 1
+        },
+        return: s => s.run >= 4
+    })
+}
+
+function warning(span: Span): ShortcutIssue {
+    return {
+        span,
+        message:
+            "swappable-str-params: four or more consecutive string parameters or Input fields are easy to transpose; wrap with distinct types or enums"
+    }
+}

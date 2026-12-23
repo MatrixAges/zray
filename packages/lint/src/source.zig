@@ -3,6 +3,8 @@ const zx = @import("zx");
 const generated = zx.facade.Operation(@import("lint_facade"), "LintSource", "lint_source");
 const shortcuts_op = zx.facade.Operation(@import("lint_facade"), "LintShortcuts", "lint_shortcuts");
 const semantic_shortcuts_op = zx.facade.Operation(@import("lint_cli_facade"), "LintSemanticShortcuts", "lint_semantic_shortcuts");
+const pitfall_source_op = zx.facade.Operation(@import("lint_cli_facade"), "LintPitfallSource", "lint_pitfall_source");
+const pitfall_semantic_op = zx.facade.Operation(@import("lint_cli_facade"), "LintPitfallSemantic", "lint_pitfall_semantic");
 const pipeline_op = zx.facade.Operation(@import("lint_cli_facade"), "LintPipeline", "lint_pipeline");
 const generators_op = zx.facade.Operation(@import("lint_cli_facade"), "LintGenerators", "lint_generators");
 const generator_source_op = zx.facade.Operation(@import("lint_cli_facade"), "LintGeneratorSource", "lint_generator_source");
@@ -189,6 +191,36 @@ pub fn collectRedundantWidens(allocator: std.mem.Allocator, source: []const u8, 
     const req: Req = .{ .source = source, .expr_kinds = zx.columns.view(@FieldType(Req, "expr_kinds"), expressions.kinds), .expr_types = expressions.types, .expr_lhs = expressions.lhs, .expr_rhs = expressions.rhs, .expr_extra = expressions.extra, .expr_spans = expressions.spans, .control_results = control.results, .control_setter_values = control.setter_values, .control_case_values = control.case_values, .control_constant_symbols = control.constant_symbols, .control_constant_values = control.constant_values, .symbol_span_end = symbols.span_end, .fn_externals = functions.externals, .ext_modules = functions.external.modules, .ext_members = functions.external.members, .native_specifiers = native_modules.specifiers };
 
     const res = redundant_widen_op.executeCanonical(tmp, req) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        else => unreachable,
+    };
+
+    return dupeWarnings(allocator, res.items);
+}
+
+pub fn collectPitfallSourceHints(allocator: std.mem.Allocator, path: []const u8, text: []const u8) std.mem.Allocator.Error![]ShortcutWarning {
+    var arena = std.heap.ArenaAllocator.init(allocator);
+
+    defer arena.deinit();
+
+    const res = pitfall_source_op.executeCanonical(arena.allocator(), .{ .source = text, .path = path }) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        else => unreachable,
+    };
+
+    return dupeWarnings(allocator, res.items);
+}
+
+pub fn collectPitfallSemanticHints(allocator: std.mem.Allocator, source: []const u8, expressions: zx.ir.ExpressionTable, control: zx.ir.ControlTable, functions: zx.ir.FunctionTable, native_modules: zx.ir.NativeModuleTable, types: zx.ir.TypeTable) std.mem.Allocator.Error![]ShortcutWarning {
+    var arena = std.heap.ArenaAllocator.init(allocator);
+
+    defer arena.deinit();
+
+    const tmp = arena.allocator();
+    const Req = pitfall_semantic_op.ValueInput;
+    const req: Req = .{ .source = source, .expr_kinds = zx.columns.view(@FieldType(Req, "expr_kinds"), expressions.kinds), .expr_types = expressions.types, .expr_lhs = expressions.lhs, .expr_rhs = expressions.rhs, .expr_extra = expressions.extra, .expr_spans = expressions.spans, .control_statement_kinds = zx.columns.view(@FieldType(Req, "control_statement_kinds"), control.statement_kinds), .control_statement_payloads = control.statement_payloads, .control_constant_symbols = control.constant_symbols, .control_constant_values = control.constant_values, .control_evaluations = control.evaluations, .type_kinds = types.kinds, .fn_stores = zx.columns.slice(@FieldType(Req, "fn_stores"), functions.stores), .fn_externals = functions.externals, .ext_modules = functions.external.modules, .ext_io = functions.external.io, .ext_process = functions.external.process, .native_specifiers = native_modules.specifiers };
+
+    const res = pitfall_semantic_op.executeCanonical(tmp, req) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         else => unreachable,
     };

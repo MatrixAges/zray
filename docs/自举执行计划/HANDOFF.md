@@ -8,17 +8,16 @@
 
 ## Latest Completed Wave
 
-- [wave-580.md](waves/wave-580.md)：完成 `EX-3`（`EX-1..3` 全部收口）：落地 `expression-list` 结构约束与 `multiline-binary-expression` 阻断规则，6 轨并行清零全仓 242 文件 524 处折行二元表达式并同步规范文档与防漂移测试；全仓 `zxc lint` 0 报错，`packages/{compiler,cli}`、`test-expression-list` (13/13)、`test-shortcut-lint`、`test-dx123`、`test-standard-{resources,path}` (2,384+)、`doc_examples_drift` (70+2)、`test:rules` (45/45)、`format:check`、`unref == 0`、`AUDIT=PASS PLAN=OK`、`REPO_RULES=PASS`。
+- [wave-581.md](waves/wave-581.md)：完成 `BT-1`（8 条语义与性能防踩坑 `zxc lint` 规则接入 `warning[pitfall]`，`packages/std`+`packages/lint` 试点 `PILOT_PITFALLS=0`，`pitfalls_test.ts` 31/31 全绿）与 `BT-3`（`benchmarks/receipts/*.json` Schema v1、`scripts/bench_receipts.py` 隐私扫描/陈旧检测/防漂移渲染与 8/8 单测）；`packages/{compiler,cli}`、`test-semantic-lint`、`pnpm run test:rules` (53/53)、`format:check`、`unref == 0`、`AUDIT=PASS PLAN=OK`、`REPO_RULES=PASS`。
 
 ## Next Queue
 
-1. **工具链与验证速赢里程碑（`BT-1..4`；零新语法、免 `stage0`）**：
-    - `BT-1`（8 条 Blood 借鉴语义与性能防踩坑 `zxc lint` 规则）；
-    - `BT-2`（`zxc map` / `zxc show` / `--self-profile[-json]` / `zxc profile --static`）；
-    - `BT-3`（`benchmarks/receipts/*.json` + `scripts/bench_receipts.py` 基准回执与防漂移渲染）；
-    - `BT-4`（测试期分配器三调试开关与 `expectZeroHeapAllocs`/`expectZeroCopies` 预算断言）。
-2. **硬件布局/性能与 BIR 里程碑**：
-    - `BT-5..25`（每项硬件与性能改造均经 `skills/blood-as-teacher/scripts/run_bench.py` 与 `run_subsystems.py --group BT-XX --assert-target` 过线）；
+1. **工具链与验证速赢里程碑收尾（`BT-2`、`BT-4`；零新语法、免 `stage0`）**：
+    - `BT-2`（`zxc map [--sig] [--deps] [--json]`、`zxc show [--callers]`、`zxc check|build --self-profile[-json]`、`zxc profile --static [--compare]`）；
+    - `BT-4`（测试期分配器三调试开关 `ZXC_RT_SCRUB`/`NOCACHE`/`GUARD` 与 `expectZeroHeapAllocs`/`expectZeroCopies` 预算断言）。
+2. **中期安全/替身/属性测试与硬件布局性能里程碑**：
+    - `BT-5..9`（包能力防火墙与 `grants`、`std:test/*` 内存替身、纯 ZX `Tape`/模型检测、`IoKind`/`SecureMap`、`TestTier` 缓存）；
+    - `BT-10..25`（每项硬件与性能改造均经 `skills/blood-as-teacher/scripts/run_bench.py` 与 `run_subsystems.py --group BT-XX --assert-target` 过线）；
     - `BIR-0..4` 与 `GBIR-0..5`（`BIRv1`、`bir_verify`、早截断缓存与可选 GPU 微型模型闭环）。
 3. **其余编译器架构整改与全量自举收口直至 `docs/todos_self_hosted.md` 100% 清零**：
     - `AR-1..3` → `AR-8`、`AR-16`+`AR-6`、`AR-24`、`AR-28`、`AR-10`/`18`/`19`/`22`/`25`/`26`、`AR-9`/`13`/`14`；

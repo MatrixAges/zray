@@ -1,0 +1,191 @@
+import bytes from "std:bytes"
+
+import { StatementKind } from "../../../../zx/frontend/parser/body/model"
+import { Operator } from "../../../../zx/frontend/parser/expressions/prepare/model"
+import { ExprKind } from "../../../../zx/frontend/parser/expressions/state/model"
+import sameText from "../../generator/source/same_text"
+
+import type { Span } from "@/source"
+import type { ShortcutIssue } from "@/syntax/style/shortcut/model"
+import type { ExprNode } from "../../../../zx/frontend/parser/expressions/state/model"
+import type { Position as Input } from "./model"
+
+export type Output = ShortcutIssue?
+
+export type Guard = { name: Span, nullable: bool, present: bool }
+
+export default function (in: Input): Output {
+    const { stmt, header, next_row, end } = in
+
+    if (stmt.third.is_positive) {
+        return null
+    }
+
+    const guard = condition(in, header.expressions.nodes[stmt.first])
+
+    if (guard.is_null) {
+        return null
+    }
+
+    const tree = header.blocks
+    const block = tree.blocks[stmt.second]
+
+    const inside = block.count == 1 && repeats(
+        in,
+        block.head,
+        guard,
+        false
+    )
+
+    const adjacent = guard.present && next_row < end
+
+    const follows = adjacent && repeats(
+        in,
+        next_row,
+        guard,
+        true
+    )
+
+    if (!inside && !follows) {
+        return null
+    }
+
+    return {
+        span: stmt.span,
+        message:
+            "redundant-check-before-match: redundant guard on the same variable before match; fold into a single match"
+    }
+}
+
+function condition(ctx: Input, node: ExprNode): Guard? {
+    if (node.kind != ExprKind.Binary || node.operator != Operator.Or) {
+        return comparison(ctx, node)
+    }
+
+    const nodes = ctx.header.expressions.nodes
+    const left = comparison(ctx, nodes[node.first])
+    const right = comparison(ctx, nodes[node.second])
+
+    if (left.is_null || right.is_null) {
+        return null
+    }
+
+    if (left.nullable || right.nullable) {
+        return null
+    }
+
+    if (!sameText({ source: ctx.source, a: left.name, b: right.name })) {
+        return null
+    }
+
+    return left
+}
+
+function comparison(ctx: Input, node: ExprNode): Guard? {
+    const nodes = ctx.header.expressions.nodes
+
+    if (node.kind == ExprKind.Field) {
+        const base = nodes[node.first]
+        const text = ctx.source.slice(node.name.start, node.name.end)
+        const present = bytes.equals(text, "is_not_null")
+
+        if (!present && !bytes.equals(text, "is_null")) {
+            return null
+        }
+
+        if (!isSubject(ctx, base)) {
+            return null
+        }
+
+        return { name: base.span, nullable: true, present }
+    }
+
+    const neq = node.operator == Operator.NotEqual
+
+    const equality = neq || node.operator == Operator.Equal
+
+    if (node.kind != ExprKind.Binary || !equality) {
+        return null
+    }
+
+    const left = nodes[node.first]
+    const right = nodes[node.second]
+    const reversed = left.kind == ExprKind.Null
+    const subject = reversed ? right : left
+
+    if (!isSubject(ctx, subject)) {
+        return null
+    }
+
+    const nullable = reversed || right.kind == ExprKind.Null
+
+    return { name: subject.span, nullable, present: nullable && neq }
+}
+
+function repeats(
+    ctx: Input,
+    pos: u64,
+    guard: Guard,
+    after: bool
+): bool {
+    const tree = ctx.header.blocks
+    const exprs = ctx.header.expressions
+    const stmt = tree.statements[tree.extra_data[pos]]
+
+    const row: u64? = match {
+        stmt.kind == StatementKind.Result && stmt.first.is_positive => stmt.first - 1,
+        stmt.kind == StatementKind.Constant => stmt.first,
+        stmt.kind == StatementKind.Evaluate => stmt.first,
+        _ => null
+    }
+
+    if (row.is_null) {
+        return false
+    }
+
+    const node = exprs.nodes[row]
+
+    if (node.kind != ExprKind.Match) {
+        return false
+    }
+
+    if (node.first.is_positive) {
+        const subject = exprs.nodes[node.first - 1]
+
+        if (guard.nullable || !isSubject(ctx, subject)) {
+            return false
+        }
+
+        return sameText({ source: ctx.source, a: guard.name, b: subject.span })
+    }
+
+    return loop({ i: 0, found: false }, {
+        while: s => !s.found && s.i < node.count,
+        next: s => {
+            const arm = exprs.arms[exprs.extra_data[node.head + s.i]]
+            const test = condition(ctx, exprs.nodes[arm.condition])
+
+            if (test.is_not_null) {
+                const relevant = !after || test.present
+                const same = sameText({ source: ctx.source, a: guard.name, b: test.name })
+
+                s.found = relevant && same
+            }
+
+            s.i += 1
+        },
+        return: s => s.found
+    })
+}
+
+function isSubject(ctx: Input, node: ExprNode): bool {
+    const nodes = ctx.header.expressions.nodes
+
+    return loop({ current: node }, {
+        while: s => s.current.kind == ExprKind.Field,
+        next: s => {
+            s.current = nodes[s.current.first]
+        },
+        return: s => s.current.kind == ExprKind.Identifier
+    })
+}

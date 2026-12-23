@@ -1,0 +1,136 @@
+import bytes from "std:bytes"
+
+import { PatternKind } from "../../../../zx/frontend/parser/body/model"
+import { Operator } from "../../../../zx/frontend/parser/expressions/prepare/model"
+import { ExprKind } from "../../../../zx/frontend/parser/expressions/state/model"
+import sameText from "../../generator/source/same_text"
+
+import type { Span } from "@/source"
+import type { ShortcutIssue } from "@/syntax/style/shortcut/model"
+import type { ExprNode } from "../../../../zx/frontend/parser/expressions/state/model"
+import type { Position as Input } from "./model"
+
+export type Output = ShortcutIssue?
+
+export default function (in: Input): Output {
+    const { source, header, stmt, next_row, end } = in
+
+    const tree = header.blocks
+    const nodes = header.expressions.nodes
+
+    if (nodes[stmt.first].kind != ExprKind.Capture) {
+        return null
+    }
+
+    const nested = stmt.second.is_positive
+
+    if (nested) {
+        const pattern = tree.names[stmt.second - 1]
+
+        if (pattern.kind != PatternKind.Sequence || pattern.count.is_zero) {
+            return null
+        }
+    } else if (stmt.count.is_zero) {
+        return null
+    }
+
+    const head = nested ? tree.names[stmt.second - 1].head : stmt.head
+    const err = tree.names[tree.extra_data[head]]
+
+    if (err.kind != PatternKind.Name && err.kind != PatternKind.Hole) {
+        return null
+    }
+
+    if (next_row < end) {
+        const last = tree.statements[tree.extra_data[end - 1]].span.end
+        const range = { start: stmt.span.end, end: last }
+        const count = nested ? tree.names[stmt.second - 1].count : stmt.count
+
+        if (err.kind == PatternKind.Name && !ignored(source, err.span)) {
+            if (nodes.some(node => reads(
+                source,
+                node,
+                err.span,
+                range
+            ))) {
+                return null
+            }
+        } else if (count >= 2) {
+            const val = tree.names[tree.extra_data[head + 1]]
+
+            if (val.kind == PatternKind.Name && !ignored(source, val.span)) {
+                const handled = nodes.some(node => handlesNull(
+                    source,
+                    nodes,
+                    node,
+                    val.span,
+                    range
+                ))
+
+                if (handled) {
+                    return null
+                }
+            }
+        }
+    }
+
+    return {
+        span: stmt.span,
+        message:
+            "silent-try-discard: error from try expression is discarded without handling; return, throw, or inspect the error"
+    }
+}
+
+function reads(
+    source: u8[],
+    node: ExprNode,
+    a: Span,
+    range: Span
+): bool {
+    const b = node.span
+    const later = b.start >= range.start && b.end <= range.end
+
+    return later && node.kind == ExprKind.Identifier && sameText({ source, a, b })
+}
+
+function ignored(source: u8[], span: Span): bool {
+    return span.end == span.start + 1 && source[span.start] == '_'
+}
+
+function handlesNull(
+    source: u8[],
+    nodes: ExprNode[],
+    node: ExprNode,
+    value: Span,
+    range: Span
+): bool {
+    if (node.span.start < range.start || node.span.end > range.end) {
+        return false
+    }
+
+    const coalesce = node.kind == ExprKind.Binary && node.operator == Operator.Coalesce
+
+    if (!coalesce && node.kind != ExprKind.Field) {
+        return false
+    }
+
+    if (!reads(
+        source,
+        nodes[node.first],
+        value,
+        range
+    )) {
+        return false
+    }
+
+    if (coalesce) {
+        return true
+    }
+
+    const name = source.slice(node.name.start, node.name.end)
+    const fallback = bytes.equals(name, "or_empty") || bytes.equals(name, "or_zero")
+    const bool_fallback = bytes.equals(name, "or_false") || bytes.equals(name, "or_true")
+    const check = bytes.equals(name, "is_null") || bytes.equals(name, "is_not_null")
+
+    return fallback || bool_fallback || check
+}

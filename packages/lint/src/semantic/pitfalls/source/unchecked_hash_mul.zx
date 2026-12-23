@@ -1,0 +1,112 @@
+import { Operator } from "../../../../zx/frontend/parser/expressions/prepare/model"
+import { ExprKind } from "../../../../zx/frontend/parser/expressions/state/model"
+import walkScope from "../../generator/source/walk_scope"
+
+import type { Output } from "@/syntax/style/shortcut/model"
+import type { ExprNode } from "../../../../zx/frontend/parser/expressions/state/model"
+import type { Context as Input } from "./model"
+
+export default function (in: Input): Output {
+    const header = in.header
+    const root = header.body
+
+    const issues: Output = match {
+        root.is_not_null => checkBody(in, root),
+        _ => []
+    }
+
+    return loop({ i: 0, issues }, {
+        while: s => s.i < header.private_functions.length,
+        next: s => {
+            const f = header.private_functions[s.i]
+
+            if (!f.c_extern) {
+                s.issues = s.issues.concat(checkBody(in, f.body)).value
+            }
+
+            s.i += 1
+        },
+        return: s => s.issues
+    })
+}
+
+function checkBody(ctx: Input, root: u64): Output {
+    const exprs = ctx.header.expressions
+    const blocks = ctx.header.blocks
+    const scope = walkScope({ blocks, exprs, root_block: root })
+
+    if (!scope.exprs.some(i => mixes(exprs.nodes[i]))) {
+        return []
+    }
+
+    const issues: Output = []
+
+    return loop({ i: 0, issues }, {
+        while: s => s.i < scope.exprs.length,
+        next: s => {
+            const node = exprs.nodes[scope.exprs[s.i]]
+
+            if (node.kind == ExprKind.Binary && node.operator == Operator.Multiply) {
+                const left = largeOdd(ctx.source, exprs.nodes[node.first])
+                const right = largeOdd(ctx.source, exprs.nodes[node.second])
+
+                if (left || right) {
+                    s.issues = s.issues.push({
+                        span: node.span,
+                        message:
+                            "unchecked-hash-mul: hash mixing uses checked '*' with a large odd multiplier; use wrapping '*%' to avoid overflow trap"
+                    }).value
+                }
+            }
+
+            s.i += 1
+        },
+        return: s => s.issues
+    })
+}
+
+function mixes(node: ExprNode): bool {
+    return node.kind == ExprKind.Binary && node.operator == Operator.BitXor
+}
+
+function largeOdd(source: u8[], node: ExprNode): bool {
+    if (node.kind != ExprKind.Number) {
+        return false
+    }
+
+    const raw = source.slice(node.span.start, node.span.end)
+    const hex = raw.length > 2 && (raw[1] == 'x' || raw[1] == 'X')
+    const base: u64 = hex ? 16 : 10
+    const start: u64 = hex ? 2 : 0
+
+    return loop({
+        i: start,
+        value: 0,
+        valid: true,
+        odd: false
+    }, {
+        while: s => s.valid && s.i < raw.length,
+        next: s => {
+            const c = raw[s.i]
+
+            if (c != '_') {
+                const digit: u64 = match {
+                    c >= '0' && c <= '9' => c - '0',
+                    c >= 'a' && c <= 'f' => c - 'a' + 10,
+                    c >= 'A' && c <= 'F' => c - 'A' + 10,
+                    _ => 16
+                }
+
+                s.valid = digit < base
+                s.odd = digit.is_odd
+
+                if (s.value < 16777216) {
+                    s.value = s.value * base + digit
+                }
+            }
+
+            s.i += 1
+        },
+        return: s => s.valid && s.value >= 16777216 && s.odd
+    })
+}

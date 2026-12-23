@@ -1,0 +1,109 @@
+import bytes from "std:bytes"
+
+import { StatementKind } from "../../../../zx/frontend/parser/body/model"
+import { Operator } from "../../../../zx/frontend/parser/expressions/prepare/model"
+import { ExprKind } from "../../../../zx/frontend/parser/expressions/state/model"
+import sameText from "../../generator/source/same_text"
+
+import type { Span } from "@/source"
+import type { Output } from "@/syntax/style/shortcut/model"
+import type { ExprNode } from "../../../../zx/frontend/parser/expressions/state/model"
+import type { Step as Input } from "./model"
+
+export default function (in: Input): Output {
+    const { header, scope } = in
+
+    const nodes = header.expressions.nodes
+    const issues: Output = []
+
+    return loop({ i: 0, issues }, {
+        while: s => s.i < scope.stmts.length,
+        next: s => {
+            const stmt = header.blocks.statements[scope.stmts[s.i]]
+            const update = stmt.kind == StatementKind.StateUpdate
+
+            if (update && stmt.operator == Operator.None) {
+                const lhs = nodes[stmt.first]
+
+                if (stateField(in, lhs) && removes(in, lhs.name, nodes[stmt.second])) {
+                    s.issues = s.issues.push({
+                        span: stmt.span,
+                        message:
+                            "remove-front-in-loop: removing from the front of a loop state list is O(n) per iteration; advance an index cursor instead"
+                    }).value
+                }
+            }
+
+            s.i += 1
+        },
+        return: s => s.issues
+    })
+}
+
+function stateField(ctx: Input, node: ExprNode): bool {
+    if (node.kind != ExprKind.Field) {
+        return false
+    }
+
+    const base = ctx.header.expressions.nodes[node.first]
+
+    return base.kind == ExprKind.Identifier && sameText({
+        source: ctx.source,
+        a: base.span,
+        b: ctx.state_name
+    })
+}
+
+function removes(ctx: Input, field: Span, rhs: ExprNode): bool {
+    const source = ctx.source
+    const exprs = ctx.header.expressions
+    const nodes = exprs.nodes
+    const member = rhs.kind == ExprKind.Field
+    const name = source.slice(rhs.name.start, rhs.name.end)
+
+    if (member && bytes.equals(name, "tail")) {
+        return sameField(ctx, field, nodes[rhs.first])
+    }
+
+    const index = rhs.kind == ExprKind.Index && literal(source, nodes[rhs.second], "0")
+    const unwrap = index || (member && bytes.equals(name, "value"))
+    const call = unwrap ? nodes[rhs.first] : rhs
+
+    if (call.kind != ExprKind.Call || call.count.is_zero) {
+        return false
+    }
+
+    const method = nodes[call.first]
+
+    if (method.kind != ExprKind.Field || !sameField(ctx, field, nodes[method.first])) {
+        return false
+    }
+
+    const op = source.slice(method.name.start, method.name.end)
+    const first = nodes[exprs.extra_data[call.head]]
+
+    if (!unwrap) {
+        return bytes.equals(op, "slice") && literal(source, first, "1")
+    }
+
+    if (call.count < 2 || !bytes.equals(op, "splice")) {
+        return false
+    }
+
+    const second = nodes[exprs.extra_data[call.head + 1]]
+
+    return literal(source, first, "0") && literal(source, second, "1")
+}
+
+function sameField(ctx: Input, field: Span, node: ExprNode): bool {
+    const source = ctx.source
+
+    return stateField(ctx, node) && sameText({ source, a: field, b: node.name })
+}
+
+function literal(source: u8[], node: ExprNode, value: u8[]): bool {
+    const span = node.span
+
+    return node.kind == ExprKind.Number &&
+        bytes.equals(source.slice(span.start, span.end), value)
+}

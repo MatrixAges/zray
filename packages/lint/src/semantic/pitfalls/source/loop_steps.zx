@@ -1,0 +1,85 @@
+import bytes from "std:bytes"
+
+import { ExprKind } from "../../../../zx/frontend/parser/expressions/state/model"
+import walkScope from "../../generator/source/walk_scope"
+import loopTransientBuffer from "./loop_transient_buffer"
+import removeFrontInLoop from "./remove_front_in_loop"
+
+import type { Output } from "@/syntax/style/shortcut/model"
+import type { ExprNode } from "../../../../zx/frontend/parser/expressions/state/model"
+import type { Context as Input } from "./model"
+
+export default function (in: Input): Output {
+    const { source, header } = in
+
+    const exprs = header.expressions
+    const issues: Output = []
+
+    return loop({ i: 0, issues }, {
+        while: s => s.i < exprs.nodes.length,
+        next: s => {
+            const call = exprs.nodes[s.i]
+
+            if (call.kind == ExprKind.Call && call.count == 2) {
+                const fn_node = exprs.nodes[call.first]
+
+                if (fn_node.kind == ExprKind.Identifier) {
+                    const name = source.slice(fn_node.span.start, fn_node.span.end)
+
+                    if (bytes.equals(name, "loop") || bytes.equals(name, "walk")) {
+                        const policy = exprs.nodes[exprs.extra_data[call.head + 1]]
+
+                        if (policy.kind == ExprKind.Object) {
+                            s.issues = s.issues.concat(checkPolicy(in, policy)).value
+                        }
+                    }
+                }
+            }
+
+            s.i += 1
+        },
+        return: s => s.issues
+    })
+}
+
+function checkPolicy(ctx: Input, policy: ExprNode): Output {
+    const { source, header } = ctx
+
+    const exprs = header.expressions
+    const blocks = header.blocks
+    const issues: Output = []
+
+    return loop({ i: 0, issues }, {
+        while: s => s.i < policy.count,
+        next: s => {
+            const field = exprs.fields[exprs.extra_data[policy.head + s.i]]
+            const name = source.slice(field.name.start, field.name.end)
+            const step = bytes.equals(name, "next") || bytes.equals(name, "step")
+            const lambda = exprs.nodes[field.value]
+
+            if (step && lambda.kind == ExprKind.Lambda) {
+                const body = exprs.nodes[lambda.first]
+
+                if (body.kind == ExprKind.StateBlock && lambda.count.is_positive) {
+                    const state_name =
+                        exprs.parameters[exprs.extra_data[lambda.head]].name
+                    const block = body.first
+                    const scope = walkScope({ blocks, exprs, root_block: block })
+                    const arg = {
+                        ...ctx,
+                        state_name,
+                        scope,
+                        block
+                    }
+                    const buffers = loopTransientBuffer(arg)
+                    const removals = removeFrontInLoop(arg)
+
+                    s.issues = s.issues.concat(buffers).value.concat(removals).value
+                }
+            }
+
+            s.i += 1
+        },
+        return: s => s.issues
+    })
+}

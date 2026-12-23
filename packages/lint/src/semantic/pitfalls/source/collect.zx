@@ -1,0 +1,73 @@
+import { StatementKind } from "../../../../zx/frontend/parser/body/model"
+import assertlessTest from "./assertless_test"
+import loopSteps from "./loop_steps"
+import redundantCheckBeforeMatch from "./redundant_check_before_match"
+import silentTryDiscard from "./silent_try_discard"
+import swappableStrParams from "./swappable_str_params"
+import uncheckedHashMul from "./unchecked_hash_mul"
+
+import type { Output, ShortcutIssue } from "@/syntax/style/shortcut/model"
+import type { Program } from "../../../../zx/frontend/parser/syntax/model"
+import type { Context } from "./model"
+
+export type Input = { source: u8[], path: string, header?: Program }
+
+export default function (in: Input): Output {
+    const { source, header, path } = in
+
+    if (header.is_null) {
+        return []
+    }
+
+    const ctx = { source, header }
+    const params = swappableStrParams(ctx)
+    const tests = assertlessTest({ source, header, path })
+    const loops = loopSteps(ctx)
+    const hashes = uncheckedHashMul(ctx)
+    const blocks = checkBlocks(ctx)
+    const first = params.concat(tests).value.concat(loops).value
+
+    return first.concat(hashes).value.concat(blocks).value
+}
+
+function checkBlocks(ctx: Context): Output {
+    const tree = ctx.header.blocks
+    const issues: Output = []
+
+    return loop({ i: 0, issues }, {
+        while: s => s.i < tree.blocks.length,
+        next: s => {
+            const block = tree.blocks[s.i]
+            const end = block.head + block.count
+
+            s.issues = loop({ j: block.head, found: s.issues }, {
+                while: t => t.j < end,
+                next: t => {
+                    const stmt = tree.statements[tree.extra_data[t.j]]
+                    const pos = {
+                        ...ctx,
+                        stmt,
+                        next_row: t.j + 1,
+                        end
+                    }
+
+                    const issue: ShortcutIssue? = match stmt.kind {
+                        StatementKind.Destructure => silentTryDiscard(pos),
+                        StatementKind.Branch => redundantCheckBeforeMatch(pos),
+                        _ => null
+                    }
+
+                    if (issue.is_not_null) {
+                        t.found = t.found.push(issue).value
+                    }
+
+                    t.j += 1
+                },
+                return: t => t.found
+            })
+
+            s.i += 1
+        },
+        return: s => s.issues
+    })
+}

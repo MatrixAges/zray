@@ -1,0 +1,8 @@
+# Wave 581: 完成 `BT-1`（8 条语义与性能防踩坑 `zxc lint` 规则）与 `BT-3`（可复现基准 JSON 回执与防漂移渲染）
+
+**结论**：完成 `BT-1` 与 `BT-3`（`--diagnosis-gate`，零新语法、免重编 `stage0`）：在 `packages/lint/src/semantic/pitfalls/` 与 `packages/cli` 落地全部 8 条防踩坑静态/语义规则并经 `packages/std` 与 `packages/lint` 试点清洗至零误报（`PILOT_PITFALLS=0`）；同步落地 `benchmarks/receipts/*.json`（Schema v1）、`scripts/bench_receipts.py` 隐私扫描/陈旧度检查/防漂移渲染与 8 项单元测试。
+
+- **指标**：`PROD_ZIG=+52/-0`（单文件最大 `+32`，`CAP<=50`）、`SEED_NET=+0`、`EFF_RX_ZX=+821`、`unref=0f/0e`、`AUDIT=PASS PLAN=OK GATE=diagnosis`、`REPO_RULES=PASS`；`packages/std/src` + `packages/lint/src` 试点 `warning[pitfall] = 0`。
+- **`BT-1` 8 条规则**：源码 AST 落地 `loop-transient-buffer`、`remove-front-in-loop`、`silent-try-discard`（识别 `const [_, x] = try ...` 显式可选回退消除 12 处误报）、`swappable-str-params`、`redundant-check-before-match`、`assertless-test`（1-hop 同文件辅助传递）、`unchecked-hash-mul`（限定 `^` 混洗且奇数常量 `>= 0x0100_0000` 消除 12 处 Dragonbox 误报）；语义 IR 落地 `discarded-allocating-call`（识别未使用局部常量与 `Evaluate` 丢弃纯分配容器/字符串），统一以 `warning[pitfall]` 接入 `zxc lint` / `zxc lint --semantic` / `zxc check --warn-shortcuts`。
+- **`BT-3` 基准回执**：新增 `benchmarks/receipts/{bootstrap_stage1,blood_bvr_baseline}.json`、`benchmarks/README.md`（`<!-- bench:begin/end -->` 锚点渲染）与 `scripts/bench_receipts.py`（Schema v1 校验、私密路径/主机名扫描、`watch_paths` 陈旧检测、`--render`/`--check`）及 `scripts/test_bench_receipts.py`。
+- **验证**：`test-semantic-lint`（含 `pitfalls_test.ts` 31/31）、`packages/compiler`、`packages/cli`、`bench_receipts.py --validate --privacy-check --check`、`pnpm run test:rules` (53/53)、`pnpm run format:check`、`check_repo_rules.py` 与 `audit_wave.py` 全绿；计划 [plan-581.md](../plans/plan-581.md)，pinned `stage0` 见 [HANDOFF.md](../HANDOFF.md)。
