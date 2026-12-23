@@ -1,0 +1,77 @@
+import childProcess from "std:child_process"
+import { TerminationKind } from "std:child_process"
+import encoding from "std:encoding"
+import time from "std:time"
+
+export type Input = { bin_path: string, cwd: string }
+
+export type Output = {
+    passed: bool,
+    exit_code: i32,
+    duration_ms: u64,
+    diagnostic: string
+}
+
+export default function (in: Input): Output {
+    const start_ns = time.monotonicNs()
+
+    const [err, res] = try childProcess.spawnSync({
+        command: in.bin_path,
+        args: [],
+        cwd: in.cwd,
+        max_stdout_bytes: 1048576,
+        max_stderr_bytes: 1048576
+    })
+
+    const end_ns = time.monotonicNs()
+    const duration_ms = end_ns >= start_ns ? (end_ns - start_ns) / 1000000 : 0
+
+    if (err.is_not_null) {
+        return {
+            passed: false,
+            exit_code: 1,
+            duration_ms,
+            diagnostic: "failed to execute test binary"
+        }
+    }
+
+    const passed = res.kind == TerminationKind.Exited && res.code.is_zero
+
+    if (passed) {
+        return {
+            passed: true,
+            exit_code: 0,
+            duration_ms,
+            diagnostic: ""
+        }
+    }
+
+    const exit_code = match res.kind {
+        TerminationKind.Exited => res.code.try_i32 ?? 1,
+        _ => 1
+    }
+
+    const se_text = decodeText(res.stderr)
+    const diagnostic = se_text.is_not_empty ? se_text : decodeText(res.stdout)
+
+    return {
+        passed: false,
+        exit_code,
+        duration_ms,
+        diagnostic
+    }
+}
+
+function decodeText(data: u8[]): string {
+    if (data.is_empty) {
+        return ""
+    }
+
+    const [err, text] = try encoding.decodeUtf8(data)
+
+    if (err.is_not_null) {
+        return ""
+    }
+
+    return text
+}

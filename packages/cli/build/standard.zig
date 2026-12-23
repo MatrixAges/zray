@@ -2,15 +2,49 @@ const std = @import("std");
 const shared = @import("shared_standard");
 const columns = @import("zx").columns;
 const SysIo = @import("cli_abi").native.@"std:sys/io";
+const SysProcess = @import("cli_abi").native.@"std:sys/process";
 pub const os = shared.os;
 pub const simd = shared.simd;
 
 pub const sys = struct {
     pub const http = shared.sys.http;
     pub const crypto = shared.sys.crypto;
-    pub const process = shared.sys.process;
     pub const context = shared.sys.context;
     pub const os = shared.sys.os;
+    pub const process = struct {
+        pub const BatchError = shared.sys.process.BatchError;
+        pub const ArgvError = shared.sys.process.ArgvError;
+        pub const GetEnvError = shared.sys.process.GetEnvError;
+        pub const CwdError = shared.sys.process.CwdError;
+        pub const ExecStatusError = shared.sys.process.ExecStatusError;
+        pub const ExecStdoutError = shared.sys.process.ExecStdoutError;
+        pub const argv = shared.sys.process.argv;
+        pub const argvBytes = shared.sys.process.argvBytes;
+        pub const getEnv = shared.sys.process.getEnv;
+        pub const cwd = shared.sys.process.cwd;
+        pub const cpuCount = shared.sys.process.cpuCount;
+        pub const execStatus = shared.sys.process.execStatus;
+        pub const execStdout = shared.sys.process.execStdout;
+
+        pub fn spawnSync(allocator: std.mem.Allocator, io_ctx: std.Io, input: SysProcess.Options) !SysProcess.Result {
+            const Shared = @typeInfo(@TypeOf(shared.sys.process.spawnSync)).@"fn".param_types[2].?;
+
+            return columns.view(SysProcess.Result, try shared.sys.process.spawnSync(allocator, io_ctx, columns.view(Shared, input)));
+        }
+        pub fn spawnSyncWithInput(allocator: std.mem.Allocator, io_ctx: std.Io, input: SysProcess.InputOptions) !SysProcess.Result {
+            const Shared = @typeInfo(@TypeOf(shared.sys.process.spawnSyncWithInput)).@"fn".param_types[2].?;
+
+            return columns.view(SysProcess.Result, try shared.sys.process.spawnSyncWithInput(allocator, io_ctx, columns.view(Shared, input)));
+        }
+        pub fn spawnSyncBytes(allocator: std.mem.Allocator, io_ctx: std.Io, input: SysProcess.ByteArguments) !SysProcess.Result {
+            const Shared = @typeInfo(@TypeOf(shared.sys.process.spawnSyncBytes)).@"fn".param_types[2].?;
+
+            return columns.view(SysProcess.Result, try shared.sys.process.spawnSyncBytes(allocator, io_ctx, columns.view(Shared, input)));
+        }
+        pub fn spawnBatchSync(allocator: std.mem.Allocator, io_ctx: std.Io, commands: []const []const []const u8) ![]const ?SysProcess.BatchFailure {
+            return columns.view([]const ?SysProcess.BatchFailure, try shared.sys.process.spawnBatchSync(allocator, io_ctx, commands));
+        }
+    };
     pub const io = struct {
         pub const readFile = shared.sys.io.readFile;
         pub const readFileOptional = shared.sys.io.readFileOptional;

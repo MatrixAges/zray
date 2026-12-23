@@ -36,6 +36,7 @@ pub const Contract = struct {
     store_definitions: []const @import("store.zig").Definition = &.{},
     local_refs: []const @import("app_state.zig").StateRef = &.{},
     local_states: []const @import("store.zig").Object = &.{},
+    provider_bindings: []const @import("frontend").project.test_tier.ProviderBinding = &.{},
     program: zx.ir.Program,
     function_suffix: zx.ir.FunctionTable = .{},
     types: zx.ir.TypeTable,

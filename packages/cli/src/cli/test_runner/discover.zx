@@ -1,0 +1,91 @@
+import fs from "std:fs"
+import { Kind } from "std:fs"
+import path from "std:path"
+import strings from "std:string"
+
+import gitDiff from "./git_diff"
+import walkSources from "./walk_sources"
+
+import type { DiscoverInput, DiscoverOutput } from "./model"
+
+export type Input = DiscoverInput
+
+export type Output = DiscoverOutput
+
+export default function (in: Input): Output {
+    const name = in.path.is_empty ? "." : in.path
+    const norm = strings.replaceAll(path.normalize(name), "\\", "/")
+
+    const [err, info] = try fs.stat(norm)
+
+    if (err.is_not_null) {
+        return {
+            root: norm,
+            tests: [],
+            all_sources: [],
+            changed: [],
+            error_msg: `error: path not found: ${name}\n`
+        }
+    }
+
+    const is_dir = info.kind == Kind.Directory
+
+    const root = match {
+        is_dir => norm,
+        _ => strings.replaceAll(path.dirname(norm), "\\", "/")
+    }
+
+    const walked = walkSources({ root })
+
+    if (walked.error_msg.is_not_empty) {
+        return {
+            root,
+            tests: [],
+            all_sources: [],
+            changed: [],
+            error_msg: walked.error_msg
+        }
+    }
+
+    const tests = match {
+        is_dir => walked.tests,
+        isSource(norm) => [norm],
+        _ => []
+    }
+
+    const since = in.since
+
+    if (since.is_null || since.is_empty) {
+        return {
+            root,
+            tests,
+            all_sources: walked.all_sources,
+            changed: in.changed,
+            error_msg: ""
+        }
+    }
+
+    const git_res = gitDiff({ root, ref: since })
+
+    if (git_res.error_msg.is_not_empty) {
+        return {
+            root,
+            tests: [],
+            all_sources: [],
+            changed: [],
+            error_msg: git_res.error_msg
+        }
+    }
+
+    return {
+        root,
+        tests,
+        all_sources: walked.all_sources,
+        changed: in.changed.concat(git_res.files).value,
+        error_msg: ""
+    }
+}
+
+function isSource(file: string): bool {
+    return strings.endsWith(file, ".zx") || strings.endsWith(file, ".rx")
+}

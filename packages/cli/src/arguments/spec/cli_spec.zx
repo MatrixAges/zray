@@ -1,8 +1,10 @@
+import { OptionKind } from "std:cli"
+
 import checkCommands from "./check_commands"
 import compileCommands from "./compile_commands"
 import toolCommands from "./tool_commands"
 
-import type { CliSpec } from "std:cli"
+import type { CliSpec, CommandSpec } from "std:cli"
 
 export type Input = u8
 
@@ -11,10 +13,89 @@ export type Output = CliSpec
 export default function (in: Input): Output {
     const core = compileCommands(0).concat(checkCommands(0)).value
 
+    const test_cmd: CommandSpec = {
+        name: "test",
+        summary: "Classify, cache, and run affected tests",
+        description: "Classify, cache, and run affected tests",
+        parent: 0,
+        options: [
+            {
+                name: "path",
+                kind: OptionKind.Positional,
+                value_name: "path",
+                default_value: ".",
+                description: "Test module or directory path"
+            },
+            {
+                name: "project",
+                kind: OptionKind.String,
+                value_name: "pkg.yaml",
+                description: "Optional package manifest path"
+            },
+            {
+                name: "changed",
+                kind: OptionKind.StringList,
+                value_name: "file",
+                description: "Changed source file for incremental test routing"
+            },
+            {
+                name: "since",
+                kind: OptionKind.String,
+                value_name: "ref",
+                description: "Git ref to compute changed files via git diff"
+            },
+            {
+                name: "all-reaching",
+                kind: OptionKind.Flag,
+                description: "Run transitive closure instead of 1-hop routing"
+            },
+            {
+                name: "no-test-cache",
+                kind: OptionKind.Flag,
+                description: "Bypass the test verdict cache"
+            },
+            {
+                name: "classify-only",
+                kind: OptionKind.Flag,
+                description: "Classify tests without compiling or running them"
+            },
+            {
+                name: "target",
+                kind: OptionKind.String,
+                value_name: "triple",
+                description: "Target architecture triple"
+            },
+            {
+                name: "optimize",
+                kind: OptionKind.Enum,
+                value_name: "mode",
+                choices: [
+                    "debug",
+                    "safe",
+                    "fast",
+                    "small"
+                ],
+                default_value: "safe",
+                description: "Code optimization level"
+            },
+            {
+                name: "cache-dir",
+                kind: OptionKind.String,
+                value_name: "dir",
+                description: "Override test verdict cache directory"
+            },
+            {
+                name: "json",
+                kind: OptionKind.Flag,
+                description: "Emit structured JSON output"
+            }
+        ]
+    }
+
     return {
         name: "zxc",
         description: "zray compiler and package toolchain",
         root_executable: true,
-        commands: core.concat(toolCommands(0)).value
+        commands: core.concat(toolCommands(0)).value.push(test_cmd).value
     }
 }

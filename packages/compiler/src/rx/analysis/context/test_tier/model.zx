@@ -1,0 +1,50 @@
+import type { Expressions } from "core/expression_table/model"
+import type { Complete } from "core/function_table/complete"
+import type { Stores } from "core/store_table/model"
+import type { Table as TypeTable } from "core/type_table/model"
+
+export enum TestTier {
+    Pure,
+    TargetPure,
+    Sandboxed,
+    HostEffectful,
+    Uncacheable
+}
+
+export type ProviderBinding = { capability: string, provider: string }
+
+export type Input = {
+    functions: Complete,
+    table: TypeTable,
+    native_specifiers: string[],
+    entry_expressions: Expressions,
+    entry_stores: Stores,
+    entry_roots: u32[],
+    provider_bindings: ProviderBinding[],
+    is_gateway: bool,
+    windows: bool
+}
+
+export type Output = {
+    tier: TestTier,
+    cacheable: bool,
+    transitive_ir_digest: string,
+    provider_bindings_digest: string,
+    capabilities: string[],
+    has_os: bool,
+    has_state: bool,
+    has_ffi: bool
+}
+
+export enum Chunk {
+    Raw(u8[]),
+    U64(u64),
+    U32(u32),
+    OptU32(u32?),
+    OptString(string?),
+    U32s(u32[]),
+    OptU32s(u32?[]),
+    Bools(bool[]),
+    Strings(string[]),
+    OptStrings(string?[])
+}

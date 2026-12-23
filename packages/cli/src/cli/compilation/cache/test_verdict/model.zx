@@ -1,0 +1,43 @@
+export enum TestTier {
+    Pure,
+    TargetPure,
+    Sandboxed,
+    HostEffectful,
+    Uncacheable
+}
+
+export type KeyInput = {
+    tier: TestTier,
+    compiler_digest: string,
+    target_triple: string,
+    opt_mode: string,
+    transitive_ir_digest: string,
+    provider_bindings_digest: string
+}
+
+export type VerdictRecord = {
+    version: u32,
+    tier: TestTier,
+    cache_key: string,
+    passed: bool,
+    exit_code: i32,
+    duration_ms: u64,
+    transitive_ir_digest: string,
+    provider_bindings_digest: string
+}
+
+export type DecodeInput = { bytes: u8[], expected_key: string, expected_tier: TestTier }
+
+export enum CodecInput {
+    Encode(VerdictRecord),
+    Decode(DecodeInput)
+}
+
+export type CodecOutput = {
+    json: string,
+    hit: bool,
+    exit_code: i32,
+    duration_ms: u64
+}
+
+export const schema_version: u32 = 1

@@ -245,6 +245,7 @@ const Transaction = struct {
 
         self.output.local_refs = try state.local_refs.toOwnedSlice(state.allocator);
         self.output.local_states = try state.local_states.toOwnedSlice(state.allocator);
+        self.output.provider_bindings = try state.provider_bindings.toOwnedSlice(state.allocator);
 
         if (self.keep_skipped) self.reuse.finish(state, self.selected, self.sources);
     }

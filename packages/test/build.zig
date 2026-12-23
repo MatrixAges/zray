@@ -1888,6 +1888,7 @@ pub fn build(b: *std.Build) void {
     test_step.dependOn(standard_step);
     test_step.dependOn(@import("build/test_doubles.zig").add(b, cli_dependency));
     test_step.dependOn(@import("build/bt8_security.zig").add(b, cli_dependency));
+    test_step.dependOn(@import("build/bt9_test_tier.zig").add(b, cli_dependency));
 
     const verify_step = @import("build/verify.zig").add(b, cli_dependency);
 

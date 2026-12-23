@@ -8,12 +8,12 @@
 
 ## Latest Completed Wave
 
-- [wave-587.md](waves/wave-587.md)：完成 `BT-8`（平台无关 `IoKind` 10 类错误分类、`std:fs`/`std:test/fs`/`std:process.argvBytes`/`std:cli.parseBytes` 原始 `u8[]` 字节路径全链路、`<Provider>` `Capture`/`Task` 错误集扩宽与 `StoreContext` 捕获边界修复、纯 ZX SipHash-1-3 与抗 HashDoS `std:secure_map`、HTTP/1.1 & WS 防 DoS 加固）；`packages/{compiler,cli}`、`smoke_stage1.py` (`11.67s / 429MB`)、`test-gateway-reactor` (80/80)、`test-gateway` (105/105)、`test-standard-test-doubles` (9/9)、`test-standard-bt8-security` (4/4)、`test-state`、`test:rules` (53/53)、`format:check`、`AUDIT=PASS PLAN=OK`、`REPO_RULES=PASS`。
+- [wave-588.md](waves/wave-588.md)：完成 `BT-9`（5 级 `TestTier` 纯度自动分级、无 Span 规范 IR + `<Provider>` 指纹 BLAKE3 裁决缓存、`zxc test` 全套纯 ZX/RX 执行引擎与 1-Hop / `--all-reaching` 增量选测路由，`std:sys/process` 跨 ABI `columns.view` 适配）；`packages/compiler`、`smoke_stage1.py` (`11.63s / 424MB / 14.60MB`)、`packages/cli`、`test-standard-bt9-test-tier` (3/3)、`test-standard-bt8-security` (4/4)、`test-standard-test-doubles` (9/9)、`test:rules` (53/53)、`format:check`、`AUDIT=PASS PLAN=OK`、`REPO_RULES=PASS`。
 
 ## Next Queue
 
-1. **分级测试缓存、薄宿主去重与硬件布局性能里程碑（`BT-9` + `DX-37` → `BT-10..25`）**：
-    - `BT-9`（`TestTier` 5 级测试纯度自动分级缓存与 1-Hop 增量路由）、`DX-37`（`audit_wave.py` 豁免说明 + 统一 `ZXC_RT_*` 调试运行时去重）；
+1. **薄宿主去重、编译器诊断增强与硬件布局性能里程碑（`DX-37` + `DX-38(2)` → `BT-10..25`）**：
+    - `DX-37`（`audit_wave.py` 新增规则自查提示与统一 `ZXC_RT_*` 调试运行时去重）、`DX-38(2)`（`find_subsequent_ref.zx` 结构体展开死字段盲区修复 + `classify_expr.zx` 同类型 `.map()` 告警；`DX-38(3)` `enter.zx:55-75` 暂不动）；
     - `BT-10..25`（每项硬件与性能改造均经 `skills/blood-as-teacher/scripts/run_bench.py` 与 `run_subsystems.py --group BT-XX --assert-target` 过线）；
     - `BIR-0..4` 与 `GBIR-0..5`（`BIRv1`、`bir_verify`、早截断缓存与可选 GPU 微型模型闭环）。
 2. **其余编译器架构整改与全量自举收口直至 `docs/todos_self_hosted.md` 100% 清零**：

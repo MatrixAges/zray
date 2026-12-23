@@ -17,6 +17,17 @@
             </If>
         </Case>
 
+        <Case value={Facade.Operation.TestTier}>
+            <If on={$in.test_tier.is_not_null}>
+                <Call
+                    fn="@/rx/analysis/context/test_tier"
+                    in={$in.test_tier}
+                />
+
+                <Return value={{ test_tier: $ctx.test_tier }} />
+            </If>
+        </Case>
+
         <Case value={Facade.Operation.LibraryExportEffects}>
             <If on={$in.library_export_effects.is_not_null}>
                 <Call fn="@/library/interface/effects" in={$in.library_export_effects} />

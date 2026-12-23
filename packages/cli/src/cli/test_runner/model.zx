@@ -1,0 +1,123 @@
+import type { TestTier } from "../compilation/cache/test_verdict"
+import type { Token } from "../inspect/model"
+
+export type SourceToken = Token
+
+export type SkippedEntry = { entry: string, reason: string }
+
+export type PlanInput = {
+    path: string,
+    changed: string[],
+    since?: string,
+    all_reaching: bool,
+    cache_dir?: string,
+    self_exe: string
+}
+
+export type PlanOutput = {
+    ok: bool,
+    root: string,
+    compiler_digest: string,
+    cache_dir: string,
+    selected: string[],
+    skipped: SkippedEntry[],
+    error_msg: string
+}
+
+export type DiscoverInput = { path: string, changed: string[], since?: string }
+
+export type DiscoverOutput = {
+    root: string,
+    tests: string[],
+    all_sources: string[],
+    changed: string[],
+    error_msg: string
+}
+
+export type RouteInput = {
+    root: string,
+    tests: string[],
+    all_sources: string[],
+    changed: string[],
+    all_reaching: bool
+}
+
+export type RouteOutput = { selected: string[], skipped: SkippedEntry[] }
+
+export type DepGraph = { canon: string[], deps: u64[][], rev: u64[][] }
+
+export type TestEntryResult = {
+    entry: string,
+    tier: TestTier,
+    cacheable: bool,
+    cache_key: string,
+    transitive_ir_digest: string,
+    provider_bindings_digest: string,
+    capabilities: string[],
+    has_os: bool,
+    has_state: bool,
+    has_ffi: bool,
+    status: string,
+    exit_code: i32,
+    duration_ms: u64,
+    diagnostic: string
+}
+
+export type CacheCheckInput = {
+    entry: string,
+    tier: TestTier,
+    cacheable: bool,
+    compiler_digest: string,
+    target_triple: string,
+    opt_mode: string,
+    transitive_ir_digest: string,
+    provider_bindings_digest: string,
+    capabilities: string[],
+    has_os: bool,
+    has_state: bool,
+    has_ffi: bool,
+    classify_ok: bool,
+    diagnostic: string,
+    cache_dir: string,
+    no_test_cache: bool,
+    classify_only: bool
+}
+
+export type CacheCheckOutput = {
+    need_build: bool,
+    bin_path: string,
+    cache_key: string,
+    hit_result?: TestEntryResult
+}
+
+export type ExecInput = {
+    entry: string,
+    tier: TestTier,
+    cacheable: bool,
+    cache_key: string,
+    transitive_ir_digest: string,
+    provider_bindings_digest: string,
+    capabilities: string[],
+    has_os: bool,
+    has_state: bool,
+    has_ffi: bool,
+    cache_dir: string,
+    bin_path: string,
+    cwd: string,
+    built: bool,
+    build_diagnostic: string,
+    no_test_cache: bool
+}
+
+export type ReportInput = {
+    root: string,
+    compiler_digest: string,
+    target: string,
+    optimize: string,
+    classify_only: bool,
+    selected: TestEntryResult[],
+    skipped: SkippedEntry[],
+    json_mode: bool
+}
+
+export type ReportOutput = { ok: bool, text: string }

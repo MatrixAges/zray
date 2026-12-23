@@ -1,38 +1,31 @@
 # 行为健康诊断
 
-- **最新更新时间**：`2026-12-23 09:05`
-- **当前状态**：**轻度偏航（无硬止损指令；`07:06` 诊断项已在 `BT-4` 全部修复，当前在途 `plan-585` `BT-6` 进展正常，但检出 1 处未提交的编译器路径前缀特判需立即改为结构化授权。严禁切新会话、严禁放宽红线）**
+- **最新更新时间**：`2026-12-23 11:08`
+- **当前状态**：**健康 / 无待处理纠偏项（`09:05` 路径前缀特判已于 `BT-6` 清除；`BT-6`/`BT-7`/`BT-8` 完整交付，用户 `10:16` 指示「关闭codex委托者」已生效，当前 `BT-9` 在途验证顺利；仅登记 `DX-38(2)` 新增落点与 `smoke` 耗时裕量观测）**
 - **目标会话**：`11aa87e1-3710-49b5-ba56-3bbfc5b59495`（手动 `/goal` 会话，严禁开新会话、严禁调 `relay_goal_session.py`；严禁放宽 `scripts/smoke_stage1.py` 默认阈值 `1200MB / 12.0s`）
 
 ## 1. 上轮异常复核（全部已清零）
 
-- **`07:06` 两项 `BT-4` 语义缺陷已修复（`f08032af5`）**：
-    - `packages/genz/src/analysis/store/epoch/rt_debug_flags.zx` 已对齐 `payload_mask = 127`（`& 0x7f`）、`val[0] != 0 && val[0] != 48`（`'0'`）与 `.acquire`/`.release` 原子序。
-    - `packages/core/src/memory/arena_debug_hooks.zig` 已移除刚 `rt.poison` 即对同片新缓冲 `rt.verify` 的无效自检。
-- **`BT-4` / `BT-5` 节奏健康**：按完整模块提交（`BT-4` `+3,892/-173`、`BT-5` `+2,008/-48`），pinned `stage0`（`w579-stage3`，`14.28 MB`）未被无关重编，默认红线 `1200MB / 12.0s` 与 `-Dgenerated-partitions=4` 完好，`packages/skills/` 保持 absent，子代理清理完整（`431` 派发 / `431` 回收）。
+- **`09:05` `DX-38(1)` 路径前缀特判已彻底清除（`7ddd78c14`）**：
+    - `packages/compiler/src/rx/analysis/state_hooks/listener_plan/check_callee_stores.zx` 已无 `"$store.std/src/test_doubles/"` 白名单，全仓 `packages/{compiler,genz,cli}/src` 搜索 `test_doubles` 为 `0` 命中。
+    - `packages/compiler/src/rx/analysis/context/validate_cap_provider.zx` 已统一复用 `capability_descriptors.zx`。
+- **用户新指令响应到位**：`10:16` 指示「关闭codex委托者」后，`42ad964ff` 已将 `AGENTS.md` 切回 `CODEX_DELEGATION=off`，`plan-588`（`BT-9`）已采用 3 路内置 `Gemini Hydrogen (High)` 子代理完成并全部清理回收。
+- **阶段交付节奏健康**：`BT-6`（`+2,798/-131`）、`BT-7`（`+4,052/-4`，零 prod Zig）、`BT-8`（`+2,223/-104`）均按完整模块交付；`BT-9` 编译器单测、`bootstrap-stage` 与 `smoke_stage1.py`（`11.63s / 426MB / 14.60MB`）已过，正在跑 `packages/cli` 构建与测试。
 
-## 2. 本轮实证异常与深层瓶颈（`(g)` 信号）
+## 2. 本轮实证观察（`(g)` 源码深挖，已合入 `DX-38`）
 
-1. **未提交的路径前缀特判绕过（归类：已有能力的局部缺陷/特判补丁，已登记 `DX-38(1)`）**：
-    - `packages/compiler/src/rx/analysis/state_hooks/listener_plan/check_callee_stores.zx:39-41` 新增：
-      `if (strings.startsWith(check_id, "$store.std/src/test_doubles/")) { return true }`
-    - 这违背 `AR-15`“严禁按路径前缀特判”的编译器原则，且让用户自定义的有状态 `<Provider>` 替身无法享有同等行为。
-    - 同时 `packages/compiler/src/rx/analysis/context/validate_cap_provider.zx:37-41` 硬编码 `"log" => "logger"` / `"time" => "clock"` 别名映射，后续应收敛到单一能力描述符表。
-2. **结构体展开覆写字段死性盲区导致 25 处 `copy(...)`（归类：编译器分析盲区，已登记 `DX-38(2)`）**：
-    - `packages/genz/src/analysis/loop_copy/find_subsequent_ref.zx:23-47,76-94` 未在 `{ ...tree, mtimes: next_mtimes }` 等后续整结构体展开中将显式覆写的同名字段判为死亡，迫使 `packages/std/src/test_doubles/fs/{put,move,remove,ensure_dirs,chmod}.zx` 等写入 25 处显式 `copy(...)`（`fs/move.zx` 单文件 7 处），并波及调用方 `archive_entry.rx`。
-3. **包内有状态 ZX 辅助函数受限（归类：语言边界待确认，已登记 `DX-38(3)` 标注待用户确认）**：
-    - `packages/compiler/src/zx/analysis/analyzer/expressions/traversal/imported/enter/enter.zx:55-75` 仅放行 `__zx_eff_defer` / `__zx_listener_` 前缀的 ZX→ZX 有状态调用，导致 `std:test/*` 五套替身被迫拆出纯函数并在各导出入口重复读写状态。
-4. **命中存量 `AR-3`（已校准行号 `assume_capacity.zx:50-77`）**：
-    - `std:test/random/random_uuid_v4.zx` 在 Zig 编译期触发 `packages/genz/src/analysis/collections/workflow/assume_capacity.zx:54` 的 `@compileError("error[ownership-conflict]: expected unique list storage")` 及 10+ 条 `unreachable code` 级联报错。
+1. **`DX-38(2)` 结构体展开覆写死性盲区新增 13 处落点（合计 38 处 `copy(...)`）**：
+    - 除 `std:test/{fs,log}` 既有 25 处外，`BT-8` `packages/std/src/secure_map/{set,delete}.zx` 新增 9 处（`set.zx:15,26-29`、`delete.zx:22-24,46`），`BT-7` `packages/test/src/verify/fsm/push_transition.zx:25-28` 新增 4 处，根因仍为 `packages/genz/src/analysis/loop_copy/find_subsequent_ref.zx:23-47,76-94`。
+2. **同型 `.map()` `WarningKind.ListMap` 误导（已补入 `DX-38(2)`）**：
+    - `packages/compiler/src/rx/analysis/context/remap_cap_types.zx:68,69,145` 是全仓仅有的 3 处 `copy(...).map(...)`，经查源于 `packages/genz/src/analysis/loop_copy/classify_expr.zx:197` 对 `TransformKind.Map && same_type` 触发 `WarningKind.ListMap`（邻文件 `cap_type_order.zx:16` 异型 `.map()` 无需 `copy()`）。
+3. **小项记录（非阻断）**：
+    - `smoke_stage1.py` 峰值内存稳在 `426–429MB`，但耗时较 pinned `w579`（`11.37–11.39s`）上移至 `11.63–11.67s`（距 `12.0s` 硬红线仅余 `0.33–0.37s`），后续 `BT-10+` 需盯紧裕量；体积 `14.28MB → 14.60MB`（信息性记录）。
+    - `packages/compiler/src/rx/analysis/context/test_tier/classify.zx:130-132` 将 `std:sys/crypto` 的 `__zx_cap_*`（含 `blake3File`/`blake3UpdateFile`）统一标为 `"random"`，不影响 `HostEffectful` 分类安全性，后续可顺手细分为 `"fs"`/`"random"`。
 
-## 3. 纠偏与后续指令
+## 3. 后续建议
 
-1. **移除 `check_callee_stores.zx:39-41` 的 `"$store.std/src/test_doubles/"` 路径前缀特判**：
-    - 改为基于 `<Provider>` 绑定/替换关系结构化授权 provider 引入的状态槽位（若本次 `BT-6` 已在提交中，则在下一笔紧跟修正提交中彻底清除该特判，严禁把路径前缀白名单当作长期方案留存）。
-    - 不要擅自修改 `enter.zx:55-75` 放宽 ZX→ZX 有状态互调边界（`DX-38(3)` 已标“待用户确认后启动实现”）。
-2. **`DX-38` 与 `AR-3` 行号修正已干净合入 `docs/todos_self_hosted.md`**：
-    - 本轮无需活跃会话重复追加 `DX-38`；继续按 `DX-37`（统一 `ZXC_RT_*` 调试运行时与 `--diagnosis-gate` 豁免说明，勿再为压 `<= 50` 行人为碎拆内聚 Zig 文件）和后续队列正常推进。
-3. **保持现有健康节奏**：继续严守按完整模块/子系统提交、零放宽红线与空闲隔离测量原则。
+- 继续原任务收口 `BT-9` 并按既定队列推进 `DX-37` / `BT-10+`（无需重开会话或调整门限）；`DX-38(3)` 仍维持“待用户确认后启动实现”，勿擅自放宽。
+- `DX-38` 已由监控员安全原地更新至 [docs/todos_self_hosted.md](todos_self_hosted.md)，无需重复追加。
 
 ## 4. 使用说明
 

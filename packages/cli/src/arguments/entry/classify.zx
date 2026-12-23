@@ -3,7 +3,14 @@ import strings from "std:string"
 
 import commandsInfoJson from "../commands_info"
 import prepareArgv from "../prepare_argv"
-import { buildCliSpec, cmd_map, cmd_profile, cmd_root, cmd_show } from "../spec"
+import {
+    buildCliSpec,
+    cmd_map,
+    cmd_profile,
+    cmd_root,
+    cmd_show,
+    cmd_test
+} from "../spec"
 import check from "./check"
 import {
     command_check,
@@ -11,6 +18,7 @@ import {
     command_package,
     command_profile,
     command_show,
+    command_test,
     command_report_unreferenced,
     flag_help
 } from "./const"
@@ -21,6 +29,7 @@ import packageRequest from "./package"
 import profileRequest from "./profile"
 import reportUnreferenced from "./report_unreferenced"
 import showRequest from "./show"
+import testRequest from "./test"
 
 import type { CliSpec, ParseSuccess } from "std:cli"
 import type { Request } from "./model"
@@ -65,6 +74,21 @@ export default function (in: Input): Output {
 
     if (head == command_profile) {
         return parseTool(in, cmd_profile, ["--project", "--compare", "--out-json"])
+    }
+
+    if (head == command_test) {
+        return parseTool(
+            in,
+            cmd_test,
+            [
+                "--project",
+                "--changed",
+                "--since",
+                "--target",
+                "--optimize",
+                "--cache-dir"
+            ]
+        )
     }
 
     if (!hasHelpFlag(in)) {
@@ -129,7 +153,13 @@ function matchedTool(
     ok: ParseSuccess
 ): Output {
     const command_id = ok.command_id
-    const dup = dupFlags({ argv: argv.tail, value_flags, repeatable_flags: [] })
+
+    const repeatable: string[] = match command_id {
+        cmd_test => ["--changed"],
+        _ => []
+    }
+
+    const dup = dupFlags({ argv: argv.tail, value_flags, repeatable_flags: repeatable })
 
     if (dup.is_not_null) {
         return {
@@ -147,7 +177,8 @@ function matchedTool(
     return match {
         command_id == cmd_map => mapRequest(ok),
         command_id == cmd_show => showRequest(ok),
-        _ => profileRequest(ok)
+        command_id == cmd_profile => profileRequest(ok),
+        _ => testRequest(ok)
     }
 }
 
@@ -178,6 +209,9 @@ function isValueFlag(token: string): bool {
         "--out-json",
         "--root",
         "--project",
+        "--changed",
+        "--since",
+        "--cache-dir",
         "--solver",
         "--mode",
         "--host",

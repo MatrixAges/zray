@@ -1,0 +1,158 @@
+import strings from "std:string"
+
+import { TestTier } from "../compilation/cache/test_verdict"
+import { quote } from "../profile"
+
+import type {
+    ReportInput,
+    ReportOutput,
+    SkippedEntry,
+    TestEntryResult
+} from "./model"
+
+export type Input = ReportInput
+
+export type Output = ReportOutput
+
+export default function (in: Input): Output {
+    const counts = summarize(in.selected, in.skipped)
+    const ok = counts.failed.is_zero
+
+    if (in.json_mode) {
+        const head_a = `"ok":${boolText(ok)},"root":${quote(in.root)}`
+
+        const head_b =
+            `"compiler_digest":${quote(in.compiler_digest)},"target":${quote(in.target)}`
+
+        const head_c =
+            `"optimize":${quote(in.optimize)},"classify_only":${boolText(in.classify_only)}`
+
+        const sel_rows = in.selected.map(row => formatEntryJson(row)).value
+
+        const skip_rows = in.skipped.map(
+            row => `{"entry":${quote(row.entry)},"reason":${quote(row.reason)}}`
+        ).value
+
+        const sel_arr = strings.join(",", sel_rows)
+        const skip_arr = strings.join(",", skip_rows)
+        const sum_json = formatSummaryJson(counts)
+
+        return {
+            ok,
+            text:
+                `{${head_a},${head_b},${head_c},"selected":[${sel_arr}],"skipped":[${skip_arr}],"summary":${sum_json}}\n`
+        }
+    }
+
+    const lines = in.selected.map(row => formatEntryText(row)).value
+
+    const skip_lines =
+        in.skipped.map(row => `  SKIP ${row.entry} (${row.reason})\n`).value
+
+    const body = strings.join("", lines.concat(skip_lines).value)
+
+    const summary_line =
+        `total=${counts.total} selected=${counts.selected} skipped=${counts.skipped} passed=${counts.passed} cached=${counts.cached} failed=${counts.failed}\n`
+
+    return { ok, text: `${body}${summary_line}` }
+}
+
+function summarize(selected: TestEntryResult[], skipped: SkippedEntry[]): {
+    total: u64,
+    selected: u64,
+    skipped: u64,
+    passed: u64,
+    cached: u64,
+    failed: u64
+} {
+    return loop({
+        i: 0,
+        passed: 0,
+        cached: 0,
+        failed: 0
+    }, {
+        while: s => s.i < selected.length,
+        next: s => {
+            const st = selected[s.i].status
+
+            if (st == "pass") {
+                s.passed += 1
+            } else if (st == "cached") {
+                s.cached += 1
+            } else if (st == "fail" || st == "compile_error") {
+                s.failed += 1
+            }
+
+            s.i += 1
+        },
+        return: s => ({
+            total: selected.length + skipped.length,
+            selected: selected.length,
+            skipped: skipped.length,
+            passed: s.passed,
+            cached: s.cached,
+            failed: s.failed
+        })
+    })
+}
+
+function formatEntryJson(row: TestEntryResult): string {
+    const a = `"entry":${quote(row.entry)},"tier":${quote(tierName(row.tier))}`
+
+    const b =
+        `"cacheable":${boolText(row.cacheable)},"cache_key":${quote(row.cache_key)}`
+
+    const c =
+        `"transitive_ir_digest":${quote(row.transitive_ir_digest)},"provider_bindings_digest":${quote(row.provider_bindings_digest)}`
+
+    const caps = strings.join(",", row.capabilities.map(x => quote(x)).value)
+
+    const d =
+        `"capabilities":[${caps}],"has_os":${boolText(row.has_os)},"has_state":${boolText(row.has_state)},"has_ffi":${boolText(row.has_ffi)}`
+
+    const e =
+        `"status":${quote(row.status)},"exit_code":${row.exit_code},"duration_ms":${row.duration_ms},"diagnostic":${quote(row.diagnostic)}`
+
+    return `{${a},${b},${c},${d},${e}}`
+}
+
+function formatSummaryJson(
+    sum: {
+        total: u64,
+        selected: u64,
+        skipped: u64,
+        passed: u64,
+        cached: u64,
+        failed: u64
+    }
+): string {
+    const a = `"total":${sum.total},"selected":${sum.selected},"skipped":${sum.skipped}`
+    const b = `"passed":${sum.passed},"cached":${sum.cached},"failed":${sum.failed}`
+
+    return `{${a},${b}}`
+}
+
+function formatEntryText(row: TestEntryResult): string {
+    const tier = tierName(row.tier)
+
+    const diag = match {
+        row.diagnostic.is_not_empty => `\n    ${row.diagnostic}`,
+        _ => ""
+    }
+
+    return `  ${row.status} ${row.entry} [${tier}] (${row.duration_ms}ms)${diag}\n`
+}
+
+function tierName(tier: TestTier): string {
+    return match tier {
+        TestTier.Pure => "Pure",
+        TestTier.TargetPure => "TargetPure",
+        TestTier.Sandboxed => "Sandboxed",
+        TestTier.HostEffectful => "HostEffectful",
+        TestTier.Uncacheable => "Uncacheable"
+    }
+}
+
+function boolText(flag: bool): string {
+    return flag ? "true" : "false"
+}

@@ -1,0 +1,56 @@
+import crypto from "std:crypto/blake3"
+import encoding from "std:encoding"
+import strings from "std:string"
+
+import { TestTier } from "./model"
+
+import type { KeyInput } from "./model"
+
+export type Input = KeyInput
+
+export type Output = string
+
+export default function (in: Input): Output {
+    if (in.tier == TestTier.HostEffectful || in.tier == TestTier.Uncacheable) {
+        return ""
+    }
+
+    const parts = match in.tier {
+        TestTier.Pure => [
+            "bt9-v1\0Pure\0",
+            in.compiler_digest,
+            "\0",
+            in.opt_mode,
+            "\0",
+            in.transitive_ir_digest,
+            "\0",
+            in.provider_bindings_digest
+        ],
+        TestTier.TargetPure => [
+            "bt9-v1\0TargetPure\0",
+            in.compiler_digest,
+            "\0",
+            in.target_triple,
+            "\0",
+            in.opt_mode,
+            "\0",
+            in.transitive_ir_digest,
+            "\0",
+            in.provider_bindings_digest
+        ],
+        _ => [
+            "bt9-v1\0Sandboxed\0",
+            in.compiler_digest,
+            "\0",
+            in.target_triple,
+            "\0",
+            in.opt_mode,
+            "\0",
+            in.transitive_ir_digest,
+            "\0",
+            in.provider_bindings_digest
+        ]
+    }
+
+    return encoding.encodeHex(crypto.blake3(strings.concatAll(parts).bytes))
+}

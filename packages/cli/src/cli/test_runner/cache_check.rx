@@ -1,0 +1,128 @@
+<Module>
+    <Type from="model" as="Runner" />
+    <Type from="../compilation/cache/test_verdict" as="Verdict" />
+
+    <Args in={Runner.CacheCheckInput} out={Runner.CacheCheckOutput} />
+
+    <Call
+        fn="../compilation/cache/test_verdict.cacheKey"
+        in={{
+            tier: $in.tier,
+            compiler_digest: $in.compiler_digest,
+            target_triple: $in.target_triple,
+            opt_mode: $in.opt_mode,
+            transitive_ir_digest: $in.transitive_ir_digest,
+            provider_bindings_digest: $in.provider_bindings_digest
+        }}
+    />
+
+    <If on={!$in.classify_ok}>
+        <Return
+            value={{
+                need_build: false,
+                bin_path: "",
+                cache_key: $ctx.cacheKey,
+                hit_result: {
+                    entry: $in.entry,
+                    tier: $in.tier,
+                    cacheable: $in.cacheable,
+                    cache_key: $ctx.cacheKey,
+                    transitive_ir_digest: $in.transitive_ir_digest,
+                    provider_bindings_digest: $in.provider_bindings_digest,
+                    capabilities: $in.capabilities,
+                    has_os: $in.has_os,
+                    has_state: $in.has_state,
+                    has_ffi: $in.has_ffi,
+                    status: "compile_error",
+                    exit_code: 1,
+                    duration_ms: 0,
+                    diagnostic: $in.diagnostic
+                }
+            }}
+        />
+    </If>
+
+    <If on={$in.classify_only}>
+        <Return
+            value={{
+                need_build: false,
+                bin_path: "",
+                cache_key: $ctx.cacheKey,
+                hit_result: {
+                    entry: $in.entry,
+                    tier: $in.tier,
+                    cacheable: $in.cacheable,
+                    cache_key: $ctx.cacheKey,
+                    transitive_ir_digest: $in.transitive_ir_digest,
+                    provider_bindings_digest: $in.provider_bindings_digest,
+                    capabilities: $in.capabilities,
+                    has_os: $in.has_os,
+                    has_state: $in.has_state,
+                    has_ffi: $in.has_ffi,
+                    status: "classified",
+                    exit_code: 0,
+                    duration_ms: 0,
+                    diagnostic: ""
+                }
+            }}
+        />
+    </If>
+
+    <If on={!$in.no_test_cache && $in.cacheable && $ctx.cacheKey.is_not_empty}>
+        <Call
+            fn="cache_store.readVerdictBytes"
+            in={{ cache_dir: $in.cache_dir, cache_key: $ctx.cacheKey }}
+        />
+
+        <If on={$ctx.readVerdictBytes.is_not_null}>
+            <Call
+                fn="../compilation/cache/test_verdict.codec"
+                in={Verdict.CodecInput.Decode({
+                    bytes: $ctx.readVerdictBytes,
+                    expected_key: $ctx.cacheKey,
+                    expected_tier: $in.tier
+                })}
+            />
+
+            <If on={$ctx.codec.hit}>
+                <Return
+                    value={{
+                        need_build: false,
+                        bin_path: "",
+                        cache_key: $ctx.cacheKey,
+                        hit_result: {
+                            entry: $in.entry,
+                            tier: $in.tier,
+                            cacheable: $in.cacheable,
+                            cache_key: $ctx.cacheKey,
+                            transitive_ir_digest: $in.transitive_ir_digest,
+                            provider_bindings_digest: $in.provider_bindings_digest,
+                            capabilities: $in.capabilities,
+                            has_os: $in.has_os,
+                            has_state: $in.has_state,
+                            has_ffi: $in.has_ffi,
+                            status: "cached",
+                            exit_code: $ctx.codec.exit_code,
+                            duration_ms: $ctx.codec.duration_ms,
+                            diagnostic: ""
+                        }
+                    }}
+                />
+            </If>
+        </If>
+    </If>
+
+    <Call
+        fn="cache_store.prepareBinPath"
+        in={{ cache_dir: $in.cache_dir, cache_key: $ctx.cacheKey, entry: $in.entry }}
+    />
+
+    <Return
+        value={{
+            need_build: true,
+            bin_path: $ctx.prepareBinPath,
+            cache_key: $ctx.cacheKey,
+            hit_result: null
+        }}
+    />
+</Module>

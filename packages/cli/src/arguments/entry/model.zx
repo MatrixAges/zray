@@ -28,6 +28,20 @@ export type ProfileOptions = {
     json_mode: bool
 }
 
+export type TestOptions = {
+    path: string,
+    project?: string,
+    changed: string[],
+    since?: string,
+    all_reaching: bool,
+    no_test_cache: bool,
+    classify_only: bool,
+    target?: string,
+    optimize: string,
+    cache_dir?: string,
+    json_mode: bool
+}
+
 export enum Action {
     Compilation,
     Help,
@@ -44,7 +58,8 @@ export enum Action {
     ReportUnreferenced,
     Map,
     Show,
-    Profile
+    Profile,
+    Test
 }
 
 export type Request = {
@@ -57,5 +72,6 @@ export type Request = {
     report_unreferenced?: ReportUnreferencedOptions,
     map?: MapOptions,
     show?: ShowOptions,
-    profile?: ProfileOptions
+    profile?: ProfileOptions,
+    test_opts?: TestOptions
 }

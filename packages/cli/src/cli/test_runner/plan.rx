@@ -1,0 +1,53 @@
+<Module>
+    <Type from="model" as="Runner" />
+
+    <Args in={Runner.PlanInput} out={Runner.PlanOutput} />
+
+    <Call fn="discover" in={{ path: $in.path, changed: $in.changed, since: $in.since }} />
+
+    <If on={$ctx.discover.error_msg.is_not_empty}>
+        <Return
+            value={{
+                ok: false,
+                root: $ctx.discover.root,
+                compiler_digest: "",
+                cache_dir: "",
+                selected: [],
+                skipped: [],
+                error_msg: $ctx.discover.error_msg
+            }}
+        />
+    </If>
+
+    <Call
+        fn="route"
+        in={{
+            root: $ctx.discover.root,
+            tests: $ctx.discover.tests,
+            all_sources: $ctx.discover.all_sources,
+            changed: $ctx.discover.changed,
+            all_reaching: $in.all_reaching
+        }}
+    />
+
+    <Call
+        fn="prepare_paths"
+        in={{
+            self_exe: $in.self_exe,
+            root: $ctx.discover.root,
+            cache_dir: $in.cache_dir
+        }}
+    />
+
+    <Return
+        value={{
+            ok: true,
+            root: $ctx.discover.root,
+            compiler_digest: $ctx.prepare_paths.compiler_digest,
+            cache_dir: $ctx.prepare_paths.cache_dir,
+            selected: $ctx.route.selected,
+            skipped: $ctx.route.skipped,
+            error_msg: ""
+        }}
+    />
+</Module>

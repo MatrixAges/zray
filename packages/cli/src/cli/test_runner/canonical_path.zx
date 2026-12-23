@@ -1,0 +1,23 @@
+import fs from "std:fs"
+import path from "std:path"
+import strings from "std:string"
+
+export type Input = { base: string, raw: string }
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const resolved = match {
+        path.isAbsolute(in.raw) => path.normalize(in.raw),
+        path.isAbsolute(in.base) => path.resolve({ cwd: in.base, paths: [in.raw] }),
+        _ => path.normalize(path.join([in.base, in.raw]))
+    }
+
+    const [err, rp] = try fs.realpath(resolved)
+
+    if (err.is_not_null) {
+        return strings.replaceAll(resolved, "\\", "/")
+    }
+
+    return strings.replaceAll(rp, "\\", "/")
+}

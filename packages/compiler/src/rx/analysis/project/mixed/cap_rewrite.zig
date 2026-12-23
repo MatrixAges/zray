@@ -107,4 +107,13 @@ pub fn apply(state: *State, allocator: std.mem.Allocator, module: Prepare.Module
     }
 
     for (res.rewrites) |rw| ids[rw.call_idx] = @fromBackingInt(rw.new_fn_id);
+
+    for (cap_in.decls) |decl| {
+        const src = module.calls.items(.dispatch)[decl.call_idx].?.provider_with_source.?;
+
+        try state.provider_bindings.append(alloc, .{
+            .capability = try alloc.dupe(u8, decl.capability),
+            .provider = try alloc.dupe(u8, state.graph.modules.items(.path)[src]),
+        });
+    }
 }

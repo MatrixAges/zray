@@ -1,0 +1,304 @@
+import fs from "std:fs"
+import path from "std:path"
+import strings from "std:string"
+
+import references from "../inspect/references"
+import { tokenEnd } from "../profile"
+import { maximum_source_bytes } from "../sources/const"
+
+import type { DepGraph, SourceToken } from "./model"
+
+export type Input = { cwd: string, root_abs: string, files: string[] }
+
+export type Output = DepGraph
+
+export default function (in: Input): Output {
+    const n = in.files.length
+    const empty_canon: string[] = []
+
+    const canon = loop({ i: 0, out: empty_canon }, {
+        while: s => s.i < n,
+        next: s => {
+            const resolved = path.resolve({
+                cwd: in.cwd,
+                paths: [in.files[s.i]]
+            })
+            const [err, rp] = try fs.realpath(resolved)
+
+            if (err.is_null) {
+                s.out = s.out.push(strings.replaceAll(rp, "\\", "/")).value
+            } else {
+                s.out = s.out.push(strings.replaceAll(resolved, "\\", "/")).value
+            }
+
+            s.i += 1
+        },
+        return: s => s.out
+    })
+
+    const stems = canon.map(f => path.basename(stripExt(f))).value
+    const ctx = { root_abs: in.root_abs, canon, stems }
+    const empty_edges: u64[] = []
+    const deps_init: u64[][] = Array.filled(n, empty_edges)
+    const rev_init: u64[][] = Array.filled(n, empty_edges)
+
+    return loop({ i: 0, deps: deps_init, rev: rev_init }, {
+        while: s => s.i < n,
+        next: s => {
+            const caller = canon[s.i]
+            const [err, text] = try fs.readText({
+                path: in.files[s.i],
+                max_bytes: maximum_source_bytes
+            })
+
+            if (err.is_null) {
+                const toks = tokenize(text)
+                const refs = references(toks)
+                const providers = extractProviderSpecs(toks)
+
+                const row = loop({ j: 0, out: empty_edges }, {
+                    while: it => it.j < refs.length,
+                    next: it => {
+                        const r = refs[it.j]
+                        const target = resolveSpec({
+                            caller,
+                            spec: r.spec,
+                            fn_call: r.function_call,
+                            ctx
+                        })
+
+                        if (target.is_not_null && !it.out.includes(target)) {
+                            it.out = it.out.push(target).value
+                        }
+
+                        it.j += 1
+                    },
+                    return: it => it.out
+                })
+
+                const full_row = loop({ j: 0, out: row }, {
+                    while: it => it.j < providers.length,
+                    next: it => {
+                        const target = resolveSpec({
+                            caller,
+                            spec: providers[it.j],
+                            fn_call: false,
+                            ctx
+                        })
+
+                        if (target.is_not_null && !it.out.includes(target)) {
+                            it.out = it.out.push(target).value
+                        }
+
+                        it.j += 1
+                    },
+                    return: it => it.out
+                })
+
+                s.deps[s.i] = full_row
+
+                const caller_idx = s.i
+                const updated_rev = loop({ j: 0, rev: s.rev }, {
+                    while: it => it.j < full_row.length,
+                    next: it => {
+                        const target_idx = full_row[it.j]
+
+                        if (!it.rev[target_idx].includes(caller_idx)) {
+                            it.rev[target_idx] =
+                                it.rev[target_idx].push(caller_idx).value
+                        }
+
+                        it.j += 1
+                    },
+                    return: it => it.rev
+                })
+
+                s.rev = updated_rev
+            }
+
+            s.i += 1
+        },
+        return: s => ({ canon, deps: s.deps, rev: s.rev })
+    })
+}
+
+function stripExt(file: string): string {
+    if (strings.endsWith(file, ".rx") || strings.endsWith(file, ".zx")) {
+        return file.slice(0, file.length - 3)
+    }
+
+    return file
+}
+
+function tokenize(text: string): SourceToken[] {
+    const raw = text.bytes
+    const items: SourceToken[] = []
+
+    return loop({ i: 0, items }, {
+        while: s => s.i < raw.length,
+        next: s => {
+            const start = s.i
+            const end = tokenEnd({ raw, start })
+            const tok = text.slice(start, end)
+            s.i = end
+
+            if (!raw[start].is_whitespace && !strings.startsWith(tok, "//")) {
+                s.items = s.items.push({ text: tok, start, end }).value
+            }
+        },
+        return: s => s.items
+    })
+}
+
+function extractProviderSpecs(items: SourceToken[]): string[] {
+    const out: string[] = []
+
+    return loop({ i: 0, tag: "", out }, {
+        while: s => s.i < items.length,
+        next: s => {
+            const key = items[s.i].text
+
+            if (key == "<" && s.i + 1 < items.length) {
+                s.tag = items[s.i + 1].text
+            } else if (key == ">") {
+                s.tag = ""
+            } else if (s.tag == "Provider" && key == "with") {
+                const ok_val = s.i + 2 < items.length && items[s.i + 1].text == "="
+
+                if (ok_val) {
+                    const v = items[s.i + 2].text
+
+                    if (strings.startsWith(v, "\"") && v.length >= 2) {
+                        s.out = s.out.push(v.slice(1, v.length - 1)).value
+                    }
+                }
+            }
+
+            s.i += 1
+        },
+        return: s => s.out
+    })
+}
+
+function resolveSpec(
+    req: {
+        caller: string,
+        spec: string,
+        fn_call: bool,
+        ctx: { root_abs: string, canon: string[], stems: string[] }
+    }
+): u64? {
+    const spec = req.spec
+
+    if (strings.startsWith(spec, "std:") || strings.startsWith(spec, "zig:")) {
+        return null
+    }
+
+    const hit = matchCandidate(req.caller, spec, req.ctx)
+
+    if (hit.is_not_null) {
+        return hit
+    }
+
+    const suffix = path.extname(spec)
+
+    const can_strip = (
+        - req.fn_call
+        - and suffix.is_not_empty
+        - and suffix != ".zx"
+        - and suffix != ".rx"
+    )
+
+    if (can_strip) {
+        return matchCandidate(
+            req.caller,
+            spec.slice(0, spec.length - suffix.length),
+            req.ctx
+        )
+    }
+
+    return null
+}
+
+function matchCandidate(
+    caller: string,
+    spec: string,
+    ctx: { root_abs: string, canon: string[], stems: string[] }
+): u64? {
+    const canon = ctx.canon
+
+    if (strings.startsWith(spec, "@/")) {
+        const local = spec.slice(2, spec.length)
+        const src = strings.replaceAll(path.join([ctx.root_abs, "src", local]), "\\", "/")
+        const base = strings.replaceAll(path.join([ctx.root_abs, local]), "\\", "/")
+
+        const src_hit = findMatch(canon, src)
+
+        if (src_hit.is_not_null) {
+            return src_hit
+        }
+
+        return findMatch(canon, base)
+    }
+
+    if (path.isAbsolute(spec)) {
+        return findMatch(canon, strings.replaceAll(path.normalize(spec), "\\", "/"))
+    }
+
+    const dir_cand = strings.replaceAll(
+        path.resolve({ cwd: path.dirname(caller), paths: [spec] }),
+        "\\",
+        "/"
+    )
+
+    const dir_hit = findMatch(canon, dir_cand)
+
+    if (dir_hit.is_not_null) {
+        return dir_hit
+    }
+
+    if (!strings.startsWith(spec, ".") && strings.indexOf(spec, "/").is_null) {
+        const none_id: u64? = null
+
+        return loop({ i: 0, found: none_id, count: 0 }, {
+            while: s => s.count < 2 && s.i < ctx.stems.length,
+            next: s => {
+                if (ctx.stems[s.i] == spec) {
+                    s.found = s.i
+                    s.count += 1
+                }
+
+                s.i += 1
+            },
+            return: s => s.count == 1 ? s.found : null
+        })
+    }
+
+    return null
+}
+
+function findMatch(canon: string[], target: string): u64? {
+    const none_id: u64? = null
+
+    return loop({ i: 0, found: none_id }, {
+        while: s => s.found.is_null && s.i < canon.length,
+        next: s => {
+            const f = canon[s.i]
+            const is_barrel =
+                path.basename(f) == "index.zx" && path.dirname(f) == target
+
+            const matched = (
+                - f == target
+                - or stripExt(f) == target
+                - or is_barrel
+            )
+
+            if (matched) {
+                s.found = s.i
+            }
+
+            s.i += 1
+        },
+        return: s => s.found
+    })
+}

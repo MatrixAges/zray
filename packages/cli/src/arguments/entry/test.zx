@@ -1,0 +1,25 @@
+import { getBool, getString, getStringList } from "std:cli"
+
+import { Action } from "./model"
+
+import type { ParseSuccess as Input } from "std:cli"
+import type { Request as Output } from "./model"
+
+export default function (in: Input): Output {
+    return {
+        action: Action.Test,
+        test_opts: {
+            path: getString({ success: in, name: "path" }) ?? ".",
+            project: getString({ success: in, name: "project" }),
+            changed: getStringList({ success: in, name: "changed" }),
+            since: getString({ success: in, name: "since" }),
+            all_reaching: getBool({ success: in, name: "all-reaching" }),
+            no_test_cache: getBool({ success: in, name: "no-test-cache" }),
+            classify_only: getBool({ success: in, name: "classify-only" }),
+            target: getString({ success: in, name: "target" }),
+            optimize: getString({ success: in, name: "optimize" }) ?? "safe",
+            cache_dir: getString({ success: in, name: "cache-dir" }),
+            json_mode: getBool({ success: in, name: "json" })
+        }
+    }
+}

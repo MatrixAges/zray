@@ -1,0 +1,217 @@
+import bytes from "std:bytes"
+import crypto from "std:crypto/blake3"
+import encoding from "std:encoding"
+
+import encodeChunks from "./digest_bytes"
+import { Chunk } from "./model"
+
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+import type { Table as External } from "core/external_table/model"
+import type { Stores } from "core/store_table/model"
+import type { Input as BaseInput, ProviderBinding } from "./model"
+
+export type Input = { base: BaseInput, reachable: bool[] }
+
+export type Output = { transitive_ir_digest: string, provider_bindings_digest: string }
+
+export default function (in: Input): Output {
+    const base = in.base
+
+    const entry_data = encodeChunks([
+        Chunk.Raw("bt9-ir-v1\0".bytes),
+        Chunk.Raw(encodeExpressions(base.entry_expressions)),
+        Chunk.Raw(encodeStores(base.entry_stores)),
+        Chunk.U32s(base.entry_roots)
+    ])
+
+    const init_state = crypto.blake3Init(entry_data)
+
+    const with_funcs = loop({ pos: 0, state: init_state }, {
+        while: st => st.pos < in.reachable.length,
+        next: st => {
+            if (in.reachable[st.pos]) {
+                const fns = base.functions
+                const ext = fns.externals[st.pos]
+
+                const ext_bytes: u8[] = match {
+                    ext.is_not_null => encodeExternal(fns.external, ext),
+                    _ => []
+                }
+
+                const fn_data = encodeChunks([
+                    Chunk.U64(st.pos),
+                    Chunk.U32(fns.input_types[st.pos]),
+                    Chunk.U32(fns.output_types[st.pos]),
+                    Chunk.U64(fns.ownership[st.pos].ordinal),
+                    Chunk.Raw(encodeStores(fns.stores[st.pos])),
+                    Chunk.Raw(encodeExpressions(fns.expressions[st.pos])),
+                    Chunk.Raw(encodeControl(fns.control[st.pos])),
+                    Chunk.OptU32(fns.roots[st.pos]),
+                    Chunk.OptU32(ext),
+                    Chunk.Raw(ext_bytes)
+                ])
+
+                st.state = crypto.blake3Update({ state: st.state, data: fn_data })
+            }
+
+            st.pos += 1
+        },
+        return: st => st.state
+    })
+
+    const tail_data = encodeChunks([
+        Chunk.Raw(base.table.kinds),
+        Chunk.U32s(base.table.first),
+        Chunk.U32s(base.table.second),
+        Chunk.Strings(base.table.labels),
+        Chunk.U32s(base.table.children),
+        Chunk.U32s(base.table.field_types),
+        Chunk.Strings(base.table.field_names),
+        Chunk.Strings(base.table.names),
+        Chunk.Strings(base.native_specifiers)
+    ])
+
+    const final_state = crypto.blake3Update({ state: with_funcs, data: tail_data })
+    const transitive_ir_digest = encoding.decodeUtf8(crypto.blake3FinalHex(final_state))
+    const provider_bindings_digest = hashProviders(base.provider_bindings)
+
+    return { transitive_ir_digest, provider_bindings_digest }
+}
+
+function hashProviders(bindings: ProviderBinding[]): string {
+    const empty_list: string[] = []
+
+    const entries = loop({ pos: 0, list: empty_list }, {
+        while: st => st.pos < bindings.length,
+        next: st => {
+            const b = bindings[st.pos]
+
+            st.list = st.list.push(`${b.capability}=${b.provider}`).value
+            st.pos += 1
+        },
+        return: st => st.list
+    })
+
+    const sorted = entries.sort().value
+
+    const data = encodeChunks([
+        Chunk.Raw("bt9-providers-v1\0".bytes),
+        Chunk.Strings(sorted)
+    ])
+
+    return encoding.decodeUtf8(crypto.blake3FinalHex(crypto.blake3Init(data)))
+}
+
+function encodeExpressions(exprs: Expressions): u8[] {
+    const kinds_raw: u8[] = Array.withCapacity(exprs.kinds.length)
+
+    const kinds = loop({ pos: 0, raw: kinds_raw }, {
+        while: st => st.pos < exprs.kinds.length,
+        next: st => {
+            st.raw = st.raw.appendAssumeCapacity(exprs.kinds[st.pos].ordinal.trunc_u8)
+            st.pos += 1
+        },
+        return: st => st.raw
+    })
+
+    return encodeChunks([
+        Chunk.Raw(kinds),
+        Chunk.U32s(exprs.types),
+        Chunk.U32s(exprs.lhs),
+        Chunk.U32s(exprs.rhs),
+        Chunk.U32s(exprs.extra),
+        Chunk.Strings(exprs.strings)
+    ])
+}
+
+function encodeStores(stores: Stores): u8[] {
+    return encodeChunks([
+        Chunk.Strings(stores.paths),
+        Chunk.U32s(stores.types),
+        Chunk.Bools(stores.readable),
+        Chunk.Bools(stores.writable)
+    ])
+}
+
+function encodeControl(ctrl: Control): u8[] {
+    const kinds_raw: u8[] = Array.withCapacity(ctrl.statement_kinds.length)
+
+    const kinds = loop({ pos: 0, raw: kinds_raw }, {
+        while: st => st.pos < ctrl.statement_kinds.length,
+        next: st => {
+            st.raw = st.raw.appendAssumeCapacity(
+                ctrl.statement_kinds[st.pos].ordinal.trunc_u8
+            )
+            st.pos += 1
+        },
+        return: st => st.raw
+    })
+
+    return encodeChunks([
+        Chunk.Raw(kinds),
+        Chunk.U32s(ctrl.statement_payloads),
+        Chunk.U32s(ctrl.block_count),
+        Chunk.U32s(ctrl.block_first),
+        Chunk.U32s(ctrl.branch_conditions),
+        Chunk.U32s(ctrl.branch_yes),
+        Chunk.U32s(ctrl.branch_no),
+        Chunk.U32s(ctrl.case_bodies),
+        Chunk.OptU32s(ctrl.case_values),
+        Chunk.U32s(ctrl.constant_symbols),
+        Chunk.U32s(ctrl.constant_values),
+        Chunk.U32s(ctrl.destructure_count),
+        Chunk.U32s(ctrl.destructure_first),
+        Chunk.OptU32s(ctrl.destructure_symbols),
+        Chunk.U32s(ctrl.destructure_values),
+        Chunk.U32s(ctrl.evaluations),
+        Chunk.U32s(ctrl.parallel_count),
+        Chunk.U32s(ctrl.parallel_first),
+        Chunk.OptU32s(ctrl.parallel_symbols),
+        Chunk.U32s(ctrl.parallel_values),
+        Chunk.OptU32s(ctrl.results),
+        Chunk.U32s(ctrl.selection_count),
+        Chunk.Bools(ctrl.selection_exhaustive),
+        Chunk.U32s(ctrl.selection_first),
+        Chunk.U32s(ctrl.selection_subjects),
+        Chunk.U32s(ctrl.setter_slots),
+        Chunk.U32s(ctrl.setter_values)
+    ])
+}
+
+function encodeExternal(external: External, ext: u64): u8[] {
+    const inputs = external.inputs[ext]
+    const errors = external.errors[ext]
+
+    const flags = [
+        external.allocators[ext],
+        external.io[ext],
+        external.process[ext],
+        external.tuples[ext],
+        external.fallible[ext],
+        external.concurrent[ext]
+    ]
+
+    const input_present = inputs.is_not_null
+    const error_present = errors.is_not_null
+
+    const input_chunk = match {
+        inputs.is_not_null => Chunk.OptStrings(inputs),
+        _ => Chunk.OptString(null)
+    }
+
+    const error_chunk = match {
+        errors.is_not_null => Chunk.Strings(errors),
+        _ => Chunk.OptString(null)
+    }
+
+    return encodeChunks([
+        Chunk.U32(external.modules[ext]),
+        Chunk.OptString(external.exports[ext]),
+        Chunk.Strings(external.members[ext]),
+        Chunk.Bools(flags),
+        Chunk.Bools([input_present, error_present]),
+        input_chunk,
+        error_chunk
+    ])
+}

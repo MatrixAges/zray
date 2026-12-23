@@ -76,6 +76,7 @@ pub fn main(init: std.process.Init) !void {
             break :show result.ok;
         },
         .Profile => try @import("cli/profile_cmd.zig").runStatic(init.io, allocator, init.gpa, request.profile.?, stdout, stderr),
+        .Test => try @import("cli/test_cmd.zig").run(init, args[0], request.test_opts.?, stdout, stderr),
         else => packageCommand(init, request, args[2..], stdout, stderr) catch |err| switch (@as(anyerror, err)) {
             error.InternalOverflow => try reportInternalOverflow(stderr, "package command"),
             else => return err,

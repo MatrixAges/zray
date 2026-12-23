@@ -19,7 +19,7 @@ fn initialKnown(comptime T: type) T {
     return .{ .paths = &.{}, .index = .{ .keys = &.{}, .values = &.{}, .buckets = &.{} } };
 }
 
-pub const Result = struct { analysis: compiler.AnalysisResult, sources: []const compiler.project.Source, store_definitions: []const analysis.store.Definition };
+pub const Result = struct { analysis: compiler.AnalysisResult, sources: []const compiler.project.Source, store_definitions: []const analysis.store.Definition, provider_bindings: []const compiler.project.test_tier.ProviderBinding = &.{} };
 
 pub const Options = struct {
     io: std.Io,
@@ -75,6 +75,7 @@ const State = struct {
             },
             .sources = try self.traversal.sources.toOwnedSlice(self.allocator),
             .store_definitions = contract.store_definitions,
+            .provider_bindings = contract.provider_bindings,
         };
 
         self.inferred = null;

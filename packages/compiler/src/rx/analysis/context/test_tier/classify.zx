@@ -1,0 +1,141 @@
+import strings from "std:string"
+import emptyTypeTable from "core/type_table/empty"
+
+import leafCaps from "../firewall/leaf_caps"
+import { TestTier } from "./model"
+
+import type { Input as BaseInput } from "./model"
+
+export type Input = { base: BaseInput, reachable: bool[] }
+
+export type Output = {
+    tier: TestTier,
+    cacheable: bool,
+    capabilities: string[],
+    has_os: bool,
+    has_state: bool,
+    has_ffi: bool
+}
+
+export default function (in: Input): Output {
+    const base = in.base
+
+    const analysis = leafCaps({
+        functions: base.functions,
+        tables: { base: base.table, delta: emptyTypeTable({}) },
+        native_specifiers: base.native_specifiers,
+        scopes: [],
+        windows: base.windows,
+        inferred: null
+    })
+
+    const has_entry_stores = base.entry_stores.paths.is_not_empty
+    const has_providers = base.provider_bindings.is_not_empty
+    const has_base_state = has_entry_stores || has_providers
+
+    const init_caps: string[] = []
+
+    const scanned = loop({
+        pos: 0,
+        caps: init_caps,
+        has_os: false,
+        has_host_cap: false,
+        has_ffi: false,
+        has_state: has_base_state
+    }, {
+        while: st => st.pos < in.reachable.length,
+        next: st => {
+            if (in.reachable[st.pos]) {
+                const row_caps = analysis.rows[st.pos]
+
+                st.caps = loop({ i: 0, list: st.caps }, {
+                    while: c => c.i < row_caps.length,
+                    next: c => {
+                        const cap = row_caps[c.i]
+
+                        if (!c.list.includes(cap)) {
+                            c.list = c.list.push(cap).value
+                        }
+
+                        c.i += 1
+                    },
+                    return: c => c.list
+                })
+
+                if (base.functions.stores[st.pos].paths.is_not_empty) {
+                    st.has_state = true
+                }
+
+                const ext = base.functions.externals[st.pos]
+
+                if (ext.is_not_null) {
+                    const ext_idx: u64 = ext
+                    const ext_mod: u64 = base.functions.external.modules[ext_idx]
+                    const spec = base.native_specifiers[ext_mod]
+                    const exp = base.functions.external.exports[ext_idx]
+
+                    if (!strings.startsWith(spec, "std:")) {
+                        st.has_ffi = true
+
+                        if (!st.caps.includes("c_ffi")) {
+                            st.caps = st.caps.push("c_ffi").value
+                        }
+                    } else if (spec == "std:sys/os") {
+                        st.has_os = true
+                    } else {
+                        const tag = sysCapTag(spec, exp)
+
+                        if (tag.is_not_null) {
+                            st.has_host_cap = true
+
+                            if (!st.caps.includes(tag)) {
+                                st.caps = st.caps.push(tag).value
+                            }
+                        }
+                    }
+                }
+            }
+
+            st.pos += 1
+        }
+    })
+
+    const has_ffi = scanned.has_ffi || scanned.caps.includes("c_ffi")
+    const has_host_cap = scanned.has_host_cap || scanned.caps.some(c => c != "c_ffi")
+    const capabilities = scanned.caps.sort().value
+
+    const tier = match {
+        base.is_gateway || has_ffi => TestTier.Uncacheable,
+        has_host_cap => TestTier.HostEffectful,
+        scanned.has_state => TestTier.Sandboxed,
+        scanned.has_os => TestTier.TargetPure,
+        _ => TestTier.Pure
+    }
+
+    const cacheable = tier != TestTier.HostEffectful && tier != TestTier.Uncacheable
+
+    return {
+        tier,
+        cacheable,
+        capabilities,
+        has_os: scanned.has_os,
+        has_state: scanned.has_state,
+        has_ffi
+    }
+}
+
+function sysCapTag(spec: string, exp: string?): string? {
+    const is_cap = exp.is_not_null && strings.startsWith(exp, "__zx_cap_")
+
+    if (spec == "std:sys/crypto" && is_cap) {
+        return strings.endsWith(exp, "__randomBytes") ? "random" : "fs"
+    }
+
+    return match spec {
+        "std:sys/io" => "fs",
+        "std:sys/http" => "http",
+        "std:sys/process" => "process",
+        "std:sys/context" => "context",
+        _ => null
+    }
+}

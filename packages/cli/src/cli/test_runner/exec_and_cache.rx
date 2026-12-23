@@ -1,0 +1,94 @@
+<Module>
+    <Type from="model" as="Runner" />
+    <Type from="../compilation/cache/test_verdict" as="Verdict" />
+
+    <Args in={Runner.ExecInput} out={Runner.TestEntryResult} />
+
+    <If on={!$in.built}>
+        <Return
+            value={{
+                entry: $in.entry,
+                tier: $in.tier,
+                cacheable: $in.cacheable,
+                cache_key: $in.cache_key,
+                transitive_ir_digest: $in.transitive_ir_digest,
+                provider_bindings_digest: $in.provider_bindings_digest,
+                capabilities: $in.capabilities,
+                has_os: $in.has_os,
+                has_state: $in.has_state,
+                has_ffi: $in.has_ffi,
+                status: "compile_error",
+                exit_code: 1,
+                duration_ms: 0,
+                diagnostic: $in.build_diagnostic
+            }}
+        />
+    </If>
+
+    <Call fn="run_binary" in={{ bin_path: $in.bin_path, cwd: $in.cwd }} />
+
+    <If on={$ctx.run_binary.passed}>
+        <If on={$in.cacheable && $in.cache_key.is_not_empty}>
+            <Call
+                fn="../compilation/cache/test_verdict.codec"
+                in={Verdict.CodecInput.Encode({
+                    version: 1,
+                    tier: $in.tier,
+                    cache_key: $in.cache_key,
+                    passed: true,
+                    exit_code: 0,
+                    duration_ms: $ctx.run_binary.duration_ms,
+                    transitive_ir_digest: $in.transitive_ir_digest,
+                    provider_bindings_digest: $in.provider_bindings_digest
+                })}
+            />
+
+            <Call
+                fn="cache_store.writeVerdict"
+                in={{
+                    cache_dir: $in.cache_dir,
+                    cache_key: $in.cache_key,
+                    json: $ctx.codec.json
+                }}
+            />
+        </If>
+
+        <Return
+            value={{
+                entry: $in.entry,
+                tier: $in.tier,
+                cacheable: $in.cacheable,
+                cache_key: $in.cache_key,
+                transitive_ir_digest: $in.transitive_ir_digest,
+                provider_bindings_digest: $in.provider_bindings_digest,
+                capabilities: $in.capabilities,
+                has_os: $in.has_os,
+                has_state: $in.has_state,
+                has_ffi: $in.has_ffi,
+                status: "pass",
+                exit_code: 0,
+                duration_ms: $ctx.run_binary.duration_ms,
+                diagnostic: ""
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            entry: $in.entry,
+            tier: $in.tier,
+            cacheable: $in.cacheable,
+            cache_key: $in.cache_key,
+            transitive_ir_digest: $in.transitive_ir_digest,
+            provider_bindings_digest: $in.provider_bindings_digest,
+            capabilities: $in.capabilities,
+            has_os: $in.has_os,
+            has_state: $in.has_state,
+            has_ffi: $in.has_ffi,
+            status: "fail",
+            exit_code: $ctx.run_binary.exit_code,
+            duration_ms: $ctx.run_binary.duration_ms,
+            diagnostic: $ctx.run_binary.diagnostic
+        }}
+    />
+</Module>
