@@ -85,15 +85,14 @@ export default function (in: Input): Output {
                         !previous.found && previous.index < previous.limit,
                     next: previous => {
                         const position = previous.first + previous.index
+                        const fields_start = previous.fields_start
 
                         previous.found =
                             previous.tasks[position] == previous.task ||
                             (
                                 previous.field.is_not_null &&
                                     decodeOptional(
-                                        previous
-                                            .fields[previous.fields_start +
-                                                previous.index]
+                                        previous.fields[fields_start + previous.index]
                                     ) == previous.field
                             )
                         previous.index += 1

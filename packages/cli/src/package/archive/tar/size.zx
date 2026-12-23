@@ -72,9 +72,9 @@ export default function (in: Input): Output {
                 s.valid = byte >= ascii_digit_first && byte <= octal_last
 
                 if (s.valid) {
-                    s.value =
-                        s.value * octal_radix +
-                        (byte - ascii_digit_first)
+                    const digit = byte - ascii_digit_first
+
+                    s.value = s.value * octal_radix + digit
                 }
             }
 

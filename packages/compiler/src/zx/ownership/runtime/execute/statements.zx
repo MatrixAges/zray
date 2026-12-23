@@ -158,12 +158,9 @@ export default function (in: Input): Output {
                 const symbols = { first, count }
 
                 if (frame.index < symbols.count) {
+                    const index = symbols.first + frame.index
                     const symbol =
-                        optionalId(
-                            current.program.control
-                                .destructure_symbols[symbols.first +
-                                    frame.index]
-                        )
+                        optionalId(current.program.control.destructure_symbols[index])
 
                     if (symbol.is_not_null) {
                         current.memory = place({

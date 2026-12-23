@@ -9,9 +9,10 @@ export type Input = { state: State, fields: FieldSpec[] }
 export type Output = { state: State, start: u32, count: u32 }
 
 export default function (in: Input): Output {
-    const start =
-        in.state.context.source.field_base +
-        integers.narrow(in.state.fields.name.length)
+    const start = (
+        - in.state.context.source.field_base
+        - add integers.narrow(in.state.fields.name.length)
+    )
 
     const fields = loop({ table: in.state.fields, pos: 0 }, {
         while: s => s.pos < in.fields.length,

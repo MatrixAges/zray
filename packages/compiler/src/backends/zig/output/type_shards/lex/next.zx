@@ -22,8 +22,8 @@ export default function (in: Input): Output {
             const offset = bytes.spanAsciiWhitespace(source, state.offset)
 
             if (bytes.startsWithText(source, offset, "//")) {
-                state.offset = bytes.indexOfScalar(source, offset, ascii_line_feed) ??
-                    source.length
+                const end = bytes.indexOfScalar(source, offset, ascii_line_feed)
+                state.offset = end ?? source.length
             } else {
                 state.offset = offset
                 state.ready = true

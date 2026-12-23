@@ -65,18 +65,12 @@ export default function ln(in: Input): Output {
     const z = s * s
     const w = z * z
 
-    const t1 = w * (
-        floats.fromBits(lg2_bits)
-        + w * (floats.fromBits(lg4_bits) + w * floats.fromBits(lg6_bits))
-    )
+    const even_tail = floats.fromBits(lg4_bits) + w * floats.fromBits(lg6_bits)
+    const t1 = w * (floats.fromBits(lg2_bits) + w * even_tail)
 
-    const t2 = z * (
-        floats.fromBits(lg1_bits)
-        + w * (
-            floats.fromBits(lg3_bits)
-            + w * (floats.fromBits(lg5_bits) + w * floats.fromBits(lg7_bits))
-        )
-    )
+    const odd_tail = floats.fromBits(lg5_bits) + w * floats.fromBits(lg7_bits)
+    const odd_mid = floats.fromBits(lg3_bits) + w * odd_tail
+    const t2 = z * (floats.fromBits(lg1_bits) + w * odd_mid)
 
     const r = t2 + t1
     const hfsq = 0.5 * f * f

@@ -270,8 +270,10 @@
                                     value={{
                                         ...$in.state,
                                         emit: $ctx.publish_function_scope,
-                                        body: $in.state.saved_parent_body ??
-                                            $in.state.body,
+                                        body: (
+                                            - $in.state.saved_parent_body
+                                            - coalesce $in.state.body
+                                        ),
                                         saved_parent_body: null,
                                         saved_parent_scope: null,
                                         entry_state: $in.step.next.state,

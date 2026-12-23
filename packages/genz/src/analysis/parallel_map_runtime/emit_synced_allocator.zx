@@ -27,9 +27,10 @@ export default function (in: Input): Output {
     return {
         ...in,
         state: after_ctor,
-        rw_decls_start:
-            in.state.source.declaration_base +
-            integers.narrow(after_ctor.declarations.tags.length)
+        rw_decls_start: (
+            - in.state.source.declaration_base
+            - add integers.narrow(after_ctor.declarations.tags.length)
+        )
     }
 }
 

@@ -118,13 +118,13 @@ export default function (in: Input): Output {
             while: current => current.remaining.is_not_zero,
             next: current => {
                 current.remaining -= 1
+
+                const value_index = current.first + current.remaining
+
                 current.frames = current.frames.push(frame({
                     op: InlineOp.Map,
                     mapping: current.mapping,
-                    id:
-                        current.control
-                        .parallel_values[current.first +
-                            current.remaining]
+                    id: current.control.parallel_values[value_index]
                 })).value
             },
             return: state => state.frames

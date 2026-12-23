@@ -17,8 +17,8 @@ function pushCompact(frames: FrameStack, buf: BufferedFrame): FrameStack {
     const wk = buf.work
 
     const flags: u32 = (
-        (has_guard ? flag_guard : 0) |
-            (wk.is_not_null ? flag_buffered_work : 0)
+        - (has_guard ? flag_guard : 0)
+        - bit_or (wk.is_not_null ? flag_buffered_work : 0)
     )
 
     const compact: CompactBufferedFrame = {

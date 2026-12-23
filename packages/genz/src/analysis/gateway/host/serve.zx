@@ -101,9 +101,10 @@ export default function (in: Input): Output {
         value: dispatch_fn.state.symbols.host_ctx
     })
 
-    const cfg_first =
-        ctx_ref.state.source.field_base +
-        integers.narrow(dispatch_fn.state.fields.name.length)
+    const cfg_first = (
+        - ctx_ref.state.source.field_base
+        - add integers.narrow(dispatch_fn.state.fields.name.length)
+    )
 
     const cfg_f1 = append({
         table: dispatch_fn.state.fields,

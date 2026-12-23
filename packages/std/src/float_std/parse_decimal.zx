@@ -1,0 +1,152 @@
+import trimLen from "./trim_len"
+
+import type { DecimalState } from "./model"
+
+export type Input = [u8[], u64]
+
+export type Output = DecimalState
+
+export default function parseDecimal(in: Input): Output {
+    const raw = in[0]
+    const start = in[1]
+    const max_digits: u64 = 768
+    const zero_u8: u8 = 0
+    const zero: u64 = 0
+    const zero_i: i64 = 0
+    const len = raw.length
+    const empty_digits: u8[] = Array.filled(max_digits, zero_u8)
+
+    const int_res = loop({
+        pos: start,
+        digits: empty_digits,
+        num_digits: zero,
+        int_sig: zero,
+        truncated: false
+    }, {
+        while: s => s.pos < len && (isDecDigit(raw[s.pos]) || raw[s.pos] == '_'),
+        next: s => {
+            const ch = raw[s.pos]
+
+            if (ch != '_') {
+                const d: u8 = ch - '0'
+
+                if (s.int_sig.is_not_zero || d.is_not_zero) {
+                    if (s.num_digits < max_digits) {
+                        s.digits = s.digits.with(s.num_digits, d)
+                        s.num_digits += 1
+                    } else if (d.is_not_zero) {
+                        s.truncated = true
+                    }
+
+                    s.int_sig += 1
+                }
+            }
+
+            s.pos += 1
+        },
+        return: s => s
+    })
+
+    const has_dot = int_res.pos < len && raw[int_res.pos] == '.'
+
+    const frac_res = match has_dot {
+        true => loop({
+            pos: int_res.pos + 1,
+            digits: int_res.digits,
+            num_digits: int_res.num_digits,
+            frac_lead: zero,
+            truncated: int_res.truncated
+        }, {
+            while: s => s.pos < len && (isDecDigit(raw[s.pos]) || raw[s.pos] == '_'),
+            next: s => {
+                const ch = raw[s.pos]
+
+                if (ch != '_') {
+                    const d: u8 = ch - '0'
+
+                    const is_leading_frac_zero =
+                        int_res.int_sig.is_zero && s.num_digits.is_zero && d.is_zero
+
+                    if (is_leading_frac_zero) {
+                        s.frac_lead += 1
+                    } else if (s.num_digits < max_digits) {
+                        s.digits = s.digits.with(s.num_digits, d)
+                        s.num_digits += 1
+                    } else if (d.is_not_zero) {
+                        s.truncated = true
+                    }
+                }
+
+                s.pos += 1
+            },
+            return: s => s
+        }),
+        _ => ({
+            pos: int_res.pos,
+            digits: int_res.digits,
+            num_digits: int_res.num_digits,
+            frac_lead: zero,
+            truncated: int_res.truncated
+        })
+    }
+
+    const int_sig_i: i64 = int_res.int_sig.try_u32.or_zero
+    const frac_lead_i: i64 = frac_res.frac_lead.try_u32.or_zero
+
+    const base_dp: i64 = match int_res.int_sig.is_not_zero {
+        true => int_sig_i,
+        _ => -frac_lead_i
+    }
+
+    const has_exp =
+        frac_res.pos < len && (raw[frac_res.pos] == 'e' || raw[frac_res.pos] == 'E')
+
+    const exp_adj = match has_exp {
+        true => parseDecExp(raw, frac_res.pos + 1),
+        _ => zero_i
+    }
+
+    const trimmed_len = trimLen([frac_res.digits, frac_res.num_digits])
+
+    return {
+        digits: frac_res.digits,
+        num_digits: trimmed_len,
+        decimal_point: base_dp + exp_adj,
+        truncated: frac_res.truncated
+    }
+}
+
+function parseDecExp(raw: u8[], start: u64): i64 {
+    const len = raw.length
+    const zero_i: i64 = 0
+
+    if (start >= len) {
+        return zero_i
+    }
+
+    const neg = raw[start] == '-'
+    const pos = (neg || raw[start] == '+') ? start + 1 : start
+
+    const val = loop({ pos, exp: zero_i }, {
+        while: s =>
+            s.pos < len && (isDecDigit(raw[s.pos]) || raw[s.pos] == '_'),
+        next: s => {
+            const ch = raw[s.pos]
+
+            if (ch != '_' && s.exp < 65536) {
+                const d: i64 = ch - '0'
+
+                s.exp = s.exp * 10 + d
+            }
+
+            s.pos += 1
+        },
+        return: s => s.exp
+    })
+
+    return neg ? -val : val
+}
+
+function isDecDigit(ch: u8): bool {
+    return ch >= '0' && ch <= '9'
+}

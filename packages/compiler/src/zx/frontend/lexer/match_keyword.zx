@@ -24,11 +24,7 @@ export default function (in: Input): Output {
         const word = match {
             in.start + 8 <= in.source.length =>
                 bytes.readU64LeOrZero(in.source, in.start) & mask,
-            in.source.length >= 8 =>
-                (
-                    bytes.readU64LeOrZero(in.source, in.source.length - 8) >>
-                        ((in.start - (in.source.length - 8)) << 3)
-                ) & mask,
+            in.source.length >= 8 => readTail(in.source, in.start) & mask,
             _ => packShort(in.source, in.start, in.end)
         }
 
@@ -55,4 +51,10 @@ function packShort(source: u8[], start: u64, end: u64): u64 {
     })
 
     return packed.word
+}
+
+function readTail(source: u8[], start: u64): u64 {
+    const offset = source.length - 8
+
+    return bytes.readU64LeOrZero(source, offset) >> ((start - offset) << 3)
 }

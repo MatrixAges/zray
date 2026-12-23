@@ -46,9 +46,10 @@ export default function (in: Input): Output {
 
     const header = object({
         state: value.state,
-        first:
-            in.state.source.bases.field_base +
-            integers.narrow(in.state.fields.name.length),
+        first: (
+            - in.state.source.bases.field_base
+            - add integers.narrow(in.state.fields.name.length)
+        ),
         count: 2
     })
 

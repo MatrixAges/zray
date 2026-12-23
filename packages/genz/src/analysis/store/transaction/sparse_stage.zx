@@ -51,8 +51,10 @@ export default function (in: Input): Output {
 
             const edit = object({
                 state: work.context,
-                first: work.context.source.field_base +
-                    integers.narrow(work.fields.name.length),
+                first: (
+                    - work.context.source.field_base
+                    - add integers.narrow(work.fields.name.length)
+                ),
                 count: integers.narrow(names.length)
             })
 

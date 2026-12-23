@@ -49,9 +49,10 @@ export default function scanFirstFp3(in: Input): Output {
             const m0_0 = simd.tableLookup16(lo0, lo_v0) & simd.tableLookup16(hi0, hi_v0)
             const m1_0 = simd.tableLookup16(lo1, lo_v0) & simd.tableLookup16(hi1, hi_v0)
             const m2_0 = simd.tableLookup16(lo2, lo_v0) & simd.tableLookup16(hi2, hi_v0)
-            const s0 =
-                simd.shufflePrev16(m0_0, s.prev_m0, 2) &
-                simd.shufflePrev16(m1_0, s.prev_m1, 1)
+            const s0 = (
+                - simd.shufflePrev16(m0_0, s.prev_m0, 2)
+                - bit_and simd.shufflePrev16(m1_0, s.prev_m1, 1)
+            )
             const c0 = s0 & m2_0
             const lo_v1 = v1 & mask0f
             const hi_v1 = v1 >> 4
@@ -166,9 +167,10 @@ export default function scanFirstFp3(in: Input): Output {
             const m0 = simd.tableLookup16(lo0, lo_v) & simd.tableLookup16(hi0, hi_v)
             const m1 = simd.tableLookup16(lo1, lo_v) & simd.tableLookup16(hi1, hi_v)
             const m2 = simd.tableLookup16(lo2, lo_v) & simd.tableLookup16(hi2, hi_v)
-            const st =
-                simd.shufflePrev16(m0, s.prev_m0, 2) &
-                simd.shufflePrev16(m1, s.prev_m1, 1)
+            const st = (
+                - simd.shufflePrev16(m0, s.prev_m0, 2)
+                - bit_and simd.shufflePrev16(m1, s.prev_m1, 1)
+            )
             const c = st & m2
 
             s.prev_m0 = m0

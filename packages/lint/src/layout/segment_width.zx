@@ -47,6 +47,9 @@ export default function (in: Input): Output {
                         - and (token.text == comma || closing)
                     )
 
+                    const gap = current.input.graph.gaps[current.index]
+                    const token_width = token.text.length + gap
+
                     if (end) {
                         const tail = match {
                             current.index + 1 <
@@ -55,14 +58,11 @@ export default function (in: Input): Output {
                             _ => 0
                         }
 
-                        current.width +=
-                            token.text.length +
-                            current.input.graph.gaps[current.index] + tail
+                        current.width += token_width + tail
                         current.done = true
                     } else {
-                        current.width +=
-                            token.text.length +
-                            current.input.graph.gaps[current.index]
+                        current.width += token_width
+
                         const priority = operatorPriority(token.text)
                         const has_priority = priority != no_operator
                         const limit = current.input.priority

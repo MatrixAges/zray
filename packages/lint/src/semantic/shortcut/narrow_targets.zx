@@ -1,0 +1,335 @@
+import bytes from "std:bytes"
+
+import readIdent from "./read_ident"
+
+import type { Span } from "@/source"
+
+export type NarrowTarget = { name: u8[], is_ns: bool }
+
+export type Input = u8[]
+
+export type Output = NarrowTarget[]
+
+export default function (in: Input): Output {
+    const source = in
+    const empty: NarrowTarget[] = []
+
+    if (
+        source.length < "std:integer".bytes.length + 2 ||
+            bytes.indexOfText(source, 0, "std:integer").is_null
+    ) {
+        return empty
+    }
+
+    return loop({ pos: 0, at_stmt_start: true, out: empty }, {
+        while: s => s.pos < source.length,
+        next: s => {
+            const ch = source[s.pos]
+
+            if (s.at_stmt_start) {
+                if (ch.is_whitespace) {
+                    s.pos += 1
+                } else if (matchKeyword(source, s.pos, "import")) {
+                    const parsed = parseImportClause(source, s.pos + 6)
+
+                    if (parsed.targets.is_not_empty) {
+                        s.out = appendTargets(s.out, parsed.targets)
+                    }
+
+                    s.pos = parsed.next_pos
+                    s.at_stmt_start = false
+                } else {
+                    const is_comment =
+                        ch == '/' && s.pos + 1 < source.length && source[s.pos + 1] == '/'
+
+                    if (is_comment) {
+                        s.pos = skipLineComment(source, s.pos + 2)
+                    } else {
+                        s.at_stmt_start = false
+                        s.pos += 1
+                    }
+                }
+            } else if (ch == '\n' || ch == ';') {
+                s.at_stmt_start = true
+                s.pos += 1
+            } else {
+                s.pos += 1
+            }
+        },
+        return: s => s.out
+    })
+}
+
+function parseImportClause(
+    source: u8[],
+    start: u64
+): { targets: NarrowTarget[], next_pos: u64 } {
+    const empty: NarrowTarget[] = []
+    const clause_start = skipWs(source, start)
+
+    if (clause_start >= source.length || matchKeyword(source, clause_start, "type")) {
+        return { targets: empty, next_pos: clause_start }
+    }
+
+    const from_pos = findFromKeyword(source, clause_start)
+
+    if (from_pos.is_null) {
+        return { targets: empty, next_pos: clause_start }
+    }
+
+    const spec_start = skipWs(source, from_pos + 4)
+
+    if (!matchesQuotedStdInteger(source, spec_start)) {
+        return { targets: empty, next_pos: from_pos + 4 }
+    }
+
+    const clause_end = trimWsEnd(source, clause_start, from_pos)
+
+    if (clause_start >= clause_end) {
+        return { targets: empty, next_pos: spec_start + 13 }
+    }
+
+    if (source[clause_start] == '{' && source[clause_end - 1] == '}') {
+        const named = parseNamedNarrowImports(source, clause_start + 1, clause_end - 1)
+
+        return { targets: named, next_pos: spec_start + 13 }
+    }
+
+    const ns_span = readIdent({ source, start: clause_start, end: clause_end })
+
+    if (ns_span.end == clause_end && ns_span.end > ns_span.start) {
+        const target: NarrowTarget = {
+            name: copyRange(source, ns_span.start, ns_span.end),
+            is_ns: true
+        }
+
+        return { targets: [target], next_pos: spec_start + 13 }
+    }
+
+    return { targets: empty, next_pos: spec_start + 13 }
+}
+
+function parseNamedNarrowImports(source: u8[], start: u64, end: u64): NarrowTarget[] {
+    const empty: NarrowTarget[] = []
+
+    return loop({ pos: start, out: empty }, {
+        while: s => s.pos < end,
+        next: s => {
+            const comma = findComma(source, s.pos, end)
+            const item_start = skipWsRange(source, s.pos, comma)
+            const item_end = trimWsEnd(source, item_start, comma)
+            const first = readIdent({ source, start: item_start, end: item_end })
+
+            if (
+                first.end > first.start && matchExactRange(
+                    source,
+                    { start: first.start, end: first.end },
+                    "narrow"
+                )
+            ) {
+                const after_first = skipWsRange(source, first.end, item_end)
+
+                if (after_first == item_end) {
+                    s.out = s.out.push({
+                        name: copyRange(source, first.start, first.end),
+                        is_ns: false
+                    }).value
+                } else if (
+                    matchKeywordRange(
+                        source,
+                        { start: after_first, end: item_end },
+                        "as"
+                    )
+                ) {
+                    const alias_start = skipWsRange(source, after_first + 2, item_end)
+                    const alias = readIdent({ source, start: alias_start, end: item_end })
+
+                    if (alias.end == item_end && alias.end > alias.start) {
+                        s.out = s.out.push({
+                            name: copyRange(source, alias.start, alias.end),
+                            is_ns: false
+                        }).value
+                    }
+                }
+            }
+
+            s.pos = comma < end ? comma + 1 : end
+        },
+        return: s => s.out
+    })
+}
+
+function findFromKeyword(source: u8[], start: u64): u64? {
+    const len = source.length
+    const no_pos: u64? = null
+
+    return loop({ pos: start, in_brace: false, result: no_pos }, {
+        while: s => s.result.is_null && s.pos < len,
+        next: s => {
+            const ch = source[s.pos]
+
+            if (ch == '{') {
+                s.in_brace = true
+                s.pos += 1
+            } else if (ch == '}') {
+                s.in_brace = false
+                s.pos += 1
+            } else {
+                const is_end = !s.in_brace && (ch == ';' || ch == '\n')
+
+                if (is_end) {
+                    s.pos = len
+                } else if (!s.in_brace && matchKeyword(source, s.pos, "from")) {
+                    const prev_ok = s.pos == start || !isIdentChar(source[s.pos - 1])
+
+                    if (prev_ok) {
+                        s.result = s.pos
+                    } else {
+                        s.pos += 1
+                    }
+                } else {
+                    s.pos += 1
+                }
+            }
+        },
+        return: s => s.result
+    })
+}
+
+function matchesQuotedStdInteger(source: u8[], pos: u64): bool {
+    const spec = "std:integer".bytes
+
+    if (pos + spec.length + 2 > source.length) {
+        return false
+    }
+
+    const quote = source[pos]
+    const single_quote: u8 = 39
+
+    if (quote != '"' && quote != single_quote) {
+        return false
+    }
+
+    const end_quote = source[pos + spec.length + 1]
+
+    if (end_quote != quote) {
+        return false
+    }
+
+    return matchBytesRange(source, { start: pos + 1, end: pos + 1 + spec.length }, spec)
+}
+
+function skipWs(source: u8[], start: u64): u64 {
+    return skipWsRange(source, start, source.length)
+}
+
+function skipWsRange(source: u8[], start: u64, end: u64): u64 {
+    return loop(start, {
+        while: pos => pos < end && source[pos].is_whitespace,
+        next: pos => { pos += 1 }
+    })
+}
+
+function trimWsEnd(source: u8[], start: u64, end: u64): u64 {
+    return loop(end, {
+        while: pos => pos > start && source[pos - 1].is_whitespace,
+        next: pos => { pos -= 1 }
+    })
+}
+
+function skipLineComment(source: u8[], start: u64): u64 {
+    return loop(start, {
+        while: pos => pos < source.length && source[pos] != '\n',
+        next: pos => { pos += 1 }
+    })
+}
+
+function findComma(source: u8[], start: u64, end: u64): u64 {
+    return loop(start, {
+        while: pos => pos < end && source[pos] != ',',
+        next: pos => { pos += 1 }
+    })
+}
+
+function matchKeyword(source: u8[], pos: u64, kw: string): bool {
+    return matchKeywordRange(source, { start: pos, end: source.length }, kw)
+}
+
+function matchKeywordRange(source: u8[], span: Span, kw: string): bool {
+    const raw = kw.bytes
+
+    if (span.start + raw.length > span.end) {
+        return false
+    }
+
+    if (
+        !matchBytesRange(
+            source,
+            { start: span.start, end: span.start + raw.length },
+            raw
+        )
+    ) {
+        return false
+    }
+
+    const next = span.start + raw.length
+
+    return next >= span.end || !isIdentChar(source[next])
+}
+
+function matchExactRange(source: u8[], span: Span, text: string): bool {
+    return matchBytesRange(source, span, text.bytes)
+}
+
+function matchBytesRange(source: u8[], span: Span, expected: u8[]): bool {
+    if (span.end < span.start || span.end - span.start != expected.length) {
+        return false
+    }
+
+    return loop({ i: 0, ok: true }, {
+        while: s => s.ok && s.i < expected.length,
+        next: s => {
+            if (source[span.start + s.i] != expected[s.i]) {
+                s.ok = false
+            }
+
+            s.i += 1
+        },
+        return: s => s.ok
+    })
+}
+
+function copyRange(source: u8[], start: u64, end: u64): u8[] {
+    const empty: u8[] = []
+
+    return loop({ pos: start, out: empty }, {
+        while: s => s.pos < end,
+        next: s => {
+            s.out = s.out.push(source[s.pos]).value
+            s.pos += 1
+        },
+        return: s => s.out
+    })
+}
+
+function appendTargets(dst: NarrowTarget[], src: NarrowTarget[]): NarrowTarget[] {
+    return loop({ i: 0, out: dst }, {
+        while: s => s.i < src.length,
+        next: s => {
+            s.out = s.out.push(src[s.i]).value
+            s.i += 1
+        },
+        return: s => s.out
+    })
+}
+
+function isIdentStart(b: u8): bool {
+    const low = b >= 'a' && b <= 'z'
+    const up = b >= 'A' && b <= 'Z'
+
+    return low || up || b == '_'
+}
+
+function isIdentChar(b: u8): bool {
+    return isIdentStart(b) || (b >= '0' && b <= '9')
+}

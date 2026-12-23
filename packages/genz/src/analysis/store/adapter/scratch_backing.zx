@@ -43,8 +43,7 @@ export default function (in: Input): Output {
     }
 
     const body = integers.narrow(
-        state.source.bases.statement_base +
-            return_type.state.statements.tags.length
+        state.source.bases.statement_base + return_type.state.statements.tags.length
     )
 
     const context = result({ state: return_type.state, value: backing.id })
@@ -55,9 +54,10 @@ export default function (in: Input): Output {
     const declared = declaration({
         table: state.declarations,
         value: {
-            base:
-                state.source.declaration_base +
-                integers.narrow(state.declarations.tags.length),
+            base: (
+                - state.source.declaration_base
+                - add integers.narrow(state.declarations.tags.length)
+            ),
             name: method_name.bytes,
             parameters_start: first,
             parameters_count: 1,

@@ -40,10 +40,13 @@ export default function (in: Input): Output {
 
     const selected = member({ body: in.body, type_id, index })
 
-    if (
-        in.slot < selected.offset || in.slot >= selected.offset +
-            in.body.counts[selected.type_id]
-    ) {
+    if (in.slot < selected.offset) {
+        return null
+    }
+
+    const end = selected.offset + in.body.counts[selected.type_id]
+
+    if (in.slot >= end) {
         return null
     }
 

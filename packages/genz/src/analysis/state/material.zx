@@ -91,13 +91,12 @@ export default function (in: Input): Output {
     }, {
         while: current => current.position < current.count,
         next: current => {
-            const child =
-                match {
-                    current.object => current.types
-                        .field_types[current.first +
-                            current.position],
-                    _ => current.types.children[current.first + current.position]
-                }
+            const position = current.first + current.position
+
+            const child = match {
+                current.object => current.types.field_types[position],
+                _ => current.types.children[position]
+            }
             const child_id: u64 = child
             const needed = child_id * state_key_size + state_key_size
 

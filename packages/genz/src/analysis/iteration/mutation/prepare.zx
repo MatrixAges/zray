@@ -15,8 +15,10 @@ import { Mode } from "./model"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const first = in.context.source.statement_base +
-        integers.narrow(in.context.statements.tags.length)
+    const first = (
+        - in.context.source.statement_base
+        - add integers.narrow(in.context.statements.tags.length)
+    )
 
     const reserved = in.source.mode == Mode.Push || in.source.mode == Mode.Append
     const member = reserved ? append_reserved_member : append_member

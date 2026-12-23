@@ -64,36 +64,41 @@ function scanFirst(vcfg: VerifyCfg, teddy: Teddy8, init: ScanState): ScanState {
             const m0_0 = simd.tableLookup16(lo0, lo_v0) & simd.tableLookup16(hi0, hi_v0)
             const m1_0 = simd.tableLookup16(lo1, lo_v0) & simd.tableLookup16(hi1, hi_v0)
             const m2_0 = simd.tableLookup16(lo2, lo_v0) & simd.tableLookup16(hi2, hi_v0)
-            const c0 =
-                (
-                    simd.shufflePrev16(m0_0, s.prev_m0, 2) &
-                        simd.shufflePrev16(m1_0, s.prev_m1, 1)
-                ) &
-                m2_0
+            const c0 = (
+                - simd.shufflePrev16(m0_0, s.prev_m0, 2)
+                - bit_and simd.shufflePrev16(m1_0, s.prev_m1, 1)
+                - bit_and m2_0
+            )
             const lo_v1 = v1 & mask0f
             const hi_v1 = v1 >> 4
             const m0_1 = simd.tableLookup16(lo0, lo_v1) & simd.tableLookup16(hi0, hi_v1)
             const m1_1 = simd.tableLookup16(lo1, lo_v1) & simd.tableLookup16(hi1, hi_v1)
             const m2_1 = simd.tableLookup16(lo2, lo_v1) & simd.tableLookup16(hi2, hi_v1)
-            const c1 =
-                (simd.shufflePrev16(m0_1, m0_0, 2) & simd.shufflePrev16(m1_1, m1_0, 1)) &
-                m2_1
+            const c1 = (
+                - simd.shufflePrev16(m0_1, m0_0, 2)
+                - bit_and simd.shufflePrev16(m1_1, m1_0, 1)
+                - bit_and m2_1
+            )
             const lo_v2 = v2 & mask0f
             const hi_v2 = v2 >> 4
             const m0_2 = simd.tableLookup16(lo0, lo_v2) & simd.tableLookup16(hi0, hi_v2)
             const m1_2 = simd.tableLookup16(lo1, lo_v2) & simd.tableLookup16(hi1, hi_v2)
             const m2_2 = simd.tableLookup16(lo2, lo_v2) & simd.tableLookup16(hi2, hi_v2)
-            const c2 =
-                (simd.shufflePrev16(m0_2, m0_1, 2) & simd.shufflePrev16(m1_2, m1_1, 1)) &
-                m2_2
+            const c2 = (
+                - simd.shufflePrev16(m0_2, m0_1, 2)
+                - bit_and simd.shufflePrev16(m1_2, m1_1, 1)
+                - bit_and m2_2
+            )
             const lo_v3 = v3 & mask0f
             const hi_v3 = v3 >> 4
             const m0_3 = simd.tableLookup16(lo0, lo_v3) & simd.tableLookup16(hi0, hi_v3)
             const m1_3 = simd.tableLookup16(lo1, lo_v3) & simd.tableLookup16(hi1, hi_v3)
             const m2_3 = simd.tableLookup16(lo2, lo_v3) & simd.tableLookup16(hi2, hi_v3)
-            const c3 =
-                (simd.shufflePrev16(m0_3, m0_2, 2) & simd.shufflePrev16(m1_3, m1_2, 1)) &
-                m2_3
+            const c3 = (
+                - simd.shufflePrev16(m0_3, m0_2, 2)
+                - bit_and simd.shufflePrev16(m1_3, m1_2, 1)
+                - bit_and m2_3
+            )
 
             s.prev_m0 = m0_3
             s.prev_m1 = m1_3
@@ -131,12 +136,11 @@ function scanFirst(vcfg: VerifyCfg, teddy: Teddy8, init: ScanState): ScanState {
             const m0 = simd.tableLookup16(lo0, lo_v) & simd.tableLookup16(hi0, hi_v)
             const m1 = simd.tableLookup16(lo1, lo_v) & simd.tableLookup16(hi1, hi_v)
             const m2 = simd.tableLookup16(lo2, lo_v) & simd.tableLookup16(hi2, hi_v)
-            const c =
-                (
-                    simd.shufflePrev16(m0, s.prev_m0, 2) &
-                        simd.shufflePrev16(m1, s.prev_m1, 1)
-                ) &
-                m2
+            const c = (
+                - simd.shufflePrev16(m0, s.prev_m0, 2)
+                - bit_and simd.shufflePrev16(m1, s.prev_m1, 1)
+                - bit_and m2
+            )
 
             s.prev_m0 = m0
             s.prev_m1 = m1
@@ -205,36 +209,41 @@ function scanGeneral(vcfg: VerifyCfg, teddy: Teddy8, init: ScanState): ScanState
             const m0_0 = simd.tableLookup16(lo0, lo_v0) & simd.tableLookup16(hi0, hi_v0)
             const m1_0 = simd.tableLookup16(lo1, lo_v0) & simd.tableLookup16(hi1, hi_v0)
             const m2_0 = simd.tableLookup16(lo2, lo_v0) & simd.tableLookup16(hi2, hi_v0)
-            const c0 =
-                (
-                    simd.shufflePrev16(m0_0, s.prev_m0, 2) &
-                        simd.shufflePrev16(m1_0, s.prev_m1, 1)
-                ) &
-                m2_0
+            const c0 = (
+                - simd.shufflePrev16(m0_0, s.prev_m0, 2)
+                - bit_and simd.shufflePrev16(m1_0, s.prev_m1, 1)
+                - bit_and m2_0
+            )
             const lo_v1 = v1 & mask0f
             const hi_v1 = v1 >> 4
             const m0_1 = simd.tableLookup16(lo0, lo_v1) & simd.tableLookup16(hi0, hi_v1)
             const m1_1 = simd.tableLookup16(lo1, lo_v1) & simd.tableLookup16(hi1, hi_v1)
             const m2_1 = simd.tableLookup16(lo2, lo_v1) & simd.tableLookup16(hi2, hi_v1)
-            const c1 =
-                (simd.shufflePrev16(m0_1, m0_0, 2) & simd.shufflePrev16(m1_1, m1_0, 1)) &
-                m2_1
+            const c1 = (
+                - simd.shufflePrev16(m0_1, m0_0, 2)
+                - bit_and simd.shufflePrev16(m1_1, m1_0, 1)
+                - bit_and m2_1
+            )
             const lo_v2 = v2 & mask0f
             const hi_v2 = v2 >> 4
             const m0_2 = simd.tableLookup16(lo0, lo_v2) & simd.tableLookup16(hi0, hi_v2)
             const m1_2 = simd.tableLookup16(lo1, lo_v2) & simd.tableLookup16(hi1, hi_v2)
             const m2_2 = simd.tableLookup16(lo2, lo_v2) & simd.tableLookup16(hi2, hi_v2)
-            const c2 =
-                (simd.shufflePrev16(m0_2, m0_1, 2) & simd.shufflePrev16(m1_2, m1_1, 1)) &
-                m2_2
+            const c2 = (
+                - simd.shufflePrev16(m0_2, m0_1, 2)
+                - bit_and simd.shufflePrev16(m1_2, m1_1, 1)
+                - bit_and m2_2
+            )
             const lo_v3 = v3 & mask0f
             const hi_v3 = v3 >> 4
             const m0_3 = simd.tableLookup16(lo0, lo_v3) & simd.tableLookup16(hi0, hi_v3)
             const m1_3 = simd.tableLookup16(lo1, lo_v3) & simd.tableLookup16(hi1, hi_v3)
             const m2_3 = simd.tableLookup16(lo2, lo_v3) & simd.tableLookup16(hi2, hi_v3)
-            const c3 =
-                (simd.shufflePrev16(m0_3, m0_2, 2) & simd.shufflePrev16(m1_3, m1_2, 1)) &
-                m2_3
+            const c3 = (
+                - simd.shufflePrev16(m0_3, m0_2, 2)
+                - bit_and simd.shufflePrev16(m1_3, m1_2, 1)
+                - bit_and m2_3
+            )
 
             s.prev_m0 = m0_3
             s.prev_m1 = m1_3
@@ -272,12 +281,11 @@ function scanGeneral(vcfg: VerifyCfg, teddy: Teddy8, init: ScanState): ScanState
             const m0 = simd.tableLookup16(lo0, lo_v) & simd.tableLookup16(hi0, hi_v)
             const m1 = simd.tableLookup16(lo1, lo_v) & simd.tableLookup16(hi1, hi_v)
             const m2 = simd.tableLookup16(lo2, lo_v) & simd.tableLookup16(hi2, hi_v)
-            const c =
-                (
-                    simd.shufflePrev16(m0, s.prev_m0, 2) &
-                        simd.shufflePrev16(m1, s.prev_m1, 1)
-                ) &
-                m2
+            const c = (
+                - simd.shufflePrev16(m0, s.prev_m0, 2)
+                - bit_and simd.shufflePrev16(m1, s.prev_m1, 1)
+                - bit_and m2
+            )
 
             s.prev_m0 = m0
             s.prev_m1 = m1

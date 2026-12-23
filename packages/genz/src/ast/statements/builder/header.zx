@@ -9,8 +9,11 @@ export type Input = { state: State, kind: StatementsKind, offset: u64 }
 export type Output = State
 
 export default function (in: Input): Output {
-    const length = in.state.base + in.state.tags.length +
-        in.state.root_tags.length
+    const length = (
+        - in.state.base
+        - add in.state.tags.length
+        - add in.state.root_tags.length
+    )
 
     if (!in.state.valid || length >= max_u32) {
         return { ...in.state, valid: false }

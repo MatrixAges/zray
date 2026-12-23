@@ -105,9 +105,13 @@ export default function (in: Input): Output {
     const is_unc = scanned.device_root.server.is_not_empty
 
     const prefix_len = match {
-        is_unc =>
-            2 + scanned.device_root.server.length + 1 + scanned.device_root.share.length +
-            1,
+        is_unc => (
+            - 2
+            - add scanned.device_root.server.length
+            - add 1
+            - add scanned.device_root.share.length
+            - add 1
+        ),
         _ => scanned.device.length + 1
     }
 

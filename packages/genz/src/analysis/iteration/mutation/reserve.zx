@@ -28,8 +28,10 @@ export default function (in: Input): Output {
         name: length_member.bytes
     })
 
-    const first = length.state.source.statement_base +
-        integers.narrow(length.state.statements.tags.length)
+    const first = (
+        - length.state.source.statement_base
+        - add integers.narrow(length.state.statements.tags.length)
+    )
 
     const synchronized = assignment({
         state: length.state,

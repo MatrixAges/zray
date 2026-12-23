@@ -64,10 +64,9 @@ export default function (in: Input): Output {
                         while: previous =>
                             !previous.found && previous.index < previous.limit,
                         next: previous => {
-                            previous.found =
-                                previous.captures[previous.first +
-                                    previous.index] ==
-                                previous.symbol
+                            const slot = previous.first + previous.index
+
+                            previous.found = previous.captures[slot] == previous.symbol
                             previous.index += 1
                         }
                     })

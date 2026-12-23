@@ -18,8 +18,10 @@ export default function (in: Input): Output {
         while: state => !state.overflow && state.at < end,
         next: state => {
             const key: u64 = words[state.at]
-            const metric = get({ index: metrics, key: bytes.encodeU64Le(key) }) ??
-                visiting
+            const metric = (
+                - get({ index: metrics, key: bytes.encodeU64Le(key) })
+                - coalesce visiting
+            )
 
             const metric_u64: u64 = metric
             const expanded = metric_u64 % metric_stride

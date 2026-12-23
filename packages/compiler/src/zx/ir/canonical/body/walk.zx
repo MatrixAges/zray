@@ -43,17 +43,16 @@ export default function (in: Input): Output {
                     current.index += 1
                     current.edge = 0
                 } else {
+                    const control = current.control
+                    const starts = control.selection_first
                     const child: u64 = match kind {
                         StatementKind.Branch =>
                             match {
                                 current.edge.is_zero =>
-                                    current.control.branch_yes[payload],
-                                _ => current.control.branch_no[payload]
+                                    control.branch_yes[payload],
+                                _ => control.branch_no[payload]
                             },
-                        _ =>
-                            current.control
-                            .case_bodies[current.control.selection_first[payload] +
-                                current.edge]
+                        _ => control.case_bodies[starts[payload] + current.edge]
                     }
                     const child_depth: u64 = current.depths[child]
                     const depth = child_depth + 1

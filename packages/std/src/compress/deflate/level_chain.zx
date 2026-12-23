@@ -112,8 +112,10 @@ export default function compressLevelChain(in: Input): Output {
                 const emit_dist = emit_lazy ? s.prev_dist : best.dist
                 const match_start = emit_lazy ? s.pos - 1 : s.pos
                 const match_end = match_start + emit_len
-                const packed = (emit_len & 0xffff).try_u32.or_zero |
-                    (((emit_dist & 0xffff).try_u32.or_zero) << 16)
+                const packed = (
+                    - (emit_len & 0xffff).try_u32.or_zero
+                    - bit_or (((emit_dist & 0xffff).try_u32.or_zero) << 16)
+                )
 
                 s.seqs = s.seqs.appendAssumeCapacity(packed)
                 s.block_bytes += emit_len
@@ -194,8 +196,10 @@ export default function compressLevelChain(in: Input): Output {
             if (soft_flush || hard_flush) {
                 if (s.prev_len >= min_match_len) {
                     const match_end = s.pos - 1 + s.prev_len
-                    const packed = (s.prev_len & 0xffff).try_u32.or_zero |
-                        (((s.prev_dist & 0xffff).try_u32.or_zero) << 16)
+                    const packed = (
+                        - (s.prev_len & 0xffff).try_u32.or_zero
+                        - bit_or (((s.prev_dist & 0xffff).try_u32.or_zero) << 16)
+                    )
 
                     s.seqs = s.seqs.appendAssumeCapacity(packed)
                     s.block_bytes += s.prev_len
@@ -271,10 +275,10 @@ export default function compressLevelChain(in: Input): Output {
     const has_tail_match = main.prev_len >= min_match_len
 
     const tail_seqs = match {
-        has_tail_match => main.seqs.appendAssumeCapacity(
-            (main.prev_len & 0xffff).try_u32.or_zero |
-                (((main.prev_dist & 0xffff).try_u32.or_zero) << 16)
-        ),
+        has_tail_match => main.seqs.appendAssumeCapacity((
+            - (main.prev_len & 0xffff).try_u32.or_zero
+            - bit_or (((main.prev_dist & 0xffff).try_u32.or_zero) << 16)
+        )),
         _ => main.seqs
     }
 

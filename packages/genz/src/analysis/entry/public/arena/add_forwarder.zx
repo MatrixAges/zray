@@ -19,9 +19,10 @@ export default function (in: Input): Output {
         values: in.param_types
     })
 
-    const b_start =
-        state.source.bases.statement_base +
-        integers.narrow(state.context.statements.tags.length)
+    const b_start = (
+        - state.source.bases.statement_base
+        - add integers.narrow(state.context.statements.tags.length)
+    )
 
     const bound = binding({
         state: state.context,

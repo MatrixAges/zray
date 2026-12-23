@@ -12,11 +12,11 @@ export default function (in: Input): Output {
     const start = in.control.token.span.start
     const depth = in.control.depth
 
+    const streams = in.prepared.lexical.interpolations
+
     const tokens = match {
         in.control.stream.is_zero => in.prepared.lexical.lexed.tokens,
-        _ =>
-            in.prepared.lexical.interpolations[in.control.stream -
-                1].lexed.tokens
+        _ => streams[in.control.stream - 1].lexed.tokens
     }
 
     const next_index = in.control.index + 1

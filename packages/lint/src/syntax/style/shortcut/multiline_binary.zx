@@ -1,0 +1,81 @@
+import bytes from "std:bytes"
+import {
+    ascii_carriage_return,
+    ascii_close_paren,
+    ascii_line_feed,
+    ascii_open_paren
+} from "core/ascii/const"
+import { borrowU8Range } from "memory"
+
+import { Operator } from "../../../../zx/frontend/parser/expressions/prepare/model"
+import { ExprKind } from "../../../../zx/frontend/parser/expressions/state/model"
+import { msg_multiline_binary } from "./const"
+
+import type { CheckInput as Input, ShortcutIssue } from "./model"
+
+export type { CheckInput as Input, ShortcutIssue } from "./model"
+
+export type Output = ShortcutIssue?
+
+export default function (in: Input): Output {
+    const nodes = in.body.expressions.nodes
+    const node = nodes[in.row]
+
+    const list = node.condition_list || node.expression_list
+
+    if (node.kind != ExprKind.Binary || list) {
+        return null
+    }
+
+    const supported = match node.operator {
+        Operator.Add => true,
+        Operator.Subtract => true,
+        Operator.Multiply => true,
+        Operator.Divide => true,
+        Operator.Remainder => true,
+        Operator.WrapAdd => true,
+        Operator.WrapSub => true,
+        Operator.WrapMul => true,
+        Operator.SatSub => true,
+        Operator.BitAnd => true,
+        Operator.BitOr => true,
+        Operator.BitXor => true,
+        Operator.ShiftLeft => true,
+        Operator.ShiftRight => true,
+        Operator.Coalesce => true,
+        _ => false
+    }
+
+    if (!supported) {
+        return null
+    }
+
+    const start = nodes[node.first].span.end
+    const end = nodes[node.second].span.start
+
+    if (start >= end || end > in.source.length) {
+        return null
+    }
+
+    const between = borrowU8Range(in.source, start, end - start)
+    const close = bytes.lastIndexOfScalar(between, ascii_close_paren)
+
+    const op_start: u64 = match {
+        close.is_not_null => close + 1,
+        _ => 0
+    }
+
+    const op_end =
+        bytes.indexOfScalar(between, op_start, ascii_open_paren) ?? between.length
+
+    const gap = borrowU8Range(between, op_start, op_end - op_start)
+
+    const multiline = bytes.indexOfScalar(gap, 0, ascii_line_feed).is_not_null ||
+        bytes.indexOfScalar(gap, 0, ascii_carriage_return).is_not_null
+
+    if (multiline) {
+        return { span: node.span, message: msg_multiline_binary }
+    }
+
+    return null
+}

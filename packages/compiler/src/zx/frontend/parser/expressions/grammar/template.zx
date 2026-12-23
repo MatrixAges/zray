@@ -127,11 +127,9 @@ export default function (in: Input): Output {
     }
 
     const stream = taken.state.prepared.lexical.parts[cursor - 1].interpolation
+    const interpolation = taken.state.prepared.lexical.interpolations[stream - 1]
 
-    if (
-        taken.state.prepared.lexical.interpolations[stream -
-            1].lexed.diagnostic.message.is_not_empty
-    ) {
+    if (interpolation.lexed.diagnostic.message.is_not_empty) {
         const diagnostic = stream + 1
 
         return {

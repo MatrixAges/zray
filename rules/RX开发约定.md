@@ -197,6 +197,8 @@ export default function (in: Input): Output {
 
 分支只写匹配值，禁止重复比较主体，如 `match flag { flag == true => ... }`，否则 `zxc lint` 报 `error[shortcut]`。对 `T?`、`u8[]`、对象、元组或混合条件，保留条件式 `match { ... }`。
 
+ZX 辅助函数里的长算术、位运算或空合并表达式用 `const expression` 列表。括号内首行写 `- a`，下一行写 `- add b`。在中缀运算符处折行会触发 `zxc lint` 的 `multiline-binary-expression` 错误。
+
 ### 属性字符串、表达式与对象复用
 
 引号表示字符串，花括号表示 ZX 表达式。写 `in="hello"` 传入字符串，写 `in={$in}` 传入模块输入；`in="$in"` 只会传入字面字符串。对象使用双层花括号，如 `in={{user: $in.user}}`，外层是属性边界，内层是 ZX 对象。

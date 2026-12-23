@@ -177,9 +177,12 @@ export default function parseTapeBytes(in: Input): Output {
                                 const direct = quoted && fits
 
                                 if (direct && hasNoSlash({ slashes, first, end })) {
-                                    const word =
-                                        (34 << tag_shift) | source_bit | (first << 24) |
-                                        slen
+                                    const word = (
+                                        - (34 << tag_shift)
+                                        - bit_or source_bit
+                                        - bit_or (first << 24)
+                                        - bit_or slen
+                                    )
 
                                     s.tape = s.tape.appendAssumeCapacity(word)
                                 } else {

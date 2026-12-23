@@ -64,15 +64,13 @@ export default function (in: Input): Output {
     const error = identifier({ state: selected.state, name: error_name.bytes })
 
     const error_start = integers.narrow(
-        in.source.bases.statement_base +
-            error.state.statements.tags.length
+        in.source.bases.statement_base + error.state.statements.tags.length
     )
 
     const failed = result({ state: error.state, value: error.id })
 
     const start = integers.narrow(
-        in.source.bases.statement_base +
-            failed.statements.tags.length
+        in.source.bases.statement_base + failed.statements.tags.length
     )
 
     return {

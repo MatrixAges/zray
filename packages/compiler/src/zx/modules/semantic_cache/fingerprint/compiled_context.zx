@@ -30,9 +30,10 @@ export default function (in: Input): Output {
                 hash: crypto.sha256Parts(libraryParts(library))
             }
 
-            const pos =
-                state.entries.findIndex(existing => !entryBefore(existing, item)) ??
-                state.entries.length
+            const pos = (
+                - state.entries.findIndex(existing => !entryBefore(existing, item))
+                - coalesce state.entries.length
+            )
 
             const rebuilt = loop({ cursor: 0, next_entries: empty_entries }, {
                 while: build => build.cursor < state.entries.length,

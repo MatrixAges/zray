@@ -1,5 +1,6 @@
 import emptyCheck from "./empty_check"
 import matchRedundant from "./match_redundant"
+import multilineBinary from "./multiline_binary"
 import nullCheck from "./null_check"
 import numericCheck from "./numeric_check"
 import ordinalSlice from "./ordinal_slice"
@@ -15,6 +16,12 @@ export default function (in: Input): Output {
 
     if (match_issue.is_not_null) {
         return { issue: match_issue, skip_children: false }
+    }
+
+    const binary_issue = multilineBinary(in)
+
+    if (binary_issue.is_not_null) {
+        return { issue: binary_issue, skip_children: false }
     }
 
     const tuple_issue = tupleIndex(in)

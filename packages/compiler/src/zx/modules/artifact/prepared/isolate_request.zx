@@ -12,9 +12,12 @@ export default function (in: Input): Output {
     const exp_rows = exported.exports.rows
     const imp_rows = imported.exports.rows
 
-    const origin_index =
-        preparation.origin_index ??
-        initOrigins({ type_count: source.table.kinds.length, origin_ids: origins.ids })
+    const type_count = source.table.kinds.length
+
+    const origin_index = (
+        - preparation.origin_index
+        - coalesce initOrigins({ type_count, origin_ids: origins.ids })
+    )
 
     const body_kind = match body.kind {
         MaterializeBodyKind.Types => BodyKind.Types,

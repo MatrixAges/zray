@@ -88,9 +88,10 @@
                     demand_count: $in.source.shortcut.demand_count,
                     cursor: $in.progress.pending.replay.position
                 },
-                tables:
-                    $in.progress.reply.shortcut_tables ??
-                    $in.source.shortcut.tables,
+                tables: (
+                    - $in.progress.reply.shortcut_tables
+                    - coalesce $in.source.shortcut.tables
+                ),
                 recovery: $in.source.shortcut.recovery,
                 recovered: $in.progress.reply.recovered
             }}

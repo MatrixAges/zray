@@ -38,8 +38,10 @@ export default function (in: Input): Output {
     return loop({ states: empty, query: shared_query, root: 0 }, {
         while: current => current.root + 1 < current.query.plan.first.length,
         next: current => {
-            const slot_count: u64 = current.query.plan.slot_first[current.root + 1] -
-                current.query.plan.slot_first[current.root]
+            const slot_count: u64 = (
+                - current.query.plan.slot_first[current.root + 1]
+                - sub current.query.plan.slot_first[current.root]
+            )
 
             if (slot_count.is_not_zero) {
                 const first: u64 = current.query.plan.first[current.root]

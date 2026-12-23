@@ -50,11 +50,11 @@ export default function (in: Input): Output {
                 current.values.push(
                     current.table.extra[current.position + count]
                 ).value
+
+            const borrow_index = current.position + 2 * count
+
             current.borrows =
-                current.borrows.push((
-                    current.table.extra[current.position +
-                        2 * count].is_not_zero
-                )).value
+                current.borrows.push(current.table.extra[borrow_index].is_not_zero).value
             current.position += 1
         }
     })

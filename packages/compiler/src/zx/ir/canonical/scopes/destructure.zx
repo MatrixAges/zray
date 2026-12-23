@@ -39,20 +39,16 @@ export default function (in: Input): Output {
     }, {
         while: current => current.result.valid && current.index < current.count,
         next: current => {
-            const symbol =
-                current.program.body.control
-                .destructure_symbols[current.first +
-                    current.index]
+            const slot = current.first + current.index
+            const symbol = current.program.body.control.destructure_symbols[slot]
 
             if (symbol.is_not_null) {
+                const type_slot = current.type_first + current.index
                 current.result = declare({
                     program: current.program,
                     state: current.result.state,
                     symbol: symbol,
-                    type_id:
-                        current.program.table
-                        .children[current.type_first +
-                            current.index],
+                    type_id: current.program.table.children[type_slot],
                     owner: 0,
                     mode: Declaration.Ordinary
                 })

@@ -35,10 +35,12 @@ export default function countUtf8(in: Input): Output {
                 }
             })
 
-            const sum = simd.widenU8ToU16Vec16(batch.acc0) +
-                simd.widenU8ToU16Vec16(batch.acc1) +
-                simd.widenU8ToU16Vec16(batch.acc2) +
-                simd.widenU8ToU16Vec16(batch.acc3)
+            const sum = (
+                - simd.widenU8ToU16Vec16(batch.acc0)
+                - add simd.widenU8ToU16Vec16(batch.acc1)
+                - add simd.widenU8ToU16Vec16(batch.acc2)
+                - add simd.widenU8ToU16Vec16(batch.acc3)
+            )
 
             s.count -= sum.reduce_add
             s.pos = batch.pos
@@ -67,10 +69,12 @@ export default function countUtf8(in: Input): Output {
         }
     })
 
-    const rem64_sum = simd.widenU8ToU16Vec16(rem64.acc0) +
-        simd.widenU8ToU16Vec16(rem64.acc1) +
-        simd.widenU8ToU16Vec16(rem64.acc2) +
-        simd.widenU8ToU16Vec16(rem64.acc3)
+    const rem64_sum = (
+        - simd.widenU8ToU16Vec16(rem64.acc0)
+        - add simd.widenU8ToU16Vec16(rem64.acc1)
+        - add simd.widenU8ToU16Vec16(rem64.acc2)
+        - add simd.widenU8ToU16Vec16(rem64.acc3)
+    )
 
     const after_rem64_count = blocks.count - rem64_sum.reduce_add
 

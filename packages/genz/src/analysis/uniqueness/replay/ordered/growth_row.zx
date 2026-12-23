@@ -20,9 +20,7 @@ export default function (in: Input): Output {
         _ => readListWord({ column: source.keys, row: row, member: index })
     }
 
-    return {
-        key,
-        want: readListByte({ column: source.wants, row: row, member: index }) %
-            level_modulus
-    }
+    const want = readListByte({ column: source.wants, row: row, member: index })
+
+    return { key, want: want % level_modulus }
 }

@@ -20,8 +20,10 @@ export default function (in: Input): Output {
     const source = children.source
 
     const inherited = match {
-        source.is_not_null => get({ index: metrics, key: bytes.encodeU64Le(source) }) ??
-            visiting,
+        source.is_not_null => (
+            - get({ index: metrics, key: bytes.encodeU64Le(source) })
+            - coalesce visiting
+        ),
         _ => visiting
     }
 
@@ -39,8 +41,10 @@ export default function (in: Input): Output {
             const next = child({ words, children, index: state.index })
 
             if (next.is_not_null) {
-                const value = get({ index: metrics, key: bytes.encodeU64Le(next) }) ??
-                    visiting
+                const value = (
+                    - get({ index: metrics, key: bytes.encodeU64Le(next) })
+                    - coalesce visiting
+                )
 
                 const metric: u64 = value
 

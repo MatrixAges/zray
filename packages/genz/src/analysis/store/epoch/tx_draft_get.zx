@@ -82,9 +82,10 @@ export default function (in: Input): Output {
         values: [in.alloc_t, in.root_ptr, in.dirty_ptr]
     })
 
-    const draft_decls_first =
-        in.state.source.declaration_base +
-        integers.narrow(in.state.declarations.tags.length)
+    const draft_decls_first = (
+        - in.state.source.declaration_base
+        - add integers.narrow(in.state.declarations.tags.length)
+    )
 
     const st_get = addFunction({
         state: {

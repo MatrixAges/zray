@@ -220,18 +220,10 @@ function computePow(ctx: PowContext): f64 {
     const x_exp = w + w_lo
     const t_e = x_exp * x_exp
 
-    const poly = (
-        floats.fromBits(exp_p1_bits)
-        + t_e * (
-            floats.fromBits(exp_p2_bits)
-            + t_e * (
-                floats.fromBits(exp_p3_bits)
-                +
-                    t_e *
-                    (floats.fromBits(exp_p4_bits) + t_e * floats.fromBits(exp_p5_bits))
-            )
-        )
-    )
+    const poly_4 = floats.fromBits(exp_p4_bits) + t_e * floats.fromBits(exp_p5_bits)
+    const poly_3 = floats.fromBits(exp_p3_bits) + t_e * poly_4
+    const poly_2 = floats.fromBits(exp_p2_bits) + t_e * poly_3
+    const poly = floats.fromBits(exp_p1_bits) + t_e * poly_2
 
     const c_e = x_exp - t_e * poly
     const y_e = 1.0 + (w + (w_lo + (x_exp * c_e) / (2.0 - c_e)))
@@ -276,24 +268,11 @@ function log2Split(ax_m: f64, n: i64): DoubleDouble {
     const s_l = v * ((u - s_h * t_h0) - s_h * t_l0)
     const s2 = ss * ss
 
-    const poly = (
-        floats.fromBits(pow_l1_bits)
-        + s2 * (
-            floats.fromBits(pow_l2_bits)
-            + s2 * (
-                floats.fromBits(pow_l3_bits)
-                + s2 * (
-                    floats.fromBits(pow_l4_bits)
-                    +
-                        s2 *
-                        (
-                            floats.fromBits(pow_l5_bits) +
-                                s2 * floats.fromBits(pow_l6_bits)
-                        )
-                )
-            )
-        )
-    )
+    const poly_5 = floats.fromBits(pow_l5_bits) + s2 * floats.fromBits(pow_l6_bits)
+    const poly_4 = floats.fromBits(pow_l4_bits) + s2 * poly_5
+    const poly_3 = floats.fromBits(pow_l3_bits) + s2 * poly_4
+    const poly_2 = floats.fromBits(pow_l2_bits) + s2 * poly_3
+    const poly = floats.fromBits(pow_l1_bits) + s2 * poly_2
 
     const r = s2 * s2 * poly + s_l * (s_h + ss)
     const sh2 = s_h * s_h

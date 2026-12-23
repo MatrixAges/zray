@@ -91,9 +91,12 @@ export default function emitBlock(in: Input): Output {
     const dist_freqs = counted.dist_freqs
     const extra_bits_total = counted.extra_bits
 
-    const static_bits = 3 + extra_bits_total +
-        sumCost(litlen_freqs, fixed_litlen_lens, 286) +
-        sumCost(dist_freqs, fixed_dist_lens, 30)
+    const static_bits = (
+        - 3
+        - add extra_bits_total
+        - add sumCost(litlen_freqs, fixed_litlen_lens, 286)
+        - add sumCost(dist_freqs, fixed_dist_lens, 30)
+    )
 
     const bc64: u64 = in.bw.bitcount
     const pad_bits = (8 - ((bc64 + 3) & 7)) & 7
@@ -204,11 +207,15 @@ export default function emitBlock(in: Input): Output {
         return: s => s.c
     })
 
-    const dynamic_bits = 17 + 3 * hclen_count + extra_bits_total +
-        rle.rle_extra_bits +
-        sumCost(rle.precode_freqs, hpre.lens, 19) +
-        sumCost(litlen_freqs, hlit.lens, 286) +
-        sumCost(dist_freqs, hdist.lens, 30)
+    const dynamic_bits = (
+        - 17
+        - add 3 * hclen_count
+        - add extra_bits_total
+        - add rle.rle_extra_bits
+        - add sumCost(rle.precode_freqs, hpre.lens, 19)
+        - add sumCost(litlen_freqs, hlit.lens, 286)
+        - add sumCost(dist_freqs, hdist.lens, 30)
+    )
 
     const next_scratch: EmitScratch = {
         litlen_freqs,

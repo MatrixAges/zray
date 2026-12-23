@@ -82,9 +82,10 @@ export default function (in: Input): Output {
         name: ptr_forward_key_name.bytes
     })
 
-    const key_fields_start =
-        in.source.bases.field_base +
-        integers.narrow(s_many_child.state.fields.name.length)
+    const key_fields_start = (
+        - in.source.bases.field_base
+        - add integers.narrow(s_many_child.state.fields.name.length)
+    )
 
     const fields_with_key = appendFields({
         table: s_many_child.state.fields,

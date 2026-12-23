@@ -20,18 +20,20 @@ export default function (in: Input): Output {
         fallible: false
     })
 
-    const body_start =
-        state.source.bases.statement_base +
-        integers.narrow(value.state.statements.tags.length)
+    const body_start = (
+        - state.source.bases.statement_base
+        - add integers.narrow(value.state.statements.tags.length)
+    )
 
     const context = result({ state: value.state, value: value.id })
 
     const declaration = appendFunction({
         table: in.declarations,
         value: {
-            base:
-                state.source.declaration_base +
-                integers.narrow(in.declarations.tags.length),
+            base: (
+                - state.source.declaration_base
+                - add integers.narrow(in.declarations.tags.length)
+            ),
             name: execute_name.bytes,
             parameters_start: state.source.bases.field_base,
             parameters_count: integers.narrow(state.source.parameters.name.length),

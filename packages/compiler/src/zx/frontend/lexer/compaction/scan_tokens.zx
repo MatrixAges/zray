@@ -151,13 +151,8 @@ export default function (in: Input): Output {
                                 tok_len == 1 && b == '_' => Keyword.Underscore,
                                 tok_len == 1 => Keyword.Dead,
                                 !is_kw_cand => Keyword.Dead,
-                                tok_len <= 8 && pos + 8 <= length => matchKeywordWord({
-                                    word:
-                                        bytes.readU64LeOrZero(source, pos) &
-                                        (u64_max >> ((8 - tok_len) << 3)),
-                                    tail: zero,
-                                    len: tok_len
-                                }),
+                                tok_len <= 8 && pos + 8 <= length =>
+                                    shortKeyword(source, pos, tok_len),
                                 _ => matchKeywordSpan({
                                     source,
                                     start: pos,
@@ -354,4 +349,11 @@ function tryFastDecimal(source: u8[], pos: u64): u64 {
     const dot_e = nc == '.' || nc == '_' || ncl == 'e'
 
     return prefixed || dot_e ? 0 : p
+}
+
+function shortKeyword(source: u8[], pos: u64, len: u64): Keyword {
+    const mask: u64 = 18446744073709551615 >> ((8 - len) << 3)
+    const word = bytes.readU64LeOrZero(source, pos) & mask
+
+    return matchKeywordWord({ word, tail: 0, len })
 }

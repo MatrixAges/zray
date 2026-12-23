@@ -13,9 +13,8 @@ export default function (in: Input): Output {
     return loop({ input: in, names, index: 0 }, {
         while: current => current.index < current.input.declaration.error_count,
         next: current => {
-            const span = current.input
-                .errors[current.input.declaration.first_error +
-                    current.index]
+            const index = current.input.declaration.first_error + current.index
+            const span = current.input.errors[index]
 
             const name = text({ source: current.input.source, span: span }).text
 

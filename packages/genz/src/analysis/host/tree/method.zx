@@ -31,9 +31,10 @@ export default function (in: Input): Output {
     const definition = defineFunction({
         base: integers.narrow(state.ast.declarations.tags.length),
         name: in.name.bytes,
-        parameters_start:
-            state.ast.context.source.field_base +
-            integers.narrow(state.ast.fields.name.length),
+        parameters_start: (
+            - state.ast.context.source.field_base
+            - add integers.narrow(state.ast.fields.name.length)
+        ),
         parameters_count: integers.narrow(in.parameters.length),
         return_type: in.return_type,
         body_start: body.first,

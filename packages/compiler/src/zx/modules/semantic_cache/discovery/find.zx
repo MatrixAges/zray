@@ -30,6 +30,10 @@ export default function (in: Input): Output {
 
     const identity = memory.readTextColumn(registry.identities, selected, true)
 
-    return identity ??
-        (memory.readTextColumn(registry.specifiers, selected, false).or_empty)
+    const key = (
+        - identity
+        - coalesce memory.readTextColumn(registry.specifiers, selected, false).or_empty
+    )
+
+    return key
 }

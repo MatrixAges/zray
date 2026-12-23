@@ -19,10 +19,10 @@ export default function (in: Input): Output {
     })
 
     const symbol: u32? =
-        integers.narrow(
-            control.constant_symbols[in.frame.f] +
-                state.mappings.offsets[in.frame.mapping]
-        )
+        integers.narrow((
+            - control.constant_symbols[in.frame.f]
+            - add state.mappings.offsets[in.frame.mapping]
+        ))
 
     return bound({
         state: { ...state, stack: state.stack.pop().value },

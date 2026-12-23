@@ -55,15 +55,12 @@ export default function (in: Input): Output {
                             index: frame.index
                         }
                     })
+                    const index = invocations.first + frame.index
                     current.work = push({
                         work: current.work,
                         frame: {
                             action: WorkAction.Value,
-                            subject:
-                                current.program.control
-                                .parallel_values[invocations
-                                    .first +
-                                    frame.index],
+                            subject: current.program.control.parallel_values[index],
                             moving: false,
                             index: 0
                         }

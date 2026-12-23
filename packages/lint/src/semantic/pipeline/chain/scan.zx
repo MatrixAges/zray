@@ -134,9 +134,8 @@ export default function (in: Input): Output {
         return { next_pos: pos + 1, issue: null }
     }
 
-    const sym_len =
-        req.symbol_span_end[stepped.target_sym] -
-        req.symbol_span_start[stepped.target_sym]
+    const target = stepped.target_sym
+    const sym_len = req.symbol_span_end[target] - req.symbol_span_start[target]
 
     const first_prefix = match {
         stepped.ended_return => head_indent + 7,

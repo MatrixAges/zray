@@ -18,6 +18,7 @@ export default function (in: Input): Output {
     const call = tag == Tag.Loop || state_call || direct_call
 
     const result = in.implicit || tag == Tag.Return
+    const selection = tag == Tag.Switch || tag == Tag.If
 
     return {
         steps: in.steps,
@@ -25,7 +26,6 @@ export default function (in: Input): Output {
         results: capacity.results + (result ? 1 : 0),
         tasks: capacity.tasks + (tag == Tag.Task ? 1 : 0),
         groups: capacity.groups + (tag == Tag.Parallel ? 1 : 0),
-        selections: capacity.selections +
-            (tag == Tag.Switch || tag == Tag.If ? 1 : 0)
+        selections: capacity.selections + (selection ? 1 : 0)
     }
 }

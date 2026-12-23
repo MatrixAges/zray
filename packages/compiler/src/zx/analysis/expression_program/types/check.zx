@@ -20,9 +20,10 @@ export default function (in: Input): Output {
         return in.analysis
     }
 
-    const count =
-        in.analysis.state.types.context.base.kinds.length +
-        in.analysis.state.types.delta.kinds.length
+    const count = (
+        - in.analysis.state.types.context.base.kinds.length
+        - add in.analysis.state.types.delta.kinds.length
+    )
 
     const aliases = in.analysis.state.types.context.aliases
     const alias_count = in.check_aliases ? aliases.row_count + aliases.names.length : 0

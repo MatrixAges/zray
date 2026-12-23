@@ -153,9 +153,10 @@ export default function (in: Input): Output {
         root: false
     })
 
-    const decls_count =
-        integers.narrow(with_run.declarations.tags.length) -
-        integers.narrow(in.declarations.tags.length)
+    const decls_count = (
+        - integers.narrow(with_run.declarations.tags.length)
+        - sub integers.narrow(in.declarations.tags.length)
+    )
 
     const fields_first =
         with_run.source.bases.field_base + integers.narrow(with_run.fields.name.length)

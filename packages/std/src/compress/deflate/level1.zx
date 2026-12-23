@@ -78,8 +78,10 @@ export default function compressLevel1(in: Input): Output {
                 })
 
                 const dist = s.pos - cur
-                const packed = (mlen & 0xffff).try_u32.or_zero |
-                    (((dist & 0xffff).try_u32.or_zero) << 16)
+                const packed = (
+                    - (mlen & 0xffff).try_u32.or_zero
+                    - bit_or (((dist & 0xffff).try_u32.or_zero) << 16)
+                )
 
                 s.seqs = s.seqs.appendAssumeCapacity(packed)
                 s.block_bytes += mlen

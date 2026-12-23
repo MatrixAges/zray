@@ -105,10 +105,9 @@ export default function buildFseTable(in: Input): Output {
 
                         if (f.k < double_count) {
                             f.bits[target_idx] = (share_log + 1).try_u8.or_zero
-                            f.baselines[target_idx] = (
-                                single_count * share_size +
-                                    f.k * 2 * share_size
-                            ).try_u16.or_zero
+                            const baseline =
+                                single_count * share_size + f.k * 2 * share_size
+                            f.baselines[target_idx] = baseline.try_u16.or_zero
                         } else {
                             f.bits[target_idx] = share_log.try_u8.or_zero
                             f.baselines[target_idx] = (

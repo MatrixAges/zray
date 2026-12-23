@@ -93,9 +93,10 @@ export default function (in: Input): Output {
                     })
                 ).value
             } else if (kind == Kind.Tuple) {
-                const base =
-                    extents.children_count +
-                    integers.narrow(state.children.length)
+                const base = (
+                    - extents.children_count
+                    - add integers.narrow(state.children.length)
+                )
                 state.first = state.first.push(base).value
                 state.second = state.second.push(old_second).value
                 state.children = appendMappedIds({
@@ -108,9 +109,10 @@ export default function (in: Input): Output {
                     before_t
                 })
             } else if (kind == Kind.Object || kind == Kind.TaggedUnion) {
-                const base =
-                    extents.fields_count +
-                    integers.narrow(state.field_types.length)
+                const base = (
+                    - extents.fields_count
+                    - add integers.narrow(state.field_types.length)
+                )
                 state.first = state.first.push(base).value
                 state.second = state.second.push(old_second).value
                 state.field_types = appendMappedIds({
@@ -129,9 +131,10 @@ export default function (in: Input): Output {
                     count: old_second
                 })
             } else if (kind == Kind.ErrorSet || kind == Kind.Enumeration) {
-                const base =
-                    extents.names_count +
-                    integers.narrow(state.names.length)
+                const base = (
+                    - extents.names_count
+                    - add integers.narrow(state.names.length)
+                )
                 state.first = state.first.push(base).value
                 state.second = state.second.push(old_second).value
                 state.names = appendStrings({

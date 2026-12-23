@@ -42,14 +42,11 @@ export default function (in: Input): Output {
             _ => { ...parent, case_bodies: next_cases }
         }
 
+        const { cases, extra_data } = in.orig_program.blocks
+
         const next_blk: u64 = match {
             push_else => stmt.third - 1,
-            _ =>
-                in.orig_program.blocks
-                .cases[
-                    in.orig_program.blocks.extra_data[stmt.head +
-                        next_cases.length]
-                ].body
+            _ => cases[extra_data[stmt.head + next_cases.length]].body
         }
 
         const child_blk = makeChildBlock(next_blk, parent)

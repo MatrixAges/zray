@@ -58,11 +58,12 @@ export default function (in: Input): Output {
                         k.non_ascii = true
                     }
 
-                    const mask = simd.movemask16(
-                        v.eq(quote_v).select(ff, zz) |
-                            v.eq(slash_v).select(ff, zz) |
-                            v.lt(space_v).select(ff, zz)
+                    const special_bytes = (
+                        - v.eq(quote_v).select(ff, zz)
+                        - bit_or v.eq(slash_v).select(ff, zz)
+                        - bit_or v.lt(space_v).select(ff, zz)
                     )
+                    const mask = simd.movemask16(special_bytes)
 
                     if (mask.is_zero) {
                         k.pos += 16

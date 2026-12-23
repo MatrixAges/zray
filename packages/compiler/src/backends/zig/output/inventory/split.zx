@@ -33,12 +33,14 @@ export default function (in: Input): Output {
             const body = memory.readTextColumn(in.bodies, state.row, false)
             const imports =
                 memory.readTextListColumn(in.imports, state.row, false) ?? empty_imports
-            const variants =
-                memory.readTextListColumn(in.variants, state.row, false) ??
-                empty_variants
-            const inline_names =
-                memory.readTextListColumn(in.inline_names, state.row, false) ??
-                empty_inline_names
+            const variants = (
+                - memory.readTextListColumn(in.variants, state.row, false)
+                - coalesce empty_variants
+            )
+            const inline_names = (
+                - memory.readTextListColumn(in.inline_names, state.row, false)
+                - coalesce empty_inline_names
+            )
             const initializer =
                 bytes.startsWithText(path.bytes, 0, store_prefix)
             const file: File = {

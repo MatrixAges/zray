@@ -8,13 +8,15 @@
 
 ## Latest Completed Wave
 
-- [wave-579.md](waves/wave-579.md)：完成 `EX-1` + `EX-2`（编译器前端支持 `const expression` 列表 15 个算术/回绕饱和/位运算/空合并连接原语、`coalesce` 右结合短路折叠、`ExprNode.expression_list` 标记、`zxc format` 竖向排版与 10 项测试）；冷态三阶段 `ReleaseSmall` 不动点 `stage1 == stage2 == stage3` 逐字节一致（`14.28 MB`），3× 空闲隔离 `smoke_stage1.py` `11.37–11.39s / 427 MB`，`packages/{compiler,cli}`、`test-expression-list`、`test-zx-import-order`、`test-shortcut-lint`、`test-dx123`、`doc_examples_drift`、`test:rules`、`format:check`、`unref == 0`、`AUDIT=PASS PLAN=OK`、`REPO_RULES=PASS`。
+- [wave-580.md](waves/wave-580.md)：完成 `EX-3`（`EX-1..3` 全部收口）：落地 `expression-list` 结构约束与 `multiline-binary-expression` 阻断规则，6 轨并行清零全仓 242 文件 524 处折行二元表达式并同步规范文档与防漂移测试；全仓 `zxc lint` 0 报错，`packages/{compiler,cli}`、`test-expression-list` (13/13)、`test-shortcut-lint`、`test-dx123`、`test-standard-{resources,path}` (2,384+)、`doc_examples_drift` (70+2)、`test:rules` (45/45)、`format:check`、`unref == 0`、`AUDIT=PASS PLAN=OK`、`REPO_RULES=PASS`。
 
 ## Next Queue
 
-1. **语言表达与工具链速赢里程碑**：
-    - `EX-3`（`multiline-binary-expression` 与 `expression-list` Lint 规则 + 全仓折行二元清理 + 文档同步，已完成 `EX-2` 晋升解锁）；
-    - `BT-1..4`（8 条 Blood 借鉴语义/防错 `zxc lint` 规则、自观测 CLI、基准回执、零分配预算开关）。
+1. **工具链与验证速赢里程碑（`BT-1..4`；零新语法、免 `stage0`）**：
+    - `BT-1`（8 条 Blood 借鉴语义与性能防踩坑 `zxc lint` 规则）；
+    - `BT-2`（`zxc map` / `zxc show` / `--self-profile[-json]` / `zxc profile --static`）；
+    - `BT-3`（`benchmarks/receipts/*.json` + `scripts/bench_receipts.py` 基准回执与防漂移渲染）；
+    - `BT-4`（测试期分配器三调试开关与 `expectZeroHeapAllocs`/`expectZeroCopies` 预算断言）。
 2. **硬件布局/性能与 BIR 里程碑**：
     - `BT-5..25`（每项硬件与性能改造均经 `skills/blood-as-teacher/scripts/run_bench.py` 与 `run_subsystems.py --group BT-XX --assert-target` 过线）；
     - `BIR-0..4` 与 `GBIR-0..5`（`BIRv1`、`bir_verify`、早截断缓存与可选 GPU 微型模型闭环）。

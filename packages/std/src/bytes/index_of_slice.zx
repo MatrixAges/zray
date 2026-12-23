@@ -48,21 +48,29 @@ export default function indexOfSlice(in: Input): Output {
     const blocks = loop({ pos: start, found: limit }, {
         while: s => limit - s.pos >= 64,
         next: s => {
-            const c0 = simd.loadVec16(haystack, s.pos).eq(n0) &
-                simd.loadVec16(haystack, s.pos + off_mid).eq(nm) &
-                simd.loadVec16(haystack, s.pos + off_last).eq(nl)
+            const c0 = (
+                - simd.loadVec16(haystack, s.pos).eq(n0)
+                - bit_and simd.loadVec16(haystack, s.pos + off_mid).eq(nm)
+                - bit_and simd.loadVec16(haystack, s.pos + off_last).eq(nl)
+            )
 
-            const c1 = simd.loadVec16(haystack, s.pos + 16).eq(n0) &
-                simd.loadVec16(haystack, s.pos + 16 + off_mid).eq(nm) &
-                simd.loadVec16(haystack, s.pos + 16 + off_last).eq(nl)
+            const c1 = (
+                - simd.loadVec16(haystack, s.pos + 16).eq(n0)
+                - bit_and simd.loadVec16(haystack, s.pos + 16 + off_mid).eq(nm)
+                - bit_and simd.loadVec16(haystack, s.pos + 16 + off_last).eq(nl)
+            )
 
-            const c2 = simd.loadVec16(haystack, s.pos + 32).eq(n0) &
-                simd.loadVec16(haystack, s.pos + 32 + off_mid).eq(nm) &
-                simd.loadVec16(haystack, s.pos + 32 + off_last).eq(nl)
+            const c2 = (
+                - simd.loadVec16(haystack, s.pos + 32).eq(n0)
+                - bit_and simd.loadVec16(haystack, s.pos + 32 + off_mid).eq(nm)
+                - bit_and simd.loadVec16(haystack, s.pos + 32 + off_last).eq(nl)
+            )
 
-            const c3 = simd.loadVec16(haystack, s.pos + 48).eq(n0) &
-                simd.loadVec16(haystack, s.pos + 48 + off_mid).eq(nm) &
-                simd.loadVec16(haystack, s.pos + 48 + off_last).eq(nl)
+            const c3 = (
+                - simd.loadVec16(haystack, s.pos + 48).eq(n0)
+                - bit_and simd.loadVec16(haystack, s.pos + 48 + off_mid).eq(nm)
+                - bit_and simd.loadVec16(haystack, s.pos + 48 + off_last).eq(nl)
+            )
 
             if ((c0 | c1 | c2 | c3).reduce_or) {
                 const hit = checkCandidates(haystack, needle, {
@@ -95,9 +103,11 @@ export default function indexOfSlice(in: Input): Output {
     const tail = loop({ pos: blocks.pos, found: limit }, {
         while: s => limit - s.pos >= 16,
         next: s => {
-            const c = simd.loadVec16(haystack, s.pos).eq(n0) &
-                simd.loadVec16(haystack, s.pos + off_mid).eq(nm) &
-                simd.loadVec16(haystack, s.pos + off_last).eq(nl)
+            const c = (
+                - simd.loadVec16(haystack, s.pos).eq(n0)
+                - bit_and simd.loadVec16(haystack, s.pos + off_mid).eq(nm)
+                - bit_and simd.loadVec16(haystack, s.pos + off_last).eq(nl)
+            )
 
             if (c.reduce_or) {
                 const bits: u64 = simd.boolMask16(c)

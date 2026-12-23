@@ -343,3 +343,138 @@ test "expression lists: format and checkAndFormatSource agree on stable bullet i
     try std.testing.expect(checked == .source);
     try std.testing.expectEqualStrings(expected, checked.source);
 }
+
+fn expectListStyle(comptime header: []const u8, comptime items: []const u8, expected: ?[]const u8) !void {
+    const source = header ++
+        "\n\nexport default function (in: Input): Output {\n" ++
+        "    const value = (\n" ++ items ++ "\n    )\n\n" ++
+        "    return value\n" ++
+        "}\n";
+
+    var result = try compiler.analyzeProject(
+        std.testing.allocator,
+        &.{.{ .path = "main.zx", .source = source }},
+        .{ .entry = "main.zx" },
+    );
+
+    defer result.deinit();
+    errdefer std.debug.print("unexpected analysis result for:\n{s}\n", .{source});
+
+    if (expected) |message| {
+        try std.testing.expect(result.value == .diagnostic);
+
+        const diagnostic = result.value.diagnostic;
+
+        errdefer std.debug.print("{s}: {s}\n", .{ @tagName(diagnostic.code), diagnostic.message });
+
+        try std.testing.expectEqual(.style, diagnostic.code);
+        try std.testing.expect(std.mem.indexOf(u8, diagnostic.message, message) != null);
+    } else {
+        try std.testing.expect(result.value == .ir);
+    }
+}
+
+const numeric_header = "export type Input = u64\n\nexport type Output = u64";
+
+test "EX-3: expression lists require two or more single-line items" {
+    try expectListStyle(numeric_header, "        - in", "at least two items");
+    try expectListStyle(numeric_header,
+        \\        - in
+        \\        - add match in {
+        \\            1 => 2,
+        \\            _ => 3
+        \\        }
+    , "must stay on one line");
+}
+
+test "EX-3: expression lists reject direct and indirect nesting" {
+    try expectListStyle(numeric_header,
+        \\        - in
+        \\        - add (
+        \\            - in
+        \\            - add 1
+        \\        )
+    , "cannot be nested");
+
+    try expectListStyle(numeric_header,
+        \\        - in
+        \\        - add in + (
+        \\            - in
+        \\            - add 1
+        \\        )
+    , "cannot be nested");
+}
+
+test "EX-3: condition and expression lists cannot contain each other" {
+    const header = "export type Input = { flag: bool?, ready: bool }\n\nexport type Output = bool";
+
+    try expectListStyle(header,
+        \\        - in.flag
+        \\        - coalesce (
+        \\            - in.ready
+        \\            - and true
+        \\        )
+    , "cannot be nested");
+
+    try expectListStyle(header,
+        \\        - in.ready
+        \\        - and (
+        \\            - in.flag
+        \\            - coalesce true
+        \\        )
+    , "cannot be nested");
+}
+
+test "EX-3: expression lists allow long member paths through column 90" {
+    const header =
+        \\export type Settings = {
+        \\    optional_mask: u64?,
+        \\    default_permissions_mask_for_unrecognized_workspace_members: u64
+        \\}
+        \\
+        \\export type Input = { settings: Settings }
+        \\
+        \\export type Output = u64
+    ;
+
+    const last = "        - coalesce in.settings.default_permissions_mask_for_unrecognized_workspace_members";
+
+    try std.testing.expectEqual(90, last.len);
+    try expectListStyle(header, "        - in.settings.optional_mask\n" ++ last, null);
+    try expectListStyle(header,
+        \\        - in.settings.default_permissions_mask_for_unrecognized_workspace_members
+        \\        - bit_or in.settings.default_permissions_mask_for_unrecognized_workspace_members
+    , null);
+}
+
+test "EX-3: expression lists reject wide items at every position in a right-folded coalesce" {
+    const header =
+        \\export type Settings = {
+        \\    temporary_optional_permissions_mask_for_unrecognized_workspace_members: u64?,
+        \\    optional_permissions_mask_for_unrecognized_workspace_members: u64?,
+        \\    default_permissions_mask_for_unrecognized_workspace_visitors: u64
+        \\}
+        \\
+        \\export type Input = { settings: Settings, first: u64?, second: u64?, fallback: u64 }
+        \\
+        \\export type Output = u64
+    ;
+
+    try expectListStyle(header,
+        \\        - in.settings.temporary_optional_permissions_mask_for_unrecognized_workspace_members
+        \\        - coalesce in.second
+        \\        - coalesce in.fallback
+    , "90 columns");
+
+    try expectListStyle(header,
+        \\        - in.first
+        \\        - coalesce in.settings.optional_permissions_mask_for_unrecognized_workspace_members
+        \\        - coalesce in.fallback
+    , "90 columns");
+
+    try expectListStyle(header,
+        \\        - in.first
+        \\        - coalesce in.second
+        \\        - coalesce in.settings.default_permissions_mask_for_unrecognized_workspace_visitors
+    , "90 columns");
+}

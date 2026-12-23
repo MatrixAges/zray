@@ -12,8 +12,11 @@ export default function (in: Input): Output {
 
     const mask = buckets.length - 1
 
-    const start = integers.andBits(integers.hash(row), mask) +
-        integers.andBits(slot, mask) + (output ? 1 : 0)
+    const start = (
+        - integers.andBits(integers.hash(row), mask)
+        - add integers.andBits(slot, mask)
+        - add (output ? 1 : 0)
+    )
 
     return loop({ bucket: integers.andBits(start, mask), done: false }, {
         while: state => !state.done,

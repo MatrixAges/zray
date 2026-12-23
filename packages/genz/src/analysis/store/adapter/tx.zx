@@ -50,10 +50,10 @@ function appendForward(input: Output, name: string, fallible: bool): Output {
         comptime_parameter: false
     })
 
-    const body = integers.narrow(
-        initial.source.bases.statement_base +
-            ret_state.state.context.statements.tags.length
-    )
+    const body = integers.narrow((
+        - initial.source.bases.statement_base
+        - add ret_state.state.context.statements.tags.length
+    ))
 
     const context = result({ state: ret_state.state.context, value: invoke.id })
 
@@ -61,8 +61,7 @@ function appendForward(input: Output, name: string, fallible: bool): Output {
         table: ret_state.state.declarations,
         value: {
             base: integers.narrow(
-                initial.source.declaration_base +
-                    initial.declarations.tags.length
+                initial.source.declaration_base + initial.declarations.tags.length
             ),
             name: name.bytes,
             parameters_start: first,

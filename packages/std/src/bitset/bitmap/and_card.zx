@@ -28,15 +28,19 @@ export default function bitmapAndCard(in: Input): Output {
             const r6 = simd.loadVec4U64(in.a, p + 24) & simd.loadVec4U64(in.b, p + 24)
             const r7 = simd.loadVec4U64(in.a, p + 28) & simd.loadVec4U64(in.b, p + 28)
 
-            const acc0 = simd.popCountU64x4(r0) +%
-                simd.popCountU64x4(r1) +%
-                simd.popCountU64x4(r2) +%
-                simd.popCountU64x4(r3)
+            const acc0 = (
+                - simd.popCountU64x4(r0)
+                - wrap_add simd.popCountU64x4(r1)
+                - wrap_add simd.popCountU64x4(r2)
+                - wrap_add simd.popCountU64x4(r3)
+            )
 
-            const acc1 = simd.popCountU64x4(r4) +%
-                simd.popCountU64x4(r5) +%
-                simd.popCountU64x4(r6) +%
-                simd.popCountU64x4(r7)
+            const acc1 = (
+                - simd.popCountU64x4(r4)
+                - wrap_add simd.popCountU64x4(r5)
+                - wrap_add simd.popCountU64x4(r6)
+                - wrap_add simd.popCountU64x4(r7)
+            )
 
             s.sum += simd.widenU8ToU16Vec16(acc0 +% acc1)
             s.pos += 32

@@ -94,9 +94,10 @@ export default function (in: Input): Output {
             prefix: in.source.reading ? read_prefix : write_prefix,
             id: in.source.id
         }),
-        parameters_start:
-            in.source.bases.field_base +
-            integers.narrow(in.tree.ast.fields.name.length),
+        parameters_start: (
+            - in.source.bases.field_base
+            - add integers.narrow(in.tree.ast.fields.name.length)
+        ),
         parameters_count: integers.narrow(names.length),
         return_type: result.id,
         body_start: body.first,

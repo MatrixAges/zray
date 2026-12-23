@@ -29,12 +29,14 @@ export default function (in: Input): Output {
     return {
         bases: {
             ...base.bases,
-            expression_base:
-                base.bases.expression_base +
-                integers.narrow(mem.context.expressions.tags.length),
-            statement_base:
-                base.bases.statement_base +
-                integers.narrow(mem.statements.tags.length),
+            expression_base: (
+                - base.bases.expression_base
+                - add integers.narrow(mem.context.expressions.tags.length)
+            ),
+            statement_base: (
+                - base.bases.statement_base
+                - add integers.narrow(mem.statements.tags.length)
+            ),
             field_base:
                 base.bases.field_base + integers.narrow(mem.fields.name.length)
         },

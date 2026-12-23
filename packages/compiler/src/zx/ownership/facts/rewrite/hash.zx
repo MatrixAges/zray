@@ -10,13 +10,15 @@ export type Input = { left: u64, right: u64, capacity: u64 }
 export type Output = u64
 
 export default function (in: Input): Output {
-    const left =
-        ((in.left % hash_primary_modulus) * hash_primary_multiplier) %
-        hash_primary_modulus
+    const left = (
+        - (in.left % hash_primary_modulus) * hash_primary_multiplier
+        - rem hash_primary_modulus
+    )
 
-    const return_input =
-        ((in.right % hash_secondary_modulus) * hash_secondary_multiplier) %
-        hash_secondary_modulus
+    const return_input = (
+        - (in.right % hash_secondary_modulus) * hash_secondary_multiplier
+        - rem hash_secondary_modulus
+    )
 
     return (left + return_input) % in.capacity
 }

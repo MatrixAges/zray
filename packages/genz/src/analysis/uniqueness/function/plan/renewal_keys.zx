@@ -68,8 +68,11 @@ export default function (in: Input): Output {
                     state.frames = result.frames
 
                     if (lacks({ left: value(result.value), right: want })) {
-                        const key = node * sort_owner_stride +
-                            (own_value ? slot_stride : 0) + slot
+                        const key = (
+                            - node * sort_owner_stride
+                            - add (own_value ? slot_stride : 0)
+                            - add slot
+                        )
 
                         state.keys = state.keys.push(key).value
 

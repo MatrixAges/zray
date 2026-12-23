@@ -27,8 +27,7 @@ export default function (in: Input): Output {
     })
 
     const first = integers.narrow(
-        in.state.source.bases.field_base +
-            in.state.fields.name.length
+        in.state.source.bases.field_base + in.state.fields.name.length
     )
 
     const context = appendField({
@@ -55,11 +54,11 @@ export default function (in: Input): Output {
         comptime_parameter: false
     })
 
-    const count = integers.narrow(
-        in.state.source.bases.statement_base +
-            reuse_type.state.statements.tags.length -
-            in.state.body_start
-    )
+    const count = integers.narrow((
+        - in.state.source.bases.statement_base
+        - add reuse_type.state.statements.tags.length
+        - sub in.state.body_start
+    ))
 
     const declaration = appendFunction({
         table: in.state.declarations,

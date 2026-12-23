@@ -92,8 +92,7 @@ export default function (in: Input): Output {
                             }
                         } else if (sk == StatementKind.Destructure) {
                             const df: u64 = in.control.destructure_first[pl]
-                            const de = df +
-                                in.control.destructure_count[pl]
+                            const de = df + in.control.destructure_count[pl]
                             const dv = in.control.destructure_values[pl]
 
                             const dest_out = loop({
@@ -130,8 +129,7 @@ export default function (in: Input): Output {
                             s.part_index = dest_out.part_index
                         } else if (sk == StatementKind.Parallel) {
                             const pf: u64 = in.control.parallel_first[pl]
-                            const pe = pf +
-                                in.control.parallel_count[pl]
+                            const pe = pf + in.control.parallel_count[pl]
 
                             const po = loop({
                                 p: pf,
@@ -165,8 +163,7 @@ export default function (in: Input): Output {
                             s.blocks = s.blocks.push(in.control.branch_no[pl]).value
                         } else if (!flat && sk == StatementKind.Switch) {
                             const cf: u64 = in.control.selection_first[pl]
-                            const ce = cf +
-                                in.control.selection_count[pl]
+                            const ce = cf + in.control.selection_count[pl]
 
                             s.blocks = loop({ c: cf, blocks: s.blocks }, {
                                 while: sw => sw.c < ce,

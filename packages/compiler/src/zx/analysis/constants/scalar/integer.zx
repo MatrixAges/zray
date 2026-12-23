@@ -214,8 +214,10 @@ function wrapMultiply(left: u64, right: u64): u64 {
     const low_right = integers.andBits(right, max_u32)
     const low = low_left * low_right
 
-    const cross = integers.andBits(low_left * integers.shiftRight(right, 32), max_u32) +
-        integers.andBits(low_right * integers.shiftRight(left, 32), max_u32)
+    const cross = (
+        - integers.andBits(low_left * integers.shiftRight(right, 32), max_u32)
+        - add integers.andBits(low_right * integers.shiftRight(left, 32), max_u32)
+    )
 
     return wrapAdd(low, integers.shiftLeft(integers.andBits(cross, max_u32), 32))
 }

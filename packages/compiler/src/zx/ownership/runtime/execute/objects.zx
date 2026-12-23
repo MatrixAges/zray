@@ -82,11 +82,9 @@ export default function (in: Input): Output {
                     frame.subject
                 const lhs: u64 = current.program.expressions.lhs[object]
                 const rhs: u64 = current.program.expressions.rhs[object]
-                const position =
-                    current.layout.cached
-                    .positions[current.layout.cached.first[frame
-                        .subject] +
-                        frame.index]
+                const cached = current.layout.cached
+                const index = cached.first[object] + frame.index
+                const position = cached.positions[index]
                 const expression: u64 =
                     current.program.expressions
                     .extra[lhs + 1 + 2 * rhs + frame.index]

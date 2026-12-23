@@ -23,9 +23,12 @@ export default function (in: Input): Output {
             layout: layout.tables
         })
 
-        const capacity = layout.base + tables +
-            rows([syntax.tokens.length, layout.tokens]) +
-            rows([syntax.comments.length, layout.comments])
+        const capacity = (
+            - layout.base
+            - add tables
+            - add rows([syntax.tokens.length, layout.tokens])
+            - add rows([syntax.comments.length, layout.comments])
+        )
 
         return { capacity, retained: null }
     }

@@ -64,9 +64,10 @@ export default function (in: Input): Output {
         value: stub_ty.id
     })
 
-    const f_start =
-        run_ptr.state.source.bases.field_base +
-        integers.narrow(run_ptr.state.fields.name.length)
+    const f_start = (
+        - run_ptr.state.source.bases.field_base
+        - add integers.narrow(run_ptr.state.fields.name.length)
+    )
 
     const next_fields = appendFields({
         table: run_ptr.state.fields,
@@ -81,9 +82,10 @@ export default function (in: Input): Output {
         offset: run_ptr.state.extra.struct_type_start.length
     })
 
-    const decl_id =
-        run_ptr.state.source.declaration_base +
-        integers.narrow(run_ptr.state.declarations.tags.length)
+    const decl_id = (
+        - run_ptr.state.source.declaration_base
+        - add integers.narrow(run_ptr.state.declarations.tags.length)
+    )
 
     const decl = constant({
         state: run_ptr.state.declarations,

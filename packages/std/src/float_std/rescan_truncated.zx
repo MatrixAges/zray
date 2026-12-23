@@ -1,0 +1,83 @@
+import digitValue from "./digit_value"
+
+export type Input = {
+    raw: u8[],
+    slice_start: u64,
+    base: u64,
+    max_digits: u64,
+    int_sig: u64
+}
+
+export type Output = { mantissa: u64, exp: i64 }
+
+export default function rescanTruncated(in: Input): Output {
+    const raw = in.raw
+    const slice_start = in.slice_start
+    const base = in.base
+    const max_digits = in.max_digits
+    const int_sig = in.int_sig
+    const len = raw.length
+    const zero: u64 = 0
+
+    // Skip leading zeros, dots, and underscores; track fractional zero count if int_sig == 0.
+    const skipped = loop({ pos: slice_start, seen_dot: false, frac_lead: zero }, {
+        while: s => {
+            const in_bounds = s.pos < len
+            const ch = in_bounds ? raw[s.pos] : 1
+            const skip = ch == '0' || ch == '.' || ch == '_'
+
+            return in_bounds && skip
+        },
+        next: s => {
+            const ch = raw[s.pos]
+
+            if (ch == '.') {
+                s.seen_dot = true
+            } else if (ch == '0' && s.seen_dot) {
+                s.frac_lead += 1
+            }
+
+            s.pos += 1
+        },
+        return: s => s
+    })
+
+    const taken = loop({
+        pos: skipped.pos,
+        seen_dot: skipped.seen_dot,
+        mantissa: zero,
+        count: zero,
+        frac_taken: zero
+    }, {
+        while: s => s.pos < len && s.count < max_digits,
+        next: s => {
+            const ch = raw[s.pos]
+
+            if (ch == '.') {
+                s.seen_dot = true
+            } else if (ch != '_') {
+                const d = digitValue(ch)
+
+                s.mantissa = s.mantissa *% base +% d
+                s.count += 1
+
+                if (s.seen_dot) {
+                    s.frac_taken += 1
+                }
+            }
+
+            s.pos += 1
+        },
+        return: s => s
+    })
+
+    if (int_sig >= max_digits) {
+        const rem: i64 = (int_sig - max_digits).try_u32.or_zero
+
+        return { mantissa: taken.mantissa, exp: rem }
+    }
+
+    const neg_frac: i64 = (skipped.frac_lead + taken.frac_taken).try_u32.or_zero
+
+    return { mantissa: taken.mantissa, exp: -neg_frac }
+}

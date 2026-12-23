@@ -86,9 +86,7 @@ export default function (in: Input): Output {
                             ).value
 
                         const case_first: u64 = control.selection_first[payload]
-                        const case_end =
-                            case_first +
-                            control.selection_count[payload]
+                        const case_end = case_first + control.selection_count[payload]
 
                         const cases = loop({
                             finds: statements.finds,
@@ -122,9 +120,10 @@ export default function (in: Input): Output {
                             ).value
                     } else if (kind == StatementKind.Parallel) {
                         const parallel_first: u64 = control.parallel_first[payload]
-                        const parallel_end =
-                            parallel_first +
-                            control.parallel_count[payload]
+                        const parallel_end = (
+                            - parallel_first
+                            - add control.parallel_count[payload]
+                        )
 
                         statements.finds = loop({
                             finds: statements.finds,

@@ -86,12 +86,11 @@ export default function (in: Input): Output {
     }
 
     const hexadecimal = in.source[in.start + 1] == ascii_lower_x
+    const prefix = hexadecimal ? xml_hexadecimal_prefix : xml_decimal_prefix
 
     return number({
         source: in.source,
-        start:
-            in.start +
-            (hexadecimal ? xml_hexadecimal_prefix.length : xml_decimal_prefix.length),
+        start: in.start + prefix.length,
         end: in.end,
         hexadecimal
     })

@@ -28,9 +28,11 @@ export default function exec64(in: Input): Output {
 }
 
 function stepByte64(limex: LimEx64, state: u64, byte: u8): u64 {
-    const base = ((state & limex.shift_mask) << 1) |
-        (state & limex.self_loop_mask) |
-        limex.init_mask
+    const base = (
+        - ((state & limex.shift_mask) << 1)
+        - bit_or (state & limex.self_loop_mask)
+        - bit_or limex.init_mask
+    )
 
     const has_extra = !limex.is_pure_shift && (state & limex.extra_src_mask).is_not_zero
 

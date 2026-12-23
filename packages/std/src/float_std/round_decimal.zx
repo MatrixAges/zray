@@ -1,0 +1,45 @@
+import type { DecimalState } from "./model"
+
+export type Input = DecimalState
+
+export type Output = u64
+
+export default function roundDecimal(in: Input): Output {
+    const d = in
+
+    if (d.num_digits.is_zero || d.decimal_point.is_negative) {
+        return 0
+    }
+
+    if (d.decimal_point > 18) {
+        return 18446744073709551615
+    }
+
+    const dp: u64 = d.decimal_point.try_u32.or_zero
+    const zero: u64 = 0
+
+    const n = loop({ i: zero, acc: zero }, {
+        while: s => s.i < dp,
+        next: s => {
+            const digit: u64 = s.i < d.num_digits ? d.digits[s.i] : 0
+
+            s.acc = s.acc * 10 + digit
+            s.i += 1
+        },
+        return: s => s.acc
+    })
+
+    if (dp >= d.num_digits) {
+        return n
+    }
+
+    const next_digit = d.digits[dp]
+    const is_exact_half = next_digit == 5 && dp + 1 == d.num_digits
+
+    const round_up = match is_exact_half {
+        true => d.truncated || (dp.is_not_zero && (d.digits[dp - 1] & 1).is_not_zero),
+        _ => next_digit >= 5
+    }
+
+    return round_up ? n + 1 : n
+}

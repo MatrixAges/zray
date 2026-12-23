@@ -16,8 +16,10 @@ export default function (in: Input): Output {
         while: current =>
             !current.found && current.index < current.modules.specifiers.length,
         next: current => {
-            const key = current.modules.identities[current.index] ??
-                current.modules.specifiers[current.index]
+            const key = (
+                - current.modules.identities[current.index]
+                - coalesce current.modules.specifiers[current.index]
+            )
 
             current.found = bytes.equals(key.bytes, current.identity)
             current.index += 1

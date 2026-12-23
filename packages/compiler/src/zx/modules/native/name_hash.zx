@@ -10,11 +10,8 @@ export default function (in: Input): Output {
     return loop({ bytes, index: 0, value: 0 }, {
         while: current => current.index < current.bytes.length,
         next: current => {
-            current.value =
-                (
-                    current.value * 131 +
-                        current.bytes[current.index]
-                ) % 4294967291
+            const next = current.value * 131 + current.bytes[current.index]
+            current.value = next % 4294967291
             current.index += 1
         },
         return: state => state.value

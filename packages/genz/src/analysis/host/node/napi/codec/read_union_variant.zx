@@ -76,9 +76,10 @@ export default function (in: Input): Output {
     const literal = object({
         state: result_var.state,
         type_expr: null,
-        first:
-            payload.tree.ast.context.source.field_base +
-            integers.narrow(payload.tree.ast.fields.name.length),
+        first: (
+            - payload.tree.ast.context.source.field_base
+            - add integers.narrow(payload.tree.ast.fields.name.length)
+        ),
         count: 1
     })
 

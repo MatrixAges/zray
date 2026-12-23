@@ -19,9 +19,11 @@ export default function (in: Input): Output {
             const nonempty = partner.is_not_null && partner > current.index + 1
             const width =
                 match {
-                    opening => current.graph.widths[partner] -
-                        current.graph.widths[current.index] +
-                        current.graph.input.tokens[partner].text.length,
+                    opening => (
+                        - current.graph.widths[partner]
+                        - sub current.graph.widths[current.index]
+                        - add current.graph.input.tokens[partner].text.length
+                    ),
                     _ => 0
                 }
             const margin =
@@ -37,10 +39,12 @@ export default function (in: Input): Output {
                         current.graph.trailers[partner + 1],
                     _ => 0
                 }
-            const prefix =
-                current.graph.input.level * indent_width +
-                current.graph.depths[current.index] * indent_width +
-                current.graph.prefixes[current.index] + margin
+            const prefix = (
+                - current.graph.input.level * indent_width
+                - add current.graph.depths[current.index] * indent_width
+                - add current.graph.prefixes[current.index]
+                - add margin
+            )
             const children =
                 opening &&
                 current.graph.vertical_counts[partner] >

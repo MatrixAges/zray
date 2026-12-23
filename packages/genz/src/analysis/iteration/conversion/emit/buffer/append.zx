@@ -22,9 +22,10 @@ export default function (in: Input): Output {
         fallible: false
     })
 
-    const first =
-        append.state.source.statement_base +
-        integers.narrow(append.state.statements.tags.length)
+    const first = (
+        - append.state.source.statement_base
+        - add integers.narrow(append.state.statements.tags.length)
+    )
 
     const body = expression({ state: append.state, value: append.id })
 

@@ -35,19 +35,16 @@
                     in={$ctx.read_fields.publish}
                 />
 
+                <Call fn="pop_cursor" in={$in.cursor} />
+
                 <Call
                     module="commit"
                     in={{
-                        frame:
-                            $in.cursor.frames[$in.cursor.frames.length - 1].snapshot,
+                        frame: $ctx.pop_cursor.snapshot,
                         view: $in.cursor.view,
-                        members:
-                            $in.cursor.frames[$in.cursor.frames.length -
-                                1].snapshot.members
+                        members: $ctx.pop_cursor.snapshot.members
                     }}
                 />
-
-                <Call fn="pop_cursor" in={$in.cursor} />
 
                 <Return
                     value={{
@@ -69,19 +66,16 @@
                 on={$in.cursor.frames[$in.cursor.frames.length - 1].snapshot.action !=
                     Application.Action.Object}
             >
+                <Call fn="pop_cursor" in={$in.cursor} />
+
                 <Call
                     module="commit"
                     in={{
-                        frame:
-                            $in.cursor.frames[$in.cursor.frames.length - 1].snapshot,
+                        frame: $ctx.pop_cursor.snapshot,
                         view: $in.cursor.view,
-                        members:
-                            $in.cursor.frames[$in.cursor.frames.length -
-                                1].snapshot.members
+                        members: $ctx.pop_cursor.snapshot.members
                     }}
                 />
-
-                <Call fn="pop_cursor" in={$in.cursor} />
 
                 <Return
                     value={{

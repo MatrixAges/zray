@@ -29,9 +29,10 @@ export default function (in: Input): Output {
     }, {
         while: value => value.cursor < source.length,
         next: value => {
-            const end =
-                bytes.indexOfText(source, value.cursor, directory_separator) ??
-                source.length
+            const end = (
+                - bytes.indexOfText(source, value.cursor, directory_separator)
+                - coalesce source.length
+            )
             const name = encoding.sliceBytes(path, value.cursor, end)
 
             if (name == parent_directory) {

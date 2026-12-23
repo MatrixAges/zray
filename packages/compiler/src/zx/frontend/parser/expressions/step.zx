@@ -72,11 +72,11 @@ export default function (in: Input): Output {
         case Phase.LambdaArrow: return lambda(state)
         case Phase.LambdaBody: return lambda(state)
         case Phase.Callback:
+            const streams = state.prepared.lexical.interpolations
+
             const tokens = match {
                 state.control.stream.is_zero => state.prepared.lexical.lexed.tokens,
-                _ =>
-                    state.prepared.lexical.interpolations[state.control.stream -
-                        1].lexed.tokens
+                _ => streams[state.control.stream - 1].lexed.tokens
             }
 
             const callback_lambda = isLambda({ tokens, index: state.control.index })

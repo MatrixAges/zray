@@ -242,13 +242,13 @@
 
     <If on={$in.outcome.read_label.is_not_null}>
         <Call
+            fn="flow/case_attr"
+            in={[$in.mod, $ctx.start_effect.active_item, $in.outcome.read_label]}
+        />
+
+        <Call
             fn="flow/case_truth"
-            in={{
-                mod: $in.mod,
-                case_row:
-                    $in.mod.selections[$ctx.start_effect.active_item].case_first +
-                    $in.outcome.read_label
-            }}
+            in={{ mod: $in.mod, case_row: $ctx.case_attr.case_row }}
         />
 
         <Return

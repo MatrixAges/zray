@@ -105,16 +105,14 @@ export default function (in: Input): Output {
                     key: name
                 })
 
+                const keys = in.existing_keys
                 const matched_existing = match {
                     cache_row.is_not_null =>
                         bytes.equals(
                             bytes.slice(
-                                in.existing_keys.bytes,
-                                cache_row * in.existing_keys.stride +
-                                    in.existing_keys.offset,
-                                cache_row * in.existing_keys.stride +
-                                    in.existing_keys.offset +
-                                    32
+                                keys.bytes,
+                                cache_row * keys.stride + keys.offset,
+                                cache_row * keys.stride + keys.offset + 32
                             ),
                             key
                         ) &&

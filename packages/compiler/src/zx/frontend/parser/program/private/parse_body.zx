@@ -80,11 +80,11 @@ export default function (in: Input): Output {
 
     if (lexical_index.is_not_zero) {
         const lexed = expr.prepared.lexical.lexed
+        const streams = expr.prepared.lexical.interpolations
 
         const diagnostic = match {
             lexical_index == 1 => lexed.diagnostic,
-            _ => expr.prepared.lexical.interpolations[lexical_index -
-                2].lexed.diagnostic
+            _ => streams[lexical_index - 2].lexed.diagnostic
         }
 
         return {

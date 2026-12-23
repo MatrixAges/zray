@@ -22,9 +22,10 @@ export default function (in: Input): Output {
     }, {
         while: current => current.position < current.nested.length,
         next: current => {
-            current.total =
-                current.total +
-                current.costs[current.nested[current.position]]
+            current.total = (
+                - current.total
+                - add current.costs[current.nested[current.position]]
+            )
             current.position += 1
         },
         return: state => state.total

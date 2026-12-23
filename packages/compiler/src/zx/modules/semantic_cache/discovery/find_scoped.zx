@@ -23,13 +23,9 @@ export default function (in: Input): Output {
                 memory.readListText(interfaces.specifiers, index, state.row)
 
             if (specifier == name) {
-                state.key =
-                    memory.readListOptionalText(
-                        interfaces.identities,
-                        index,
-                        state.row
-                    ) ??
-                    specifier
+                const identity =
+                    memory.readListOptionalText(interfaces.identities, index, state.row)
+                state.key = identity ?? specifier
             }
 
             state.row += 1

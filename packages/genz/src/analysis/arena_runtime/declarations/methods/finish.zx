@@ -13,10 +13,11 @@ export default function (in: Input): Output {
 
     const s = alloc_type.state
 
-    const decls_count =
-        s.source.declaration_base +
-        integers.narrow(s.declarations.tags.length) -
-        s.arena_decls_start
+    const decls_count = (
+        - s.source.declaration_base
+        - add integers.narrow(s.declarations.tags.length)
+        - sub s.arena_decls_start
+    )
 
     const container = containerType({
         state: s,

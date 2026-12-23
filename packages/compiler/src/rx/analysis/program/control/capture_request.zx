@@ -20,12 +20,13 @@ export default function (in: Input): Output {
     const start = layout.length - lane_count
     const constant: u64 = layout[start + constants_lane]
 
-    const statement =
-        layout[start + evaluations_lane] +
-        constant +
-        layout[start + parallels_lane] +
-        layout[start + selections_lane] +
-        layout[start + results_lane]
+    const statement = (
+        - layout[start + evaluations_lane]
+        - add constant
+        - add layout[start + parallels_lane]
+        - add layout[start + selections_lane]
+        - add layout[start + results_lane]
+    )
 
     return {
         prefix: {

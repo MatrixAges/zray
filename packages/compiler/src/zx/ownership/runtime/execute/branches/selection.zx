@@ -112,11 +112,9 @@ export default function (in: Input): Output {
             } else if (frame.action == WorkAction.SwitchResult) {
                 const selection = frame.subject
 
-                const continuing =
-                    !current
-                    .returns[current.program.control
-                        .case_bodies[current.program.control.selection_first[selection] +
-                            frame.index]]
+                const control = current.program.control
+                const index = control.selection_first[selection] + frame.index
+                const continuing = !current.returns[control.case_bodies[index]]
 
                 if (continuing) {
                     const updated = update({

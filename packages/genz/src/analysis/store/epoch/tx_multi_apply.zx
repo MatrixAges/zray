@@ -50,9 +50,10 @@ export default function (in: Input): Output {
         ht_id: t.ht_id
     })
 
-    const decls_first =
-        unpacked.source.declaration_base +
-        integers.narrow(unpacked.declarations.tags.length)
+    const decls_first = (
+        - unpacked.source.declaration_base
+        - add integers.narrow(unpacked.declarations.tags.length)
+    )
 
     const st_body = emitBody({
         state: { ...unpacked, context: meta.context },

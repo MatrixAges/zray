@@ -56,11 +56,11 @@ export default function (in: Input): Output {
         return fail({ state, code: "syntax", message: closing_message })
     }
 
+    const streams = state.prepared.lexical.interpolations
+
     const tokens = match {
         state.control.stream.is_zero => state.prepared.lexical.lexed.tokens,
-        _ =>
-            state.prepared.lexical.interpolations[state.control.stream -
-                1].lexed.tokens
+        _ => streams[state.control.stream - 1].lexed.tokens
     }
 
     const relation = tokens[state.control.index + 1]

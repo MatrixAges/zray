@@ -34,9 +34,11 @@ export default function (in: Input): Output {
             if (target == dependencies.native_kind) {
                 const identity =
                     memory.readTextColumn(dependencies.identity, row, true)
-                const name =
-                    identity ??
-                    (memory.readTextColumn(dependencies.specifier, row, false).or_empty)
+                const specifier = dependencies.specifier
+                const name = (
+                    - identity
+                    - coalesce memory.readTextColumn(specifier, row, false).or_empty
+                )
 
                 const matched = loop({
                     plan: current.plan,

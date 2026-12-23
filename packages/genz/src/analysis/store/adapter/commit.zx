@@ -83,10 +83,10 @@ export default function (in: Input): Output {
         }
     })
 
-    const body = integers.narrow(
-        initial.source.bases.statement_base +
-            type_node.state.context.statements.tags.length
-    )
+    const body = integers.narrow((
+        - initial.source.bases.statement_base
+        - add type_node.state.context.statements.tags.length
+    ))
 
     const context = result({ state: type_node.state.context, value: forwarded.id })
 
@@ -94,8 +94,7 @@ export default function (in: Input): Output {
         table: type_node.state.declarations,
         value: {
             base: integers.narrow(
-                initial.source.declaration_base +
-                    initial.declarations.tags.length
+                initial.source.declaration_base + initial.declarations.tags.length
             ),
             name: name.bytes,
             parameters_start: args.first,

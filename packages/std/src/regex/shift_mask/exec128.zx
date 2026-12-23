@@ -119,12 +119,12 @@ function runIsMatch(args: Input): Output {
             s.lo = nxt.lo
             s.hi = nxt.hi
 
-            if (
-                (
-                    (s.lo & args.limex.accept_lo) |
-                        (s.hi & args.limex.accept_hi)
-                ).is_not_zero
-            ) {
+            const accepted = (
+                - (s.lo & args.limex.accept_lo)
+                - bit_or (s.hi & args.limex.accept_hi)
+            )
+
+            if (accepted.is_not_zero) {
                 s.matched = true
             }
 
@@ -179,12 +179,12 @@ function runAnchoredEnd(args: Input): Output {
             s.lo = nxt.lo
             s.hi = nxt.hi
 
-            if (
-                (
-                    (s.lo & args.limex.accept_lo) |
-                        (s.hi & args.limex.accept_hi)
-                ).is_not_zero
-            ) {
+            const accepted = (
+                - (s.lo & args.limex.accept_lo)
+                - bit_or (s.hi & args.limex.accept_hi)
+            )
+
+            if (accepted.is_not_zero) {
                 s.last_accept = s.i + 1
             }
 

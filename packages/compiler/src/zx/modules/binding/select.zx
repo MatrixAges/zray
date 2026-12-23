@@ -41,12 +41,14 @@ export default function (in: Input): Output {
     const wildcard = !namespace && request.wildcard
     const members = request.signatures ?? request.members
 
+    const export_count = request.exports.length
+    const constant_count = request.constants.length
+
     const count = match {
         namespace => members.length,
         !request.wildcard => request.names.count,
-        request.kind == ImportKind.TypeOnly => request.exports.length,
-        _ => request.exports.length + request.constants.length +
-            members.length
+        request.kind == ImportKind.TypeOnly => export_count,
+        _ => export_count + constant_count + members.length
     }
 
     return loop({ ...result, index: 0 }, {
@@ -99,12 +101,7 @@ export default function (in: Input): Output {
                                     cap_ns_or_wildcard => match {
                                         !value_import => null,
                                         namespace => index,
-                                        _ =>
-                                            index -
-                                            (
-                                                request.exports.length +
-                                                    request.constants.length
-                                            )
+                                        _ => index - (export_count + constant_count)
                                     },
                                     namespace => index,
                                     !value_import => null,

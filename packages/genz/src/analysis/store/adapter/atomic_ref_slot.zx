@@ -56,20 +56,25 @@ export default function (in: Input): Output {
         value: ExpressionsPrimitive.Anytype
     })
 
-    const body_start =
-        state.source.bases.statement_base +
-        integers.narrow(self_type.state.statements.tags.length)
+    const body_start = (
+        - state.source.bases.statement_base
+        - add integers.narrow(self_type.state.statements.tags.length)
+    )
 
     const context = result({ state: self_type.state, value: forwarded.id })
 
     const declared = declaration({
         table: state.declarations,
         value: {
-            base: state.source.declaration_base +
-                integers.narrow(state.declarations.tags.length),
+            base: (
+                - state.source.declaration_base
+                - add integers.narrow(state.declarations.tags.length)
+            ),
             name: atomic_ref_method.bytes,
-            parameters_start: state.source.bases.field_base +
-                integers.narrow(state.fields.name.length),
+            parameters_start: (
+                - state.source.bases.field_base
+                - add integers.narrow(state.fields.name.length)
+            ),
             parameters_count: 2,
             return_type: ret_type.id,
             body_start,

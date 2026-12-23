@@ -65,9 +65,10 @@ export default function (in: Input): Output {
         fallible: false
     })
 
-    const f_first =
-        ret_t.state.source.bases.field_base +
-        integers.narrow(ret_t.state.fields.name.length)
+    const f_first = (
+        - ret_t.state.source.bases.field_base
+        - add integers.narrow(ret_t.state.fields.name.length)
+    )
 
     const next_fields = appendField({
         table: ret_t.state.fields,

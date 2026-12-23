@@ -16,10 +16,11 @@ export default function (in: Input): Output {
     const p = prepare(in)
     const after_sa = emitSyncedAllocator(p)
 
-    const sa_decls_count =
-        after_sa.state.source.declaration_base +
-        integers.narrow(after_sa.state.declarations.tags.length) -
-        after_sa.sa_decls_start
+    const sa_decls_count = (
+        - after_sa.state.source.declaration_base
+        - add integers.narrow(after_sa.state.declarations.tags.length)
+        - sub after_sa.sa_decls_start
+    )
 
     const init_enum = text({
         state: after_sa.state.context,

@@ -94,8 +94,10 @@ export default function findTruffle(in: Input): Output {
 function truffleLane(v: Vec<u8, 16>, c: TruffleConsts): Vec<bool, 16> {
     const row = v >> 3
 
-    const group = simd.tableLookup16(c.lo_lut, row) |
-        simd.tableLookup16(c.hi_lut, row -% c.sixteen)
+    const group = (
+        - simd.tableLookup16(c.lo_lut, row)
+        - bit_or simd.tableLookup16(c.hi_lut, row -% c.sixteen)
+    )
 
     const bits = simd.tableLookup16(c.bit_pos_lut, v & c.mask7)
 

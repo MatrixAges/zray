@@ -51,6 +51,8 @@ export default function (in: Input): Output {
         return { flags: result.flags + if_action, facts: result.facts }
     }
 
+    const { view, head, facts } = in
+
     const flags = match in.tag {
         Tag.Type => declaration + declaration_action,
         Tag.Args => declaration + declaration_action,
@@ -63,8 +65,7 @@ export default function (in: Input): Output {
         Tag.Provider => call_action,
         Tag.Loop => call_action,
         Tag.Parallel => parallel_action,
-        Tag.Switch => selection({ view: in.view, head: in.head, facts: in.facts }) +
-            switch_action,
+        Tag.Switch => selection({ view, head, facts }) + switch_action,
         Tag.Return => returns + terminates + return_action,
         _ => 0
     }

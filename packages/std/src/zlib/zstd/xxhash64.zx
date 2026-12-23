@@ -124,11 +124,12 @@ function hashStripes(req: {
         return: st => st
     })
 
-    const init_acc =
-        rotl(s.v1, 1) +%
-        rotl(s.v2, 7) +%
-        rotl(s.v3, 12) +%
-        rotl(s.v4, 18)
+    const init_acc = (
+        - rotl(s.v1, 1)
+        - wrap_add rotl(s.v2, 7)
+        - wrap_add rotl(s.v3, 12)
+        - wrap_add rotl(s.v4, 18)
+    )
 
     const m1 = mergeRound({
         acc: init_acc,

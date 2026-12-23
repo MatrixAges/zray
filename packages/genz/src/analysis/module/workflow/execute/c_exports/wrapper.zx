@@ -48,9 +48,10 @@ export default function (in: Input): Output {
         in.sig.returns_error
     )
 
-    const stmt_start =
-        in.origin.statement_base +
-        integers.narrow(with_unreachable.statements.tags.length)
+    const stmt_start = (
+        - in.origin.statement_base
+        - add integers.narrow(with_unreachable.statements.tags.length)
+    )
 
     const alloc_arg = allocArg({
         state: with_unreachable,

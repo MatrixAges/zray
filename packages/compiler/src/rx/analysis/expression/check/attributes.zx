@@ -46,11 +46,11 @@ export default function (in: Input): Output {
                 ),
                 _ => []
             }
+            const { attributes, nodes } = tree
             const expression = match {
                 layout.is_not_null => data[layout.attribute_kind].is_not_zero,
                 _ =>
-                    tree.attributes[tree.nodes[node.head - 1].attribute_start +
-                        row].expression
+                    attributes[nodes[node.head - 1].attribute_start + row].expression
             }
 
             if (expression) {

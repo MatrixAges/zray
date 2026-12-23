@@ -104,9 +104,10 @@ export default function (in: Input): Output {
         no: symbols.zero
     })
 
-    const entry_fields_start =
-        in.state.context.source.field_base +
-        integers.narrow(in.state.fields.name.length)
+    const entry_fields_start = (
+        - in.state.context.source.field_base
+        - add integers.narrow(in.state.fields.name.length)
+    )
 
     const f_ek = append({
         table: in.state.fields,

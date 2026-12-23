@@ -101,9 +101,10 @@ export default function (in: Input): Output {
         value: stub_t.id
     })
 
-    const tx_start =
-        s_fn_ptr.state.source.bases.field_base +
-        integers.narrow(s_fn_ptr.state.fields.name.length)
+    const tx_start = (
+        - s_fn_ptr.state.source.bases.field_base
+        - add integers.narrow(s_fn_ptr.state.fields.name.length)
+    )
 
     const f_r = appendField({
         table: s_fn_ptr.state.fields,

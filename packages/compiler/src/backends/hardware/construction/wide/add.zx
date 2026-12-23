@@ -43,55 +43,68 @@ export default function (in: Input): Output {
 
     const init_carry: u64 = op == ArithOp.Add ? 0 : 1
 
-    const lo0 =
-        integers.andBits(a0, low_half_mask) + integers.andBits(b0, low_half_mask) +
-        init_carry
+    const lo0 = (
+        - integers.andBits(a0, low_half_mask)
+        - add integers.andBits(b0, low_half_mask)
+        - add init_carry
+    )
 
-    const hi0 =
-        integers.shiftRight(a0, 32) + integers.shiftRight(b0, 32) +
-        integers.shiftRight(lo0, 32)
+    const hi0 = (
+        - integers.shiftRight(a0, 32)
+        - add integers.shiftRight(b0, 32)
+        - add integers.shiftRight(lo0, 32)
+    )
 
     const r0 = integers.orBits(
         integers.andBits(lo0, low_half_mask),
         integers.shiftLeft(integers.andBits(hi0, low_half_mask), 32)
     )
 
-    const lo1 =
-        integers.andBits(a1, low_half_mask) +
-        integers.andBits(b1, low_half_mask) +
-        integers.shiftRight(hi0, 32)
+    const lo1 = (
+        - integers.andBits(a1, low_half_mask)
+        - add integers.andBits(b1, low_half_mask)
+        - add integers.shiftRight(hi0, 32)
+    )
 
-    const hi1 =
-        integers.shiftRight(a1, 32) + integers.shiftRight(b1, 32) +
-        integers.shiftRight(lo1, 32)
+    const hi1 = (
+        - integers.shiftRight(a1, 32)
+        - add integers.shiftRight(b1, 32)
+        - add integers.shiftRight(lo1, 32)
+    )
 
     const r1 = integers.orBits(
         integers.andBits(lo1, low_half_mask),
         integers.shiftLeft(integers.andBits(hi1, low_half_mask), 32)
     )
 
-    const lo2 =
-        integers.andBits(a2, low_half_mask) +
-        integers.andBits(b2, low_half_mask) +
-        integers.shiftRight(hi1, 32)
+    const lo2 = (
+        - integers.andBits(a2, low_half_mask)
+        - add integers.andBits(b2, low_half_mask)
+        - add integers.shiftRight(hi1, 32)
+    )
 
-    const hi2 =
-        integers.shiftRight(a2, 32) + integers.shiftRight(b2, 32) +
-        integers.shiftRight(lo2, 32)
+    const hi2 = (
+        - integers.shiftRight(a2, 32)
+        - add integers.shiftRight(b2, 32)
+        - add integers.shiftRight(lo2, 32)
+    )
 
     const r2 = integers.orBits(
         integers.andBits(lo2, low_half_mask),
         integers.shiftLeft(integers.andBits(hi2, low_half_mask), 32)
     )
 
-    const lo3 =
-        integers.andBits(a3, low_half_mask) +
-        integers.andBits(b3, low_half_mask) +
-        integers.shiftRight(hi2, 32)
+    const lo3 = (
+        - integers.andBits(a3, low_half_mask)
+        - add integers.andBits(b3, low_half_mask)
+        - add integers.shiftRight(hi2, 32)
+    )
 
-    const hi3 =
-        integers.shiftRight(a3, 32) + integers.shiftRight(b3, 32) +
-        integers.shiftRight(lo3, 32)
+    const hi3 = (
+        - integers.shiftRight(a3, 32)
+        - add integers.shiftRight(b3, 32)
+        - add integers.shiftRight(lo3, 32)
+    )
 
     const r3 = integers.orBits(
         integers.andBits(lo3, low_half_mask),

@@ -31,16 +31,10 @@ export default function (in: Input): Output {
     return loop({ names, values, index: 0 }, {
         while: current => current.index < current.names.length,
         next: current => {
-            if (
-                current.index.is_zero ||
-                    current.names[current.index] != current
-                    .names[current.index -
-                        1]
-            ) {
-                current.values =
-                    current.values.push(
-                        current.names[current.index]
-                    ).value
+            const name = current.names[current.index]
+
+            if (current.index.is_zero || name != current.names[current.index - 1]) {
+                current.values = current.values.push(name).value
             }
 
             current.index += 1

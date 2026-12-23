@@ -424,6 +424,34 @@ in.items.length
 
 混用不同操作符家族（如位运算与算术/逻辑，或 `??` 与 `&&` / `||`）时必须显式加括号。字符串支持 `==` 和 `!=`（由 `zxc` 转译为 Zig 字节切片比较）；`u8[]` 相等比较须使用 `bytes.equals`。
 
+#### `const expression` 表达式列表
+
+算术、位运算或空合并的中缀表达式在运算符处折行（如 `a +\n    b`）时，`zxc lint` 报 `error[shortcut]`（`multiline-binary-expression`）。长表达式可绑定到具名常量，括号内首行写 `- 初值`，后续各行写 `- 连接词 操作数`。
+
+```zx
+export type Input = { preferred?: u64, backup?: u64, fallback: u64 }
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const value = (
+        - in.preferred
+        - coalesce in.backup
+        - coalesce in.fallback
+    )
+
+    return value
+}
+```
+
+同一列表只用一个家族的小写连接词，不接受 `- +`、`- &`、`- ??` 等符号别名。
+
+- 算术（左结合）：`add`、`sub`、`mul`、`div`、`rem`、`wrap_add`、`wrap_sub`、`wrap_mul`、`sat_sub`。
+- 位运算（左结合）：`bit_and`、`bit_or`、`bit_xor`、`shl`、`shr`。
+- 空合并（右结合）：`coalesce` 等价于 `a ?? (b ?? c)`，按 `T? ?? T -> T` 从上到下求值，遇到首个非空值即停止。
+
+至少 2 项，每项单行，含缩进、`-` 和连接词的整行 ≤90 列。表达式列表与条件列表都不能嵌套。项内仍按普通表达式优先级计算。解析器直接构造等价的二元表达式，不新增 IR 节点种类或运行时开销。
+
 ### 6.4 对象构造与更新
 
 对象只能通过一次性构造产生。允许在对象字面量中展开旧值，生成一个新对象：

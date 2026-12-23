@@ -63,13 +63,12 @@ export default function (in: Input): Output {
     }, {
         while: current => current.position < current.count,
         next: current => {
-            const child =
-                match {
-                    current.object => current.types
-                        .field_types[current.first +
-                            current.position],
-                    _ => current.types.children[current.first + current.position]
-                }
+            const position = current.first + current.position
+
+            const child = match {
+                current.object => current.types.field_types[position],
+                _ => current.types.children[position]
+            }
 
             current.items = current.items.push(child).value
             current.position += 1

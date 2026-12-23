@@ -58,9 +58,10 @@ export default function (in: Input): Output {
             }
             const index = external ? current.index - first : current.index
             const name = memory.readListText(source.specifiers, current.scope, index)
-            const identity =
-                memory.readListOptionalText(source.identities, current.scope, index) ??
-                name
+            const identity = (
+                - memory.readListOptionalText(source.identities, current.scope, index)
+                - coalesce name
+            )
 
             if (contains({ modules: current.modules, identity })) {
                 current.names = current.names.push(name).value

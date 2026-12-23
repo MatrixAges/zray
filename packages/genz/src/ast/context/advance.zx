@@ -11,8 +11,10 @@ export default function (in: Input): Output {
 
     return {
         ...source,
-        expression_base: source.expression_base +
-            integers.narrow(in.context.expressions.tags.length),
+        expression_base: (
+            - source.expression_base
+            - add integers.narrow(in.context.expressions.tags.length)
+        ),
         statement_base: source.statement_base + integers.narrow(in.statement_count),
         field_base: source.field_base + integers.narrow(in.field_count)
     }

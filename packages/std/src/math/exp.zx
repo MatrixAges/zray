@@ -54,16 +54,10 @@ export default function exp(in: Input): Output {
     const r = hi - lo
     const t = r * r
 
-    const poly = (
-        floats.fromBits(exp_p1_bits)
-        + t * (
-            floats.fromBits(exp_p2_bits)
-            + t * (
-                floats.fromBits(exp_p3_bits)
-                + t * (floats.fromBits(exp_p4_bits) + t * floats.fromBits(exp_p5_bits))
-            )
-        )
-    )
+    const poly_4 = floats.fromBits(exp_p4_bits) + t * floats.fromBits(exp_p5_bits)
+    const poly_3 = floats.fromBits(exp_p3_bits) + t * poly_4
+    const poly_2 = floats.fromBits(exp_p2_bits) + t * poly_3
+    const poly = floats.fromBits(exp_p1_bits) + t * poly_2
 
     const c = r - t * poly
     const y = 1.0 - ((lo - (r * c) / (2.0 - c)) - hi)

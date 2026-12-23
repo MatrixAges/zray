@@ -43,11 +43,12 @@ export default function (in: Input): Output {
     return loop(loop_initial, {
         while: current => current.valid && current.index < loop_scope.count,
         next: current => {
+            const field_index = loop_scope.first + current.index
+
             current.valid = scalar({
                 kinds: loop_scope.types.kinds,
                 first: loop_scope.types.first,
-                type_id: loop_scope.types.field_types[loop_scope.first +
-                    current.index]
+                type_id: loop_scope.types.field_types[field_index]
             })
             current.index += 1
         },

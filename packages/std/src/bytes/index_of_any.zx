@@ -249,9 +249,10 @@ function findBitset(haystack: u8[], start: u64, needles: u8[]): u64? {
 function matchSet(v: Vec<u8, 16>, ctx: ByteSetCtx): Vec<bool, 16> {
     const row = v >> 3
 
-    const group =
-        simd.tableLookup16(ctx.lo_lut, row) |
-        simd.tableLookup16(ctx.hi_lut, row -% ctx.sixteen)
+    const group = (
+        - simd.tableLookup16(ctx.lo_lut, row)
+        - bit_or simd.tableLookup16(ctx.hi_lut, row -% ctx.sixteen)
+    )
 
     const bit_pos = simd.tableLookup16(ctx.bit_pos_lut, v & ctx.mask7)
 

@@ -52,9 +52,8 @@ export default function (in: Input): Output {
     }, {
         while: current => current.valid && current.index < current.count,
         next: current => {
-            const value =
-                current.program.body.control.case_values[current.first +
-                    current.index]
+            const position = current.first + current.index
+            const value = current.program.body.control.case_values[position]
 
             if (value.is_null) {
                 current.valid = !current.has_default
@@ -90,11 +89,8 @@ export default function (in: Input): Output {
                         while: previous =>
                             !previous.found && previous.index < previous.count,
                         next: previous => {
-                            const other =
-                                previous.program.body.control
-                                .case_values[previous
-                                    .first +
-                                    previous.index]
+                            const slot = previous.first + previous.index
+                            const other = previous.program.body.control.case_values[slot]
 
                             if (other.is_not_null) {
                                 previous.found = same({

@@ -39,16 +39,18 @@ export default function (in: Input): Output {
         while: s => s.row < in.files.names.count,
         next: s => {
             const name = memory.readTextColumn(in.files.names, s.row, false).or_empty
-            const inline_names =
-                memory.readTextListColumn(in.files.inline_names, s.row, false) ??
-                empty_list
+            const inline_names = (
+                - memory.readTextListColumn(in.files.inline_names, s.row, false)
+                - coalesce empty_list
+            )
 
             if (inline_names.is_not_empty) {
                 s.copied_by_name = s.copied_by_name.set(name, s.row).value
             } else {
-                const imports =
-                    memory.readTextListColumn(in.files.imports, s.row, false) ??
-                    empty_list
+                const imports = (
+                    - memory.readTextListColumn(in.files.imports, s.row, false)
+                    - coalesce empty_list
+                )
                 const zero: u64 = 0
                 const total = loop({ idx: 0, variants: zero }, {
                     while: it => it.idx < imports.length && it.variants <= 1,
@@ -97,9 +99,10 @@ export default function (in: Input): Output {
             const file_row = classified.copied_by_name.get(s.queue[s.cursor])
 
             if (file_row.is_not_null) {
-                const imports =
-                    memory.readTextListColumn(in.files.imports, file_row, false) ??
-                    empty_list
+                const imports = (
+                    - memory.readTextListColumn(in.files.imports, file_row, false)
+                    - coalesce empty_list
+                )
                 const next = enqueueImports({ imports, seen: s.seen, queue: s.queue })
 
                 s.seen = next.seen

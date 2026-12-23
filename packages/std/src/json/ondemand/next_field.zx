@@ -118,14 +118,16 @@ function checkClean32(raw: u8[], first: u64, last: u64): bool {
     if (key_len <= 32) {
         const tail = last - 16
 
-        return (
-            first + 16 <= raw.length &&
-                tail + 16 <= raw.length &&
-                !(
-                    simd.loadVec16(raw, first).eq(slash) |
-                        simd.loadVec16(raw, tail).eq(slash)
-                ).reduce_or
+        if (first + 16 > raw.length || tail + 16 > raw.length) {
+            return false
+        }
+
+        const slashes = (
+            - simd.loadVec16(raw, first).eq(slash)
+            - bit_or simd.loadVec16(raw, tail).eq(slash)
         )
+
+        return !slashes.reduce_or
     }
 
     return false

@@ -12,35 +12,43 @@ export default function (in: Input): Output {
         integers.narrow(in.tables.base.kinds.length + in.tables.delta.kinds.length + 1)
 
     if (in.candidate.kind == Kind.Tuple) {
-        const children =
-            integers.narrow(
-                in.tables.base.children.length + in.tables.delta.children.length +
-                    in.candidate.children.length
-            )
+        const children_count = (
+            - in.tables.base.children.length
+            - add in.tables.delta.children.length
+            - add in.candidate.children.length
+        )
+
+        const children = integers.narrow(children_count)
     } else if (
         in.candidate.kind == Kind.Object ||
             in.candidate.kind == Kind.TaggedUnion
     ) {
-        const field_types =
-            integers.narrow(
-                in.tables.base.field_types.length + in.tables.delta.field_types.length +
-                    in.candidate.fields.types.length
-            )
+        const field_types_count = (
+            - in.tables.base.field_types.length
+            - add in.tables.delta.field_types.length
+            - add in.candidate.fields.types.length
+        )
 
-        const field_names =
-            integers.narrow(
-                in.tables.base.field_names.length + in.tables.delta.field_names.length +
-                    in.candidate.fields.names.length
-            )
+        const field_types = integers.narrow(field_types_count)
+
+        const field_names_count = (
+            - in.tables.base.field_names.length
+            - add in.tables.delta.field_names.length
+            - add in.candidate.fields.names.length
+        )
+
+        const field_names = integers.narrow(field_names_count)
     } else if (
         in.candidate.kind == Kind.ErrorSet ||
             in.candidate.kind == Kind.Enumeration
     ) {
-        const names =
-            integers.narrow(
-                in.tables.base.names.length + in.tables.delta.names.length +
-                    in.candidate.names.length
-            )
+        const names_count = (
+            - in.tables.base.names.length
+            - add in.tables.delta.names.length
+            - add in.candidate.names.length
+        )
+
+        const names = integers.narrow(names_count)
     }
 
     return count - 1

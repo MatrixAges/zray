@@ -18,15 +18,16 @@ export default function verifyHmacSha256(in: Input): Output {
 
     const tag = in.tag
 
-    const diff =
-        (d.h0 ^ bytes.readU32LeOrZero(tag, 0).byte_swap) |
-        (d.h1 ^ bytes.readU32LeOrZero(tag, 4).byte_swap) |
-        (d.h2 ^ bytes.readU32LeOrZero(tag, 8).byte_swap) |
-        (d.h3 ^ bytes.readU32LeOrZero(tag, 12).byte_swap) |
-        (d.h4 ^ bytes.readU32LeOrZero(tag, 16).byte_swap) |
-        (d.h5 ^ bytes.readU32LeOrZero(tag, 20).byte_swap) |
-        (d.h6 ^ bytes.readU32LeOrZero(tag, 24).byte_swap) |
-        (d.h7 ^ bytes.readU32LeOrZero(tag, 28).byte_swap)
+    const diff = (
+        - (d.h0 ^ bytes.readU32LeOrZero(tag, 0).byte_swap)
+        - bit_or (d.h1 ^ bytes.readU32LeOrZero(tag, 4).byte_swap)
+        - bit_or (d.h2 ^ bytes.readU32LeOrZero(tag, 8).byte_swap)
+        - bit_or (d.h3 ^ bytes.readU32LeOrZero(tag, 12).byte_swap)
+        - bit_or (d.h4 ^ bytes.readU32LeOrZero(tag, 16).byte_swap)
+        - bit_or (d.h5 ^ bytes.readU32LeOrZero(tag, 20).byte_swap)
+        - bit_or (d.h6 ^ bytes.readU32LeOrZero(tag, 24).byte_swap)
+        - bit_or (d.h7 ^ bytes.readU32LeOrZero(tag, 28).byte_swap)
+    )
 
     return diff.is_zero
 }

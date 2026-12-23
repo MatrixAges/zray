@@ -21,8 +21,10 @@ export type Output = State
 export default function (in: Input): Output {
     const body = close(in.state.statements)
 
-    const first = in.state.context.source.field_base +
-        integers.narrow(in.state.fields.name.length)
+    const first = (
+        - in.state.context.source.field_base
+        - add integers.narrow(in.state.fields.name.length)
+    )
 
     const fields = loop({ values: in.state.fields, index: 0 }, {
         while: current => current.index < in.names.length,

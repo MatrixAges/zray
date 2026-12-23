@@ -108,9 +108,10 @@ export default function (in: Input): Output {
     const box_id = identifier({ state: create_box.state, name: "box" })
     const box_deref = dereference({ state: box_id.state, value: box_id.id })
 
-    const bf_first =
-        ret_t.state.source.bases.field_base +
-        integers.narrow(ret_t.state.fields.name.length)
+    const bf_first = (
+        - ret_t.state.source.bases.field_base
+        - add integers.narrow(ret_t.state.fields.name.length)
+    )
 
     const fields1 = appendFields({
         table: ret_t.state.fields,
@@ -134,9 +135,10 @@ export default function (in: Input): Output {
         arguments: [box_id.id]
     })
 
-    const ef_first =
-        ret_t.state.source.bases.field_base +
-        integers.narrow(fields1.name.length)
+    const ef_first = (
+        - ret_t.state.source.bases.field_base
+        - add integers.narrow(fields1.name.length)
+    )
 
     const fields2 = appendFields({
         table: fields1,

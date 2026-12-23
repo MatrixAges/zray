@@ -57,10 +57,11 @@ export default function (in: Input): Output {
 
     const after_attributes = match {
         in.node.attr_count.is_zero => in.node.offset,
-        _ =>
-            in.attributes[in.node.attr_start + in.node.attr_count - 1].value_offset +
-            in.attributes[in.node.attr_start + in.node.attr_count - 1].raw_len +
-            1
+        _ => (
+            - in.attributes[in.node.attr_start + in.node.attr_count - 1].value_offset
+            - add in.attributes[in.node.attr_start + in.node.attr_count - 1].raw_len
+            - add 1
+        )
     }
 
     const open_tag_end = tagEnd({ source: in.source, start: after_attributes })

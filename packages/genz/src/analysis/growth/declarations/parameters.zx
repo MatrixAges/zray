@@ -177,9 +177,10 @@ export default function (in: Input): Output {
 
     return {
         state: result.state,
-        first:
-            source.context.source.field_base +
-            integers.narrow(source.fields.name.length),
+        first: (
+            - source.context.source.field_base
+            - add integers.narrow(source.fields.name.length)
+        ),
         count: integers.narrow(names.length),
         return_type: result.id
     }

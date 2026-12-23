@@ -79,8 +79,13 @@ export default function (in: Input): Output {
                     const word = bit / bits_per_word
                     const mask = integers.bitMask(bit % bits_per_word)
                     const exclusive = match tag {
-                        ExpressionKind.ListOperation => in_place_flag | frontier_flag |
-                            lazy_flag | retract_flag | buffered_flag,
+                        ExpressionKind.ListOperation => (
+                            - in_place_flag
+                            - bit_or frontier_flag
+                            - bit_or lazy_flag
+                            - bit_or retract_flag
+                            - bit_or buffered_flag
+                        ),
                         _ => in_place_flag
                     }
 

@@ -48,9 +48,10 @@ export default function (in: Input): Output {
         return: cur => cur.arr
     })
 
-    const decl_id =
-        state.source.declaration_base +
-        integers.narrow(state.declarations.tags.length)
+    const decl_id = (
+        - state.source.declaration_base
+        - add integers.narrow(state.declarations.tags.length)
+    )
 
     const fn_val = functionDeclaration({
         base: decl_id,

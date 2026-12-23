@@ -46,10 +46,11 @@ export default function (in: Input): Output {
 
     const s = slots_default.state
 
-    const decls_count =
-        s.source.declaration_base +
-        integers.narrow(s.declarations.tags.length) -
-        s.map_decls_start
+    const decls_count = (
+        - s.source.declaration_base
+        - add integers.narrow(s.declarations.tags.length)
+        - sub s.map_decls_start
+    )
 
     const container = containerType({
         state: s,

@@ -23,8 +23,10 @@ export default function (in: Input): Output {
             const name = current.names[current.index]
             const type_id = current.types[current.index]
             const span = current.analysis.span
-            const count = current.analysis.state.types.context.base.kinds.length +
-                current.analysis.state.types.delta.kinds.length
+            const count = (
+                - current.analysis.state.types.context.base.kinds.length
+                - add current.analysis.state.types.delta.kinds.length
+            )
 
             const diagnostic = match {
                 !current.analysis.program && type_id >= count => {

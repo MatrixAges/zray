@@ -126,28 +126,28 @@ function findMultiIgnoreCase(haystack: u8[], start: u64, needle: u8[]): u64? {
         while: s => limit - s.pos >= 64 && s.found == limit,
         next: s => {
             const c0 = (
-                (simd.loadVec16(haystack, s.pos) | mask0).eq(n0) &
-                    (simd.loadVec16(haystack, s.pos + off1) | mask1).eq(n1)
-            ) &
-                (simd.loadVec16(haystack, s.pos + off2) | mask2).eq(n2)
+                - (simd.loadVec16(haystack, s.pos) | mask0).eq(n0)
+                - bit_and (simd.loadVec16(haystack, s.pos + off1) | mask1).eq(n1)
+                - bit_and (simd.loadVec16(haystack, s.pos + off2) | mask2).eq(n2)
+            )
 
             const c1 = (
-                (simd.loadVec16(haystack, s.pos + 16) | mask0).eq(n0) &
-                    (simd.loadVec16(haystack, s.pos + off1 + 16) | mask1).eq(n1)
-            ) &
-                (simd.loadVec16(haystack, s.pos + off2 + 16) | mask2).eq(n2)
+                - (simd.loadVec16(haystack, s.pos + 16) | mask0).eq(n0)
+                - bit_and (simd.loadVec16(haystack, s.pos + off1 + 16) | mask1).eq(n1)
+                - bit_and (simd.loadVec16(haystack, s.pos + off2 + 16) | mask2).eq(n2)
+            )
 
             const c2 = (
-                (simd.loadVec16(haystack, s.pos + 32) | mask0).eq(n0) &
-                    (simd.loadVec16(haystack, s.pos + off1 + 32) | mask1).eq(n1)
-            ) &
-                (simd.loadVec16(haystack, s.pos + off2 + 32) | mask2).eq(n2)
+                - (simd.loadVec16(haystack, s.pos + 32) | mask0).eq(n0)
+                - bit_and (simd.loadVec16(haystack, s.pos + off1 + 32) | mask1).eq(n1)
+                - bit_and (simd.loadVec16(haystack, s.pos + off2 + 32) | mask2).eq(n2)
+            )
 
             const c3 = (
-                (simd.loadVec16(haystack, s.pos + 48) | mask0).eq(n0) &
-                    (simd.loadVec16(haystack, s.pos + off1 + 48) | mask1).eq(n1)
-            ) &
-                (simd.loadVec16(haystack, s.pos + off2 + 48) | mask2).eq(n2)
+                - (simd.loadVec16(haystack, s.pos + 48) | mask0).eq(n0)
+                - bit_and (simd.loadVec16(haystack, s.pos + off1 + 48) | mask1).eq(n1)
+                - bit_and (simd.loadVec16(haystack, s.pos + off2 + 48) | mask2).eq(n2)
+            )
 
             if (((c0 | c1) | (c2 | c3)).reduce_or) {
                 const bits = simd.boolMaskBulk64(
@@ -178,10 +178,10 @@ function findMultiIgnoreCase(haystack: u8[], start: u64, needle: u8[]): u64? {
         while: s => limit - s.pos >= 16 && s.found == limit,
         next: s => {
             const hits = (
-                (simd.loadVec16(haystack, s.pos) | mask0).eq(n0) &
-                    (simd.loadVec16(haystack, s.pos + off1) | mask1).eq(n1)
-            ) &
-                (simd.loadVec16(haystack, s.pos + off2) | mask2).eq(n2)
+                - (simd.loadVec16(haystack, s.pos) | mask0).eq(n0)
+                - bit_and (simd.loadVec16(haystack, s.pos + off1) | mask1).eq(n1)
+                - bit_and (simd.loadVec16(haystack, s.pos + off2) | mask2).eq(n2)
+            )
 
             if (hits.reduce_or) {
                 const bits: u64 = simd.boolMask16(hits)

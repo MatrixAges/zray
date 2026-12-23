@@ -63,9 +63,10 @@ export default function (in: Input): Output {
     const initializer_fns = loop({ row: 0, out: init_fns_seed }, {
         while: state => state.row < side.initializers.count,
         next: state => {
-            const offset =
-                state.row * initializer_layout.stride +
-                initializer_layout.function_id
+            const offset = (
+                - state.row * initializer_layout.stride
+                - add initializer_layout.function_id
+            )
             const fid = bytes.readU32(
                 side.initializers.data,
                 offset,

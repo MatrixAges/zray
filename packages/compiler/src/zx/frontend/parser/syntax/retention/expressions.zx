@@ -7,10 +7,14 @@ export type Output = u64
 export default function (in: Input): Output {
     const { tree, layout } = in
 
-    return rows([tree.nodes.length, layout.nodes]) +
-        rows([tree.fields.length, layout.fields]) +
-        rows([tree.parameters.length, layout.parameters]) +
-        rows([tree.parts.length, layout.parts]) +
-        rows([tree.arms.length, layout.arms]) +
-        rows([tree.extra_data.length, layout.extra_data])
+    const capacity = (
+        - rows([tree.nodes.length, layout.nodes])
+        - add rows([tree.fields.length, layout.fields])
+        - add rows([tree.parameters.length, layout.parameters])
+        - add rows([tree.parts.length, layout.parts])
+        - add rows([tree.arms.length, layout.arms])
+        - add rows([tree.extra_data.length, layout.extra_data])
+    )
+
+    return capacity
 }

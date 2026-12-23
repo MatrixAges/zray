@@ -116,7 +116,7 @@
                         </h1>
                         <span
                             class="inline-block px-2 py-0.5 rounded-full text-xs font-medium bg-blue-500/15 border border-blue-500/40 text-blue-400"
-                            >本周期 12-22 08:06–09:06（无新提交，显示最近 1 波）</span
+                            >本周期 12-23 04:04–05:04（无新提交，显示最近 1 波）</span
                         ><span
                             class="inline-block px-2 py-0.5 rounded-full text-xs font-medium border border-[#262936] bg-[#181a22] text-zinc-400"
                             title="构建参数：-Doptimize=ReleaseSmall -Dgenerated-partitions=4"
@@ -124,7 +124,7 @@
                         >
                     </div>
                     <p class="text-xs text-zinc-400">
-                        生成于 12-22 09:06 · HEAD <code class="text-blue-300">a66c4da0e</code> · 历史共 280 波 ·
+                        生成于 12-23 05:04 · HEAD <code class="text-blue-300">22242fe7f</code> · 历史共 280 波 ·
                         <span
                             title="docs/perf_rss_100x_diagnosis.md
 docs/自举执行计划/waves/wave-*.md"
@@ -156,59 +156,43 @@ docs/自举执行计划/waves/wave-*.md"
                     </div>
                 </div>
             </header>
-            <section class="bg-[#111216] border border-red-400/45 rounded-xl px-4 py-4 flex flex-col gap-3.5">
+            <section class="bg-[#111216] border border-emerald-400/35 rounded-xl px-4 py-4 flex flex-col gap-3.5">
                 <div class="flex flex-col gap-2">
                     <div class="flex flex-wrap items-center gap-2.5">
                         <span
-                            class="inline-flex items-center px-2.5 py-0.5 rounded-md text-[13px] font-semibold bg-red-400/15 border border-red-400/40 text-red-400 whitespace-nowrap"
-                            >⚠ 跑偏，已纠偏</span
+                            class="inline-flex items-center px-2.5 py-0.5 rounded-md font-mono text-[13px] font-semibold bg-emerald-400/15 border border-emerald-400/35 text-emerald-400 whitespace-nowrap"
+                            >✓ 正常</span
                         ><span class="text-[13px] text-zinc-400" title="11aa87e1"
                             >会话 <code class="text-blue-300">11aa87e1</code></span
-                        ><span class="text-[13px] text-zinc-400">巡检于 12-22 09:06</span>
+                        ><span class="text-[13px] text-zinc-400">巡检于 12-23 05:04</span>
                     </div>
                     <div class="text-[15px] leading-relaxed font-medium text-zinc-100">
-                        11aa87e1 已提交零拷贝底座并推进纯驱动第 12 轮，轻度过程偏航需收尾提醒。
+                        11aa87e1 刚完成 EX-1/2（w579）并启动 EX-3，整体正常。
                     </div>
                 </div>
-                <div class="border-t border-[#1e212c] grid grid-cols-1 md:grid-cols-2 gap-4 pt-3">
+                <div class="border-t border-[#1e212c] grid grid-cols-1 md:grid-cols-1 gap-4 pt-3">
                     <div class="space-y-1.5">
                         <div class="text-sm font-semibold text-zinc-100">需要注意</div>
                         <ul class="list-none m-0 p-0 flex flex-col gap-1.5 text-sm leading-relaxed text-zinc-400">
                             <li
                                 class="relative pl-3.5 before:content-[''] before:absolute before:left-0 before:top-2 before:w-1.5 before:h-1.5 before:rounded-full before:bg-zinc-500"
                             >
-                                纯驱动合并后耗时 13.14s 仍超 12s 红线 1.14s（较基准 10.04s 慢 3.10s），第 12
-                                轮正靶向收口。
+                                w575-w579 收稳 smoke：峰值从 589-658MB 降至 425-427MB，耗时 11.37-11.39s。
                             </li>
                             <li
                                 class="relative pl-3.5 before:content-[''] before:absolute before:left-0 before:top-2 before:w-1.5 before:h-1.5 before:rounded-full before:bg-zinc-500"
                             >
-                                暂存区留 3 个 UU 索引文件（正文已无冲突），提交前须 git add；计划文档仍残留旧模型字样。
+                                近 2 小时落地 5 笔里程碑（DX-36、TG-1..5、DX-35、EX-1/2），全部已推送。
                             </li>
                             <li
                                 class="relative pl-3.5 before:content-[''] before:absolute before:left-0 before:top-2 before:w-1.5 before:h-1.5 before:rounded-full before:bg-zinc-500"
                             >
-                                子代理 b37f824d 误跑裸 grep -rn；本轮 12:00Z 后仅挂 1 次 5 分钟防停摆定时检查。
+                                看板解析脚本 parse_docs.ts 仍匹配旧表，报告滞留 W542 未收录近 37 波实测指标。
                             </li>
                             <li
                                 class="relative pl-3.5 before:content-[''] before:absolute before:left-0 before:top-2 before:w-1.5 before:h-1.5 before:rounded-full before:bg-zinc-500"
                             >
-                                深挖发现 356 文件 494 处 .omit() 整包复制与表达式 match 槽位逃逸，迫使业务层改写。
-                            </li>
-                        </ul>
-                    </div>
-                    <div class="space-y-1.5">
-                        <div class="text-sm font-semibold text-zinc-100">已处理</div>
-                        <ul class="list-none m-0 p-0 flex flex-col gap-1.5 text-sm leading-relaxed text-zinc-400">
-                            <li
-                                class="relative pl-3.5 before:content-[''] before:absolute before:left-0 before:top-2 before:w-1.5 before:h-1.5 before:rounded-full before:bg-zinc-500"
-                            >
-                                新增 DX-26 并补强 AR-8（.omit 零拷贝下推与表达式 match 槽位块级收口）。
-                            </li>
-                            <li
-                                class="relative pl-3.5 before:content-[''] before:absolute before:left-0 before:top-2 before:w-1.5 before:h-1.5 before:rounded-full before:bg-zinc-500"
-                            >
-                                更新诊断文档、AGENTS.md 更新日期与本地监控日志，提醒清 UU 索引与裸 grep。
+                                EX-1/2 coalesce 复用 scratch 栈，暂缺嵌套调用、match 与多层嵌套列表测试。
                             </li>
                         </ul>
                     </div>

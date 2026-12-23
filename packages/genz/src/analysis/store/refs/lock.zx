@@ -178,9 +178,10 @@ export default function (in: Input): Output {
         declarations_count: 2
     })
 
-    const lock_decl_id =
-        in.source.declaration_base +
-        integers.narrow(after_unlock.declarations.tags.length)
+    const lock_decl_id = (
+        - in.source.declaration_base
+        - add integers.narrow(after_unlock.declarations.tags.length)
+    )
 
     const lock_decl = constant({
         state: after_unlock.declarations,

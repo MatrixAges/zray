@@ -22,11 +22,9 @@ export default function (in: Input): Output {
         while: current => current.remaining.is_not_zero,
         next: current => {
             current.remaining -= 1
-            current.nodes =
-                current.nodes.push(
-                    current.input.parameters[current.input.first +
-                        current.remaining].value
-                ).value
+            const index = current.input.first + current.remaining
+            const node = current.input.parameters[index].value
+            current.nodes = current.nodes.push(node).value
             current.enumerations = current.enumerations.push(false).value
             current.aliases = current.aliases.push(null).value
         }

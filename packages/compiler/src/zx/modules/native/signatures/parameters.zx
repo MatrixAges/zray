@@ -23,12 +23,10 @@ export default function (in: Input): Output {
             current.index < current.declaration.count &&
             current.resolution.diagnostic.message.is_empty,
         next: current => {
+            const index = current.declaration.first_parameter + current.index
             const resolved = node({
                 state: current.resolution,
-                index:
-                    current
-                    .parameters[current.declaration.first_parameter +
-                        current.index].value
+                index: current.parameters[index].value
             })
             const invalid =
                 resolved.diagnostic.message.is_empty && resolved.result.is_zero

@@ -50,10 +50,12 @@ export default function count(in: Input): Output {
                 }
             })
 
-            const sum = simd.widenU8ToU16Vec16(batch.acc0 +% batch.acc4) +
-                simd.widenU8ToU16Vec16(batch.acc1 +% batch.acc5) +
-                simd.widenU8ToU16Vec16(batch.acc2 +% batch.acc6) +
-                simd.widenU8ToU16Vec16(batch.acc3 +% batch.acc7)
+            const sum = (
+                - simd.widenU8ToU16Vec16(batch.acc0 +% batch.acc4)
+                - add simd.widenU8ToU16Vec16(batch.acc1 +% batch.acc5)
+                - add simd.widenU8ToU16Vec16(batch.acc2 +% batch.acc6)
+                - add simd.widenU8ToU16Vec16(batch.acc3 +% batch.acc7)
+            )
 
             s.total += sum.reduce_add
             s.pos = batch.pos
@@ -82,10 +84,12 @@ export default function count(in: Input): Output {
         }
     })
 
-    const rem64_sum = simd.widenU8ToU16Vec16(rem64.acc0) +
-        simd.widenU8ToU16Vec16(rem64.acc1) +
-        simd.widenU8ToU16Vec16(rem64.acc2) +
-        simd.widenU8ToU16Vec16(rem64.acc3)
+    const rem64_sum = (
+        - simd.widenU8ToU16Vec16(rem64.acc0)
+        - add simd.widenU8ToU16Vec16(rem64.acc1)
+        - add simd.widenU8ToU16Vec16(rem64.acc2)
+        - add simd.widenU8ToU16Vec16(rem64.acc3)
+    )
 
     const after_rem64 = blocks.total + rem64_sum.reduce_add
 

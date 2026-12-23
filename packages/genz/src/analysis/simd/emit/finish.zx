@@ -13,11 +13,13 @@ import type { State, Output } from "./model"
 export type Input = State
 
 export default function (in: Input): Output {
-    const prefix_alloc = in.source.statement_base +
-        in.vector.tags.length +
-        in.reduce_body.tags.length +
-        in.reduce_guard.tags.length +
-        in.tail.tags.length
+    const prefix_alloc = (
+        - in.source.statement_base
+        - add in.vector.tags.length
+        - add in.reduce_body.tags.length
+        - add in.reduce_guard.tags.length
+        - add in.tail.tags.length
+    )
 
     const alloc_len = in.alloc_body.tags.length
     const prefix = prefix_alloc + alloc_len

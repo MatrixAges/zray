@@ -115,9 +115,11 @@ export default function (in: Input): Output {
                 (token.text == keyword_case || token.text == keyword_default)
             const prior_selection = selection && current.selections[parent]
 
-            const depth =
-                current.stack.length + current.selection_depth -
-                (prior_selection ? 1 : 0)
+            const depth = (
+                - current.stack.length
+                - add current.selection_depth
+                - sub (prior_selection ? 1 : 0)
+            )
 
             const previous_generic_open =
                 parent.is_not_null && parent + 1 == current.index && previous == less

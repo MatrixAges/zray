@@ -46,9 +46,10 @@ export default function (in: Input): Output {
             offset: in.state.extra.struct_type_start.length
         })
 
-        const tx_decl_id =
-            in.state.source.declaration_base +
-            integers.narrow(in.state.declarations.tags.length)
+        const tx_decl_id = (
+            - in.state.source.declaration_base
+            - add integers.narrow(in.state.declarations.tags.length)
+        )
 
         const tx_decl = constant({
             state: in.state.declarations,
@@ -85,9 +86,10 @@ export default function (in: Input): Output {
         offset: in.state.extra.struct_type_start.length
     })
 
-    const tx_decl_id =
-        in.state.source.declaration_base +
-        integers.narrow(in.state.declarations.tags.length)
+    const tx_decl_id = (
+        - in.state.source.declaration_base
+        - add integers.narrow(in.state.declarations.tags.length)
+    )
 
     const tx_decl = constant({
         state: in.state.declarations,

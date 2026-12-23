@@ -39,13 +39,13 @@ export default function (in: Input): Output {
     const lo = in.reg.loop_pending_op
 
     const flags: u32 = (
-        (has_guard ? flag_guard : 0) |
-            (tr.is_not_null ? flag_transform : 0) |
-            (pd.is_not_null ? flag_pending : 0) |
-            (rp.is_not_null ? flag_reply : 0) |
-            (lg.is_not_null ? flag_loop_guard : 0) |
-            (lc.is_not_null ? flag_loop_cap : 0) |
-            (lo.is_not_null ? flag_loop_op : 0)
+        - (has_guard ? flag_guard : 0)
+        - bit_or (tr.is_not_null ? flag_transform : 0)
+        - bit_or (pd.is_not_null ? flag_pending : 0)
+        - bit_or (rp.is_not_null ? flag_reply : 0)
+        - bit_or (lg.is_not_null ? flag_loop_guard : 0)
+        - bit_or (lc.is_not_null ? flag_loop_cap : 0)
+        - bit_or (lo.is_not_null ? flag_loop_op : 0)
     )
 
     const compact: CompactRegularFrame = {

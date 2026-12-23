@@ -41,9 +41,10 @@ export default function (in: Input): Output {
     })
 
     const declaration = functionDeclaration({
-        base:
-            in.state.source.declaration_base +
-            integers.narrow(in.state.declarations.tags.length),
+        base: (
+            - in.state.source.declaration_base
+            - add integers.narrow(in.state.declarations.tags.length)
+        ),
         name: in.name.bytes,
         parameters_start: first,
         parameters_count: integers.narrow(in.names.length),

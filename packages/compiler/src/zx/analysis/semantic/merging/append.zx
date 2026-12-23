@@ -103,6 +103,7 @@ export default function (in: Input): Output {
                     },
                     _ => { kind: 0, owner: "", member: "" }
                 }
+                const base_count = request.base.kinds.length
                 const tables = { base: request.base, delta: current.state.delta }
                 const base_index = current.base_index
                 const delta_index = current.delta_index
@@ -150,8 +151,7 @@ export default function (in: Input): Output {
                     const id =
                         match {
                             result.is_zero => integers.narrow(
-                                request.base.kinds.length +
-                                    current.state.delta.kinds.length
+                                base_count + current.state.delta.kinds.length
                             ),
                             _ => integers.narrow(result - 2)
                         }

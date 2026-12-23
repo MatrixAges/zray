@@ -62,9 +62,10 @@ export default function (in: Input): Output {
         valid: ret_fallible.state.valid && self_inner.state.valid
     }
 
-    const set_decls_start =
-        base_state.source.declaration_base +
-        integers.narrow(base_state.declarations.tags.length)
+    const set_decls_start = (
+        - base_state.source.declaration_base
+        - add integers.narrow(base_state.declarations.tags.length)
+    )
 
     const sz_start = stmtPos(base_state)
 

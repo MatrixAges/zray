@@ -124,7 +124,7 @@ export default function (in: Input): Output {
 
     return {
         ...in,
-        state: { ...in.state, local.expressions: emitted.table },
+        state.local.expressions: emitted.table,
         value: emitted.id,
         frames.system_ops: in.frames.system_ops.pop().value
     }
@@ -305,12 +305,7 @@ function validateCmpXchgOrder(req: {
         }
     }
 
-    const fail_invalid = match fail_ord {
-        1 => false,
-        2 => false,
-        5 => false,
-        _ => true
-    }
+    const fail_invalid = fail_ord != 1 && fail_ord != 2 && fail_ord != 5
 
     if (fail_invalid) {
         return {

@@ -93,9 +93,10 @@ export default function rapidhashWithSeed(in: Input): Output {
         }
     })
 
-    const mixed =
-        (state.seed ^ state.see1 ^ state.see6) ^
-        ((state.see2 ^ state.see3) ^ (state.see4 ^ state.see5))
+    const mixed = (
+        - (state.seed ^ state.see1 ^ state.see6)
+        - bit_xor ((state.see2 ^ state.see3) ^ (state.see4 ^ state.see5))
+    )
 
     return finishLong({ key, pos: state.pos, seed: mixed })
 }

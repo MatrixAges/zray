@@ -196,11 +196,13 @@ function findTpl16(s: u8[], p: u64): { skip: bool, pos: u64, na: bool } {
     const zz: Vec<u8, 16> = Vec.splat(0)
     const v = simd.loadVec16Padded(s, p)
 
-    const m = simd.movemask16(
-        v.eq(tick_v).select(ff, zz) |
-            v.eq(slash_v).select(ff, zz) |
-            v.eq(dollar_v).select(ff, zz)
+    const special_bytes = (
+        - v.eq(tick_v).select(ff, zz)
+        - bit_or v.eq(slash_v).select(ff, zz)
+        - bit_or v.eq(dollar_v).select(ff, zz)
     )
+
+    const m = simd.movemask16(special_bytes)
 
     return {
         skip: m.is_zero,

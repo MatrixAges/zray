@@ -24,9 +24,10 @@ export default function (in: Input): Output {
             const record = current.records[current.record]
             const owner = record.owner
             const has_origin = !record.view && current.origins[owner].is_not_empty
-            const count =
-                current.source.second[owner] +
-                (has_origin ? 1 : 0)
+            const count = (
+                - current.source.second[owner]
+                - add (has_origin ? 1 : 0)
+            )
 
             if (current.member == count) {
                 current.record += 1

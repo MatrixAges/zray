@@ -1,15 +1,13 @@
+import digitValue from "./digit_value"
+import invalidNumber from "./invalid_number"
+import matchSpecial from "./match_special"
+import rescanTruncated from "./rescan_truncated"
+
 import type { ParsedNumber } from "./model"
 
 export type Input = u8[]
 
 export type Output = ParsedNumber
-
-export type RescanParams = {
-    slice_start: u64,
-    base: u64,
-    max_digits: u64,
-    int_sig: u64
-}
 
 export type UnderscoreSpan = {
     raw: u8[],
@@ -32,7 +30,7 @@ export default function parseNumber(in: Input): Output {
         return invalidNumber(0)
     }
 
-    const special = matchSpecial(in, body_start, negative)
+    const special = matchSpecial([in, body_start, negative])
 
     if (special.valid) {
         return special
@@ -178,7 +176,8 @@ export default function parseNumber(in: Input): Output {
         }
     }
 
-    const truncated = rescanTruncated(in, {
+    const truncated = rescanTruncated({
+        raw: in,
         slice_start,
         base,
         max_digits,
@@ -198,94 +197,6 @@ export default function parseNumber(in: Input): Output {
         exponent: trunc_exp + exp_res.exp,
         body_start
     }
-}
-
-function invalidNumber(dummy: u64): ParsedNumber {
-    return {
-        valid: false,
-        special: false,
-        special_bits: 0,
-        hex: false,
-        negative: false,
-        many_digits: false,
-        mantissa: dummy,
-        exponent: 0,
-        body_start: 0
-    }
-}
-
-function matchSpecial(raw: u8[], start: u64, negative: bool): ParsedNumber {
-    const rem = raw.length - start
-
-    const is_inf = (
-        - rem == 3
-        - and (raw[start] | 32) == 'i'
-        - and (raw[start + 1] | 32) == 'n'
-        - and (raw[start + 2] | 32) == 'f'
-    )
-
-    if (is_inf) {
-        return {
-            valid: true,
-            special: true,
-            special_bits: negative ? 1 : 0,
-            hex: false,
-            negative,
-            many_digits: false,
-            mantissa: 0,
-            exponent: 0,
-            body_start: start
-        }
-    }
-
-    const is_infinity = (
-        - rem == 8
-        - and (raw[start] | 32) == 'i'
-        - and (raw[start + 1] | 32) == 'n'
-        - and (raw[start + 2] | 32) == 'f'
-        - and (raw[start + 3] | 32) == 'i'
-        - and (raw[start + 4] | 32) == 'n'
-        - and (raw[start + 5] | 32) == 'i'
-        - and (raw[start + 6] | 32) == 't'
-        - and (raw[start + 7] | 32) == 'y'
-    )
-
-    if (is_infinity) {
-        return {
-            valid: true,
-            special: true,
-            special_bits: negative ? 1 : 0,
-            hex: false,
-            negative,
-            many_digits: false,
-            mantissa: 0,
-            exponent: 0,
-            body_start: start
-        }
-    }
-
-    const is_nan = (
-        - rem == 3
-        - and (raw[start] | 32) == 'n'
-        - and (raw[start + 1] | 32) == 'a'
-        - and (raw[start + 2] | 32) == 'n'
-    )
-
-    if (is_nan) {
-        return {
-            valid: true,
-            special: true,
-            special_bits: 2,
-            hex: false,
-            negative: false,
-            many_digits: false,
-            mantissa: 0,
-            exponent: 0,
-            body_start: start
-        }
-    }
-
-    return invalidNumber(0)
 }
 
 function scanExponent(raw: u8[], start: u64, underscores_in: u64): {
@@ -345,77 +256,6 @@ function scanExponent(raw: u8[], start: u64, underscores_in: u64): {
     }
 }
 
-function rescanTruncated(raw: u8[], params: RescanParams): { mantissa: u64, exp: i64 } {
-    const slice_start = params.slice_start
-    const base = params.base
-    const max_digits = params.max_digits
-    const int_sig = params.int_sig
-    const len = raw.length
-    const zero: u64 = 0
-
-    // Skip leading zeros, dots, and underscores; track fractional zero count if int_sig == 0.
-    const skipped = loop({ pos: slice_start, seen_dot: false, frac_lead: zero }, {
-        while: s => {
-            const in_bounds = s.pos < len
-            const ch = in_bounds ? raw[s.pos] : 1
-            const skip = ch == '0' || ch == '.' || ch == '_'
-
-            return in_bounds && skip
-        },
-        next: s => {
-            const ch = raw[s.pos]
-
-            if (ch == '.') {
-                s.seen_dot = true
-            } else if (ch == '0' && s.seen_dot) {
-                s.frac_lead += 1
-            }
-
-            s.pos += 1
-        },
-        return: s => s
-    })
-
-    const taken = loop({
-        pos: skipped.pos,
-        seen_dot: skipped.seen_dot,
-        mantissa: zero,
-        count: zero,
-        frac_taken: zero
-    }, {
-        while: s => s.pos < len && s.count < max_digits,
-        next: s => {
-            const ch = raw[s.pos]
-
-            if (ch == '.') {
-                s.seen_dot = true
-            } else if (ch != '_') {
-                const d = digitValue(ch)
-
-                s.mantissa = s.mantissa *% base +% d
-                s.count += 1
-
-                if (s.seen_dot) {
-                    s.frac_taken += 1
-                }
-            }
-
-            s.pos += 1
-        },
-        return: s => s
-    })
-
-    if (int_sig >= max_digits) {
-        const rem: i64 = (int_sig - max_digits).try_u32.or_zero
-
-        return { mantissa: taken.mantissa, exp: rem }
-    }
-
-    const neg_frac: i64 = (skipped.frac_lead + taken.frac_taken).try_u32.or_zero
-
-    return { mantissa: taken.mantissa, exp: -neg_frac }
-}
-
 function validUnderscores(span: UnderscoreSpan): bool {
     const raw = span.raw
     const start = span.start
@@ -456,17 +296,4 @@ function isBaseDigit(ch: u8, base: u64): bool {
     }
 
     return false
-}
-
-function digitValue(ch: u8): u64 {
-    if (ch >= '0' && ch <= '9') {
-        const d: u64 = ch - '0'
-
-        return d
-    }
-
-    const upper = ch & 223
-    const d: u64 = upper - 'A' + 10
-
-    return d
 }

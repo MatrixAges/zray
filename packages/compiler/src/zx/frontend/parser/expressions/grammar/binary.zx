@@ -24,8 +24,10 @@ export default function (in: Input): Output {
     const end = in.state.control.last_end
     const depth = (left_depth > right_depth ? left_depth : right_depth) + 1
 
-    const total = in.state.tree.nodes[left].condition_terms +
-        in.state.tree.nodes[right].condition_terms
+    const total = (
+        - in.state.tree.nodes[left].condition_terms
+        - add in.state.tree.nodes[right].condition_terms
+    )
 
     const terms = total > term_limit ? term_limit : total
 

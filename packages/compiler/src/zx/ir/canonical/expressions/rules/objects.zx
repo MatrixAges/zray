@@ -68,14 +68,13 @@ export default function (in: Input): Output {
             const context = current.context
             const position = current.first + current.index
             const field: u64 = context.expressions.extra[position]
+            const field_types = context.table.field_types
 
             if (field >= current.count || !typed({
                 expressions: context.expressions,
                 index: context.index,
                 id: context.expressions.extra[position + current.count],
-                type_id:
-                    context.table.field_types[current.type_first +
-                        field]
+                type_id: field_types[current.type_first + field]
             })) {
                 current.valid = false
             } else {
@@ -90,9 +89,9 @@ export default function (in: Input): Output {
                     while: previous =>
                         !previous.found && previous.index < previous.limit,
                     next: previous => {
-                        previous.found =
-                            previous.indices[previous.first +
-                                previous.index] == previous.field
+                        const slot = previous.first + previous.index
+
+                        previous.found = previous.indices[slot] == previous.field
                         previous.index += 1
                     }
                 })

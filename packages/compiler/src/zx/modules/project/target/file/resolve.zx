@@ -81,9 +81,10 @@ function escapesRoot(tail: string): bool {
     return loop({ offset: 0, depth: 0, escaped: false }, {
         while: state => !state.escaped && state.offset < source.length,
         next: state => {
-            const end =
-                bytes.indexOfText(source, state.offset, directory_separator) ??
-                source.length
+            const end = (
+                - bytes.indexOfText(source, state.offset, directory_separator)
+                - coalesce source.length
+            )
             const width = end - state.offset
             const is_dot = width == 1 && source[state.offset] == ascii_dot
 

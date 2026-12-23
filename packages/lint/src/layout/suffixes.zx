@@ -92,9 +92,9 @@ export default function (in: Input): Output {
                 current.widths[index] =
                     width + current.graph.gaps[next] + member.text.length + after
             } else if (token.text == import_from && next < total) {
-                current.widths[index] =
-                    width + current.graph.gaps[next] +
-                    current.graph.input.tokens[next].text.length
+                const length = current.graph.input.tokens[next].text.length
+
+                current.widths[index] = width + current.graph.gaps[next] + length
             }
 
             const closing_partner = partner.is_not_null && partner < index

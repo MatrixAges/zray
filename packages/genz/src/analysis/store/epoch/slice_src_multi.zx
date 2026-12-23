@@ -35,7 +35,7 @@ import {
     pending_reset_epoch_name,
     regions_initialized_name,
     regions_name,
-    root_count_const_name,
+    root_count_const_name as root_count,
     slice_arenas_field_name,
     slice_src_type_name,
     slot_roots_const_name
@@ -56,10 +56,7 @@ export default function (in: Input): Output {
     const one = integer({ state: zero.state, value: 1 })
     const count_lit = integer({ state: one.state, value: in.source.objects.count })
 
-    const rc_id = identifier({
-        state: count_lit.state,
-        name: root_count_const_name.bytes
-    })
+    const rc_id = identifier({ state: count_lit.state, name: root_count.bytes })
 
     const s_roots_id = identifier({
         state: rc_id.state,

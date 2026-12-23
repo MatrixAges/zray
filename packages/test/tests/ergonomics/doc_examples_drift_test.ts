@@ -255,7 +255,10 @@ test('standalone ZX/RX documentation examples match their expected check and lin
             const canCheck = block.kind !== 'rx' || prepareDependencies(block.code, nestedDir)
             if (!canCheck) lintOnly++
 
-            const format = block.kind === 'rx' ? runZxc(['format', '--check', fileName], nestedDir) : undefined
+            const hasMatch = block.kind === 'zx' && /\bmatch\b/.test(block.code)
+            const normative = block.file.startsWith('rules/') || block.file === 'docs/zx_design_doc.md'
+            const checkFormat = block.kind === 'rx' || (!block.negative && (normative || hasMatch))
+            const format = checkFormat ? runZxc(['format', '--check', fileName], nestedDir) : undefined
 
             // State and Cursor exports need a caller because neither is an application entry.
             let entry = fileName
@@ -294,14 +297,11 @@ export default function (in: Input): Output {
             if (block.kind === 'zx') zxCount++
             else rxCount++
 
-            if (block.kind === 'zx' && /\bmatch\b/.test(block.code)) {
+            if (hasMatch) {
                 matchCount++
 
                 const semantic = runZxc(['lint', '--semantic', fileName], nestedDir)
                 if (!semantic.ok) report('lint', semantic.output)
-
-                const format = runZxc(['format', '--check', fileName], nestedDir)
-                if (!format.ok) report('format', format.output)
             }
 
             if (format && !format.ok) report('format', format.output)

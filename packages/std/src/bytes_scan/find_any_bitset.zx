@@ -34,8 +34,10 @@ export default function findAnyBitset(in: Input): Output {
             const v = simd.loadVec16(haystack, st.pos)
             const row = v >> 3
 
-            const group = simd.tableLookup16(lo_lut, row) |
-                simd.tableLookup16(hi_lut, row -% sixteen)
+            const group = (
+                - simd.tableLookup16(lo_lut, row)
+                - bit_or simd.tableLookup16(hi_lut, row -% sixteen)
+            )
 
             const bit_pos = simd.tableLookup16(bit_pos_lut, v & mask7)
 

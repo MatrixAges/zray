@@ -164,11 +164,11 @@ export default function (in: Input): Output {
     const filled = loop({ fields: checked.fields, idx: 0 }, {
         while: cur => cur.idx < in.opened.count,
         next: cur => {
+            const field_index = in.opened.first + cur.idx
+
             cur.fields = appendField({
                 table: cur.fields,
-                name:
-                    checked.source.types.field_names[in.opened.first +
-                        cur.idx].bytes,
+                name: checked.source.types.field_names[field_index].bytes,
                 value: in.opened.val_ids[cur.idx],
                 comptime_parameter: false
             })

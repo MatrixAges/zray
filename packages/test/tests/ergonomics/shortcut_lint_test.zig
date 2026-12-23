@@ -1140,3 +1140,148 @@ test "match semantic excludes unsupported types, mixed chains, repeated calls an
 
     try std.testing.expectEqual(@as(usize, 0), issues.len);
 }
+
+test "EX-3: multiline-binary-expression detects line-wrapped arithmetic, bitwise, and coalesce operators" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+
+    defer arena.deinit();
+
+    const expressions = [_][]const u8{
+        "a +\n        b",
+        "a -\n        b",
+        "a *\n        b",
+        "a /\n        b",
+        "a %\n        b",
+        "a +%\n        b",
+        "a -%\n        b",
+        "a *%\n        b",
+        "a -|\n        b",
+        "a &\n        b",
+        "a |\n        b",
+        "a ^\n        b",
+        "a <<\n        b",
+        "a >>\n        b",
+        "opt ??\n        fallback",
+        "a +\n        (b + c)",
+        "(a + b) +\n        c",
+    };
+
+    const header =
+        \\export type Input = { a: u64, b: u64, c: u64, opt: u64?, fallback: u64 }
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const { a, b, c, opt, fallback } = in
+        \\
+        \\
+    ;
+
+    var source: std.ArrayList(u8) = .empty;
+    const alloc = arena.allocator();
+
+    try source.appendSlice(alloc, header);
+
+    for (expressions, 0..) |expr, i| {
+        try source.print(alloc, "    const value_{d} = {s}\n\n", .{ i, expr });
+    }
+
+    try source.appendSlice(alloc, "    return value_0\n}\n");
+
+    const issues = try collectZxSyntax(alloc, source.items);
+
+    try std.testing.expectEqual(expressions.len, issues.len);
+
+    for (expressions) |expr| {
+        errdefer std.debug.print("missing warning for {s}\n", .{expr});
+
+        const start = std.mem.indexOf(u8, source.items, expr).?;
+
+        for (issues, 0..) |issue, i| {
+            if (issue.span.start < start or issue.span.start >= start + expr.len) continue;
+
+            try expectHasMessage(issues[i..][0..1], "avoid line-wrapped binary expression");
+
+            break;
+        } else return error.TestExpectedShortcutWarning;
+    }
+}
+
+test "EX-3: multiline-binary-expression exempts expression lists, single-line ops, multiline calls, parenthesized lists, logical and comparison ops" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+
+    defer arena.deinit();
+
+    const issues = try collectZxSyntax(arena.allocator(),
+        \\export type Input = { a: u64, b: u64, opt1: u64?, opt2: u64?, fallback: u64 }
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const { a, b, opt1, opt2, fallback } = in
+        \\
+        \\    const sum = a + b
+        \\    const mask = a & b
+        \\    const value = opt1 ?? fallback
+        \\
+        \\    const total = (
+        \\        - a
+        \\        - add b
+        \\    )
+        \\
+        \\    const flags = (
+        \\        - a
+        \\        - bit_or b
+        \\    )
+        \\
+        \\    const chosen = (
+        \\        - opt1
+        \\        - coalesce opt2
+        \\        - coalesce fallback
+        \\    )
+        \\
+        \\    const right = a + helper(
+        \\        1,
+        \\        2,
+        \\        3,
+        \\        4
+        \\    )
+        \\
+        \\    const left = helper(
+        \\        1,
+        \\        2,
+        \\        3,
+        \\        4
+        \\    ) + 1
+        \\
+        \\    const incremented = (
+        \\        - a
+        \\        - add b
+        \\    ) + 1
+        \\
+        \\    const equal = a ==
+        \\        b
+        \\
+        \\    const different = sum !=
+        \\        mask
+        \\
+        \\    const both = equal &&
+        \\        different
+        \\
+        \\    const either = equal ||
+        \\        different
+        \\
+        \\    const selected = total + flags + chosen
+        \\    const other = right + left + incremented + value
+        \\
+        \\    return both || either ? selected : other
+        \\}
+        \\
+        \\function helper(a: u64, b: u64, c: u64, d: u64): u64 {
+        \\    return a + b + c + d
+        \\}
+        \\
+    );
+
+    try std.testing.expectEqual(@as(usize, 0), issues.len);
+}

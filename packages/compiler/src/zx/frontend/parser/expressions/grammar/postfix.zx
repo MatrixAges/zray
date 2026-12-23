@@ -121,10 +121,11 @@ export default function (in: Input): Output {
 }
 
 function isIdentGenericCall(state: ExprState): bool {
+    const streams = state.prepared.lexical.interpolations
+
     const tokens = match {
         state.control.stream.is_zero => state.prepared.lexical.lexed.tokens,
-        _ => state.prepared.lexical.interpolations[state.control.stream -
-            1].lexed.tokens
+        _ => streams[state.control.stream - 1].lexed.tokens
     }
 
     return loop({

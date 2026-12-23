@@ -9,10 +9,11 @@ export type Input = ExprState
 export type Output = ExprState
 
 export default function (in: Input): Output {
+    const streams = in.prepared.lexical.interpolations
+
     const tokens = match {
         in.control.stream.is_zero => in.prepared.lexical.lexed.tokens,
-        _ => in.prepared.lexical.interpolations[in.control.stream -
-            1].lexed.tokens
+        _ => streams[in.control.stream - 1].lexed.tokens
     }
 
     const start = in.control.index + 1

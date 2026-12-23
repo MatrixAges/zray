@@ -17,9 +17,10 @@ export default function (in: Input): Output {
         ]
     })
 
-    const decls_start =
-        entry_struct.state.source.declaration_base +
-        integers.narrow(entry_struct.state.declarations.tags.length)
+    const decls_start = (
+        - entry_struct.state.source.declaration_base
+        - add integers.narrow(entry_struct.state.declarations.tags.length)
+    )
 
     const added = addConst({
         state: entry_struct.state,
