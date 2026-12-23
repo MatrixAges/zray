@@ -10,11 +10,7 @@ export type Input = {
     op: Operator
 }
 
-export type Output = {
-    ok: bool,
-    root: u64,
-    nodes: ExprNode[]
-}
+export type Output = { ok: bool, root: u64, nodes: ExprNode[] }
 
 export default function (in: Input): Output {
     const { nodes, left, right, op } = in
@@ -24,22 +20,14 @@ export default function (in: Input): Output {
     const depth = (l_node.depth > r_node.depth ? l_node.depth : r_node.depth) + 1
 
     if (depth > 200) {
-        return {
-            ok: false,
-            root: 0,
-            nodes
-        }
+        return { ok: false, root: 0, nodes }
     }
 
     const logical = op == Operator.And || op == Operator.Or
     const total = l_node.condition_terms + r_node.condition_terms
 
     if (logical && total > 3) {
-        return {
-            ok: false,
-            root: 0,
-            nodes
-        }
+        return { ok: false, root: 0, nodes }
     }
 
     const condition_terms = logical ? total : 1
@@ -60,9 +48,5 @@ export default function (in: Input): Output {
 
     const root = nodes.length
 
-    return {
-        ok: true,
-        root,
-        nodes: nodes.push(bin).value
-    }
+    return { ok: true, root, nodes: nodes.push(bin).value }
 }

@@ -5,10 +5,7 @@ import intrinsic from "./intrinsic"
 
 import type { State, Frame } from "../model"
 
-export type Input = {
-    state: State,
-    frame: Frame
-}
+export type Input = { state: State, frame: Frame }
 
 export type Output = State
 
@@ -21,11 +18,7 @@ export default function (in: Input): Output {
         id: source.offset + in.frame.index
     })
 
-    const state = {
-        ...in.state,
-        visited: visited.slots,
-        visited_count: visited.count
-    }
+    const state = { ...in.state, visited: visited.slots, visited_count: visited.count }
 
     if (!visited.fresh) {
         return state

@@ -15,30 +15,17 @@ export type Input = {
     span: Span
 }
 
-export type Output = {
-    state: Prepared,
-    parameters: u32[],
-    context: u32
-}
+export type Output = { state: Prepared, parameters: u32[], context: u32 }
 
 export default function (in: Input): Output {
     const element = row({
-        tables: {
-            base: in.state.types.context.base,
-            delta: in.state.types.delta
-        },
+        tables: { base: in.state.types.context.base, delta: in.state.types.delta },
         id: in.state.local.expressions.types[in.target]
     }).first
 
-    const result_initial = {
-        state: in.state,
-        parameters: in.parameters
-    }
+    const result_initial = { state: in.state, parameters: in.parameters }
 
-    const result_scope = {
-        element,
-        span: in.span
-    }
+    const result_scope = { element, span: in.span }
 
     const result = loop(result_initial, {
         while: current => current.parameters.length < 2,

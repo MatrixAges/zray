@@ -22,16 +22,9 @@ export enum WrapKind {
     DirectWrap
 }
 
-export type ExistingArg = {
-    orig_expr: u32,
-    expressions: Expressions
-}
+export type ExistingArg = { orig_expr: u32, expressions: Expressions }
 
-export type FreshArg = {
-    env_type: u32,
-    names: string[],
-    types: u32[]
-}
+export type FreshArg = { env_type: u32, names: string[], types: u32[] }
 
 export type Input = {
     wrap_kind: WrapKind,
@@ -121,7 +114,11 @@ function buildFresh(data: Input, fresh: FreshArg): Output {
 
             const proj = projection({
                 table: c.exprs,
-                metadata: { type_id: fresh.types[c.pos], span_start, span_end },
+                metadata: {
+                    type_id: fresh.types[c.pos],
+                    span_start,
+                    span_end
+                },
                 target: env_ref.id,
                 index: integers.narrow(c.pos),
                 tuple: true
@@ -129,11 +126,7 @@ function buildFresh(data: Input, fresh: FreshArg): Output {
 
             c.syms = sym.table
             c.exprs = proj.table
-            c.ctrl = constant({
-                table: c.ctrl,
-                symbol: sym.id,
-                value: proj.id
-            })
+            c.ctrl = constant({ table: c.ctrl, symbol: sym.id, value: proj.id })
             c.pos += 1
         },
         return: c => c
@@ -142,11 +135,10 @@ function buildFresh(data: Input, fresh: FreshArg): Output {
     const refs = appendCtxRefs(bound.exprs, data)
     const no_expr: u32? = null
 
-    const wrapped = buildWrapperExpr(refs.table, {
-        input: data,
-        orig_expr: no_expr,
-        ctx_refs: refs.ids
-    })
+    const wrapped = buildWrapperExpr(
+        refs.table,
+        { input: data, orig_expr: no_expr, ctx_refs: refs.ids }
+    )
 
     const ret_ctrl = result({ table: bound.ctrl, value: wrapped.id })
     const blk = block({ table: ret_ctrl, first: 0 })
@@ -173,11 +165,10 @@ function buildFromExisting(data: Input, existing: ExistingArg): Output {
 
     const refs = appendCtxRefs(cloned_exprs, data)
 
-    const wrapped = buildWrapperExpr(refs.table, {
-        input: data,
-        orig_expr: existing.orig_expr,
-        ctx_refs: refs.ids
-    })
+    const wrapped = buildWrapperExpr(
+        refs.table,
+        { input: data, orig_expr: existing.orig_expr, ctx_refs: refs.ids }
+    )
 
     const no_syms: Symbols? = null
     const no_ctrl: Control? = null
@@ -191,17 +182,13 @@ function buildFromExisting(data: Input, existing: ExistingArg): Output {
     }
 }
 
-function appendCtxRefs(table: Expressions, data: Input): {
+function appendCtxRefs(
     table: Expressions,
-    ids: u32[]
-} {
+    data: Input
+): { table: Expressions, ids: u32[] } {
     const empty_ids: u32[] = []
 
-    return loop({
-        pos: 0,
-        table,
-        ids: empty_ids
-    }, {
+    return loop({ pos: 0, table, ids: empty_ids }, {
         while: c => c.pos < data.ctx_sym_ids.length,
         next: c => {
             const ref = valueExpr({
@@ -225,10 +212,17 @@ function appendCtxRefs(table: Expressions, data: Input): {
 
 function buildWrapperExpr(
     table: Expressions,
-    spec: { input: Input, orig_expr: u32?, ctx_refs: u32[] }
+    spec: {
+        input: Input,
+        orig_expr: u32?,
+        ctx_refs: u32[]
+    }
 ): { table: Expressions, id: u32 } {
     if (spec.input.wrap_kind == WrapKind.DirectWrap) {
-        return { table, id: spec.ctx_refs[0] }
+        return {
+            table,
+            id: spec.ctx_refs[0]
+        }
     }
 
     const meta = {
@@ -253,11 +247,7 @@ function buildWrapperExpr(
 
     const empty_u: u32[] = []
 
-    const mapped = loop({
-        pos: 0,
-        indices: empty_u,
-        values: empty_u
-    }, {
+    const mapped = loop({ pos: 0, indices: empty_u, values: empty_u }, {
         while: c => c.pos < spec.input.expected_field_names.length,
         next: c => {
             const fname = spec.input.expected_field_names[c.pos]
@@ -283,7 +273,10 @@ function buildWrapperExpr(
 }
 
 function matchCtxRef(fname: string, ctx_refs: u32[]): u32 {
-    return loop({ pos: 0, found: ctx_refs[0] }, {
+    return loop({
+        pos: 0,
+        found: ctx_refs[0]
+    }, {
         while: c => c.pos < ctx_refs.length,
         next: c => {
             if (fname == `__zx_ctx_${c.pos}`) {

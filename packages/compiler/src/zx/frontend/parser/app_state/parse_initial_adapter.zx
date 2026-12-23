@@ -7,10 +7,7 @@ import parseExprSpan from "./parse_expr_span"
 import type { Diagnostic, Span, Token } from "@/zx/frontend/lexer"
 import type { PreparedInput } from "@/zx/frontend/parser/expressions/prepare"
 
-export type Input = {
-    prepared: PreparedInput,
-    val_idx: u64
-}
+export type Input = { prepared: PreparedInput, val_idx: u64 }
 
 export type Output = {
     initial_span: Span,
@@ -28,10 +25,7 @@ export default function (in: Input): Output {
     const val_tok = tokenAt(tokens, val_idx)
     const no_span: Span? = null
 
-    const expr = parseExprSpan({
-        prepared: in.prepared,
-        start: val_idx
-    })
+    const expr = parseExprSpan({ prepared: in.prepared, start: val_idx })
 
     if (expr.diagnostic.message.is_not_empty) {
         return {
@@ -108,10 +102,7 @@ export default function (in: Input): Output {
         inner_open.symbol == Symbol.OpenBrace &&
             inner_close.symbol == Symbol.CloseBrace
     ) {
-        const extra: Span = {
-            start: inner_open.span.start,
-            end: inner_close.span.end
-        }
+        const extra: Span = { start: inner_open.span.start, end: inner_close.span.end }
 
         return ok(expr.span, no_span, { adapter: adap.span, extra, index: end_idx })
     }
@@ -134,11 +125,7 @@ export default function (in: Input): Output {
 function ok(
     initial_span: Span,
     initial_ref: Span?,
-    info: {
-        adapter?: Span,
-        extra?: Span,
-        index: u64
-    }
+    info: { adapter?: Span, extra?: Span, index: u64 }
 ): Output {
     return {
         initial_span,

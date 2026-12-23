@@ -22,20 +22,13 @@ export default function (in: Input): Output {
     const symbols: u32?[] = []
     const borrows: bool[] = []
 
-    const bindings = loop({
-        position: in.first,
-        symbols,
-        borrows
-    }, {
+    const bindings = loop({ position: in.first, symbols, borrows }, {
         while: state => state.position < in.first + in.count,
         next: state => {
             const symbol = decodeOptional(in.extra[state.position])
             const value: u32? = match {
                 symbol.is_null => null,
-                _ => shifted({
-                    symbol,
-                    offset: in.offset
-                })
+                _ => shifted({ symbol, offset: in.offset })
             }
 
             state.symbols = state.symbols.push(value).value
@@ -51,10 +44,7 @@ export default function (in: Input): Output {
     return {
         result: in.mapped[in.mapped.length - 1],
         symbols: bindings.symbols,
-        values: split({
-            items: in.mapped,
-            from: 0
-        }).splice(in.count, 1, []).value,
+        values: split({ items: in.mapped, from: 0 }).splice(in.count, 1, []).value,
         borrows: bindings.borrows
     }
 }

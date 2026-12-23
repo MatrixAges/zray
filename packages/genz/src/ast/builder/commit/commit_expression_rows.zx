@@ -52,10 +52,7 @@ export default function (in: Input): Output {
             }
         }
 
-        const with_rows = mergeExpressionRows({
-            table: with_headers,
-            rows: src
-        })
+        const with_rows = mergeExpressionRows({ table: with_headers, rows: src })
 
         const with_forms = match {
             in.forms.is_not_null => mergeFormsPayload({
@@ -70,19 +67,10 @@ export default function (in: Input): Output {
             _ => with_forms
         }
 
-        return {
-            ...in.state,
-            expressions: {
-                table: with_details,
-                counts: next_counts
-            }
-        }
+        return { ...in.state, expressions: { table: with_details, counts: next_counts } }
     }
 
-    const next_offsets = loop({
-        i: 0,
-        offsets: base_table.offsets
-    }, {
+    const next_offsets = loop({ i: 0, offsets: base_table.offsets }, {
         while: s => s.i < src_tags.length,
         next: s => {
             const off = base_counts[exprTagIndex(src_tags[s.i])] + src_offsets[s.i]
@@ -93,10 +81,7 @@ export default function (in: Input): Output {
         return: s => s.offsets
     })
 
-    const next_counts = loop({
-        i: 0,
-        counts: base_counts
-    }, {
+    const next_counts = loop({ i: 0, counts: base_counts }, {
         while: s => s.i < src_tags.length,
         next: s => {
             s.counts[exprTagIndex(src_tags[s.i])] += 1
@@ -111,16 +96,10 @@ export default function (in: Input): Output {
         offsets: next_offsets
     }
 
-    const with_rows = mergeExpressionRows({
-        table: with_headers,
-        rows: src
-    })
+    const with_rows = mergeExpressionRows({ table: with_headers, rows: src })
 
     const with_forms = match {
-        in.forms.is_not_null => mergeFormsPayload({
-            table: with_rows,
-            forms: in.forms
-        }),
+        in.forms.is_not_null => mergeFormsPayload({ table: with_rows, forms: in.forms }),
         _ => with_rows
     }
 
@@ -129,13 +108,7 @@ export default function (in: Input): Output {
         _ => with_forms
     }
 
-    return {
-        ...in.state,
-        expressions: {
-            table: with_details,
-            counts: next_counts
-        }
-    }
+    return { ...in.state, expressions: { table: with_details, counts: next_counts } }
 }
 
 function mergeSingleRow(
@@ -222,17 +195,11 @@ function mergeSingleRow(
                     table.block_statements_len.push(src.block_statements_len[0]).value
             }
         default:
-            return mergeExpressionRows({
-                table,
-                rows: src
-            })
+            return mergeExpressionRows({ table, rows: src })
     }
 }
 
-function mergeDetails(
-    acc: MergedExpressions,
-    d: ExpressionDetails
-): MergedExpressions {
+function mergeDetails(acc: MergedExpressions, d: ExpressionDetails): MergedExpressions {
     return {
         ...acc,
         catch_scope_value: acc.catch_scope_value.concat(d.catch_scope_value).value,

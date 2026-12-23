@@ -1,11 +1,7 @@
 import type { ExpressionsKind, ExpressionsBuiltinName } from "@/printer/model"
 import type { Request } from "../model"
 
-export type Target = Request & {
-    module?: string,
-    recursive: bool,
-    local_regular: bool
-}
+export type Target = Request & { module?: string, recursive: bool, local_regular: bool }
 
 export type Source = Request & {
     modules?: string[],
@@ -15,11 +11,7 @@ export type Source = Request & {
 
 export type Environment = Source.Omit("id", "variant")
 
-export type Name = {
-    text: u8[],
-    module?: string,
-    request: bool
-}
+export type Name = { text: u8[], module?: string, request: bool }
 
 export type Input = [Target, u32, u64]
 
@@ -36,8 +28,4 @@ export type Nodes = {
     field_name: u8[][]
 }
 
-export type Output = {
-    nodes: Nodes,
-    root: u32,
-    request: bool
-}
+export type Output = { nodes: Nodes, root: u32, request: bool }

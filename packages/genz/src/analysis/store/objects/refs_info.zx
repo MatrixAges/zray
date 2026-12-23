@@ -29,10 +29,7 @@ export default function (in: Input): Output {
         return empty
     }
 
-    return loop({
-        info: empty,
-        index: 0
-    }, {
+    return loop({ info: empty, index: 0 }, {
         while: cur => cur.index < in.count && cur.index < in.ref_kinds.length,
         next: cur => {
             cur.info = stepInfo(cur.info, in, cur.index)
@@ -50,10 +47,7 @@ function stepInfo(info: RefsInfo, objs: Objects, index: u64): RefsInfo {
     }
 
     if (k == 3) {
-        return {
-            ...info,
-            has_atomic: true
-        }
+        return { ...info, has_atomic: true }
     }
 
     const is_owned = k == 1

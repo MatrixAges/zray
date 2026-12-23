@@ -19,17 +19,10 @@ export default function (in: Input): Output {
     const getters = in.bind.getters
     const saved_bindings = in.bindings.length
 
-    const base_builder = {
-        ...in.builder,
-        stores: in.bind.slots
-    }
+    const base_builder = { ...in.builder, stores: in.bind.slots }
 
     if (getters.is_null) {
-        return {
-            builder: base_builder,
-            bindings: in.bindings,
-            saved_bindings
-        }
+        return { builder: base_builder, bindings: in.bindings, saved_bindings }
     }
 
     const sym_rows = getters.symbols
@@ -58,10 +51,7 @@ export default function (in: Input): Output {
 
     const ge = getters.expressions
 
-    const next_exprs = loop({
-        idx: 0,
-        exprs: base_builder.exprs
-    }, {
+    const next_exprs = loop({ idx: 0, exprs: base_builder.exprs }, {
         while: s => s.idx < ge.kinds.length,
         next: s => {
             const i = s.idx
@@ -79,10 +69,7 @@ export default function (in: Input): Output {
 
     const cs = getters.constants.constant_symbols
 
-    const bindings = loop({
-        idx: 0,
-        bindings: in.bindings
-    }, {
+    const bindings = loop({ idx: 0, bindings: in.bindings }, {
         while: s => s.idx < cs.length,
         next: s => {
             s.bindings = s.bindings.push(cs[s.idx]).value

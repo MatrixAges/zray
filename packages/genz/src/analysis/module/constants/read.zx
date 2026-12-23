@@ -14,10 +14,7 @@ export default function (in: Input): Output {
     const { row, source } = in
     const { rows, types } = source
 
-    const type_id = readU32({
-        ...rows.types,
-        row
-    })
+    const type_id = readU32({ ...rows.types, row })
 
     const name = memory.readTextColumn(rows.names, row, false).or_empty.bytes
     const kind = memory.readScalarKind(rows.values, row)
@@ -25,10 +22,7 @@ export default function (in: Input): Output {
     if (kind == scalar_list) {
         const elem_type = types.first[type_id]
 
-        const list_col = borrowScalarList({
-            source: rows.values,
-            row
-        })
+        const list_col = borrowScalarList({ source: rows.values, row })
 
         const empty_literal: Literal = {
             kind: ExpressionsKind.Integer,
@@ -43,10 +37,7 @@ export default function (in: Input): Output {
 
         const decoded: Literal[] = []
 
-        const items = loop({
-            index: 0,
-            decoded
-        }, {
+        const items = loop({ index: 0, decoded }, {
             while: state => state.index < list_col.count,
             next: state => {
                 state.decoded = state.decoded.push(readScalar({

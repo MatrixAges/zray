@@ -38,10 +38,7 @@ export default function (in: Input): Output {
                 document,
                 id: pairs[pair.index + 1]
             })
-            const value = {
-                document,
-                node: item
-            }
+            const value = { document, node: item }
             const selected = field({
                 mapping: Mapping.NativeInterface,
                 key: (key.scalar ?? empty_text)
@@ -64,18 +61,12 @@ export default function (in: Input): Output {
                     pair.module = parsed
                     pair.problem = field_issue
                 case Field.Namespace:
-                    const [parsed, field_issue] = strings({
-                        ...value,
-                        workspace: false
-                    })
+                    const [parsed, field_issue] = strings({ ...value, workspace: false })
 
                     pair.namespace = parsed
                     pair.problem = field_issue
                 default:
-                    pair.problem = issue([
-                        key,
-                        unknown_interface_field
-                    ])
+                    pair.problem = issue([key, unknown_interface_field])
             }
 
             pair.index += mapping_size
@@ -83,10 +74,7 @@ export default function (in: Input): Output {
     })
 
     if (data.problem.is_not_null) {
-        return [
-            null,
-            data.problem
-        ]
+        return [null, data.problem]
     }
 
     const missing = (
@@ -96,17 +84,8 @@ export default function (in: Input): Output {
     )
 
     if (missing) {
-        return [
-            null,
-            issue([
-                node,
-                missing_interface
-            ])
-        ]
+        return [null, issue([node, missing_interface])]
     }
 
-    return [
-        data.omit("index", "problem"),
-        null
-    ]
+    return [data.omit("index", "problem"), null]
 }

@@ -4,10 +4,7 @@ import { readBorrowedRowText } from "memory/columns"
 import type { Column, Pair } from "./model"
 import type { Window } from "./window"
 
-export type Input = Window & Pair & {
-    column: Column,
-    nullable: bool
-}
+export type Input = Window & Pair & { column: Column, nullable: bool }
 
 export type Output = u64
 
@@ -16,10 +13,7 @@ export default function (in: Input): Output {
     const { width } = in.column
     const { nullable } = in
 
-    return loop({
-        index: in.first,
-        equal: true
-    }, {
+    return loop({ index: in.first, equal: true }, {
         while: state => state.equal && state.index < in.end,
         next: state => {
             const offset = state.index * width

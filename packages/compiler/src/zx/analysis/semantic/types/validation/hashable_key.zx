@@ -9,11 +9,7 @@ import row from "core/type_table/row"
 
 import type { Tables } from "core/type_table/model"
 
-export type Input = {
-    tables: Tables,
-    id: u32,
-    shells?: u32[]
-}
+export type Input = { tables: Tables, id: u32, shells?: u32[] }
 
 export type Output = bool
 
@@ -32,11 +28,7 @@ export default function (in: Input): Output {
     const shells = in.shells ?? empty_u32
     const stack: u32[] = [in.id]
 
-    return loop({
-        visited,
-        stack,
-        valid: true
-    }, {
+    return loop({ visited, stack, valid: true }, {
         while: state => state.valid && state.stack.is_not_empty,
         next: state => {
             const cur_id = state.stack[state.stack.length - 1]
@@ -52,10 +44,7 @@ export default function (in: Input): Output {
             } else if (!state.visited[idx]) {
                 state.visited[idx] = true
 
-                const entry = row({
-                    tables: in.tables,
-                    id: cur_id
-                })
+                const entry = row({ tables: in.tables, id: cur_id })
 
                 if (entry.kind == Kind.Scalar) {
                     state.valid = match entry.first {
@@ -65,10 +54,7 @@ export default function (in: Input): Output {
                         _ => true
                     }
                 } else if (entry.kind == Kind.List) {
-                    const elem = row({
-                        tables: in.tables,
-                        id: entry.first
-                    })
+                    const elem = row({ tables: in.tables, id: entry.first })
 
                     state.valid =
                         elem.kind == Kind.Scalar && elem.first == scalar_u8
@@ -81,10 +67,7 @@ export default function (in: Input): Output {
                     const count: u64 = entry.second
                     const is_tuple = entry.kind == Kind.Tuple
 
-                    state.stack = loop({
-                        stack: state.stack,
-                        pos: 0
-                    }, {
+                    state.stack = loop({ stack: state.stack, pos: 0 }, {
                         while: inner => inner.pos < count,
                         next: inner => {
                             const child = match {

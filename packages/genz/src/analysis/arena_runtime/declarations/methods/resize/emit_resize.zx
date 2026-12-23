@@ -45,17 +45,9 @@ export default function (in: Input): Output {
         value: gr.target_expr
     })
 
-    const g3 = binding({
-        state: g2,
-        name: "chunk_align",
-        value: b.chunk_align
-    })
+    const g3 = binding({ state: g2, name: "chunk_align", value: b.chunk_align })
 
-    const s_g: State = {
-        ...s_after_fc,
-        context: g3,
-        valid: s_after_fc.valid && g3.valid
-    }
+    const s_g: State = { ...s_after_fc, context: g3, valid: s_after_fc.valid && g3.valid }
 
     const s_after_gt = branchStmt({
         state: s_g,
@@ -75,10 +67,7 @@ export default function (in: Input): Output {
         no_count: 0
     })
 
-    const r_end_ctx = result({
-        state: s_after_gr.context,
-        value: b.bool_false
-    })
+    const r_end_ctx = result({ state: s_after_gr.context, value: b.bool_false })
 
     const s_resize: State = {
         ...s_after_gr,
@@ -90,26 +79,11 @@ export default function (in: Input): Output {
         state: s_resize,
         name: "resize",
         params: [
-            {
-                name: "context",
-                value: sym.anyopaque_ptr
-            },
-            {
-                name: "memory",
-                value: sym.u8_mut_slice
-            },
-            {
-                name: "alignment",
-                value: b.align_type
-            },
-            {
-                name: "new_len",
-                value: sym.usize_prim
-            },
-            {
-                name: "ret_addr",
-                value: sym.usize_prim
-            }
+            { name: "context", value: sym.anyopaque_ptr },
+            { name: "memory", value: sym.u8_mut_slice },
+            { name: "alignment", value: b.align_type },
+            { name: "new_len", value: sym.usize_prim },
+            { name: "ret_addr", value: sym.usize_prim }
         ],
         return_type: sym.bool_prim,
         body_start: in.first.r_start,

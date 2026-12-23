@@ -15,20 +15,10 @@ export type Output = string[]
 export default function (in: Input): Output {
     const { spec } = in
 
-    const head: string[] = [
-        dependency_flag,
-        abi_module
-    ]
+    const head: string[] = [dependency_flag, abi_module]
 
-    const imports = pairs({
-        flag: dependency_flag,
-        values: spec.imports
-    })
-
-    const natives = pairs({
-        flag: dependency_flag,
-        values: spec.natives
-    })
+    const imports = pairs({ flag: dependency_flag, values: spec.imports })
+    const natives = pairs({ flag: dependency_flag, values: spec.natives })
 
     const tail: string[] = [
         `${module_prefix}${application_module}=${spec.directory}/${application_source}`

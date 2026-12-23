@@ -2,9 +2,7 @@ import { Phase } from "./model"
 
 import type { Cursor, Visits } from "./model"
 
-export type Input = Visits & {
-    cursor: Cursor
-}
+export type Input = Visits & { cursor: Cursor }
 
 export type Output = Cursor
 
@@ -16,11 +14,7 @@ export default function (in: Input): Output {
         const index = phase == Phase.Settled ? visit + 1 : first
 
         if (index < in.settled[body + 1]) {
-            return {
-                body,
-                phase: Phase.Settled,
-                visit: index
-            }
+            return { body, phase: Phase.Settled, visit: index }
         }
     }
 
@@ -28,11 +22,7 @@ export default function (in: Input): Output {
     const index = phase == Phase.Demanded ? visit + 1 : first
 
     if (index < in.demanded[body + 1]) {
-        return {
-            body,
-            phase: Phase.Demanded,
-            visit: index
-        }
+        return { body, phase: Phase.Demanded, visit: index }
     }
 
     return {

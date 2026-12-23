@@ -6,11 +6,7 @@
 
     <Call
         module="restore"
-        in={{
-            ...$in.scan.recovery,
-            cursor: $in.scan.cursor,
-            source: $in.source
-        }}
+        in={{ ...$in.scan.recovery, cursor: $in.scan.cursor, source: $in.source }}
     />
 
     <If on={$ctx.restore.is_not_null}>
@@ -27,11 +23,7 @@
 
     <Call
         module="../advance"
-        in={{
-            ...$in.scan.replay,
-            cursor: $in.scan.cursor,
-            agreed: false
-        }}
+        in={{ ...$in.scan.replay, cursor: $in.scan.cursor, agreed: false }}
     />
 
     <Return

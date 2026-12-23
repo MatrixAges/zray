@@ -6,10 +6,7 @@ import needed from "./needed"
 
 import type { Candidates, MarkedSearch, Selected as Output } from "./model"
 
-export type Input = {
-    candidates: Candidates,
-    search: MarkedSearch
-}
+export type Input = { candidates: Candidates, search: MarkedSearch }
 
 export default function (in: Input): Output {
     const { candidates, search } = in
@@ -17,35 +14,23 @@ export default function (in: Input): Output {
     const selected: u64[] = []
 
     if (search.mode == Mode.Empty) {
-        return {
-            valid: true,
-            indices: selected
-        }
+        return { valid: true, indices: selected }
     }
 
-    return loop({
-        row: 0,
-        valid: true,
-        indices: selected
-    }, {
+    return loop({ row: 0, valid: true, indices: selected }, {
         while: state => state.valid && state.row < candidates.count,
         next: state => {
             const row = state.row
 
-            if (needed({
-                ...search,
-                identity: (
-                    memory.readTextColumn(
-                        candidates.keys,
-                        row,
-                        false
-                    ).or_empty
-                )
-            })) {
-                const function_id = readU32({
-                    ...candidates.functions,
-                    row
+            if (
+                needed({
+                    ...search,
+                    identity: (
+                        memory.readTextColumn(candidates.keys, row, false).or_empty
+                    )
                 })
+            ) {
+                const function_id = readU32({ ...candidates.functions, row })
                 const index: u64 = function_id
                 const externals = candidates.externals
 

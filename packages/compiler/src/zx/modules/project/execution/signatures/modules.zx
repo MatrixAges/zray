@@ -21,41 +21,26 @@ export default function (in: Input): Output {
             }
         })
 
-        return {
-            items: memory.borrowU64Range(rows, 0, end),
-            complete: end == entries
-        }
+        return { items: memory.borrowU64Range(rows, 0, end), complete: end == entries }
     }
 
     const items: u64[] = []
 
     if (index.capacity.is_zero) {
-        return {
-            items,
-            complete: entries.is_zero
-        }
+        return { items, complete: entries.is_zero }
     }
 
-    return loop({
-        items,
-        complete: true
-    }, {
+    return loop({ items, complete: true }, {
         while: state => state.complete && state.items.length < entries,
         next: state => {
             const source = paths[state.items.length]
 
             const path = match {
                 root.is_null => source,
-                _ => resolvePath({
-                    root: root,
-                    path: source
-                })
+                _ => resolvePath({ root: root, path: source })
             }
 
-            const entry = probe({
-                ...index,
-                key: path.bytes
-            }).entry
+            const entry = probe({ ...index, key: path.bytes }).entry
 
             if (entry.is_zero || entry - 1 >= units) {
                 state.complete = false

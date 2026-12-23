@@ -24,9 +24,7 @@ export default function (in: Input): Output {
             const symbol = current.symbols[current.position]
             const shifted: u32? = match {
                 symbol.is_null => null,
-                _ => integers.narrow(
-                    symbol + current.offset
-                )
+                _ => integers.narrow(symbol + current.offset)
             }
 
             current.items = current.items.push(shifted).value

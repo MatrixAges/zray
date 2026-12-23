@@ -20,11 +20,7 @@ export type LoopTarget = {
     sub_type: u32
 }
 
-export type Syms = {
-    ids: u32[],
-    tags: u8[],
-    changed: bool
-}
+export type Syms = { ids: u32[], tags: u8[], changed: bool }
 
 export type Input = {
     table: FullExpressions,
@@ -50,10 +46,7 @@ export default function (in: Input): Output {
         case ExpressionKind.Reference:
             const zero_tag: u8 = 0
 
-            return loop({
-                i: 0,
-                found: zero_tag
-            }, {
+            return loop({ i: 0, found: zero_tag }, {
                 while: s => s.i < syms.ids.length,
                 next: s => {
                     if (syms.ids[s.i] == lhs) {
@@ -213,10 +206,7 @@ function joinRange(req: {
     count: u64,
     acc: u8
 }): u8 {
-    return loop({
-        k: 0,
-        acc: req.acc
-    }, {
+    return loop({ k: 0, acc: req.acc }, {
         while: s => s.k < req.count,
         next: s => {
             s.acc = joinTag(s.acc, req.tags[req.table.extra[req.start + s.k]])
@@ -237,10 +227,7 @@ function evalListOp(req: {
     const op = decodeCollectionKind(table.extra[first])
     const recv = table.extra[first + 1]
 
-    const arg_hit = loop({
-        i: 0,
-        hit: false
-    }, {
+    const arg_hit = loop({ i: 0, hit: false }, {
         while: a => !a.hit && a.i < count,
         next: a => {
             if (tags[table.extra[first + 2 + a.i]].is_not_zero) {
@@ -296,11 +283,7 @@ function evalObject(req: {
     const want_in: u8 = target.depth == 2 && ty == state_type ? 2 : 3
     const out_tag: u8 = ty == state_type ? 1 : 2
 
-    const scan = loop({
-        k: 0,
-        matched: false,
-        tainted: false
-    }, {
+    const scan = loop({ k: 0, matched: false, tainted: false }, {
         while: o => !o.tainted && o.k < count,
         next: o => {
             const ft = tags[table.extra[first + 1 + count + o.k]]
@@ -318,10 +301,7 @@ function evalObject(req: {
 
             o.k += 1
         },
-        return: o => ({
-            matched: o.matched,
-            tainted: o.tainted
-        })
+        return: o => ({ matched: o.matched, tainted: o.tainted })
     })
 
     return match {
@@ -332,18 +312,10 @@ function evalObject(req: {
 }
 
 function anyChildTagged(table: FullExpressions, tags: u8[], row: u64): bool {
-    return loop({
-        idx: 0,
-        done: false,
-        hit: false
-    }, {
+    return loop({ idx: 0, done: false, hit: false }, {
         while: c => !c.done,
         next: c => {
-            const item = child({
-                table,
-                id: row,
-                index: c.idx
-            })
+            const item = child({ table, id: row, index: c.idx })
 
             if (item.is_null) {
                 c.done = true

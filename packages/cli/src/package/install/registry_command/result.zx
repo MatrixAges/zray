@@ -11,15 +11,9 @@ export type Query = {
     range?: string
 }
 
-export type Input = SelectedRelease & {
-    name: string,
-    range: string
-}
+export type Input = SelectedRelease & { name: string, range: string }
 
-export type Output = {
-    body?: string,
-    diagnostic?: string
-}
+export type Output = { body?: string, diagnostic?: string }
 
 export default function (in: Input): Output {
     if (in.status != Status.Valid) {
@@ -29,17 +23,13 @@ export default function (in: Input): Output {
             _ => "InvalidVersion"
         }
 
-        return {
-            diagnostic: `${in.name}: ${in.range}: ${failure}\n`
-        }
+        return { diagnostic: `${in.name}: ${in.range}: ${failure}\n` }
     }
 
     const release = in.value
 
     if (release.is_null) {
-        return {
-            diagnostic: `${in.name}: no indexed version satisfies ${in.range}\n`
-        }
+        return { diagnostic: `${in.name}: no indexed version satisfies ${in.range}\n` }
     }
 
     const version = quote(release.version)

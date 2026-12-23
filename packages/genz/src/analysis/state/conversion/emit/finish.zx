@@ -4,17 +4,10 @@ import { block, block_prefix } from "@/ast/context"
 import type { Body } from "@/ast/body"
 import type { State, Node as Output } from "@/ast/context"
 
-export type Input = {
-    state: State,
-    body: Body,
-    value: u32
-}
+export type Input = { state: State, body: Body, value: u32 }
 
 export default function (in: Input): Output {
-    const label = fresh({
-        serial: in.state.serial,
-        prefix: block_prefix
-    })
+    const label = fresh({ serial: in.state.serial, prefix: block_prefix })
 
     const first = in.state.statements.tags.length
 

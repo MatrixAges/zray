@@ -31,11 +31,7 @@ export type ValidatedSlice = {
     span: Span
 }
 
-export type Input = {
-    owner: string,
-    source: u8[],
-    parsed: Parsed
-}
+export type Input = { owner: string, source: u8[], parsed: Parsed }
 
 export type Output = {
     definition_name: string,
@@ -49,10 +45,7 @@ export default function (in: Input): Output {
 
     const empty_slices: ValidatedSlice[] = []
 
-    const dup_const = dupConstName({
-        source,
-        constants: parsed.constants
-    })
+    const dup_const = dupConstName({ source, constants: parsed.constants })
 
     if (dup_const.is_not_null) {
         return {
@@ -80,22 +73,12 @@ export default function (in: Input): Output {
         while: cur => cur.pos < parsed.slices.length && cur.diagnostic.is_null,
         next: cur => {
             const slice: Slice = parsed.slices[cur.pos]
-            const name = unquote({
-                source,
-                span: slice.name_span
-            })
+            const name = unquote({ source, span: slice.name_span })
             const ver_span = slice.version_span
 
-            const ver = parseVersion({
-                source,
-                span: ver_span,
-                fallback: cur.version
-            })
+            const ver = parseVersion({ source, span: ver_span, fallback: cur.version })
 
-            if (!validIdentifier({
-                name,
-                allow_dollar: false
-            })) {
+            if (!validIdentifier({ name, allow_dollar: false })) {
                 cur.diagnostic = {
                     code: "naming",
                     start: slice.name_span.start,
@@ -124,28 +107,18 @@ export default function (in: Input): Output {
 
                 const export_name: string? = match {
                     slice.export_name.is_null => null,
-                    _ => text({
-                        source,
-                        span: slice.export_name
-                    }).text
+                    _ => text({ source, span: slice.export_name }).text
                 }
 
                 const initial_adapter: string? = match {
                     slice.initial_adapter.is_null => null,
-                    _ => text({
-                        source,
-                        span: slice.initial_adapter
-                    }).text
+                    _ => text({ source, span: slice.initial_adapter }).text
                 }
 
                 cur.slices = cur.slices.push({
                     name,
                     export_name,
-                    identity: slotName({
-                        scope: owner,
-                        object: name,
-                        identity: true
-                    }),
+                    identity: slotName({ scope: owner, object: name, identity: true }),
                     state_type: slice.state_type,
                     initial_span: slice.initial_span,
                     const_index:
@@ -194,10 +167,7 @@ function findConstant(source: u8[], constants: Constant[], ref: Span?): u64? {
     const target = source.slice(ref.start, ref.end)
     const none: u64? = null
 
-    return loop({
-        pos: 0,
-        found: none
-    }, {
+    return loop({ pos: 0, found: none }, {
         while: cur => cur.pos < constants.length && cur.found.is_null,
         next: cur => {
             const name = constants[cur.pos].name

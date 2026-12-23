@@ -5,11 +5,7 @@
 
     <If on={$in.result.work.is_not_null}>
         <Return
-            value={{
-                ...$in.cursor,
-                emit: $in.result.emit,
-                pending: $in.result.work
-            }}
+            value={{ ...$in.cursor, emit: $in.result.emit, pending: $in.result.work }}
         />
     </If>
 
@@ -18,20 +14,12 @@
 
     <Call
         fn="@/analysis/lower_state/emit.emitBindExpression"
-        in={{
-            state: $in.result.emit,
-            id: $ctx.read_id,
-            value: $ctx.require_row
-        }}
+        in={{ state: $in.result.emit, id: $ctx.read_id, value: $ctx.require_row }}
     />
 
     <Call
         fn="advance_read"
-        in={{
-            ...$in.cursor,
-            emit: $ctx.emitBindExpression,
-            pending: null
-        }}
+        in={{ ...$in.cursor, emit: $ctx.emitBindExpression, pending: null }}
     />
 
     <Return value={$ctx.advance_read} />

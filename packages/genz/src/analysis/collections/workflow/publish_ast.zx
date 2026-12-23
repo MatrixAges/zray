@@ -44,20 +44,10 @@ export default function (in: Input): Output {
                     ownership: AstPayloadOwnership.Selected
                 },
             },
-            field: {
-                source: output.fields,
-                borrow_text: false
-            },
-            effects: effects([
-                output.serial,
-                output.uses_allocator
-            ])
+            field: { source: output.fields, borrow_text: false },
+            effects: effects([output.serial, output.uses_allocator])
         }
     })
 
-    return {
-        emit: published.state,
-        root: output.root,
-        span: start * word_radix + count
-    }
+    return { emit: published.state, root: output.root, span: start * word_radix + count }
 }

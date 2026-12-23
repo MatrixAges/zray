@@ -20,27 +20,18 @@
 
     <If on={!$ctx.build.valid}>
         <Return
-            value={{
-                ast: $in.ast,
-                valid: false
-            }}
+            value={{ ast: $in.ast, valid: false }}
         />
     </If>
 
     <Call
         fn="@/ast/builder/commit.commitFields"
-        in={{
-            state: $in.ast,
-            fields: $ctx.build.fields
-        }}
+        in={{ state: $in.ast, fields: $ctx.build.fields }}
     />
 
     <Call
         fn="@/ast/builder/commit.commitSignatureModuleExpressions"
-        in={{
-            state: $ctx.commitFields,
-            expressions: $ctx.build.expressions
-        }}
+        in={{ state: $ctx.commitFields, expressions: $ctx.build.expressions }}
     />
 
     <Call
@@ -53,32 +44,20 @@
 
     <Call
         fn="@/ast/builder/commit.commitFunctions"
-        in={{
-            state: $ctx.commitMinimalStatements,
-            functions: $ctx.build.functions
-        }}
+        in={{ state: $ctx.commitMinimalStatements, functions: $ctx.build.functions }}
     />
 
     <Call
         fn="@/ast/builder/commit.commitConstants"
-        in={{
-            state: $ctx.commitFunctions,
-            constants: $ctx.build.aliases
-        }}
+        in={{ state: $ctx.commitFunctions, constants: $ctx.build.aliases }}
     />
 
     <Call
         fn="@/ast/builder/commit.commitModuleDeclarations"
-        in={{
-            state: $ctx.commitConstants,
-            constants: $ctx.build.roots
-        }}
+        in={{ state: $ctx.commitConstants, constants: $ctx.build.roots }}
     />
 
     <Return
-        value={{
-            ast: $ctx.commitModuleDeclarations,
-            valid: true
-        }}
+        value={{ ast: $ctx.commitModuleDeclarations, valid: true }}
     />
 </Module>

@@ -36,11 +36,7 @@ export default function (in: Input): Output {
                 const target: u64 = in.expressions.lhs[s.cur]
                 const f_idx: u64 = in.expressions.rhs[s.cur]
                 const start_bt: u64 = in.expressions.types[target]
-                const bt = loop({
-                    t: start_bt,
-                    depth: 0,
-                    done: false
-                }, {
+                const bt = loop({ t: start_bt, depth: 0, done: false }, {
                     while: u => !u.done && u.depth < 8,
                     next: u => {
                         const in_bounds =
@@ -87,10 +83,7 @@ export default function (in: Input): Output {
 
                 s.parts = s.parts.push(`${tuple_idx}`).value
                 s.cur = in.expressions.lhs[s.cur]
-            } else if (
-                k == ExpressionKind.OptionalValue ||
-                    k == ExpressionKind.Some
-            ) {
+            } else if (k == ExpressionKind.OptionalValue || k == ExpressionKind.Some) {
                 s.cur = in.expressions.lhs[s.cur]
             } else if (
                 k == ExpressionKind.Unary &&
@@ -104,11 +97,7 @@ export default function (in: Input): Output {
                 s.done = true
             }
         },
-        return: s => ({
-            cur: s.cur,
-            parts: s.parts,
-            saw_bytes: s.saw_bytes
-        })
+        return: s => ({ cur: s.cur, parts: s.parts, saw_bytes: s.saw_bytes })
     })
 
     const base = match in.expressions.kinds[walk.cur] {
@@ -126,10 +115,7 @@ export default function (in: Input): Output {
         _ => walk.saw_bytes ? "string" : "list"
     }
 
-    return loop({
-        idx: walk.parts.length,
-        text: base
-    }, {
+    return loop({ idx: walk.parts.length, text: base }, {
         while: s => s.idx.is_positive,
         next: s => {
             s.idx -= 1

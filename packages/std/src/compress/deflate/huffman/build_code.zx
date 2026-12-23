@@ -34,11 +34,7 @@ export default function buildHuffmanCode(in: Input): Output {
         return: s => s.lens
     })
 
-    const collected = loop({
-        sym: 0,
-        n: 0,
-        packed_syms: in.packed_syms
-    }, {
+    const collected = loop({ sym: 0, n: 0, packed_syms: in.packed_syms }, {
         while: s => s.sym < in.num_syms,
         next: s => {
             const f: u64 = in.freqs[s.sym]
@@ -198,11 +194,7 @@ export default function buildHuffmanCode(in: Input): Output {
         return: s => s.bl_count
     })
 
-    const depth_counts = loop({
-        k: 0,
-        bl_count: zero_bl,
-        overflow: false
-    }, {
+    const depth_counts = loop({ k: 0, bl_count: zero_bl, overflow: false }, {
         while: s => s.k < n,
         next: s => {
             const raw_d: u64 = depth_nodes[s.k].depth
@@ -222,11 +214,7 @@ export default function buildHuffmanCode(in: Input): Output {
         _ => depth_counts.bl_count
     }
 
-    const assigned_lens = loop({
-        bits: in.max_bits,
-        sym_idx: 0,
-        lens: clean_lens
-    }, {
+    const assigned_lens = loop({ bits: in.max_bits, sym_idx: 0, lens: clean_lens }, {
         while: s => s.bits >= 1,
         next: s => {
             const res = loop({

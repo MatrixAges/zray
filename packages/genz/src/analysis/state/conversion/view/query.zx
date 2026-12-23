@@ -15,11 +15,7 @@ import type { Entry as SharedEntry } from "@/analysis/types/shared"
 import type { Query as Input, Decision as Output } from "./model"
 
 export default function (in: Input): Output {
-    const source = {
-        ...in.source.source,
-        root: in.type_id,
-        mode: in.mode
-    }
+    const source = { ...in.source.source, root: in.type_id, mode: in.mode }
 
     const row: u64 = in.type_id
 
@@ -41,10 +37,7 @@ export default function (in: Input): Output {
     const abi_view_pair = in.mode == Mode.AbiView || in.mode == Mode.ViewAbi
 
     if (!isView(in.mode) && !abi_view_pair) {
-        return {
-            ...initial,
-            operation: operation(source)
-        }
+        return { ...initial, operation: operation(source) }
     }
 
     const types = source.types
@@ -58,10 +51,12 @@ export default function (in: Input): Output {
             child_kind == Kind.Tuple ||
             child_kind == Kind.TaggedUnion
 
-        if (rows && inlineStored({
-            ...source.pick("types", "selected", "element_storage"),
-            list: in.type_id
-        })) {
+        if (
+            rows && inlineStored({
+                ...source.pick("types", "selected", "element_storage"),
+                list: in.type_id
+            })
+        ) {
             return {
                 ...initial,
                 operation: abi_view_pair ? Operation.Value : Operation.Borrowed
@@ -74,14 +69,7 @@ export default function (in: Input): Output {
 
         const mode = in.mode == Mode.ViewValue ? Mode.Value : Mode.Pointer
 
-        return {
-            ...initial,
-            mode,
-            operation: operation({
-                ...source,
-                mode
-            })
-        }
+        return { ...initial, mode, operation: operation({ ...source, mode }) }
     }
 
     const view_val = lookupShared(
@@ -92,16 +80,10 @@ export default function (in: Input): Output {
 
     if (abi_view_pair) {
         if (view_val == max_u32) {
-            return {
-                ...initial,
-                resource: Resource.ViewType
-            }
+            return { ...initial, resource: Resource.ViewType }
         }
 
-        return {
-            ...initial,
-            operation: operation(source)
-        }
+        return { ...initial, operation: operation(source) }
     }
 
     const state_val = lookupShared(
@@ -111,27 +93,18 @@ export default function (in: Input): Output {
     )
 
     if (state_val == max_u32) {
-        return {
-            ...initial,
-            resource: Resource.StateType
-        }
+        return { ...initial, resource: Resource.StateType }
     }
 
     if (view_val == max_u32) {
-        return {
-            ...initial,
-            resource: Resource.ViewType
-        }
+        return { ...initial, resource: Resource.ViewType }
     }
 
     if (state_val == view_val) {
         return initial
     }
 
-    return {
-        ...initial,
-        operation: operation(source)
-    }
+    return { ...initial, operation: operation(source) }
 }
 
 function lookupShared(
@@ -147,10 +120,7 @@ function lookupShared(
         return max_u32
     }
 
-    return loop({
-        idx: 0,
-        found: max_u32
-    }, {
+    return loop({ idx: 0, found: max_u32 }, {
         while: s => s.found == max_u32 && s.idx < sparse.length,
         next: s => {
             const entry = sparse[s.idx]

@@ -13,21 +13,13 @@ import { DeclarationsKind } from "../../../../../genz/printer/model"
 
 import type { AstSource as Input, Collected as Output } from "./model"
 
-export type Entry = {
-    row: u32,
-    name: u8[],
-    exported: bool
-}
+export type Entry = { row: u32, name: u8[], exported: bool }
 
 export default function (in: Input): Output {
     const decls = in.ast.declarations
     const empty: Entry[] = []
 
-    const entries = loop({
-        range: 0,
-        offset: 0,
-        items: empty
-    }, {
+    const entries = loop({ range: 0, offset: 0, items: empty }, {
         while: state => state.range < in.range_starts.length,
         next: state => {
             const len: u64 = in.range_lens[state.range]

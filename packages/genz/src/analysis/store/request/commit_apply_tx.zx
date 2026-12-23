@@ -49,25 +49,11 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const lr_id = identifier({
-        state: in.context,
-        name: "local_root"
-    })
+    const lr_id = identifier({ state: in.context, name: "local_root" })
+    const ldirty_id = identifier({ state: lr_id.state, name: "local_dirty" })
 
-    const ldirty_id = identifier({
-        state: lr_id.state,
-        name: "local_dirty"
-    })
-
-    const lr_addr = address({
-        state: ldirty_id.state,
-        value: lr_id.id
-    })
-
-    const ldirty_addr = address({
-        state: lr_addr.state,
-        value: ldirty_id.id
-    })
+    const lr_addr = address({ state: ldirty_id.state, value: lr_id.id })
+    const ldirty_addr = address({ state: lr_addr.state, value: ldirty_id.id })
 
     const ams_fn = identifier({
         state: ldirty_addr.state,
@@ -88,16 +74,9 @@ export default function (in: Input): Output {
         fallible: false
     }))
 
-    const rep_f = field({
-        state: ams_call.state,
-        target: in.thunk_id,
-        name: "replay"
-    })
+    const rep_f = field({ state: ams_call.state, target: in.thunk_id, name: "replay" })
 
-    const rep_ptr = address({
-        state: rep_f.state,
-        value: rep_f.id
-    })
+    const rep_ptr = address({ state: rep_f.state, value: rep_f.id })
 
     const op_start = in.field_base + integers.narrow(in.fields.name.length)
 
@@ -109,10 +88,7 @@ export default function (in: Input): Output {
         map_id: in.map_id
     })
 
-    const tx_op_t = identifier({
-        state: op_info.ctx,
-        name: tx_op_name.bytes
-    })
+    const tx_op_t = identifier({ state: op_info.ctx, name: tx_op_name.bytes })
 
     const op_fields = appendValues({
         table: in.fields,
@@ -137,10 +113,7 @@ export default function (in: Input): Output {
         state: tx_log.state,
         target: tx_log.id,
         path: ["append"],
-        arguments: [
-            in.arena_alloc,
-            op_obj.id
-        ]
+        arguments: [in.arena_alloc, op_obj.id]
     }))
 
     const parent_call = checked(invoke({
@@ -181,10 +154,7 @@ function buildOpInfo(req: {
     count: u32
 } {
     if (req.multi_root) {
-        const touched_fn = identifier({
-            state: req.ctx,
-            name: "touchedRoots"
-        })
+        const touched_fn = identifier({ state: req.ctx, name: "touchedRoots" })
 
         const touched_c = call({
             state: touched_fn.state,
@@ -195,30 +165,16 @@ function buildOpInfo(req: {
 
         return {
             ctx: touched_c.state,
-            names: [
-                "replay",
-                "payload",
-                "touched"
-            ],
-            values: [
-                req.rep_ptr,
-                req.bndl_id,
-                touched_c.id
-            ],
+            names: ["replay", "payload", "touched"],
+            values: [req.rep_ptr, req.bndl_id, touched_c.id],
             count: 3
         }
     }
 
     return {
         ctx: req.ctx,
-        names: [
-            "replay",
-            "payload"
-        ],
-        values: [
-            req.rep_ptr,
-            req.bndl_id
-        ],
+        names: ["replay", "payload"],
+        values: [req.rep_ptr, req.bndl_id],
         count: 2
     }
 }

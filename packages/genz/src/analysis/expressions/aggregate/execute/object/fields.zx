@@ -18,17 +18,9 @@ export type Source = {
     projection_seed?: u32
 }
 
-export type Output = {
-    emit: EmitState,
-    values: u32[],
-    spans: StatementSpan[]
-}
+export type Output = { emit: EmitState, values: u32[], spans: StatementSpan[] }
 
-export type Input = {
-    source: Source,
-    prior: Output,
-    value: u32
-}
+export type Input = { source: Source, prior: Output, value: u32 }
 
 export default function (in: Input): Output {
     const index = in.prior.values.length
@@ -65,10 +57,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const bound = publishOperand({
-        emit: in.prior.emit,
-        value: in.value
-    })
+    const bound = publishOperand({ emit: in.prior.emit, value: in.value })
 
     const res = convertStateValue({
         state: bound.emit,

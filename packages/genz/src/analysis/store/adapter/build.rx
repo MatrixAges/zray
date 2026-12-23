@@ -7,11 +7,7 @@
 
     <Call
         fn="initialize"
-        in={[
-            $in.omit("emit"),
-            $ctx.readOrigin,
-            $in.emit.log.decl_count
-        ]}
+        in={[$in.omit("emit"), $ctx.readOrigin, $in.emit.log.decl_count]}
     />
 
     <Call fn="context" />
@@ -20,10 +16,7 @@
     <Task name="prepared" out={$ctx.commit}>
         <Call
             fn="commit"
-            in={{
-                changes: $ctx.patch,
-                prepared: true
-            }}
+            in={{ changes: $ctx.patch, prepared: true }}
         />
     </Task>
 
@@ -36,20 +29,14 @@
     <Task name="backing" out={$ctx.scratch_backing}>
         <Call
             fn="scratch_backing"
-            in={{
-                readable: $ctx.atomic_ref_slot,
-                claim: false
-            }}
+            in={{ readable: $ctx.atomic_ref_slot, claim: false }}
         />
     </Task>
 
     <Task name="claim" out={$ctx.scratch_backing}>
         <Call
             fn="scratch_backing"
-            in={{
-                readable: $ctx.task.backing,
-                claim: true
-            }}
+            in={{ readable: $ctx.task.backing, claim: true }}
         />
     </Task>
 
@@ -59,10 +46,7 @@
         <Call
             fn="commit"
             in={{
-                changes: {
-                    readable: $ctx.mark_zx,
-                    patch: $ctx.patch.patch
-                },
+                changes: { readable: $ctx.mark_zx, patch: $ctx.patch.patch },
                 prepared: false
             }}
         />
@@ -78,17 +62,10 @@
 
     <Call
         fn="publish"
-        in={{
-            emit: $in.emit,
-            finish: $ctx.finish
-        }}
+        in={{ emit: $in.emit, finish: $ctx.finish }}
     />
 
     <Return
-        value={{
-            emit: $ctx.publish,
-            expression: $ctx.finish.root,
-            uses_context: true
-        }}
+        value={{ emit: $ctx.publish, expression: $ctx.finish.root, uses_context: true }}
     />
 </Module>

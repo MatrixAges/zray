@@ -9,15 +9,9 @@ import emitPublish from "./publish"
 import type { BindingRows } from "ast_rows"
 import type { EmitState } from "./model"
 
-export type Input = {
-    emit: EmitState,
-    rows: BindingRows
-}
+export type Input = { emit: EmitState, rows: BindingRows }
 
-export type Output = {
-    emit: EmitState,
-    span: u64
-}
+export type Output = { emit: EmitState, span: u64 }
 
 export default function (in: Input): Output {
     const start = in.emit.log.stmt_count
@@ -55,11 +49,5 @@ export default function (in: Input): Output {
         _ => in.emit
     }
 
-    return {
-        emit: next_emit,
-        span: packSpan({
-            start,
-            len: integers.narrow(count)
-        })
-    }
+    return { emit: next_emit, span: packSpan({ start, len: integers.narrow(count) }) }
 }

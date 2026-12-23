@@ -20,10 +20,7 @@ export type Table = {
     count: u64
 }
 
-export type Input = Table & {
-    row: u64,
-    initializers: Initializer[]
-}
+export type Input = Table & { row: u64, initializers: Initializer[] }
 
 export type Output = {
     function: u32,
@@ -34,37 +31,21 @@ export type Output = {
     module: string
 }
 
-export type Initializer = Output.Omit("function", "module") & {
-    body?: FunctionBodyRow
-}
+export type Initializer = Output.Omit("function", "module") & { body?: FunctionBodyRow }
 
 export default function (in: Input): Output {
     const { identities, functions, versions, row } = in
 
     const identity = (memory.readTextColumn(identities, row, false).or_empty)
 
-    const hash = fromHex(
-        digest({
-            source: identity,
-            start: 0
-        })
-    )
+    const hash = fromHex(digest({ source: identity, start: 0 }))
 
     return {
         identity,
-        function: readU32({
-            ...functions,
-            row
-        }),
-        schema_version: readU32({
-            ...versions,
-            row
-        }),
+        function: readU32({ ...functions, row }),
+        schema_version: readU32({ ...versions, row }),
         prefix: store_prefix,
         digest: hash,
-        module: strings.join("", [
-            store_prefix,
-            hash
-        ])
+        module: strings.join("", [store_prefix, hash])
     }
 }

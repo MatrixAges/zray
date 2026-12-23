@@ -2,9 +2,7 @@ import { assignment, declaration, newline } from "./const"
 
 import type { Fields } from "./model"
 
-export type Input = Fields & {
-    ends: u64[]
-}
+export type Input = Fields & { ends: u64[] }
 
 export type Output = u8[]
 
@@ -22,10 +20,7 @@ export default function (in: Input): Output {
     const line = newline.bytes
     const empty: u8[] = []
 
-    return loop({
-        row: 0,
-        out: empty
-    }, {
+    return loop({ row: 0, out: empty }, {
         while: state => state.row < count,
         next: state => {
             const name = names[state.row].bytes
@@ -34,15 +29,9 @@ export default function (in: Input): Output {
             state.out = state.out
                 .concat(prefix).value
                 .concat(name).value
-                .concat(
-                    equal
-                ).value
-                .concat(
-                    expression
-                ).value
-                .concat(
-                    line
-                ).value
+                .concat(equal).value
+                .concat(expression).value
+                .concat(line).value
             state.row += 1
         },
         return: state => state.out

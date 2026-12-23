@@ -5,34 +5,25 @@
 
     <If on={$in.has_imports || $in.has_constants || $in.has_contracts}>
         <Return
-            value={{
-                valid: false
-            }}
+            value={{ valid: false }}
         />
     </If>
 
     <If on={$in.has_body || $in.has_store}>
         <Return
-            value={{
-                valid: false
-            }}
+            value={{ valid: false }}
         />
     </If>
 
     <If on={$in.names.declarations.length != $in.names.expected.length}>
         <Return
-            value={{
-                valid: false
-            }}
+            value={{ valid: false }}
         />
     </If>
 
     <Call fn="validate_names" in={$in.names} />
 
     <Return
-        value={{
-            valid: true,
-            mismatch: $ctx.validate_names
-        }}
+        value={{ valid: true, mismatch: $ctx.validate_names }}
     />
 </Module>

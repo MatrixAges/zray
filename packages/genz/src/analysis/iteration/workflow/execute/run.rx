@@ -25,10 +25,7 @@
     <If on={$in.dereferenced.is_not_null}>
         <Call
             fn="@/analysis/expressions/read/emit_dereference"
-            in={{
-                emit: $in.emit,
-                value: $in.dereferenced
-            }}
+            in={{ emit: $in.emit, value: $in.dereferenced }}
         />
 
         <Return
@@ -53,27 +50,18 @@
 
     <Call
         fn="create_identifier"
-        in={{
-            emit: $in.emit,
-            prefix: "state_"
-        }}
+        in={{ emit: $in.emit, prefix: "state_" }}
     />
 
     <If on={$ctx.execute.admission == Loop.Admission.Reject}>
         <Return
-            value={{
-                emit: $ctx.create_identifier.emit,
-                expression: null
-            }}
+            value={{ emit: $ctx.create_identifier.emit, expression: null }}
         />
     </If>
 
     <If on={$ctx.execute.admission == Loop.Admission.Dereference}>
         <Return
-            value={{
-                emit: $ctx.create_identifier.emit,
-                dereference: true
-            }}
+            value={{ emit: $ctx.create_identifier.emit, dereference: true }}
         />
     </If>
 

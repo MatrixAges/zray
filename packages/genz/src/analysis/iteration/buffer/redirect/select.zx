@@ -4,10 +4,7 @@ import { ExpressionsBinaryOperator } from "@/printer/model"
 import type { Redirected as Input, Redirected as Output } from "../model"
 
 export default function (in: Input): Output {
-    return loop({
-        value: in,
-        index: 0
-    }, {
+    return loop({ value: in, index: 0 }, {
         while: current => current.index < in.limit,
         next: current => {
             const index = current.index

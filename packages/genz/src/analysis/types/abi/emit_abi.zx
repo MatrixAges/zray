@@ -42,10 +42,7 @@ export default function (in: Input): Output {
     if (isNamed(target)) {
         return named({
             table,
-            name: typeName({
-                names: source.names,
-                index
-            }),
+            name: typeName({ names: source.names, index }),
             start,
             pointer: target == Kind.NativeReference,
             mutable: target == Kind.NativeReference && first.is_not_zero
@@ -64,22 +61,16 @@ export default function (in: Input): Output {
         }
 
         if (first == scalar_string) {
-            return wrapped({
-                table: primitive,
-                child: start,
-                slice: true
-            })
+            return wrapped({ table: primitive, child: start, slice: true })
         }
 
         return primitive
     }
 
     if (target == Kind.ErrorSet) {
-        const [error_set, err_off] = table.error_set.append(members({
-            names: source.types.names,
-            start: first,
-            count: second
-        }))
+        const [error_set, err_off] = table.error_set.append(
+            members({ names: source.types.names, start: first, count: second })
+        )
 
         return {
             ...table,
@@ -96,36 +87,17 @@ export default function (in: Input): Output {
             child,
             lanes: second
         }),
-        Kind.Atomic => atomic({
-            table,
-            start,
-            child
-        }),
-        Kind.AlignedSlice => alignedSlice({
-            table,
-            child,
-            alignment: second
-        }),
+        Kind.Atomic => atomic({ table, start, child }),
+        Kind.AlignedSlice => alignedSlice({ table, child, alignment: second }),
         Kind.FixedArray => fixedArray({
             table,
             start,
             child,
             length: second
         }),
-        Kind.PageRegion => pageRegion({
-            table,
-            start
-        }),
-        Kind.Optional => wrapped({
-            table,
-            child,
-            slice: false
-        }),
-        Kind.List => wrapped({
-            table,
-            child,
-            slice: true
-        }),
+        Kind.PageRegion => pageRegion({ table, start }),
+        Kind.Optional => wrapped({ table, child, slice: false }),
+        Kind.List => wrapped({ table, child, slice: true }),
         Kind.Map => mapSet({
             table,
             start,

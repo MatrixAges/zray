@@ -17,10 +17,7 @@ export default function (in: Input): Output {
 
     const empty: string[] = []
 
-    const members = loop({
-        row: 0,
-        items: empty
-    }, {
+    const members = loop({ row: 0, items: empty }, {
         while: state => state.row < spans.length,
         next: state => {
             const part = spans[state.row]
@@ -59,8 +56,5 @@ export default function (in: Input): Output {
         }
     })
 
-    return complete({
-        signature: row,
-        empty: in.empty
-    })
+    return complete({ signature: row, empty: in.empty })
 }

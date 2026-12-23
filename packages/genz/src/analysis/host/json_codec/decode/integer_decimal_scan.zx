@@ -31,10 +31,7 @@ import { failIf, fresh } from "./util"
 
 import type { State } from "./model"
 
-export type Input = {
-    state: State,
-    sl: u32
-}
+export type Input = { state: State, sl: u32 }
 
 export type Output = {
     state: State,
@@ -47,126 +44,37 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const n_idx = fresh({
-        state: in.state,
-        prefix: var_prefix
-    })
-
-    const n_neg = fresh({
-        state: n_idx.state,
-        prefix: var_prefix
-    })
-
-    const n_i0 = fresh({
-        state: n_neg.state,
-        prefix: var_prefix
-    })
-
-    const n_i1 = fresh({
-        state: n_i0.state,
-        prefix: var_prefix
-    })
+    const n_idx = fresh({ state: in.state, prefix: var_prefix })
+    const n_neg = fresh({ state: n_idx.state, prefix: var_prefix })
+    const n_i0 = fresh({ state: n_neg.state, prefix: var_prefix })
+    const n_i1 = fresh({ state: n_i0.state, prefix: var_prefix })
 
     const st0 = n_i1.state
 
-    const usize_t = primitive({
-        state: st0.context,
-        value: P.Usize
-    })
+    const usize_t = primitive({ state: st0.context, value: P.Usize })
+    const i64_t = primitive({ state: usize_t.state, value: P.I64 })
 
-    const i64_t = primitive({
-        state: usize_t.state,
-        value: P.I64
-    })
-
-    const zero = integer({
-        state: i64_t.state,
-        value: 0
-    })
-
-    const one = integer({
-        state: zero.state,
-        value: 1
-    })
-
-    const ten = integer({
-        state: one.state,
-        value: 10
-    })
-
-    const lim = integer({
-        state: ten.state,
-        value: 1000
-    })
-
-    const false_lit = boolean({
-        state: lim.state,
-        value: false
-    })
-
-    const true_lit = boolean({
-        state: false_lit.state,
-        value: true
-    })
-
-    const mn = integer({
-        state: true_lit.state,
-        value: byte_minus
-    })
-
-    const pl = integer({
-        state: mn.state,
-        value: byte_plus
-    })
-
-    const dt = integer({
-        state: pl.state,
-        value: byte_dot
-    })
-
-    const d0 = integer({
-        state: dt.state,
-        value: byte_zero
-    })
-
-    const d9 = integer({
-        state: d0.state,
-        value: byte_nine
-    })
+    const zero = integer({ state: i64_t.state, value: 0 })
+    const one = integer({ state: zero.state, value: 1 })
+    const ten = integer({ state: one.state, value: 10 })
+    const lim = integer({ state: ten.state, value: 1000 })
+    const false_lit = boolean({ state: lim.state, value: false })
+    const true_lit = boolean({ state: false_lit.state, value: true })
+    const mn = integer({ state: true_lit.state, value: byte_minus })
+    const pl = integer({ state: mn.state, value: byte_plus })
+    const dt = integer({ state: pl.state, value: byte_dot })
+    const d0 = integer({ state: dt.state, value: byte_zero })
+    const d9 = integer({ state: d0.state, value: byte_nine })
 
     const void_val = unit(d9.state)
 
-    const idx_id = identifier({
-        state: void_val.state,
-        name: n_idx.name
-    })
+    const idx_id = identifier({ state: void_val.state, name: n_idx.name })
+    const neg_id = identifier({ state: idx_id.state, name: n_neg.name })
+    const i0_id = identifier({ state: neg_id.state, name: n_i0.name })
+    const i1_id = identifier({ state: i0_id.state, name: n_i1.name })
 
-    const neg_id = identifier({
-        state: idx_id.state,
-        name: n_neg.name
-    })
-
-    const i0_id = identifier({
-        state: neg_id.state,
-        name: n_i0.name
-    })
-
-    const i1_id = identifier({
-        state: i0_id.state,
-        name: n_i1.name
-    })
-
-    const sl_len = field({
-        state: i1_id.state,
-        target: in.sl,
-        name: len_name.bytes
-    })
-
-    const sl0 = subscript({
-        state: sl_len.state,
-        target: in.sl,
-        index: zero.id
-    })
+    const sl_len = field({ state: i1_id.state, target: in.sl, name: len_name.bytes })
+    const sl0 = subscript({ state: sl_len.state, target: in.sl, index: zero.id })
 
     const is_neg = binary({
         state: sl0.state,
@@ -189,11 +97,7 @@ export default function (in: Input): Output {
         right: sl_len.id
     })
 
-    const cur_ch = subscript({
-        state: has_more.state,
-        target: in.sl,
-        index: idx_id.id
-    })
+    const cur_ch = subscript({ state: has_more.state, target: in.sl, index: idx_id.id })
 
     const b1 = binding({
         state: st0.statements,
@@ -218,19 +122,9 @@ export default function (in: Input): Output {
         value: true_lit.id
     })
 
-    const neg_s2 = assignment({
-        state: neg_s1,
-        target: idx_id.id,
-        value: one.id
-    })
+    const neg_s2 = assignment({ state: neg_s1, target: idx_id.id, value: one.id })
 
-    const s_neg = branch({
-        scope: {
-            ...neg_sc,
-            state: neg_s2
-        },
-        condition: is_neg.id
-    })
+    const s_neg = branch({ scope: { ...neg_sc, state: neg_s2 }, condition: is_neg.id })
 
     const b_i0 = binding({
         state: s_neg,
@@ -241,11 +135,7 @@ export default function (in: Input): Output {
     })
 
     const st_int = scanDigits({
-        state: {
-            ...st0,
-            context: cur_ch.state,
-            statements: b_i0
-        },
+        state: { ...st0, context: cur_ch.state, statements: b_i0 },
         sl: in.sl,
         sl_len: sl_len.id,
         idx: idx_id.id
@@ -267,11 +157,7 @@ export default function (in: Input): Output {
     })
 
     const int_chk = failIf({
-        state: {
-            ...st_int,
-            context: no_int.state,
-            statements: b_i1
-        },
+        state: { ...st_int, context: no_int.state, statements: b_i1 },
         condition: no_int.id,
         error: err_number
     })
@@ -317,10 +203,7 @@ export default function (in: Input): Output {
 
     return {
         state: failIf({
-            state: {
-                ...exp.state,
-                context: not_end.state
-            },
+            state: { ...exp.state, context: not_end.state },
             condition: not_end.id,
             error: err_number
         }),

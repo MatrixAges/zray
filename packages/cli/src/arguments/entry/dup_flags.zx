@@ -1,11 +1,7 @@
 import encoding from "std:encoding"
 import strings from "std:string"
 
-export type Input = {
-    argv: string[],
-    value_flags: string[],
-    repeatable_flags: string[]
-}
+export type Input = { argv: string[], value_flags: string[], repeatable_flags: string[] }
 
 export type Output = string?
 
@@ -54,10 +50,7 @@ export default function (in: Input): Output {
 function indexOfEq(token: string): u64? {
     const none_idx: u64? = null
 
-    return loop({
-        index: 2,
-        found: none_idx
-    }, {
+    return loop({ index: 2, found: none_idx }, {
         while: s => s.found.is_null && s.index < token.bytes.length,
         next: s => {
             if (token.bytes[s.index] == '=') {
@@ -79,10 +72,7 @@ function flagName(token: string, eq: u64?): string {
 }
 
 function containsText(items: string[], target: string): bool {
-    return loop({
-        index: 0,
-        found: false
-    }, {
+    return loop({ index: 0, found: false }, {
         while: s => !s.found && s.index < items.length,
         next: s => {
             if (items[s.index] == target) {

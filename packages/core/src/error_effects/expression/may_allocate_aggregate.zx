@@ -2,11 +2,7 @@ import { Kind, row } from "../../type_table"
 
 import type { Tables } from "../../type_table"
 
-export type Input = {
-    tables: Tables,
-    type_id: u32,
-    is_iteration: bool
-}
+export type Input = { tables: Tables, type_id: u32, is_iteration: bool }
 
 export type Output = bool
 
@@ -14,11 +10,7 @@ export default function (in: Input): Output {
     const limit: u64 = 64
     const stack: u32[] = [in.type_id]
 
-    return loop({
-        stack,
-        visits: 0,
-        allocates: false
-    }, {
+    return loop({ stack, visits: 0, allocates: false }, {
         while: state =>
             !state.allocates && state.stack.is_not_empty && state.visits < limit,
         next: state => {
@@ -46,10 +38,7 @@ export default function (in: Input): Output {
                         _ => table.children
                     }
 
-                    state.stack = loop({
-                        stack: state.stack,
-                        index: 0
-                    }, {
+                    state.stack = loop({ stack: state.stack, index: 0 }, {
                         while: child => child.index < count,
                         next: child => {
                             const id = members[first + child.index]

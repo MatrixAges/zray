@@ -46,9 +46,7 @@ export default function (in: Input): Output {
         request.adapt.is_not_null =>
             value.conversion.parts
             .push(value.conversion.last).value
-            .concat(
-                adapted.conversion.parts
-            ).value,
+            .concat(adapted.conversion.parts).value,
         _ => value.conversion.parts
     }
 
@@ -59,18 +57,11 @@ export default function (in: Input): Output {
             value: adapted.conversion.root,
             mode: StateValueMode.ProjectOwnership,
             bind: false,
-            ownership: {
-                origin: operand,
-                slot: null
-            }
+            ownership: { origin: operand, slot: null }
         }),
         _ => ({
             state: adapted.state,
-            conversion: {
-                root: adapted.conversion.root,
-                parts: [],
-                last: 0
-            }
+            conversion: { root: adapted.conversion.root, parts: [], last: 0 }
         })
     }
 
@@ -78,9 +69,7 @@ export default function (in: Input): Output {
         request.clip =>
             parts
             .push(adapted.conversion.last).value
-            .concat(
-                clipped.conversion.parts
-            ).value,
+            .concat(clipped.conversion.parts).value,
         _ => parts
     }
 
@@ -90,10 +79,7 @@ export default function (in: Input): Output {
     }
 
     if (request.borrow_argument && !request.already_pointer) {
-        const bound = bindAddress({
-            emit: clipped.state,
-            value: clipped.conversion.root
-        })
+        const bound = bindAddress({ emit: clipped.state, value: clipped.conversion.root })
 
         return {
             emit: bound.emit,
@@ -139,22 +125,11 @@ function initialValue(spec: {
             value: requireRow(spec.lowered)
         })
 
-        return {
-            state: cast.emit,
-            conversion: {
-                root: cast.value,
-                parts: [],
-                last: 0
-            }
-        }
+        return { state: cast.emit, conversion: { root: cast.value, parts: [], last: 0 } }
     }
 
     return {
         state: spec.emit,
-        conversion: {
-            root: requireRow(spec.lowered),
-            parts: [],
-            last: 0
-        }
+        conversion: { root: requireRow(spec.lowered), parts: [], last: 0 }
     }
 }

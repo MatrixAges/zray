@@ -4,11 +4,7 @@ import { Kind, Symbol } from "@/zx/frontend/lexer"
 
 import type { Diagnostic, Span, Token } from "@/zx/frontend/lexer"
 
-export type Input = {
-    tokens: Token[],
-    source: u8[],
-    start: u64
-}
+export type Input = { tokens: Token[], source: u8[], start: u64 }
 
 export type Output = {
     index: u64,
@@ -88,11 +84,7 @@ export default function (in: Input): Output {
                             cur.pos = sel.index
                         } else {
                             cur.diagnostic =
-                                makeDiag(
-                                    "syntax",
-                                    sep.span,
-                                    "expected , or }"
-                                )
+                                makeDiag("syntax", sep.span, "expected , or }")
                         }
                     }
                 }
@@ -111,11 +103,7 @@ function parseSelectId(
     tokens: Token[],
     source: u8[],
     start: u64
-): {
-    field?: Span,
-    index: u64,
-    diagnostic: Diagnostic
-} {
+): { field?: Span, index: u64, diagnostic: Diagnostic } {
     const first = tokenAt(tokens, start)
     const paren = first.symbol == Symbol.OpenParen
     const p_tok = paren ? tokenAt(tokens, start + 1) : first
@@ -152,18 +140,13 @@ function parseSelectId(
         return badSelectId(field_tok.span, arrow_idx + 1)
     }
 
-    return {
-        field: field_tok.span,
-        index: arrow_idx + 4,
-        diagnostic: emptyDiag(0)
-    }
+    return { field: field_tok.span, index: arrow_idx + 4, diagnostic: emptyDiag(0) }
 }
 
-function badSelectId(span: Span, index: u64): {
-    field?: Span,
-    index: u64,
-    diagnostic: Diagnostic
-} {
+function badSelectId(
+    span: Span,
+    index: u64
+): { field?: Span, index: u64, diagnostic: Diagnostic } {
     return {
         field: null,
         index,

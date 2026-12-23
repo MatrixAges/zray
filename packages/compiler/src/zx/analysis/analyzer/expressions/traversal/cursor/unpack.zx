@@ -52,9 +52,11 @@ export default function (in: Input): Output {
         span
     })
 
-    const {state: projected, value: target} = reference(
-        {state: bound, symbol: capture, span}
-    )
+    const {state: projected, value: target} = reference({
+        state: bound,
+        symbol: capture,
+        span
+    })
 
     return loop({
         state: projected,
@@ -115,10 +117,7 @@ export default function (in: Input): Output {
                     return: o => o.outputs
                 })
 
-                s.state = {
-                    ...fresh.state,
-                    local.expressions.lhs: rewritten.lhs
-                }
+                s.state = { ...fresh.state, local.expressions.lhs: rewritten.lhs }
                 s.outputs = next_outputs
                 s.bindings.symbols = s.bindings.symbols.push(fresh.symbol).value
             } else {
@@ -131,14 +130,12 @@ export default function (in: Input): Output {
             s.bindings.borrows = s.bindings.borrows.push(false).value
             s.i += 1
         },
-        return: s => (
-            {
-                state: s.state,
-                bindings: s.bindings,
-                outputs: s.outputs,
-                capture,
-                claimed: s.claimed
-            }
-        )
+        return: s => ({
+            state: s.state,
+            bindings: s.bindings,
+            outputs: s.outputs,
+            capture,
+            claimed: s.claimed
+        })
     })
 }

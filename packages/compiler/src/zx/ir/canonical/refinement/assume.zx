@@ -40,10 +40,7 @@ export default function (in: Input): Output {
             truths: in.state.truths.push(in.truth).value
         }
 
-    return loop({
-        state: initial,
-        expressions: in.expressions
-    }, {
+    return loop({ state: initial, expressions: in.expressions }, {
         while: current => current.state.conditions.is_not_empty,
         next: current => {
             const position = current.state.conditions.length - 1
@@ -81,12 +78,8 @@ export default function (in: Input): Output {
                         if (current.state.visits[slot] != current.state.epoch) {
                             current.state.visits[slot] = current.state.epoch
                             current.state.conditions =
-                                current.state.conditions.push(
-                                    predicate
-                                ).value
-                            current.state.truths = current.state.truths.push(
-                                truth
-                            ).value
+                                current.state.conditions.push(predicate).value
+                            current.state.truths = current.state.truths.push(truth).value
                         }
                     }
                 }

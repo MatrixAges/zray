@@ -21,32 +21,15 @@ export type Output = State
 export default function (in: Input): Output {
     const syms = in.symbols
 
-    const hasher_id = identifier({
-        state: in.context,
-        name: "hasher"
-    })
-
-    const key_id = identifier({
-        state: hasher_id.state,
-        name: "key"
-    })
+    const hasher_id = identifier({ state: in.context, name: "hasher" })
+    const key_id = identifier({ state: hasher_id.state, name: "key" })
 
     const wyhash_ty = stdPath({
-        state: {
-            ...in,
-            context: key_id.state,
-            valid: in.valid && key_id.state.valid
-        },
-        parts: [
-            "hash",
-            "Wyhash"
-        ]
+        state: { ...in, context: key_id.state, valid: in.valid && key_id.state.valid },
+        parts: ["hash", "Wyhash"]
     })
 
-    const wyhash_ptr = pointer({
-        state: wyhash_ty.state.context,
-        value: wyhash_ty.id
-    })
+    const wyhash_ptr = pointer({ state: wyhash_ty.state.context, value: wyhash_ty.id })
 
     const as_bytes = stdPath({
         state: {
@@ -54,10 +37,7 @@ export default function (in: Input): Output {
             context: wyhash_ptr.state,
             valid: wyhash_ty.state.valid && wyhash_ptr.state.valid
         },
-        parts: [
-            "mem",
-            "asBytes"
-        ]
+        parts: ["mem", "asBytes"]
     })
 
     const update_fn = field({
@@ -121,10 +101,7 @@ export default function (in: Input): Output {
 
     const fb_start = stmtPos(s_fb_pre)
 
-    const fb_ctx = expressionStatement({
-        state: s_fb_pre.context,
-        value: comp_err.id
-    })
+    const fb_ctx = expressionStatement({ state: s_fb_pre.context, value: comp_err.id })
 
     const s_fb_done: State = {
         ...s_fb_pre,
@@ -164,14 +141,8 @@ export default function (in: Input): Output {
         state: chained.state,
         name: "hashInto",
         params: [
-            {
-                name: "hasher",
-                value: wyhash_ptr.id
-            },
-            {
-                name: "key",
-                value: syms.anytype_prim
-            }
+            { name: "hasher", value: wyhash_ptr.id },
+            { name: "key", value: syms.anytype_prim }
         ],
         return_type: syms.void_prim,
         body_start: chained.else_start,

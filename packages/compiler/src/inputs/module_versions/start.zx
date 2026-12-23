@@ -8,16 +8,10 @@ export type Output = u64
 export default function (in: Input): Output {
     const path = in.path.bytes
 
-    return loop({
-        first: in.first,
-        done: false
-    }, {
+    return loop({ first: in.first, done: false }, {
         while: state => !state.done && state.first < in.prior.count,
         next: state => {
-            const name = readIndirectText({
-                column: in.prior.paths,
-                index: state.first
-            })
+            const name = readIndirectText({ column: in.prior.paths, index: state.first })
 
             if (bytes.lessThan(name.bytes, path)) {
                 state.first += 1

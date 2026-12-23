@@ -1,27 +1,11 @@
 import type { ValuePool } from "../model"
 
-export type Input = {
-    pool: ValuePool,
-    text: string
-}
+export type Input = { pool: ValuePool, text: string }
 
-export type Output = {
-    pool: ValuePool,
-    id: u32
-}
+export type Output = { pool: ValuePool, id: u32 }
 
 export default function (in: Input): Output {
-    const [nodes, id] = in.pool.nodes.append({
-        scalar: in.text,
-        first: 0,
-        count: 0
-    })
+    const [nodes, id] = in.pool.nodes.append({ scalar: in.text, first: 0, count: 0 })
 
-    return {
-        pool: {
-            nodes,
-            children: in.pool.children
-        },
-        id
-    }
+    return { pool: { nodes, children: in.pool.children }, id }
 }

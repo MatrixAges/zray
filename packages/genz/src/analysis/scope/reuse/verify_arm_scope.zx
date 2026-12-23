@@ -29,10 +29,7 @@ export type Work = {
     running: bool
 }
 
-export type Input = {
-    work: Work,
-    change?: Change
-}
+export type Input = { work: Work, change?: Change }
 
 export type Output = Work
 
@@ -44,11 +41,7 @@ export default function (in: Input): Output {
     const type_id = table.types[work.frame.id]
 
     if (work.update.is_not_null && change.is_null) {
-        return {
-            ...work,
-            running: false,
-            previous: null
-        }
+        return { ...work, running: false, previous: null }
     }
 
     const initial: Work = {
@@ -142,11 +135,7 @@ function accept(env: Environment, frame: Frame, previous: u32): Frame? {
             return null
         }
 
-        return {
-            ...frame,
-            incoming: previous,
-            index: index + 1
-        }
+        return { ...frame, incoming: previous, index: index + 1 }
     }
 
     if (current.is_not_null && previous != current) {
@@ -172,10 +161,7 @@ function accept(env: Environment, frame: Frame, previous: u32): Frame? {
         incoming: incoming ?? previous,
         current: symbol,
         fallback: symbol,
-        members: insert({
-            index: copy(frame.members),
-            key: symbol
-        }).index,
+        members: insert({ index: copy(frame.members), key: symbol }).index,
         index: index + 1
     }
 }
@@ -235,10 +221,7 @@ function readsSymbolAfter(expressions: Expressions, frame: Frame, target: u32): 
 
     const roots: u32[] = [result]
 
-    const pending = loop({
-        ids: roots,
-        j: index + 1
-    }, {
+    const pending = loop({ ids: roots, j: index + 1 }, {
         while: s => s.j < count,
         next: s => {
             const id = expressions.extra[first + 1 + count + s.j]
@@ -292,10 +275,7 @@ function readsSymbolAfter(expressions: Expressions, frame: Frame, target: u32): 
                         const start: u64 = expressions.lhs[id] + 1
                         const length: u64 = expressions.rhs[id]
 
-                        state.found = loop({
-                            pos: start,
-                            found: false
-                        }, {
+                        state.found = loop({ pos: start, found: false }, {
                             while: s => !s.found && s.pos < start + length,
                             next: s => {
                                 s.found = expressions.extra[s.pos] == target

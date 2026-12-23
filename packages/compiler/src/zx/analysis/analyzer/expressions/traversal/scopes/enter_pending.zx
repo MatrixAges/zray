@@ -19,26 +19,17 @@ import type { Frames, PendingField, Work } from "../model"
 
 export type Input = Work
 
-export type Output = {
-    handled: bool,
-    work: Work
-}
+export type Output = { handled: bool, work: Work }
 
 export default function (in: Input): Output {
     if (in.frames.pending_fields.is_empty || in.scopes.frames.is_empty) {
-        return {
-            handled: false,
-            work: in
-        }
+        return { handled: false, work: in }
     }
 
     const top_depth = in.scopes.frames.length - 1
 
     if (!hasPendingForDepth(in.frames.pending_fields, top_depth)) {
-        return {
-            handled: false,
-            work: in
-        }
+        return { handled: false, work: in }
     }
 
     const node = in.source.tree.nodes[in.node]
@@ -50,10 +41,7 @@ export default function (in: Input): Output {
     }
 
     if (node.kind == ExprKind.Async || node.kind == ExprKind.Lambda) {
-        return {
-            handled: false,
-            work: flushPending(in)
-        }
+        return { handled: false, work: flushPending(in) }
     }
 
     const can_read_field =
@@ -109,32 +97,19 @@ export default function (in: Input): Output {
             }
         }
 
-        return {
-            handled: false,
-            work: in
-        }
+        return { handled: false, work: in }
     }
 
     const whole_state_ref =
         node.kind == ExprKind.Identifier &&
         top_action != Action.Field &&
-        directStateRef({
-            work: in,
-            node: in.node,
-            state_symbol: top_frame.state_symbol
-        })
+        directStateRef({ work: in, node: in.node, state_symbol: top_frame.state_symbol })
 
     if (whole_state_ref) {
-        return {
-            handled: false,
-            work: flushPending(in)
-        }
+        return { handled: false, work: flushPending(in) }
     }
 
-    return {
-        handled: false,
-        work: in
-    }
+    return { handled: false, work: in }
 }
 
 function hasPendingForDepth(pending: PendingField[], depth: u64): bool {
@@ -157,10 +132,7 @@ function hasPendingForDepth(pending: PendingField[], depth: u64): bool {
 }
 
 function lookupFieldIndex(state: Prepared, symbol: u32, name: string): u32? {
-    const tables = {
-        base: state.types.context.base,
-        delta: state.types.delta
-    }
+    const tables = { base: state.types.context.base, delta: state.types.delta }
 
     const target = row({
         tables,
@@ -217,9 +189,6 @@ function withCoercion(frames: Frames, expected: u32?, span: Span): Frames {
     return {
         ...frames,
         actions: frames.actions.push(Action.Coerce).value,
-        coercions: frames.coercions.push({
-            expected,
-            span
-        }).value
+        coercions: frames.coercions.push({ expected, span }).value
     }
 }

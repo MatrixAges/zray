@@ -2,27 +2,15 @@ import type { Stream } from "./model"
 
 export type Input = Stream
 
-export type Output = {
-    stream: Stream,
-    value: string
-}
+export type Output = { stream: Stream, value: string }
 
 export default function (in: Input): Output {
     if (!in.valid || in.str_pos >= in.strings.length) {
-        return {
-            stream: {
-                ...in,
-                valid: false
-            },
-            value: ""
-        }
+        return { stream: { ...in, valid: false }, value: "" }
     }
 
     return {
-        stream: {
-            ...in,
-            str_pos: in.str_pos + 1
-        },
+        stream: { ...in, str_pos: in.str_pos + 1 },
         value: in.strings[in.str_pos]
     }
 }

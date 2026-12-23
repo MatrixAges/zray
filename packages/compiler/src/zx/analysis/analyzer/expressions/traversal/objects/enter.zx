@@ -16,18 +16,14 @@ export type Output = Work
 export default function (in: Input): Output {
     const node = in.source.tree.nodes[in.node]
 
-    const hint = payload({
-        types: in.state.types,
-        expected: in.expected
-    })
+    const hint = payload({ types: in.state.types, expected: in.expected })
 
-    if (hint.is_not_null && row({
-        tables: {
-            base: in.state.types.context.base,
-            delta: in.state.types.delta
-        },
-        id: hint
-    }).kind != Kind.Object) {
+    if (
+        hint.is_not_null && row({
+            tables: { base: in.state.types.context.base, delta: in.state.types.delta },
+            id: hint
+        }).kind != Kind.Object
+    ) {
         return {
             ...in,
             state.diagnostic: {
@@ -48,10 +44,7 @@ export default function (in: Input): Output {
             in.frames.iterations[in.frames.iterations.length - 1].initial_node ==
             in.node =>
             in.frames.iterations[in.frames.iterations.length - 1].initial_field_hints,
-        _ => {
-            names: empty_names,
-            types: empty_types
-        }
+        _ => { names: empty_names, types: empty_types }
     }
 
     const frame: Object = {
@@ -65,15 +58,9 @@ export default function (in: Input): Output {
             count: node.count
         }),
         index: 0,
-        entries: {
-            names: [],
-            values: []
-        },
+        entries: { names: [], values: [] },
         evaluation: []
     }
 
-    return next({
-        ...in,
-        frames.objects: in.frames.objects.push(frame).value
-    })
+    return next({ ...in, frames.objects: in.frames.objects.push(frame).value })
 }

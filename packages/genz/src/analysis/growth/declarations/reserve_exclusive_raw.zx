@@ -28,38 +28,16 @@ import type { State as Input, State as Output } from "./model"
 export default function (in: Input): Output {
     const { symbols } = in
 
-    const ptr = identifier({
-        state: in.context,
-        name: ptr_name.bytes
-    })
-
-    const len = identifier({
-        state: ptr.state,
-        name: len_name.bytes
-    })
-
-    const cap = identifier({
-        state: len.state,
-        name: cap_name.bytes
-    })
-
-    const elem_size = identifier({
-        state: cap.state,
-        name: elem_size_name.bytes
-    })
-
-    const elem_align = identifier({
-        state: elem_size.state,
-        name: elem_align_name.bytes
-    })
+    const ptr = identifier({ state: in.context, name: ptr_name.bytes })
+    const len = identifier({ state: ptr.state, name: len_name.bytes })
+    const cap = identifier({ state: len.state, name: cap_name.bytes })
+    const elem_size = identifier({ state: cap.state, name: elem_size_name.bytes })
+    const elem_align = identifier({ state: elem_size.state, name: elem_align_name.bytes })
 
     const needed = builtin({
         state: elem_align.state,
         name: F.Max,
-        arguments: [
-            symbols.count,
-            symbols.minimum
-        ]
+        arguments: [symbols.count, symbols.minimum]
     })
 
     const needed_name = "needed"
@@ -71,10 +49,7 @@ export default function (in: Input): Output {
         mutable: false
     })
 
-    const needed_id = identifier({
-        state: needed.state,
-        name: needed_name
-    })
+    const needed_id = identifier({ state: needed.state, name: needed_name })
 
     const has_cap = binary({
         state: needed_id.state,
@@ -121,11 +96,7 @@ export default function (in: Input): Output {
 
     const empty_value = emptyObject(empty.state)
 
-    const nonempty = guard({
-        state: reused,
-        condition: empty.id,
-        value: empty_value.id
-    })
+    const nonempty = guard({ state: reused, condition: empty.id, value: empty_value.id })
 
     const grown = capacity({
         state: {
@@ -147,17 +118,10 @@ export default function (in: Input): Output {
         mutable: false
     })
 
-    const new_cap = identifier({
-        state: grown.state.context,
-        name: new_cap_name
-    })
+    const new_cap = identifier({ state: grown.state.context, name: new_cap_name })
 
     return grow({
-        state: {
-            ...grown.state,
-            context: new_cap.state,
-            statements: growing
-        },
+        state: { ...grown.state, context: new_cap.state, statements: growing },
         ptr: ptr.id,
         len: len.id,
         cap: cap.id,

@@ -7,10 +7,7 @@ import finish from "./arguments_finish"
 
 import type { ExprState, ExprFrame } from "../state"
 
-export type Input = {
-    state: ExprState,
-    frame: ExprFrame
-}
+export type Input = { state: ExprState, frame: ExprFrame }
 
 export type Output = ExprState
 
@@ -24,21 +21,14 @@ export default function (in: Input): Output {
         integers.narrow(in.state.control.result)
     ).value
 
-    const continuation = {
-        ...in.frame,
-        count,
-        maximum
-    }
+    const continuation = { ...in.frame, count, maximum }
 
     const state = {
         prepared: in.state.prepared,
         tree: in.state.tree,
         types: in.state.types,
         frames: in.state.frames,
-        control: {
-            ...in.state.control,
-            scratch
-        }
+        control: { ...in.state.control, scratch }
     }
 
     if (state.control.token.symbol == Symbol.Comma) {
@@ -57,15 +47,8 @@ export default function (in: Input): Output {
     }
 
     if (state.control.token.symbol != closing) {
-        return fail({
-            state,
-            code: "syntax",
-            message: ","
-        })
+        return fail({ state, code: "syntax", message: "," })
     }
 
-    return finish({
-        state,
-        frame: continuation
-    })
+    return finish({ state, frame: continuation })
 }

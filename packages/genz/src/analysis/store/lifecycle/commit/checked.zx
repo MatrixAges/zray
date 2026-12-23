@@ -7,10 +7,7 @@ import { validate_name } from "../const"
 import type { State as Input, State as Output } from "../model"
 
 export default function (in: Input): Output {
-    const validate = identifier({
-        state: in.context,
-        name: validate_name.bytes
-    })
+    const validate = identifier({ state: in.context, name: validate_name.bytes })
 
     const valid = call({
         state: validate.state,
@@ -19,30 +16,16 @@ export default function (in: Input): Output {
         fallible: true
     })
 
-    const unchanged = unary({
-        state: valid.state,
-        operator: Op.Not,
-        operand: valid.id
-    })
+    const unchanged = unary({ state: valid.state, operator: Op.Not, operand: valid.id })
 
     const scope = open(in.statements)
 
-    const returned = result({
-        state: scope.state,
-        value: null
-    })
+    const returned = result({ state: scope.state, value: null })
 
     const checked = branch({
-        scope: {
-            ...scope,
-            state: returned
-        },
+        scope: { ...scope, state: returned },
         condition: unchanged.id,
     })
 
-    return {
-        ...in,
-        context: unchanged.state,
-        statements: checked
-    }
+    return { ...in, context: unchanged.state, statements: checked }
 }

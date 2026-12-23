@@ -288,11 +288,7 @@ function matchSpecial(raw: u8[], start: u64, negative: bool): ParsedNumber {
     return invalidNumber(0)
 }
 
-function scanExponent(
-    raw: u8[],
-    start: u64,
-    underscores_in: u64
-): {
+function scanExponent(raw: u8[], start: u64, underscores_in: u64): {
     valid: bool,
     pos: u64,
     exp: i64,
@@ -322,11 +318,7 @@ function scanExponent(
         }
     }
 
-    const scanned = loop({
-        pos,
-        exp: zero_i,
-        underscores: underscores_in
-    }, {
+    const scanned = loop({ pos, exp: zero_i, underscores: underscores_in }, {
         while: s =>
             s.pos < len && (isBaseDigit(raw[s.pos], 10) || raw[s.pos] == '_'),
         next: s => {
@@ -353,10 +345,7 @@ function scanExponent(
     }
 }
 
-function rescanTruncated(
-    raw: u8[],
-    params: RescanParams
-): { mantissa: u64, exp: i64 } {
+function rescanTruncated(raw: u8[], params: RescanParams): { mantissa: u64, exp: i64 } {
     const slice_start = params.slice_start
     const base = params.base
     const max_digits = params.max_digits
@@ -365,11 +354,7 @@ function rescanTruncated(
     const zero: u64 = 0
 
     // Skip leading zeros, dots, and underscores; track fractional zero count if int_sig == 0.
-    const skipped = loop({
-        pos: slice_start,
-        seen_dot: false,
-        frac_lead: zero
-    }, {
+    const skipped = loop({ pos: slice_start, seen_dot: false, frac_lead: zero }, {
         while: s => {
             const in_bounds = s.pos < len
             const ch = in_bounds ? raw[s.pos] : 1
@@ -437,10 +422,7 @@ function validUnderscores(span: UnderscoreSpan): bool {
     const end = span.end
     const base = span.base
 
-    return loop({
-        pos: start,
-        ok: true
-    }, {
+    return loop({ pos: start, ok: true }, {
         while: s => s.ok && s.pos < end,
         next: s => {
             if (raw[s.pos] == '_') {

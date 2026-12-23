@@ -1,15 +1,8 @@
 import integers from "std:integer"
 
-export type ReqContextSpec = {
-    identity: string,
-    value_type: u32
-}
+export type ReqContextSpec = { identity: string, value_type: u32 }
 
-export type DefContextSpec = {
-    identity: string,
-    value_type: u32,
-    fn_id: u32
-}
+export type DefContextSpec = { identity: string, value_type: u32, fn_id: u32 }
 
 export type Input = {
     input_type: u32,
@@ -20,26 +13,13 @@ export type Input = {
     default_contexts: DefContextSpec[]
 }
 
-export type EntryBinding = {
-    name: string,
-    type_id: u32
-}
+export type EntryBinding = { name: string, type_id: u32 }
 
-export type EntryContext = {
-    identity: string,
-    name: string
-}
+export type EntryContext = { identity: string, name: string }
 
-export type EntryCaptures = {
-    names: string[],
-    positions: u32[],
-    types: u32[]
-}
+export type EntryCaptures = { names: string[], positions: u32[], types: u32[] }
 
-export type EntryDefaultCall = {
-    fn_id: u32,
-    out_name: string
-}
+export type EntryDefaultCall = { fn_id: u32, out_name: string }
 
 export type Output = {
     unit_input: bool,
@@ -56,11 +36,10 @@ export default function (in: Input): Output {
     const empty_calls: EntryDefaultCall[] = []
     const no_captures: EntryCaptures? = null
 
-    const req_plan = planRequired(in, {
-        bindings: empty_bindings,
-        contexts: empty_contexts,
-        captures: no_captures
-    })
+    const req_plan = planRequired(
+        in,
+        { bindings: empty_bindings, contexts: empty_contexts, captures: no_captures }
+    )
 
     const with_defaults = loop({
         k: 0,
@@ -190,21 +169,14 @@ function planRequired(
                 name: cname,
                 type_id: item.value_type
             }).value
-            st.contexts = st.contexts.push({
-                identity: item.identity,
-                name: cname
-            }).value
+            st.contexts = st.contexts.push({ identity: item.identity, name: cname }).value
             st.k += 1
         },
         return: st => ({
             unit_input: req.orig_void,
             bindings: st.bindings,
             contexts: st.contexts,
-            captures: {
-                names: st.names,
-                positions: st.positions,
-                types: st.types
-            }
+            captures: { names: st.names, positions: st.positions, types: st.types }
         })
     })
 }

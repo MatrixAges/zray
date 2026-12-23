@@ -50,41 +50,21 @@ export default function (in: Input): Output {
         span
     })
 
-    const rg = reference({
-        state: sg.state,
-        symbol: in.rest_sym,
-        span
-    })
+    const rg = reference({ state: sg.state, symbol: in.rest_sym, span })
+    const len_r = buildLength({ state: rg.state, target: rg.value, span })
 
-    const len_r = buildLength({
-        state: rg.state,
-        target: rg.value,
-        span
-    })
-
-    const one = integer({
-        state: len_r.state,
-        value: 1,
-        span
-    })
+    const one = integer({ state: len_r.state, value: 1, span })
 
     const add1 = binary({
         table: one.state.local.expressions,
-        metadata: {
-            type_id: scalar_u64,
-            span_start: span.start,
-            span_end: span.end
-        },
+        metadata: { type_id: scalar_u64, span_start: span.start, span_end: span.end },
         operator: BinaryOperator.Add,
         left: len_r.value,
         right: one.value
     })
 
     const r_e = reference({
-        state: {
-            ...one.state,
-            local.expressions: add1.table
-        },
+        state: { ...one.state, local.expressions: add1.table },
         symbol: in.env_sym,
         span
     })
@@ -100,11 +80,7 @@ export default function (in: Input): Output {
 
     const cmp = binary({
         table: lim.state.local.expressions,
-        metadata: {
-            type_id: scalar_bool,
-            span_start: span.start,
-            span_end: span.end
-        },
+        metadata: { type_id: scalar_bool, span_start: span.start, span_end: span.end },
         operator: BinaryOperator.GreaterEqual,
         left: add1.id,
         right: lim.value
@@ -112,20 +88,13 @@ export default function (in: Input): Output {
 
     const un = appendUnary({
         table: cmp.table,
-        metadata: {
-            type_id: scalar_bool,
-            span_start: span.start,
-            span_end: span.end
-        },
+        metadata: { type_id: scalar_bool, span_start: span.start, span_end: span.end },
         operator: UnaryOperator.WalkLimit,
         operand: cmp.id
     })
 
     return {
-        state: {
-            ...lim.state,
-            local.expressions: un.table
-        },
+        state: { ...lim.state, local.expressions: un.table },
         syms: [sg.symbol],
         vals: [un.id],
         borrows: [false]

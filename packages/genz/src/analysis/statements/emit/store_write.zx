@@ -7,21 +7,12 @@ import storeTarget from "../basic/store_target"
 
 import type { EmitState } from "@/analysis/lower_state/emit"
 
-export type Input = {
-    emit: EmitState,
-    slot: u32
-}
+export type Input = { emit: EmitState, slot: u32 }
 
-export type Output = {
-    emit: EmitState,
-    root: u32
-}
+export type Output = { emit: EmitState, root: u32 }
 
 export default function (in: Input): Output {
-    const target = storeTarget({
-        slot: in.slot,
-        base: in.emit.log.expr_count
-    })
+    const target = storeTarget({ slot: in.slot, base: in.emit.log.expr_count })
 
     requireAllocation(target.valid)
 
@@ -35,8 +26,5 @@ export default function (in: Input): Output {
         }
     })
 
-    return {
-        emit: published.state,
-        root: target.root
-    }
+    return { emit: published.state, root: target.root }
 }

@@ -47,13 +47,11 @@ export default function (in: Input): Output {
         span: in.span
     })
 
-    const cur_r = reference(
-        {
-            state: cur_idx_sym.state,
-            symbol: cur_idx_sym.symbol,
-            span: in.span
-        }
-    )
+    const cur_r = reference({
+        state: cur_idx_sym.state,
+        symbol: cur_idx_sym.symbol,
+        span: in.span
+    })
 
     const some_idx = appendValue({
         table: cur_r.state.local.expressions,
@@ -78,10 +76,7 @@ export default function (in: Input): Output {
         span: in.span
     })
 
-    const g_hit = reference(
-        { state: miss_next.state, symbol: in.gen_sym, span: in.span }
-    )
-
+    const g_hit = reference({ state: miss_next.state, symbol: in.gen_sym, span: in.span })
     const g_miss = reference({ state: g_hit.state, symbol: in.gen_sym, span: in.span })
 
     const hit_st = updateState({
@@ -149,8 +144,5 @@ function addOne(arg: { state: Prepared, sym: u32, span: Span }): Result {
         right: one.value
     })
 
-    return {
-        state: { ...one.state, local.expressions: sum.table },
-        value: sum.id
-    }
+    return { state: { ...one.state, local.expressions: sum.table }, value: sum.id }
 }

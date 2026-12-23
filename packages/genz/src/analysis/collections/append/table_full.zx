@@ -14,10 +14,7 @@ export default function (in: Input): Output {
         return in
     }
 
-    const limit = integer({
-        state: in.context,
-        value: max_u32
-    })
+    const limit = integer({ state: in.context, value: max_u32 })
 
     const overflows = binary({
         state: limit.state,
@@ -26,16 +23,10 @@ export default function (in: Input): Output {
         right: limit.id
     })
 
-    const failed = failure({
-        context: overflows.state,
-        name: table_full.bytes
-    })
+    const failed = failure({ context: overflows.state, name: table_full.bytes })
 
     const selected = branch({
-        table: {
-            ...failed.context.statements,
-            ...in.outer
-        },
+        table: { ...failed.context.statements, ...in.outer },
         base: 0,
         condition: overflows.id,
         yes_start: failed.first,

@@ -16,10 +16,7 @@ export type Rows = Expressions.Pick(
     "rhs"
 )
 
-export type LoopFields = {
-    type_id: u32,
-    seed: u32
-}
+export type LoopFields = { type_id: u32, seed: u32 }
 
 export type LoopCapacityScope = {
     type_id: u32,
@@ -70,10 +67,7 @@ export default function (in: Input): Output {
     const source_index: u64 = source_type
     const chosen = elements.active && elements.selected[source_index]
 
-    const flags = sourceFlags({
-        id: in.id,
-        flags: in.flags
-    })
+    const flags = sourceFlags({ id: in.id, flags: in.flags })
 
     const needs_capacity =
         kind == CollectionKind.Push || kind == CollectionKind.Append ||
@@ -82,10 +76,7 @@ export default function (in: Input): Output {
     const cap_scope = in.loop_capacities
 
     const matched: LoopCapacity? = match {
-        cap_scope.is_not_null && needs_capacity => findCapacity(
-            cap_scope.entries,
-            in.id
-        ),
+        cap_scope.is_not_null && needs_capacity => findCapacity(cap_scope.entries, in.id),
         _ => null
     }
 
@@ -143,16 +134,10 @@ export default function (in: Input): Output {
     }
 }
 
-function findCapacity(
-    entries: LoopCapacity[],
-    operation: u32
-): LoopCapacity? {
+function findCapacity(entries: LoopCapacity[], operation: u32): LoopCapacity? {
     const found: LoopCapacity? = null
 
-    return loop({
-        index: 0,
-        found
-    }, {
+    return loop({ index: 0, found }, {
         while: cur => cur.found.is_null && cur.index < entries.length,
         next: cur => {
             if (entries[cur.index].operation == operation) {

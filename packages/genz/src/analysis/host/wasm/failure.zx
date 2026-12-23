@@ -7,17 +7,10 @@ import { error_name, result_name } from "./const"
 
 import type { State, Node as Output } from "./model"
 
-export type Input = {
-    state: State,
-    value: u32,
-    code: u64
-}
+export type Input = { state: State, value: u32, code: u64 }
 
 export default function (in: Input): Output {
-    const error = path({
-        state: in.state.tree.ast.context,
-        path: [error_name]
-    })
+    const error = path({ state: in.state.tree.ast.context, path: [error_name] })
 
     const message = builtin({
         state: error.state,
@@ -25,15 +18,9 @@ export default function (in: Input): Output {
         arguments: [error.id]
     })
 
-    const target = path({
-        state: message.state,
-        path: [result_name]
-    })
+    const target = path({ state: message.state, path: [result_name] })
 
-    const code = integer({
-        state: target.state,
-        value: in.code
-    })
+    const code = integer({ state: target.state, value: in.code })
 
     const scope = open(in.state.tree.ast.statements)
 
@@ -43,28 +30,15 @@ export default function (in: Input): Output {
         value: message.id
     })
 
-    const returned = result({
-        state: assigned,
-        value: code.id
-    })
+    const returned = result({ state: assigned, value: code.id })
 
     const caught = catchScope({
-        state: {
-            ...in.state.tree,
-            ast.context: code.state,
-            ast.statements: returned
-        },
+        state: { ...in.state.tree, ast.context: code.state, ast.statements: returned },
         parent_tags: scope.parent_tags,
         parent_offsets: scope.parent_offsets,
         value: in.value,
         capture: error_name.bytes
     })
 
-    return {
-        id: caught.id,
-        state: {
-            ...in.state,
-            tree: caught.state
-        }
-    }
+    return { id: caught.id, state: { ...in.state, tree: caught.state } }
 }

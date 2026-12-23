@@ -70,18 +70,10 @@ export default function (in: Input): Output {
         symbol_count: in.symbols.names.length
     })
 
-    const related = loop({
-        related: [in.root_symbol],
-        pass: 0,
-        changed: true
-    }, {
+    const related = loop({ related: [in.root_symbol], pass: 0, changed: true }, {
         while: p => p.changed && p.pass <= bindings.is_local.length,
         next: p => {
-            const inner = loop({
-                sym: 0,
-                related: p.related,
-                changed: false
-            }, {
+            const inner = loop({ sym: 0, related: p.related, changed: false }, {
                 while: s => s.sym < bindings.is_local.length,
                 next: s => {
                     if (bindings.has_rhs[s.sym]) {
@@ -117,10 +109,7 @@ export default function (in: Input): Output {
         return: p => p.related
     })
 
-    const op_mask = exprMask({
-        expressions: in.expressions,
-        root: in.op_expr_id
-    })
+    const op_mask = exprMask({ expressions: in.expressions, root: in.op_expr_id })
 
     if (op_end.is_not_zero) {
         const excluded_branch = exclusiveMask({

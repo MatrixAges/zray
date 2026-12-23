@@ -6,10 +6,7 @@
     <If on={$in.progress.bound.is_not_null}>
         <Call
             fn="bind_environment"
-            in={{
-                emit: $in.emit,
-                value: $in.value
-            }}
+            in={{ emit: $in.emit, value: $in.value }}
         />
 
         <Call
@@ -23,10 +20,7 @@
         />
 
         <Return
-            value={{
-                emit: $ctx.finish.emit,
-                root: $ctx.finish.value
-            }}
+            value={{ emit: $ctx.finish.emit, root: $ctx.finish.value }}
         />
     </If>
 
@@ -34,10 +28,7 @@
         fn="bind_target"
         in={{
             emit: $in.emit,
-            ...$in.progress.emission.source.pick(
-                "target",
-                "selected"
-            ),
+            ...$in.progress.emission.source.pick("target", "selected"),
             raw: $in.value
         }}
     />
@@ -54,10 +45,7 @@
     <Call
         fn="bind_reuse"
         in={{
-            ...$in.progress.emission.source.pick(
-                "selected",
-                "reusable"
-            ),
+            ...$in.progress.emission.source.pick("selected", "reusable"),
             emit: $ctx.bound_items.state,
             target: $ctx.bind_target.root
         }}

@@ -11,16 +11,11 @@ export type Output = u32?
 export default function (in: Input): Output {
     const { source, last, call_rows, function: id, native } = in
 
-    if (native || recursive({
-        expressions: call_rows,
-        candidate: id
-    }).is_null) {
+    if (native || recursive({ expressions: call_rows, candidate: id }).is_null) {
         return null
     }
 
-    if (
-        source.input_type != last.input_type || source.output_type != last.output_type
-    ) {
+    if (source.input_type != last.input_type || source.output_type != last.output_type) {
         return null
     }
 
@@ -36,19 +31,13 @@ export default function (in: Input): Output {
         return null
     }
 
-    const stores_match = sameColumns({
-        left: source.stores,
-        right: last.stores
-    })
+    const stores_match = sameColumns({ left: source.stores, right: last.stores })
 
     if (!stores_match) {
         return null
     }
 
-    const symbols_match = sameColumns({
-        left: source.symbols,
-        right: last.symbols
-    })
+    const symbols_match = sameColumns({ left: source.symbols, right: last.symbols })
 
     if (!symbols_match) {
         return null
@@ -63,10 +52,7 @@ export default function (in: Input): Output {
         return null
     }
 
-    const contracts_match = sameColumns({
-        left: source.contracts,
-        right: last.contracts
-    })
+    const contracts_match = sameColumns({ left: source.contracts, right: last.contracts })
 
     return contracts_match ? id : null
 }

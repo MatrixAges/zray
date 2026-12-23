@@ -53,11 +53,7 @@ export default function (in: Input): Output {
         path: ["mem", "Allocator"]
     })
 
-    const io = optField({
-        enabled: fmv.uses_io,
-        state: alloc.state,
-        path: ["Io"]
-    })
+    const io = optField({ enabled: fmv.uses_io, state: alloc.state, path: ["Io"] })
 
     const proc = optField({
         enabled: fmv.uses_process,
@@ -98,11 +94,7 @@ export default function (in: Input): Output {
         value: input_id
     })
 
-    const with_io = appendOptField({
-        table: with_input,
-        name: "io".bytes,
-        value: io.id
-    })
+    const with_io = appendOptField({ table: with_input, name: "io".bytes, value: io.id })
 
     const param_fields = appendOptField({
         table: with_io,
@@ -122,10 +114,7 @@ export default function (in: Input): Output {
     }, {
         while: s => s.idx < fmv.arms.length,
         next: s => {
-            const generated = fresh({
-                serial: s.idx,
-                prefix: "_arm_"
-            })
+            const generated = fresh({ serial: s.idx, prefix: "_arm_" })
 
             const arm_name = generated.name
             const param_start = s.emit.log.field_count
@@ -134,10 +123,7 @@ export default function (in: Input): Output {
                 s.emit = emitPublish({
                     state: s.emit,
                     publication: {
-                        field: {
-                            source: param_fields,
-                            borrow_text: true
-                        }
+                        field: { source: param_fields, borrow_text: true }
                     }
                 }).state
             }
@@ -145,11 +131,7 @@ export default function (in: Input): Output {
             const ctx_init = initialize(emitOrigin(s.emit))
             const discard_init: u32[] = []
 
-            const discards = loop({
-                p: 0,
-                state: ctx_init,
-                values: discard_init
-            }, {
+            const discards = loop({ p: 0, state: ctx_init, values: discard_init }, {
                 while: d => d.p < param_names.length,
                 next: d => {
                     const id_node = identifier({
@@ -157,10 +139,7 @@ export default function (in: Input): Output {
                         name: param_names[d.p]
                     })
 
-                    const addr_node = address({
-                        state: id_node.state,
-                        value: id_node.id
-                    })
+                    const addr_node = address({ state: id_node.state, value: id_node.id })
 
                     const ctx = addr_node.state
 
@@ -209,17 +188,11 @@ export default function (in: Input): Output {
             const local = match {
                 body_state.statements.tags.is_not_empty => publishSpan({
                     emit: s.emit,
-                    rows: {
-                        ...body_state.statements,
-                        discard: discards.values
-                    },
+                    rows: { ...body_state.statements, discard: discards.values },
                     variables: body_state.variables,
                     ownership: AstPayloadOwnership.BorrowingText
                 }),
-                _ => {
-                    emit: s.emit,
-                    span: 0
-                }
+                _ => { emit: s.emit, span: 0 }
             }
 
             const arm_res = match fmv.form {
@@ -229,7 +202,10 @@ export default function (in: Input): Output {
                         emit: local.emit,
                         starts: [],
                         counts: [],
-                        parts: [local.span, fmv.block_spans[s.idx]],
+                        parts: [
+                            local.span,
+                            fmv.block_spans[s.idx]
+                        ],
                         last: 0,
                         at_tail: false,
                         declarations: false
@@ -280,37 +256,19 @@ export default function (in: Input): Output {
     }
 }
 
-function optField(spec: {
-    enabled: bool,
-    state: State,
-    path: string[]
-}): {
-    state: State,
-    id?: u32
-} {
+function optField(
+    spec: { enabled: bool, state: State, path: string[] }
+): { state: State, id?: u32 } {
     if (!spec.enabled) {
-        return {
-            state: spec.state,
-            id: null
-        }
+        return { state: spec.state, id: null }
     }
 
-    const res = standardField({
-        state: spec.state,
-        path: spec.path
-    })
+    const res = standardField({ state: spec.state, path: spec.path })
 
-    return {
-        state: res.state,
-        id: res.id
-    }
+    return { state: res.state, id: res.id }
 }
 
-function appendOptField(spec: {
-    table: FieldRows,
-    name: u8[],
-    value?: u32
-}): FieldRows {
+function appendOptField(spec: { table: FieldRows, name: u8[], value?: u32 }): FieldRows {
     if (spec.value.is_null) {
         return spec.table
     }

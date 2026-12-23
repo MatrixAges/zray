@@ -5,10 +5,7 @@
 
     <Call
         module="render/ref_files"
-        in={{
-            ids: $in.buckets.ids,
-            shards: $in.shards
-        }}
+        in={{ ids: $in.buckets.ids, shards: $in.shards }}
     />
 
     <If on={$ctx.ref_files.is_not_null}>
@@ -30,11 +27,7 @@
                 <If on={$ctx.root_facade.is_not_null}>
                     <Call
                         fn="replace_types"
-                        in={[
-                            $in.head,
-                            $ctx.root_facade,
-                            $ctx.ref_files
-                        ]}
+                        in={[$in.head, $ctx.root_facade, $ctx.ref_files]}
                     />
 
                     <If
@@ -86,20 +79,13 @@
 
         <Call
             module="render/file"
-            in={{
-                aliases: $ctx.facade_aliases,
-                declarations: []
-            }}
+            in={{ aliases: $ctx.facade_aliases, declarations: [] }}
         />
 
         <If on={$ctx.file.is_not_null}>
             <Call
                 fn="replace_types"
-                in={[
-                    $in.head,
-                    $ctx.file,
-                    $ctx.ref_files
-                ]}
+                in={[$in.head, $ctx.file, $ctx.ref_files]}
             />
 
             <If

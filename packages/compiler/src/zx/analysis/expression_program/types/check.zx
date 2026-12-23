@@ -27,16 +27,10 @@ export default function (in: Input): Output {
     const aliases = in.analysis.state.types.context.aliases
     const alias_count = in.check_aliases ? aliases.row_count + aliases.names.length : 0
 
-    const aliases_valid = loop({
-        index: 0,
-        valid: true
-    }, {
+    const aliases_valid = loop({ index: 0, valid: true }, {
         while: current => current.valid && current.index < alias_count,
         next: current => {
-            current.valid = aliasId({
-                aliases,
-                row: current.index
-            }) < count
+            current.valid = aliasId({ aliases, row: current.index }) < count
             current.index += 1
         },
         return: state => state.valid

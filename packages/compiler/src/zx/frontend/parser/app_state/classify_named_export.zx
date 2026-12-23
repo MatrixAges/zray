@@ -40,10 +40,7 @@ export type Input = {
     listener_callees: Span[]
 }
 
-export type Output = {
-    duplicate: bool,
-    kind: u8
-}
+export type Output = { duplicate: bool, kind: u8 }
 
 export default function (in: Input): Output {
     const duplicate = isDuplicateExport({
@@ -61,57 +58,46 @@ export default function (in: Input): Output {
     })
 
     if (duplicate) {
-        return {
-            duplicate: true,
-            kind: 0
-        }
+        return { duplicate: true, kind: 0 }
     }
 
     const callee_tok = tokenAt(in.tokens, in.callee_idx)
     const callee_bytes = in.source.slice(callee_tok.span.start, callee_tok.span.end)
 
-    const is_context = in.context_callees.some(item =>
-        bytes.equals(in.source.slice(item.start, item.end), callee_bytes)
+    const is_context = in.context_callees.some(
+        item =>
+            bytes.equals(in.source.slice(item.start, item.end), callee_bytes)
     ) || bytes.equals(callee_bytes, "createContext")
 
     if (is_context) {
-        return {
-            duplicate: false,
-            kind: 4
-        }
+        return { duplicate: false, kind: 4 }
     }
 
-    const is_root = in.root_callees.some(item =>
-        bytes.equals(in.source.slice(item.start, item.end), callee_bytes)
+    const is_root = in.root_callees.some(
+        item =>
+            bytes.equals(in.source.slice(item.start, item.end), callee_bytes)
     ) || bytes.equals(callee_bytes, "configureState")
 
     if (is_root) {
-        return {
-            duplicate: false,
-            kind: 5
-        }
+        return { duplicate: false, kind: 5 }
     }
 
-    const is_ref = in.ref_callees.some(item =>
-        bytes.equals(in.source.slice(item.start, item.end), callee_bytes)
+    const is_ref = in.ref_callees.some(
+        item =>
+            bytes.equals(in.source.slice(item.start, item.end), callee_bytes)
     ) || bytes.equals(callee_bytes, "createRef")
 
     if (is_ref) {
-        return {
-            duplicate: false,
-            kind: 6
-        }
+        return { duplicate: false, kind: 6 }
     }
 
-    const is_listener = in.listener_callees.some(item =>
-        bytes.equals(in.source.slice(item.start, item.end), callee_bytes)
+    const is_listener = in.listener_callees.some(
+        item =>
+            bytes.equals(in.source.slice(item.start, item.end), callee_bytes)
     ) || bytes.equals(callee_bytes, "createListener")
 
     if (is_listener) {
-        return {
-            duplicate: false,
-            kind: 7
-        }
+        return { duplicate: false, kind: 7 }
     }
 
     const after_callee = in.callee_idx + 1
@@ -126,10 +112,7 @@ export default function (in: Input): Output {
     const open = tokenAt(in.tokens, paren_idx)
 
     if (open.symbol != Symbol.OpenParen) {
-        return {
-            duplicate: false,
-            kind: 0
-        }
+        return { duplicate: false, kind: 0 }
     }
 
     const arg0 = tokenAt(in.tokens, paren_idx + 1)
@@ -148,18 +131,11 @@ export default function (in: Input): Output {
         _ => 2
     }
 
-    return {
-        duplicate: false,
-        kind
-    }
+    return { duplicate: false, kind }
 }
 
 function findParenIndex(tokens: Token[], types: TypeTree, after_callee: u64): u64 {
-    const parsed = parseType({
-        tokens,
-        types,
-        index: after_callee + 1
-    })
+    const parsed = parseType({ tokens, types, index: after_callee + 1 })
 
     return parsed.diagnostic.message.is_not_empty ? after_callee : parsed.index + 1
 }

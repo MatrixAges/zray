@@ -33,25 +33,11 @@ export default function (in: Input): Output {
     const objects = in.source.objects
 
     if (in.policy == Policy.ReadOnly) {
-        const discarded = evaluate({
-            state: in.statements,
-            value: self,
-            discard: true
-        })
+        const discarded = evaluate({ state: in.statements, value: self, discard: true })
 
-        const result = evaluate({
-            state: discarded,
-            value: changes,
-            discard: true
-        })
+        const result = evaluate({ state: discarded, value: changes, discard: true })
 
-        return finish({
-            state: {
-                ...in,
-                statements: result
-            },
-            method: Method.Apply
-        })
+        return finish({ state: { ...in, statements: result }, method: Method.Apply })
     }
 
     const mono = text({
@@ -66,11 +52,7 @@ export default function (in: Input): Output {
         value: "release"
     })
 
-    const self_arena = field({
-        state: rel.state,
-        target: self,
-        name: arena_name.bytes
-    })
+    const self_arena = field({ state: rel.state, target: self, name: arena_name.bytes })
 
     const alloc = invoke({
         state: self_arena.state,
@@ -123,10 +105,7 @@ export default function (in: Input): Output {
         state: next_root_deref.state,
         target: root_field.id,
         path: ["store"],
-        arguments: [
-            next_root_id.id,
-            rel.id
-        ]
+        arguments: [next_root_id.id, rel.id]
     })
 
     const bound_next = binding({
@@ -143,11 +122,7 @@ export default function (in: Input): Output {
         value: prev_root_deref.id
     })
 
-    const work: Work = {
-        context: pub_store.state,
-        statements: copied_next,
-        index: 0
-    }
+    const work: Work = { context: pub_store.state, statements: copied_next, index: 0 }
 
     const phase1 = loop(work, {
         while: current =>
@@ -155,11 +130,7 @@ export default function (in: Input): Output {
             current.statements.valid,
         next: current => {
             if (objects.writable[current.index]) {
-                current = item({
-                    work: current,
-                    self,
-                    changes
-                })
+                current = item({ work: current, self, changes })
             } else {
                 current.index += 1
             }
@@ -172,11 +143,7 @@ export default function (in: Input): Output {
         discard: false
     })
 
-    const phase2 = loop({
-        context: phase1.context,
-        statements: pub_eval,
-        index: 0
-    }, {
+    const phase2 = loop({ context: phase1.context, statements: pub_eval, index: 0 }, {
         while: current =>
             current.index < objects.count && current.context.valid &&
             current.statements.valid,
@@ -185,23 +152,14 @@ export default function (in: Input): Output {
                 const source = field({
                     state: current.context,
                     target: changes,
-                    name: name({
-                        prefix: store_prefix.bytes,
-                        index: current.index
-                    })
+                    name: name({ prefix: store_prefix.bytes, index: current.index })
                 })
                 const target = field({
                     state: source.state,
                     target: self,
-                    name: name({
-                        prefix: value_prefix.bytes,
-                        index: current.index
-                    })
+                    name: name({ prefix: value_prefix.bytes, index: current.index })
                 })
-                const val = identifier({
-                    state: target.state,
-                    name: value_name.bytes
-                })
+                const val = identifier({ state: target.state, name: value_name.bytes })
                 const sc = open(current.statements)
 
                 current.context = val.state
@@ -224,11 +182,7 @@ export default function (in: Input): Output {
     })
 
     return finish({
-        state: {
-            ...in,
-            context: phase2.context,
-            statements: phase2.statements
-        },
+        state: { ...in, context: phase2.context, statements: phase2.statements },
         method: Method.Apply
     })
 }

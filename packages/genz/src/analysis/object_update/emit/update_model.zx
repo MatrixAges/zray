@@ -25,34 +25,17 @@ export type Source = ObjectInput.Pick(
     nested?: NestedPlan
 }
 
-export type Input = Source & {
-    emit: EmitState
-}
+export type Input = Source & { emit: EmitState }
 
-export type Ready = {
-    conversion: StateConversion,
-    in_place: bool
-}
+export type Ready = { conversion: StateConversion, in_place: bool }
 
-export type Output = Ready & {
-    emit: EmitState
-}
+export type Output = Ready & { emit: EmitState }
 
-export type Initial = {
-    root: u32,
-    span: u64
-}
+export type Initial = { root: u32, span: u64 }
 
-export type BoxProgress = {
-    row: u64,
-    values: u32?[],
-    spans: u64[]
-}
+export type BoxProgress = { row: u64, values: u32?[], spans: u64[] }
 
-export type Boxes = {
-    boxed?: Boxed,
-    spans: u64[]
-}
+export type Boxes = { boxed?: Boxed, spans: u64[] }
 
 export type Suffixes = SuffixesOutput.Omit("emit")
 
@@ -68,22 +51,11 @@ export type Cursor = {
     selected_values: u32[]
 }
 
-export type Request = {
-    cursor: Cursor,
-    child: u32
-}
+export type Request = { cursor: Cursor, child: u32 }
 
-export type Receipt = {
-    emit: EmitState,
-    cursor: Cursor,
-    value: u32
-}
+export type Receipt = { emit: EmitState, cursor: Cursor, value: u32 }
 
-export type Step = {
-    emit: EmitState,
-    ready?: Ready,
-    work?: Request
-}
+export type Step = { emit: EmitState, ready?: Ready, work?: Request }
 
 export type Finish = {
     cursor: Cursor,

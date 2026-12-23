@@ -3,10 +3,7 @@ import relocateColumns from "./span_columns"
 
 import type { Columns } from "./span_columns"
 
-export type Output = {
-    expressions: u64[],
-    symbols: Columns
-}
+export type Output = { expressions: u64[], symbols: Columns }
 
 export type Input = Output & {
     raw: u8[],
@@ -23,10 +20,7 @@ export default function (in: Input): Output {
     const decoded = in.decoded.bytes
     const spans: u64[] = []
 
-    const relocated = loop({
-        index: 0,
-        spans
-    }, {
+    const relocated = loop({ index: 0, spans }, {
         while: state => state.index < expressions.length,
         next: state => {
             const first = expressions[state.index]
@@ -67,9 +61,6 @@ export default function (in: Input): Output {
 
     return {
         expressions: relocated,
-        symbols: relocateColumns({
-            ...source,
-            ...in.symbols
-        })
+        symbols: relocateColumns({ ...source, ...in.symbols })
     }
 }

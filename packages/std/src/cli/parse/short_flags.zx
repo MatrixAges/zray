@@ -17,11 +17,7 @@ export type Input = {
     index: u64
 }
 
-export type Output = {
-    slots: OptionSlot[],
-    next_index: u64,
-    issue?: ParseError
-}
+export type Output = { slots: OptionSlot[], next_index: u64, issue?: ParseError }
 
 export default function (in: Input): Output {
     const { cmd_id, opts, slots, argv, index } = in
@@ -40,10 +36,7 @@ export default function (in: Input): Output {
         while: s => !s.done && s.issue.is_null && s.k < raw.length,
         next: s => {
             const ch = raw[s.k]
-            const found = findShortOption({
-                opts,
-                ch
-            })
+            const found = findShortOption({ opts, ch })
 
             if (found.is_null) {
                 s.issue = flagError({
@@ -120,10 +113,6 @@ export default function (in: Input): Output {
                 }
             }
         },
-        return: s => ({
-            slots: s.cur_slots,
-            next_index: s.next_index,
-            issue: s.issue
-        })
+        return: s => ({ slots: s.cur_slots, next_index: s.next_index, issue: s.issue })
     })
 }

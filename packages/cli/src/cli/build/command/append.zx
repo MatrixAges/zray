@@ -5,20 +5,12 @@ export type Output = string[]
 export default function (in: Input): Output {
     const empty: string[] = []
 
-    return loop({
-        chunks: in,
-        index: 0,
-        out: empty
-    }, {
+    return loop({ chunks: in, index: 0, out: empty }, {
         while: state => state.index < state.chunks.length,
         next: state => {
             const chunk = state.chunks[state.index]
 
-            state.out = loop({
-                items: chunk,
-                position: 0,
-                acc: state.out
-            }, {
+            state.out = loop({ items: chunk, position: 0, acc: state.out }, {
                 while: inner => inner.position < inner.items.length,
                 next: inner => {
                     inner.acc = inner.acc.push(inner.items[inner.position]).value

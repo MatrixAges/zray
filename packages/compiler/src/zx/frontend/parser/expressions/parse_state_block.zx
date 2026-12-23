@@ -47,10 +47,7 @@ export default function (in: Input): Output {
                 phase: Phase.Done,
                 diagnostic: parsed.control.diagnostic
             },
-            _ => {
-                ...parsed.expression.control,
-                phase: Phase.Done
-            }
+            _ => { ...parsed.expression.control, phase: Phase.Done }
         }
 
         return {
@@ -81,17 +78,10 @@ export default function (in: Input): Output {
 
     return {
         prepared: parsed.expression.prepared,
-        tree: {
-            ...parsed.expression.tree,
-            nodes
-        },
+        tree: { ...parsed.expression.tree, nodes },
         types: parsed.expression.types,
         frames: parsed.expression.frames,
-        control: {
-            ...parsed.expression.control,
-            phase: Phase.Done,
-            result: result_id
-        },
+        control: { ...parsed.expression.control, phase: Phase.Done, result: result_id },
         body: parsed.tree
     }
 }

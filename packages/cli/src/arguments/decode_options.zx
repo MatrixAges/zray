@@ -49,32 +49,14 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const opt_str = getString({
-        success: in,
-        name: "optimize"
-    }) ?? "safe"
+    const opt_str = getString({ success: in, name: "optimize" }) ?? "safe"
 
     return {
-        config_kind: decodeConfigKind(getString({
-            success: in,
-            name: "kind"
-        }).or_empty),
-        mode: decodeMode(getString({
-            success: in,
-            name: "mode"
-        }).or_empty),
-        host: decodeHost(getString({
-            success: in,
-            name: "host"
-        }).or_empty),
-        result: decodeResult(getString({
-            success: in,
-            name: "result"
-        }).or_empty),
-        backend: decodeBackend(getString({
-            success: in,
-            name: "backend"
-        }).or_empty),
+        config_kind: decodeConfigKind(getString({ success: in, name: "kind" }).or_empty),
+        mode: decodeMode(getString({ success: in, name: "mode" }).or_empty),
+        host: decodeHost(getString({ success: in, name: "host" }).or_empty),
+        result: decodeResult(getString({ success: in, name: "result" }).or_empty),
+        backend: decodeBackend(getString({ success: in, name: "backend" }).or_empty),
         optimize: decodeOptimize(opt_str)
     }
 }

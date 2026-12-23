@@ -27,10 +27,7 @@ export default function fillHuffmanTable(in: Input): Output {
     const zero64: u64 = 0
     const zero32: u32 = 0
 
-    const counts_left = loop({
-        idx: 0,
-        arr: Array.filled(16, zero64)
-    }, {
+    const counts_left = loop({ idx: 0, arr: Array.filled(16, zero64) }, {
         while: s => s.idx < 16,
         next: s => {
             s.arr[s.idx] = counts[s.idx]
@@ -182,11 +179,9 @@ function makeSymbolEntry(req: { kind: TreeKind, sym: u64, len: u64 }): u32 {
     return offset_exceptional | len32
 }
 
-function makeSubtablePointer(req: {
-    kind: TreeKind,
-    sub_bits: u64,
-    sub_offset: u64
-}): u32 {
+function makeSubtablePointer(
+    req: { kind: TreeKind, sub_bits: u64, sub_offset: u64 }
+): u32 {
     const off32: u32 = req.sub_offset.try_u32.or_zero
     const bits32: u32 = req.sub_bits.try_u32.or_zero
 
@@ -206,11 +201,7 @@ function findSubLen(req: {
 }): u64 {
     const init_rem: u64 = 1 << ((req.start_len - req.table_bits) & 63)
 
-    return loop({
-        sub_len: req.start_len,
-        rem: init_rem,
-        done: false
-    }, {
+    return loop({ sub_len: req.start_len, rem: init_rem, done: false }, {
         while: s => !s.done && s.sub_len < req.max_len,
         next: s => {
             const avail = req.counts_left[s.sub_len]

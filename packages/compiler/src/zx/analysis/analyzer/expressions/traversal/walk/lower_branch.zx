@@ -26,10 +26,7 @@ export type Input = {
     captures: Captures
 }
 
-export type Output = {
-    state: Prepared,
-    value: u32
-}
+export type Output = { state: Prepared, value: u32 }
 
 export default function (in: Input): Output {
     const { frame, captures } = in
@@ -120,10 +117,7 @@ export default function (in: Input): Output {
     })
 
     const sym_visit = symbol({
-        state: {
-            ...ref_step.state,
-            local.expressions: next_state_f.table
-        },
+        state: { ...ref_step.state, local.expressions: next_state_f.table },
         name: "$walk_visit",
         type_id: types.visit_payload,
         ownership: Ownership.Copy,
@@ -177,18 +171,9 @@ export default function (in: Input): Output {
         },
         subject: r_action.value,
         fallback: null,
-        variants: [
-            0,
-            1
-        ],
-        symbols: [
-            sym_visit.symbol,
-            sym_done.symbol
-        ],
-        results: [
-            visit_built.value,
-            done_built.value
-        ]
+        variants: [0, 1],
+        symbols: [sym_visit.symbol, sym_done.symbol],
+        results: [visit_built.value, done_built.value]
     })
 
     const then_scope = appendScope({
@@ -201,40 +186,23 @@ export default function (in: Input): Output {
         result: u_match.id,
         symbols: setup.symbols
             .push(sym_step_out.symbol).value
-            .push(
-                sym_next_local.symbol
-            ).value
-            .push(
-                sym_action.symbol
-            ).value
-            .push(
-                sym_next_state.symbol
-            ).value,
+            .push(sym_next_local.symbol).value
+            .push(sym_action.symbol).value
+            .push(sym_next_state.symbol).value,
         values: setup.values
             .push(in.step_body_expr).value
-            .push(
-                next_local_f.id
-            ).value
-            .push(
-                next_action_f.id
-            ).value
-            .push(
-                next_state_f.id
-            ).value,
+            .push(next_local_f.id).value
+            .push(next_action_f.id).value
+            .push(next_state_f.id).value,
         borrows: setup.borrows
             .push(false).value
             .push(false).value
             .push(false).value
-            .push(
-                false
-            ).value
+            .push(false).value
     })
 
     return {
-        state: {
-            ...r_action.state,
-            local.expressions: then_scope.table
-        },
+        state: { ...r_action.state, local.expressions: then_scope.table },
         value: then_scope.id
     }
 }

@@ -20,10 +20,7 @@ export default function (in: Input): Output {
     const own_size = word_width + (own_count + 1) / 2
     const own_row = trailing ? callees.length : 0
 
-    const total = loop({
-        index: 0,
-        length: own_size
-    }, {
+    const total = loop({ index: 0, length: own_size }, {
         while: state => state.index < callees.length,
         next: state => {
             const row = rows[callees[state.index]]
@@ -35,11 +32,7 @@ export default function (in: Input): Output {
         return: state => state.length
     })
 
-    return loop({
-        output: bytes.repeat(total, 0),
-        index: 0,
-        start: 0
-    }, {
+    return loop({ output: bytes.repeat(total, 0), index: 0, start: 0 }, {
         while: state => state.index <= callees.length,
         next: state => {
             const index = state.index
@@ -67,10 +60,7 @@ export default function (in: Input): Output {
                         write.length /= byte_radix
                     } else {
                         write.output[write.offset] =
-                            pair([
-                                row,
-                                (offset - word_width) * 2
-                            ])
+                            pair([row, (offset - word_width) * 2])
                     }
 
                     write.offset += 1

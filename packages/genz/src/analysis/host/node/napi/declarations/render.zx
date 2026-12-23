@@ -31,37 +31,29 @@ export default function (in: Input): Output {
 
     const after_input = mark({
         types,
-        state: {
-            seen: empty_seen,
-            supported: true
-        },
+        state: { seen: empty_seen, supported: true },
         id: in.input
     })
 
-    const after_output = mark({
-        types,
-        state: after_input,
-        id: in.output
-    })
+    const after_output = mark({ types, state: after_input, id: in.output })
 
     if (!after_output.supported) {
-        return {
-            rejected: true,
-            chunks: null
-        }
+        return { rejected: true, chunks: null }
     }
 
     const with_header = copy(header_text.bytes)
 
-    const with_inputs = renderSection(with_header, types, {
-        root: in.input,
-        incoming: true
-    })
+    const with_inputs = renderSection(
+        with_header,
+        types,
+        { root: in.input, incoming: true }
+    )
 
-    const with_outputs = renderSection(with_inputs, types, {
-        root: in.output,
-        incoming: false
-    })
+    const with_outputs = renderSection(
+        with_inputs,
+        types,
+        { root: in.output, incoming: false }
+    )
 
     const with_export_in = integer({
         output: with_outputs.concat(export_input_prefix.bytes).value,
@@ -79,44 +71,28 @@ export default function (in: Input): Output {
     const functions = input_is_void ? execute_void : execute_value
     const final_output = with_export_out.concat(functions.bytes).value
 
-    return {
-        rejected: false,
-        chunks: [final_output]
-    }
+    return { rejected: false, chunks: [final_output] }
 }
 
-function renderSection(
-    output: u8[],
-    types: Table,
-    target: SectionTarget
-): u8[] {
+function renderSection(output: u8[], types: Table, target: SectionTarget): u8[] {
     const marked = mark({
         types,
-        state: {
-            seen: types.kinds.map(row => false).value,
-            supported: true
-        },
+        state: { seen: types.kinds.map(row => false).value, supported: true },
         id: target.root
     })
 
     const prefix = target.incoming ? input_prefix : output_prefix
     const count = types.kinds.length
 
-    const body = loop({
-        output,
-        index: 0
-    }, {
+    const body = loop({ output, index: 0 }, {
         while: cur => cur.index < count,
         next: cur => {
             if (marked.seen[cur.index]) {
                 const header =
-                    cur.output.concat(type_keyword.bytes).value.concat(
-                        prefix.bytes
-                    ).value
-                const numbered = integer({
-                    output: header,
-                    value: cur.index
-                }).concat(type_assign.bytes).value
+                    cur.output.concat(type_keyword.bytes).value.concat(prefix.bytes).value
+                const numbered = integer({ output: header, value: cur.index }).concat(
+                    type_assign.bytes
+                ).value
 
                 cur.output = definition({
                     output: numbered,

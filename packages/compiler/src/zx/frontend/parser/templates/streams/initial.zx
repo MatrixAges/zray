@@ -4,10 +4,7 @@ import type { Diagnostic } from "@/zx/frontend/lexer"
 import type { Event, Interpolation } from "../model"
 import type { State, Suspended } from "./model"
 
-export type Input = {
-    events: Event[],
-    length: u64
-}
+export type Input = { events: Event[], length: u64 }
 
 export type Output = State
 
@@ -17,11 +14,7 @@ export default function (in: Input): Output {
     const interpolations: Interpolation[] = []
 
     return {
-        active: session({
-            start: 0,
-            end: in.length,
-            present: false
-        }),
+        active: session({ start: 0, end: in.length, present: false }),
         parents,
         diagnostics,
         interpolations,

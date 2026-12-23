@@ -19,10 +19,7 @@ import type {
 } from "../../artifact/materializing"
 import type { Layout, Stream } from "./model"
 
-export type Input = {
-    source: u8[],
-    layout: Layout
-}
+export type Input = { source: u8[], layout: Layout }
 
 export type Output = {
     valid: bool,
@@ -56,10 +53,7 @@ export default function (in: Input): Output {
 
     const compiled_res = match has_compiled.value {
         true => readU8s(source_digest.stream),
-        _ => {
-            stream: source_digest.stream,
-            values: []
-        }
+        _ => { stream: source_digest.stream, values: [] }
     }
 
     const deps = decodeDeps(compiled_res.stream)
@@ -73,10 +67,7 @@ export default function (in: Input): Output {
 
     const fn_res = match has_fn.value {
         true => decodeFunction(imported.stream),
-        _ => {
-            stream: imported.stream,
-            fn_value: null
-        }
+        _ => { stream: imported.stream, fn_value: null }
     }
 
     const empty_digest: u8[]? = null
@@ -121,14 +112,8 @@ export default function (in: Input): Output {
             stores: stores.stores,
             path: path.value,
             surface: {
-                exported: {
-                    types: exported.types,
-                    constants: exported.constants
-                },
-                imported: {
-                    types: imported.types,
-                    constants: imported.constants
-                },
+                exported: { types: exported.types, constants: exported.constants },
+                imported: { types: imported.types, constants: imported.constants },
                 function_imports: exported.members,
                 members: imported.members
             },

@@ -18,10 +18,7 @@ export default function (in: Input): Output {
     const known = state.ids[state.mappings.bases[mapping] + in.frame.id]
 
     if (known.is_not_zero) {
-        return {
-            ...state,
-            stack: state.stack.push(known - 1).value
-        }
+        return { ...state, stack: state.stack.push(known - 1).value }
     }
 
     if (state.depth == 128) {
@@ -46,11 +43,7 @@ export default function (in: Input): Output {
                 ...state,
                 depth: state.depth + 1,
                 frames: state.frames.concat([
-                    frame({
-                        op: InlineOp.Inline,
-                        mapping,
-                        id
-                    }),
+                    frame({ op: InlineOp.Inline, mapping, id }),
                     frame({
                         op: InlineOp.Map,
                         mapping,
@@ -61,17 +54,10 @@ export default function (in: Input): Output {
         }
     }
 
-    const nested = children({
-        table,
-        id
-    })
+    const nested = children({ table, id })
 
     const scheduled = loop({
-        frames: state.frames.push(frame({
-            op: InlineOp.Build,
-            mapping,
-            id
-        })).value,
+        frames: state.frames.push(frame({ op: InlineOp.Build, mapping, id })).value,
         mapping,
         nested,
         remaining: nested.length
@@ -88,9 +74,5 @@ export default function (in: Input): Output {
         return: state => state.frames
     })
 
-    return {
-        ...state,
-        depth: state.depth + 1,
-        frames: scheduled
-    }
+    return { ...state, depth: state.depth + 1, frames: scheduled }
 }

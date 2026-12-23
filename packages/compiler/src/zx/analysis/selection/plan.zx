@@ -8,11 +8,7 @@ export type Output = Plan
 
 export default function (in: Input): Output {
     if (in.keys.is_empty) {
-        return {
-            indices: [],
-            all: in.omit || in.count.is_zero,
-            missing: false
-        }
+        return { indices: [], all: in.omit || in.count.is_zero, missing: false }
     }
 
     const indices: u32[] = []
@@ -27,9 +23,7 @@ export default function (in: Input): Output {
         next: state => {
             const name = in.names[in.first + state.field]
 
-            const key = loop({
-                index: 0
-            }, {
+            const key = loop({ index: 0 }, {
                 while: position =>
                     position.index < in.keys.length &&
                     in.keys[position.index] != name,

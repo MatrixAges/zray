@@ -3,11 +3,7 @@
     <Type from="../../state/elements/execute_model" as="Element" />
 
     <Args
-        in={{
-            cursor: Read.Cursor.Omit("emit"),
-            step: Read.Step,
-            value: u32
-        }}
+        in={{ cursor: Read.Cursor.Omit("emit"), step: Read.Step, value: u32 }}
         out={Read.Cursor}
     />
 
@@ -27,10 +23,7 @@
 
         <Call
             fn="../../expressions/read/finish_element"
-            in={{
-                emit: $ctx.execute.state,
-                element: $ctx.execute.omit("state")
-            }}
+            in={{ emit: $ctx.execute.state, element: $ctx.execute.omit("state") }}
         />
 
         <Return
@@ -50,11 +43,7 @@
     <If on={$in.step.representation == Read.Representation.BorrowList}>
         <Call
             fn="../../state/list/emit/emit_borrowed"
-            in={{
-                state: $in.step.emit,
-                type_id: $in.step.type_id,
-                value: $in.value
-            }}
+            in={{ state: $in.step.emit, type_id: $in.step.type_id, value: $in.value }}
         />
 
         <Return
@@ -74,11 +63,7 @@
     <If on={$in.step.representation == Read.Representation.Convert}>
         <Call
             module="../../expressions/read/convert_represented"
-            in={{
-                state: $in.step.emit,
-                type_id: $in.step.type_id,
-                value: $in.value
-            }}
+            in={{ state: $in.step.emit, type_id: $in.step.type_id, value: $in.value }}
         />
 
         <Return

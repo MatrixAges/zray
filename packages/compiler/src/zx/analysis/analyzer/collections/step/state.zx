@@ -22,11 +22,7 @@ export type Input = {
 export type Output = Result
 
 export default function (in: Input): Output {
-    const one = integer({
-        state: in.state,
-        value: 1,
-        span: in.span
-    })
+    const one = integer({ state: in.state, value: 1, span: in.span })
 
     const index = append({
         table: one.state.local.expressions,
@@ -40,48 +36,23 @@ export default function (in: Input): Output {
         right: one.value
     })
 
-    const state = {
-        ...one.state,
-        local.expressions: index.table
-    }
+    const state = { ...one.state, local.expressions: index.table }
 
-    const names = [
-        "source",
-        "index",
-        "result"
-    ]
+    const names = ["source", "index", "result"]
 
-    const values = [
-        in.source,
-        index.id,
-        in.result
-    ]
+    const values = [in.source, index.id, in.result]
 
     if (!in.captures) {
-        return object({
-            state,
-            fields: {
-                names,
-                values
-            },
-            span: in.span
-        })
+        return object({ state, fields: { names, values }, span: in.span })
     }
 
     const captures = field({
         expressions: state.local.expressions,
-        tables: {
-            base: state.types.context.base,
-            delta: state.types.delta
-        },
+        tables: { base: state.types.context.base, delta: state.types.delta },
         facts: state.local.refinement.facts,
         diagnostic: state.diagnostic,
         target: in.current,
-        name: {
-            text: "captures",
-            start: in.span.start,
-            end: in.span.end
-        },
+        name: { text: "captures", start: in.span.start, end: in.span.end },
         span: in.span
     })
 

@@ -2,11 +2,7 @@ import memory from "memory"
 
 import type { ScopeInterfaces, Selection } from "./model"
 
-export type Input = {
-    interfaces: ScopeInterfaces,
-    selection: Selection,
-    name: string
-}
+export type Input = { interfaces: ScopeInterfaces, selection: Selection, name: string }
 
 export type Output = string?
 
@@ -20,10 +16,7 @@ export default function (in: Input): Output {
 
     const key: string? = null
 
-    return loop({
-        row: 0,
-        key
-    }, {
+    return loop({ row: 0, key }, {
         while: state => state.row < count && state.key.is_null,
         next: state => {
             const specifier =

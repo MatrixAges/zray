@@ -4,21 +4,14 @@ import analyze from "core/error_effects/analyze"
 import type { Functions } from "../functions"
 import type { Prepared } from "../model"
 
-export type Input = {
-    state: Prepared,
-    functions: Functions,
-    value: u32
-}
+export type Input = { state: Prepared, functions: Functions, value: u32 }
 
 export type Output = string[]?
 
 export default function (in: Input): Output {
     return analyze({
         context: {
-            types: {
-                base: in.state.types.context.base,
-                delta: in.state.types.delta
-            },
+            types: { base: in.state.types.context.base, delta: in.state.types.delta },
             functions: in.functions
         },
         expressions: in.state.local.expressions,

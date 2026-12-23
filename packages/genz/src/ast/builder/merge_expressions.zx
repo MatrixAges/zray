@@ -16,10 +16,7 @@ import type {
     TypeDefinitionsExpressions
 } from "./model"
 
-export type ContextExpressions = {
-    expressions: ExpressionRows,
-    forms: ExpressionForms
-}
+export type ContextExpressions = { expressions: ExpressionRows, forms: ExpressionForms }
 
 export enum ExpressionChunk {
     Type(TypeDefinitionsExpressions),
@@ -28,10 +25,7 @@ export enum ExpressionChunk {
     Arena(ContextExpressions & { extra: ArenaExtra })
 }
 
-export type Input = {
-    state: ExpressionState,
-    chunk: ExpressionChunk
-}
+export type Input = { state: ExpressionState, chunk: ExpressionChunk }
 
 export type Output = ExpressionState
 
@@ -56,11 +50,7 @@ export default function (in: Input): Output {
 
     const indices = tags.map(tag => exprTagIndex(tag)).value
 
-    const rebased = rebaseOffsets({
-        indices,
-        offsets,
-        counts: in.state.counts
-    })
+    const rebased = rebaseOffsets({ indices, offsets, counts: in.state.counts })
 
     const with_headers: MergedExpressions = {
         ...in.state.table,
@@ -69,44 +59,29 @@ export default function (in: Input): Output {
     }
 
     const table = match in.chunk {
-        ExpressionChunk.Type(t) => mergeTypePayload({
-            table: with_headers,
-            src: t
-        }),
+        ExpressionChunk.Type(t) => mergeTypePayload({ table: with_headers, src: t }),
         ExpressionChunk.Growth(g) => mergeExtraPayload({
             table: mergeFormsPayload({
-                table: mergeExpressionRows({
-                    table: with_headers,
-                    rows: g.expressions
-                }),
+                table: mergeExpressionRows({ table: with_headers, rows: g.expressions }),
                 forms: g.forms
             }),
             extra: ExtraPayload.Growth(g.extra)
         }),
         ExpressionChunk.Map(m) => mergeExtraPayload({
             table: mergeFormsPayload({
-                table: mergeExpressionRows({
-                    table: with_headers,
-                    rows: m.expressions
-                }),
+                table: mergeExpressionRows({ table: with_headers, rows: m.expressions }),
                 forms: m.forms
             }),
             extra: ExtraPayload.Map(m.extra)
         }),
         ExpressionChunk.Arena(a) => mergeExtraPayload({
             table: mergeFormsPayload({
-                table: mergeExpressionRows({
-                    table: with_headers,
-                    rows: a.expressions
-                }),
+                table: mergeExpressionRows({ table: with_headers, rows: a.expressions }),
                 forms: a.forms
             }),
             extra: ExtraPayload.Arena(a.extra)
         })
     }
 
-    return {
-        table,
-        counts: rebased.counts
-    }
+    return { table, counts: rebased.counts }
 }

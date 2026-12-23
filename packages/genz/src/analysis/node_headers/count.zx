@@ -11,10 +11,7 @@ export default function (in: Input): Output {
     const empty: u32[] = []
     const zero: u32 = 0
 
-    const initial = loop({
-        index: 0,
-        counts: empty
-    }, {
+    const initial = loop({ index: 0, counts: empty }, {
         while: state => state.index < variants,
         next: state => {
             state.counts = state.counts.push(zero).value
@@ -23,11 +20,7 @@ export default function (in: Input): Output {
         return: state => state.counts
     })
 
-    return loop({
-        index: 0,
-        valid: true,
-        counts: initial
-    }, {
+    return loop({ index: 0, valid: true, counts: initial }, {
         while: state => state.valid && state.index < tags.length,
         next: state => {
             const byte: u64 = tags[state.index]
@@ -48,9 +41,6 @@ export default function (in: Input): Output {
 
             state.index += 1
         },
-        return: state => ({
-            valid: state.valid,
-            counts: state.counts
-        })
+        return: state => ({ valid: state.valid, counts: state.counts })
     })
 }

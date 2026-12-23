@@ -7,10 +7,7 @@ export type Output = bool
 export default function (in: Input): Output {
     const { counts, groups } = in
 
-    const copied = loop({
-        group: 0,
-        ready: true
-    }, {
+    const copied = loop({ group: 0, ready: true }, {
         while: state => state.ready && state.group < counts.length,
         next: state => {
             const count: u64 = counts[state.group]
@@ -46,11 +43,7 @@ export default function (in: Input): Output {
             const discarded = loop(columns.length, {
                 while: slot => count.is_not_zero && slot.is_not_zero,
                 next: slot => {
-                    slot = discard({
-                        columns,
-                        cursor: slot,
-                        count
-                    })
+                    slot = discard({ columns, cursor: slot, count })
                 }
             })
 

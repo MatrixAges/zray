@@ -3,29 +3,14 @@ import { empty } from "../../blocks"
 import type { Local } from "@/zx/analysis/analyzer/local"
 import type { Blocks } from "../../blocks"
 
-export type Input = {
-    blocks: Blocks,
-    local: Local,
-    fallback?: u32
-}
+export type Input = { blocks: Blocks, local: Local, fallback?: u32 }
 
-export type Output = {
-    blocks: Blocks,
-    local: Local,
-    id: u32
-}
+export type Output = { blocks: Blocks, local: Local, id: u32 }
 
 export default function (in: Input): Output {
     if (in.fallback.is_not_null) {
-        return {
-            blocks: in.blocks,
-            local: in.local,
-            id: in.fallback
-        }
+        return { blocks: in.blocks, local: in.local, id: in.fallback }
     }
 
-    return empty({
-        blocks: in.blocks,
-        local: in.local
-    })
+    return empty({ blocks: in.blocks, local: in.local })
 }

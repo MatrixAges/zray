@@ -34,10 +34,7 @@ export default function (in: Input): Output {
     const element = in.target.first
 
     const amount = row({
-        tables: {
-            base: in.state.types.context.base,
-            delta: in.state.types.delta
-        },
+        tables: { base: in.state.types.context.base, delta: in.state.types.delta },
         id: right
     })
 
@@ -89,10 +86,7 @@ export default function (in: Input): Output {
             lanes,
             span: in.span
         }),
-        _ => {
-            state: in.state,
-            value: in.right
-        }
+        _ => { state: in.state, value: in.right }
     }
 
     if (operand.state.diagnostic.message.is_not_empty) {
@@ -136,11 +130,7 @@ function broadcast(arg: {
 
     const result = append({
         table: splat.state.local.expressions,
-        metadata: {
-            type_id: splat.id,
-            span_start,
-            span_end
-        },
+        metadata: { type_id: splat.id, span_start, span_end },
         operator: UnaryOperator.VecSplat,
         operand: value
     })

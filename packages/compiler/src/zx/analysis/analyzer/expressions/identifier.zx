@@ -7,11 +7,7 @@ import type { Name } from "../../semantic/resolving/source"
 import type { Prepared } from "../model"
 import type { Result } from "./model"
 
-export type Input = {
-    state: Prepared,
-    constant_values?: Values,
-    name: Name
-}
+export type Input = { state: Prepared, constant_values?: Values, name: Name }
 
 export type Output = Result
 
@@ -37,29 +33,17 @@ export default function (in: Input): Output {
         return materialize({
             state: in.state,
             value: literal,
-            span: {
-                start: in.name.start,
-                end: in.name.end
-            }
+            span: { start: in.name.start, end: in.name.end }
         })
     }
 
     const resolved = match {
-        local.is_not_null => {
-            state: in.state,
-            symbol: local
-        },
-        _ => value({
-            state: in.state,
-            name: in.name
-        })
+        local.is_not_null => { state: in.state, symbol: local },
+        _ => value({ state: in.state, name: in.name })
     }
 
     if (resolved.state.diagnostic.message.is_not_empty) {
-        return {
-            state: resolved.state,
-            value: 0
-        }
+        return { state: resolved.state, value: 0 }
     }
 
     const result = reference({
@@ -72,17 +56,11 @@ export default function (in: Input): Output {
         type_id:
             resolved.state.local.symbols.types[resolved.symbol],
         symbol: resolved.symbol,
-        span: {
-            start: in.name.start,
-            end: in.name.end
-        }
+        span: { start: in.name.start, end: in.name.end }
     })
 
     return {
-        state: {
-            ...resolved.state,
-            local.expressions: result.expressions
-        },
+        state: { ...resolved.state, local.expressions: result.expressions },
         value: result.value
     }
 }

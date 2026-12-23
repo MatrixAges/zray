@@ -5,22 +5,11 @@ import type { Layout } from "@/analysis/uniqueness/summaries/model"
 import type { Demand, Settlement } from "../../ordered"
 import type { Advance, Cursor, Phase, Replacements } from "../model"
 
-export type Index = Probe & {
-    states: ListColumn,
-    order: u32[]
-}
+export type Index = Probe & { states: ListColumn, order: u32[] }
 
-export type Settlements = {
-    index: Index,
-    trace: Settlement,
-    memo: Settlement
-}
+export type Settlements = { index: Index, trace: Settlement, memo: Settlement }
 
-export type Demands = {
-    index: Index,
-    trace: Demand,
-    memo: Demand
-}
+export type Demands = { index: Index, trace: Demand, memo: Demand }
 
 export type Tables = {
     settled: Settlements,
@@ -29,10 +18,7 @@ export type Tables = {
     identities: u8[]
 }
 
-export type Hit = {
-    phase: Phase,
-    row: u32
-}
+export type Hit = { phase: Phase, row: u32 }
 
 export type Input = {
     replay: Advance.Omit("agreed"),
@@ -51,47 +37,22 @@ export type Output = {
 }
 
 export type Resume =
-    Input.Omit("recovered", "recovery") & Output.Pick("replacements") & {
-        row: u32
-    }
+    Input.Omit("recovered", "recovery") & Output.Pick("replacements") & { row: u32 }
 
-export type Recovery = {
-    layout: Layout,
-    callees: u32[][]
-}
+export type Recovery = { layout: Layout, callees: u32[][] }
 
-export type Restore = Recovery & {
-    cursor: Cursor,
-    source: u8[]
-}
+export type Restore = Recovery & { cursor: Cursor, source: u8[] }
 
-export type Lookup = {
-    tables: Tables,
-    cursor: Cursor
-}
+export type Lookup = { tables: Tables, cursor: Cursor }
 
-export type Found = {
-    row?: u32,
-    digest: u8[],
-    state: u8[]
-}
+export type Found = { row?: u32, digest: u8[], state: u8[] }
 
-export type Compare = Lookup & {
-    row: u32
-}
+export type Compare = Lookup & { row: u32 }
 
 export type Consume = Compare & Output.Pick("replacements")
 
-export type Consumed = Output.Pick("replacements") & {
-    agreed: bool
-}
+export type Consumed = Output.Pick("replacements") & { agreed: bool }
 
-export type Traversal = Input.Omit("recovered") & Output & {
-    running: bool
-}
+export type Traversal = Input.Omit("recovered") & Output & { running: bool }
 
-export type Miss = {
-    scan: Traversal,
-    digest: u8[],
-    source: u8[]
-}
+export type Miss = { scan: Traversal, digest: u8[], source: u8[] }

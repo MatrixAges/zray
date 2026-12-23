@@ -75,10 +75,7 @@ export default function (in: Input): Output {
 
     const { symbols } = p.state
 
-    const map_fn = identifier({
-        state: p.state.context,
-        name: copy_map_name.bytes
-    })
+    const map_fn = identifier({ state: p.state.context, name: copy_map_name.bytes })
 
     const map_c = call({
         state: map_fn.state,
@@ -92,32 +89,14 @@ export default function (in: Input): Output {
         fallible: false
     })
 
-    const call_map = tryValue({
-        state: map_c.state,
-        value: map_c.id
-    })
+    const call_map = tryValue({ state: map_c.state, value: map_c.id })
 
     const undef_val = undef(call_map.state)
 
-    const out_id = identifier({
-        state: undef_val.state,
-        name: out_name.bytes
-    })
-
-    const out_addr = address({
-        state: out_id.state,
-        value: out_id.id
-    })
-
-    const src_addr = address({
-        state: out_addr.state,
-        value: p.src
-    })
-
-    const fields_fn = identifier({
-        state: src_addr.state,
-        name: copy_fields_name.bytes
-    })
+    const out_id = identifier({ state: undef_val.state, name: out_name.bytes })
+    const out_addr = address({ state: out_id.state, value: out_id.id })
+    const src_addr = address({ state: out_addr.state, value: p.src })
+    const fields_fn = identifier({ state: src_addr.state, name: copy_fields_name.bytes })
 
     const fields_c = call({
         state: fields_fn.state,
@@ -133,15 +112,8 @@ export default function (in: Input): Output {
         fallible: false
     })
 
-    const call_fields = tryValue({
-        state: fields_c.state,
-        value: fields_c.id
-    })
-
-    const union_fn = identifier({
-        state: call_fields.state,
-        name: copy_union_name.bytes
-    })
+    const call_fields = tryValue({ state: fields_c.state, value: fields_c.id })
+    const union_fn = identifier({ state: call_fields.state, name: copy_union_name.bytes })
 
     const union_c = call({
         state: union_fn.state,
@@ -156,18 +128,12 @@ export default function (in: Input): Output {
         fallible: false
     })
 
-    const call_union = tryValue({
-        state: union_c.state,
-        value: union_c.id
-    })
+    const call_union = tryValue({ state: union_c.state, value: union_c.id })
 
     const fallback_as = builtin({
         state: call_union.state,
         name: F.As,
-        arguments: [
-            p.dst,
-            p.src
-        ]
+        arguments: [p.dst, p.src]
     })
 
     const dst_ti = builtin({
@@ -176,11 +142,7 @@ export default function (in: Input): Output {
         arguments: [p.dst]
     })
 
-    const arr_lit = text({
-        state: dst_ti.state,
-        kind: K.EnumLiteral,
-        value: "array"
-    })
+    const arr_lit = text({ state: dst_ti.state, kind: K.EnumLiteral, value: "array" })
 
     const is_arr = binary({
         state: arr_lit.state,
@@ -189,33 +151,13 @@ export default function (in: Input): Output {
         right: arr_lit.id
     })
 
-    const c_arr = comptimeExpr({
-        state: is_arr.state,
-        value: is_arr.id
-    })
+    const c_arr = comptimeExpr({ state: is_arr.state, value: is_arr.id })
 
-    const arr_info = field({
-        state: c_arr.state,
-        target: dst_ti.id,
-        name: "array"
-    })
+    const arr_info = field({ state: c_arr.state, target: dst_ti.id, name: "array" })
+    const arr_len = field({ state: arr_info.state, target: arr_info.id, name: "len" })
+    const arr_child = field({ state: arr_len.state, target: arr_info.id, name: "child" })
 
-    const arr_len = field({
-        state: arr_info.state,
-        target: arr_info.id,
-        name: "len"
-    })
-
-    const arr_child = field({
-        state: arr_len.state,
-        target: arr_info.id,
-        name: "child"
-    })
-
-    const arr_idx_id = identifier({
-        state: arr_child.state,
-        name: "arr_idx"
-    })
+    const arr_idx_id = identifier({ state: arr_child.state, name: "arr_idx" })
 
     const arr_lt_len = binary({
         state: arr_idx_id.state,
@@ -248,10 +190,7 @@ export default function (in: Input): Output {
         fallible: false
     })
 
-    const arr_try_copy = tryValue({
-        state: arr_copy_c.state,
-        value: arr_copy_c.id
-    })
+    const arr_try_copy = tryValue({ state: arr_copy_c.state, value: arr_copy_c.id })
 
     const arr_next_idx = binary({
         state: arr_try_copy.state,
@@ -261,10 +200,7 @@ export default function (in: Input): Output {
     })
 
     return {
-        state: {
-            ...p.state,
-            context: arr_next_idx.state
-        },
+        state: { ...p.state, context: arr_next_idx.state },
         dst: p.dst,
         src: p.src,
         writable: p.writable,

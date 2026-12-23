@@ -4,17 +4,9 @@ import type { Plan } from "../../merging/publication"
 import type { Aliases, Cache, Diagnostic, State } from "../model"
 import type { Indexed } from "../source"
 
-export type Grouping = {
-    owners: u64[],
-    names: ListColumn,
-    ids: ListColumn
-}
+export type Grouping = { owners: u64[], names: ListColumn, ids: ListColumn }
 
-export type Store = {
-    mismatch?: u64,
-    ends: u64[],
-    expressions: string[]
-}
+export type Store = { mismatch?: u64, ends: u64[], expressions: string[] }
 
 export type Input = {
     source: Indexed,
@@ -33,9 +25,7 @@ export type ImportRows = {
     stride: u64
 }
 
-export type HostInput = Input.Omit("grouping") & {
-    grouping?: ImportRows
-}
+export type HostInput = Input.Omit("grouping") & { grouping?: ImportRows }
 
 export type Update = {
     input: Input,
@@ -45,11 +35,7 @@ export type Update = {
     ids: u32[]
 }
 
-export type Output = {
-    delta: Table,
-    diagnostic: Diagnostic,
-    ids: u32[]
-}
+export type Output = { delta: Table, diagnostic: Diagnostic, ids: u32[] }
 
 export type HostOutput = {
     ids: u32[]

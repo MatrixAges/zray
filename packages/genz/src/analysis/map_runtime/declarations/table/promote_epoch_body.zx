@@ -37,11 +37,7 @@ export type Input = {
     ret_obj: u32
 }
 
-export type Output = {
-    state: State,
-    start: u32,
-    count: u32
-}
+export type Output = { state: State, start: u32, count: u32 }
 
 export default function (in: Input): Output {
     const s0 = in.state
@@ -121,33 +117,12 @@ export default function (in: Input): Output {
         value: bcount_val.id
     })
 
-    const b1 = binding({
-        state: b0,
-        name: "new_entries",
-        value: al.alloc_entries
-    })
+    const b1 = binding({ state: b0, name: "new_entries", value: al.alloc_entries })
+    const b2 = binding({ state: b1, name: "new_ctrl", value: al.alloc_ctrl })
+    const b3 = binding({ state: b2, name: "new_slots", value: al.alloc_slots })
 
-    const b2 = binding({
-        state: b1,
-        name: "new_ctrl",
-        value: al.alloc_ctrl
-    })
-
-    const b3 = binding({
-        state: b2,
-        name: "new_slots",
-        value: al.alloc_slots
-    })
-
-    const e0 = expressionStatement({
-        state: b3,
-        value: al.cp_ctrl
-    })
-
-    const e1 = expressionStatement({
-        state: e0,
-        value: al.cp_slots
-    })
+    const e0 = expressionStatement({ state: b3, value: al.cp_ctrl })
+    const e1 = expressionStatement({ state: e0, value: al.cp_slots })
 
     const v0 = variable({
         state: e1,
@@ -157,11 +132,7 @@ export default function (in: Input): Output {
     })
 
     const s4 = whileLoop({
-        state: {
-            ...s3,
-            context: v0,
-            valid: s3.valid && v0.valid
-        },
+        state: { ...s3, context: v0, valid: s3.valid && v0.valid },
         condition: i_lt_len.id,
         body_start: in.prom_start,
         body_count: in.prom_count
@@ -173,20 +144,9 @@ export default function (in: Input): Output {
         value: in.next_bytes
     })
 
-    const r0 = result({
-        state: a0,
-        value: in.ret_obj
-    })
+    const r0 = result({ state: a0, value: in.ret_obj })
 
-    const s5 = {
-        ...s4,
-        context: r0,
-        valid: s4.valid && r0.valid
-    }
+    const s5 = { ...s4, context: r0, valid: s4.valid && r0.valid }
 
-    return {
-        state: s5,
-        start: body_start,
-        count: stmtPos(s5) - body_start
-    }
+    return { state: s5, start: body_start, count: stmtPos(s5) - body_start }
 }

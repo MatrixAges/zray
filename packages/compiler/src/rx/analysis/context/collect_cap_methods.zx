@@ -29,10 +29,7 @@ export default function (in: Input): Output {
     const empty_specs: MatchSpec[] = []
     const prefix_len = capability_method_prefix.length
 
-    return loop({
-        pos: 0,
-        out: empty_specs
-    }, {
+    return loop({ pos: 0, out: empty_specs }, {
         while: c => c.pos < in.fn_externals.length,
         next: c => {
             const ext = in.fn_externals[c.pos]
@@ -57,11 +54,7 @@ export default function (in: Input): Output {
                             pascalToSnake(label) == in.norm_cap
 
                         if (same) {
-                            const method = encoding.sliceBytes(
-                                exp,
-                                sep + 2,
-                                exp.length
-                            )
+                            const method = encoding.sliceBytes(exp, sep + 2, exp.length)
 
                             c.out = c.out.push({
                                 fn_id: integers.narrow(c.pos),

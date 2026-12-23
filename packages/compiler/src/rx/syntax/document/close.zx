@@ -21,66 +21,39 @@ export type Output = State
 export default function (in: Input): Output {
     const offset = in.control.location.offset
 
-    const parsed = name({
-        source: in.source,
-        offset: offset + xml_close_start.length
-    })
+    const parsed = name({ source: in.source, offset: offset + xml_close_start.length })
 
     const end = parsed.end
 
     const matched = equal({
         source: in.source,
         left: in.frame.name,
-        right: {
-            start: offset + xml_close_start.length,
-            end
-        }
+        right: { start: offset + xml_close_start.length, end }
     })
 
-    const state = advance({
-        state: in,
-        count: end - offset
-    })
+    const state = advance({ state: in, count: end - offset })
 
     if (parsed.message != no_diagnostic) {
-        return fail({
-            state,
-            message: parsed.message
-        })
+        return fail({ state, message: parsed.message })
     }
 
     if (!matched) {
-        return fail({
-            state,
-            message: mismatched_closing_tag
-        })
+        return fail({ state, message: mismatched_closing_tag })
     }
 
-    const finish = whitespace({
-        source: state.source,
-        offset: end
-    })
+    const finish = whitespace({ source: state.source, offset: end })
 
     const closed =
         finish < state.source.length && state.source[finish] == ascii_greater_than
 
-    const advanced = advance({
-        state,
-        count: finish - end
-    })
+    const advanced = advance({ state, count: finish - end })
 
     if (!closed) {
-        return fail({
-            state: advanced,
-            message: unexpected_token
-        })
+        return fail({ state: advanced, message: unexpected_token })
     }
 
     return transition({
-        state: advance({
-            state: advanced,
-            count: 1
-        }),
+        state: advance({ state: advanced, count: 1 }),
         phase: Phase.Publish
     })
 }

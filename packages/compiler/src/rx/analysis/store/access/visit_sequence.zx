@@ -19,10 +19,7 @@ export default function (in: Input): Output {
 
     const limit = kind == ExprKind.Map ? count * 2 : count
 
-    return loop({
-        index: 0,
-        reachable
-    }, {
+    return loop({ index: 0, reachable }, {
         while: state => state.index < limit,
         next: state => {
             const target: u64 = tree.extra_data[head + state.index]

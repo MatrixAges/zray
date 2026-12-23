@@ -20,10 +20,7 @@ export default function (in: Input): Output {
         dollar: in.expression.control.token.dollar
     }
 
-    const types = typeStep({
-        state: in.expression.types,
-        token: token
-    })
+    const types = typeStep({ state: in.expression.types, token: token })
 
     const index = types.control.index
 
@@ -67,14 +64,7 @@ export default function (in: Input): Output {
         tree: in.tree,
         frames: in.frames,
         suspended: in.suspended,
-        frame: {
-            ...in.frame,
-            annotation
-        },
-        control: {
-            ...in.control,
-            phase: phase,
-            expression_diagnostic: failed
-        }
+        frame: { ...in.frame, annotation },
+        control: { ...in.control, phase: phase, expression_diagnostic: failed }
     }
 }

@@ -16,22 +16,13 @@ export default function (in: Input): Output {
     const removed_bound = preserveRemoved({
         source: in,
         context: in.context,
-        body: {
-            tags: [],
-            offsets: []
-        }
+        body: { tags: [], offsets: [] }
     })
 
-    const target = prepare({
-        source: in,
-        context: removed_bound.context
-    })
+    const target = prepare({ source: in, context: removed_bound.context })
 
     const full = bind({
-        state: {
-            context: target.context,
-            body: removed_bound.body
-        },
+        state: { context: target.context, body: removed_bound.body },
         value: target.full
     })
 
@@ -43,10 +34,7 @@ export default function (in: Input): Output {
     })
 
     const dst_start = bind({
-        state: {
-            context: dst_start_val.state,
-            body: full.state.body
-        },
+        state: { context: dst_start_val.state, body: full.state.body },
         value: dst_start_val.id
     })
 
@@ -58,10 +46,7 @@ export default function (in: Input): Output {
     })
 
     const dst = bind({
-        state: {
-            context: dst_slice.state,
-            body: dst_start.state.body
-        },
+        state: { context: dst_slice.state, body: dst_start.state.body },
         value: dst_slice.id
     })
 
@@ -73,10 +58,7 @@ export default function (in: Input): Output {
     })
 
     const src = bind({
-        state: {
-            context: src_slice.state,
-            body: dst.state.body
-        },
+        state: { context: src_slice.state, body: dst.state.body },
         value: src_slice.id
     })
 
@@ -111,19 +93,13 @@ export default function (in: Input): Output {
     })
 
     const after_copy = copy({
-        state: {
-            context: rep_dst.state,
-            body: after_shift.body
-        },
+        state: { context: rep_dst.state, body: after_shift.body },
         target: rep_dst.id,
         source: in.source.replacement,
         mem_shared: in.source.shared
     })
 
-    const out_zero = integer({
-        state: after_copy.context,
-        value: 0
-    })
+    const out_zero = integer({ state: after_copy.context, value: 0 })
 
     const updated_slice = slice({
         state: out_zero.state,
@@ -133,11 +109,7 @@ export default function (in: Input): Output {
     })
 
     const wrapped_updated = wrap({
-        state: {
-            ...in,
-            context: updated_slice.state,
-            body: after_copy.body
-        },
+        state: { ...in, context: updated_slice.state, body: after_copy.body },
         value: updated_slice.id,
         owned: true,
         capacity: target.cap
@@ -152,36 +124,24 @@ export default function (in: Input): Output {
 
     const yes_tuple = tuple({
         state: wrapped_removed.state.context,
-        values: [
-            wrapped_updated.id,
-            wrapped_removed.id
-        ]
+        values: [wrapped_updated.id, wrapped_removed.id]
     })
 
     const yes_block = block({
-        state: {
-            context: yes_tuple.state,
-            body: wrapped_removed.state.body
-        },
+        state: { context: yes_tuple.state, body: wrapped_removed.state.body },
         value: yes_tuple.id
     })
 
     const fallback_allocated = allocate({
         ...wrapped_removed.state,
         context: yes_block.state,
-        body: {
-            tags: [],
-            offsets: []
-        }
+        body: { tags: [], offsets: [] }
     })
 
     const fallback_done = result(copies(fallback_allocated))
 
     const no_block = block({
-        state: {
-            context: fallback_done.context,
-            body: fallback_done.body
-        },
+        state: { context: fallback_done.context, body: fallback_done.body },
         value: fallback_done.root
     })
 

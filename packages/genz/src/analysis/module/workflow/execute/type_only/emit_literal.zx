@@ -10,32 +10,17 @@ import { ExpressionsBuiltinName, ExpressionsKind } from "@/printer/model"
 import type { Literal } from "@/analysis/literals"
 import type { AstState } from "@/ast/builder/state"
 
-export type Input = {
-    ast: AstState,
-    literal: Literal
-}
+export type Input = { ast: AstState, literal: Literal }
 
-export type Output = {
-    ast: AstState,
-    root: u32,
-    valid: bool
-}
+export type Output = { ast: AstState, root: u32, valid: bool }
 
 export default function (in: Input): Output {
     const base = astCounts(in.ast).expressions
 
-    const emitted = emit({
-        literal: in.literal,
-        base,
-        type_expr: 0
-    })
+    const emitted = emit({ literal: in.literal, base, type_expr: 0 })
 
     if (!emitted.valid) {
-        return {
-            ast: in.ast,
-            root: 0,
-            valid: false
-        }
+        return { ast: in.ast, root: 0, valid: false }
     }
 
     const floating = in.literal.kind == ExpressionsKind.Float

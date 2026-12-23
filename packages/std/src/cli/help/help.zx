@@ -7,10 +7,7 @@ import formatUsage from "./usage"
 
 import type { CliSpec, OptionSpec } from "../model"
 
-export type Input = {
-    spec: CliSpec,
-    command_id?: u64
-}
+export type Input = { spec: CliSpec, command_id?: u64 }
 
 export type Output = string
 
@@ -32,10 +29,7 @@ export default function (in: Input): Output {
 
     const cmd = spec.commands[id]
 
-    const title = commandPathString({
-        spec,
-        command_id: id
-    })
+    const title = commandPathString({ spec, command_id: id })
 
     const empty_lines: string[] = []
     const cmd_desc = cmd.description.or_empty
@@ -63,10 +57,7 @@ export default function (in: Input): Output {
         _ => strings.concatAll([title, ver])
     }
 
-    const usage_line = formatUsage({
-        spec,
-        command_id: id
-    })
+    const usage_line = formatUsage({ spec, command_id: id })
 
     const base_lines =
         empty_lines.push(header).value.push("").value.push(usage_line).value
@@ -127,10 +118,7 @@ function formatOptionLabel(opt: OptionSpec): string {
 }
 
 function appendCommandsSection(spec: CliSpec, subs: u64[], lines: string[]): string[] {
-    const visible_count = loop({
-        index: 0,
-        count: 0
-    }, {
+    const visible_count = loop({ index: 0, count: 0 }, {
         while: s => s.index < subs.length,
         next: s => {
             const sub_id = subs[s.index]
@@ -152,10 +140,7 @@ function appendCommandsSection(spec: CliSpec, subs: u64[], lines: string[]): str
 
     const with_hdr = lines.push("").value.push("Commands:").value
 
-    return loop({
-        index: 0,
-        out: with_hdr
-    }, {
+    return loop({ index: 0, out: with_hdr }, {
         while: s => s.index < subs.length,
         next: s => {
             const sub_id = subs[s.index]
@@ -170,13 +155,11 @@ function appendCommandsSection(spec: CliSpec, subs: u64[], lines: string[]): str
                     const aliases = sub.aliases.or_empty
                     const alias_note = match {
                         aliases.is_not_empty =>
-                            strings.concatAll(
-                                [
-                                    " (aliases: ",
-                                    strings.join(", ", aliases),
-                                    ")"
-                                ]
-                            ),
+                            strings.concatAll([
+                                " (aliases: ",
+                                strings.join(", ", aliases),
+                                ")"
+                            ]),
                         _ => ""
                     }
 
@@ -205,11 +188,7 @@ function appendCommandsSection(spec: CliSpec, subs: u64[], lines: string[]): str
 function appendOptionsSection(req: OptionsSectionRequest): string[] {
     const { spec, cmd_id, opts, lines } = req
 
-    const pos_lines = loop({
-        index: 0,
-        has_pos: false,
-        out: lines
-    }, {
+    const pos_lines = loop({ index: 0, has_pos: false, out: lines }, {
         while: s => s.index < opts.length,
         next: s => {
             const opt = opts[s.index]
@@ -225,9 +204,11 @@ function appendOptionsSection(req: OptionsSectionRequest): string[] {
                 const desc = opt.description.or_empty
                 const def_val = opt.default_value.or_empty
                 const def_note = match {
-                    def_val.is_not_empty => strings.concatAll(
-                        [" (default: ", def_val, ")"]
-                    ),
+                    def_val.is_not_empty => strings.concatAll([
+                        " (default: ",
+                        def_val,
+                        ")"
+                    ]),
                     _ => ""
                 }
 
@@ -249,10 +230,7 @@ function appendOptionsSection(req: OptionsSectionRequest): string[] {
 
     const with_opt_hdr = pos_lines.out.push("").value.push("Options:").value
 
-    const with_declared = loop({
-        index: 0,
-        out: with_opt_hdr
-    }, {
+    const with_declared = loop({ index: 0, out: with_opt_hdr }, {
         while: s => s.index < opts.length,
         next: s => {
             const opt = opts[s.index]
@@ -263,21 +241,21 @@ function appendOptionsSection(req: OptionsSectionRequest): string[] {
                 const choices = opt.choices.or_empty
                 const choice_note = match {
                     choices.is_not_empty =>
-                        strings.concatAll(
-                            [
-                                " (choices: ",
-                                strings.join(", ", choices),
-                                ")"
-                            ]
-                        ),
+                        strings.concatAll([
+                            " (choices: ",
+                            strings.join(", ", choices),
+                            ")"
+                        ]),
                     _ => ""
                 }
 
                 const def_val = opt.default_value.or_empty
                 const def_note = match {
-                    def_val.is_not_empty => strings.concatAll(
-                        [" (default: ", def_val, ")"]
-                    ),
+                    def_val.is_not_empty => strings.concatAll([
+                        " (default: ",
+                        def_val,
+                        ")"
+                    ]),
                     _ => ""
                 }
 

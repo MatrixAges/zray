@@ -8,15 +8,9 @@ export type Input = State
 export type Output = State
 
 export default function (in: Input): Output {
-    const input = reference({
-        state: in,
-        type_id: in.source.input
-    })
+    const input = reference({ state: in, type_id: in.source.input })
 
-    const output = reference({
-        state: input.state,
-        type_id: in.source.output
-    })
+    const output = reference({ state: input.state, type_id: in.source.output })
 
     return {
         ...output.state,

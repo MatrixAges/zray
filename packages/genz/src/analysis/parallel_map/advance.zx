@@ -12,10 +12,7 @@ export default function (in: Input): Output {
     return match in.cursor.stage {
         Stage.Target => advanceTarget(in),
         Stage.Context => advanceContext(in),
-        _ => {
-            emit: in.emit,
-            cursor: in.cursor
-        }
+        _ => { emit: in.emit, cursor: in.cursor }
     }
 }
 
@@ -26,11 +23,7 @@ function advanceTarget(step: Input): Output {
 
     const conv = match {
         state_active => convertLayout(step.emit, cursor.target_type, receipt),
-        _ => {
-            emit: step.emit,
-            root: receipt,
-            span: empty_span
-        }
+        _ => { emit: step.emit, root: receipt, span: empty_span }
     }
 
     return {
@@ -52,11 +45,7 @@ function advanceContext(step: Input): Output {
 
     const conv = match {
         state_active => convertLayout(step.emit, cursor.ctx_type, receipt),
-        _ => {
-            emit: step.emit,
-            root: receipt,
-            span: empty_span
-        }
+        _ => { emit: step.emit, root: receipt, span: empty_span }
     }
 
     return {

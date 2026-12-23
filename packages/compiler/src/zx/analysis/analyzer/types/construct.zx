@@ -7,27 +7,14 @@ import type { Candidate } from "../../semantic/types"
 import type { TypeHashIndex } from "../../semantic/types/hash_index"
 import type { Prepared } from "../model"
 
-export type Input = {
-    state: Prepared,
-    candidate: Candidate,
-    span: Span
-}
+export type Input = { state: Prepared, candidate: Candidate, span: Span }
 
-export type Output = {
-    state: Prepared,
-    id: u32
-}
+export type Output = { state: Prepared, id: u32 }
 
 export default function (in: Input): Output {
-    const tables = {
-        base: in.state.types.context.base,
-        delta: in.state.types.delta
-    }
+    const tables = { base: in.state.types.context.base, delta: in.state.types.delta }
 
-    if (validateCandidate({
-        tables,
-        candidate: in.candidate
-    })) {
+    if (validateCandidate({ tables, candidate: in.candidate })) {
         return {
             state: {
                 ...in.state,

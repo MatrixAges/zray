@@ -14,19 +14,13 @@ export type Input = {
     fork_id: u32
 }
 
-export type Output = {
-    matched: bool,
-    region: u32
-}
+export type Output = { matched: bool, region: u32 }
 
 export default function (in: Input): Output {
     const zero_u32: u32 = 0
 
     if (in.candidate.arms != in.template.arms) {
-        return {
-            matched: false,
-            region: zero_u32
-        }
+        return { matched: false, region: zero_u32 }
     }
 
     const fork_id: u64 = in.fork_id
@@ -56,10 +50,7 @@ export default function (in: Input): Output {
     })
 
     if (!arm_scan.hit) {
-        return {
-            matched: false,
-            region: 0
-        }
+        return { matched: false, region: 0 }
     }
 
     const same_base = sameArmsWithout({
@@ -71,8 +62,5 @@ export default function (in: Input): Output {
         len: in.template.arms
     })
 
-    return {
-        matched: same_base,
-        region: arm_scan.region
-    }
+    return { matched: same_base, region: arm_scan.region }
 }

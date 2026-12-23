@@ -11,11 +11,7 @@ import type { UpdateInput } from "./model"
 
 export type Input = UpdateInput
 
-export type Output = {
-    search: Search,
-    refreshed?: TypeHashIndex,
-    insertion?: Link
-}
+export type Output = { search: Search, refreshed?: TypeHashIndex, insertion?: Link }
 
 export default function (in: Input): Output {
     const previous = in.base_index ?? empty({})
@@ -27,60 +23,28 @@ export default function (in: Input): Output {
     const key = hash(entry(in.candidate))
 
     if (ready) {
-        const search = find({
-            ...in,
-            base_index: previous,
-            hash: key
-        })
+        const search = find({ ...in, base_index: previous, hash: key })
 
         const insertion: Link? = match {
             search.found => null,
-            _ => link([
-                previous,
-                key
-            ])
+            _ => link([previous, key])
         }
 
-        return {
-            search,
-            refreshed: null,
-            insertion
-        }
+        return { search, refreshed: null, insertion }
     }
 
-    const hashes = extend([
-        in.tables.base,
-        copy(previous.hashes),
-        previous.hashes.length
-    ])
+    const hashes = extend([in.tables.base, copy(previous.hashes), previous.hashes.length])
 
-    const capacity = capacityFor({
-        count: count + 1,
-        limit: max_u64
-    })
+    const capacity = capacityFor({ count: count + 1, limit: max_u64 })
 
-    const fresh = rechain([
-        hashes,
-        capacity
-    ])
+    const fresh = rechain([hashes, capacity])
 
-    const search = find({
-        ...in,
-        base_index: fresh,
-        hash: key
-    })
+    const search = find({ ...in, base_index: fresh, hash: key })
 
     const insertion: Link? = match {
         search.found => null,
-        _ => link([
-            fresh,
-            key
-        ])
+        _ => link([fresh, key])
     }
 
-    return {
-        search,
-        refreshed: fresh,
-        insertion
-    }
+    return { search, refreshed: fresh, insertion }
 }

@@ -7,11 +7,7 @@
     <If on={$in.query.is_not_null}>
         <Call
             module="select"
-            in={{
-                ...$in.columns,
-                ...$in.query,
-                limit: $in.limit
-            }}
+            in={{ ...$in.columns, ...$in.query, limit: $in.limit }}
         />
 
         <Return value={$ctx.select} />
@@ -19,16 +15,10 @@
 
     <Call
         fn="validate"
-        in={{
-            ...$in.columns,
-            format: $in.format,
-            limit: $in.limit
-        }}
+        in={{ ...$in.columns, format: $in.format, limit: $in.limit }}
     />
 
     <Return
-        value={{
-            status: $ctx.validate
-        }}
+        value={{ status: $ctx.validate }}
     />
 </Module>

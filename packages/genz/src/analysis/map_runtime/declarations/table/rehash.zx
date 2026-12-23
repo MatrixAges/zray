@@ -12,10 +12,7 @@ export type Input = State
 export type Output = State
 
 export default function (in: Input): Output {
-    const entries_ty = constSlice({
-        state: in.context,
-        value: in.symbols.entry
-    })
+    const entries_ty = constSlice({ state: in.context, value: in.symbols.entry })
 
     const s0 = {
         ...in,
@@ -87,11 +84,7 @@ export default function (in: Input): Output {
         right: bcount_id
     })
 
-    const entries_len = field({
-        state: z_cond.state,
-        target: entries_id,
-        name: "len"
-    })
+    const entries_len = field({ state: z_cond.state, target: entries_id, name: "len" })
 
     const i_cond = binary({
         state: entries_len.state,
@@ -122,11 +115,7 @@ export default function (in: Input): Output {
     })
 
     const s3 = whileLoop({
-        state: {
-            ...s2,
-            context: z_var,
-            valid: s2.valid && z_var.valid
-        },
+        state: { ...s2, context: z_var, valid: s2.valid && z_var.valid },
         condition: z_cond.id,
         body_start: loops.zero_start,
         body_count: loops.zero_count
@@ -140,11 +129,7 @@ export default function (in: Input): Output {
     })
 
     const s4 = whileLoop({
-        state: {
-            ...s3,
-            context: i_var,
-            valid: s3.valid && i_var.valid
-        },
+        state: { ...s3, context: i_var, valid: s3.valid && i_var.valid },
         condition: i_cond.id,
         body_start: loops.fill_start,
         body_count: loops.fill_count
@@ -154,22 +139,10 @@ export default function (in: Input): Output {
         state: s4,
         name: "rehashBuckets",
         params: [
-            {
-                name: "entries",
-                value: entries_ty.id
-            },
-            {
-                name: "ctrl",
-                value: ctrl_ty.id
-            },
-            {
-                name: "slots",
-                value: slots_ty.id
-            },
-            {
-                name: "bucket_mask",
-                value: in.symbols.u32_prim
-            }
+            { name: "entries", value: entries_ty.id },
+            { name: "ctrl", value: ctrl_ty.id },
+            { name: "slots", value: slots_ty.id },
+            { name: "bucket_mask", value: in.symbols.u32_prim }
         ],
         return_type: in.symbols.void_prim,
         body_start,

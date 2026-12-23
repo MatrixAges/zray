@@ -5,10 +5,7 @@ import explicitName from "../explicit_name"
 
 import type { Input, Outcome } from "./model"
 
-export type Output = {
-    handled: bool,
-    outcome: Outcome
-}
+export type Output = { handled: bool, outcome: Outcome }
 
 export default function (in: Input): Output {
     const gen_idx = in.generator_module
@@ -50,19 +47,13 @@ export default function (in: Input): Output {
             constants: [],
             functions: [],
             reexports: [],
-            generator_import: {
-                name: local_name,
-                module_idx: gen_idx
-            }
+            generator_import: { name: local_name, module_idx: gen_idx }
         }
     }
 }
 
 function hasDefaultSource(input: Input): bool {
-    return loop({
-        row: 0,
-        found: false
-    }, {
+    return loop({ row: 0, found: false }, {
         while: state => !state.found && state.row < input.names.count,
         next: state => {
             if (explicitName([input.names, state.row]).original == default_export) {

@@ -61,11 +61,7 @@ export default function (in: Input): Output {
     })
 
     if (const_res.state.diagnostic.message.is_not_empty) {
-        return failOutput(
-            const_res.state.delta,
-            in.exports,
-            const_res.state.diagnostic
-        )
+        return failOutput(const_res.state.delta, in.exports, const_res.state.diagnostic)
     }
 
     const adap_res = resolveAdapters({
@@ -87,11 +83,7 @@ export default function (in: Input): Output {
     })
 
     if (slice_res.state.diagnostic.message.is_not_empty) {
-        return failOutput(
-            slice_res.state.delta,
-            in.exports,
-            slice_res.state.diagnostic
-        )
+        return failOutput(slice_res.state.delta, in.exports, slice_res.state.diagnostic)
     }
 
     const red_res = resolveReducers({
@@ -102,11 +94,7 @@ export default function (in: Input): Output {
     })
 
     if (red_res.state.diagnostic.message.is_not_empty) {
-        return failOutput(
-            red_res.state.delta,
-            in.exports,
-            red_res.state.diagnostic
-        )
+        return failOutput(red_res.state.delta, in.exports, red_res.state.diagnostic)
     }
 
     const sel_res = resolveAdapterSelectors({
@@ -121,17 +109,10 @@ export default function (in: Input): Output {
         return failOutput(red_res.state.delta, in.exports, sel_res.diagnostic)
     }
 
-    const act_res = resolveActions({
-        raw_actions: in.raw_actions,
-        state: red_res.state
-    })
+    const act_res = resolveActions({ raw_actions: in.raw_actions, state: red_res.state })
 
     if (act_res.state.diagnostic.message.is_not_empty) {
-        return failOutput(
-            act_res.state.delta,
-            in.exports,
-            act_res.state.diagnostic
-        )
+        return failOutput(act_res.state.delta, in.exports, act_res.state.diagnostic)
     }
 
     const ctx_res = resolveContexts({

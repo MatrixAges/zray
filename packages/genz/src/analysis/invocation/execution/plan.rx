@@ -22,10 +22,7 @@
 
     <Call
         module="select"
-        in={{
-            policy: $ctx.policy.policy,
-            pointer: $in.pointer
-        }}
+        in={{ policy: $ctx.policy.policy, pointer: $in.pointer }}
     />
 
     <If on={$ctx.select.regular.is_not_null}>
@@ -37,10 +34,7 @@
 
             <Call
                 fn="access_request"
-                in={{
-                    store: $in.store,
-                    function: $in.reference.id
-                }}
+                in={{ store: $in.store, function: $in.reference.id }}
             />
 
             <Call
@@ -54,10 +48,7 @@
 
             <Call
                 fn="store_access"
-                in={{
-                    pointer: $in.pointer,
-                    store: $ctx.access_request
-                }}
+                in={{ pointer: $in.pointer, store: $ctx.access_request }}
             />
 
             <Call
@@ -154,10 +145,7 @@
             target: {
                 unchecked_load16: false,
                 shared: $in.shared,
-                reference: {
-                    ...$in.reference,
-                    variant: $ctx.build.variant
-                },
+                reference: { ...$in.reference, variant: $ctx.build.variant },
                 scratch: $in.scratch,
                 io: false,
                 process: false,

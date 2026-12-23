@@ -3,17 +3,11 @@ import { scalar_void } from "core/type_table/const"
 import type { SavedReturn } from "../model"
 import type { TaskOutputRequest as Output } from "../operation"
 
-export type Input = {
-    parent?: SavedReturn,
-    parallel: bool
-}
+export type Input = { parent?: SavedReturn, parallel: bool }
 
 export default function (in: Input): Output {
     const parent = in.parent
     const fallthrough = in.parallel && parent.is_not_null && !parent.child_returned
 
-    return {
-        parallel: in.parallel,
-        default_type: fallthrough ? scalar_void : null
-    }
+    return { parallel: in.parallel, default_type: fallthrough ? scalar_void : null }
 }

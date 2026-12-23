@@ -17,34 +17,19 @@ export default function (in: Input): Output {
     if (!in.tree.ast.stateful) {
         const arena = path({
             state: in.tree.ast.context,
-            path: [
-                context_name,
-                sync_arena_name
-            ]
+            path: [context_name, sync_arena_name]
         })
 
-        const pointer = address({
-            state: arena.state,
-            value: arena.id
-        })
+        const pointer = address({ state: arena.state, value: arena.id })
 
         const reset = invoke({
-            state: {
-                ...in.tree,
-                ast.context: pointer.state
-            },
-            path: [
-                api_name,
-                reset_sync_arena_name
-            ],
+            state: { ...in.tree, ast.context: pointer.state },
+            path: [api_name, reset_sync_arena_name],
             arguments: [pointer.id],
             fallible: false
         })
 
-        const deferred = deferValue({
-            state: reset.state,
-            id: reset.id
-        })
+        const deferred = deferValue({ state: reset.state, id: reset.id })
 
         return {
             ...in,
@@ -69,10 +54,7 @@ export default function (in: Input): Output {
             ast.context: constructed.state.ast.context,
             ast.statements: declared
         },
-        path: [
-            request_name,
-            deinit_name
-        ],
+        path: [request_name, deinit_name],
         arguments: [],
         fallible: false
     })

@@ -26,101 +26,52 @@ export default function (in: Input): Output {
     const count = s.source.objects.count
     const writable = s.source.objects.writable
 
-    const seal_loop = loop({
-        ctx: s.context,
-        stmts: s.statements,
-        i: 0
-    }, {
+    const seal_loop = loop({ ctx: s.context, stmts: s.statements, i: 0 }, {
         while: c => c.i < count,
         next: c => {
             if (writable[c.i]) {
-                const sn = name({
-                    prefix: store_prefix.bytes,
-                    index: c.i
-                })
-                const vn = name({
-                    prefix: version_prefix.bytes,
-                    index: c.i
-                })
+                const sn = name({ prefix: store_prefix.bytes, index: c.i })
+                const vn = name({ prefix: version_prefix.bytes, index: c.i })
                 const init_id = identifier({
                     state: c.ctx,
-                    name: name({
-                        prefix: initial_prefix.bytes,
-                        index: c.i
-                    })
+                    name: name({ prefix: initial_prefix.bytes, index: c.i })
                 })
                 const out_t = field({
                     state: init_id.state,
                     target: init_id.id,
                     name: output_name.bytes
                 })
-                const nr_s = field({
-                    state: out_t.state,
-                    target: in.next_id,
-                    name: sn
-                })
+                const nr_s = field({ state: out_t.state, target: in.next_id, name: sn })
                 const seal_c = call({
                     state: nr_s.state,
                     callee: in.seal_fn,
-                    arguments: [
-                        out_t.id,
-                        nr_s.id
-                    ],
+                    arguments: [out_t.id, nr_s.id],
                     fallible: false
                 })
-                const pr_v = field({
-                    state: seal_c.state,
-                    target: in.prev_id,
-                    name: vn
-                })
+                const pr_v = field({ state: seal_c.state, target: in.prev_id, name: vn })
                 const inc_v = binary({
                     state: pr_v.state,
                     operator: Op.Add,
                     left: pr_v.id,
                     right: in.one
                 })
-                const nr_v = field({
-                    state: inc_v.state,
-                    target: in.next_id,
-                    name: vn
-                })
-                const idx_l = integer({
-                    state: nr_v.state,
-                    value: c.i
-                })
+                const nr_v = field({ state: inc_v.state, target: in.next_id, name: vn })
+                const idx_l = integer({ state: nr_v.state, value: c.i })
                 const d_at = subscript({
                     state: idx_l.state,
                     target: in.dirty_id,
                     index: idx_l.id
                 })
                 const sc = open(c.stmts)
-                const b0 = evaluate({
-                    state: sc.state,
-                    value: seal_c.id,
-                    discard: false
-                })
-                const b1 = assignment({
-                    state: b0,
-                    target: nr_v.id,
-                    value: inc_v.id
-                })
+                const b0 = evaluate({ state: sc.state, value: seal_c.id, discard: false })
+                const b1 = assignment({ state: b0, target: nr_v.id, value: inc_v.id })
                 c.ctx = d_at.state
-                c.stmts = branch({
-                    scope: {
-                        ...sc,
-                        state: b1
-                    },
-                    condition: d_at.id
-                })
+                c.stmts = branch({ scope: { ...sc, state: b1 }, condition: d_at.id })
             }
 
             c.i += 1
         }
     })
 
-    return {
-        ...s,
-        context: seal_loop.ctx,
-        statements: seal_loop.stmts
-    }
+    return { ...s, context: seal_loop.ctx, statements: seal_loop.stmts }
 }

@@ -6,10 +6,7 @@ import type { Span, State } from "./model"
 
 export type Input = State
 
-export type Output = {
-    span: Span,
-    path: ResourcePath
-}
+export type Output = { span: Span, path: ResourcePath }
 
 export default function (in: Input): Output {
     const { input, owner, index } = in
@@ -26,11 +23,7 @@ export default function (in: Input): Output {
             end: memory.readColumnIndex(references.ends, index),
             path: memory.readTextColumn(references.paths, index, false).or_empty
         },
-        _ => {
-            start: 0,
-            end: 0,
-            path: ""
-        }
+        _ => { start: 0, end: 0, path: "" }
     }
 
     return {

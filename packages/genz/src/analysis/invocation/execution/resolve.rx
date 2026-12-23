@@ -6,11 +6,7 @@
     <If on={$in.local.is_not_null}>
         <Call
             fn="local_candidate"
-            in={{
-                source: $in.source,
-                expressions: $in.expressions,
-                local: $in.local
-            }}
+            in={{ source: $in.source, expressions: $in.expressions, local: $in.local }}
         />
 
         <Call fn="../../value/locals/optional" />
@@ -21,10 +17,7 @@
 
         <Call
             fn="read_call"
-            in={{
-                expressions: $in.expressions,
-                id: $in.local.value
-            }}
+            in={{ expressions: $in.expressions, id: $in.local.value }}
         />
 
         <Return value={$ctx.read_call} />
@@ -33,10 +26,7 @@
     <If on={$in.expression.is_not_null}>
         <Call
             fn="read_call"
-            in={{
-                expressions: $in.expressions,
-                id: $in.expression
-            }}
+            in={{ expressions: $in.expressions, id: $in.expression }}
         />
 
         <Return value={$ctx.read_call} />

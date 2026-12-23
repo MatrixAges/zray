@@ -5,10 +5,7 @@ import { ExpressionsBinaryOperator } from "../../printer/model"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const stopped = boolean({
-        state: in.context,
-        value: !in.identity
-    })
+    const stopped = boolean({ state: in.context, value: !in.identity })
 
     const stop = breakValue({
         table: in.stop,
@@ -17,10 +14,7 @@ export default function (in: Input): Output {
         value: stopped.id
     })
 
-    const identity = boolean({
-        state: stopped.state,
-        value: in.identity
-    })
+    const identity = boolean({ state: stopped.state, value: in.identity })
 
     const comparison = binary({
         state: identity.state,

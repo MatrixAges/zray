@@ -10,52 +10,26 @@ import executeValue from "./execute_value"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const input = path({
-        state: in.tree.ast.context,
-        path: [input_name]
-    })
+    const input = path({ state: in.tree.ast.context, path: [input_name] })
 
     const called = executeValue({
-        state: {
-            ...in.tree,
-            ast.context: input.state
-        },
+        state: { ...in.tree, ast.context: input.state },
         input: input.id
     })
 
     const io_path: string[] = match {
-        in.tree.ast.stateful => [
-            context_type,
-            state_name,
-            requires_io
-        ],
-        _ => [
-            application_name,
-            requires_io
-        ]
+        in.tree.ast.stateful => [context_type, state_name, requires_io],
+        _ => [application_name, requires_io]
     }
 
     const proc_path: string[] = match {
-        in.tree.ast.stateful => [
-            context_type,
-            state_name,
-            requires_process
-        ],
-        _ => [
-            application_name,
-            requires_process
-        ]
+        in.tree.ast.stateful => [context_type, state_name, requires_process],
+        _ => [application_name, requires_process]
     }
 
-    const io = path({
-        state: called.state.ast.context,
-        path: io_path
-    })
+    const io = path({ state: called.state.ast.context, path: io_path })
 
-    const process = path({
-        state: io.state,
-        path: proc_path
-    })
+    const process = path({ state: io.state, path: proc_path })
 
     const needed = binary({
         state: process.state,
@@ -80,9 +54,5 @@ export default function (in: Input): Output {
         mutable: false
     })
 
-    return {
-        ...in,
-        tree.ast.context: value.state,
-        tree.ast.statements: bound
-    }
+    return { ...in, tree.ast.context: value.state, tree.ast.statements: bound }
 }

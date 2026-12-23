@@ -4,16 +4,9 @@ import columns from "memory/columns"
 
 import type { CallReferences } from "./model"
 
-export type Input = {
-    references: CallReferences,
-    index: u64
-}
+export type Input = { references: CallReferences, index: u64 }
 
-export type Reference = {
-    value: string,
-    line: u64,
-    column: u64
-}
+export type Reference = { value: string, line: u64, column: u64 }
 
 export type Output = Reference?
 
@@ -40,21 +33,11 @@ export default function (in: Input): Output {
 
     const width = references.attribute_size
 
-    const field = {
-        bytes: row,
-        count: 1,
-        stride: width
-    }
+    const field = { bytes: row, count: 1, stride: width }
 
     return {
         value: columns.readBorrowedRowText(row, references.value, false).or_empty,
-        line: memory.readColumnIndex({
-            ...field,
-            offset: references.line
-        }, 0),
-        column: memory.readColumnIndex({
-            ...field,
-            offset: references.column
-        }, 0)
+        line: memory.readColumnIndex({ ...field, offset: references.line }, 0),
+        column: memory.readColumnIndex({ ...field, offset: references.column }, 0)
     }
 }

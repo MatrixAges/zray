@@ -32,58 +32,29 @@ import type { State as Input, State as Output } from "./model"
 export default function (in: Input): Output {
     const arena_t = standardField({
         state: in.context,
-        path: [
-            heap_name,
-            arena_allocator_name
-        ]
+        path: [heap_name, arena_allocator_name]
     })
 
     const arena_ptr = constPointer({
-        state: {
-            ...in,
-            context: arena_t.state
-        },
+        state: { ...in, context: arena_t.state },
         value: arena_t.id
     })
 
-    const usize_t = primitive({
-        state: arena_ptr.state.context,
-        value: P.Usize
-    })
+    const usize_t = primitive({ state: arena_ptr.state.context, value: P.Usize })
 
-    const bool_t = primitive({
-        state: usize_t.state,
-        value: P.Bool
-    })
+    const bool_t = primitive({ state: usize_t.state, value: P.Bool })
 
-    const arena_id = identifier({
-        state: bool_t.state,
-        name: "arena"
-    })
-
-    const addr_id = identifier({
-        state: arena_id.state,
-        name: "address"
-    })
+    const arena_id = identifier({ state: bool_t.state, name: "arena" })
+    const addr_id = identifier({ state: arena_id.state, name: "address" })
 
     const used_list = member({
         state: addr_id.state,
         target: arena_id.id,
-        path: [
-            "state",
-            "used_list"
-        ]
+        path: ["state", "used_list"]
     })
 
-    const it_id = identifier({
-        state: used_list.state,
-        name: "it"
-    })
-
-    const node_id = identifier({
-        state: it_id.state,
-        name: "node"
-    })
+    const it_id = identifier({ state: used_list.state, name: "it" })
+    const node_id = identifier({ state: it_id.state, name: "node" })
 
     const node_ptr_int = builtin({
         state: node_id.state,
@@ -91,10 +62,7 @@ export default function (in: Input): Output {
         arguments: [node_id.id]
     })
 
-    const node_deref = dereference({
-        state: node_ptr_int.state,
-        value: node_id.id
-    })
+    const node_deref = dereference({ state: node_ptr_int.state, value: node_id.id })
 
     const node_type = builtin({
         state: node_deref.state,
@@ -115,10 +83,7 @@ export default function (in: Input): Output {
         right: node_size.id
     })
 
-    const start_id = identifier({
-        state: start_expr.state,
-        name: "start"
-    })
+    const start_id = identifier({ state: start_expr.state, name: "start" })
 
     const end_idx = field({
         state: start_id.state,
@@ -154,21 +119,10 @@ export default function (in: Input): Output {
         right: lt.id
     })
 
-    const yes = boolean({
-        state: cond.state,
-        value: true
-    })
+    const yes = boolean({ state: cond.state, value: true })
+    const no = boolean({ state: yes.state, value: false })
 
-    const no = boolean({
-        state: yes.state,
-        value: false
-    })
-
-    const next_node = field({
-        state: no.state,
-        target: node_id.id,
-        name: "next"
-    })
+    const next_node = field({ state: no.state, target: node_id.id, name: "next" })
 
     const s0 = binding({
         state: arena_ptr.state.statements,
@@ -190,39 +144,20 @@ export default function (in: Input): Output {
 
     const if_scope = open(w_s1)
 
-    const if_body = result({
-        state: if_scope.state,
-        value: yes.id
-    })
+    const if_body = result({ state: if_scope.state, value: yes.id })
 
-    const w_s2 = branch({
-        scope: {
-            ...if_scope,
-            state: if_body
-        },
-        condition: cond.id
-    })
+    const w_s2 = branch({ scope: { ...if_scope, state: if_body }, condition: cond.id })
 
-    const w_s3 = assignment({
-        state: w_s2,
-        target: it_id.id,
-        value: next_node.id
-    })
+    const w_s3 = assignment({ state: w_s2, target: it_id.id, value: next_node.id })
 
     const looped = whileLoop({
-        scope: {
-            ...w_scope,
-            state: w_s3
-        },
+        scope: { ...w_scope, state: w_s3 },
         columns: arena_ptr.state.loops,
         condition: it_id.id,
         capture: "node"
     })
 
-    const done = result({
-        state: looped.state,
-        value: no.id
-    })
+    const done = result({ state: looped.state, value: no.id })
 
     const st_one = addFunction({
         state: {
@@ -232,14 +167,8 @@ export default function (in: Input): Output {
             loops: looped.columns
         },
         name: "arenaContainsOne",
-        names: [
-            "arena",
-            "address"
-        ],
-        types: [
-            arena_ptr.id,
-            usize_t.id
-        ],
+        names: ["arena", "address"],
+        types: [arena_ptr.id, usize_t.id],
         return_type: bool_t.id,
         exported: false,
         root: true

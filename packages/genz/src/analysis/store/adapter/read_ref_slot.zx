@@ -33,26 +33,12 @@ export default function (in: Input): Output {
         return in
     }
 
-    const self = identifier({
-        state: state.context,
-        name: self_name.bytes
-    })
+    const self = identifier({ state: state.context, name: self_name.bytes })
 
-    const parent = field({
-        state: self.state,
-        target: self.id,
-        name: parent_name.bytes
-    })
+    const parent = field({ state: self.state, target: self.id, name: parent_name.bytes })
 
-    const slot = identifier({
-        state: parent.state,
-        name: slot_parameter.bytes
-    })
-
-    const word = primitive({
-        state: slot.state,
-        value: ExpressionsPrimitive.Usize
-    })
+    const slot = identifier({ state: parent.state, name: slot_parameter.bytes })
+    const word = primitive({ state: slot.state, value: ExpressionsPrimitive.Usize })
 
     const collected = collectSlots({
         context: word.state,
@@ -62,10 +48,7 @@ export default function (in: Input): Output {
         mapping: state.source.mapping
     })
 
-    const self_tuple = tuple({
-        state: collected.context,
-        values: collected.self_slots
-    })
+    const self_tuple = tuple({ state: collected.context, values: collected.self_slots })
 
     const parent_tuple = tuple({
         state: self_tuple.state,
@@ -84,16 +67,9 @@ export default function (in: Input): Output {
         arguments: [selected.id]
     })
 
-    const mapping = slots({
-        state: payload_type.state,
-        slots: state.source.mapping
-    })
+    const mapping = slots({ state: payload_type.state, slots: state.source.mapping })
 
-    const mapped = index({
-        state: mapping.state,
-        target: mapping.id,
-        index: slot.id
-    })
+    const mapped = index({ state: mapping.state, target: mapping.id, index: slot.id })
 
     const forwarded = invokeZx({
         state: mapped.state,
@@ -155,10 +131,7 @@ export default function (in: Input): Output {
         state.source.bases.statement_base +
         integers.narrow(with_union.statements.tags.length)
 
-    const context = result({
-        state: with_union,
-        value: resolved.id
-    })
+    const context = result({ state: with_union, value: resolved.id })
 
     const declared = declaration({
         table: state.declarations,
@@ -183,25 +156,13 @@ export default function (in: Input): Output {
         ...in,
         state: {
             ...state,
-            extra: {
-                ...state.extra,
-                ...ret_union.table.omit("tags", "offsets")
-            },
-            context: {
-                ...context,
-                valid: context.valid && declared.valid
-            },
+            extra: { ...state.extra, ...ret_union.table.omit("tags", "offsets") },
+            context: { ...context, valid: context.valid && declared.valid },
             declarations: declared.table,
             fields: appendFields({
                 table: state.fields,
-                names: [
-                    self_name.bytes,
-                    slot_parameter.bytes
-                ],
-                values: [
-                    self_type.id,
-                    word.id
-                ],
+                names: [self_name.bytes, slot_parameter.bytes],
+                values: [self_type.id, word.id],
                 comptime_parameter: 1
             })
         }

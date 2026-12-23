@@ -17,10 +17,7 @@ export default function (in: Input): Output {
 
     const parts: string[] = [`${prefix}[\n`]
 
-    const rows = loop({
-        index: 0,
-        parts
-    }, {
+    const rows = loop({ index: 0, parts }, {
         while: state => state.index < packages.length,
         next: state => {
             const item = packages[state.index]
@@ -33,10 +30,7 @@ export default function (in: Input): Output {
             const start = `    {\n      "name": ${name},\n      "versions": [\n`
             state.parts = state.parts.push(start).value
 
-            state.parts = loop({
-                row: 0,
-                parts: state.parts
-            }, {
+            state.parts = loop({ row: 0, parts: state.parts }, {
                 while: entries => entries.row < item.versions.length,
                 next: entries => {
                     const release = item.versions[entries.row]

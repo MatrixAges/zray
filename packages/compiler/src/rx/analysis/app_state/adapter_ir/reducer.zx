@@ -21,10 +21,7 @@ import type { Expressions } from "core/expression_table/model"
 import type { Symbols } from "core/symbol_table/model"
 import type { Env, Program as Out, ResolvedInput } from "./model"
 
-export type Input = {
-    input: ResolvedInput,
-    op: AdapterReducerOp
-}
+export type Input = { input: ResolvedInput, op: AdapterReducerOp }
 
 export type Output = Out
 
@@ -206,10 +203,11 @@ function sym(table: Symbols, name: string, type_id: u32): { table: Symbols, id: 
     })
 }
 
-function refNode(table: Expressions, sym_id: u32, type_id: u32): {
+function refNode(
     table: Expressions,
-    id: u32
-} {
+    sym_id: u32,
+    type_id: u32
+): { table: Expressions, id: u32 } {
     return valueExpr({
         table,
         metadata: { type_id, span_start: 0, span_end: 0 },
@@ -233,10 +231,11 @@ function fldNode(table: Expressions, spec: {
     })
 }
 
-function copyNode(table: Expressions, operand: u32, type_id: u32): {
+function copyNode(
     table: Expressions,
-    id: u32
-} {
+    operand: u32,
+    type_id: u32
+): { table: Expressions, id: u32 } {
     return unary({
         table,
         metadata: { type_id, span_start: 0, span_end: 0 },
@@ -254,10 +253,11 @@ function notNode(table: Expressions, operand: u32): { table: Expressions, id: u3
     })
 }
 
-function hasNode(table: Expressions, map_expr: u32, key_expr: u32): {
+function hasNode(
     table: Expressions,
-    id: u32
-} {
+    map_expr: u32,
+    key_expr: u32
+): { table: Expressions, id: u32 } {
     return collection({
         table,
         metadata: { type_id: type_id_bool, span_start: 0, span_end: 0 },

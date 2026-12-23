@@ -20,10 +20,7 @@ export type Expressions = TableExpressions.Pick(
 
 export type Input = [Expressions, u32]
 
-export type Output = {
-    allocated: bool,
-    previous?: u32
-}
+export type Output = { allocated: bool, previous?: u32 }
 
 export default function (in: Input): Output {
     const [table, id] = in
@@ -33,10 +30,7 @@ export default function (in: Input): Output {
     const rhs = table.rhs[row]
 
     if (kind == ExpressionKind.ListUpdate) {
-        return {
-            allocated: false,
-            previous: rhs
-        }
+        return { allocated: false, previous: rhs }
     }
 
     if (kind == ExpressionKind.ListOperation) {

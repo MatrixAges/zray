@@ -1,20 +1,14 @@
 import type { Output as Decision } from "./bind"
 import type { BindingWalk as Output } from "./workflow"
 
-export type Input = {
-    walk: Output,
-    result: Decision
-}
+export type Input = { walk: Output, result: Decision }
 
 export default function (in: Input): Output {
     const { walk, result } = in
     const { resolved } = result
 
     if (resolved.is_null) {
-        return {
-            ...walk,
-            status: result.status
-        }
+        return { ...walk, status: result.status }
     }
 
     return {

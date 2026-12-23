@@ -6,10 +6,7 @@
     <If on={$in.files.is_not_null}>
         <Call
             module="../../../../genz/analysis/partition/root/indexed"
-            in={{
-                paths: $in.files.original_paths,
-                names: $in.files.original_names
-            }}
+            in={{ paths: $in.files.original_paths, names: $in.files.original_names }}
         />
 
         <Call fn="../../partition/print" />
@@ -19,11 +16,7 @@
         <If on={$ctx.render_checked.is_not_null}>
             <Call
                 fn="record_file"
-                in={[
-                    $in.rendered,
-                    $in.row,
-                    $ctx.render_checked
-                ]}
+                in={[$in.rendered, $in.row, $ctx.render_checked]}
             />
 
             <Return value={$ctx.record_file} />

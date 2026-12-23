@@ -2,9 +2,7 @@
     <Type from="model" as="Workspace" />
 
     <Args
-        in={Workspace.Patterns & {
-            path: string
-        }}
+        in={Workspace.Patterns & { path: string }}
         out={string[]}
     />
 
@@ -14,20 +12,13 @@
 
     <Call
         module="../choose"
-        in={{
-            patterns: $in.patterns,
-            path: $in.path,
-            name: $ctx.basename
-        }}
+        in={{ patterns: $in.patterns, path: $in.path, name: $ctx.basename }}
     />
 
     <If on={$ctx.choose.included}>
         <Call
             fn="record_path"
-            in={{
-                discovered: $state.state.discovered,
-                path: $in.path
-            }}
+            in={{ discovered: $state.state.discovered, path: $in.path }}
         />
     </If>
 

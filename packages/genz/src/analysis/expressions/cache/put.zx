@@ -4,10 +4,7 @@ export default function (in: Input): Output {
     const index: u64 = in.key
     const gen = in.state.current_gen.is_zero ? 1 : in.state.current_gen
 
-    const extended = loop({
-        gens: in.state.gens,
-        values: in.state.values
-    }, {
+    const extended = loop({ gens: in.state.gens, values: in.state.values }, {
         while: current => current.gens.length <= index,
         next: current => {
             current.gens = current.gens.push(0).value

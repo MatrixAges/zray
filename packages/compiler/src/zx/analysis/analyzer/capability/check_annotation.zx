@@ -3,11 +3,7 @@ import containsCapability from "./contains"
 import type { Span } from "@/zx/frontend/lexer"
 import type { Prepared } from "../model"
 
-export type Input = {
-    state: Prepared,
-    id: u32,
-    span: Span
-}
+export type Input = { state: Prepared, id: u32, span: Span }
 
 export type Output = Prepared
 
@@ -17,10 +13,7 @@ export default function (in: Input): Output {
     }
 
     const check = containsCapability({
-        tables: {
-            base: in.state.types.context.base,
-            delta: in.state.types.delta
-        },
+        tables: { base: in.state.types.context.base, delta: in.state.types.delta },
         id: in.id
     })
 

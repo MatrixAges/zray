@@ -12,11 +12,7 @@ export type Input = {
     type_id: u32
 }
 
-export type Output = {
-    status: Status,
-    module_name?: string,
-    row?: u64
-}
+export type Output = { status: Status, module_name?: string, row?: u64 }
 
 export default function (in: Input): Output {
     const { initializers, path } = in
@@ -33,26 +29,18 @@ export default function (in: Input): Output {
     }
 
     if (row.is_null) {
-        return {
-            status: Status.Missing
-        }
+        return { status: Status.Missing }
     }
 
     const requested = in.type_names[in.type_id]
 
-    if (
-        (memory.readTextColumn(initializers.types, row, false).or_empty) != requested
-    ) {
-        return {
-            status: Status.InvalidType
-        }
+    if ((memory.readTextColumn(initializers.types, row, false).or_empty) != requested) {
+        return { status: Status.InvalidType }
     }
 
     return {
         status: Status.Found,
-        module_name: (
-            memory.readTextColumn(initializers.modules, row, false).or_empty
-        ),
+        module_name: (memory.readTextColumn(initializers.modules, row, false).or_empty),
         row
     }
 }

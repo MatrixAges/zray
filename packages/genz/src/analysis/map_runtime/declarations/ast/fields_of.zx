@@ -2,25 +2,14 @@ import { field } from "@/ast/context"
 
 import type { State } from "@/ast/context"
 
-export type Input = {
-    state: State,
-    target: u32,
-    names: string[]
-}
+export type Input = { state: State, target: u32, names: string[] }
 
-export type Output = {
-    state: State,
-    ids: u32[]
-}
+export type Output = { state: State, ids: u32[] }
 
 export default function (in: Input): Output {
     const empty: u32[] = []
 
-    return loop({
-        state: in.state,
-        ids: empty,
-        pos: 0
-    }, {
+    return loop({ state: in.state, ids: empty, pos: 0 }, {
         while: cur => cur.pos < in.names.length,
         next: cur => {
             const node = field({

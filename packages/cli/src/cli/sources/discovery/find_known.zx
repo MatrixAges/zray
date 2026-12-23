@@ -4,10 +4,7 @@ import { get } from "../../core/bytes/index"
 
 import type { KnownSources } from "./model"
 
-export type Input = {
-    known?: KnownSources,
-    path: string
-}
+export type Input = { known?: KnownSources, path: string }
 
 export type Output = u8[]?
 
@@ -18,10 +15,7 @@ export default function (in: Input): Output {
         return null
     }
 
-    const row = get({
-        index: known.index,
-        key: in.path.bytes
-    })
+    const row = get({ index: known.index, key: in.path.bytes })
 
     if (row.is_null) {
         return null

@@ -19,10 +19,7 @@ export type Input = {
 export default function (in: Input): Output {
     const state = in.state
 
-    const table = loop({
-        fields: state.fields,
-        index: 0
-    }, {
+    const table = loop({ fields: state.fields, index: 0 }, {
         while: current => current.index < in.names.length,
         next: current => {
             current.fields = appendField({
@@ -36,10 +33,7 @@ export default function (in: Input): Output {
         return: current => current.fields
     })
 
-    const body = close(result({
-        state: state.statements,
-        value: in.value
-    }))
+    const body = close(result({ state: state.statements, value: in.value }))
 
     const fn = declaration({
         base: integers.narrow(state.declarations.tags.length),

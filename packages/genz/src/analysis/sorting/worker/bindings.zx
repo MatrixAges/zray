@@ -6,16 +6,9 @@ import { left_name, right_name } from "../functions/const"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const names = [
-        left_name,
-        right_name
-    ]
+    const names = [left_name, right_name]
 
-    const result = loop({
-        table: in.bindings,
-        valid: in.context.valid,
-        index: 0
-    }, {
+    const result = loop({ table: in.bindings, valid: in.context.valid, index: 0 }, {
         while: current => current.index < names.length,
         next: current => {
             const used = in.source.used[current.index]
@@ -31,11 +24,7 @@ export default function (in: Input): Output {
                 offset
             })
 
-            current.table = {
-                ...current.table,
-                tags: row.tags,
-                offsets: row.offsets
-            }
+            current.table = { ...current.table, tags: row.tags, offsets: row.offsets }
 
             if (used) {
                 current.table = {
@@ -50,9 +39,7 @@ export default function (in: Input): Output {
                         current.table.constant_value.push(
                             in.source.elements[current.index]
                         ).value,
-                    constant_exported: current.table.constant_exported.push(
-                        false
-                    ).value
+                    constant_exported: current.table.constant_exported.push(false).value
                 }
             } else {
                 current.table = {
@@ -70,9 +57,5 @@ export default function (in: Input): Output {
         return: current => current
     })
 
-    return {
-        ...in,
-        bindings: result.table,
-        context.valid: result.valid
-    }
+    return { ...in, bindings: result.table, context.valid: result.valid }
 }

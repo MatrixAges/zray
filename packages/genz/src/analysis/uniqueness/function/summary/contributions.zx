@@ -13,15 +13,8 @@ import type {
 } from "./model"
 
 export default function (in: Input): Output {
-    const passed: Contributions = {
-        callees: [],
-        guarantees: []
-    }
-
-    const pending: Pending = {
-        updates: [],
-        buckets: []
-    }
+    const passed: Contributions = { callees: [], guarantees: [] }
+    const pending: Pending = { updates: [], buckets: [] }
 
     const base_context = in.source.context
     const body = base_context.body
@@ -69,10 +62,7 @@ export default function (in: Input): Output {
 
             const callee = expressions.extra[lhs]
             const count =
-                memory.readColumnIndex(
-                    outer_scope.input_lengths,
-                    callee
-                )
+                memory.readColumnIndex(outer_scope.input_lengths, callee)
             const levels: u8[] = []
             const argument = expressions.extra[lhs + 1]
             const arg_root = argument + outer_scope.symbols

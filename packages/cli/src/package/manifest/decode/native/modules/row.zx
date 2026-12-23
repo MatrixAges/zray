@@ -19,10 +19,7 @@ import type { Diagnostic, Input as Value } from "../../value"
 
 export type Input = Value
 
-export type Record = NativeModule & {
-    index: u64,
-    problem?: Diagnostic
-}
+export type Record = NativeModule & { index: u64, problem?: Diagnostic }
 
 export type Output = [NativeModule?, Diagnostic?]
 
@@ -53,10 +50,7 @@ export default function (in: Input): Output {
                 document,
                 id: pairs[pair.index + 1]
             })
-            const value = {
-                document,
-                node: item
-            }
+            const value = { document, node: item }
             const selected = field({
                 mapping: Mapping.NativeModule,
                 key: (key.scalar ?? empty_text)
@@ -79,26 +73,17 @@ export default function (in: Input): Output {
                     pair.header = parsed
                     pair.problem = field_issue
                 case Field.Dependencies:
-                    const [parsed, field_issue] = strings({
-                        ...value,
-                        workspace: false
-                    })
+                    const [parsed, field_issue] = strings({ ...value, workspace: false })
 
                     pair.dependencies = parsed
                     pair.problem = field_issue
                 case Field.BundleFiles:
-                    const [parsed, field_issue] = strings({
-                        ...value,
-                        workspace: false
-                    })
+                    const [parsed, field_issue] = strings({ ...value, workspace: false })
 
                     pair.bundle_files = parsed
                     pair.problem = field_issue
                 case Field.IncludePaths:
-                    const [parsed, field_issue] = strings({
-                        ...value,
-                        workspace: false
-                    })
+                    const [parsed, field_issue] = strings({ ...value, workspace: false })
 
                     pair.include_paths = parsed
                     pair.problem = field_issue
@@ -108,10 +93,7 @@ export default function (in: Input): Output {
                     pair.abi_aliases = parsed
                     pair.problem = field_issue
                 default:
-                    pair.problem = issue([
-                        key,
-                        unknown_module_field
-                    ])
+                    pair.problem = issue([key, unknown_module_field])
             }
 
             pair.index += mapping_size
@@ -119,34 +101,16 @@ export default function (in: Input): Output {
     })
 
     if (data.problem.is_not_null) {
-        return [
-            null,
-            data.problem
-        ]
+        return [null, data.problem]
     }
 
     if (data.name == empty_text) {
-        return [
-            null,
-            issue([
-                node,
-                missing_module_name
-            ])
-        ]
+        return [null, issue([node, missing_module_name])]
     }
 
     if ((data.path.is_null) == (data.header.is_null)) {
-        return [
-            null,
-            issue([
-                node,
-                missing_module_target
-            ])
-        ]
+        return [null, issue([node, missing_module_target])]
     }
 
-    return [
-        data.omit("index", "problem"),
-        null
-    ]
+    return [data.omit("index", "problem"), null]
 }

@@ -7,10 +7,7 @@ export type Output = u8[]
 export default function (in: Input): Output {
     const chunks: u8[][] = []
 
-    const flat = loop({
-        group: 0,
-        chunks
-    }, {
+    const flat = loop({ group: 0, chunks }, {
         while: state => state.group < in.length,
         next: state => {
             state.chunks = state.chunks.concat(in[state.group]).value

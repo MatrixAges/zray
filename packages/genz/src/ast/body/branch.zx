@@ -4,11 +4,7 @@ import { branch as construct } from "../statements"
 
 import type { Body, StateBody } from "./model"
 
-export type Input = {
-    state: StateBody,
-    condition: u32,
-    yes: Body
-}
+export type Input = { state: StateBody, condition: u32, yes: Body }
 
 export type Output = StateBody
 
@@ -27,10 +23,7 @@ export default function (in: Input): Output {
     }
 
     const result = construct({
-        table: {
-            ...statements,
-            ...body
-        },
+        table: { ...statements, ...body },
         base: 0,
         condition: in.condition,
         yes_start: integers.narrow(first),

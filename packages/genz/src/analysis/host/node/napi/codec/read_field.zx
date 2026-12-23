@@ -33,25 +33,13 @@ export default function (in: Input): Output {
 
     const scope = open(in.state.tree.ast.statements)
 
-    const env = path({
-        state: in.state.tree.ast.context,
-        path: [env_name]
-    })
+    const env = path({ state: in.state.tree.ast.context, path: [env_name] })
 
-    const value = path({
-        state: env.state,
-        path: [value_name]
-    })
+    const value = path({ state: env.state, path: [value_name] })
 
     const nil = nullValue(value.state)
 
-    const value_type_node = path({
-        state: nil.state,
-        path: [
-            api_name,
-            value_type
-        ]
-    })
+    const value_type_node = path({ state: nil.state, path: [api_name, value_type] })
 
     const declared = binding({
         state: scope.state,
@@ -61,41 +49,18 @@ export default function (in: Input): Output {
         type_expr: value_type_node.id
     })
 
-    const item = path({
-        state: value_type_node.state,
-        path: [item_name]
-    })
+    const item = path({ state: value_type_node.state, path: [item_name] })
 
-    const pointer = address({
-        state: item.state,
-        value: item.id
-    })
+    const pointer = address({ state: item.state, value: item.id })
 
-    const key = text({
-        state: pointer.state,
-        kind: K.String,
-        value: info.name
-    })
+    const key = text({ state: pointer.state, kind: K.String, value: info.name })
 
-    const index_value = integer({
-        state: key.state,
-        value: in.position
-    })
+    const index_value = integer({ state: key.state, value: in.position })
 
-    const cache = path({
-        state: index_value.state,
-        path: [
-            bridge_name,
-            cache_name
-        ]
-    })
+    const cache = path({ state: index_value.state, path: [bridge_name, cache_name] })
 
     const read = check({
-        state: {
-            ...in.state.tree,
-            ast.context: cache.state,
-            ast.statements: declared
-        },
+        state: { ...in.state.tree, ast.context: cache.state, ast.statements: declared },
         name: in.state.kind == Kind.Tuple ? get_element : get_cached_property,
         arguments: match in.state.kind == Kind.Tuple {
             true => [
@@ -114,22 +79,13 @@ export default function (in: Input): Output {
         }
     })
 
-    const allocator = path({
-        state: read.ast.context,
-        path: [allocator_name]
-    })
+    const allocator = path({ state: read.ast.context, path: [allocator_name] })
 
-    const bridge = path({
-        state: allocator.state,
-        path: [bridge_name]
-    })
+    const bridge = path({ state: allocator.state, path: [bridge_name] })
 
     const converted_name = identifier({
         state: bridge.state,
-        name: typeName({
-            prefix: read_prefix,
-            id: info.child
-        })
+        name: typeName({ prefix: read_prefix, id: info.child })
     })
 
     const converted = call({
@@ -144,10 +100,7 @@ export default function (in: Input): Output {
         fallible: true
     })
 
-    const result_value = path({
-        state: converted.state,
-        path: [result_name]
-    })
+    const result_value = path({ state: converted.state, path: [result_name] })
 
     const target = field({
         state: result_value.state,
@@ -162,10 +115,7 @@ export default function (in: Input): Output {
     })
 
     const closed = closeScope({
-        scope: {
-            ...scope,
-            state: assigned
-        },
+        scope: { ...scope, state: assigned },
         columns: in.state.scopes
     })
 

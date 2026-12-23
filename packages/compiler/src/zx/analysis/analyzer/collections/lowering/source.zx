@@ -7,11 +7,7 @@ import type { Options, Bindings } from "../model"
 
 export type Input = Options
 
-export type Output = {
-    state: Prepared,
-    source: u32,
-    bindings: Bindings
-}
+export type Output = { state: Prepared, source: u32, bindings: Bindings }
 
 export default function (in: Input): Output {
     const source = symbol({
@@ -22,11 +18,7 @@ export default function (in: Input): Output {
         span: in.span
     })
 
-    const value = reference({
-        state: source.state,
-        symbol: source.symbol,
-        span: in.span
-    })
+    const value = reference({ state: source.state, symbol: source.symbol, span: in.span })
 
     const bindings: Bindings = {
         symbols: [source.symbol],
@@ -37,11 +29,7 @@ export default function (in: Input): Output {
     const ignored = in.ignored
 
     if (ignored.is_null) {
-        return {
-            state: value.state,
-            source: value.value,
-            bindings
-        }
+        return { state: value.state, source: value.value, bindings }
     }
 
     const type_id = value.state.local.expressions.types[ignored]

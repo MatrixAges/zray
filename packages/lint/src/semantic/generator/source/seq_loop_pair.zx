@@ -24,10 +24,7 @@ export default function (in: Input): Output {
     const s0 = exprs.nodes[r0].span
     const s1 = exprs.nodes[r1].span
 
-    return loop({
-        i: 0,
-        matched: false
-    }, {
+    return loop({ i: 0, matched: false }, {
         while: cur => !cur.matched && cur.i < walked_exprs.length,
         next: cur => {
             const row = walked_exprs[cur.i]
@@ -37,12 +34,16 @@ export default function (in: Input): Output {
                 const loop_span = exprs.nodes[row].span
 
                 if (spanContains(loop_span, s0) && spanContains(loop_span, s1)) {
-                    const target = whileTarget(
-                        { source, exprs, while_row: parts.while_row }
-                    )
-                    const name_ok = target.is_not_null && sameText(
-                        { source, a: target, b: name_span }
-                    )
+                    const target = whileTarget({
+                        source,
+                        exprs,
+                        while_row: parts.while_row
+                    })
+                    const name_ok = target.is_not_null && sameText({
+                        source,
+                        a: target,
+                        b: name_span
+                    })
 
                     const pair_ok =
                         name_ok &&
@@ -93,11 +94,9 @@ function pairMatchesLoop(arg: {
     return false
 }
 
-function isSimpleIndexedRef(arg: {
-    exprs: ExprTree,
-    parents: u64?[],
-    id_row: u64
-}): bool {
+function isSimpleIndexedRef(
+    arg: { exprs: ExprTree, parents: u64?[], id_row: u64 }
+): bool {
     const { exprs, parents, id_row } = arg
 
     if (id_row >= parents.length) {

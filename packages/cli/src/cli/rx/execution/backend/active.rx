@@ -11,10 +11,7 @@
 
     <Call
         fn="environment"
-        in={{
-            entries: $in.environment,
-            library: $in.command.library
-        }}
+        in={{ entries: $in.environment, library: $in.command.library }}
     />
 
     <Call fn="target" in={$in.target} />
@@ -43,10 +40,7 @@
 
     <Call
         fn="node_library"
-        in={{
-            node: $in.node,
-            path: $in.target.node_library
-        }}
+        in={{ node: $in.node, path: $in.target.node_library }}
     />
 
     <If on={$in.resources.is_not_null}>
@@ -101,10 +95,7 @@
 
     <Call
         fn="prepared_command"
-        in={{
-            directory: $ctx.build.directory,
-            arguments: $ctx.command
-        }}
+        in={{ directory: $ctx.build.directory, arguments: $ctx.command }}
     />
 
     <If on={$in.registration.is_not_null}>
@@ -140,9 +131,6 @@
     </If>
 
     <Return
-        value={{
-            phase: Backend.Phase.Done,
-            status: IO.Status.Failed
-        }}
+        value={{ phase: Backend.Phase.Done, status: IO.Status.Failed }}
     />
 </Module>

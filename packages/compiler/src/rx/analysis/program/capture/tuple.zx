@@ -15,10 +15,7 @@ export default function (in: Input): Output {
     const count = source_types.length
     const first = integers.narrow(in.prefix.extra.length)
 
-    const columns = loop({
-        position: 0,
-        expressions: in.prefix
-    }, {
+    const columns = loop({ position: 0, expressions: in.prefix }, {
         while: state => state.position < count,
         next: state => {
             const position = state.position

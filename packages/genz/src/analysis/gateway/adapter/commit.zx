@@ -46,10 +46,7 @@ export default function (in: Input): Output {
         fallible: true
     })
 
-    const fields = concat({
-        left: in.fields,
-        right: in.pending
-    })
+    const fields = concat({ left: in.fields, right: in.pending })
 
     const evaluated = evaluate({
         state: in.statements,
@@ -57,11 +54,7 @@ export default function (in: Input): Output {
         discard: false
     })
 
-    const synced = loop({
-        context: invoked.state,
-        statements: evaluated,
-        index: 0
-    }, {
+    const synced = loop({ context: invoked.state, statements: evaluated, index: 0 }, {
         while: current => current.index < in.source.slots.count,
         next: current => {
             const slot = readSlot([
@@ -96,10 +89,7 @@ export default function (in: Input): Output {
 
     const body = close(synced.statements)
 
-    const self_type = pointer({
-        state: synced.context,
-        value: in.symbols.this_type
-    })
+    const self_type = pointer({ state: synced.context, value: in.symbols.this_type })
 
     const service = identifier({
         state: self_type.state,
@@ -138,22 +128,13 @@ export default function (in: Input): Output {
                 expressions.offsets: fallible.table.offsets,
                 valid: pending_type.state.valid && fallible.valid
             },
-            extra: {
-                ...in.extra,
-                ...fallible.table.omit("tags", "offsets")
-            },
+            extra: { ...in.extra, ...fallible.table.omit("tags", "offsets") },
             fields,
             statements: body.state
         },
         name: commit_name,
-        names: [
-            self_name,
-            changes_name
-        ],
-        types: [
-            self_type.id,
-            pending_type.id
-        ],
+        names: [self_name, changes_name],
+        types: [self_type.id, pending_type.id],
         result: fallible.id,
         first: body.first,
         count: body.count,

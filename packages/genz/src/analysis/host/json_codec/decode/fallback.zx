@@ -13,18 +13,12 @@ import { fresh } from "./util"
 
 import type { State, Result } from "./model"
 
-export type Input = {
-    state: State,
-    type_expr: u32
-}
+export type Input = { state: State, type_expr: u32 }
 
 export type Output = Result
 
 export default function (in: Input): Output {
-    const n_val = fresh({
-        state: in.state,
-        prefix: var_prefix
-    })
+    const n_val = fresh({ state: in.state, prefix: var_prefix })
 
     const st0 = n_val.state
     const opts = emptyObject(st0.context)
@@ -35,18 +29,11 @@ export default function (in: Input): Output {
         start: st0.source.pos
     })
 
-    const len = field({
-        state: rest.state,
-        target: st0.source.src,
-        name: len_name.bytes
-    })
+    const len = field({ state: rest.state, target: st0.source.src, name: len_name.bytes })
 
     const parsed = standard({
         state: len.state,
-        path: [
-            json_name,
-            parse_leaky_name
-        ],
+        path: [json_name, parse_leaky_name],
         arguments: [
             in.type_expr,
             st0.source.allocator,
@@ -56,10 +43,7 @@ export default function (in: Input): Output {
         fallible: false
     })
 
-    const err_id = identifier({
-        state: parsed.state,
-        name: err_capture.bytes
-    })
+    const err_id = identifier({ state: parsed.state, name: err_capture.bytes })
 
     const caught = catching({
         table: err_id.state.expressions,
@@ -76,10 +60,7 @@ export default function (in: Input): Output {
         valid: err_id.state.valid && caught.valid
     }
 
-    const val_id = identifier({
-        state: ctx1,
-        name: n_val.name
-    })
+    const val_id = identifier({ state: ctx1, name: n_val.name })
 
     const b_val = binding({
         state: st0.statements,
@@ -89,18 +70,7 @@ export default function (in: Input): Output {
         mutable: false
     })
 
-    const adv = assignment({
-        state: b_val,
-        target: st0.source.pos,
-        value: len.id
-    })
+    const adv = assignment({ state: b_val, target: st0.source.pos, value: len.id })
 
-    return {
-        state: {
-            ...st0,
-            context: val_id.state,
-            statements: adv
-        },
-        value: val_id.id
-    }
+    return { state: { ...st0, context: val_id.state, statements: adv }, value: val_id.id }
 }

@@ -13,25 +13,16 @@ import { Phase } from "../model"
 
 import type { Work } from "../model"
 
-export type Input = {
-    work: Work,
-    owner: string
-}
+export type Input = { work: Work, owner: string }
 
-export type Output = {
-    handled: bool,
-    work: Work
-}
+export type Output = { handled: bool, work: Work }
 
 export default function (in: Input): Output {
     const node = in.work.source.tree.nodes[in.work.node]
     const is_map = in.owner == "Map"
 
     if (!is_map && in.owner != "Set") {
-        return {
-            handled: false,
-            work: in.work
-        }
+        return { handled: false, work: in.work }
     }
 
     const method_name = readName({
@@ -53,10 +44,7 @@ export default function (in: Input): Output {
         _ => in.work
     }
 
-    const hint = payload({
-        types: in_work.state.types,
-        expected: in_work.expected
-    })
+    const hint = payload({ types: in_work.state.types, expected: in_work.expected })
 
     const wrong_kind = hint.is_not_null && row({
         tables: {
@@ -103,13 +91,15 @@ export default function (in: Input): Output {
         }
     }
 
-    if (containsCapability({
-        tables: {
-            base: in_work.state.types.context.base,
-            delta: in_work.state.types.delta
-        },
-        id: hint
-    }).has_capability) {
+    if (
+        containsCapability({
+            tables: {
+                base: in_work.state.types.context.base,
+                delta: in_work.state.types.delta
+            },
+            id: hint
+        }).has_capability
+    ) {
         return {
             handled: true,
             work: {
@@ -129,11 +119,7 @@ export default function (in: Input): Output {
 
     const result = append({
         table: in_work.state.local.expressions,
-        metadata: {
-            type_id: hint,
-            span_start: node.span.start,
-            span_end: node.span.end
-        },
+        metadata: { type_id: hint, span_start: node.span.start, span_end: node.span.end },
         kind: SequenceKind.Map,
         values: empty_values
     })

@@ -1,18 +1,11 @@
-export type Input = {
-    extra_data: u32[],
-    head: u64,
-    count: u64
-}
+export type Input = { extra_data: u32[], head: u64, count: u64 }
 
 export type Output = u64[]
 
 export default function (in: Input): Output {
     const values: u64[] = []
 
-    return loop({
-        index: 0,
-        values
-    }, {
+    return loop({ index: 0, values }, {
         while: current => current.index < in.count,
         next: current => {
             current.values = current.values.push(

@@ -18,26 +18,16 @@ export type Output = Result
 export default function (in: Input): Output {
     const type_id = in.state.local.expressions.types[in.target]
 
-    const tables = {
-        base: in.state.types.context.base,
-        delta: in.state.types.delta
-    }
+    const tables = { base: in.state.types.context.base, delta: in.state.types.delta }
 
-    const target = row({
-        tables,
-        id: type_id
-    })
+    const target = row({ tables, id: type_id })
 
     const table = target.delta ? tables.delta : tables.base
     const first: u64 = target.first
     const count: u64 = target.second
     const zero_u32: u32 = 0
 
-    const found = loop({
-        pos: 0,
-        matched: false,
-        field_type: zero_u32
-    }, {
+    const found = loop({ pos: 0, matched: false, field_type: zero_u32 }, {
         while: cur => !cur.matched && cur.pos < count,
         next: cur => {
             if (table.field_names[first + cur.pos] == in.name) {
@@ -62,11 +52,5 @@ export default function (in: Input): Output {
         tuple: false
     })
 
-    return {
-        state: {
-            ...in.state,
-            local.expressions: proj.table
-        },
-        value: proj.id
-    }
+    return { state: { ...in.state, local.expressions: proj.table }, value: proj.id }
 }

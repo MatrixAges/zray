@@ -21,17 +21,9 @@ import type { Expressions } from "core/expression_table/model"
 import type { Symbols } from "core/symbol_table/model"
 import type { Input as LruSpec } from "./model"
 
-export type Input = {
-    spec: LruSpec,
-    syms: Symbols,
-    exprs: Expressions
-}
+export type Input = { spec: LruSpec, syms: Symbols, exprs: Expressions }
 
-export type Output = {
-    syms: Symbols,
-    exprs: Expressions,
-    id: u32
-}
+export type Output = { syms: Symbols, exprs: Expressions, id: u32 }
 
 export default function (in: Input): Output {
     const { spec } = in
@@ -137,11 +129,7 @@ export default function (in: Input): Output {
         borrows: [false]
     })
 
-    return {
-        syms: res_sym.table,
-        exprs: scoped.table,
-        id: scoped.id
-    }
+    return { syms: res_sym.table, exprs: scoped.table, id: scoped.id }
 }
 
 function buildLoopBody(req: {
@@ -149,11 +137,7 @@ function buildLoopBody(req: {
     syms: Symbols,
     exprs: Expressions,
     body_sym: u32
-}): {
-    syms: Symbols,
-    exprs: Expressions,
-    body_id: u32
-} {
+}): { syms: Symbols, exprs: Expressions, body_id: u32 } {
     const { spec } = req
 
     const empty_u: u32[] = []
@@ -274,11 +258,7 @@ function buildLoopBody(req: {
         borrows: [false]
     })
 
-    return {
-        syms: elem_sym.table,
-        exprs: sc.table,
-        body_id: sc.id
-    }
+    return { syms: elem_sym.table, exprs: sc.table, body_id: sc.id }
 }
 
 function sym(table: Symbols, name: string, type_id: u32): { table: Symbols, id: u32 } {
@@ -292,10 +272,11 @@ function sym(table: Symbols, name: string, type_id: u32): { table: Symbols, id: 
     })
 }
 
-function refNode(table: Expressions, sym_id: u32, type_id: u32): {
+function refNode(
     table: Expressions,
-    id: u32
-} {
+    sym_id: u32,
+    type_id: u32
+): { table: Expressions, id: u32 } {
     return valueExpr({
         table,
         metadata: { type_id, span_start: 0, span_end: 0 },
@@ -322,10 +303,7 @@ function fldNode(
     })
 }
 
-function sliceOrder(table: Expressions, spec: LruSpec): {
-    table: Expressions,
-    id: u32
-} {
+function sliceOrder(table: Expressions, spec: LruSpec): { table: Expressions, id: u32 } {
     const env = refNode(table, 0, spec.input_type)
 
     const slice = fldNode(env.table, {

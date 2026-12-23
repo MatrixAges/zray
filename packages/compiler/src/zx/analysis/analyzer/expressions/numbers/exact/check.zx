@@ -4,15 +4,9 @@ import { ascii_digit_first, decimal_radix, hexadecimal_radix } from "core/const"
 import accumulate from "./accumulate"
 import bits from "./bits"
 
-export type Input = {
-    bytes: u8[],
-    precision: u64
-}
+export type Input = { bytes: u8[], precision: u64 }
 
-export type Output = {
-    value: f64,
-    message: string
-}
+export type Output = { value: f64, message: string }
 
 export default function (in: Input): Output {
     const marker: u8 =
@@ -67,10 +61,7 @@ export default function (in: Input): Output {
     const max_bits: u64 = in.precision == 24 ? 128 : 1024
 
     if (width.significant > max_bits) {
-        return {
-            value: 0,
-            message: "floating-point literal is outside the target range"
-        }
+        return { value: 0, message: "floating-point literal is outside the target range" }
     }
 
     if (
@@ -84,10 +75,7 @@ export default function (in: Input): Output {
         }
     }
 
-    return {
-        value: limbsToFloat(result.limbs),
-        message: ""
-    }
+    return { value: limbsToFloat(result.limbs), message: "" }
 }
 
 function decodeDigit(byte: u8): u64 {
@@ -100,10 +88,7 @@ function decodeDigit(byte: u8): u64 {
 }
 
 function limbsToFloat(limbs: u64[]): f64 {
-    return loop({
-        remaining: limbs.length,
-        value: 0.0
-    }, {
+    return loop({ remaining: limbs.length, value: 0.0 }, {
         while: current => current.remaining.is_positive,
         next: current => {
             current.remaining -= 1

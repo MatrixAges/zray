@@ -6,10 +6,7 @@
 
     <Call
         fn="@/analysis/types/has_atomic"
-        in={{
-            types: $in.source.placement.types,
-            id: $in.source.input_id
-        }}
+        in={{ types: $in.source.placement.types, id: $in.source.input_id }}
     />
 
     <If on={$in.source.adapter.is_not_null}>
@@ -18,10 +15,7 @@
             in={{
                 emit: $in.source.emit,
                 result: $in.source.adapter,
-                prelude: {
-                    span: $in.state.prelude,
-                    references: $in.reply.references
-                }
+                prelude: { span: $in.state.prelude, references: $in.reply.references }
             }}
         />
 
@@ -55,26 +49,16 @@
 
         <Call
             fn="join"
-            in={{
-                emit: $ctx.signature.emit,
-                spans: $ctx.sections.spans
-            }}
+            in={{ emit: $ctx.signature.emit, spans: $ctx.sections.spans }}
         />
 
         <Call
             fn="function_result"
-            in={[
-                $ctx.signature.signature,
-                $ctx.join.block,
-                false
-            ]}
+            in={[$ctx.signature.signature, $ctx.join.block, false]}
         />
 
         <Return
-            value={{
-                emit: $ctx.join.emit,
-                output: $ctx.function_result
-            }}
+            value={{ emit: $ctx.join.emit, output: $ctx.function_result }}
         />
     </If>
 
@@ -128,10 +112,7 @@
             />
 
             <Return
-                value={{
-                    emit: $ctx.emit.emit,
-                    output: $ctx.function_result
-                }}
+                value={{ emit: $ctx.emit.emit, output: $ctx.function_result }}
             />
         </If>
 
@@ -155,10 +136,7 @@
         />
 
         <Return
-            value={{
-                emit: $ctx.emit_fallback.emit,
-                output: $ctx.function_result
-            }}
+            value={{ emit: $ctx.emit_fallback.emit, output: $ctx.function_result }}
         />
     </If>
 
@@ -202,9 +180,6 @@
     />
 
     <Return
-        value={{
-            emit: $ctx.signature.emit,
-            output: $ctx.function_result
-        }}
+        value={{ emit: $ctx.signature.emit, output: $ctx.function_result }}
     />
 </Module>

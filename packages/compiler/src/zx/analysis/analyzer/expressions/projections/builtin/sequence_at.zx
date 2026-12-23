@@ -30,10 +30,7 @@ export type Output = Result
 export default function (in: Input): Output {
     const raw_values: u32[] = match {
         in.dynamic_n.is_null => [in.target],
-        _ => [
-            in.target,
-            in.dynamic_n
-        ]
+        _ => [in.target, in.dynamic_n]
     }
 
     const bound = bindings({
@@ -107,10 +104,7 @@ export default function (in: Input): Output {
             right: offset.value,
             span: in.span
         }),
-        _ => {
-            state: present.state,
-            value: offset.value
-        }
+        _ => { state: present.state, value: offset.value }
     }
 
     const element = subscript({
@@ -128,10 +122,7 @@ export default function (in: Input): Output {
     })
 
     if (wrapped.state.diagnostic.message.is_not_empty) {
-        return {
-            state: wrapped.state,
-            value: 0
-        }
+        return { state: wrapped.state, value: 0 }
     }
 
     const some = value({
@@ -142,11 +133,7 @@ export default function (in: Input): Output {
         value: element.value
     })
 
-    const empty = none({
-        state: some.state,
-        span: in.span,
-        type_id: wrapped.id
-    })
+    const empty = none({ state: some.state, span: in.span, type_id: wrapped.id })
 
     const chosen = choice({
         state: empty.state,
@@ -156,9 +143,5 @@ export default function (in: Input): Output {
         no: empty.value
     })
 
-    return finish({
-        result: chosen,
-        bindings: bound.bindings,
-        span: in.span
-    })
+    return finish({ result: chosen, bindings: bound.bindings, span: in.span })
 }

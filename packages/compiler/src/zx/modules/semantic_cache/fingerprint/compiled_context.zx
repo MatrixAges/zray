@@ -6,35 +6,21 @@ import libraryParts from "./library_parts"
 
 import type { LibraryInput } from "./model"
 
-export type Input = {
-    libraries?: LibraryInput[],
-    base?: u8[],
-    libraries_digest?: u8[]
-}
+export type Input = { libraries?: LibraryInput[], base?: u8[], libraries_digest?: u8[] }
 
 export type Output = u8[]
 
-export type Entry = {
-    instance: string,
-    artifact: string,
-    hash: u8[]
-}
+export type Entry = { instance: string, artifact: string, hash: u8[] }
 
 export default function (in: Input): Output {
     if (in.base.is_not_null && in.libraries_digest.is_not_null) {
-        return crypto.sha256Parts([
-            in.base,
-            in.libraries_digest
-        ])
+        return crypto.sha256Parts([in.base, in.libraries_digest])
     }
 
     const libraries: LibraryInput[] = in.libraries.or_empty
     const empty_entries: Entry[] = []
 
-    const sorted = loop({
-        index: 0,
-        entries: empty_entries
-    }, {
+    const sorted = loop({ index: 0, entries: empty_entries }, {
         while: state => state.index < libraries.length,
         next: state => {
             const library = libraries[state.index]
@@ -48,10 +34,7 @@ export default function (in: Input): Output {
                 state.entries.findIndex(existing => !entryBefore(existing, item)) ??
                 state.entries.length
 
-            const rebuilt = loop({
-                cursor: 0,
-                next_entries: empty_entries
-            }, {
+            const rebuilt = loop({ cursor: 0, next_entries: empty_entries }, {
                 while: build => build.cursor < state.entries.length,
                 next: build => {
                     if (build.cursor == pos) {
@@ -80,10 +63,7 @@ export default function (in: Input): Output {
 
     const initial_chunks: u8[][] = [compiled_libraries_domain.bytes]
 
-    const parts = loop({
-        index: 0,
-        chunks: initial_chunks
-    }, {
+    const parts = loop({ index: 0, chunks: initial_chunks }, {
         while: state => state.index < sorted.length,
         next: state => {
             state.chunks = state.chunks.push(sorted[state.index].hash).value

@@ -40,30 +40,18 @@ export default function (in: Input): Output {
 
     const allocator_id = allocator.id
 
-    const value = identifier({
-        state: allocator.state,
-        name: in.record.input_name
-    })
+    const value = identifier({ state: allocator.state, name: in.record.input_name })
 
-    const base_names: u8[][] = [
-        allocator_name.bytes,
-        input_name.bytes
-    ]
+    const base_names: u8[][] = [allocator_name.bytes, input_name.bytes]
 
-    const base_values: u32[] = [
-        allocator_id,
-        value.id
-    ]
+    const base_values: u32[] = [allocator_id, value.id]
 
     const ctx_ident: Node = match {
         in.record.context_name.is_not_null => identifier({
             state: value.state,
             name: in.record.context_name
         }),
-        _ => ({
-            state: value.state,
-            id: 0
-        })
+        _ => ({ state: value.state, id: 0 })
     }
 
     const ctx_id = ctx_ident.id
@@ -80,14 +68,8 @@ export default function (in: Input): Output {
     }
 
     const io_ident: Node = match {
-        in.record.uses_io => identifier({
-            state: ctx_ident.state,
-            name: io_name.bytes
-        }),
-        _ => ({
-            state: ctx_ident.state,
-            id: 0
-        })
+        in.record.uses_io => identifier({ state: ctx_ident.state, name: io_name.bytes }),
+        _ => ({ state: ctx_ident.state, id: 0 })
     }
 
     const io_id = io_ident.id
@@ -104,16 +86,10 @@ export default function (in: Input): Output {
 
     const result = undefinedValue(io_ident.state)
 
-    const type_node = identifier({
-        state: result.state,
-        name: in.record.type_name
-    })
+    const type_node = identifier({ state: result.state, name: in.record.type_name })
 
     const worker = object({
-        state: {
-            ...in.state,
-            context: type_node.state
-        },
+        state: { ...in.state, context: type_node.state },
         type_expr: type_node.id,
         names: after_io_names.push(result_name.bytes).value,
         values: after_io_values.push(result.id).value

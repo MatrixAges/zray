@@ -5,36 +5,25 @@
 
     <Call
         module="stamp/check"
-        in={{
-            root: $in.destination,
-            expected: $in.hex
-        }}
+        in={{ root: $in.destination, expected: $in.hex }}
     />
 
     <If on={$ctx.check}>
         <Return
-            value={{
-                status: Cache.Status.Ready
-            }}
+            value={{ status: Cache.Status.Ready }}
         />
     </If>
 
     <Call
         module="../receipt/verify"
-        in={{
-            root: $in.destination,
-            expected: $in.hex,
-            allow_missing: true
-        }}
+        in={{ root: $in.destination, expected: $in.hex, allow_missing: true }}
     />
 
     <Call fn="receipt_status" />
 
     <If on={$ctx.receipt_status != Cache.Status.PackageNotCached}>
         <Return
-            value={{
-                status: $ctx.receipt_status
-            }}
+            value={{ status: $ctx.receipt_status }}
         />
     </If>
 
@@ -45,17 +34,12 @@
 
     <Call
         module="acquire"
-        in={{
-            ...$in.pick("offline", "source", "base"),
-            path: $ctx.blob_path
-        }}
+        in={{ ...$in.pick("offline", "source", "base"), path: $ctx.blob_path }}
     />
 
     <If on={$ctx.acquire.unreadable == true}>
         <Return
-            value={{
-                status: Cache.Status.CorruptPackageStore
-            }}
+            value={{ status: Cache.Status.CorruptPackageStore }}
         />
     </If>
 
@@ -78,9 +62,7 @@
 
     <If on={$ctx.acquire.too_large}>
         <Return
-            value={{
-                status: Cache.Status.PackageArchiveTooLarge
-            }}
+            value={{ status: Cache.Status.PackageArchiveTooLarge }}
         />
     </If>
 
@@ -105,8 +87,6 @@
     </If>
 
     <Return
-        value={{
-            status: Cache.Status.PackageNotCached
-        }}
+        value={{ status: Cache.Status.PackageNotCached }}
     />
 </Module>

@@ -7,16 +7,9 @@ import { WorkKind } from "./model"
 import type { Program } from "@/zx/frontend/parser/syntax/model"
 import type { Analyzed, Input as HooksInput, WorkItem } from "./model"
 
-export type Input = {
-    hooks: HooksInput,
-    program: Program,
-    analyzed: Analyzed
-}
+export type Input = { hooks: HooksInput, program: Program, analyzed: Analyzed }
 
-export type Output = {
-    ok: bool,
-    keep_privates: bool[]
-}
+export type Output = { ok: bool, keep_privates: bool[] }
 
 export default function (in: Input): Output {
     const { hooks, program, analyzed } = in
@@ -26,16 +19,10 @@ export default function (in: Input): Output {
     const empty_s: string[] = []
 
     if (p_count.is_zero) {
-        return {
-            ok: true,
-            keep_privates: empty_b
-        }
+        return { ok: true, keep_privates: empty_b }
     }
 
-    const p_names = loop({
-        pos: 0,
-        arr: empty_s
-    }, {
+    const p_names = loop({ pos: 0, arr: empty_s }, {
         while: c => c.pos < p_count,
         next: c => {
             const sp = program.private_functions[c.pos].name
@@ -61,10 +48,7 @@ export default function (in: Input): Output {
     })
 
     if (f_res.reach.some(r => !r)) {
-        return {
-            ok: false,
-            keep_privates: empty_b
-        }
+        return { ok: false, keep_privates: empty_b }
     }
 
     const a_idents = collectIdents({
@@ -82,16 +66,10 @@ export default function (in: Input): Output {
     })
 
     if (!a_res.ok) {
-        return {
-            ok: false,
-            keep_privates: empty_b
-        }
+        return { ok: false, keep_privates: empty_b }
     }
 
-    return {
-        ok: true,
-        keep_privates: a_res.reach
-    }
+    return { ok: true, keep_privates: a_res.reach }
 }
 
 function buildFWork(program: Program, analyzed: Analyzed): WorkItem[] {
@@ -103,10 +81,7 @@ function buildFWork(program: Program, analyzed: Analyzed): WorkItem[] {
 
     const blk = program.blocks.blocks[program.body]
 
-    return loop({
-        pos: 0,
-        items: empty_w
-    }, {
+    return loop({ pos: 0, items: empty_w }, {
         while: c => c.pos < blk.count,
         next: c => {
             const si: u64 = program.blocks.extra_data[blk.head + c.pos]
@@ -142,10 +117,7 @@ function buildFWork(program: Program, analyzed: Analyzed): WorkItem[] {
 function buildApplyWork(analyzed: Analyzed): WorkItem[] {
     const empty_w: WorkItem[] = []
 
-    return loop({
-        pos: 0,
-        items: empty_w
-    }, {
+    return loop({ pos: 0, items: empty_w }, {
         while: c => c.pos < analyzed.write_calls.length,
         next: c => {
             const arg = analyzed.write_calls[c.pos].arg_node

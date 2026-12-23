@@ -31,11 +31,7 @@ export default function (in: Input): Output {
     const manifests: ManifestData[] = []
     const surfaces: Surface[] = []
 
-    return loop({
-        index: 0,
-        manifests,
-        surfaces
-    }, {
+    return loop({ index: 0, manifests, surfaces }, {
         while: state => state.index < installed.length,
         next: state => {
             const row = installed[state.index]
@@ -47,11 +43,9 @@ export default function (in: Input): Output {
 
             if (manifest.is_not_null) {
                 state.manifests = state.manifests.push(manifest).value
-                state.surfaces = state.surfaces.push(surface({
-                    manifest,
-                    root,
-                    path: row.path
-                })).value
+                state.surfaces = state.surfaces.push(
+                    surface({ manifest, root, path: row.path })
+                ).value
             }
 
             state.index += 1

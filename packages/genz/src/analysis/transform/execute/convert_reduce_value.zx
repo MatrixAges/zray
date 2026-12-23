@@ -12,21 +12,11 @@ export type Input = {
     active: bool
 }
 
-export type Output = {
-    emit: EmitState,
-    value: ConvertedValue
-}
+export type Output = { emit: EmitState, value: ConvertedValue }
 
 export default function (in: Input): Output {
     if (!in.active) {
-        return {
-            emit: in.emit,
-            value: {
-                root: in.value,
-                binding: 0,
-                body: 0
-            }
-        }
+        return { emit: in.emit, value: { root: in.value, binding: 0, body: 0 } }
     }
 
     const projected = convertStateValue({
@@ -35,10 +25,7 @@ export default function (in: Input): Output {
         value: in.value,
         mode: StateValueMode.ProjectOwnership,
         bind: false,
-        ownership: {
-            origin: null,
-            slot: null
-        }
+        ownership: { origin: null, slot: null }
     })
 
     const binding: u64 = match {

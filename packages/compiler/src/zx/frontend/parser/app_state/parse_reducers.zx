@@ -83,11 +83,17 @@ export default function (in: Input): Output {
                             _ => "expected reducer name identifier"
                         }
                     }
-                } else if (hasDuplicateKey(source, cur.reducers, {
-                    start: base_count,
-                    is_extra: in.is_extra,
-                    span: key_token.span
-                })) {
+                } else if (
+                    hasDuplicateKey(
+                        source,
+                        cur.reducers,
+                        {
+                            start: base_count,
+                            is_extra: in.is_extra,
+                            span: key_token.span
+                        }
+                    )
+                ) {
                     cur.diagnostic = {
                         code: "name",
                         start: key_token.span.start,
@@ -153,17 +159,14 @@ function tokenAt(tokens: Token[], index: u64): Token {
     return tokens[index < tokens.length ? index : tokens.length - 1]
 }
 
-function hasDuplicateKey(source: u8[], reducers: Reducer[], query: {
-    start: u64,
-    is_extra: bool,
-    span: Span
-}): bool {
+function hasDuplicateKey(
+    source: u8[],
+    reducers: Reducer[],
+    query: { start: u64, is_extra: bool, span: Span }
+): bool {
     const key = source.slice(query.span.start, query.span.end)
 
-    return loop({
-        pos: query.start,
-        found: false
-    }, {
+    return loop({ pos: query.start, found: false }, {
         while: cur => cur.pos < reducers.length && !cur.found,
         next: cur => {
             const entry = reducers[cur.pos]

@@ -15,10 +15,7 @@ export type Input = {
     index: u64
 }
 
-export type Output = {
-    context: Context,
-    statements: Statements
-}
+export type Output = { context: Context, statements: Statements }
 
 export default function (in: Input): Output {
     const s1 = syncOne({
@@ -26,10 +23,7 @@ export default function (in: Input): Output {
         statements: in.statements,
         root_id: in.root_id,
         self: in.self,
-        key: name({
-            prefix: store_prefix.bytes,
-            index: in.index
-        })
+        key: name({ prefix: store_prefix.bytes, index: in.index })
     })
 
     return syncOne({
@@ -37,10 +31,7 @@ export default function (in: Input): Output {
         statements: s1.statements,
         root_id: in.root_id,
         self: in.self,
-        key: name({
-            prefix: version_prefix.bytes,
-            index: in.index
-        })
+        key: name({ prefix: version_prefix.bytes, index: in.index })
     })
 }
 
@@ -51,24 +42,11 @@ function syncOne(req: {
     self: u32,
     key: u8[]
 }): Output {
-    const src = field({
-        state: req.context,
-        target: req.root_id,
-        name: req.key
-    })
-
-    const dst = field({
-        state: src.state,
-        target: req.self,
-        name: req.key
-    })
+    const src = field({ state: req.context, target: req.root_id, name: req.key })
+    const dst = field({ state: src.state, target: req.self, name: req.key })
 
     return {
         context: dst.state,
-        statements: assignment({
-            state: req.statements,
-            target: dst.id,
-            value: src.id
-        })
+        statements: assignment({ state: req.statements, target: dst.id, value: src.id })
     }
 }

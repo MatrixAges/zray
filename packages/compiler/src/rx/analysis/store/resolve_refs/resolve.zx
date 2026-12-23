@@ -15,11 +15,7 @@ export default function (in: Input): Output {
     const empty: Pending[] = []
     const none: ExtFnInput? = null
 
-    return loop({
-        pos: 0,
-        pending: empty,
-        message: ""
-    }, {
+    return loop({ pos: 0, pending: empty, message: "" }, {
         while: cur => cur.pos < in.refs.length && cur.message.is_empty,
         next: cur => {
             const item = in.refs[cur.pos]
@@ -126,22 +122,17 @@ function matchesDispose(req: {
     return encoding.sliceBytes(raw, sep + 2, raw.length) == name
 }
 
-function syncQuery(req: Request, tid: u32): {
-    has_query: bool,
-    query: RefSyncModelInput
-} {
-    const entry = req.natives.find(item =>
-        item.source.is_not_null && item.type_ids.some(id => id == tid)
+function syncQuery(
+    req: Request,
+    tid: u32
+): { has_query: bool, query: RefSyncModelInput } {
+    const entry = req.natives.find(
+        item =>
+            item.source.is_not_null && item.type_ids.some(id => id == tid)
     )
 
     if (entry.is_null) {
-        return {
-            has_query: false,
-            query: {
-                source: [],
-                name: ""
-            }
-        }
+        return { has_query: false, query: { source: [], name: "" } }
     }
 
     return {

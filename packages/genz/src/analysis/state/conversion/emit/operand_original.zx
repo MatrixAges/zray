@@ -11,10 +11,7 @@ import describe from "./operand_shape"
 
 import type { Step } from "./model"
 
-export type Input = {
-    step: Step,
-    value: u32
-}
+export type Input = { step: Step, value: u32 }
 
 export type Output = u32?
 
@@ -48,10 +45,7 @@ export default function (in: Input): Output {
         return original
     }
 
-    const shape = describe({
-        step: in.step,
-        value: original
-    })
+    const shape = describe({ step: in.step, value: original })
 
     if (shape.is_null) {
         return in.value

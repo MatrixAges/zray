@@ -9,18 +9,12 @@
             fn="binding_publication"
             in={{
                 ...$in.pick("signature", "exported"),
-                target: {
-                    kind: Delivery.ProjectImportKind.Source,
-                    row: $in.completed
-                }
+                target: { kind: Delivery.ProjectImportKind.Source, row: $in.completed }
             }}
         />
 
         <Return
-            value={{
-                ...$ctx.binding_publication,
-                native: false
-            }}
+            value={{ ...$ctx.binding_publication, native: false }}
         />
     </If>
 
@@ -53,17 +47,11 @@
             <Case value={Delivery.ProjectImportRoute.Resolve}>
                 <Call
                     module="target"
-                    in={{
-                        delivery: $in,
-                        file: $ctx.route.route == Target.Route.File
-                    }}
+                    in={{ delivery: $in, file: $ctx.route.route == Target.Route.File }}
                 />
 
                 <Return
-                    value={{
-                        ...$ctx.target,
-                        route: $ctx.route
-                    }}
+                    value={{ ...$ctx.target, route: $ctx.route }}
                 />
             </Case>
 
@@ -72,9 +60,7 @@
                     fn="binding_publication"
                     in={{
                         ...$in.pick("signature", "exported"),
-                        target: {
-                            kind: Delivery.ProjectImportKind.Native
-                        }
+                        target: { kind: Delivery.ProjectImportKind.Native }
                     }}
                 />
 
@@ -94,10 +80,7 @@
                 >
                     <Call
                         fn="legacy_binding"
-                        in={[
-                            $in.legacy,
-                            $ctx.route.interface.external
-                        ]}
+                        in={[$in.legacy, $ctx.route.interface.external]}
                     />
 
                     <Call fn="../legacy/publish" />
@@ -116,9 +99,7 @@
                         value={{
                             route: $ctx.route,
                             legacy: $ctx.publish,
-                            record: {
-                                kind: Delivery.ProjectImportKind.External
-                            },
+                            record: { kind: Delivery.ProjectImportKind.External },
                             native: false
                         }}
                     />
@@ -126,19 +107,14 @@
 
                 <If on={$in.signature}>
                     <Return
-                        value={{
-                            route: $ctx.route,
-                            native: false
-                        }}
+                        value={{ route: $ctx.route, native: false }}
                     />
                 </If>
 
                 <Return
                     value={{
                         route: $ctx.route,
-                        record: {
-                            kind: Delivery.ProjectImportKind.External
-                        },
+                        record: { kind: Delivery.ProjectImportKind.External },
                         native: false
                     }}
                 />
@@ -149,9 +125,7 @@
                     fn="binding_publication"
                     in={{
                         ...$in.pick("signature", "exported"),
-                        target: {
-                            kind: Delivery.ProjectImportKind.Intrinsic
-                        }
+                        target: { kind: Delivery.ProjectImportKind.Intrinsic }
                     }}
                 />
 
@@ -168,11 +142,7 @@
                 <Call fn="diagnostic" in={$ctx.route.delivery} />
 
                 <Return
-                    value={{
-                        route: $ctx.route,
-                        reject: $ctx.diagnostic,
-                        native: false
-                    }}
+                    value={{ route: $ctx.route, reject: $ctx.diagnostic, native: false }}
                 />
             </Default>
         </Switch>
@@ -181,9 +151,6 @@
     <Call fn="diagnostic" in={Delivery.ProjectImportRoute.DuplicateBinding} />
 
     <Return
-        value={{
-            reject: $ctx.diagnostic,
-            native: false
-        }}
+        value={{ reject: $ctx.diagnostic, native: false }}
     />
 </Module>

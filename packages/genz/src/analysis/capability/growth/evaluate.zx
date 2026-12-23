@@ -2,9 +2,7 @@ import body from "./body"
 
 import type { Functions } from "../../model"
 
-export type Input = {
-    functions: Functions,
-}
+export type Input = { functions: Functions }
 
 export type Output = bool[]
 
@@ -13,10 +11,7 @@ export default function (in: Input): Output {
 
     const grows: bool[] = []
 
-    return loop({
-        grows,
-        index: 0
-    }, {
+    return loop({ grows, index: 0 }, {
         while: state => state.index < functions.output_types.length,
         next: state => {
             const index = state.index

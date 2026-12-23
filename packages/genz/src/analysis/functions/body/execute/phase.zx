@@ -71,16 +71,9 @@ export type Preparation = {
     store_mode: StoreMode
 }
 
-export type StatementsSync = {
-    names: u8[][],
-    used: bool[],
-    symbols: LocalsStorage
-}
+export type StatementsSync = { names: u8[][], used: bool[], symbols: LocalsStorage }
 
-export type StatementWork = {
-    work: Work,
-    symbols: LocalsStorage
-}
+export type StatementWork = { work: Work, symbols: LocalsStorage }
 
 export type State = {
     stage: Stage,
@@ -110,15 +103,9 @@ export type Reply = {
     references: u64[]
 }
 
-export type Input = {
-    source: Body,
-    state?: State,
-    reply: Reply
-}
+export type Input = { source: Body, state?: State, reply: Reply }
 
-export type Resume = Input.Omit("state") & {
-    state: State
-}
+export type Resume = Input.Omit("state") & { state: State }
 
 export type SyncedResume = Resume & { sync: StatementsSync }
 
@@ -131,14 +118,9 @@ export type Lower = {
     tx_plan?: TransactionPlan
 }
 
-export type LowerWithPlan = Lower.Omit("tx_plan") & {
-    tx_plan: TransactionPlan
-}
+export type LowerWithPlan = Lower.Omit("tx_plan") & { tx_plan: TransactionPlan }
 
-export type Predicate = {
-    row: u64,
-    expression: u32
-}
+export type Predicate = { row: u64, expression: u32 }
 
 export type Outcome = {
     emit: EmitState,

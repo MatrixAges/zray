@@ -6,10 +6,7 @@
 
     <If on={$in.view.values.is_empty && $in.view.collisions.left.is_empty}>
         <Return
-            value={{
-                done: true,
-                next_start: $in.start
-            }}
+            value={{ done: true, next_start: $in.start }}
         />
     </If>
 
@@ -23,10 +20,7 @@
                 value={{
                     done: false,
                     next_start: $ctx.propagate.row + 1,
-                    unify: {
-                        row: $ctx.propagate.row,
-                        right: $ctx.propagate.value
-                    }
+                    unify: { row: $ctx.propagate.row, right: $ctx.propagate.value }
                 }}
             />
         </Case>
@@ -53,11 +47,7 @@
         <Case value={Bindings.Action.Missing}>
             <Call
                 fn="diagnostic"
-                in={[
-                    Workflow.DiagnosticSource.Lookup,
-                    $ctx.propagate.row,
-                    null
-                ]}
+                in={[Workflow.DiagnosticSource.Lookup, $ctx.propagate.row, null]}
             />
 
             <Return
@@ -71,10 +61,7 @@
 
         <Default>
             <Return
-                value={{
-                    done: true,
-                    next_start: $in.view.values.length
-                }}
+                value={{ done: true, next_start: $in.view.values.length }}
             />
         </Default>
     </Switch>

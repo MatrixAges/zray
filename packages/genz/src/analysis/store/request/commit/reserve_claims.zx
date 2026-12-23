@@ -14,32 +14,19 @@ export default function (in: Input): Output {
         name: claim_field.bytes
     })
 
-    const edits = identifier({
-        state: claim.state,
-        name: prepared_name.bytes
-    })
+    const edits = identifier({ state: claim.state, name: prepared_name.bytes })
 
-    const count = field({
-        state: edits.state,
-        target: edits.id,
-        name: "len"
-    })
+    const count = field({ state: edits.state, target: edits.id, name: "len" })
 
     const capture = "zx_claim"
 
-    const active = identifier({
-        state: count.state,
-        name: capture
-    })
+    const active = identifier({ state: count.state, name: capture })
 
     const reserved = checked(invoke({
         state: active.state,
         target: active.id,
         path: ["ensureTotalCapacity"],
-        arguments: [
-            in.child_allocator,
-            count.id
-        ]
+        arguments: [in.child_allocator, count.id]
     }))
 
     const scope = open(state.statements)

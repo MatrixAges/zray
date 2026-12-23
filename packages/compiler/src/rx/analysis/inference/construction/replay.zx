@@ -8,11 +8,7 @@ import type { ExistingOutput as Field } from "../fields"
 import type { Output as Application } from "./application"
 import type { Cursor as Input } from "./application/model"
 
-export type Output = Application & {
-    row: u64,
-    target: Field,
-    next: Input
-}
+export type Output = Application & { row: u64, target: Field, next: Input }
 
 export default function (in: Input): Output {
     const { request, row: first } = in
@@ -26,10 +22,7 @@ export default function (in: Input): Output {
         values: site.members.values
     }
 
-    const fallback: Field = {
-        action: FieldAction.Field,
-        value: 0
-    }
+    const fallback: Field = { action: FieldAction.Field, value: 0 }
 
     const missing: u32? = null
 
@@ -61,11 +54,7 @@ export default function (in: Input): Output {
                 Route.Skip => target.action == FieldAction.Reuse,
                 Route.Register =>
                     target.action == FieldAction.Reuse && source.is_not_null,
-                Route.Bind => equivalent({
-                    target,
-                    source,
-                    parents
-                }),
+                Route.Bind => equivalent({ target, source, parents }),
                 _ => false
             }
 
@@ -89,10 +78,7 @@ export default function (in: Input): Output {
     if (row == names.length) {
         return {
             row,
-            next: {
-                request,
-                row
-            },
+            next: { request, row },
             target,
             effect: Effect.Ensure,
             source: null,
@@ -109,10 +95,7 @@ export default function (in: Input): Output {
 
     return {
         ...effect,
-        next: {
-            request,
-            row: row + 1
-        },
+        next: { request, row: row + 1 },
         row,
         target
     }

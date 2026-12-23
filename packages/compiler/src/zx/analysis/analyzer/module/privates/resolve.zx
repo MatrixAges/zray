@@ -15,10 +15,7 @@ import type { ModuleInput } from "../../context"
 import type { Prepared } from "../../model"
 import type { ResolvedSignature } from "./model"
 
-export type Input = {
-    module: ModuleInput,
-    state: Prepared
-}
+export type Input = { module: ModuleInput, state: Prepared }
 
 export type Output = {
     state: Prepared,
@@ -35,30 +32,20 @@ export default function (in: Input): Output {
 
     const default_name: string? = match {
         native.is_not_null && native.function_name.is_not_null => native.function_name,
-        fn_span.is_not_null => text({
-            source: bytes,
-            span: fn_span
-        }).text,
+        fn_span.is_not_null => text({ source: bytes, span: fn_span }).text,
         _ => null
     }
 
     const empty_sigs: ResolvedSignature[] = []
 
-    return loop({
-        state: in.state,
-        index: 0,
-        signatures: empty_sigs
-    }, {
+    return loop({ state: in.state, index: 0, signatures: empty_sigs }, {
         while: cur =>
             cur.state.diagnostic.message.is_empty &&
             cur.index < syntax.private_functions.length,
         next: cur => {
             const pf = syntax.private_functions[cur.index]
 
-            const fn_text = text({
-                source: bytes,
-                span: pf.name
-            }).text
+            const fn_text = text({ source: bytes, span: pf.name }).text
 
             const name_err = checkName({
                 fn_text,
@@ -85,13 +72,11 @@ export default function (in: Input): Output {
                 cur.state = param_res.state
 
                 if (cur.state.diagnostic.message.is_empty) {
-                    const count = cursorArgs(
-                        {
-                            source: bytes,
-                            tree: syntax.types,
-                            id: pf.return_type
-                        }
-                    )
+                    const count = cursorArgs({
+                        source: bytes,
+                        tree: syntax.types,
+                        id: pf.return_type
+                    })
                     const cursor = count.is_not_zero
                     const node = syntax.types.nodes[pf.return_type]
                     const hook = isHookName(fn_text)
@@ -127,10 +112,7 @@ export default function (in: Input): Output {
                         },
                         _ => annotation({
                             state: cur.state,
-                            reference: {
-                                enumeration: false,
-                                index: ret_type_idx
-                            }
+                            reference: { enumeration: false, index: ret_type_idx }
                         })
                     }
 
@@ -143,10 +125,7 @@ export default function (in: Input): Output {
                                     index: syntax.types.extra_data[node.head + 1]
                                 }
                             }),
-                        _ => {
-                            state: ret.state,
-                            id: scalar_void
-                        }
+                        _ => { state: ret.state, id: scalar_void }
                     }
 
                     const reply = match {
@@ -158,19 +137,13 @@ export default function (in: Input): Output {
                                     index: syntax.types.extra_data[node.head + 2]
                                 }
                             }),
-                        _ => {
-                            state: returned.state,
-                            id: scalar_void
-                        }
+                        _ => { state: returned.state, id: scalar_void }
                     }
 
                     cur.state = reply.state
 
                     if (cur.state.diagnostic.message.is_empty) {
-                        const input_res: {
-                            state: Prepared,
-                            id: u32
-                        } = match {
+                        const input_res: { state: Prepared, id: u32 } = match {
                             param_res.type_ids.is_empty => {
                                 state: cur.state,
                                 id: scalar_void
@@ -187,10 +160,7 @@ export default function (in: Input): Output {
                                     second: 0,
                                     label: "",
                                     children: param_res.type_ids,
-                                    fields: {
-                                        names: [],
-                                        types: []
-                                    },
+                                    fields: { names: [], types: [] },
                                     names: []
                                 },
                                 span: pf.name
@@ -208,10 +178,7 @@ export default function (in: Input): Output {
                                 tables,
                                 id: input_res.id
                             })
-                            const out_cap = containsCapability({
-                                tables,
-                                id: ret.id
-                            })
+                            const out_cap = containsCapability({ tables, id: ret.id })
                             const no_cap = {
                                 has_capability: false,
                                 invalid_container: false
@@ -254,10 +221,7 @@ export default function (in: Input): Output {
 
                             const c_param_err = match {
                                 !pf.c_extern || c_gen_bad => "",
-                                _ => loop({
-                                    pos: 0,
-                                    err: ""
-                                }, {
+                                _ => loop({ pos: 0, err: "" }, {
                                     while: s =>
                                         s.err.is_empty &&
                                         s.pos < param_res.type_ids.length,
@@ -348,10 +312,6 @@ export default function (in: Input): Output {
 
             cur.index += 1
         },
-        return: cur => ({
-            state: cur.state,
-            signatures: cur.signatures,
-            default_name
-        })
+        return: cur => ({ state: cur.state, signatures: cur.signatures, default_name })
     })
 }

@@ -4,27 +4,16 @@ import { Phase } from "./model"
 import type { Diagnostic } from "../../lexer"
 import type { State } from "./model"
 
-export type Input = {
-    start: u64,
-    depth: u64,
-    diagnostic: Diagnostic
-}
+export type Input = { start: u64, depth: u64, diagnostic: Diagnostic }
 
 export type Output = State
 
 export default function (in: Input): Output {
-    const state = initial({
-        start: in.start,
-        depth: in.depth
-    })
+    const state = initial({ start: in.start, depth: in.depth })
 
     return {
         tree: state.tree,
         frames: state.frames,
-        control: {
-            ...state.control,
-            phase: Phase.Done,
-            diagnostic: in.diagnostic
-        }
+        control: { ...state.control, phase: Phase.Done, diagnostic: in.diagnostic }
     }
 }

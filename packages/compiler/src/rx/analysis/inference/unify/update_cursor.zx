@@ -8,13 +8,7 @@ export default function (in: Input): Output {
     const top = cursor.frames.length - 1
     const row = cursor.frames[top]
 
-    const advanced = cursor.frames.with(top, {
-        ...row,
-        position
-    })
+    const advanced = cursor.frames.with(top, { ...row, position })
 
-    return {
-        ...cursor,
-        frames: child.is_null ? advanced : advanced.push(child).value
-    }
+    return { ...cursor, frames: child.is_null ? advanced : advanced.push(child).value }
 }

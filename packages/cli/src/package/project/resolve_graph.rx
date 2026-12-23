@@ -7,9 +7,7 @@
 
     <Call
         fn="../workspace/discover/workspace_path"
-        in={{
-            workspace_path: $in.path
-        }}
+        in={{ workspace_path: $in.path }}
     />
 
     <Call module="configuration" in={$in.omit("limit")} />
@@ -19,10 +17,7 @@
 
         <Call
             fn="ops.projectMemberColumns"
-            in={[
-                $ctx.members.paths,
-                $ctx.members.manifests
-            ]}
+            in={[$ctx.members.paths, $ctx.members.manifests]}
         />
 
         <Call
@@ -39,17 +34,12 @@
 
         <Call
             fn="graph_diagnostic"
-            in={{
-                path: $in.path,
-                result: $ctx.load.result
-            }}
+            in={{ path: $in.path, result: $ctx.load.result }}
         />
 
         <If on={$ctx.graph_diagnostic.is_not_null}>
             <Return
-                value={{
-                    diagnostic: $ctx.graph_diagnostic
-                }}
+                value={{ diagnostic: $ctx.graph_diagnostic }}
             />
         </If>
 
@@ -68,15 +58,11 @@
         />
 
         <Return
-            value={{
-                graph: $ctx.graph
-            }}
+            value={{ graph: $ctx.graph }}
         />
     </If>
 
     <Return
-        value={{
-            diagnostic: $ctx.configuration.diagnostic
-        }}
+        value={{ diagnostic: $ctx.configuration.diagnostic }}
     />
 </Module>

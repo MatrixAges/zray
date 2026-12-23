@@ -1,10 +1,7 @@
 import type { Output as Members } from "../../package/project/members"
 import type { WorkspaceMember, WorkspacePlan } from "../data"
 
-export type Input = Members & {
-    root: string,
-    root_manifest: string
-}
+export type Input = Members & { root: string, root_manifest: string }
 
 export type Output = WorkspacePlan
 
@@ -13,10 +10,7 @@ export default function (in: Input): Output {
 
     const empty: WorkspaceMember[] = []
 
-    const members = loop({
-        index: 0,
-        items: empty
-    }, {
+    const members = loop({ index: 0, items: empty }, {
         while: state => state.index < in.paths.length,
         next: state => {
             const manifest = in.manifests[state.index]
@@ -32,9 +26,5 @@ export default function (in: Input): Output {
         return: state => state.items
     })
 
-    return {
-        root,
-        root_manifest,
-        members
-    }
+    return { root, root_manifest, members }
 }

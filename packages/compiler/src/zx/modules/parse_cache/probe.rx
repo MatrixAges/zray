@@ -8,10 +8,7 @@
     <If on={$ctx.content.is_null && $in.cached.is_not_null}>
         <Call
             fn="reuse"
-            in={{
-                native: $in.native,
-                cached: $in.cached
-            }}
+            in={{ native: $in.native, cached: $in.cached }}
         />
 
         <Return value={$ctx.reuse} />
@@ -19,17 +16,11 @@
 
     <If on={$in.native}>
         <Return
-            value={{
-                action: Cache.Action.ParseNative,
-                digest: $ctx.content
-            }}
+            value={{ action: Cache.Action.ParseNative, digest: $ctx.content }}
         />
     </If>
 
     <Return
-        value={{
-            action: Cache.Action.ParseModule,
-            digest: $ctx.content
-        }}
+        value={{ action: Cache.Action.ParseModule, digest: $ctx.content }}
     />
 </Module>

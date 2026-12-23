@@ -17,10 +17,7 @@ import rangeStep from "./range_step"
 
 import type { Body } from "../model"
 
-export type Input = {
-    body: Body,
-    action: Action
-}
+export type Input = { body: Body, action: Action }
 
 export type Output = Body
 
@@ -35,20 +32,16 @@ export default function (in: Input): Output {
         const type_id = state.local.expressions.types[value]
 
         const target = row({
-            tables: {
-                base: state.types.context.base,
-                delta: state.types.delta
-            },
+            tables: { base: state.types.context.base, delta: state.types.delta },
             id: type_id
         })
 
-        if (isCapability({
-            tables: {
-                base: state.types.context.base,
-                delta: state.types.delta
-            },
-            id: type_id
-        })) {
+        if (
+            isCapability({
+                tables: { base: state.types.context.base, delta: state.types.delta },
+                id: type_id
+            })
+        ) {
             const statement = body.expression.source.blocks.statements[frame.statement]
             const span = body.expression.source.tree.nodes[statement.first].span
 
@@ -68,9 +61,7 @@ export default function (in: Input): Output {
 
         const not_enumeration = target.kind != Kind.Enumeration
 
-        const type_id_2 = !(
-            type_id >= scalar_u8 && type_id <= scalar_i64
-        )
+        const type_id_2 = !(type_id >= scalar_u8 && type_id <= scalar_i64)
 
         const condition = (
             - not_enumeration
@@ -102,19 +93,13 @@ export default function (in: Input): Output {
 
         return {
             ...body,
-            selections: body.selections.with(position, {
-                ...frame,
-                subject: value
-            }),
+            selections: body.selections.with(position, { ...frame, subject: value }),
             phase: Phase.Selection
         }
     }
 
     if (in.action == Action.RangeLo || in.action == Action.RangeHi) {
-        return rangeStep({
-            body,
-            action: in.action
-        })
+        return rangeStep({ body, action: in.action })
     }
 
     const source = body.expression.source.blocks.cases[frame.cases[frame.index]]
@@ -129,10 +114,7 @@ export default function (in: Input): Output {
         })
 
         if (checked.state.diagnostic.message.is_not_empty) {
-            return {
-                ...body,
-                expression.state: checked.state
-            }
+            return { ...body, expression.state: checked.state }
         }
 
         const blocks = enter({
@@ -166,11 +148,14 @@ export default function (in: Input): Output {
 
     return {
         ...body,
-        selections: body.selections.with(position, {
-            ...frame,
-            index: frame.index + 1,
-            bodies: frame.bodies.push(body.value).value
-        }),
+        selections: body.selections.with(
+            position,
+            {
+                ...frame,
+                index: frame.index + 1,
+                bodies: frame.bodies.push(body.value).value
+            }
+        ),
         phase: Phase.Selection
     }
 }

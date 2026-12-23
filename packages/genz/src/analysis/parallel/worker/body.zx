@@ -10,18 +10,11 @@ import type { Node } from "@/ast/context"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const self = identifier({
-        state: in.context,
-        name: self_name.bytes
-    })
+    const self = identifier({ state: in.context, name: self_name.bytes })
 
     const self_id = self.id
 
-    const target = field({
-        state: self.state,
-        target: self_id,
-        name: result_name.bytes
-    })
+    const target = field({ state: self.state, target: self_id, name: result_name.bytes })
 
     const target_id = target.id
 
@@ -40,17 +33,11 @@ export default function (in: Input): Output {
     })
 
     const input_arg: Node = match {
-        in.source.borrow_input => address({
-            state: input.state,
-            value: input.id
-        }),
+        in.source.borrow_input => address({ state: input.state, value: input.id }),
         _ => input
     }
 
-    const base_args: u32[] = [
-        allocator_id,
-        input_arg.id
-    ]
+    const base_args: u32[] = [allocator_id, input_arg.id]
 
     const ctx: Node = match {
         in.source.context_name.is_not_null => field({
@@ -58,10 +45,7 @@ export default function (in: Input): Output {
             target: self_id,
             name: context_name.bytes
         }),
-        _ => ({
-            state: input_arg.state,
-            id: 0
-        })
+        _ => ({ state: input_arg.state, id: 0 })
     }
 
     const after_ctx_args = match {
@@ -75,10 +59,7 @@ export default function (in: Input): Output {
             target: self_id,
             name: io_name.bytes
         }),
-        _ => ({
-            state: ctx.state,
-            id: 0
-        })
+        _ => ({ state: ctx.state, id: 0 })
     }
 
     const final_args = match {
@@ -95,10 +76,6 @@ export default function (in: Input): Output {
 
     return {
         ...in,
-        context: assignment({
-            state: value.state,
-            target: target_id,
-            value: value.id
-        })
+        context: assignment({ state: value.state, target: target_id, value: value.id })
     }
 }

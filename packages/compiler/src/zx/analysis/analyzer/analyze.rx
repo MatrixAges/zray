@@ -16,17 +16,12 @@
 
     <Call
         module="analyze_module"
-        in={{
-            ...$in.omit("borrow_body"),
-            context: $ctx.host_context
-        }}
+        in={{ ...$in.omit("borrow_body"), context: $ctx.host_context }}
     />
 
     <If on={$ctx.analyze_module.diagnostic.is_not_null}>
         <Return
-            value={{
-                analysis: $ctx.analyze_module
-            }}
+            value={{ analysis: $ctx.analyze_module }}
         />
     </If>
 
@@ -51,19 +46,13 @@
 
     <Call
         fn="../publication/module/types"
-        in={{
-            mode: $in.context.mode,
-            borrow_body: $in.borrow_body
-        }}
+        in={{ mode: $in.context.mode, borrow_body: $in.borrow_body }}
     />
 
     <If on={$ctx.types.is_not_null}>
         <Call
             module="../semantic/merging/publication/snapshot"
-            in={{
-                table: $in.context.type_base,
-                borrow_text: $ctx.types
-            }}
+            in={{ table: $in.context.type_base, borrow_text: $ctx.types }}
         />
 
         <Return

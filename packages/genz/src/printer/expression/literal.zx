@@ -49,13 +49,7 @@ export default function (in: Input): Output {
 
         return match {
             kind == ExpressionsKind.EnumLiteral ||
-                kind == ExpressionsKind.ErrorValue => [
-                    {
-                        ...frame,
-                        token: prefix
-                    },
-                    leaf
-                ],
+                kind == ExpressionsKind.ErrorValue => [{ ...frame, token: prefix }, leaf],
             _ => [leaf]
         }
     }
@@ -72,15 +66,9 @@ export default function (in: Input): Output {
 
         return match {
             kind == ExpressionsKind.Float => [
-                {
-                    ...frame,
-                    token: Token.FloatOpen
-                },
+                { ...frame, token: Token.FloatOpen },
                 number,
-                {
-                    ...frame,
-                    token: Token.FloatClose
-                }
+                { ...frame, token: Token.FloatClose }
             ],
             _ => [number]
         }

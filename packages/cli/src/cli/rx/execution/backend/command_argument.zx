@@ -17,10 +17,7 @@ export default function (in: Input): Output {
     const raw = in.bytes
     const initial: string[] = []
 
-    const values = loop({
-        index: 0,
-        values: initial
-    }, {
+    const values = loop({ index: 0, values: initial }, {
         while: state => state.index < raw.length,
         next: state => {
             const value: u64 = raw[state.index]

@@ -10,10 +10,7 @@ import type { Input, Output } from "./model"
 export default function (in: Input): Output {
     const empty_issues: ShortcutIssue[] = []
 
-    return loop({
-        row: 0,
-        issues: empty_issues
-    }, {
+    return loop({ row: 0, issues: empty_issues }, {
         while: state => state.row < in.expr_kinds.length,
         next: state => {
             if (in.expr_kinds[state.row] == ExpressionKind.Iteration) {
@@ -79,10 +76,7 @@ function checkIteration(req: Input, row: u64): ShortcutIssue? {
             "[prefer-cursor-machine] loop drives an explicit enum state machine that incrementally pushes outputs; consider rewriting with Cursor<T> and yield"
     }
 
-    return {
-        span: iter_span,
-        message: msg
-    }
+    return { span: iter_span, message: msg }
 }
 
 function isIncrementalStateObject(req: Input, ty: u64): bool {
@@ -145,10 +139,7 @@ function isEnumFrameList(req: Input, list_ty: u64): bool {
         return false
     }
 
-    return loop({
-        idx: 0,
-        found: false
-    }, {
+    return loop({ idx: 0, found: false }, {
         while: state => !state.found && state.idx < count,
         next: state => {
             const fty: u64 = req.type_field_types[first + state.idx]
@@ -167,10 +158,7 @@ function isEnumFrameList(req: Input, list_ty: u64): bool {
 }
 
 function bodyHasPush(req: Input, body_span: Span): bool {
-    return loop({
-        row: 0,
-        found: false
-    }, {
+    return loop({ row: 0, found: false }, {
         while: state => !state.found && state.row < req.expr_kinds.length,
         next: state => {
             if (req.expr_kinds[state.row] == ExpressionKind.ListOperation) {

@@ -9,11 +9,7 @@ import { Phase } from "./model"
 import type { Token } from "../../lexer"
 import type { State } from "./model"
 
-export type Input = {
-    state: State,
-    source: u8[],
-    tokens: Token[]
-}
+export type Input = { state: State, source: u8[], tokens: Token[] }
 
 export type Output = State
 
@@ -42,20 +38,14 @@ export default function (in: Input): Output {
 
             if (!is_c) {
                 return fail({
-                    state: {
-                        ...state,
-                        control.token: copyToken(conv)
-                    },
+                    state: { ...state, control.token: copyToken(conv) },
                     message: "expected \"c\" calling convention after extern"
                 })
             }
 
             if (index + 2 >= in.tokens.length) {
                 return fail({
-                    state: {
-                        ...state,
-                        control.token: copyToken(conv)
-                    },
+                    state: { ...state, control.token: copyToken(conv) },
                     message: "expected type, enum, fn, or function after extern \"c\""
                 })
             }
@@ -90,10 +80,7 @@ export default function (in: Input): Output {
             }
 
             return fail({
-                state: {
-                    ...state,
-                    control.token: copyToken(after)
-                },
+                state: { ...state, control.token: copyToken(after) },
                 message: "expected type, enum, fn, or function after extern \"c\""
             })
         }
@@ -133,11 +120,7 @@ export default function (in: Input): Output {
         if (!is_decl) {
             const index = state.control.opening_index
 
-            return {
-                ...state,
-                control.phase: Phase.Done,
-                control.index: index
-            }
+            return { ...state, control.phase: Phase.Done, control.index: index }
         }
 
         const name = token.word == Keyword.Enum
@@ -156,10 +139,7 @@ export default function (in: Input): Output {
 
     if (state.control.phase == Phase.Name) {
         if (state.control.token.kind != Kind.Identifier) {
-            return fail({
-                state,
-                message: "expected an identifier"
-            })
+            return fail({ state, message: "expected an identifier" })
         }
 
         const types = {
@@ -167,64 +147,40 @@ export default function (in: Input): Output {
             end: state.control.token.span.end
         }
 
-        return consume({
-            state: {
-                ...state,
-                control.name: types
-            },
-            phase: Phase.Open
-        })
+        return consume({ state: { ...state, control.name: types }, phase: Phase.Open })
     }
 
     if (state.control.enumeration || state.control.capability) {
         if (state.control.token.symbol != Symbol.OpenBrace) {
-            return fail({
-                state,
-                message: "expected {"
-            })
+            return fail({ state, message: "expected {" })
         }
 
-        return consume({
-            state,
-            phase: Phase.Member
-        })
+        return consume({ state, phase: Phase.Member })
     }
 
     if (state.control.hook) {
         if (state.control.token.symbol != Symbol.OpenParen) {
-            return fail({
-                state,
-                message: "expected ("
-            })
+            return fail({ state, message: "expected (" })
         }
 
         const index = state.control.index
 
         if (index + 1 >= in.tokens.length) {
-            return fail({
-                state,
-                message: "expected )"
-            })
+            return fail({ state, message: "expected )" })
         }
 
         const close = in.tokens[index + 1]
 
         if (close.symbol != Symbol.CloseParen) {
             return fail({
-                state: {
-                    ...state,
-                    control.token: copyToken(close)
-                },
+                state: { ...state, control.token: copyToken(close) },
                 message: "expected )"
             })
         }
 
         if (index + 2 >= in.tokens.length) {
             return fail({
-                state: {
-                    ...state,
-                    control.token: copyToken(close)
-                },
+                state: { ...state, control.token: copyToken(close) },
                 message: "expected :"
             })
         }
@@ -233,28 +189,19 @@ export default function (in: Input): Output {
 
         if (colon.symbol != Symbol.Colon) {
             return fail({
-                state: {
-                    ...state,
-                    control.token: copyToken(colon)
-                },
+                state: { ...state, control.token: copyToken(colon) },
                 message: "expected :"
             })
         }
 
         const type_index = index + 3
 
-        const initial = typeInitial({
-            start: type_index,
-            depth: state.control.depth
-        })
+        const initial = typeInitial({ start: type_index, depth: state.control.depth })
 
         const return_input = {
             tree: state.types.tree,
             frames: initial.frames,
-            control: {
-                ...initial.control,
-                index: type_index
-            }
+            control: { ...initial.control, index: type_index }
         }
 
         return {
@@ -267,35 +214,20 @@ export default function (in: Input): Output {
     }
 
     if (state.control.token.symbol != Symbol.Assign) {
-        return fail({
-            state,
-            message: "expected ="
-        })
+        return fail({ state, message: "expected =" })
     }
 
     const index = state.control.index + 1
 
-    const initial = typeInitial({
-        start: index,
-        depth: state.control.depth
-    })
+    const initial = typeInitial({ start: index, depth: state.control.depth })
 
     const return_input = {
         tree: state.types.tree,
         frames: initial.frames,
-        control: {
-            ...initial.control,
-            index
-        }
+        control: { ...initial.control, index }
     }
 
-    return consume({
-        state: {
-            ...state,
-            types: return_input
-        },
-        phase: Phase.Value
-    })
+    return consume({ state: { ...state, types: return_input }, phase: Phase.Value })
 }
 
 function isWord(source: u8[], token: Token, word: string): bool {
@@ -308,10 +240,7 @@ function copyToken(token: Token): Token {
         kind: token.kind,
         word: token.word,
         symbol: token.symbol,
-        span: {
-            start: token.span.start,
-            end: token.span.end
-        },
+        span: { start: token.span.start, end: token.span.end },
         line_break: token.line_break,
         dollar: token.dollar
     }

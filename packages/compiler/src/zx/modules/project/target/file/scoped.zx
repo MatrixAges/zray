@@ -10,10 +10,7 @@ export type Output = FileSelection
 
 export default function (in: Input): Output {
     if (in.roots.length.is_positive && in.owner.is_null) {
-        return {
-            path: "",
-            issue: missing_owner
-        }
+        return { path: "", issue: missing_owner }
     }
 
     const target = resolve(in.pick(
@@ -28,26 +25,18 @@ export default function (in: Input): Output {
     const path = target.path
 
     if (path.is_null) {
-        return {
-            path: "",
-            issue: target.issue
-        }
+        return { path: "", issue: target.issue }
     }
 
     const capacity = target.fallback ? in.index.capacity : 0
 
     if (capacity.is_zero && in.roots.length.is_zero) {
-        return {
-            path
-        }
+        return { path }
     }
 
     return select({
         ...in.pick("owner", "roots", "windows"),
-        index: {
-            ...in.index,
-            capacity
-        },
+        index: { ...in.index, capacity },
         path
     })
 }

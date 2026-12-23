@@ -8,11 +8,7 @@
         <If on={$in.context_used}>
             <Call
                 fn="rows.lowerType"
-                in={{
-                    emit: $in.ast.emit,
-                    type_id: $in.context_type,
-                    iteration: false
-                }}
+                in={{ emit: $in.ast.emit, type_id: $in.context_type, iteration: false }}
             />
 
             <Call
@@ -27,10 +23,7 @@
 
             <Call
                 fn="rows.publishBinding"
-                in={{
-                    emit: $ctx.lowerType.emit,
-                    rows: $ctx.bind_context
-                }}
+                in={{ emit: $ctx.lowerType.emit, rows: $ctx.bind_context }}
             />
 
             <Return value={$ctx.publishBinding} />
@@ -48,19 +41,13 @@
 
         <Call
             fn="rows.publishBinding"
-            in={{
-                emit: $in.ast.emit,
-                rows: $ctx.bind_context
-            }}
+            in={{ emit: $in.ast.emit, rows: $ctx.bind_context }}
         />
 
         <Return value={$ctx.publishBinding} />
     </If>
 
     <Return
-        value={{
-            emit: $in.ast.emit,
-            span: 0
-        }}
+        value={{ emit: $in.ast.emit, span: 0 }}
     />
 </Module>

@@ -28,15 +28,13 @@ export default function (in: Input): Output {
     const p = setup(in)
     const st = p.state
 
-    const s_cell = binding(
-        {
-            state: st.statements,
-            name: "cell",
-            type_expr: null,
-            value: p.cell_at,
-            mutable: false
-        }
-    )
+    const s_cell = binding({
+        state: st.statements,
+        name: "cell",
+        type_expr: null,
+        value: p.cell_at,
+        mutable: false
+    })
 
     const g_cell = open(s_cell)
 
@@ -45,15 +43,13 @@ export default function (in: Input): Output {
         condition: p.cell_not_init
     })
 
-    const s_sa = binding(
-        {
-            state: br_cell,
-            name: "sa",
-            type_expr: null,
-            value: p.sa_addr,
-            mutable: false
-        }
-    )
+    const s_sa = binding({
+        state: br_cell,
+        name: "sa",
+        type_expr: null,
+        value: p.sa_addr,
+        mutable: false
+    })
 
     const g_sa = open(s_sa)
 
@@ -62,29 +58,26 @@ export default function (in: Input): Output {
         condition: p.sa_not_init
     })
 
-    const s_old = binding(
-        {
-            state: br_sa,
-            name: "old_idx",
-            type_expr: null,
-            value: p.sa_act,
-            mutable: false
-        }
-    )
+    const s_old = binding({
+        state: br_sa,
+        name: "old_idx",
+        type_expr: null,
+        value: p.sa_act,
+        mutable: false
+    })
 
-    const s_sby = binding(
-        {
-            state: s_old,
-            name: "standby_idx",
-            type_expr: null,
-            value: p.sby_expr,
-            mutable: false
-        }
-    )
+    const s_sby = binding({
+        state: s_old,
+        name: "standby_idx",
+        type_expr: null,
+        value: p.sby_expr,
+        mutable: false
+    })
 
-    const st_ed1 = errdeferExpr(
-        { state: { ...st, statements: s_sby }, value: p.rst_slice }
-    )
+    const st_ed1 = errdeferExpr({
+        state: { ...st, statements: s_sby },
+        value: p.rst_slice
+    })
 
     const s_bk = binding({
         state: st_ed1.statements,
@@ -102,9 +95,10 @@ export default function (in: Input): Output {
         mutable: true
     })
 
-    const st_md = deferExpr(
-        { state: { ...st_ed1, statements: s_map }, value: p.map_deinit }
-    )
+    const st_md = deferExpr({
+        state: { ...st_ed1, statements: s_map },
+        value: p.map_deinit
+    })
 
     const s_st = binding({
         state: st_md.statements,
@@ -114,25 +108,21 @@ export default function (in: Input): Output {
         mutable: true
     })
 
-    const s_dst = binding(
-        {
-            state: s_st,
-            name: "dst",
-            type_expr: null,
-            value: p.dst_expr,
-            mutable: false
-        }
-    )
+    const s_dst = binding({
+        state: s_st,
+        name: "dst",
+        type_expr: null,
+        value: p.dst_expr,
+        mutable: false
+    })
 
-    const s_src = binding(
-        {
-            state: s_dst,
-            name: "src",
-            type_expr: null,
-            value: p.src_expr,
-            mutable: false
-        }
-    )
+    const s_src = binding({
+        state: s_dst,
+        name: "src",
+        type_expr: null,
+        value: p.src_expr,
+        mutable: false
+    })
 
     const s_bsz = binding({
         state: s_src,
@@ -142,33 +132,32 @@ export default function (in: Input): Output {
         mutable: true
     })
 
-    const s_cur = binding(
-        {
-            state: s_bsz,
-            name: "cur_root",
-            type_expr: null,
-            value: p.cur_ld,
-            mutable: false
-        }
-    )
+    const s_cur = binding({
+        state: s_bsz,
+        name: "cur_root",
+        type_expr: null,
+        value: p.cur_ld,
+        mutable: false
+    })
 
-    const s_nxt = binding(
-        {
-            state: s_cur,
-            name: "next_root",
-            type_expr: null,
-            value: p.next_create,
-            mutable: false
-        }
-    )
+    const s_nxt = binding({
+        state: s_cur,
+        name: "next_root",
+        type_expr: null,
+        value: p.next_create,
+        mutable: false
+    })
 
-    const st_ed2 = errdeferExpr(
-        { state: { ...st_md, statements: s_nxt }, value: p.ed_root }
-    )
+    const st_ed2 = errdeferExpr({
+        state: { ...st_md, statements: s_nxt },
+        value: p.ed_root
+    })
 
-    const s_cp = assignment(
-        { state: st_ed2.statements, target: p.next_d, value: p.cur_d }
-    )
+    const s_cp = assignment({
+        state: st_ed2.statements,
+        target: p.next_d,
+        value: p.cur_d
+    })
 
     const phase2 = evacuateSlots({
         context: st_ed2.context,
@@ -199,17 +188,17 @@ export default function (in: Input): Output {
         arguments: [p.one, p.acq_rel]
     })
 
-    const root_live = field(
-        { state: ep_add.state, target: p.cell_id, name: live_bytes_name.bytes }
-    )
+    const root_live = field({
+        state: ep_add.state,
+        target: p.cell_id,
+        name: live_bytes_name.bytes
+    })
 
-    const root_dead = field(
-        {
-            state: root_live.state,
-            target: p.cell_id,
-            name: dead_bytes_name.bytes
-        }
-    )
+    const root_dead = field({
+        state: root_live.state,
+        target: p.cell_id,
+        name: dead_bytes_name.bytes
+    })
 
     const root_live_z = binary({
         state: root_dead.state,
@@ -225,9 +214,11 @@ export default function (in: Input): Output {
         right: p.root_size
     })
 
-    const stats_b = field(
-        { state: root_dead_sum.state, target: p.stats_id, name: "bytes" }
-    )
+    const stats_b = field({
+        state: root_dead_sum.state,
+        target: p.stats_id,
+        name: "bytes"
+    })
 
     const sa_live_sum = binary({
         state: stats_b.state,
@@ -236,29 +227,25 @@ export default function (in: Input): Output {
         right: p.box_size_id
     })
 
-    const sa_live = field(
-        {
-            state: sa_live_sum.state,
-            target: p.sa_id,
-            name: live_bytes_name.bytes
-        }
-    )
+    const sa_live = field({
+        state: sa_live_sum.state,
+        target: p.sa_id,
+        name: live_bytes_name.bytes
+    })
 
-    const sa_dead = field(
-        { state: sa_live.state, target: p.sa_id, name: dead_bytes_name.bytes }
-    )
+    const sa_dead = field({
+        state: sa_live.state,
+        target: p.sa_id,
+        name: dead_bytes_name.bytes
+    })
 
-    const sa_pend = field(
-        {
-            state: sa_dead.state,
-            target: p.sa_id,
-            name: pending_reset_epoch_name.bytes
-        }
-    )
+    const sa_pend = field({
+        state: sa_dead.state,
+        target: p.sa_id,
+        name: pending_reset_epoch_name.bytes
+    })
 
-    const sa_evac = field(
-        { state: sa_pend.state, target: p.sa_id, name: "evac_count" }
-    )
+    const sa_evac = field({ state: sa_pend.state, target: p.sa_id, name: "evac_count" })
 
     const evac_inc = binary({
         state: sa_evac.state,
@@ -285,22 +272,14 @@ export default function (in: Input): Output {
     const sc_rl = open(f_ep)
 
     const rl_yes = close(
-        assignment(
-            {
-                state: sc_rl.state,
-                target: root_live.id,
-                value: p.root_size
-            }
-        )
+        assignment({ state: sc_rl.state, target: root_live.id, value: p.root_size })
     )
 
-    const rl_no = assignment(
-        {
-            state: rl_yes.state,
-            target: root_dead.id,
-            value: root_dead_sum.id
-        }
-    )
+    const rl_no = assignment({
+        state: rl_yes.state,
+        target: root_dead.id,
+        value: root_dead_sum.id
+    })
 
     const f_rd = elseBranch({
         scope: { ...sc_rl, state: rl_no },
@@ -310,11 +289,7 @@ export default function (in: Input): Output {
     })
 
     const f_act = assignment({ state: f_rd, target: p.sa_act, value: p.sby_id })
-
-    const f_slv = assignment(
-        { state: f_act, target: sa_live.id, value: sa_live_sum.id }
-    )
-
+    const f_slv = assignment({ state: f_act, target: sa_live.id, value: sa_live_sum.id })
     const f_sdd = assignment({ state: f_slv, target: sa_dead.id, value: p.zero })
     const f_spn = assignment({ state: f_sdd, target: sa_pend.id, value: p.old_ep_id })
     const f_sev = assignment({ state: f_spn, target: sa_evac.id, value: evac_inc.id })

@@ -50,10 +50,7 @@ export default function (in: Input): Output {
 
         const merged = mergeUnique([sel.used_idx], arg_taints)
 
-        return copy(locals).push({
-            name: sel.value_name,
-            taints: merged
-        }).value
+        return copy(locals).push({ name: sel.value_name, taints: merged }).value
     }
 
     if (analyzed.omitted_stmts.includes(stmt_idx)) {
@@ -72,10 +69,7 @@ export default function (in: Input): Output {
             locals
         })
 
-        return copy(locals).push({
-            name,
-            taints
-        }).value
+        return copy(locals).push({ name, taints }).value
     }
 
     if (stmt.kind == StatementKind.Destructure) {
@@ -92,10 +86,7 @@ export default function (in: Input): Output {
             locals
         })
 
-        return loop({
-            pos: 0,
-            out: copy(locals)
-        }, {
+        return loop({ pos: 0, out: copy(locals) }, {
             while: c => c.pos < names.length,
             next: c => {
                 c.out = c.out.push({
@@ -112,10 +103,7 @@ export default function (in: Input): Output {
 }
 
 function mergeUnique(base: u64[], extra: u64[]): u64[] {
-    return loop({
-        pos: 0,
-        out: copy(base)
-    }, {
+    return loop({ pos: 0, out: copy(base) }, {
         while: c => c.pos < extra.length,
         next: c => {
             if (!c.out.includes(extra[c.pos])) {

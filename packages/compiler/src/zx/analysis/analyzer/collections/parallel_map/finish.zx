@@ -28,20 +28,14 @@ export default function (in: Input): Output {
             second: 0,
             label: "",
             children: [],
-            fields: {
-                names: [],
-                types: []
-            },
+            fields: { names: [], types: [] },
             names: []
         },
         span: options.span
     })
 
     if (list_type.state.diagnostic.message.is_not_empty) {
-        return {
-            state: list_type.state,
-            value: 0
-        }
+        return { state: list_type.state, value: 0 }
     }
 
     const mapped = append({
@@ -59,10 +53,7 @@ export default function (in: Input): Output {
     })
 
     return {
-        state: {
-            ...list_type.state,
-            local.expressions: mapped.table
-        },
+        state: { ...list_type.state, local.expressions: mapped.table },
         value: mapped.id
     }
 }

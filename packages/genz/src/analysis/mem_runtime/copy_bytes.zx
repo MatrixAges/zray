@@ -102,10 +102,7 @@ export default function (in: Input): Output {
     const large_call = callId({
         state: { ...in, context: s0.state },
         name: "copyBytesLarge",
-        arguments: [
-            syms.dst,
-            syms.src
-        ]
+        arguments: [syms.dst, syms.src]
     })
 
     const fn_scope = open(large_call.state.statements)
@@ -134,13 +131,11 @@ export default function (in: Input): Output {
 
     const sc_16 = open(s_ptrs.statements)
 
-    const s_8 = shortBranch(
-        {
-            state: { ...s_ptrs, statements: sc_16.state },
-            cond: ge_8.id,
-            len: syms.eight
-        }
-    )
+    const s_8 = shortBranch({
+        state: { ...s_ptrs, statements: sc_16.state },
+        cond: ge_8.id,
+        len: syms.eight
+    })
 
     const s_4 = shortBranch({ state: s_8, cond: ge_4.id, len: syms.four })
     const s_2 = shortBranch({ state: s_4, cond: ge_2.id, len: syms.two })
@@ -172,9 +167,7 @@ export default function (in: Input): Output {
     const r64 = result({ state: s_p64.statements })
     const after_64 = branch({ scope: { ...sc_64, state: r64 }, condition: le_64.id })
 
-    const final_stmt = evaluate(
-        { state: after_64, value: large_call.id, discard: false }
-    )
+    const final_stmt = evaluate({ state: after_64, value: large_call.id, discard: false })
 
     const fn_closed = close(final_stmt)
 
@@ -193,11 +186,7 @@ export default function (in: Input): Output {
     })
 }
 
-function shortBranch(req: {
-    state: State,
-    cond: u32,
-    len: u32
-}): State {
+function shortBranch(req: { state: State, cond: u32, len: u32 }): State {
     const syms = req.state.symbols
 
     const back = binary({
@@ -219,14 +208,7 @@ function shortBranch(req: {
 
     const ret = result({ state: s_cp.statements })
 
-    const done = branch({
-        scope: { ...sc, state: ret },
-        condition: req.cond
-    })
+    const done = branch({ scope: { ...sc, state: ret }, condition: req.cond })
 
-    return {
-        ...s_cp,
-        statements: done,
-        valid: s_cp.valid && done.valid
-    }
+    return { ...s_cp, statements: done, valid: s_cp.valid && done.valid }
 }

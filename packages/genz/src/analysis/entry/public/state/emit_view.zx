@@ -28,10 +28,7 @@ export default function (in: Input): Output {
     const prepared = prepareView({
         parameters: in.inner.parameters,
         input_type: input_mat.id,
-        bases: {
-            ...origin0,
-            capture: null
-        }
+        bases: { ...origin0, capture: null }
     })
 
     const after_expr = emitPublish({
@@ -49,10 +46,7 @@ export default function (in: Input): Output {
     const after_fields = emitPublish({
         state: after_expr,
         publication: {
-            field: {
-                source: prepared.parameters,
-                borrow_text: true
-            }
+            field: { source: prepared.parameters, borrow_text: true }
         }
     }).state
 
@@ -65,18 +59,11 @@ export default function (in: Input): Output {
         ownership: null
     })
 
-    const args = viewArguments([
-        prepared.arguments,
-        input_conv.conversion.root
-    ])
+    const args = viewArguments([prepared.arguments, input_conv.conversion.root])
 
     const origin1 = emitOrigin(input_conv.state)
 
-    const called = buildCall({
-        name: in.inner.name,
-        arguments: args,
-        bases: origin1
-    })
+    const called = buildCall({ name: in.inner.name, arguments: args, bases: origin1 })
 
     const after_call = emitPublish({
         state: input_conv.state,
@@ -88,11 +75,7 @@ export default function (in: Input): Output {
         }
     }).state
 
-    const operand = bindOperand({
-        state: after_call,
-        value: called.root,
-        bind: true
-    })
+    const operand = bindOperand({ state: after_call, value: called.root, bind: true })
 
     const output_conv = convertStateValue({
         state: operand.state,
@@ -109,11 +92,7 @@ export default function (in: Input): Output {
         representation: Representation.ViewType
     })
 
-    const body = bodySpans([
-        input_conv.conversion,
-        operand.span,
-        output_conv.conversion
-    ])
+    const body = bodySpans([input_conv.conversion, operand.span, output_conv.conversion])
 
     return {
         state: output_mat.state,

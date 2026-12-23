@@ -16,15 +16,8 @@ import type { State, Output } from "./model"
 export type Input = State
 
 export default function (in: Input): Output {
-    const byte = primitive({
-        state: in.context,
-        value: ExpressionsPrimitive.U8
-    })
-
-    const element = constSlice({
-        state: byte.state,
-        value: byte.id
-    })
+    const byte = primitive({ state: in.context, value: ExpressionsPrimitive.U8 })
+    const element = constSlice({ state: byte.state, value: byte.id })
 
     const values = array({
         state: element.state,
@@ -37,22 +30,12 @@ export default function (in: Input): Output {
         name: resultOwner(in.source.scratch).bytes
     })
 
-    const target = address({
-        state: allocator.state,
-        value: values.id
-    })
+    const target = address({ state: allocator.state, value: values.id })
 
     const result = standard({
         state: target.state,
-        path: [
-            memory_name,
-            concat_name
-        ],
-        arguments: [
-            allocator.id,
-            byte.id,
-            target.id
-        ],
+        path: [memory_name, concat_name],
+        arguments: [allocator.id, byte.id, target.id],
         fallible: true
     })
 

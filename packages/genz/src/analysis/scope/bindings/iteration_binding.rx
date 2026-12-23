@@ -6,11 +6,7 @@
 
     <Call
         fn="next"
-        in={[
-            $in.cursor.selection,
-            $in.cursor.remaining,
-            []
-        ]}
+        in={[$in.cursor.selection, $in.cursor.remaining, []]}
     />
 
     <If on={$ctx.next.action == Scope.Action.Skip}>
@@ -28,12 +24,6 @@
     </If>
 
     <Return
-        value={{
-            emit: $in.emit,
-            cursor: {
-                ...$in.cursor,
-                binding: $ctx.next
-            }
-        }}
+        value={{ emit: $in.emit, cursor: { ...$in.cursor, binding: $ctx.next } }}
     />
 </Module>

@@ -12,11 +12,7 @@ export default function (in: Input): Output {
     const first: u64 = source.types.first[index]
     const count: u64 = source.types.second[index]
 
-    return loop({
-        state: in,
-        index: 0,
-        next_edit: 0
-    }, {
+    return loop({ state: in, index: 0, next_edit: 0 }, {
         while: current => current.index < count,
         next: current => {
             const name =
@@ -34,11 +30,7 @@ export default function (in: Input): Output {
                     }
                 },
                 _ => wrap({
-                    node: field({
-                        state: current.state,
-                        target: source.value,
-                        name
-                    }),
+                    node: field({ state: current.state, target: source.value, name }),
                     borrowed: source.borrowed[current.index]
                 })
             }

@@ -38,10 +38,7 @@ export default function encode(in: Input): Output {
     }
 
     if (category == Kind.Enumeration) {
-        return writeEnum({
-            state: in.state,
-            value: in.value
-        })
+        return writeEnum({ state: in.state, value: in.value })
     }
 
     if (category == Kind.Optional) {
@@ -50,10 +47,7 @@ export default function encode(in: Input): Output {
             value: in.state.sequence
         })
 
-        const item = identifier({
-            state: in.state.context,
-            name
-        })
+        const item = identifier({ state: in.state.context, name })
 
         const yes_scope = open(in.state.statements)
 
@@ -71,20 +65,14 @@ export default function encode(in: Input): Output {
         const yes_closed = close(encoded.statements)
 
         const no_encoded = writeText({
-            state: {
-                ...encoded,
-                statements: yes_closed.state
-            },
+            state: { ...encoded, statements: yes_closed.state },
             data: null_text.bytes
         })
 
         return {
             ...no_encoded,
             statements: elseBranch({
-                scope: {
-                    ...yes_scope,
-                    state: no_encoded.statements
-                },
+                scope: { ...yes_scope, state: no_encoded.statements },
                 condition: in.value,
                 capture: name,
                 yes_first: yes_closed.first,
@@ -103,10 +91,7 @@ export default function encode(in: Input): Output {
         })
 
         const looped = forLoop({
-            scope: {
-                ...opened.scope,
-                state: nested.statements
-            },
+            scope: { ...opened.scope, state: nested.statements },
             columns: nested.loops,
             iterable: in.value,
             capture: opened.item_name,
@@ -114,11 +99,7 @@ export default function encode(in: Input): Output {
         })
 
         return writeByte({
-            state: {
-                ...nested,
-                statements: looped.state,
-                loops: looped.columns
-            },
+            state: { ...nested, statements: looped.state, loops: looped.columns },
             byte: close_bracket_byte
         })
     }
@@ -139,35 +120,20 @@ export default function encode(in: Input): Output {
             }
 
             if (!is_tuple) {
-                return writeText({
-                    state: discarded,
-                    data: empty_object.bytes
-                })
+                return writeText({ state: discarded, data: empty_object.bytes })
             }
 
-            const opened = writeByte({
-                state: discarded,
-                byte: open_bracket_byte
-            })
+            const opened = writeByte({ state: discarded, byte: open_bracket_byte })
 
-            return writeByte({
-                state: opened,
-                byte: close_bracket_byte
-            })
+            return writeByte({ state: opened, byte: close_bracket_byte })
         }
 
         const started = match {
-            is_tuple => writeByte({
-                state: in.state,
-                byte: open_bracket_byte
-            }),
+            is_tuple => writeByte({ state: in.state, byte: open_bracket_byte }),
             _ => in.state
         }
 
-        const body = loop({
-            state: started,
-            index: 0
-        }, {
+        const body = loop({ state: started, index: 0 }, {
             while: current => current.index < count,
             next: current => {
                 const position = first + current.index
@@ -188,10 +154,7 @@ export default function encode(in: Input): Output {
                 }
 
                 const member_name = match {
-                    is_tuple => integerText({
-                        output: [],
-                        value: current.index
-                    }),
+                    is_tuple => integerText({ output: [], value: current.index }),
                     _ => types.field_names[position].bytes
                 }
 
@@ -207,10 +170,7 @@ export default function encode(in: Input): Output {
                 }
 
                 current.state = encode({
-                    state: {
-                        ...prefixed,
-                        context: member.state
-                    },
+                    state: { ...prefixed, context: member.state },
                     type_id: member_type,
                     value: member.id
                 })
@@ -225,8 +185,5 @@ export default function encode(in: Input): Output {
         })
     }
 
-    return writeFallback({
-        state: in.state,
-        value: in.value
-    })
+    return writeFallback({ state: in.state, value: in.value })
 }

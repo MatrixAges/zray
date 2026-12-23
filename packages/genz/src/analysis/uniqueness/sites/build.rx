@@ -13,28 +13,17 @@
 
         <Call
             fn="walk"
-            in={{
-                source: $in,
-                consumers: $ctx.consumers,
-                references: $ctx.references
-            }}
+            in={{ source: $in, consumers: $ctx.consumers, references: $ctx.references }}
         />
 
         <Call
             fn="resolve_roles"
-            in={{
-                source: $in,
-                trace: $ctx.walk
-            }}
+            in={{ source: $in, trace: $ctx.walk }}
         />
 
         <Call
             module="borrow_uses/build"
-            in={{
-                source: $in,
-                trace: $ctx.walk,
-                roles: $ctx.resolve_roles
-            }}
+            in={{ source: $in, trace: $ctx.walk, roles: $ctx.resolve_roles }}
         />
 
         <Call
@@ -51,19 +40,12 @@
 
     <Call
         fn="iteration_effects"
-        in={{
-            source: $in,
-            plan: $ctx.task.plan
-        }}
+        in={{ source: $in, plan: $ctx.task.plan }}
     />
 
     <Call
         fn="classify"
-        in={{
-            source: $in,
-            plan: $ctx.task.plan,
-            iterations: $ctx.iteration_effects
-        }}
+        in={{ source: $in, plan: $ctx.task.plan, iterations: $ctx.iteration_effects }}
     />
 
     <Return

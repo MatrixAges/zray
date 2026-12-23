@@ -14,9 +14,7 @@ export type Member = Binding.Pick(
     "id",
     "input_type",
     "output_type"
-) & {
-    entry: bool
-}
+) & { entry: bool }
 
 export type Output = Member?
 
@@ -41,10 +39,7 @@ export default function (in: Input): Output {
 
     const function_id: u32? = match {
         id.is_null => null,
-        _ => remap({
-            id,
-            mapping: in.functions
-        })
+        _ => remap({ id, mapping: in.functions })
     }
 
     const input_type: u32? = match {

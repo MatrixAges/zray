@@ -21,18 +21,12 @@ export type Input = {
     maximum: u64
 }
 
-export type Output = {
-    action: Action,
-    row: u64
-}
+export type Output = { action: Action, row: u64 }
 
 export default function (in: Input): Output {
     const { entries, release } = in
 
-    const row = get({
-        index: entries.index,
-        key: release.sha256.bytes
-    })
+    const row = get({ index: entries.index, key: release.sha256.bytes })
 
     if (row.is_not_null) {
         const index: u64 = row
@@ -52,14 +46,8 @@ export default function (in: Input): Output {
     }
 
     if (in.count == in.maximum) {
-        return {
-            action: Action.InvalidLockPackageCount,
-            row: in.count
-        }
+        return { action: Action.InvalidLockPackageCount, row: in.count }
     }
 
-    return {
-        action: transport(release.archive),
-        row: in.count
-    }
+    return { action: transport(release.archive), row: in.count }
 }

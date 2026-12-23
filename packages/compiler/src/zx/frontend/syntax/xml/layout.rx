@@ -6,28 +6,18 @@
 
     <Task
         name="indent"
-        out={{
-            view: $ctx.layout_view,
-            text: $ctx.entry,
-            changed: $ctx.layout_changed
-        }}
+        out={{ view: $ctx.layout_view, text: $ctx.entry, changed: $ctx.layout_changed }}
     >
         <Call
             fn="layout_view"
-            in={{
-                document: $in,
-                mode: Rx.Mode.Layout
-            }}
+            in={{ document: $in, mode: Rx.Mode.Layout }}
         />
 
         <Call module="../../../../lint/rx/entry" />
 
         <Call
             fn="layout_changed"
-            in={[
-                $ctx.layout_view.source,
-                $ctx.entry
-            ]}
+            in={[$ctx.layout_view.source, $ctx.entry]}
         />
     </Task>
 
@@ -37,10 +27,7 @@
         <If on={$ctx.parse_layout.is_not_null}>
             <Call
                 fn="layout_view"
-                in={{
-                    document: $ctx.parse_layout,
-                    mode: Rx.Mode.Structure
-                }}
+                in={{ document: $ctx.parse_layout, mode: Rx.Mode.Structure }}
             />
 
             <Call module="../../../../lint/rx/entry" />
@@ -53,10 +40,7 @@
         <Else>
             <Call
                 module="../../../../lint/rx/entry"
-                in={{
-                    ...$ctx.task.indent.view.omit("mode"),
-                    mode: Rx.Mode.Structure
-                }}
+                in={{ ...$ctx.task.indent.view.omit("mode"), mode: Rx.Mode.Structure }}
             />
 
             <Return value={$ctx.entry} />

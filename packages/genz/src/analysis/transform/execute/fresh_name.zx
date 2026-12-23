@@ -5,38 +5,21 @@ import { index } from "./const"
 
 import type { EmitState } from "@/analysis/lower_state/emit"
 
-export type Input = {
-    emit: EmitState,
-    prefix?: string
-}
+export type Input = { emit: EmitState, prefix?: string }
 
-export type Output = {
-    emit: EmitState,
-    name: u8[]
-}
+export type Output = { emit: EmitState, name: u8[] }
 
 export default function (in: Input): Output {
     const { emit, prefix } = in
 
     const current = emitOrigin(emit)
 
-    const generated = fresh({
-        serial: current.serial,
-        prefix: prefix ?? index
-    })
+    const generated = fresh({ serial: current.serial, prefix: prefix ?? index })
 
     const published = emitPublish({
         state: emit,
-        publication: {
-            fresh_name: {
-                text: generated.name,
-                serial: generated.serial
-            }
-        }
+        publication: { fresh_name: { text: generated.name, serial: generated.serial } }
     })
 
-    return {
-        emit: published.state,
-        name: published.name
-    }
+    return { emit: published.state, name: published.name }
 }

@@ -9,19 +9,12 @@
     <If on={$ctx.export_row.first == $in.output}>
         <Call
             module="row"
-            in={{
-                ...$in.source.omit("selection"),
-                row: $ctx.export_row.row
-            }}
+            in={{ ...$in.source.omit("selection"), row: $ctx.export_row.row }}
         />
 
         <Call
             fn="append_export"
-            in={{
-                state: $in,
-                text: $ctx.export_name,
-                exported: $ctx.row
-            }}
+            in={{ state: $in, text: $ctx.export_name, exported: $ctx.row }}
         />
 
         <Return value={$ctx.append_export} />
@@ -29,11 +22,7 @@
 
     <Call
         fn="append_export"
-        in={{
-            state: $in,
-            text: $ctx.export_name,
-            source: $ctx.export_row.first
-        }}
+        in={{ state: $in, text: $ctx.export_name, source: $ctx.export_row.first }}
     />
 
     <Return value={$ctx.append_export} />

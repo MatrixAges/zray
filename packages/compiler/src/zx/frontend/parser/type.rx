@@ -2,11 +2,7 @@
     <Type from="types/model" as="Model" />
 
     <Args
-        in={{
-            depth: u64,
-            source: u8[],
-            start: u64
-        }}
+        in={{ depth: u64, source: u8[], start: u64 }}
         out={Model.State}
     />
 
@@ -15,11 +11,7 @@
     <If on={$ctx.lexical.lexed.diagnostic.message.is_empty}>
         <Call
             fn="types/parse"
-            in={{
-                tokens: $ctx.lexical.lexed.tokens,
-                start: $in.start,
-                depth: $in.depth
-            }}
+            in={{ tokens: $ctx.lexical.lexed.tokens, start: $in.start, depth: $in.depth }}
         />
 
         <Return value={$ctx.parse} />

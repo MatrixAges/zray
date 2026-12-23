@@ -1,24 +1,12 @@
 import type { Table } from "core/type_table/model"
 
-export type Input = {
-    types: Table,
-    source_type: u32,
-    named: bool
-}
+export type Input = { types: Table, source_type: u32, named: bool }
 
-export type Output = {
-    type_id: u32,
-    scalar: u32,
-    named: bool,
-}
+export type Output = { type_id: u32, scalar: u32, named: bool }
 
 export default function (in: Input): Output {
     const id = in.types.first[in.source_type]
     const scalar = in.types.first[id]
 
-    return {
-        type_id: id,
-        scalar,
-        named: in.named
-    }
+    return { type_id: id, scalar, named: in.named }
 }

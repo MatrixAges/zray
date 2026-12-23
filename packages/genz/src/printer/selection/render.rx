@@ -6,10 +6,7 @@
     <If on={$in.span.is_not_null}>
         <Call
             module="../range/render"
-            in={{
-                ast: $in.ast,
-                ...$in.span
-            }}
+            in={{ ast: $in.ast, ...$in.span }}
         />
 
         <Call fn="measure" />
@@ -20,10 +17,7 @@
     <If on={$in.ranges.is_not_null}>
         <Call
             fn="ranges"
-            in={{
-                ast: $in.ast,
-                ranges: $in.ranges
-            }}
+            in={{ ast: $in.ast, ranges: $in.ranges }}
         />
 
         <Return value={$ctx.ranges} />
@@ -32,10 +26,7 @@
     <If on={$in.indices.is_not_null}>
         <Call
             fn="indices"
-            in={{
-                ast: $in.ast,
-                indices: $in.indices
-            }}
+            in={{ ast: $in.ast, indices: $in.indices }}
         />
 
         <Return value={$ctx.indices} />
@@ -44,19 +35,13 @@
     <If on={$in.slices.is_not_null}>
         <Call
             fn="slices"
-            in={{
-                ast: $in.ast,
-                slices: $in.slices
-            }}
+            in={{ ast: $in.ast, slices: $in.slices }}
         />
 
         <Return value={$ctx.slices} />
     </If>
 
     <Return
-        value={{
-            chunks: [],
-            size: 0
-        }}
+        value={{ chunks: [], size: 0 }}
     />
 </Module>

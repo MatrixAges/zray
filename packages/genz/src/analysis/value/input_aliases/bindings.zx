@@ -9,11 +9,7 @@ export default function (in: Input): Output {
     const empty_bools: bool[] = []
     const name_count = in.names.length
 
-    const initial = loop({
-        index: 0,
-        values: empty_u32s,
-        repeated: empty_bools
-    }, {
+    const initial = loop({ index: 0, values: empty_u32s, repeated: empty_bools }, {
         while: state => state.index < name_count,
         next: state => {
             state.values = state.values.push(max_u32).value
@@ -23,10 +19,7 @@ export default function (in: Input): Output {
         return: state => state.pick("values", "repeated")
     })
 
-    const constants_initial = {
-        ...initial,
-        index: 0
-    }
+    const constants_initial = { ...initial, index: 0 }
 
     const readonly_control = in.control
 

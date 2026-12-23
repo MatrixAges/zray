@@ -20,10 +20,7 @@ export default function (in: Input): Output {
     const total_cases: u64 = control.selection_count[payload]
     const empty: u32[] = []
 
-    const conditions = loop({
-        index: 0,
-        values: empty
-    }, {
+    const conditions = loop({ index: 0, values: empty }, {
         while: state => state.index < total_cases,
         next: state => {
             const value = control.case_values[first_case + state.index]
@@ -50,10 +47,7 @@ export default function (in: Input): Output {
     }
 
     const selected = match {
-        eligible(source) => scan({
-            source,
-            state: initialize({})
-        }),
+        eligible(source) => scan({ source, state: initialize({}) }),
         _ => false
     }
 

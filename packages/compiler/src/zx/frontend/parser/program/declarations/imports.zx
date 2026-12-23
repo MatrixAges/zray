@@ -12,11 +12,7 @@ export default function (in: Input): Output {
 
     const parsed = resume({
         tokens: in.prefix.prepared.lexical.lexed.tokens,
-        state: {
-            ...in.prefix.imports,
-            control.index: index,
-            control.start: index
-        }
+        state: { ...in.prefix.imports, control.index: index, control.start: index }
     })
 
     const failed = parsed.control.diagnostic.message.is_not_empty

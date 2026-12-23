@@ -25,8 +25,15 @@ export type Output = bool[]
 
 export default function (in: Input): Output {
     const {
-        fn_controls, fn_expressions, input_types, names, needed,
-        output_types, tables, types_kinds, value_functions
+        fn_controls,
+        fn_expressions,
+        input_types,
+        names,
+        needed,
+        output_types,
+        tables,
+        types_kinds,
+        value_functions
     } = in
 
     const fn_count = input_types.length
@@ -74,11 +81,7 @@ export default function (in: Input): Output {
                                 !expr.thread[callee]
                             if (mark_thread) {
                                 expr.thread[callee] = true
-                                expr.ids = expr.ids.push(
-                                    integers.narrow(
-                                        callee
-                                    )
-                                ).value
+                                expr.ids = expr.ids.push(integers.narrow(callee)).value
                             }
                         }
                     }
@@ -109,11 +112,7 @@ export default function (in: Input): Output {
                     value_functions,
                     types_kinds
                 })
-                const marked = markCalleeList({
-                    calls,
-                    thread: q.thread,
-                    ids: q.ids
-                })
+                const marked = markCalleeList({ calls, thread: q.thread, ids: q.ids })
                 q.thread = marked.thread
                 q.ids = marked.ids
             }
@@ -152,10 +151,7 @@ export default function (in: Input): Output {
     })
 }
 
-function resolveScope(
-    table: Expressions,
-    start: u32
-): { id: u32, valid: bool } {
+function resolveScope(table: Expressions, start: u32): { id: u32, valid: bool } {
     return loop({ id: start, valid: true }, {
         while: sc => sc.valid && table.kinds[sc.id] == ExpressionKind.Scope,
         next: sc => {
@@ -168,11 +164,9 @@ function resolveScope(
     })
 }
 
-function markCalleeList(req: {
-    calls: u32[],
-    thread: bool[],
-    ids: u32[]
-}): { thread: bool[], ids: u32[] } {
+function markCalleeList(
+    req: { calls: u32[], thread: bool[], ids: u32[] }
+): { thread: bool[], ids: u32[] } {
     return loop({ index: 0, thread: req.thread, ids: req.ids }, {
         while: st => st.index < req.calls.length,
         next: st => {

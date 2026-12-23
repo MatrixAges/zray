@@ -6,11 +6,7 @@ import resolveFile from "./file"
 
 import type { Scan, ReferenceDelivery, Site } from "../references"
 
-export type Input = {
-    scan: Scan,
-    reference: string,
-    site: Site
-}
+export type Input = { scan: Scan, reference: string, site: Site }
 
 export type Output = ReferenceDelivery
 
@@ -18,17 +14,10 @@ export default function (in: Input): Output {
     const { scan, reference, site } = in
 
     if (scan.discover) {
-        return send({
-            kind: DeliveryKind.Import,
-            site,
-            value: reference
-        })
+        return send({ kind: DeliveryKind.Import, site, value: reference })
     }
 
-    const route = classify({
-        path: reference,
-        intrinsic: scan.intrinsic.or_empty
-    })
+    const route = classify({ path: reference, intrinsic: scan.intrinsic.or_empty })
 
     const { owner, registration } = scan
 
@@ -55,10 +44,7 @@ export default function (in: Input): Output {
             name: reference,
             check_duplicates: true
         }),
-        _ => ({
-            first: null,
-            duplicate: false
-        })
+        _ => ({ first: null, duplicate: false })
     }
 
     const effective_route = match {

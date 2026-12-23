@@ -38,10 +38,7 @@ function hasCursorField(req: Req, ty: u64, allow_step_names: bool): bool {
         return false
     }
 
-    return loop({
-        idx: 0,
-        found: false
-    }, {
+    return loop({ idx: 0, found: false }, {
         while: state => !state.found && state.idx < count,
         next: state => {
             if (
@@ -67,10 +64,7 @@ function hasTypeField(req: Req, ty: u64, target_ty: u64): bool {
         return false
     }
 
-    return loop({
-        idx: 0,
-        found: false
-    }, {
+    return loop({ idx: 0, found: false }, {
         while: state => !state.found && state.idx < count,
         next: state => {
             if (req.type_field_types[first + state.idx] == target_ty) {
@@ -98,10 +92,7 @@ function hasYieldOptional(req: Req, ty: u64): bool {
         return false
     }
 
-    return loop({
-        idx: 0,
-        opt_count: 0
-    }, {
+    return loop({ idx: 0, opt_count: 0 }, {
         while: state => state.idx < count,
         next: state => {
             const name = req.type_field_names[first + state.idx]

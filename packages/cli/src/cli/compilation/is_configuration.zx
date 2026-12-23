@@ -1,10 +1,7 @@
 import { endsWith } from "../lint"
 import { json_suffix, yaml_suffix } from "./const"
 
-export type Input = {
-    path: string,
-    explicit: bool
-}
+export type Input = { path: string, explicit: bool }
 
 export type Output = bool
 
@@ -15,10 +12,7 @@ export default function (in: Input): Output {
 
     const text = in.path.bytes
 
-    return endsWith({
-        text,
-        suffix: yaml_suffix
-    }) || endsWith({
+    return endsWith({ text, suffix: yaml_suffix }) || endsWith({
         text,
         suffix: json_suffix
     })

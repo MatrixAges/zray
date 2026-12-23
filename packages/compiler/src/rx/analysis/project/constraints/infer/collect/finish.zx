@@ -70,11 +70,7 @@ export default function (in: Input): Output {
                 binding_names: ports.binding_names,
                 case_truths,
                 reject: match {
-                    rej.is_not_null => resolveSpan([
-                        spans,
-                        sites,
-                        rej
-                    ]),
+                    rej.is_not_null => resolveSpan([spans, sites, rej]),
                     _ => null
                 }
             }
@@ -109,10 +105,7 @@ export default function (in: Input): Output {
 
     const node_sites: SpanSite[] = override_sites ?? solve_sites
 
-    const node_spans: Span[] = allNodeSpans([
-        spans,
-        node_sites
-    ])
+    const node_spans: Span[] = allNodeSpans([spans, node_sites])
 
     const sig_reject = signatures.is_not_null ? signatures.reject : null
 

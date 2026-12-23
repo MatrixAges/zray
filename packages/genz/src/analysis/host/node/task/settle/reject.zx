@@ -15,18 +15,9 @@ import exception from "./exception"
 import type { ModelState as Input, ModelState as Output } from "@/analysis/host/tree"
 
 export default function (in: Input): Output {
-    const reference = path({
-        state: in.ast.context,
-        path: [reference_name]
-    })
+    const reference = path({ state: in.ast.context, path: [reference_name] })
 
-    const reject = path({
-        state: reference.state,
-        path: [
-            self_name,
-            reject_name
-        ]
-    })
+    const reject = path({ state: reference.state, path: [self_name, reject_name] })
 
     const assigned = assignment({
         state: in.ast.statements,
@@ -34,26 +25,13 @@ export default function (in: Input): Output {
         value: reject.id
     })
 
-    const rejected = path({
-        state: reject.state,
-        path: [rejected_name]
-    })
+    const rejected = path({ state: reject.state, path: [rejected_name] })
 
-    const yes = boolean({
-        state: rejected.state,
-        value: true
-    })
+    const yes = boolean({ state: rejected.state, value: true })
 
-    const marked = assignment({
-        state: assigned,
-        target: rejected.id,
-        value: yes.id
-    })
+    const marked = assignment({ state: assigned, target: rejected.id, value: yes.id })
 
-    const no = boolean({
-        state: yes.state,
-        value: false
-    })
+    const no = boolean({ state: yes.state, value: false })
 
     const declared = binding({
         state: marked,
@@ -62,32 +40,16 @@ export default function (in: Input): Output {
         mutable: true
     })
 
-    const pending = path({
-        state: no.state,
-        path: [pending_name]
-    })
+    const pending = path({ state: no.state, path: [pending_name] })
 
-    const pointer = address({
-        state: pending.state,
-        value: pending.id
-    })
+    const pointer = address({ state: pending.state, value: pending.id })
 
-    const env = path({
-        state: pointer.state,
-        path: [env_name]
-    })
+    const env = path({ state: pointer.state, path: [env_name] })
 
     const checked = check({
-        state: {
-            ...in,
-            ast.context: env.state,
-            ast.statements: declared
-        },
+        state: { ...in, ast.context: env.state, ast.statements: declared },
         name: exception_pending,
-        arguments: [
-            env.id,
-            pointer.id
-        ]
+        arguments: [env.id, pointer.id]
     })
 
     return exception(checked)

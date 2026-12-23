@@ -3,10 +3,7 @@
     <Type from="../context" as="Context" />
 
     <Args
-        in={{
-            analysis: Model.Analysis,
-            module: Context.ModuleInput
-        }}
+        in={{ analysis: Model.Analysis, module: Context.ModuleInput }}
         out={Model.Analysis}
     />
 
@@ -21,18 +18,12 @@
 
     <Call
         fn="privates/resolve"
-        in={{
-            module: $in.module,
-            state: $in.analysis.state
-        }}
+        in={{ module: $in.module, state: $in.analysis.state }}
     />
 
     <If on={$ctx.resolve.state.diagnostic.message.is_not_empty}>
         <Return
-            value={{
-                ...$in.analysis,
-                state: $ctx.resolve.state
-            }}
+            value={{ ...$in.analysis, state: $ctx.resolve.state }}
         />
     </If>
 
@@ -50,10 +41,7 @@
         <Return
             value={{
                 ...$in.analysis,
-                state: {
-                    ...$ctx.resolve.state,
-                    diagnostic: $ctx.graph.diagnostic
-                }
+                state: { ...$ctx.resolve.state, diagnostic: $ctx.graph.diagnostic }
             }}
         />
     </If>
@@ -75,20 +63,14 @@
     <Loop on={$in.running}>
         <Call
             module="privates/step"
-            in={{
-                state: $ctx.loop_init,
-                running: true
-            }}
+            in={{ state: $ctx.loop_init, running: true }}
         />
     </Loop>
 
     <Return
         value={{
             ...$in.analysis,
-            state: {
-                ...$ctx.step.state.state,
-                local: $in.analysis.state.local
-            },
+            state: { ...$ctx.step.state.state, local: $in.analysis.state.local },
             privates: $ctx.step.state.privates,
             private_bindings: $ctx.step.state.bindings,
             private_tuples: $ctx.step.state.tuples,

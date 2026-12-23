@@ -8,11 +8,7 @@ import type {
     Source
 } from "@/analysis/functions/requests/reference/model"
 
-export type Input = {
-    expressions: Expressions,
-    environment: Environment,
-    step: u32
-}
+export type Input = { expressions: Expressions, environment: Environment, step: u32 }
 
 export type Output = Source
 
@@ -20,11 +16,7 @@ export default function (in: Input): Output {
     const row: u64 = in.step
 
     if (in.expressions.kinds[row] != ExpressionKind.Call) {
-        return {
-            ...in.environment,
-            id: 0,
-            variant: Variant.Thread
-        }
+        return { ...in.environment, id: 0, variant: Variant.Thread }
     }
 
     return {

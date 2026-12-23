@@ -5,10 +5,7 @@ export type Output = string?[]
 export default function (in: Input): Output {
     const slots: Output = []
 
-    return loop({
-        slots,
-        remaining: in.is_zero ? 0 : in * 2 + 1
-    }, {
+    return loop({ slots, remaining: in.is_zero ? 0 : in * 2 + 1 }, {
         while: current => current.remaining.is_not_zero,
         next: current => {
             current.slots = current.slots.push(null).value

@@ -13,9 +13,7 @@ export enum Action {
     Depth
 }
 
-export type Input = Walk.Omit("route", "root") & {
-    known: Known
-}
+export type Input = Walk.Omit("route", "root") & { known: Known }
 
 export type Output = {
     action: Action,
@@ -51,10 +49,7 @@ export default function (in: Input): Output {
             state.root = result.root
 
             if (result.route == Route.Declared) {
-                const registered = find({
-                    known,
-                    type_id: result.value
-                })
+                const registered = find({ known, type_id: result.value })
 
                 if (registered.is_null) {
                     state.value = result.value
@@ -67,10 +62,7 @@ export default function (in: Input): Output {
                     in.published.is_not_null &&
                         result.value >= parents.length =>
                         result.value,
-                    _ => representative({
-                        parents,
-                        value: result.value
-                    })
+                    _ => representative({ parents, value: result.value })
                 }
                 state.action = Action.Depth
             } else {

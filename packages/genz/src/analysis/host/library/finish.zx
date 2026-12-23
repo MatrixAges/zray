@@ -18,10 +18,7 @@ export default function (in: Input): Output {
         return in
     }
 
-    const text = literal({
-        ast: in.ast,
-        value: std_name
-    })
+    const text = literal({ ast: in.ast, value: std_name })
 
     const standard = builtin({
         state: text.ast.context,
@@ -39,23 +36,10 @@ export default function (in: Input): Output {
         }
     })
 
-    const builder = path({
-        state: standard.state,
-        path: [
-            std_name,
-            build_type
-        ]
-    })
+    const builder = path({ state: standard.state, path: [std_name, build_type] })
 
-    const parameter = pointer({
-        state: builder.state,
-        value: builder.id
-    })
-
-    const result = primitive({
-        state: parameter.state,
-        value: ExpressionsPrimitive.Void
-    })
+    const parameter = pointer({ state: builder.state, value: builder.id })
+    const result = primitive({ state: parameter.state, value: ExpressionsPrimitive.Void })
 
     const fields = append({
         table: in.ast.fields,

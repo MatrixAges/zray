@@ -9,17 +9,10 @@ export type Output = Index
 
 export default function (in: Input): Output {
     if (in.is_empty) {
-        return {
-            keys: [],
-            values: [],
-            buckets: []
-        }
+        return { keys: [], values: [], buckets: [] }
     }
 
-    return loop({
-        row: 0,
-        index: initialize(in.length)
-    }, {
+    return loop({ row: 0, index: initialize(in.length) }, {
         while: state => state.row < in.length,
         next: state => {
             state.index = claim({

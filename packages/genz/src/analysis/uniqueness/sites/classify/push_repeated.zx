@@ -1,19 +1,11 @@
 import type { Usage } from "../model"
 
-export type Input = {
-    states: Usage[],
-    count: u64,
-    value: Usage
-}
+export type Input = { states: Usage[], count: u64, value: Usage }
 
 export type Output = Usage[]
 
 export default function (in: Input): Output {
-    return loop({
-        states: in.states,
-        remaining: in.count,
-        value: in.value
-    }, {
+    return loop({ states: in.states, remaining: in.count, value: in.value }, {
         while: state => state.remaining.is_not_zero,
         next: state => {
             state.states = state.states.push(state.value).value

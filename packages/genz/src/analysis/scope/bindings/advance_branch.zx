@@ -18,11 +18,7 @@ export type Input = {
 export type Output = Step
 
 export default function (in: Input): Output {
-    const cursor: Cursor = {
-        ...in.cursor,
-        receipt: null,
-        branch: null
-    }
+    const cursor: Cursor = { ...in.cursor, receipt: null, branch: null }
 
     const sibling = in.branch.sibling
 
@@ -45,11 +41,7 @@ export default function (in: Input): Output {
             return {
                 emit: in.emit,
                 cursor: {
-                    ...advance([
-                        cursor,
-                        cursor.remaining - 1,
-                        in.span
-                    ]),
+                    ...advance([cursor, cursor.remaining - 1, in.span]),
                     reused: in.previous
                 }
             }
@@ -102,11 +94,7 @@ export default function (in: Input): Output {
         return {
             emit: next_emit,
             cursor: {
-                ...advance([
-                    cursor,
-                    cursor.remaining - 1,
-                    span
-                ]),
+                ...advance([cursor, cursor.remaining - 1, span]),
                 reused: in.previous
             }
         }

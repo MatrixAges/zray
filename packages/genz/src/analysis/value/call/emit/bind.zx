@@ -5,27 +5,15 @@ import { operand_prefix, identifier } from "@/ast/context"
 import type { Work as Input, Work as Output } from "./model"
 
 export default function (in: Input): Output {
-    const name = fresh({
-        serial: in.context.serial,
-        prefix: operand_prefix
-    })
+    const name = fresh({ serial: in.context.serial, prefix: operand_prefix })
 
     const bound = binding({
-        state: {
-            context: {
-                ...in.context,
-                serial: name.serial
-            },
-            body: in.body
-        },
+        state: { context: { ...in.context, serial: name.serial }, body: in.body },
         name: name.name,
         value: in.root
     })
 
-    const value = identifier({
-        state: bound.context,
-        name: name.name
-    })
+    const value = identifier({ state: bound.context, name: name.name })
 
     return {
         ...in,

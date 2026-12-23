@@ -10,17 +10,13 @@ export default function (in: Input): Output {
     const count = in.ordered.length
     const empty: bool[] = []
 
-    const state_claimed = loop({
-        values: empty
-    }, {
+    const state_claimed = loop({ values: empty }, {
         while: current => current.values.length < count,
         next: current => { current.values = current.values.push(false).value },
         return: state => state.values
     })
 
-    const view_claimed = loop({
-        values: empty
-    }, {
+    const view_claimed = loop({ values: empty }, {
         while: current => current.values.length < count,
         next: current => { current.values = current.values.push(false).value },
         return: state => state.values

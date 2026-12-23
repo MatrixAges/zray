@@ -23,10 +23,7 @@ export default function (in: Input): Output {
 
     return {
         ...in.omit("source", "loop_start"),
-        context: {
-            ...in.context,
-            statements: loop_row.table
-        },
+        context: { ...in.context, statements: loop_row.table },
         outer_start: integers.narrow(outer),
         outer_count: integers.narrow(source.outer_count + loop_row.table.tags.length),
         valid: in.valid && loop_row.valid

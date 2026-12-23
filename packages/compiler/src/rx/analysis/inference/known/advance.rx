@@ -6,60 +6,39 @@
 
     <Call
         fn="register"
-        in={[
-            $in,
-            $in.table
-        ]}
+        in={[$in, $in.table]}
     />
 
     <Call
         fn="resume"
-        in={[
-            $in.omit("table"),
-            $ctx.register
-        ]}
+        in={[$in.omit("table"), $ctx.register]}
     />
 
     <Switch on={$ctx.register.action}>
         <Case value={Registry.Action.Commit}>
             <Call
                 fn="insert"
-                in={[
-                    $in.table,
-                    $ctx.register
-                ]}
+                in={[$in.table, $ctx.register]}
             />
 
             <Return
-                value={{
-                    ...$ctx.resume,
-                    table: $ctx.insert
-                }}
+                value={{ ...$ctx.resume, table: $ctx.insert }}
             />
         </Case>
 
         <Case value={Registry.Action.Reserve}>
             <Call
                 fn="rehash"
-                in={[
-                    $in.table,
-                    $ctx.register.capacity
-                ]}
+                in={[$in.table, $ctx.register.capacity]}
             />
 
             <Return
-                value={{
-                    ...$ctx.resume,
-                    table: $ctx.rehash
-                }}
+                value={{ ...$ctx.resume, table: $ctx.rehash }}
             />
         </Case>
     </Switch>
 
     <Return
-        value={{
-            ...$ctx.resume,
-            table: $in.table
-        }}
+        value={{ ...$ctx.resume, table: $in.table }}
     />
 </Module>

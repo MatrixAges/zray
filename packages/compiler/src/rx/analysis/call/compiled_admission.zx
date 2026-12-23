@@ -5,21 +5,11 @@ import explain from "./compiled_issue"
 
 import type { Ports } from "./admission_model"
 
-export type Member = Ports & {
-    store_count: u64,
-    store_mode: ColumnStoreMode
-}
+export type Member = Ports & { store_count: u64, store_mode: ColumnStoreMode }
 
-export type Input = {
-    member?: Member,
-    setter: bool
-}
+export type Input = { member?: Member, setter: bool }
 
-export type Output = {
-    status: CompiledCallStatus,
-    code: string,
-    message?: string
-}
+export type Output = { status: CompiledCallStatus, code: string, message?: string }
 
 export default function (in: Input): Output {
     const { member, setter } = in
@@ -34,17 +24,10 @@ export default function (in: Input): Output {
     }
 
     if (status == CompiledCallStatus.Ready) {
-        return {
-            status,
-            code: ""
-        }
+        return { status, code: "" }
     }
 
     const issue = explain(status)
 
-    return {
-        status,
-        code: issue.code,
-        message: issue.message
-    }
+    return { status, code: issue.code, message: issue.message }
 }

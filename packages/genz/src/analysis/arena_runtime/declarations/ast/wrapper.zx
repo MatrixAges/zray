@@ -3,11 +3,7 @@ import { ExpressionsKind } from "@/printer/model"
 
 import type { State, Node as Output } from "../model"
 
-export type Input = {
-    state: State,
-    kind: ExpressionsKind,
-    value: u32
-}
+export type Input = { state: State, kind: ExpressionsKind, value: u32 }
 
 export default function (in: Input): Output {
     const s = in.state
@@ -39,10 +35,7 @@ export default function (in: Input): Output {
             ...s.extra,
             mutable_slice: s.extra.mutable_slice.push(in.value).value
         },
-        _ => {
-            ...s.extra,
-            optional_type: s.extra.optional_type.push(in.value).value
-        }
+        _ => { ...s.extra, optional_type: s.extra.optional_type.push(in.value).value }
     }
 
     return {

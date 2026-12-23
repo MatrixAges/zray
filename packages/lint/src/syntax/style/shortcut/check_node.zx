@@ -1,4 +1,5 @@
 import emptyCheck from "./empty_check"
+import matchRedundant from "./match_redundant"
 import nullCheck from "./null_check"
 import numericCheck from "./numeric_check"
 import ordinalSlice from "./ordinal_slice"
@@ -10,6 +11,12 @@ import type { CheckInput as Input, CheckResult as Output } from "./model"
 export type { CheckInput as Input, CheckResult as Output } from "./model"
 
 export default function (in: Input): Output {
+    const match_issue = matchRedundant(in)
+
+    if (match_issue.is_not_null) {
+        return { issue: match_issue, skip_children: false }
+    }
+
     const tuple_issue = tupleIndex(in)
 
     if (tuple_issue.issue.is_not_null) {
@@ -40,8 +47,5 @@ export default function (in: Input): Output {
         return { issue: numeric_issue, skip_children: false }
     }
 
-    return {
-        issue: stdCall(in),
-        skip_children: false
-    }
+    return { issue: stdCall(in), skip_children: false }
 }

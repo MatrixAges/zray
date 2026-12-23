@@ -26,10 +26,7 @@ export default function (in: Input): Output {
     const owner = in.source.tree.nodes[in.node]
     const qualified = owner.kind == ExprKind.Field
 
-    const missing: Search = {
-        found: false,
-        id: 0
-    }
+    const missing: Search = { found: false, id: 0 }
 
     if (owner.kind != ExprKind.Identifier && !qualified) {
         return missing
@@ -108,21 +105,12 @@ export default function (in: Input): Output {
         }
     }
 
-    const tables = {
-        base: in.state.types.context.base,
-        delta: in.state.types.delta
-    }
+    const tables = { base: in.state.types.context.base, delta: in.state.types.delta }
 
     if (!qualified) {
-        const type_id = named({
-            types: in.state.types,
-            name: root.text
-        })
+        const type_id = named({ types: in.state.types, name: root.text })
 
-        const matched_kind = row({
-            tables,
-            id: type_id.id
-        }).kind
+        const matched_kind = row({ tables, id: type_id.id }).kind
 
         const owner_kind =
             matched_kind == Kind.Enumeration || matched_kind == Kind.TaggedUnion
@@ -135,10 +123,7 @@ export default function (in: Input): Output {
             const mo = findMemoryOrder(tables)
 
             if (mo.is_not_null) {
-                return {
-                    found: true,
-                    id: mo
-                }
+                return { found: true, id: mo }
             }
         }
 
@@ -155,16 +140,15 @@ export default function (in: Input): Output {
         while: current =>
             current.index < alias_count && !current.found,
         next: current => {
-            const entry = {
-                aliases,
-                row: current.index
-            }
+            const entry = { aliases, row: current.index }
 
-            if (matches({
-                source: current.source,
-                node: current.node,
-                path: aliasName(entry)
-            })) {
+            if (
+                matches({
+                    source: current.source,
+                    node: current.node,
+                    path: aliasName(entry)
+                })
+            ) {
                 current.found = true
                 current.id = aliasId(entry)
             }
@@ -173,20 +157,12 @@ export default function (in: Input): Output {
         }
     })
 
-    const candidate_kind = row({
-        tables,
-        id: candidate.id
-    }).kind
+    const candidate_kind = row({ tables, id: candidate.id }).kind
 
     return match {
         candidate.found &&
-            (
-                candidate_kind == Kind.Enumeration ||
-                    candidate_kind == Kind.TaggedUnion
-            ) => {
-                found: true,
-                id: candidate.id
-            },
+            (candidate_kind == Kind.Enumeration || candidate_kind == Kind.TaggedUnion) =>
+            { found: true, id: candidate.id },
         _ => missing
     }
 }

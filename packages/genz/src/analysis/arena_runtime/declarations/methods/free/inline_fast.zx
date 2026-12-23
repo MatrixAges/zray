@@ -5,10 +5,7 @@ import { branchStmt, inlineRange, stmtPos } from "../../ast"
 
 import type { State } from "../../model"
 
-export type Input = {
-    state: State,
-    mem_len: u32
-}
+export type Input = { state: State, mem_len: u32 }
 
 export type Output = {
     state: State,
@@ -20,10 +17,7 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const r = inlineRange({
-        state: in.state,
-        with_bounds: true
-    })
+    const r = inlineRange({ state: in.state, with_bounds: true })
 
     const sym = r.state.symbols
 
@@ -69,11 +63,7 @@ export default function (in: Input): Output {
         value: r.inline_start_id
     })
 
-    const s_rw: State = {
-        ...s_prep,
-        context: rw0,
-        valid: s_prep.valid && rw0.valid
-    }
+    const s_rw: State = { ...s_prep, context: rw0, valid: s_prep.valid && rw0.valid }
 
     const rw_count = stmtPos(s_rw) - rw_start
     const yes_start = stmtPos(s_rw)
@@ -85,11 +75,7 @@ export default function (in: Input): Output {
         value: r.inline_start_expr
     })
 
-    const s_y0: State = {
-        ...s_rw,
-        context: y0,
-        valid: s_rw.valid && y0.valid
-    }
+    const s_y0: State = { ...s_rw, context: y0, valid: s_rw.valid && y0.valid }
 
     const s_yes = branchStmt({
         state: s_y0,

@@ -14,32 +14,18 @@ export type Input = ReceiptFile[]
 export default function (in: Input): Output {
     const count = in.length
 
-    const index: Index = {
-        keys: [],
-        values: [],
-        buckets: []
-    }
+    const index: Index = { keys: [], values: [], buckets: [] }
 
-    return loop({
-        row: 0,
-        status: Status.Valid,
-        index
-    }, {
+    return loop({ row: 0, status: Status.Valid, index }, {
         while: state => state.status == Status.Valid && state.row < count,
         next: state => {
             const row = state.row
             const { path, sha256 } = in[row]
 
-            const input = {
-                name: path,
-                directory: false
-            }
+            const input = { name: path, directory: false }
 
             const range = bounds(input)
-            const valid = components({
-                ...input,
-                ...range
-            })
+            const valid = components({ ...input, ...range })
 
             if (!valid) {
                 state.status = Status.InvalidPackageArchivePath
@@ -50,10 +36,7 @@ export default function (in: Input): Output {
                 if (!matching || !sized) {
                     state.status = Status.InvalidPackageReceipt
                 } else {
-                    const duplicate = get({
-                        index: state.index,
-                        key: path
-                    })
+                    const duplicate = get({ index: state.index, key: path })
 
                     if (duplicate.is_not_null) {
                         state.status = Status.InvalidPackageReceipt

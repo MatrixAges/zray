@@ -39,20 +39,13 @@ export default function (in: Input): Output {
         entry.push(type_key.bytes).value.concat(types(in.types)).value
 
     const inputs = prefix.push(",\n  \"inputs\": ").value
-        .concat(
-            bindings(
-                in.bindings
-            )
-        ).value
+        .concat(bindings(in.bindings)).value
 
     const program = in.program.bytes
     const newline = line_end.bytes[0]
     const nested_newline = "\n  "
 
-    const parts = loop({
-        first: 0,
-        parts: inputs.push(",\n  \"ir\": ").value
-    }, {
+    const parts = loop({ first: 0, parts: inputs.push(",\n  \"ir\": ").value }, {
         while: state => state.first < program.length,
         next: state => {
             const end =

@@ -16,16 +16,11 @@ export type Input = {
 export type Output = u32
 
 export default function (in: Input): Output {
-    const value = row({
-        tables: in.tables,
-        id: in.type_id
-    })
+    const value = row({ tables: in.tables, id: in.type_id })
 
     return match {
-        value.kind == Kind.Optional && contains({
-            facts: in.facts,
-            symbol: in.symbol
-        }) => value.first,
+        value.kind == Kind.Optional && contains({ facts: in.facts, symbol: in.symbol }) =>
+            value.first,
         _ => in.type_id
     }
 }

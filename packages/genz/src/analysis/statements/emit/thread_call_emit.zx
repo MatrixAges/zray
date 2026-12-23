@@ -30,10 +30,7 @@ export type Output = BodyEmit
 export default function (in: Input): Output {
     const { emit, context, callee } = in
 
-    const transaction = transactionMode([
-        context.store_mode,
-        context.store_count
-    ])
+    const transaction = transactionMode([context.store_mode, context.store_count])
 
     const bases = emitOrigin(emit)
 
@@ -45,36 +42,20 @@ export default function (in: Input): Output {
         serial: 0
     })
 
-    const allocator = identifier({
-        state: base_state,
-        name: allocator_name.bytes
-    })
+    const allocator = identifier({ state: base_state, name: allocator_name.bytes })
 
-    const state_ptr = identifier({
-        state: allocator.state,
-        name: "in"
-    })
+    const state_ptr = identifier({ state: allocator.state, name: "in" })
 
-    const scratch = identifier({
-        state: state_ptr.state,
-        name: resultOwner(false).bytes
-    })
+    const scratch = identifier({ state: state_ptr.state, name: resultOwner(false).bytes })
 
     const invoked = call({
         state: scratch.state,
         callee,
-        arguments: [
-            allocator.id,
-            state_ptr.id,
-            scratch.id
-        ],
+        arguments: [allocator.id, state_ptr.id, scratch.id],
         fallible: true
     })
 
-    const body = expressionStatement({
-        state: invoked.state,
-        value: invoked.id
-    })
+    const body = expressionStatement({ state: invoked.state, value: invoked.id })
 
     requireAllocation(body.valid)
 
@@ -99,14 +80,7 @@ export default function (in: Input): Output {
     const published_effects = emitPublish({
         state: spanned.emit,
         publication: {
-            effects: {
-                ...effects([
-                    body.serial,
-                    true
-                ]),
-                scratch: true,
-                input: true
-            }
+            effects: { ...effects([body.serial, true]), scratch: true, input: true }
         }
     })
 
@@ -118,9 +92,5 @@ export default function (in: Input): Output {
         value: null
     })
 
-    return {
-        emit: res.emit,
-        span: res.span,
-        consumed_previous: in.consumed_previous
-    }
+    return { emit: res.emit, span: res.span, consumed_previous: in.consumed_previous }
 }

@@ -9,27 +9,14 @@ import { finalize_name, create_function, add_finalizer, function_name } from "./
 
 import type { ModelState as State, ModelState as Output } from "../../tree"
 
-export type Input = {
-    state: State,
-    name: string,
-    callback: string
-}
+export type Input = { state: State, name: string, callback: string }
 
 export default function (in: Input): Output {
-    const env = path({
-        state: in.state.ast.context,
-        path: [env_name]
-    })
+    const env = path({ state: in.state.ast.context, path: [env_name] })
 
     const nil = nullValue(env.state)
 
-    const function_type = path({
-        state: nil.state,
-        path: [
-            api_name,
-            value_type
-        ]
-    })
+    const function_type = path({ state: nil.state, path: [api_name, value_type] })
 
     const declared = binding({
         state: in.state.ast.statements,
@@ -45,25 +32,12 @@ export default function (in: Input): Output {
         value: in.name.bytes
     })
 
-    const size = integer({
-        state: name.state,
-        value: in.name.length
-    })
+    const size = integer({ state: name.state, value: in.name.length })
 
-    const callback = path({
-        state: size.state,
-        path: [in.callback]
-    })
+    const callback = path({ state: size.state, path: [in.callback] })
 
-    const context = path({
-        state: callback.state,
-        path: [context_name]
-    })
-
-    const javascript_function = path({
-        state: context.state,
-        path: [function_name]
-    })
+    const context = path({ state: callback.state, path: [context_name] })
+    const javascript_function = path({ state: context.state, path: [function_name] })
 
     const pointer = address({
         state: javascript_function.state,
@@ -71,11 +45,7 @@ export default function (in: Input): Output {
     })
 
     const created = check({
-        state: {
-            ...in.state,
-            ast.context: pointer.state,
-            ast.statements: declared
-        },
+        state: { ...in.state, ast.context: pointer.state, ast.statements: declared },
         name: create_function,
         arguments: [
             env.id,
@@ -87,10 +57,7 @@ export default function (in: Input): Output {
         ]
     })
 
-    const finalizer = path({
-        state: created.ast.context,
-        path: [finalize_name]
-    })
+    const finalizer = path({ state: created.ast.context, path: [finalize_name] })
 
     const finalized = check({
         state: {
@@ -117,10 +84,7 @@ export default function (in: Input): Output {
             ast.statements: finalized.ast.statements,
             extra: finalized.extra
         },
-        path: [
-            context_name,
-            retain_name
-        ],
+        path: [context_name, retain_name],
         arguments: [],
         fallible: false
     })

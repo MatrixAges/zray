@@ -3,19 +3,12 @@ import projection from "core/expression_table/append/projection"
 
 import type { Analysis } from "../model"
 
-export type Input = {
-    analysis: Analysis,
-    types: u32[]
-}
+export type Input = { analysis: Analysis, types: u32[] }
 
 export type Output = Analysis
 
 export default function (in: Input): Output {
-    return loop({
-        analysis: in.analysis,
-        types: in.types,
-        index: 0
-    }, {
+    return loop({ analysis: in.analysis, types: in.types, index: 0 }, {
         while: current =>
             current.analysis.state.diagnostic.message.is_empty &&
             current.index < current.types.length,
@@ -35,9 +28,7 @@ export default function (in: Input): Output {
 
             current.analysis.state.local.expressions = value.table
             current.analysis.binding_values =
-                current.analysis.binding_values.push(
-                    value.id
-                ).value
+                current.analysis.binding_values.push(value.id).value
             current.index += 1
         },
         return: state => state.analysis

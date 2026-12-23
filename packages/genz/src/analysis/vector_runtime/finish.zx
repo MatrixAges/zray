@@ -27,13 +27,11 @@ export default function (in: Input): Output {
         decls_count: declaration_start
     })
 
-    const vector = builtin(
-        {
-            state: container.state.context,
-            name: ExpressionsBuiltinName.Vector,
-            arguments: [n, t]
-        }
-    )
+    const vector = builtin({
+        state: container.state.context,
+        name: ExpressionsBuiltinName.Vector,
+        arguments: [n, t]
+    })
 
     const array = fixedArray({ state: vector.state, length: n, element: t })
 
@@ -50,16 +48,8 @@ export default function (in: Input): Output {
         state: { ...container.state, context: body },
         name: vector_name,
         params: [
-            {
-                name: "n",
-                value: usize_prim,
-                comptime_parameter: true
-            },
-            {
-                name: "T",
-                value: type_prim,
-                comptime_parameter: true
-            }
+            { name: "n", value: usize_prim, comptime_parameter: true },
+            { name: "T", value: type_prim, comptime_parameter: true }
         ],
         return_type: type_prim,
         body_start,

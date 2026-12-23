@@ -72,10 +72,7 @@ export default function (in: Input): Output {
 
     const gen_obj = object({
         state: acc.state,
-        fields: {
-            names: ["$acc"],
-            values: [acc.value]
-        },
+        fields: { names: ["$acc"], values: [acc.value] },
         span: in.span
     })
 
@@ -103,11 +100,7 @@ export default function (in: Input): Output {
     })
 
     const empty_scopes: Scopes = {
-        bindings: {
-            symbols: [],
-            values: [],
-            borrows: []
-        },
+        bindings: { symbols: [], values: [], borrows: [] },
         frames: []
     }
 
@@ -131,10 +124,7 @@ export default function (in: Input): Output {
             values: entered.bindings.values.push(gen_obj.value).value,
             borrows: entered.bindings.borrows.push(false).value
         },
-        frames: entered.frames.with(s_pos, {
-            ...s_frame,
-            gen_symbol: gen_param.symbol
-        })
+        frames: entered.frames.with(s_pos, { ...s_frame, gen_symbol: gen_param.symbol })
     }
 
     const empty_params: GeneratorParam[] = []

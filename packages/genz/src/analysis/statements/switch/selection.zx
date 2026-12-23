@@ -8,17 +8,11 @@ import arm from "./arm"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const after_cases = loop({
-        state: in,
-        index: in.source.cases.body_start.length
-    }, {
+    const after_cases = loop({ state: in, index: in.source.cases.body_start.length }, {
         while: current => current.index.is_positive,
         next: current => {
             current.index -= 1
-            current.state = arm({
-                state: current.state,
-                index: current.index
-            })
+            current.state = arm({ state: current.state, index: current.index })
         },
         return: current => current.state
     })
@@ -62,15 +56,8 @@ export default function (in: Input): Output {
                 selection_arms_start: [after_cases.source.arm_base],
                 selection_arms_len: [integers.narrow(arm_values.length)]
             },
-            arms: {
-                value: arm_values,
-                capture: arm_captures,
-                result: arm_results
-            },
-            tail: {
-                start: 0,
-                count: 0
-            },
+            arms: { value: arm_values, capture: arm_captures, result: arm_results },
+            tail: { start: 0, count: 0 },
             value: result.id
         }
     }
@@ -97,10 +84,7 @@ export default function (in: Input): Output {
             capture: after_cases.arms.capture.reverse().value,
             result: after_cases.arms.result.reverse().value
         },
-        tail: {
-            start: 0,
-            count: 0
-        },
+        tail: { start: 0, count: 0 },
         value: result.id
     }
 }

@@ -13,16 +13,10 @@ export default function (in: Input): Output {
         return count.is_zero
     }
 
-    return loop({
-        index: 0,
-        shared: true
-    }, {
+    return loop({ index: 0, shared: true }, {
         while: state => state.shared && state.index < count,
         next: state => {
-            const type_id = readU32({
-                ...types,
-                row: state.index
-            })
+            const type_id = readU32({ ...types, row: state.index })
 
             state.shared = type_id < prefix
             state.index += 1

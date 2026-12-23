@@ -36,39 +36,13 @@ export default function (in: Input): Output {
     const binding = selfBinding(in)
     const state = prepare(binding.state)
 
-    const input = path({
-        state: state.ast.context,
-        path: [
-            self_name,
-            input_name
-        ]
-    })
+    const input = path({ state: state.ast.context, path: [self_name, input_name] })
 
-    const arena = path({
-        state: input.state,
-        path: [
-            self_name,
-            arena_name
-        ]
-    })
+    const arena = path({ state: input.state, path: [self_name, arena_name] })
+    const target = path({ state: arena.state, path: [self_name, request_name] })
 
-    const target = path({
-        state: arena.state,
-        path: [
-            self_name,
-            request_name
-        ]
-    })
-
-    const request = unwrap({
-        state: target.state,
-        value: target.id
-    })
-
-    const pointer = address({
-        state: request.state,
-        value: arena.id
-    })
+    const request = unwrap({ state: target.state, value: target.id })
+    const pointer = address({ state: request.state, value: arena.id })
 
     const output = match {
         state.ast.stateful => calledMethod({
@@ -79,25 +53,13 @@ export default function (in: Input): Output {
         }),
         _ => invoke({
             state: pointer.state,
-            path: [
-                application_name,
-                execute_name
-            ],
-            arguments: [
-                pointer.id,
-                input.id
-            ],
+            path: [application_name, execute_name],
+            arguments: [pointer.id, input.id],
             fallible: false
         })
     }
 
-    const destination = path({
-        state: output.state,
-        path: [
-            self_name,
-            output_name
-        ]
-    })
+    const destination = path({ state: output.state, path: [self_name, output_name] })
 
     const body = assignment({
         state: state.ast.statements,
@@ -105,18 +67,9 @@ export default function (in: Input): Output {
         value: output.id
     })
 
-    const env = path({
-        state: destination.state,
-        path: [
-            api_name,
-            env_type
-        ]
-    })
+    const env = path({ state: destination.state, path: [api_name, env_type] })
 
-    const payload = primitive({
-        state: env.state,
-        value: P.Void
-    })
+    const payload = primitive({ state: env.state, value: P.Void })
 
     const convention = text({
         state: payload.state,
@@ -125,21 +78,11 @@ export default function (in: Input): Output {
     })
 
     return method({
-        state: {
-            ...state,
-            ast.context: convention.state,
-            ast.statements: body
-        },
+        state: { ...state, ast.context: convention.state, ast.statements: body },
         name: execute_name,
         parameters: [
-            {
-                name: blank_name,
-                value: env.id
-            },
-            {
-                name: data_name,
-                value: binding.data_type
-            }
+            { name: blank_name, value: env.id },
+            { name: data_name, value: binding.data_type }
         ],
         return_type: payload.id,
         exported: true,

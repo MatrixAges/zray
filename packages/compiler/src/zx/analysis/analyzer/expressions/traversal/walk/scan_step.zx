@@ -17,10 +17,7 @@ export type Input = {
     scope_start: u64
 }
 
-export type Output = {
-    done_args: u64[],
-    probe: Prepared
-}
+export type Output = { done_args: u64[], probe: Prepared }
 
 export default function (in: Input): Output {
     const empty_u64: u64[] = []
@@ -130,17 +127,12 @@ export default function (in: Input): Output {
 
                             cur.work_exprs =
                                 cur.work_exprs.push(node.first).value
-                                .concat(
-                                    call_args
-                                ).value
+                                .concat(call_args).value
                         }
                     } else if (kind == ExprKind.StateBlock) {
                         cur.work_blocks = cur.work_blocks.push(node.first).value
                     } else if (kind == ExprKind.Object) {
-                        cur.work_exprs = loop({
-                            pos: 0,
-                            we: cur.work_exprs
-                        }, {
+                        cur.work_exprs = loop({ pos: 0, we: cur.work_exprs }, {
                             while: o => o.pos < node.count,
                             next: o => {
                                 const fid: u64 = exprs.extra_data[node.head + o.pos]
@@ -160,10 +152,7 @@ export default function (in: Input): Output {
                             cur.work_exprs = cur.work_exprs.push(node.second).value
                         }
 
-                        cur.work_exprs = loop({
-                            pos: 0,
-                            we: cur.work_exprs
-                        }, {
+                        cur.work_exprs = loop({ pos: 0, we: cur.work_exprs }, {
                             while: m => m.pos < node.count,
                             next: m => {
                                 const aid: u64 = exprs.extra_data[node.head + m.pos]
@@ -178,19 +167,13 @@ export default function (in: Input): Output {
                     } else if (kind == ExprKind.Conditional) {
                         cur.work_exprs = cur.work_exprs
                             .push(node.first).value
-                            .push(
-                                node.second
-                            ).value
-                            .push(
-                                node.third
-                            ).value
+                            .push(node.second).value
+                            .push(node.third).value
                     } else if (binary_like) {
                         cur.work_exprs =
                             cur.work_exprs
                             .push(node.first).value
-                            .push(
-                                node.second
-                            ).value
+                            .push(node.second).value
                     } else if (unary_like) {
                         cur.work_exprs = cur.work_exprs.push(node.first).value
                     } else if (kind == ExprKind.List || kind == ExprKind.Map) {
@@ -209,8 +192,5 @@ export default function (in: Input): Output {
         }
     })
 
-    return {
-        done_args: state.done_args,
-        probe: state.probe
-    }
+    return { done_args: state.done_args, probe: state.probe }
 }

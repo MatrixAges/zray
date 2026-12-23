@@ -24,10 +24,7 @@ export default function (in: Input): Output {
 
     const res_ty = in.state.local.expressions.types[in.value]
 
-    const left = leave({
-        local: in.state.local,
-        frame: mark.cb_frame
-    })
+    const left = leave({ local: in.state.local, frame: mark.cb_frame })
 
     const left_cons = leaveConsumer({
         local: left,
@@ -80,9 +77,6 @@ function truncateLocal(local: Local, m: ProbeMark): Local {
             ownership: local.symbols.ownership.slice(0, m.sym_len)
         },
         active: local.active.slice(0, m.active_len),
-        refinement.facts: restore({
-            facts: local.refinement.facts,
-            mark: m.facts_mark
-        })
+        refinement.facts: restore({ facts: local.refinement.facts, mark: m.facts_mark })
     }
 }

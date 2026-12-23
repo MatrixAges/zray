@@ -14,11 +14,7 @@ export type Output = string?
 export default function (in: Input): Output {
     const hits: string? = null
 
-    return loop({
-        row: in.node.attribute_start,
-        done: false,
-        raw: hits
-    }, {
+    return loop({ row: in.node.attribute_start, done: false, raw: hits }, {
         while: state => !state.done &&
             state.row < in.node.attribute_start + in.node.attribute_count,
         next: state => {

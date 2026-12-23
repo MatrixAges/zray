@@ -12,15 +12,9 @@ export type Input = {
     origin?: NodeOrigin
 }
 
-export type Output = {
-    state: State,
-    node: u32
-}
+export type Output = { state: State, node: u32 }
 
-export type Pair = {
-    left_id: u32,
-    right_id: u32
-}
+export type Pair = { left_id: u32, right_id: u32 }
 
 export default function (in: Input): Output {
     const { origin } = in
@@ -38,21 +32,9 @@ export default function (in: Input): Output {
         }
     })
 
-    const init_stack: Pair[] = [
-        {
-            left_id: in.left_id,
-            right_id: in.right_id
-        }
-    ]
+    const init_stack: Pair[] = [{ left_id: in.left_id, right_id: in.right_id }]
 
-    return loop({
-        st: {
-            ...in.state,
-            builder: t.builder
-        },
-        acc: t.id,
-        stack: init_stack
-    }, {
+    return loop({ st: { ...in.state, builder: t.builder }, acc: t.id, stack: init_stack }, {
         while: s => s.st.valid && s.stack.is_not_empty,
         next: s => {
             const pair = s.stack[s.stack.length - 1]
@@ -84,10 +66,7 @@ export default function (in: Input): Output {
                         origin
                     })
 
-                    s.st = {
-                        ...s.st,
-                        builder: comb.builder
-                    }
+                    s.st = { ...s.st, builder: comb.builder }
                     s.acc = comb.id
                 }
             } else if (lv.kind == ValueKind.Aggregate) {
@@ -102,10 +81,7 @@ export default function (in: Input): Output {
                     const lf: u64 = lv.first
                     const rf: u64 = rv.first
 
-                    s.stack = loop({
-                        i: 0,
-                        arr: s.stack
-                    }, {
+                    s.stack = loop({ i: 0, arr: s.stack }, {
                         while: p => p.i < count,
                         next: p => {
                             p.arr = p.arr.push({
@@ -119,9 +95,6 @@ export default function (in: Input): Output {
                 }
             }
         },
-        return: s => {
-            state: s.st,
-            node: s.acc
-        }
+        return: s => { state: s.st, node: s.acc }
     })
 }

@@ -6,10 +6,7 @@
     <If on={$in.growth.is_not_null}>
         <Call
             fn="model.header"
-            in={{
-                ...$in.expressions.pick("kinds", "types"),
-                id: $in.id
-            }}
+            in={{ ...$in.expressions.pick("kinds", "types"), id: $in.id }}
         />
 
         <Call
@@ -67,10 +64,7 @@
     <If on={$in.transform.is_not_null}>
         <Call
             module="transform/run"
-            in={{
-                eval: $in.omit("transform"),
-                transform: $in.transform
-            }}
+            in={{ eval: $in.omit("transform"), transform: $in.transform }}
         />
 
         <Return value={$ctx.run} />
@@ -97,10 +91,7 @@
 
         <Call
             module="loop/run"
-            in={{
-                eval: $in.omit("loop_mode", "resume"),
-                override: $in.loop_mode
-            }}
+            in={{ eval: $in.omit("loop_mode", "resume"), override: $in.loop_mode }}
         />
 
         <Return value={$ctx.run} />
@@ -133,10 +124,7 @@
 
         <Call
             module="call/mat"
-            in={{
-                eval: $in.omit("materialize", "resume"),
-                mat: $in.materialize
-            }}
+            in={{ eval: $in.omit("materialize", "resume"), mat: $in.materialize }}
         />
 
         <Return value={$ctx.mat} />
@@ -164,20 +152,13 @@
 
         <Call
             module="call/run"
-            in={{
-                eval: $in.omit("call", "resume"),
-                call: $in.call,
-                use_override: false
-            }}
+            in={{ eval: $in.omit("call", "resume"), call: $in.call, use_override: false }}
         />
 
         <If on={$in.call.operation.is_null && $in.call.local.is_null}>
             <Call
                 fn="with_scratch"
-                in={[
-                    $ctx.run,
-                    $in.scratch
-                ]}
+                in={[$ctx.run, $in.scratch]}
             />
 
             <Return value={$ctx.with_scratch} />
@@ -187,10 +168,6 @@
     </If>
 
     <Return
-        value={{
-            emit: $in.emit,
-            uses_context: false,
-            uses_io: false
-        }}
+        value={{ emit: $in.emit, uses_context: false, uses_io: false }}
     />
 </Module>

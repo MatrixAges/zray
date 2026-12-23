@@ -9,10 +9,7 @@ import { changes_name } from "./const"
 import type { Readable as Input, Patched as Output } from "./model"
 
 export default function (in: Input): Output {
-    const pending = identifier({
-        state: in.state.context,
-        name: changes_name.bytes
-    })
+    const pending = identifier({ state: in.state.context, name: changes_name.bytes })
 
     const first = in.state.fields.name.length
 
@@ -67,18 +64,12 @@ export default function (in: Input): Output {
     const patch = object({
         state: type_node.state,
         type_expr: type_node.id,
-        first: integers.narrow(
-            in.state.source.bases.field_base + first
-        ),
+        first: integers.narrow(in.state.source.bases.field_base + first),
         count: integers.narrow(in.state.source.store_count)
     })
 
     return {
-        readable: {
-            ...in,
-            state.context: patch.state,
-            state.fields: mapped.fields
-        },
+        readable: { ...in, state.context: patch.state, state.fields: mapped.fields },
         patch: patch.id
     }
 }

@@ -5,10 +5,7 @@ import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Cursor } from "../collect"
 import type { RunResult } from "../step_model"
 
-export type Input = {
-    emit: EmitState,
-    cursor: Cursor
-}
+export type Input = { emit: EmitState, cursor: Cursor }
 
 export type Output = RunResult
 
@@ -16,8 +13,6 @@ export default function (in: Input): Output {
     return {
         emit: in.emit,
         used_symbol: in.cursor.reused,
-        outcome: Outcome.Reused({
-            cursor: saveCollect(in.cursor)
-        })
+        outcome: Outcome.Reused({ cursor: saveCollect(in.cursor) })
     }
 }

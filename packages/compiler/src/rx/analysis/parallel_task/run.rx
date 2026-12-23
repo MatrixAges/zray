@@ -71,11 +71,7 @@
     <If on={$in.calls.is_not_null}>
         <Call
             module="check_calls"
-            in={{
-                purities: $in.calls.purities,
-                row: 0,
-                pure: true
-            }}
+            in={{ purities: $in.calls.purities, row: 0, pure: true }}
         />
 
         <Return
@@ -133,10 +129,7 @@
     <If on={$in.program.is_not_null}>
         <Call
             module="@/zx/ir/canonical/program_pure_check"
-            in={{
-                ...$in.program.purity,
-                allow_state_writes: true
-            }}
+            in={{ ...$in.program.purity, allow_state_writes: true }}
         />
 
         <If on={!$ctx.program_pure_check}>
@@ -156,10 +149,7 @@
 
         <Call
             fn="select_result"
-            in={[
-                $in.program.result_row,
-                $in.program.result_types
-            ]}
+            in={[$in.program.result_row, $in.program.result_types]}
         />
 
         <Call

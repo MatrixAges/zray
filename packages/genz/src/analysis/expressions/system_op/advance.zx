@@ -45,10 +45,7 @@ export default function (in: Input): Output {
         _ => cursor.lowered
     }
 
-    const updated: Cursor = {
-        ...cursor,
-        lowered
-    }
+    const updated: Cursor = { ...cursor, lowered }
 
     if (lowered.length < cursor.arg_count) {
         return {
@@ -60,11 +57,7 @@ export default function (in: Input): Output {
     return { cursor: updated }
 }
 
-function effectiveArgCount(
-    source: Input,
-    op_kind: SystemOpKind,
-    rhs: u64
-): u64 {
+function effectiveArgCount(source: Input, op_kind: SystemOpKind, rhs: u64): u64 {
     if (op_kind == SystemOpKind.SpinLoopHint) {
         return 0
     }

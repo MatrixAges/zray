@@ -33,31 +33,17 @@ export default function (in: Input): Output {
         in.directory.is_not_empty && name(in.directory) == in.directory.length
 
     if (!admitted || invalid_base) {
-        return {
-            valid: false,
-            suffix: "",
-            attached: false
-        }
+        return { valid: false, suffix: "", attached: false }
     }
 
     if (in.kind == Kind.ModuleReference) {
-        const has_suffix = ends({
-            source: in.path,
-            pattern: rx_suffix
-        })
+        const has_suffix = ends({ source: in.path, pattern: rx_suffix })
 
-        return {
-            valid: true,
-            suffix: has_suffix ? "" : rx_suffix,
-            attached: !has_suffix
-        }
+        return { valid: true, suffix: has_suffix ? "" : rx_suffix, attached: !has_suffix }
     }
 
     if (in.kind == Kind.StoreReference) {
-        const has_suffix = ends({
-            source: in.path,
-            pattern: store_suffix
-        })
+        const has_suffix = ends({ source: in.path, pattern: store_suffix })
 
         const has_name = in.path.length - start > store_suffix.length
 
@@ -69,10 +55,7 @@ export default function (in: Input): Output {
     }
 
     if (in.kind == Kind.StateReference) {
-        const has_full = ends({
-            source: in.path,
-            pattern: app_state_suffix
-        })
+        const has_full = ends({ source: in.path, pattern: app_state_suffix })
 
         if (has_full) {
             return {
@@ -82,10 +65,7 @@ export default function (in: Input): Output {
             }
         }
 
-        const has_listener_full = ends({
-            source: in.path,
-            pattern: app_listener_suffix
-        })
+        const has_listener_full = ends({ source: in.path, pattern: app_listener_suffix })
 
         if (has_listener_full) {
             return {
@@ -95,10 +75,7 @@ export default function (in: Input): Output {
             }
         }
 
-        const has_stem = ends({
-            source: in.path,
-            pattern: app_state_name_suffix
-        })
+        const has_stem = ends({ source: in.path, pattern: app_state_name_suffix })
 
         if (has_stem) {
             return {
@@ -121,42 +98,22 @@ export default function (in: Input): Output {
             }
         }
 
-        return {
-            valid: true,
-            suffix: app_state_suffix,
-            attached: true
-        }
+        return { valid: true, suffix: app_state_suffix, attached: true }
     }
 
     if (in.kind == Kind.FunctionReference) {
         const trailing_slash = in.path[in.path.length - 1] == ascii_slash
 
-        const current = equal({
-            source: in.path,
-            start,
-            pattern: current_directory
-        })
-
-        const parent = equal({
-            source: in.path,
-            start,
-            pattern: parent_directory
-        })
+        const current = equal({ source: in.path, start, pattern: current_directory })
+        const parent = equal({ source: in.path, start, pattern: parent_directory })
 
         const directory = trailing_slash || current || parent
 
         if (directory) {
-            return {
-                valid: true,
-                suffix: index_file,
-                attached: false
-            }
+            return { valid: true, suffix: index_file, attached: false }
         }
 
-        const has_suffix = ends({
-            source: in.path,
-            pattern: module_extension
-        })
+        const has_suffix = ends({ source: in.path, pattern: module_extension })
 
         const has_name = in.path.length - start > module_extension.length
 
@@ -167,9 +124,5 @@ export default function (in: Input): Output {
         }
     }
 
-    return {
-        valid: true,
-        suffix: "",
-        attached: false
-    }
+    return { valid: true, suffix: "", attached: false }
 }

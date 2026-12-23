@@ -15,32 +15,18 @@ import { parent_name, self_name } from "./const"
 
 import type { Readable as Output } from "./model"
 
-export type Input = {
-    readable: Output,
-    claim: bool
-}
+export type Input = { readable: Output, claim: bool }
 
 export default function (in: Input): Output {
     const { state } = in.readable
 
     const method_name = in.claim ? claim_method : backing_method
 
-    const self = identifier({
-        state: state.context,
-        name: self_name.bytes
-    })
+    const self = identifier({ state: state.context, name: self_name.bytes })
 
-    const parent = field({
-        state: self.state,
-        target: self.id,
-        name: parent_name.bytes
-    })
+    const parent = field({ state: self.state, target: self.id, name: parent_name.bytes })
 
-    const backing = capability({
-        state: parent.state,
-        context: parent.id,
-        method_name
-    })
+    const backing = capability({ state: parent.state, context: parent.id, method_name })
 
     const self_type = primitive({
         state: backing.state,
@@ -53,10 +39,7 @@ export default function (in: Input): Output {
             types: state.extra.optional_type,
             address: true
         }),
-        _ => optional({
-            state: self_type.state,
-            types: state.extra.optional_type
-        })
+        _ => optional({ state: self_type.state, types: state.extra.optional_type })
     }
 
     const body = integers.narrow(
@@ -64,10 +47,7 @@ export default function (in: Input): Output {
             return_type.state.statements.tags.length
     )
 
-    const context = result({
-        state: return_type.state,
-        value: backing.id
-    })
+    const context = result({ state: return_type.state, value: backing.id })
 
     const first =
         state.source.bases.field_base + integers.narrow(state.fields.name.length)
@@ -95,10 +75,7 @@ export default function (in: Input): Output {
         ...in.readable,
         state: {
             ...state,
-            context: {
-                ...context,
-                valid: context.valid && declared.valid
-            },
+            context: { ...context, valid: context.valid && declared.valid },
             extra.optional_type: return_type.types,
             declarations: declared.table,
             fields: append({

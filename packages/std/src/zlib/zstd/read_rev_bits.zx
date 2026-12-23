@@ -18,11 +18,7 @@ export default function readRevBits(in: Input): Output {
     const to_read = avail_total < in.count ? avail_total : in.count
     const data_len = in.data.length
 
-    const res = loop({
-        done: 0,
-        pos: in.bit_pos,
-        val: 0
-    }, {
+    const res = loop({ done: 0, pos: in.bit_pos, val: 0 }, {
         while: s => s.done < to_read,
         next: s => {
             const byte_from_end = s.pos >> 3
@@ -49,9 +45,5 @@ export default function readRevBits(in: Input): Output {
         _ => res.val
     }
 
-    return {
-        value: padded,
-        bit_pos: res.pos,
-        read: to_read
-    }
+    return { value: padded, bit_pos: res.pos, read: to_read }
 }

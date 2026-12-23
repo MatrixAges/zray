@@ -27,10 +27,7 @@ export type Output = {
 export default function (in: Input): Output {
     const gen_obj = object({
         state: in.state,
-        fields: {
-            names: in.names,
-            values: in.values
-        },
+        fields: { names: in.names, values: in.values },
         span: in.frame.span
     })
 
@@ -58,18 +55,17 @@ export default function (in: Input): Output {
 
     const scopes_with_gen = {
         ...in.scopes,
-        frames: in.scopes.frames.with(s_pos, {
-            ...s_frame,
-            state_symbol: gen_param.symbol,
-            gen_symbol: gen_param.symbol
-        })
+        frames: in.scopes.frames.with(
+            s_pos,
+            {
+                ...s_frame,
+                state_symbol: gen_param.symbol,
+                gen_symbol: gen_param.symbol
+            }
+        )
     }
 
-    const bound_params = loop({
-        state: gen_param.state,
-        scopes: scopes_with_gen,
-        idx: 0
-    }, {
+    const bound_params = loop({ state: gen_param.state, scopes: scopes_with_gen, idx: 0 }, {
         while: cur => cur.idx < in.frame.gen.params.length,
         next: cur => {
             const p = in.frame.gen.params[cur.idx]

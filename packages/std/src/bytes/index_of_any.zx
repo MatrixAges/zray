@@ -32,7 +32,11 @@ export default function indexOfAny(in: Input): Output {
     }
 
     if (needles.is_single) {
-        return indexOfScalar([haystack, start, needles[0]])
+        return indexOfScalar([
+            haystack,
+            start,
+            needles[0]
+        ])
     }
 
     if (needles.length <= 4) {
@@ -156,28 +160,12 @@ function findBitset(haystack: u8[], start: u64, needles: u8[]): u64? {
     const hi_init: u8[] = Array.withCapacity(16)
 
     const lo_bytes = lo_init
-        .appendSliceAssumeCapacity(
-            simd.u64ToBytesLe(
-                mask.m0
-            )
-        )
-        .appendSliceAssumeCapacity(
-            simd.u64ToBytesLe(
-                mask.m1
-            )
-        )
+        .appendSliceAssumeCapacity(simd.u64ToBytesLe(mask.m0))
+        .appendSliceAssumeCapacity(simd.u64ToBytesLe(mask.m1))
 
     const hi_bytes = hi_init
-        .appendSliceAssumeCapacity(
-            simd.u64ToBytesLe(
-                mask.m2
-            )
-        )
-        .appendSliceAssumeCapacity(
-            simd.u64ToBytesLe(
-                mask.m3
-            )
-        )
+        .appendSliceAssumeCapacity(simd.u64ToBytesLe(mask.m2))
+        .appendSliceAssumeCapacity(simd.u64ToBytesLe(mask.m3))
 
     const lo_lut = simd.loadVec16(lo_bytes, 0)
     const hi_lut = simd.loadVec16(hi_bytes, 0)

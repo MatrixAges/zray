@@ -12,10 +12,7 @@ export default function (in: Input): Output {
     const zero: u64 = 0
     const empty: u64[] = []
 
-    return loop({
-        values: empty,
-        remaining: (in + bits_per_word - 1) / bits_per_word
-    }, {
+    return loop({ values: empty, remaining: (in + bits_per_word - 1) / bits_per_word }, {
         while: state => state.remaining.is_not_zero,
         next: state => {
             state.values = state.values.push(zero).value

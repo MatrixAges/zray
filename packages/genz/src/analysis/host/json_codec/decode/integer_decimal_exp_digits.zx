@@ -39,28 +39,14 @@ export type Input = {
 export type Output = State
 
 export default function (in: Input): Output {
-    const n_e0 = fresh({
-        state: in.state,
-        prefix: var_prefix
-    })
-
-    const n_elp = fresh({
-        state: n_e0.state,
-        prefix: loop_prefix
-    })
+    const n_e0 = fresh({ state: in.state, prefix: var_prefix })
+    const n_elp = fresh({ state: n_e0.state, prefix: loop_prefix })
 
     const st0 = n_elp.state
 
-    const e0_id = identifier({
-        state: st0.context,
-        name: n_e0.name
-    })
+    const e0_id = identifier({ state: st0.context, name: n_e0.name })
 
-    const iter = range({
-        state: e0_id.state,
-        start: in.zero,
-        end: in.sl_len
-    })
+    const iter = range({ state: e0_id.state, start: in.zero, end: in.sl_len })
 
     const is_ed = inRange({
         state: iter.state,
@@ -93,10 +79,7 @@ export default function (in: Input): Output {
     const dig_i64 = builtin({
         state: dig_sub.state,
         name: Builtin.As,
-        arguments: [
-            in.i64_t,
-            dig_sub.id
-        ]
+        arguments: [in.i64_t, dig_sub.id]
     })
 
     const exp_mul = binary({
@@ -126,25 +109,11 @@ export default function (in: Input): Output {
     const ed_sc = open(elp_sc.state)
     const cl_sc = open(ed_sc.state)
 
-    const cl_set = assignment({
-        state: cl_sc.state,
-        target: in.exp,
-        value: exp_add.id
-    })
+    const cl_set = assignment({ state: cl_sc.state, target: in.exp, value: exp_add.id })
 
-    const s_cl = branch({
-        scope: {
-            ...cl_sc,
-            state: cl_set
-        },
-        condition: exp_lt.id
-    })
+    const s_cl = branch({ scope: { ...cl_sc, state: cl_set }, condition: exp_lt.id })
 
-    const ed_adv = assignment({
-        state: s_cl,
-        target: in.idx,
-        value: in.idx_plus1
-    })
+    const ed_adv = assignment({ state: s_cl, target: in.idx, value: in.idx_plus1 })
 
     const ed_cl = close(ed_adv)
 
@@ -156,10 +125,7 @@ export default function (in: Input): Output {
     })
 
     const ed_br = elseBranch({
-        scope: {
-            ...ed_sc,
-            state: ed_brk.state
-        },
+        scope: { ...ed_sc, state: ed_brk.state },
         condition: ed_ok.id,
         yes_first: ed_cl.first,
         yes_count: ed_cl.count
@@ -176,10 +142,7 @@ export default function (in: Input): Output {
             parent_tags: e_outer.parent_tags,
             parent_offsets: e_outer.parent_offsets
         },
-        lp_sc: {
-            parent_tags: elp_sc.parent_tags,
-            parent_offsets: elp_sc.parent_offsets
-        },
+        lp_sc: { parent_tags: elp_sc.parent_tags, parent_offsets: elp_sc.parent_offsets },
         label: n_elp.name,
         iterable: iter.id
     })
@@ -192,10 +155,7 @@ export default function (in: Input): Output {
     })
 
     return failIf({
-        state: {
-            ...after_elp,
-            context: no_ed.state
-        },
+        state: { ...after_elp, context: no_ed.state },
         condition: no_ed.id,
         error: err_number
     })

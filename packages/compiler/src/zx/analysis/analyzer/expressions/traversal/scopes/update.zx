@@ -17,10 +17,7 @@ import type { Prepared } from "@/zx/analysis/analyzer/model"
 import type { Span } from "@/zx/frontend/lexer"
 import type { PendingField, Work } from "../model"
 
-export type Input = {
-    work: Work,
-    action: Action
-}
+export type Input = { work: Work, action: Action }
 
 export type Output = Work
 
@@ -55,10 +52,7 @@ export default function (in: Input): Output {
             right: work.value,
             span: statement.span
         }),
-        _ => {
-            state: work.state,
-            value: work.value
-        }
+        _ => { state: work.state, value: work.value }
     }
 
     if (value.state.diagnostic.message.is_not_empty) {
@@ -100,10 +94,7 @@ export default function (in: Input): Output {
             state_symbol,
             span: statement.span
         }),
-        _ => {
-            state: value.state,
-            places: frame.places
-        }
+        _ => { state: value.state, places: frame.places }
     }
 
     const replaced = replace({
@@ -121,11 +112,7 @@ export default function (in: Input): Output {
 
     return {
         ...work,
-        state: {
-            ...replaced.state,
-            local: result.local,
-            diagnostic: result.diagnostic
-        },
+        state: { ...replaced.state, local: result.local, diagnostic: result.diagnostic },
         scopes: result.scopes,
         phase: Phase.ScopeNext,
         frames.updates: work.frames.updates.pop().value
@@ -137,16 +124,10 @@ function refreshRoot(arg: {
     field: Place,
     state_symbol: u32,
     span: Span
-}): {
-    state: Prepared,
-    places: Place[]
-} {
+}): { state: Prepared, places: Place[] } {
     const ref = reference({
         expressions: arg.state.local.expressions,
-        tables: {
-            base: arg.state.types.context.base,
-            delta: arg.state.types.delta
-        },
+        tables: { base: arg.state.types.context.base, delta: arg.state.types.delta },
         facts: arg.state.local.refinement.facts,
         type_id: arg.state.local.symbols.types[arg.state_symbol],
         symbol: arg.state_symbol,
@@ -154,10 +135,7 @@ function refreshRoot(arg: {
     })
 
     return {
-        state: {
-            ...arg.state,
-            local.expressions: ref.expressions
-        },
+        state: { ...arg.state, local.expressions: ref.expressions },
         places: [
             { value: ref.value, kind: ExpressionKind.Reference, index: 0 },
             arg.field
@@ -190,10 +168,7 @@ function isObjectSymbol(state: Prepared, symbol: u32): bool {
     }
 
     return row({
-        tables: {
-            base: state.types.context.base,
-            delta: state.types.delta
-        },
+        tables: { base: state.types.context.base, delta: state.types.delta },
         id: state.local.symbols.types[symbol]
     }).kind == Kind.Object
 }

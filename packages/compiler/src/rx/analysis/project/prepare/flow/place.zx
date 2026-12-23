@@ -12,16 +12,10 @@ export default function (in: Input): Output {
     const headers: Header[] = match {
         header.is_null => [],
         implicit_header.is_null => [header],
-        _ => [
-            header,
-            implicit_header
-        ]
+        _ => [header, implicit_header]
     }
 
-    return loop({
-        row: 0,
-        cursor
-    }, {
+    return loop({ row: 0, cursor }, {
         while: state => state.row < headers.length,
         next: state => {
             const header = headers[state.row]

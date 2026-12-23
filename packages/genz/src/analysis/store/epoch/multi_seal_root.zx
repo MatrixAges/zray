@@ -30,21 +30,17 @@ export default function (in: Input): Output {
     const objects = in.source.objects
     const usize_t = primitive({ state: in.context, value: P.Usize })
 
-    const root_t = identifier(
-        { state: usize_t.state, name: published_root_type_name.bytes }
-    )
+    const root_t = identifier({
+        state: usize_t.state,
+        name: published_root_type_name.bytes
+    })
 
     const root_ptr = pointer({ state: root_t.state, value: root_t.id })
     const r_id = identifier({ state: root_ptr.state, name: "r" })
     const next_id = identifier({ state: r_id.state, name: "next_root" })
 
-    const seal_fn = identifier(
-        { state: next_id.state, name: seal_published_name.bytes }
-    )
-
-    const sr_id = identifier(
-        { state: seal_fn.state, name: slot_roots_const_name.bytes }
-    )
+    const seal_fn = identifier({ state: next_id.state, name: seal_published_name.bytes })
+    const sr_id = identifier({ state: seal_fn.state, name: slot_roots_const_name.bytes })
 
     const any_w = loop({ hit: false, i: 0 }, {
         while: c => c.i < objects.count && !c.hit,
@@ -76,16 +72,12 @@ export default function (in: Input): Output {
                     state: c.ctx,
                     name: name({ prefix: initial_prefix.bytes, index: c.i })
                 })
-                const out_t = field(
-                    {
-                        state: init_id.state,
-                        target: init_id.id,
-                        name: output_name.bytes
-                    }
-                )
-                const nr_f = field(
-                    { state: out_t.state, target: next_id.id, name: sn }
-                )
+                const out_t = field({
+                    state: init_id.state,
+                    target: init_id.id,
+                    name: output_name.bytes
+                })
+                const nr_f = field({ state: out_t.state, target: next_id.id, name: sn })
                 const seal_c = call({
                     state: nr_f.state,
                     callee: seal_fn.id,
@@ -93,13 +85,11 @@ export default function (in: Input): Output {
                     fallible: false
                 })
                 const i_lit = integer({ state: seal_c.state, value: c.i })
-                const sr_i = subscript(
-                    {
-                        state: i_lit.state,
-                        target: sr_id.id,
-                        index: i_lit.id
-                    }
-                )
+                const sr_i = subscript({
+                    state: i_lit.state,
+                    target: sr_id.id,
+                    index: i_lit.id
+                })
                 const is_r = binary({
                     state: sr_i.state,
                     operator: Op.Equal,
@@ -111,13 +101,11 @@ export default function (in: Input): Output {
                 c.stmts = branch({
                     scope: {
                         ...sc,
-                        state: evaluate(
-                            {
-                                state: sc.state,
-                                value: seal_c.id,
-                                discard: false
-                            }
-                        )
+                        state: evaluate({
+                            state: sc.state,
+                            value: seal_c.id,
+                            discard: false
+                        })
                     },
                     condition: is_r.id
                 })

@@ -7,27 +7,17 @@ export type Input = {
     first: u64
 }
 
-export type Output = {
-    row: u64,
-    keys: string[]
-}
+export type Output = { row: u64, keys: string[] }
 
 export default function (in: Input): Output {
     const { names } = in
 
     const initial_keys = match {
-        in.first.is_zero => collectKeys({
-            keys: in.keys,
-            additions: in.initial
-        }),
+        in.first.is_zero => collectKeys({ keys: in.keys, additions: in.initial }),
         _ => in.keys
     }
 
-    return loop({
-        row: in.first,
-        keys: initial_keys,
-        stopped: false
-    }, {
+    return loop({ row: in.first, keys: initial_keys, stopped: false }, {
         while: state => state.row < names.length && !state.stopped,
         next: state => {
             const name = names[state.row]
@@ -35,17 +25,11 @@ export default function (in: Input): Output {
             if (name.is_null) {
                 state.stopped = true
             } else {
-                state.keys = collectKeys({
-                    keys: state.keys,
-                    additions: [name]
-                })
+                state.keys = collectKeys({ keys: state.keys, additions: [name] })
 
                 state.row += 1
             }
         },
-        return: state => ({
-            row: state.row,
-            keys: state.keys
-        })
+        return: state => ({ row: state.row, keys: state.keys })
     })
 }

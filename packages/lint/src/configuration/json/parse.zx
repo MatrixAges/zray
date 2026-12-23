@@ -247,21 +247,17 @@ function attachChild(nodes: Node[], parent_idx: u64, child_idx: u64): Node[] {
     const parent = nodes[parent_idx]
 
     if (parent.last_child.is_null) {
-        return nodes.with(parent_idx, {
-            ...parent,
-            first_child: child_idx,
-            last_child: child_idx
-        })
+        return nodes.with(
+            parent_idx,
+            { ...parent, first_child: child_idx, last_child: child_idx }
+        )
     }
 
     const prev_last: u64 = parent.last_child
     const prev_node = nodes[prev_last]
 
-    return nodes.with(prev_last, {
-        ...prev_node,
-        next_sibling: child_idx
-    }).with(parent_idx, {
-        ...parent,
-        last_child: child_idx
-    })
+    return nodes.with(prev_last, { ...prev_node, next_sibling: child_idx }).with(
+        parent_idx,
+        { ...parent, last_child: child_idx }
+    )
 }

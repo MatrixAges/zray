@@ -3,17 +3,9 @@ import integers from "std:integer"
 import { capacity_growth } from "./const"
 import grow from "./grow"
 
-export type Input = {
-    slots: u64[],
-    count: u64,
-    id: u64
-}
+export type Input = { slots: u64[], count: u64, id: u64 }
 
-export type Output = {
-    slots: u64[],
-    count: u64,
-    fresh: bool
-}
+export type Output = { slots: u64[], count: u64, fresh: bool }
 
 export default function (in: Input): Output {
     const slots = match {
@@ -23,9 +15,7 @@ export default function (in: Input): Output {
 
     const key = in.id + 1
 
-    const position = loop({
-        position: integers.hash(key) % slots.length
-    }, {
+    const position = loop({ position: integers.hash(key) % slots.length }, {
         while: current =>
             slots[current.position].is_not_zero &&
             slots[current.position] != key,

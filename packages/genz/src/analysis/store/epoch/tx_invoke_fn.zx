@@ -24,10 +24,7 @@ export type Input = {
 export default function (in: Input): Output {
     const r = in
 
-    const s = fallibleType({
-        state: r.state,
-        payload: r.cur_t
-    })
+    const s = fallibleType({ state: r.state, payload: r.cur_t })
 
     const st = s.state
 
@@ -74,10 +71,7 @@ export default function (in: Input): Output {
     const after_ap = branch({
         scope: {
             ...sc_ap,
-            state: result({
-                state: sc_ap.state,
-                value: calls.call_arena_ptr
-            })
+            state: result({ state: sc_ap.state, value: calls.call_arena_ptr })
         },
         condition: meta.is_ptr_ct
     })
@@ -85,10 +79,7 @@ export default function (in: Input): Output {
     const after_ar = branch({
         scope: {
             ...sc_ar,
-            state: result({
-                state: after_ap,
-                value: calls.call_arena_val
-            })
+            state: result({ state: after_ap, value: calls.call_arena_val })
         },
         condition: meta.is_arena_ct
     })
@@ -98,10 +89,7 @@ export default function (in: Input): Output {
     const after_dp = branch({
         scope: {
             ...sc_dp,
-            state: result({
-                state: sc_dp.state,
-                value: calls.call_dst_ptr
-            })
+            state: result({ state: sc_dp.state, value: calls.call_dst_ptr })
         },
         condition: meta.is_ptr_ct
     })
@@ -110,10 +98,7 @@ export default function (in: Input): Output {
         state: {
             ...st,
             context: calls.context,
-            statements: result({
-                state: after_dp,
-                value: calls.call_dst_val
-            })
+            statements: result({ state: after_dp, value: calls.call_dst_val })
         },
         name: invoke_reducer_name.bytes,
         names: [

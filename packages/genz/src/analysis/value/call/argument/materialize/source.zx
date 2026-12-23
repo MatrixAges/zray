@@ -17,18 +17,11 @@ export default function (in: Input): Output {
     })
 
     return {
-        ...in.pick(
-            "id",
-            "state_active",
-            "queries"
-        ),
+        ...in.pick("id", "state_active", "queries"),
         ...argument.pick("type_id", "operand", "items"),
         route: {
             ...in.pick("value_functions", "constructed_outputs"),
-            cache: {
-                ...in.cache.pick("count", "current_gen", "gens"),
-                key: in.id
-            },
+            cache: { ...in.cache.pick("count", "current_gen", "gens"), key: in.id },
             ...argument.pick("kind", "callee")
         }
     }

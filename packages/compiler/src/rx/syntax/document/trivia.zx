@@ -19,56 +19,28 @@ export type Output = State
 export default function (in: Input): Output {
     const start = in.control.location.offset
 
-    const offset = whitespace({
-        source: in.source,
-        offset: start
-    })
+    const offset = whitespace({ source: in.source, offset: start })
 
-    if (starts({
-        source: in.source,
-        offset,
-        text: xml_comment_start
-    })) {
-        const parsed = comment({
-            source: in.source,
-            offset
-        })
+    if (starts({ source: in.source, offset, text: xml_comment_start })) {
+        const parsed = comment({ source: in.source, offset })
 
-        const state = advance({
-            state: in,
-            count: parsed.end - start
-        })
+        const state = advance({ state: in, count: parsed.end - start })
 
         return match {
             parsed.message == no_diagnostic => state,
-            _ => fail({
-                state,
-                message: parsed.message
-            })
+            _ => fail({ state, message: parsed.message })
         }
     }
 
-    const state = advance({
-        state: in,
-        count: offset - start
-    })
+    const state = advance({ state: in, count: offset - start })
 
     if (state.control.phase == Phase.BeforeRoot) {
-        return transition({
-            state,
-            phase: Phase.Open
-        })
+        return transition({ state, phase: Phase.Open })
     }
 
     if (offset != state.source.length) {
-        return fail({
-            state,
-            message: root_required
-        })
+        return fail({ state, message: root_required })
     }
 
-    return transition({
-        state,
-        phase: Phase.Done
-    })
+    return transition({ state, phase: Phase.Done })
 }

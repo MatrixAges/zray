@@ -16,10 +16,7 @@ export type Input = {
     path: string
 }
 
-export type Output = {
-    state: State,
-    ports: Port[]
-}
+export type Output = { state: State, ports: Port[] }
 
 export type Frame = {
     type_id: u32,
@@ -38,25 +35,19 @@ export default function (in: Input): Output {
 
     const init_ports: Port[] = []
 
-    const init_stack: Frame[] = [
-        {
-            type_id: in.type_id,
-            value_id: in.value_id,
-            path: in.path,
-            entered: false,
-            is_obj: false,
-            first: 0,
-            val_first: 0,
-            count: 0,
-            next: 0
-        }
-    ]
+    const init_stack: Frame[] = [{
+        type_id: in.type_id,
+        value_id: in.value_id,
+        path: in.path,
+        entered: false,
+        is_obj: false,
+        first: 0,
+        val_first: 0,
+        count: 0,
+        next: 0
+    }]
 
-    return loop({
-        st: in.state,
-        ports: init_ports,
-        stack: init_stack
-    }, {
+    return loop({ st: in.state, ports: init_ports, stack: init_stack }, {
         while: s => s.st.valid && s.stack.is_not_empty,
         next: s => {
             const top_idx = s.stack.length - 1
@@ -70,10 +61,7 @@ export default function (in: Input): Output {
                     const val = s.st.values[frame.value_id]
                     const count: u64 = types.second[row]
 
-                    if (
-                        val.kind != ValueKind.Aggregate ||
-                            val.count != count
-                    ) {
+                    if (val.kind != ValueKind.Aggregate || val.count != count) {
                         s.st = {
                             ...s.st,
                             valid: false,
@@ -120,10 +108,7 @@ export default function (in: Input): Output {
                                 name,
                                 path: frame.path,
                                 node: val.node,
-                                sort: {
-                                    width: info.width,
-                                    boolean: info.boolean
-                                },
+                                sort: { width: info.width, boolean: info.boolean },
                                 signed: info.signed
                             }).value
                         }
@@ -141,10 +126,7 @@ export default function (in: Input): Output {
                 }
                 const c_val = s.st.children[frame.val_first + frame.next]
 
-                s.stack[top_idx] = {
-                    ...frame,
-                    next: frame.next + 1
-                }
+                s.stack[top_idx] = { ...frame, next: frame.next + 1 }
                 s.stack = s.stack.push({
                     type_id: c_type,
                     value_id: c_val,
@@ -160,9 +142,6 @@ export default function (in: Input): Output {
                 s.stack = s.stack.pop().value
             }
         },
-        return: s => {
-            state: s.st,
-            ports: s.ports
-        }
+        return: s => { state: s.st, ports: s.ports }
     })
 }

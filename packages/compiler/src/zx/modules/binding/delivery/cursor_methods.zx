@@ -10,10 +10,7 @@ import { ImportKind } from "@/zx/frontend/parser/imports"
 import type { FunctionRow } from "../publication"
 import type { ExistingImports, Input as DeliveryInput } from "./model"
 
-export type Input = {
-    delivery: DeliveryInput,
-    functions: FunctionRow[]
-}
+export type Input = { delivery: DeliveryInput, functions: FunctionRow[] }
 
 export type Output = FunctionRow[]
 
@@ -50,10 +47,7 @@ export default function (in: Input): Output {
     const members = delivery.members
     const member_count = delivery.member_names.count
 
-    return loop({
-        row: 0,
-        items: copy(functions)
-    }, {
+    return loop({ row: 0, items: copy(functions) }, {
         while: state => state.row < member_count,
         next: state => {
             const idx = state.row
@@ -135,18 +129,13 @@ function hasExisting(existing: ExistingImports?, member_id: u32?): bool {
         return false
     }
 
-    return loop({
-        row: 0,
-        found: false
-    }, {
+    return loop({ row: 0, found: false }, {
         while: state => !state.found && state.row < existing.count,
         next: state => {
             const id = memory.readColumnOptionalU32(existing.ids, state.row)
             const name = memory.readTextColumn(existing.names, state.row, false).or_empty
 
-            if (
-                sameOptionalId(id, member_id) && strings.startsWith(name, "$cursor_")
-            ) {
+            if (sameOptionalId(id, member_id) && strings.startsWith(name, "$cursor_")) {
                 state.found = true
             }
 
@@ -157,10 +146,7 @@ function hasExisting(existing: ExistingImports?, member_id: u32?): bool {
 }
 
 function hasAdded(items: FunctionRow[], member_id: u32?): bool {
-    return loop({
-        row: 0,
-        found: false
-    }, {
+    return loop({ row: 0, found: false }, {
         while: state => !state.found && state.row < items.length,
         next: state => {
             const item = items[state.row]

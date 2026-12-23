@@ -8,11 +8,7 @@ import type { Expressions } from "core/expression_table/model"
 import type { Frame } from "../model"
 import type { RepeatResult } from "./model"
 
-export type Input = {
-    table: Expressions,
-    parent: u32,
-    event: Frame
-}
+export type Input = { table: Expressions, parent: u32, event: Frame }
 
 export type Output = RepeatResult
 
@@ -24,10 +20,7 @@ export default function (in: Input): Output {
     const owner = first == max_u32 ? second : first
     const concurrent = event.action == Action.Repeat
 
-    const restore = push({
-        action: Action.RestoreLoop,
-        first: in.parent
-    })
+    const restore = push({ action: Action.RestoreLoop, first: in.parent })
 
     if (concurrent) {
         return {
@@ -77,21 +70,13 @@ export default function (in: Input): Output {
             has_defs: true,
             cond_sym,
             param_sym,
-            batch: batch({
-                first: restore,
-                second: tail,
-                third: head
-            })
+            batch: batch({ first: restore, second: tail, third: head })
         }
     }
 
     const bind_frame: Frame? = match {
         table.rhs[first].is_zero => null,
-        _ => push({
-            action: Action.BindLoop,
-            first,
-            second: 0
-        })
+        _ => push({ action: Action.BindLoop, first, second: 0 })
     }
 
     return {

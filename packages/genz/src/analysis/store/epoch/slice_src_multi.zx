@@ -56,21 +56,26 @@ export default function (in: Input): Output {
     const one = integer({ state: zero.state, value: 1 })
     const count_lit = integer({ state: one.state, value: in.source.objects.count })
 
-    const rc_id = identifier(
-        { state: count_lit.state, name: root_count_const_name.bytes }
-    )
+    const rc_id = identifier({
+        state: count_lit.state,
+        name: root_count_const_name.bytes
+    })
 
-    const s_roots_id = identifier(
-        { state: rc_id.state, name: slot_roots_const_name.bytes }
-    )
+    const s_roots_id = identifier({
+        state: rc_id.state,
+        name: slot_roots_const_name.bytes
+    })
 
-    const s_src_t = identifier(
-        { state: s_roots_id.state, name: slice_src_type_name.bytes }
-    )
+    const s_src_t = identifier({
+        state: s_roots_id.state,
+        name: slice_src_type_name.bytes
+    })
 
-    const touched_arr_t = fixedArray(
-        { state: s_src_t.state, length: rc_id.id, element: bool_t.id }
-    )
+    const touched_arr_t = fixedArray({
+        state: s_src_t.state,
+        length: rc_id.id,
+        element: bool_t.id
+    })
 
     const opt_touched = optionalType({
         state: { ...in, context: touched_arr_t.state },
@@ -97,9 +102,11 @@ export default function (in: Input): Output {
 
     const f_start = st0.source.bases.field_base + integers.narrow(st0.fields.name.length)
 
-    const f_out = appendFields(
-        { table: st0.fields, names: ["primary"], values: [prim_id.id] }
-    )
+    const f_out = appendFields({
+        table: st0.fields,
+        names: ["primary"],
+        values: [prim_id.id]
+    })
 
     const out_init = object({
         state: nil.state,
@@ -109,14 +116,13 @@ export default function (in: Input): Output {
     })
 
     const out_ext = field({ state: out_init.state, target: out_id.id, name: "extra" })
+    const out_len = field({ state: out_ext.state, target: out_id.id, name: "extra_len" })
 
-    const out_len = field(
-        { state: out_ext.state, target: out_id.id, name: "extra_len" }
-    )
-
-    const out_at = subscript(
-        { state: out_len.state, target: out_ext.id, index: out_len.id }
-    )
+    const out_at = subscript({
+        state: out_len.state,
+        target: out_ext.id,
+        index: out_len.id
+    })
 
     const inc_len = binary({
         state: out_at.state,
@@ -125,9 +131,11 @@ export default function (in: Input): Output {
         right: one.id
     })
 
-    const sroot_at = subscript(
-        { state: inc_len.state, target: s_roots_id.id, index: j_id.id }
-    )
+    const sroot_at = subscript({
+        state: inc_len.state,
+        target: s_roots_id.id,
+        index: j_id.id
+    })
 
     const eq_root = binary({
         state: sroot_at.state,
@@ -136,9 +144,11 @@ export default function (in: Input): Output {
         right: root_id.id
     })
 
-    const t_at = subscript(
-        { state: eq_root.state, target: tcap_id.id, index: sroot_id.id }
-    )
+    const t_at = subscript({
+        state: eq_root.state,
+        target: tcap_id.id,
+        index: sroot_id.id
+    })
 
     const sa_arr = field({
         state: t_at.state,
@@ -176,17 +186,23 @@ export default function (in: Input): Output {
         right: sa_init.id
     })
 
-    const sa_regs = field(
-        { state: has_sa.state, target: sa_id.id, name: regions_name.bytes }
-    )
+    const sa_regs = field({
+        state: has_sa.state,
+        target: sa_id.id,
+        name: regions_name.bytes
+    })
 
-    const sa_act = field(
-        { state: sa_regs.state, target: sa_id.id, name: active_name.bytes }
-    )
+    const sa_act = field({
+        state: sa_regs.state,
+        target: sa_id.id,
+        name: active_name.bytes
+    })
 
-    const reg_act = subscript(
-        { state: sa_act.state, target: sa_regs.id, index: sa_act.id }
-    )
+    const reg_act = subscript({
+        state: sa_act.state,
+        target: sa_regs.id,
+        index: sa_act.id
+    })
 
     const ptr_act = address({ state: reg_act.state, value: reg_act.id })
 
@@ -276,13 +292,11 @@ export default function (in: Input): Output {
     const br_t = branch({
         scope: {
             ...sc_t,
-            state: assignment(
-                {
-                    state: sc_t.state,
-                    target: locked_id.id,
-                    value: t_at.id
-                }
-            )
+            state: assignment({
+                state: sc_t.state,
+                target: locked_id.id,
+                value: t_at.id
+            })
         },
         condition: touched_id.id,
         capture: "t"

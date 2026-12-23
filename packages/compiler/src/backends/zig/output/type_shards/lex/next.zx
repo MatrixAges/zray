@@ -16,10 +16,7 @@ import type { Cursor as Input, Token as Output } from "./model"
 export default function (in: Input): Output {
     const { source } = in
 
-    const start = loop({
-        offset: in.start,
-        ready: false
-    }, {
+    const start = loop({ offset: in.start, ready: false }, {
         while: state => !state.ready && state.offset < source.length,
         next: state => {
             const offset = bytes.spanAsciiWhitespace(source, state.offset)
@@ -36,11 +33,7 @@ export default function (in: Input): Output {
     })
 
     if (start == source.length) {
-        return {
-            start,
-            end: start,
-            kind: Kind.End
-        }
+        return { start, end: start, kind: Kind.End }
     }
 
     const byte = source[start]
@@ -50,10 +43,7 @@ export default function (in: Input): Output {
     if (quote == ascii_double_quote || quote == ascii_single_quote) {
         const first = escaped ? start + 2 : start + 1
 
-        const literal = loop({
-            end: first,
-            closed: false
-        }, {
+        const literal = loop({ end: first, closed: false }, {
             while: state => !state.closed && state.end < source.length,
             next: state => {
                 const value = source[state.end]
@@ -92,19 +82,12 @@ export default function (in: Input): Output {
     if (bytes.startsWithText(source, start, "..")) {
         const end = bytes.startsWithText(source, start, "...") ? start + 3 : start + 2
 
-        return {
-            start,
-            end,
-            kind: Kind.Other
-        }
+        return { start, end, kind: Kind.Other }
     }
 
     const word = byte == ascii_at ? start + 1 : start
 
-    const end = wordEnd({
-        source,
-        start: word
-    })
+    const end = wordEnd({ source, start: word })
 
     if (end != word) {
         const digit = byte >= ascii_digit_first && byte <= ascii_digit_last
@@ -120,9 +103,5 @@ export default function (in: Input): Output {
         }
     }
 
-    return {
-        start,
-        end: start + 1,
-        kind: Kind.Other
-    }
+    return { start, end: start + 1, kind: Kind.Other }
 }

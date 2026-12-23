@@ -24,10 +24,7 @@ export default function (in: Input): Output {
 
     if (kind == StatementsKind.Scope || kind == StatementsKind.DeferScope) {
         const opening: Frame[] = match {
-            kind == StatementsKind.DeferScope => [{
-                ...frame,
-                token: Token.DeferPrefix
-            }],
+            kind == StatementsKind.DeferScope => [{ ...frame, token: Token.DeferPrefix }],
             _ => []
         }
 
@@ -44,28 +41,19 @@ export default function (in: Input): Output {
                     _ => tree.defer_scope_len[row]
                 }
             },
-            {
-                ...frame,
-                token: Token.Newline
-            }
+            { ...frame, token: Token.Newline }
         ]).value
     }
 
     if (kind == StatementsKind.DiscardError) {
         return [
-            {
-                ...frame,
-                token: Token.IfOpen
-            },
+            { ...frame, token: Token.IfOpen },
             {
                 ...frame,
                 action: Action.Expression,
                 id: tree.discard_error[row]
             },
-            {
-                ...frame,
-                token: Token.DiscardError
-            }
+            { ...frame, token: Token.DiscardError }
         ]
     }
 
@@ -85,9 +73,6 @@ export default function (in: Input): Output {
                 _ => tree.errdefer_expression[row]
             }
         },
-        {
-            ...frame,
-            token: Token.StatementEnd
-        }
+        { ...frame, token: Token.StatementEnd }
     ]
 }

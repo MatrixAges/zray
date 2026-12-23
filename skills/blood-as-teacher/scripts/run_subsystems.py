@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Isolated Blood vs zray Wave B subsystem benchmark runner."""
+"""Isolated Blood vs zray standalone subsystem benchmark runner."""
 
 import argparse
 import hashlib
@@ -39,13 +39,58 @@ SUITES = ["tasks_par", "compress_gzip", "wasm_kernels", "zoekt_trigram", "brc_10
 
 EMIT_MODULES = {
     "tasks_par": "rows/tasks_par.zx",
+    "tasks_par_nested": "rows/tasks_par_nested.zx",
+    "tasks_par_nested_row": "rows/tasks_par_nested_row.zx",
     "gzip_bench": "rows/gzip_bench.zx",
     "csv_bench": "rows/csv_bench.zx",
     "regex_teddy_bench": "rows/regex_teddy_bench.zx",
     "json_ndjson_bench": "rows/json_ndjson_bench.zx",
     "zoekt_index": "rows/zoekt_index.zx",
     "zoekt_search": "rows/zoekt_search.zx",
+    "zoekt_unicode": "rows/zoekt_unicode.zx",
     "brc_10m": "rows/brc_10m.zx",
+}
+
+SUBSYSTEM_BT_GROUPS: dict[str, dict[str, object]] = {
+    "BT-10": {
+        "suites": ["zoekt_trigram"],
+        "zoekt_queries": [8],
+    },
+    "BT-12": {
+        "suites": ["compress_gzip"],
+        "rows": ["gzip_dec_text", "gzip_enc_bin"],
+    },
+    "BT-16": {
+        "suites": ["zoekt_trigram", "brc_10m"],
+        "zoekt_check_build": True,
+        "brc_variants": ["1t"],
+    },
+    "BT-17": {
+        "suites": ["tasks_par", "compress_gzip", "wasm_kernels", "zoekt_trigram"],
+        "rows": ["tasks_par_packed", "gzip_dec_text", "gzip_dec_bin", "csv_parse_18k"],
+        "zoekt_check_build": True,
+    },
+    "BT-18": {
+        "suites": list(SUITES),
+    },
+    "BT-21": {
+        "suites": ["brc_10m"],
+        "brc_variants": ["1t"],
+    },
+    "BT-22": {
+        "suites": ["compress_gzip"],
+        "rows": ["gzip_dec_text"],
+    },
+    "BT-24": {
+        "suites": ["tasks_par", "brc_10m"],
+        "rows": ["tasks_par_packed", "tasks_par_nested"],
+        "brc_variants": ["par"],
+    },
+    "BT-25": {
+        "suites": ["compress_gzip", "wasm_kernels", "brc_10m"],
+        "rows": ["gzip_dec_text", "gzip_dec_bin", "gzip_enc_bin", "csv_parse_18k", "json_ndjson_64k"],
+        "brc_variants": ["1t", "par"],
+    },
 }
 
 
@@ -162,9 +207,11 @@ def bench_tasks_par(bins: dict[str, str], ncpu: int) -> list[dict]:
         mb = TASKS_RE.search(res_b["stderr"])
         if res_b["rc"] == 0 and mb:
             p50, p95, p99, ck = [int(x) for x in mb.groups()]
-            entry["blood"] = {"ok": True, "checksum": ck, "median_ms": p50 / 1e6, "min_ms": p50 / 1e6, "p95_ms": p95 / 1e6, "rss_mib": res_b["rss_mib"]}
+            entry["blood"] = {"ok": True, "checksum": ck, "median_ms": p50 / 1e6, "min_ms": p50 / 1e6, "p95_ms": p95 / 1e6, "rss_mib": res_b["rss_mib"], "status": "ok"}
+        elif shape == "nested" and "assertion_failed" in res_b["stderr"]:
+            entry["blood"] = {"ok": False, "status": "blood_trap_main87", "err": res_b["stderr"][:200]}
         else:
-            entry["blood"] = {"ok": False, "err": res_b["stderr"][:200]}
+            entry["blood"] = {"ok": False, "status": "error", "err": res_b["stderr"][:200]}
 
         for lbl in ("zray_fast", "zray_safe"):
             res_z = run_timed([bins[lbl], row_name])
@@ -276,44 +323,139 @@ def bench_zoekt(bins: dict[str, str], fixtures_dir: str) -> dict:
 def bench_1brc(bins: dict[str, str], fixtures_dir: str, ncpu: int) -> dict:
     meas = os.path.join(fixtures_dir, "measurements_10m.txt")
     exp_file = os.path.join(fixtures_dir, "brc_10m_expected.txt")
-    exp_sha = hashlib.sha256(open(exp_file, "rb").read()).hexdigest()
+    exp_bytes = open(exp_file, "rb").read()
+    exp_sha = hashlib.sha256(exp_bytes).hexdigest()
 
     results = {"expected_sha256": exp_sha, "variants": {}}
     runs = [
-        ("blood_1t", [bins["blood_1brc"], meas], {"BLOOD_THREADS": "1"}),
-        ("blood_par", [bins["blood_1brc"], meas], {"BLOOD_THREADS": str(ncpu)}),
-        ("zray_fast_1t", [bins["zray_fast"], "brc_10m_single", meas], {}),
-        ("zray_safe_1t", [bins["zray_safe"], "brc_10m_single", meas], {}),
-        ("zray_fast_par", [bins["zray_fast"], "brc_10m_par", meas], {}),
-        ("zray_safe_par", [bins["zray_safe"], "brc_10m_par", meas], {}),
+        ("blood_1t", [bins["blood_1brc"], meas], {"BLOOD_THREADS": "1"}, False),
+        ("blood_par", [bins["blood_1brc"], meas], {"BLOOD_THREADS": str(ncpu)}, False),
+        ("zray_fast_1t", [bins["zray_fast"], "brc_10m_single", meas], {}, True),
+        ("zray_safe_1t", [bins["zray_safe"], "brc_10m_single", meas], {}, True),
+        ("zray_fast_par", [bins["zray_fast"], "brc_10m_par", meas], {}, True),
+        ("zray_safe_par", [bins["zray_safe"], "brc_10m_par", meas], {}, True),
     ]
-    for name, cmd, extra_env in runs:
+    for name, cmd, extra_env, is_zray in runs:
         env = os.environ.copy()
         env.update(extra_env)
-        # Run 3 times and take median real_ms + max rss
+        exp_target = (exp_bytes + b"null\n") if is_zray else exp_bytes
         times = []
         rss = []
         sha = ""
+        exact_match = True
         ok = True
+        # 3 isolated direct runs with sub-ms perf_counter_ns
         for _ in range(3):
-            r = run_timed(cmd, env=env, timeout=300)
-            if r["rc"] != 0:
+            t0 = time.perf_counter_ns()
+            proc = subprocess.run(cmd, env=env, capture_output=True, timeout=300)
+            t1 = time.perf_counter_ns()
+            if proc.returncode != 0:
                 ok = False
+                exact_match = False
                 break
-            sha = hashlib.sha256(r["stdout"].encode("utf-8")).hexdigest()
-            if sha != exp_sha:
+            out_b = proc.stdout
+            if is_zray and out_b.endswith(b"null\n"):
+                trimmed = out_b[:-5]
+            else:
+                trimmed = out_b
+            sha = hashlib.sha256(trimmed).hexdigest()
+            if out_b != exp_target or sha != exp_sha:
+                exact_match = False
                 ok = False
-            times.append(r["real_ms"])
-            rss.append(r["rss_mib"])
+            times.append((t1 - t0) / 1_000_000.0)
+        # 1 /usr/bin/time -l run for Peak RSS
+        rt = run_timed(cmd, env=env, timeout=300)
+        if rt["rc"] == 0:
+            rss.append(rt["rss_mib"])
         results["variants"][name] = {
             "ok": ok,
-            "sha256_match": sha == exp_sha,
+            "sha256_match": exact_match and sha == exp_sha,
             "sha256": sha,
             "median_ms": statistics.median(times) if times else 0.0,
             "min_ms": min(times) if times else 0.0,
             "rss_mib": max(rss) if rss else 0.0,
         }
     return results
+
+
+def evaluate_targets(out: dict, group: str) -> list[str]:
+    cfg = SUBSYSTEM_BT_GROUPS.get(group, {"suites": list(SUITES)})
+    allowed_rows = set(cfg.get("rows", [])) if cfg.get("rows") else None
+    failures: list[str] = []
+
+    def check_ratio(label: str, z_ms: float, b_ms: float, z_rss: float, b_rss: float) -> None:
+        if b_ms > 0 and z_ms / b_ms > 1.06:
+            failures.append(f"{label}: time {z_ms:.3f}ms > 1.06x Blood {b_ms:.3f}ms ({z_ms/b_ms:.2f}x)")
+        if b_rss > 0 and z_rss / b_rss > 1.50:
+            failures.append(f"{label}: RSS {z_rss:.2f}MiB > 1.50x Blood {b_rss:.2f}MiB ({z_rss/b_rss:.2f}x)")
+
+    for e in out.get("tasks_par", []):
+        rname = e["row"]
+        if allowed_rows is not None and rname not in allowed_rows:
+            continue
+        b, f = e["blood"], e["zray_fast"]
+        if not f.get("ok") or f.get("checksum") != TASKS_GOLDEN:
+            failures.append(f"{rname}: zray parity failed (ck={f.get('checksum')})")
+        elif b.get("ok"):
+            check_ratio(rname, f["median_ms"], b["median_ms"], f["rss_mib"], b["rss_mib"])
+
+    for e in out.get("compress_gzip", []):
+        rname = e["row"]
+        if allowed_rows is not None and rname not in allowed_rows:
+            continue
+        b, f = e["blood"], e["zray_fast"]
+        if not f.get("ok") or b.get("checksum") != f.get("checksum"):
+            failures.append(f"{rname}: checksum mismatch")
+        else:
+            check_ratio(rname, f["median_ms"], b["median_ms"], f["rss_mib"], b["rss_mib"])
+
+    for e in out.get("wasm_kernels", []):
+        rname = e["row"]
+        if rname == "json_ndjson_dom":
+            if not e["zray_fast"].get("ok") or e["zray_fast"].get("checksum") != WASM_EXPECTED[rname]:
+                failures.append(f"{rname}: golden mismatch")
+            continue
+        if allowed_rows is not None and rname not in allowed_rows:
+            continue
+        b, f = e["blood"], e["zray_fast"]
+        exp = WASM_EXPECTED[rname]
+        if not f.get("ok") or b.get("checksum") != exp or f.get("checksum") != exp:
+            failures.append(f"{rname}: golden mismatch")
+        else:
+            check_ratio(rname, f["median_ms"], b["median_ms"], f["rss_mib"], b["rss_mib"])
+
+    if "zoekt_trigram" in out:
+        z = out["zoekt_trigram"]
+        if not z.get("parity_ok"):
+            failures.append("zoekt_trigram: hit count parity failed")
+        else:
+            if cfg.get("zoekt_check_build", True):
+                check_ratio(
+                    "zoekt_build",
+                    z["zray_fast"]["build_ms"],
+                    z["blood"]["build_ms"],
+                    z["zray_fast"]["rss_mib"],
+                    z["blood"]["rss_mib"],
+                )
+            qs = cfg.get("zoekt_queries", list(range(12)))
+            for qi in qs:
+                bm = z["blood"]["q_median_us"].get(qi, 0.0)
+                fm = z["zray_fast"]["q_median_us"].get(qi, 0.0)
+                if bm > 0 and fm / bm > 1.06 and bm >= 1.0:
+                    failures.append(f"zoekt_q{qi}: {fm:.2f}us > 1.06x Blood {bm:.2f}us ({fm/bm:.2f}x)")
+
+    if "brc_10m" in out:
+        vs = out["brc_10m"]["variants"]
+        which = cfg.get("brc_variants", ["1t", "par"])
+        for mode in which:
+            b = vs.get(f"blood_{mode}", {})
+            f = vs.get(f"zray_fast_{mode}", {})
+            if not f.get("ok") or not f.get("sha256_match"):
+                failures.append(f"brc_10m_{mode}: sha256 mismatch")
+            elif b.get("ok"):
+                check_ratio(f"brc_10m_{mode}", f["median_ms"], b["median_ms"], f["rss_mib"], b["rss_mib"])
+
+    return failures
 
 
 def main() -> int:
@@ -323,13 +465,19 @@ def main() -> int:
     ap.add_argument("--blood", default=DEFAULT_BLOOD)
     ap.add_argument("--skip-build", action="store_true")
     ap.add_argument("--only", default="")
+    ap.add_argument("--group", default="")
+    ap.add_argument("--assert-target", action="store_true")
     ap.add_argument("--emit-zig", default="")
     args = ap.parse_args()
+
+    if args.group and args.group not in SUBSYSTEM_BT_GROUPS:
+        print(f"Unknown subsystem group {args.group!r}. Available: {', '.join(sorted(SUBSYSTEM_BT_GROUPS))}", file=sys.stderr)
+        return 2
 
     if args.emit_zig:
         mods = [m.strip() for m in args.emit_zig.split(",") if m.strip()]
         emit_zig_modules(args.scratch_dir, args.zxc, mods)
-        if not args.only:
+        if not args.only and not args.group:
             return 0
 
     bin_dir = os.path.join(args.scratch_dir, "bin")
@@ -346,7 +494,12 @@ def main() -> int:
     else:
         bins = build_subsystems(args.scratch_dir, args.zxc, args.blood)
 
-    selected = [s.strip() for s in args.only.split(",") if s.strip()] if args.only else list(SUITES)
+    if args.only:
+        selected = [s.strip() for s in args.only.split(",") if s.strip()]
+    elif args.group:
+        selected = list(SUBSYSTEM_BT_GROUPS[args.group]["suites"])
+    else:
+        selected = list(SUITES)
     ncpu = os.cpu_count() or 12
     time.sleep(2.0)
 
@@ -357,7 +510,10 @@ def main() -> int:
         print("\n=== SUITE 1: tasks_par (32x128x64, golden=12639980123957711825) ===")
         for e in out["tasks_par"]:
             b, f, s = e["blood"], e["zray_fast"], e["zray_safe"]
-            print(f"{e['row']:<20} Blood={b.get('median_ms', -1):.3f}ms ({b.get('rss_mib', 0):.2f}MiB) ck={b.get('checksum')} | zray_fast={f.get('median_ms', -1):.3f}ms ({f.get('rss_mib', 0):.2f}MiB) ck={f.get('checksum')} | ratio={f.get('median_ms', 0)/max(b.get('median_ms', 1e-6), 1e-6):.2f}x | safe={s.get('median_ms', -1):.3f}ms")
+            if b.get("ok"):
+                print(f"{e['row']:<20} Blood={b.get('median_ms', -1):.3f}ms ({b.get('rss_mib', 0):.2f}MiB) ck={b.get('checksum')} | zray_fast={f.get('median_ms', -1):.3f}ms ({f.get('rss_mib', 0):.2f}MiB) ck={f.get('checksum')} | ratio={f.get('median_ms', 0)/max(b.get('median_ms', 1e-6), 1e-6):.2f}x | safe={s.get('median_ms', -1):.3f}ms")
+            else:
+                print(f"{e['row']:<20} Blood={b.get('status', 'err')} | zray_fast={f.get('median_ms', -1):.3f}ms ({f.get('rss_mib', 0):.2f}MiB) ck={f.get('checksum')} | safe={s.get('median_ms', -1):.3f}ms")
 
     if "compress_gzip" in selected:
         out["compress_gzip"] = bench_simple_rows(bins, [
@@ -412,6 +568,15 @@ def main() -> int:
     with open(out_path, "w", encoding="utf-8") as f:
         json.dump(out, f, indent=2)
     print(f"\nSaved {out_path}")
+
+    if args.assert_target:
+        failures = evaluate_targets(out, args.group or "BT-18")
+        if failures:
+            print("\nTARGET ASSERTION FAILED:", file=sys.stderr)
+            for item in failures:
+                print(f"  - {item}", file=sys.stderr)
+            return 1
+        print(f"\nTARGET ASSERTION PASSED ({args.group or 'BT-18'})")
     return 0
 
 

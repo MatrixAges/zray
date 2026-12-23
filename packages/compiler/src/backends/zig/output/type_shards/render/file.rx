@@ -6,10 +6,7 @@
     <If on={$in.aliases.is_empty}>
         <Call
             fn="text"
-            in={[
-                [],
-                $in.declarations
-            ]}
+            in={[[], $in.declarations]}
         />
 
         <Return value={$ctx.text} />
@@ -27,10 +24,7 @@
         <If on={$ctx.step.valid}>
             <Call
                 fn="text"
-                in={[
-                    $ctx.step.chunks,
-                    $in.declarations
-                ]}
+                in={[$ctx.step.chunks, $in.declarations]}
             />
 
             <Return value={$ctx.text} />
@@ -41,10 +35,7 @@
 
     <Call
         fn="aliases"
-        in={{
-            aliases: $ctx.dedup_imports,
-            offset: 0
-        }}
+        in={{ aliases: $ctx.dedup_imports, offset: 0 }}
     />
 
     <Call fn="@/backends/zig/partition/print" />
@@ -54,10 +45,7 @@
     <If on={$ctx.render_checked.is_not_null}>
         <Call
             fn="text"
-            in={[
-                $ctx.render_checked,
-                $in.declarations
-            ]}
+            in={[$ctx.render_checked, $in.declarations]}
         />
 
         <Return value={$ctx.text} />

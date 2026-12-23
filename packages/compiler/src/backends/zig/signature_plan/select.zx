@@ -15,10 +15,7 @@ export default function (in: Input): Output {
     const empty_list: string[] = []
     const empty_counts: Map<string, u64> = Map.empty()
 
-    const variants_by_name = loop({
-        row: 0,
-        counts: empty_counts
-    }, {
+    const variants_by_name = loop({ row: 0, counts: empty_counts }, {
         while: s => s.row < in.files.names.count,
         next: s => {
             const name = memory.readTextColumn(in.files.names, s.row, false).or_empty
@@ -53,10 +50,7 @@ export default function (in: Input): Output {
                     memory.readTextListColumn(in.files.imports, s.row, false) ??
                     empty_list
                 const zero: u64 = 0
-                const total = loop({
-                    idx: 0,
-                    variants: zero
-                }, {
+                const total = loop({ idx: 0, variants: zero }, {
                     while: it => it.idx < imports.length && it.variants <= 1,
                     next: it => {
                         const count = variants_by_name.get(imports[it.idx])
@@ -97,11 +91,7 @@ export default function (in: Input): Output {
         queue: after_entries.queue
     })
 
-    const bfs = loop({
-        cursor: 0,
-        seen: after_support.seen,
-        queue: after_support.queue
-    }, {
+    const bfs = loop({ cursor: 0, seen: after_support.seen, queue: after_support.queue }, {
         while: s => s.cursor < s.queue.length,
         next: s => {
             const file_row = classified.copied_by_name.get(s.queue[s.cursor])
@@ -110,11 +100,7 @@ export default function (in: Input): Output {
                 const imports =
                     memory.readTextListColumn(in.files.imports, file_row, false) ??
                     empty_list
-                const next = enqueueImports({
-                    imports,
-                    seen: s.seen,
-                    queue: s.queue
-                })
+                const next = enqueueImports({ imports, seen: s.seen, queue: s.queue })
 
                 s.seen = next.seen
                 s.queue = next.queue
@@ -128,11 +114,7 @@ export default function (in: Input): Output {
     const empty_decls: Set<string> = Set.empty()
     const empty_decl_names: string[] = []
 
-    const root_decl_names = loop({
-        idx: 0,
-        decls: empty_decls,
-        names: empty_decl_names
-    }, {
+    const root_decl_names = loop({ idx: 0, decls: empty_decls, names: empty_decl_names }, {
         while: s => s.idx < bfs.queue.length,
         next: s => {
             const decl = stripZigSuffix(bfs.queue[s.idx])
@@ -149,16 +131,10 @@ export default function (in: Input): Output {
 
     const empty_rows: u64[] = []
 
-    const selected_rows = loop({
-        row: 0,
-        rows: empty_rows
-    }, {
+    const selected_rows = loop({ row: 0, rows: empty_rows }, {
         while: s => s.row < in.units.count,
         next: s => {
-            const id: u64 = readU32({
-                ...in.units.ids,
-                row: s.row
-            })
+            const id: u64 = readU32({ ...in.units.ids, row: s.row })
             const name = in.function_names[id]
 
             if (bfs.seen.has(name) || classified.multi_import.has(name)) {
@@ -170,8 +146,5 @@ export default function (in: Input): Output {
         return: s => s.rows
     })
 
-    return {
-        root_decl_names,
-        selected_rows
-    }
+    return { root_decl_names, selected_rows }
 }

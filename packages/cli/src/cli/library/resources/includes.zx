@@ -15,10 +15,7 @@ export default function (in: Input): Output {
 
     const paths = bundle.is_null ? in.paths : bundle.includes
 
-    return loop({
-        index: 0,
-        paths: external_includes
-    }, {
+    return loop({ index: 0, paths: external_includes }, {
         while: state => state.index < paths.length,
         next: state => {
             const item = paths[state.index]

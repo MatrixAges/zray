@@ -5,11 +5,7 @@ import selectColumn from "../../../../core/list_column/select"
 import type { Published as Member } from "../../artifact/surface"
 import type { Members } from "../../compiled"
 
-export type Input = {
-    members: Members,
-    row: u64,
-    count: u64
-}
+export type Input = { members: Members, row: u64, count: u64 }
 
 export type Output = Member[]
 
@@ -22,15 +18,9 @@ export default function (in: Input): Output {
 
     const { members, row, count } = in
 
-    const intrinsics = selectColumn({
-        source: members.intrinsics,
-        row
-    })
+    const intrinsics = selectColumn({ source: members.intrinsics, row })
 
-    return loop({
-        idx: 0,
-        rows: empty_members
-    }, {
+    return loop({ idx: 0, rows: empty_members }, {
         while: s => s.idx < count,
         next: s => {
             const mn = memory.readListText(members.names, row, s.idx)

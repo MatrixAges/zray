@@ -5,15 +5,9 @@ import projection from "./projection"
 
 import type { Body, Expressions } from "./model"
 
-export type Input = {
-    body: Body,
-    expressions: Expressions
-}
+export type Input = { body: Body, expressions: Expressions }
 
-export type Output = {
-    returned?: u32,
-    rows: u32[]
-}
+export type Output = { returned?: u32, rows: u32[] }
 
 export default function (in: Input): Output {
     const last = in.body.count - 1
@@ -26,20 +20,13 @@ export default function (in: Input): Output {
     }
 
     if (returned.is_null) {
-        return {
-            returned,
-            rows: []
-        }
+        return { returned, rows: [] }
     }
 
     const placeholder: u32 = 0
     const rows = in.expressions.kinds.map(kind => placeholder).value
 
-    return loop({
-        valid: true,
-        rows,
-        index: 0
-    }, {
+    return loop({ valid: true, rows, index: 0 }, {
         while: state => state.valid && state.index < last,
         next: state => {
             const value = projection({

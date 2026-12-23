@@ -13,10 +13,7 @@ import reference from "./reference"
 
 import type { State, Node } from "./model"
 
-export type Input = {
-    state: State,
-    type_id: u32
-}
+export type Input = { state: State, type_id: u32 }
 
 export type Output = Node
 
@@ -26,10 +23,7 @@ export default function (in: Input): Output {
         values: in.state.expressions.enum_literal,
         base: in.state.source.expression_base,
         kind: ExpressionsKind.EnumLiteral,
-        name: kind({
-            types: in.state.source.types,
-            type_id: in.type_id
-        }).bytes
+        name: kind({ types: in.state.source.types, type_id: in.type_id }).bytes
     })
 
     const state: State = {
@@ -55,24 +49,14 @@ export default function (in: Input): Output {
         const first = state.fields.name.length
 
         return object({
-            state: field({
-                state,
-                name: kind_name.bytes,
-                value: literal.id
-            }),
+            state: field({ state, name: kind_name.bytes, value: literal.id }),
             first
         })
     }
 
     const child = match typeKind(in.state.source.types.kinds[index]) {
-        Kind.Object => members({
-            state,
-            type_id: in.type_id
-        }),
-        Kind.Tuple => members({
-            state,
-            type_id: in.type_id
-        }),
+        Kind.Object => members({ state, type_id: in.type_id }),
+        Kind.Tuple => members({ state, type_id: in.type_id }),
         _ => reference({
             state,
             type_id: in.state.source.types.first[index]
@@ -81,18 +65,10 @@ export default function (in: Input): Output {
 
     const first = child.state.fields.name.length
 
-    const tagged = field({
-        state: child.state,
-        name: kind_name.bytes,
-        value: literal.id
-    })
+    const tagged = field({ state: child.state, name: kind_name.bytes, value: literal.id })
 
     return object({
-        state: field({
-            state: tagged,
-            name: child_name_value.bytes,
-            value: child.id
-        }),
+        state: field({ state: tagged, name: child_name_value.bytes, value: child.id }),
         first
     })
 }

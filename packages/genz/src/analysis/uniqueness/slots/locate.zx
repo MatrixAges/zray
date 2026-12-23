@@ -1,17 +1,11 @@
 import integers from "std:integer"
 
-export type Input = {
-    offsets: u32[],
-    slot: u32
-}
+export type Input = { offsets: u32[], slot: u32 }
 
 export type Output = u32
 
 export default function (in: Input): Output {
-    const result = loop({
-        first: 0,
-        last: in.offsets.length
-    }, {
+    const result = loop({ first: 0, last: in.offsets.length }, {
         while: state => state.last - state.first > 1,
         next: state => {
             const middle = state.first + (state.last - state.first) / 2

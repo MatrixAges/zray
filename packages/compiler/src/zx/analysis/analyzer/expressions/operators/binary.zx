@@ -51,10 +51,7 @@ export default function (in: Input): Output {
 
     const flags = classify(in.operator)
 
-    const tables = {
-        base: in.state.types.context.base,
-        delta: in.state.types.delta
-    }
+    const tables = { base: in.state.types.context.base, delta: in.state.types.delta }
 
     const left_row = row({tables, id: left_type})
 
@@ -101,16 +98,10 @@ export default function (in: Input): Output {
     const not_coalesce = in.operator != BinaryOperator.Coalesce
     const mismatch = not_coalesce && !flags.logical && left_type != right_type
 
-    const widen_left = mismatch && widens({
-        from: left_type,
-        to: right_type
-    })
+    const widen_left = mismatch && widens({ from: left_type, to: right_type })
 
     const widen_right =
-        mismatch && !widen_left && widens({
-            from: right_type,
-            to: left_type
-        })
+        mismatch && !widen_left && widens({ from: right_type, to: left_type })
 
     const incompatible = mismatch && !widen_left && !widen_right
 

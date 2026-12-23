@@ -26,18 +26,17 @@ export default function (in: Input): Output {
     const walked = walkScope({ blocks, exprs, root_block: body_block })
     const empty_issues: ShortcutIssue[] = []
 
-    return loop({
-        i: 0,
-        issues: empty_issues
-    }, {
+    return loop({ i: 0, issues: empty_issues }, {
         while: st => st.i < walked.stmts.length,
         next: st => {
             const stmt = blocks.statements[walked.stmts[st.i]]
 
             if (
-                stmt.kind == StatementKind.Constant && isZeroArgCollect(
-                    { source, exprs, row: stmt.first }
-                )
+                stmt.kind == StatementKind.Constant && isZeroArgCollect({
+                    source,
+                    exprs,
+                    row: stmt.first
+                })
             ) {
                 const loop_span = findYieldLoopSpan({
                     source,
@@ -63,11 +62,7 @@ export default function (in: Input): Output {
     })
 }
 
-function isZeroArgCollect(arg: {
-    source: u8[],
-    exprs: ExprTree,
-    row: u64
-}): bool {
+function isZeroArgCollect(arg: { source: u8[], exprs: ExprTree, row: u64 }): bool {
     const { source, exprs, row } = arg
 
     const mc = methodCall({ source, exprs, row })
@@ -87,10 +82,7 @@ function findYieldLoopSpan(arg: {
 
     const init_found: Span? = null
 
-    return loop({
-        i: 0,
-        found: init_found
-    }, {
+    return loop({ i: 0, found: init_found }, {
         while: st => st.found.is_null && st.i < walked_exprs.length,
         next: st => {
             const e = walked_exprs[st.i]

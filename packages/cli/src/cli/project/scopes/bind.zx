@@ -12,15 +12,9 @@ import type { DeclarationBinding } from "./model"
 import type { Output as Identity } from "./rules/naming"
 import type { Binding } from "./workflow"
 
-export type Input = {
-    binding: Binding,
-    declaration: DeclarationBinding
-}
+export type Input = { binding: Binding, declaration: DeclarationBinding }
 
-export type Output = {
-    status: Admission,
-    resolved?: Resolved
-}
+export type Output = { status: Admission, resolved?: Resolved }
 
 export default function (in: Input): Output {
     const { binding } = in
@@ -28,46 +22,28 @@ export default function (in: Input): Output {
     const { scope } = binding.window
 
     const result: Identity = match scope.compiled {
-        true => compiledIdentity({
-            library: binding.library,
-            requested: specifier
-        }),
+        true => compiledIdentity({ library: binding.library, requested: specifier }),
         _ => {
             status: Admission.InvalidExternalSpecifier,
-            identity: declaration({
-                owner: scope.owner,
-                value: specifier
-            })
+            identity: declaration({ owner: scope.owner, value: specifier })
         }
     }
 
     const { identity } = result
 
     if (identity.is_null) {
-        return {
-            status: result.status
-        }
+        return { status: result.status }
     }
 
-    const known = registered({
-        registry: binding.registry,
-        value: module
-    })
+    const known = registered({ registry: binding.registry, value: module })
 
     const resolved = match {
         known.is_not_null => binding.registry.names[known],
-        _ => backend({
-            scope,
-            value: module
-        })
+        _ => backend({ scope, value: module })
     }
 
     return {
         status: Admission.Valid,
-        resolved: {
-            identity,
-            module: resolved,
-            local_module: known
-        }
+        resolved: { identity, module: resolved, local_module: known }
     }
 }

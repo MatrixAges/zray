@@ -22,11 +22,7 @@ import type { Loop } from "./model"
 
 export type Input = [EmitState, Loop]
 
-export type Output = {
-    emit: EmitState,
-    loop: Loop,
-    reset: u32
-}
+export type Output = { emit: EmitState, loop: Loop, reset: u32 }
 
 export default function (in: Input): Output {
     const [emit, body] = in
@@ -84,14 +80,8 @@ export default function (in: Input): Output {
 
     const joined_res = collectAstSpans({
         emit: cleanup_res.emit,
-        starts: [
-            cleanup.start,
-            body.start
-        ],
-        counts: [
-            cleanup.len,
-            integers.narrow(body.count)
-        ],
+        starts: [cleanup.start, body.start],
+        counts: [cleanup.len, integers.narrow(body.count)],
         parts: [],
         last: 0,
         at_tail: false,
@@ -102,11 +92,7 @@ export default function (in: Input): Output {
 
     return {
         emit: joined_res.emit,
-        loop: {
-            ...body,
-            start: joined.start,
-            count: joined.len
-        },
+        loop: { ...body, start: joined.start, count: joined.len },
         reset: rewind_stmt.start
     }
 }

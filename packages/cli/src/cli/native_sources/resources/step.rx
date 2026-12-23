@@ -8,10 +8,7 @@
             $in.registration.is_null}
     >
         <Return
-            value={{
-                ...$in,
-                index: $in.index + 1
-            }}
+            value={{ ...$in, index: $in.index + 1 }}
         />
     </If>
 
@@ -38,28 +35,18 @@
 
     <If on={$in.entries[$in.index].kind == Resource.ResourceKind.Directory}>
         <Return
-            value={{
-                ...$in,
-                index: $in.index + 1
-            }}
+            value={{ ...$in, index: $in.index + 1 }}
         />
     </If>
 
     <If on={$in.entries[$in.index].kind == Resource.ResourceKind.Regular}>
         <Call
             fn="keep_path"
-            in={{
-                paths: $in.paths,
-                path: $ctx.append_child
-            }}
+            in={{ paths: $in.paths, path: $ctx.append_child }}
         />
 
         <Return
-            value={{
-                ...$in,
-                paths: $ctx.keep_path,
-                index: $in.index + 1
-            }}
+            value={{ ...$in, paths: $ctx.keep_path, index: $in.index + 1 }}
         />
     </If>
 
@@ -71,26 +58,16 @@
         <If on={$ctx.stat_bytes.kind == Resource.FileKind.File}>
             <Call
                 fn="keep_path"
-                in={{
-                    paths: $in.paths,
-                    path: $ctx.append_child
-                }}
+                in={{ paths: $in.paths, path: $ctx.append_child }}
             />
 
             <Return
-                value={{
-                    ...$in,
-                    paths: $ctx.keep_path,
-                    index: $in.index + 1
-                }}
+                value={{ ...$in, paths: $ctx.keep_path, index: $in.index + 1 }}
             />
         </If>
     </If>
 
     <Return
-        value={{
-            ...$in,
-            valid: false
-        }}
+        value={{ ...$in, valid: false }}
     />
 </Module>

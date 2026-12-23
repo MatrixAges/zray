@@ -210,10 +210,7 @@ export default function (in: Input): Output {
             }
         })
 
-        const work = loop({
-            rem: count,
-            stack: with_finish
-        }, {
+        const work = loop({ rem: count, stack: with_finish }, {
             while: cur => cur.rem.is_positive,
             next: cur => {
                 cur.rem -= 1
@@ -256,8 +253,5 @@ export default function (in: Input): Output {
         }
     }
 
-    return {
-        ...in.machine,
-        complete: false
-    }
+    return { ...in.machine, complete: false }
 }

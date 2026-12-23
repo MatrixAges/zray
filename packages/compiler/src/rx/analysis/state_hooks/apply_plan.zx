@@ -30,11 +30,7 @@ export default function (in: Input): Output {
         return ineligible(false)
     }
 
-    const priv = applyPrivates({
-        hooks,
-        program,
-        analyzed
-    })
+    const priv = applyPrivates({ hooks, program, analyzed })
 
     if (!priv.ok) {
         return ineligible(false)
@@ -173,10 +169,7 @@ function stepPlanStmt(
 function collectStmtCalls(calls: WriteCall[], stmt_idx: u64): WriteCall[] {
     const empty: WriteCall[] = []
 
-    return loop({
-        pos: 0,
-        out: empty
-    }, {
+    return loop({ pos: 0, out: empty }, {
         while: it => it.pos < calls.length,
         next: it => {
             const next_out = match {
@@ -191,28 +184,18 @@ function collectStmtCalls(calls: WriteCall[], stmt_idx: u64): WriteCall[] {
     })
 }
 
-function initBoolPair(len: u64): {
-    conflicts: bool[],
-    prior: bool[]
-} {
+function initBoolPair(len: u64): { conflicts: bool[], prior: bool[] } {
     const empty_c: bool[] = []
     const empty_p: bool[] = []
 
-    return loop({
-        pos: 0,
-        conflicts: empty_c,
-        prior: empty_p
-    }, {
+    return loop({ pos: 0, conflicts: empty_c, prior: empty_p }, {
         while: c => c.pos < len,
         next: c => {
             c.conflicts = c.conflicts.push(false).value
             c.prior = c.prior.push(false).value
             c.pos += 1
         },
-        return: c => ({
-            conflicts: c.conflicts,
-            prior: c.prior
-        })
+        return: c => ({ conflicts: c.conflicts, prior: c.prior })
     })
 }
 

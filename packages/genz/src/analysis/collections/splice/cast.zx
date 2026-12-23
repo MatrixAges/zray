@@ -3,11 +3,7 @@ import { ExpressionsBuiltinName as Builtin } from "@/printer/model"
 
 import type { State, Node } from "@/ast/context"
 
-export type Input = {
-    state: State,
-    type: u32,
-    value: u32
-}
+export type Input = { state: State, type: u32, value: u32 }
 
 export type Output = Node
 
@@ -21,9 +17,6 @@ export default function (in: Input): Output {
     return builtin({
         state: converted.state,
         name: Builtin.As,
-        arguments: [
-            in.type,
-            converted.id
-        ]
+        arguments: [in.type, converted.id]
     })
 }

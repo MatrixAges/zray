@@ -46,30 +46,17 @@ export default function (in: Input): Output {
         record.constant_import_types
     ]
 
-    const s1 = loop({
-        cur: initial,
-        col: 0
-    }, {
+    const s1 = loop({ cur: initial, col: 0 }, {
         while: it => it.cur.valid && it.col < columns.length,
         next: it => {
             const column = columns[it.col]
 
-            it.cur = loop({
-                cur: it.cur,
-                row: 0
-            }, {
+            it.cur = loop({ cur: it.cur, row: 0 }, {
                 while: inner => inner.cur.valid && inner.row < column.count,
                 next: inner => {
-                    const id = readU32({
-                        ...column,
-                        row: inner.row
-                    })
+                    const id = readU32({ ...column, row: inner.row })
 
-                    inner.cur = markType({
-                        state: inner.cur,
-                        id,
-                        type_count
-                    })
+                    inner.cur = markType({ state: inner.cur, id, type_count })
                     inner.row += 1
                 },
                 return: inner => inner.cur
@@ -80,15 +67,9 @@ export default function (in: Input): Output {
         return: it => it.cur
     })
 
-    const s2 = collectFns({
-        state: s1,
-        request: in
-    })
+    const s2 = collectFns({ state: s1, request: in })
 
-    const drained = loop({
-        cur: s2,
-        cursor: 0
-    }, {
+    const drained = loop({ cur: s2, cursor: 0 }, {
         while: it => it.cur.valid && it.cursor < it.cur.stack.length,
         next: it => {
             const tid: u64 = it.cur.stack[it.cursor]
@@ -107,31 +88,16 @@ export default function (in: Input): Output {
             }
 
             if (single_ref) {
-                it.cur = markType({
-                    state: it.cur,
-                    id: first,
-                    type_count
-                })
+                it.cur = markType({ state: it.cur, id: first, type_count })
             } else if (tag == kind_task || tag == kind_map) {
-                const t1 = markType({
-                    state: it.cur,
-                    id: first,
-                    type_count
-                })
+                const t1 = markType({ state: it.cur, id: first, type_count })
 
-                it.cur = markType({
-                    state: t1,
-                    id: second,
-                    type_count
-                })
+                it.cur = markType({ state: t1, id: second, type_count })
             } else if (tag == kind_tuple) {
                 const start: u64 = first
                 const len: u64 = second
 
-                it.cur = loop({
-                    cur: it.cur,
-                    offset: 0
-                }, {
+                it.cur = loop({ cur: it.cur, offset: 0 }, {
                     while: inner => inner.cur.valid && inner.offset < len,
                     next: inner => {
                         inner.cur = markType({
@@ -147,10 +113,7 @@ export default function (in: Input): Output {
                 const start: u64 = first
                 const len: u64 = second
 
-                it.cur = loop({
-                    cur: it.cur,
-                    offset: 0
-                }, {
+                it.cur = loop({ cur: it.cur, offset: 0 }, {
                     while: inner => inner.cur.valid && inner.offset < len,
                     next: inner => {
                         inner.cur = markType({
@@ -178,10 +141,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const ext_types = loop({
-        items: empty_u32,
-        index: scalars
-    }, {
+    const ext_types = loop({ items: empty_u32, index: scalars }, {
         while: it => it.index < type_count,
         next: it => {
             const outside = it.index < record.type_start || it.index >= record.type_end
@@ -195,10 +155,7 @@ export default function (in: Input): Output {
         return: it => it.items
     })
 
-    const fns = loop({
-        items: empty_u32,
-        index: 0
-    }, {
+    const fns = loop({ items: empty_u32, index: 0 }, {
         while: it => it.index < drained.func_seen.length,
         next: it => {
             if (drained.func_seen[it.index]) {
@@ -210,10 +167,7 @@ export default function (in: Input): Output {
         return: it => it.items
     })
 
-    const nat_list = loop({
-        items: empty_u32,
-        index: 0
-    }, {
+    const nat_list = loop({ items: empty_u32, index: 0 }, {
         while: it => it.index < drained.native_seen.length,
         next: it => {
             if (drained.native_seen[it.index]) {

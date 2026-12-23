@@ -4,11 +4,7 @@ import { standard_binding } from "../../abi"
 
 import type { Build } from "../model"
 
-export type Input = {
-    state: Build,
-    start: u32,
-    first: u32
-}
+export type Input = { state: Build, start: u32, first: u32 }
 
 export type Output = Build
 
@@ -42,10 +38,7 @@ export default function (in: Input): Output {
         offsets,
         identifier,
         field_target,
-        field_name: state.field_name.concat([
-            "atomic".bytes,
-            "Value".bytes
-        ]).value,
+        field_name: state.field_name.concat(["atomic".bytes, "Value".bytes]).value,
         call_callee,
         call_arguments: state.call_arguments.push(args).value
     }

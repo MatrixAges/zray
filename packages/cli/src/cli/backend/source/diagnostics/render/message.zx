@@ -44,36 +44,23 @@ export default function (in: Input): Output {
         _ => ` (${count} times)\n`
     }
 
-    const parts = in.parts.push({
-        spaces: indent
-    }).value
+    const parts = in.parts.push({ spaces: indent }).value
 
     if (source.is_null) {
-        return parts.push({
-            text: `${severity}: `
-        }).value.push({
+        return parts.push({ text: `${severity}: ` }).value.push({
             text: message
-        }).value.push({
-            text: suffix
-        }).value
+        }).value.push({ text: suffix }).value
     }
 
-    const location = coordinate({
-        ...bundle,
-        source
-    })
+    const location = coordinate({ ...bundle, source })
 
     const prefix = `${location}: ${severity}: `
 
     const headline = wrapMessage({
         message,
         indent: indent + prefix.length,
-        parts: parts.push({
-            text: prefix
-        }).value
-    }).push({
-        text: suffix
-    }).value
+        parts: parts.push({ text: prefix }).value
+    }).push({ text: suffix }).value
 
     const line_offset: u64 = words[source + source_line_text]
 
@@ -81,10 +68,7 @@ export default function (in: Input): Output {
         return headline
     }
 
-    const original = bundleText({
-        table,
-        start: line_offset
-    })
+    const original = bundleText({ table, start: line_offset })
 
     const line = strings.replaceAll(original, "\t", " ")
     const start: u64 = words[source + source_span_start]
@@ -94,21 +78,11 @@ export default function (in: Input): Output {
     const before = main - start
     const after = end > main ? end - main - 1 : 0
 
-    return headline.push({
-        spaces: indent
-    }).value.push({
-        text: line
-    }).value.push({
+    return headline.push({ spaces: indent }).value.push({ text: line }).value.push({
         text: "\n"
-    }).value.push({
-        spaces: indent + column - before
-    }).value.push({
+    }).value.push({ spaces: indent + column - before }).value.push({
         tildes: before
-    }).value.push({
-        text: "^"
-    }).value.push({
-        tildes: after
-    }).value.push({
+    }).value.push({ text: "^" }).value.push({ tildes: after }).value.push({
         text: "\n"
     }).value
 }

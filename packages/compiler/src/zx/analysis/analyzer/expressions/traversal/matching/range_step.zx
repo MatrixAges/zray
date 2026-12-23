@@ -7,10 +7,7 @@ import { Phase, Action } from "../model"
 
 import type { Work } from "../model"
 
-export type Input = {
-    work: Work,
-    action: Action
-}
+export type Input = { work: Work, action: Action }
 
 export type Output = Work
 
@@ -60,20 +57,16 @@ export default function (in: Input): Output {
             expected: frame.subject_type,
             phase: Phase.Evaluate,
             frames.actions: work.frames.actions.push(Action.MatchRangeHi).value,
-            frames.selections: work.frames.selections.with(position, {
-                ...frame,
-                pending_lo: folded.value
-            })
+            frames.selections: work.frames.selections.with(
+                position,
+                { ...frame, pending_lo: folded.value }
+            )
         }
     }
 
     const hi_span = work.source.tree.nodes[arm_node.second].span
 
-    const folded = foldConstant({
-        state: work.state,
-        value: work.value,
-        span: hi_span
-    })
+    const folded = foldConstant({ state: work.state, value: work.value, span: hi_span })
 
     const hi_kind =
         folded.state.local.expressions.kinds[folded.value]
@@ -107,10 +100,7 @@ export default function (in: Input): Output {
     })
 
     if (checked.state.diagnostic.message.is_not_empty) {
-        return {
-            ...work,
-            state: checked.state
-        }
+        return { ...work, state: checked.state }
     }
 
     const lo_opt: u32? = frame.pending_lo

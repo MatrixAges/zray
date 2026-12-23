@@ -34,10 +34,7 @@ export type Input = {
     iteration: bool
 }
 
-export type Output = {
-    emit: EmitState,
-    value: u32
-}
+export type Output = { emit: EmitState, value: u32 }
 
 export default function (in: Input): Output {
     const { emit, environment, symbol, type_id, iteration } = in
@@ -56,24 +53,15 @@ export default function (in: Input): Output {
         state: emit,
         publication: {
             expression: {
-                source: {
-                    ...emptyExpressions({}),
-                    ...formed.nodes.omit("address_of")
-                },
-                forms: {
-                    ...emptyForms({}),
-                    address_of: formed.nodes.address_of
-                },
+                source: { ...emptyExpressions({}), ...formed.nodes.omit("address_of") },
+                forms: { ...emptyForms({}), address_of: formed.nodes.address_of },
                 ownership: AstPayloadOwnership.Borrowed
             }
         }
     })
 
     if (formed.result == Result.Direct) {
-        return {
-            emit: published.state,
-            value: formed.root
-        }
+        return { emit: published.state, value: formed.root }
     }
 
     const mode = match formed.result {

@@ -8,10 +8,7 @@
     <If on={$in.state.is_not_null && $in.state.registered}>
         <Call
             fn="payload/bounds"
-            in={[
-                $ctx.payload_request,
-                true
-            ]}
+            in={[$ctx.payload_request, true]}
         />
 
         <Call
@@ -67,18 +64,12 @@
     <Task name="initial" out={$ctx.advance}>
         <Call
             fn="payload/bounds"
-            in={[
-                $ctx.payload_request,
-                false
-            ]}
+            in={[$ctx.payload_request, false]}
         />
 
         <Call
             fn="payload/start_cursor"
-            in={[
-                $ctx.bounds,
-                $in.state
-            ]}
+            in={[$ctx.bounds, $in.state]}
         />
 
         <Call
@@ -108,20 +99,14 @@
 
     <Call
         fn="payload/bounds"
-        in={[
-            $ctx.payload_request,
-            true
-        ]}
+        in={[$ctx.payload_request, true]}
     />
 
     <Call
         module="payload/advance"
         in={{
             range: $ctx.bounds.range,
-            cursor: {
-                next: $ctx.bounds.next,
-                values: $ctx.bounds.values
-            }
+            cursor: { next: $ctx.bounds.next, values: $ctx.bounds.values }
         }}
     />
 

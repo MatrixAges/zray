@@ -39,10 +39,7 @@ export default function (in: Input): Output {
     const base_count = in.base.kinds.length
     const init_items: u32[] = []
 
-    const initial_full = loop({
-        items: init_items,
-        k: 0
-    }, {
+    const initial_full = loop({ items: init_items, k: 0 }, {
         while: s => s.k < base_count,
         next: s => {
             s.items = s.items.push(integers.narrow(s.k)).value
@@ -67,10 +64,7 @@ export default function (in: Input): Output {
         while: cur => !cur.conflict && cur.index < in.delta.kinds.length,
         next: cur => {
             const index = cur.index
-            const source = row({
-                table: in.delta,
-                index
-            })
+            const source = row({ table: in.delta, index })
             const is_fwd = rowHasForward({
                 table: in.delta,
                 index,
@@ -78,19 +72,10 @@ export default function (in: Input): Output {
             })
 
             if (is_fwd) {
-                if (
-                    source.kind == Kind.TaggedUnion &&
-                        !isStructuralUnion(source.label)
-                ) {
+                if (source.kind == Kind.TaggedUnion && !isStructuralUnion(source.label)) {
                     const hit_id = findIdentity({
-                        tables: {
-                            base: in.base,
-                            delta: cur.delta
-                        },
-                        origins: {
-                            base: in.origins,
-                            delta: cur.origins
-                        },
+                        tables: { base: in.base, delta: cur.delta },
+                        origins: { base: in.origins, delta: cur.origins },
                         origin: in.origin,
                         label: source.label
                     })
@@ -135,14 +120,8 @@ export default function (in: Input): Output {
                         source: in.delta,
                         source_first: base_count,
                         src_index: index,
-                        tables: {
-                            base: in.base,
-                            delta: cur.delta
-                        },
-                        origins: {
-                            base: in.origins,
-                            delta: cur.origins
-                        },
+                        tables: { base: in.base, delta: cur.delta },
+                        origins: { base: in.origins, delta: cur.origins },
                         src_origins: in.origins,
                         fixed_origin: in.origin,
                         mapping: padded

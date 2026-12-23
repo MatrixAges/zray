@@ -17,21 +17,13 @@ export type Input = {
     body: ActiveBody
 }
 
-export type Output = {
-    lower: LowerState,
-    frames: FrameStack,
-    next: NextAction
-}
+export type Output = { lower: LowerState, frames: FrameStack, next: NextAction }
 
 export default function (in: Input): Output {
     const b = in.borrow
 
     if (b.is_null) {
-        return {
-            lower: in.lower,
-            frames: in.frames,
-            next: NextAction.Done
-        }
+        return { lower: in.lower, frames: in.frames, next: NextAction.Done }
     }
 
     const plan = planBorrowCall(b)
@@ -127,10 +119,7 @@ export default function (in: Input): Output {
         }
 
         return {
-            lower: {
-                ...bound.lower,
-                flags.state_active: false
-            },
+            lower: { ...bound.lower, flags.state_active: false },
             frames: pushGuardFrame({
                 frames: in.frames,
                 kind: FrameKind.BorrowResult,

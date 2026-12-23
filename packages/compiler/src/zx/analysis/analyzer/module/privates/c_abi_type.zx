@@ -11,19 +11,12 @@ import row from "core/type_table/row"
 
 import type { Tables } from "core/type_table/model"
 
-export type Input = {
-    tables: Tables,
-    type_id: u32,
-    is_return: bool
-}
+export type Input = { tables: Tables, type_id: u32, is_return: bool }
 
 export type Output = string
 
 export default function (in: Input): Output {
-    const info = row({
-        tables: in.tables,
-        id: in.type_id
-    })
+    const info = row({ tables: in.tables, id: in.type_id })
 
     if (info.kind == Kind.Scalar) {
         if (in.type_id == scalar_void) {

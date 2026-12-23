@@ -13,10 +13,7 @@ export type Input = {
     span: Span
 }
 
-export type Output = {
-    state: Prepared,
-    intervals: Interval[]
-}
+export type Output = { state: Prepared, intervals: Interval[] }
 
 export default function (in: Input): Output {
     const exprs = in.state.local.expressions
@@ -143,8 +140,5 @@ export default function (in: Input): Output {
         hi_mag
     }
 
-    return {
-        state: in.state,
-        intervals: in.intervals.push(entry).value
-    }
+    return { state: in.state, intervals: in.intervals.push(entry).value }
 }

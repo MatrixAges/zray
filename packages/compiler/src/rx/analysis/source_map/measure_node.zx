@@ -12,10 +12,7 @@ export type Input = {
     max_offset: u64
 }
 
-export type Output = {
-    end: u64,
-    overflow: bool
-}
+export type Output = { end: u64, overflow: bool }
 
 export default function (in: Input): Output {
     const { root, layout, little_endian, max_offset } = in
@@ -38,11 +35,7 @@ export default function (in: Input): Output {
         text_location
     } = layout
 
-    return loop({
-        stack: [root],
-        end: 0,
-        overflow: false
-    }, {
+    return loop({ stack: [root], end: 0, overflow: false }, {
         while: walk => !walk.overflow && walk.stack.is_not_empty,
         next: walk => {
             const last = walk.stack.length - 1
@@ -51,11 +44,7 @@ export default function (in: Input): Output {
             walk.stack = walk.stack.pop().value
 
             const name = columns.readBorrowedRowText(node, node_name, false).or_empty
-            const loc = readU64({
-                source: node,
-                offset: node_location,
-                little_endian
-            })
+            const loc = readU64({ source: node, offset: node_location, little_endian })
 
             if (name.length > max_offset - loc) {
                 walk.overflow = true
@@ -72,11 +61,7 @@ export default function (in: Input): Output {
                     width: attribute_width
                 })
 
-                const attr_scan = loop({
-                    pos: 0,
-                    end: walk.end,
-                    overflow: false
-                }, {
+                const attr_scan = loop({ pos: 0, end: walk.end, overflow: false }, {
                     while: scan => !scan.overflow && scan.pos < attrs.length,
                     next: scan => {
                         const attr =
@@ -93,11 +78,7 @@ export default function (in: Input): Output {
                             little_endian
                         })
                         const raw =
-                            columns.readBorrowedRowText(
-                                attr,
-                                attribute_raw_value,
-                                true
-                            )
+                            columns.readBorrowedRowText(attr, attribute_raw_value, true)
                         const fallback =
                             columns.readBorrowedRowText(
                                 attr,
@@ -131,10 +112,7 @@ export default function (in: Input): Output {
 
                         scan.pos += attribute_width
                     },
-                    return: scan => ({
-                        end: scan.end,
-                        overflow: scan.overflow
-                    })
+                    return: scan => ({ end: scan.end, overflow: scan.overflow })
                 })
 
                 if (attr_scan.overflow) {
@@ -148,11 +126,7 @@ export default function (in: Input): Output {
                         width: text_width
                     })
 
-                    const text_scan = loop({
-                        pos: 0,
-                        end: walk.end,
-                        overflow: false
-                    }, {
+                    const text_scan = loop({ pos: 0, end: walk.end, overflow: false }, {
                         while: scan => !scan.overflow && scan.pos < texts.length,
                         next: scan => {
                             const txt =
@@ -181,10 +155,7 @@ export default function (in: Input): Output {
 
                             scan.pos += text_width
                         },
-                        return: scan => ({
-                            end: scan.end,
-                            overflow: scan.overflow
-                        })
+                        return: scan => ({ end: scan.end, overflow: scan.overflow })
                     })
 
                     if (text_scan.overflow) {
@@ -198,10 +169,7 @@ export default function (in: Input): Output {
                             width: node_width
                         })
 
-                        walk.stack = loop({
-                            pos: 0,
-                            stack: walk.stack
-                        }, {
+                        walk.stack = loop({ pos: 0, stack: walk.stack }, {
                             while: push => push.pos < children.length,
                             next: push => {
                                 push.stack = push.stack.push(
@@ -219,9 +187,6 @@ export default function (in: Input): Output {
                 }
             }
         },
-        return: walk => ({
-            end: walk.end,
-            overflow: walk.overflow
-        })
+        return: walk => ({ end: walk.end, overflow: walk.overflow })
     })
 }

@@ -2,12 +2,15 @@ import assert from 'node:assert/strict'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import cases from './cli_cases.ts'
+import cases, { containers } from './cli_cases.ts'
 import createFixture from './cli_fixture.ts'
 
-for (const entry of cases) {
+for (const entry of [...cases, ...containers]) {
+    const imports = cases.includes(entry)
+    const group = imports ? 'import order' : 'container layout'
+
     for (const newline of ['\n', '\r\n']) {
-        test(`ZX import order / ${entry.name} / ${newline === '\n' ? 'LF' : 'CRLF'}`, () => {
+        test(`ZX ${group} / ${entry.name} / ${newline === '\n' ? 'LF' : 'CRLF'}`, () => {
             const fixture = createFixture()
 
             try {
@@ -24,17 +27,19 @@ for (const entry of cases) {
                     )
                 }
 
-                const original_lint = fixture.run(['lint', 'imports.zx'])
+                if (imports) {
+                    const original_lint = fixture.run(['lint', 'imports.zx'])
 
-                assert.equal(original_lint.status, source === expected ? 0 : 1, original_lint.stderr)
-                assert.equal(original_lint.stdout, '')
+                    assert.equal(original_lint.status, source === expected ? 0 : 1, original_lint.stderr)
+                    assert.equal(original_lint.stdout, '')
 
-                if (source !== expected)
-                    assert.match(
-                        original_lint.stderr,
-                        /^imports\.zx:\d+:\d+: spacing: import order or blank lines do not match built-in rules; run zxc format\n$/
-                    )
-                else assert.equal(original_lint.stderr, '')
+                    if (source !== expected)
+                        assert.match(
+                            original_lint.stderr,
+                            /^imports\.zx:\d+:\d+: spacing: import order or blank lines do not match built-in rules; run zxc format\n$/
+                        )
+                    else assert.equal(original_lint.stderr, '')
+                }
 
                 const formatted = fixture.run(['format', 'imports.zx'])
 

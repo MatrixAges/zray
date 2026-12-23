@@ -17,10 +17,7 @@ export type Input = {
     root?: u32
 }
 
-export type Output = {
-    finds: u32[],
-    marks: u32[]
-}
+export type Output = { finds: u32[], marks: u32[] }
 
 export default function (in: Input): Output {
     const table = in.table
@@ -31,11 +28,7 @@ export default function (in: Input): Output {
     const ids: u32[] = []
     const start = root.is_null ? blocks : blocks.push(root).value
 
-    return loop({
-        blocks: start,
-        finds: ids,
-        marks: ids
-    }, {
+    return loop({ blocks: start, finds: ids, marks: ids }, {
         while: current => current.blocks.is_not_empty,
         next: current => {
             const block: u64 = current.blocks[current.blocks.length - 1]
@@ -44,18 +37,12 @@ export default function (in: Input): Output {
 
             current.blocks = current.blocks.pop().value
 
-            const suffix = consumedSuffix({
-                control,
-                first,
-                count
-            })
+            const suffix = consumedSuffix({ control, first, count })
 
             if (suffix.is_not_null) {
-                current.marks = current.marks.concat(consume({
-                    types,
-                    table,
-                    ...suffix
-                })).value
+                current.marks = current.marks.concat(
+                    consume({ types, table, ...suffix })
+                ).value
             }
 
             const end = first + count
@@ -88,12 +75,10 @@ export default function (in: Input): Output {
                                 control.branch_conditions[payload]
                             ).value
                         statements.blocks =
-                            statements.blocks.concat(
-                                [
-                                    control.branch_yes[payload],
-                                    control.branch_no[payload]
-                                ]
-                            ).value
+                            statements.blocks.concat([
+                                control.branch_yes[payload],
+                                control.branch_no[payload]
+                            ]).value
                     } else if (kind == StatementKind.Switch) {
                         statements.finds =
                             statements.finds.push(
@@ -153,10 +138,9 @@ export default function (in: Input): Output {
                                 if (
                                     table.kinds[branch_id] == ExpressionKind.Call
                                 ) {
-                                    items.finds = items.finds.concat(children({
-                                        table,
-                                        id: branch_id
-                                    })).value
+                                    items.finds = items.finds.concat(
+                                        children({ table, id: branch_id })
+                                    ).value
                                 } else {
                                     items.finds = items.finds.push(branch).value
                                 }

@@ -46,32 +46,19 @@ export default function (in: Input): Output {
 
     const init_cols = match {
         compiled.is_null => [in.source_digest],
-        _ => [
-            in.source_digest,
-            compiled
-        ]
+        _ => [in.source_digest, compiled]
     }
 
     const c0: Chunk = {
-        meta: [
-            [has_compiled],
-            [has_fn]
-        ],
+        meta: [[has_compiled], [has_fn]],
         strings: [in.path],
         cols: init_cols
     }
 
     const deps = publishDeps(in.dependencies)
 
-    const exp_types = ownedTypes({
-        source: in.exports,
-        types: identity
-    })
-
-    const imp_types = ownedTypes({
-        source: in.type_imports,
-        types: identity
-    })
+    const exp_types = ownedTypes({ source: in.exports, types: identity })
+    const imp_types = ownedTypes({ source: in.type_imports, types: identity })
 
     const exp_consts = ownedConstants({
         source: in.constant_exports,
@@ -97,36 +84,15 @@ export default function (in: Input): Output {
         functions: identity
     })
 
-    const c1 = encodeDeps({
-        into: c0,
-        dependencies: deps
-    })
+    const c1 = encodeDeps({ into: c0, dependencies: deps })
 
-    const c2 = encodeTypes({
-        into: c1,
-        table: in.table
-    })
+    const c2 = encodeTypes({ into: c1, table: in.table })
 
-    const c3 = encodeOrigins({
-        into: c2,
-        bindings: in.origins,
-        names: in.origin_names
-    })
+    const c3 = encodeOrigins({ into: c2, bindings: in.origins, names: in.origin_names })
 
-    const c4 = encodeNatives({
-        into: c3,
-        modules: in.natives
-    })
-
-    const c5 = encodeSignatures({
-        into: c4,
-        signatures: in.signatures
-    })
-
-    const c6 = encodeStores({
-        into: c5,
-        stores: in.stores
-    })
+    const c4 = encodeNatives({ into: c3, modules: in.natives })
+    const c5 = encodeSignatures({ into: c4, signatures: in.signatures })
+    const c6 = encodeStores({ into: c5, stores: in.stores })
 
     const c7 = encodeSurfaceSide({
         into: c6,
@@ -146,10 +112,7 @@ export default function (in: Input): Output {
 
     const c9 = match {
         fn_value.is_null => c8,
-        _ => encodeFunction({
-            into: c8,
-            fn_value
-        })
+        _ => encodeFunction({ into: c8, fn_value })
     }
 
     return {

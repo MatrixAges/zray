@@ -20,10 +20,7 @@ export default function (in: Input): Output {
         value: in.values.empty
     })
 
-    const pending = boolean({
-        state: cleanup,
-        value: false
-    })
+    const pending = boolean({ state: cleanup, value: false })
 
     const ready = variable({
         state: pending.state,
@@ -45,17 +42,11 @@ export default function (in: Input): Output {
         fallible: false
     })
 
-    const deferred = errdefer({
-        state: free.state,
-        value: free.id
-    })
+    const deferred = errdefer({ state: free.state, value: free.id })
 
     return {
         ...in,
         prefix: deferred.statements,
-        context: {
-            ...deferred,
-            statements: statements({})
-        }
+        context: { ...deferred, statements: statements({}) }
     }
 }

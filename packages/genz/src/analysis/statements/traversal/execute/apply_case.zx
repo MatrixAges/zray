@@ -5,11 +5,7 @@ import { Action } from "../model"
 import type { StatementCases } from "./model"
 import type { Step, StepResult } from "./model"
 
-export type Input = {
-    step: Step,
-    comparison?: u32,
-    literal?: u32
-}
+export type Input = { step: Step, comparison?: u32, literal?: u32 }
 
 export type Output = StepResult.Omit("emit")
 
@@ -20,11 +16,7 @@ export default function (in: Input): Output {
         const comparison = in.comparison
 
         if (comparison.is_null) {
-            return {
-                ok: true,
-                child,
-                state
-            }
+            return { ok: true, child, state }
         }
 
         return {

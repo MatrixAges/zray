@@ -5,17 +5,12 @@
 
     <Call
         module="init_prelude"
-        in={{
-            local: $in.local,
-            native_modules: $in.native_modules
-        }}
+        in={{ local: $in.local, native_modules: $in.native_modules }}
     />
 
     <If on={!$ctx.init_prelude.valid}>
         <Return
-            value={{
-                valid: false
-            }}
+            value={{ valid: false }}
         />
     </If>
 
@@ -33,9 +28,7 @@
 
     <If on={!$ctx.emit_abi_import.valid}>
         <Return
-            value={{
-                valid: false
-            }}
+            value={{ valid: false }}
         />
     </If>
 
@@ -51,34 +44,24 @@
 
     <If on={!$ctx.emit_exports.valid}>
         <Return
-            value={{
-                valid: false
-            }}
+            value={{ valid: false }}
         />
     </If>
 
     <Call
         fn="emit_constants"
-        in={{
-            step: $ctx.emit_exports,
-            constants: $in.constants
-        }}
+        in={{ step: $ctx.emit_exports, constants: $in.constants }}
     />
 
     <If on={!$ctx.emit_constants.valid}>
         <Return
-            value={{
-                valid: false
-            }}
+            value={{ valid: false }}
         />
     </If>
 
     <Call
         module="emit_public"
-        in={{
-            ast: $ctx.emit_constants.ast,
-            public_exports: $in.public_exports
-        }}
+        in={{ ast: $ctx.emit_constants.ast, public_exports: $in.public_exports }}
     />
 
     <Call fn="finish" />

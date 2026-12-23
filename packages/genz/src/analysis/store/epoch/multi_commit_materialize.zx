@@ -46,62 +46,52 @@ export default function (in: Input): Output {
     const rc_id = identifier({ state: nil.state, name: root_count_const_name.bytes })
     const alloc_t = standardField({ state: rc_id.state, path: ["mem", "Allocator"] })
 
-    const arena_t = standardField(
-        {
-            state: alloc_t.state,
-            path: [heap_name, arena_allocator_name]
-        }
-    )
+    const arena_t = standardField({
+        state: alloc_t.state,
+        path: [heap_name, arena_allocator_name]
+    })
 
-    const root_t = identifier(
-        { state: arena_t.state, name: published_root_type_name.bytes }
-    )
+    const root_t = identifier({
+        state: arena_t.state,
+        name: published_root_type_name.bytes
+    })
 
-    const ca_t = identifier(
-        { state: root_t.state, name: counting_allocator_name.bytes }
-    )
-
+    const ca_t = identifier({ state: root_t.state, name: counting_allocator_name.bytes })
     const map_t = identifier({ state: ca_t.state, name: ptr_forward_map_name.bytes })
     const stats_t = identifier({ state: map_t.state, name: promote_stats_name.bytes })
     const root_ptr = pointer({ state: stats_t.state, value: root_t.id })
 
-    const touched_arr_t = fixedArray(
-        { state: root_ptr.state, length: rc_id.id, element: bool_t.id }
-    )
+    const touched_arr_t = fixedArray({
+        state: root_ptr.state,
+        length: rc_id.id,
+        element: bool_t.id
+    })
 
-    const sa_arr_t = fixedArray(
-        {
-            state: touched_arr_t.state,
-            length: count_lit.id,
-            element: usize_t.id
-        }
-    )
+    const sa_arr_t = fixedArray({
+        state: touched_arr_t.state,
+        length: count_lit.id,
+        element: usize_t.id
+    })
 
-    const dirty_arr_t = fixedArray(
-        {
-            state: sa_arr_t.state,
-            length: count_lit.id,
-            element: bool_t.id
-        }
-    )
+    const dirty_arr_t = fixedArray({
+        state: sa_arr_t.state,
+        length: count_lit.id,
+        element: bool_t.id
+    })
 
-    const s_arena = constPointer(
-        {
-            state: { ...in, context: dirty_arr_t.state },
-            value: arena_t.id
-        }
-    )
+    const s_arena = constPointer({
+        state: { ...in, context: dirty_arr_t.state },
+        value: arena_t.id
+    })
 
     const s_croot = constPointer({ state: s_arena.state, value: root_t.id })
     const s_dirty = constPointer({ state: s_croot.state, value: dirty_arr_t.id })
     const sa_ptr = pointer({ state: s_dirty.state.context, value: sa_arr_t.id })
 
-    const s_ret = fallibleType(
-        {
-            state: { ...s_dirty.state, context: sa_ptr.state },
-            payload: root_ptr.id
-        }
-    )
+    const s_ret = fallibleType({
+        state: { ...s_dirty.state, context: sa_ptr.state },
+        payload: root_ptr.id
+    })
 
     const r_id = identifier({ state: s_ret.state.context, name: "r" })
     const touched_id = identifier({ state: r_id.state, name: "touched" })
@@ -118,20 +108,16 @@ export default function (in: Input): Output {
     const map_addr = address({ state: nr_id.state, value: map_id.id })
     const stats_addr = address({ state: map_addr.state, value: stats_id.id })
 
-    const sa_arr = field(
-        {
-            state: stats_addr.state,
-            target: in.self,
-            name: slice_arenas_field_name.bytes
-        }
-    )
+    const sa_arr = field({
+        state: stats_addr.state,
+        target: in.self,
+        name: slice_arenas_field_name.bytes
+    })
 
     const prom_fn = identifier({ state: sa_arr.state, name: "promote" })
     const ssrc_fn = identifier({ state: prom_fn.state, name: "buildSliceSrcMulti" })
 
-    const ca_fn = identifier(
-        { state: ssrc_fn.state, name: counting_alloc_fn_name.bytes }
-    )
+    const ca_fn = identifier({ state: ssrc_fn.state, name: counting_alloc_fn_name.bytes })
 
     const prom_id = identifier({ state: ca_fn.state, name: "promoted" })
     const box_id = identifier({ state: prom_id.state, name: "created" })
@@ -163,12 +149,10 @@ export default function (in: Input): Output {
         mutable: true
     })
 
-    const d0 = deferExpr(
-        {
-            state: { ...s_ret.state, context: pr_d.state, statements: b0 },
-            value: map_deinit.id
-        }
-    )
+    const d0 = deferExpr({
+        state: { ...s_ret.state, context: pr_d.state, statements: b0 },
+        value: map_deinit.id
+    })
 
     const b1 = binding({
         state: d0.statements,
@@ -222,9 +206,10 @@ export default function (in: Input): Output {
         one: one.id
     })
 
-    const seal_fn = identifier(
-        { state: slots_out.ctx, name: seal_published_root_name.bytes }
-    )
+    const seal_fn = identifier({
+        state: slots_out.ctx,
+        name: seal_published_root_name.bytes
+    })
 
     const seal_c = call({
         state: seal_fn.state,
@@ -233,9 +218,7 @@ export default function (in: Input): Output {
         fallible: false
     })
 
-    const fin_s = evaluate(
-        { state: slots_out.stmts, value: seal_c.id, discard: false }
-    )
+    const fin_s = evaluate({ state: slots_out.stmts, value: seal_c.id, discard: false })
 
     return addFunction({
         state: {

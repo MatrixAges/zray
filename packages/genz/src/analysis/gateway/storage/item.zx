@@ -10,10 +10,7 @@ import { output_type_name } from "../invoke/const"
 import type { Item as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const name = integer({
-        output: copy(initial_prefix.bytes),
-        value: in.index
-    })
+    const name = integer({ output: copy(initial_prefix.bytes), value: in.index })
 
     const imported = importPath({
         state: in.state.context,
@@ -21,10 +18,7 @@ export default function (in: Input): Output {
         path: []
     })
 
-    const target = identifier({
-        state: imported.state,
-        name
-    })
+    const target = identifier({ state: imported.state, name })
 
     const output = field({
         state: target.state,

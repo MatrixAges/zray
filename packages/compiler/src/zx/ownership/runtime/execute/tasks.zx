@@ -116,20 +116,14 @@ export default function (in: Input): Output {
                     frame: frame.index,
                     action: Action.RestoreStates
                 })
-                current.snapshots = drop({
-                    stack: current.snapshots,
-                    frame: frame.index
-                })
+                current.snapshots = drop({ stack: current.snapshots, frame: frame.index })
                 current.value = uniform(State.Owned)
             } else if (frame.action == WorkAction.ParallelBranch) {
                 const first: u64 =
                     current.program.expressions.lhs[frame.subject]
                 const count: u64 =
                     current.program.expressions.rhs[frame.subject]
-                const branches = {
-                    first,
-                    count
-                }
+                const branches = { first, count }
 
                 if (frame.index < branches.count) {
                     current.work = push({

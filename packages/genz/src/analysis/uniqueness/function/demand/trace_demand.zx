@@ -10,22 +10,14 @@ import { aggregateChild, prepare, reference, terminal } from "./trace"
 
 import type { Request, Trace as Input, Working as Output } from "./model"
 
-export type LoopState = {
-    working: Output,
-    current?: Request,
-    stack: Request[]
-}
+export type LoopState = { working: Output, current?: Request, stack: Request[] }
 
 export default function trace(in: Input): Output {
     const source = in.source
     const body = in.working.context.body
     const expressions = body.expressions
 
-    const init: LoopState = {
-        working: in.working,
-        current: in.request,
-        stack: []
-    }
+    const init: LoopState = { working: in.working, current: in.request, stack: [] }
 
     return loop(init, {
         while: state => state.current.is_not_null || state.stack.is_not_empty,
@@ -40,11 +32,7 @@ export default function trace(in: Input): Output {
                 const request = maybe_current
                 state.current = null
 
-                const prepared = prepare({
-                    source,
-                    working: state.working,
-                    request
-                })
+                const prepared = prepare({ source, working: state.working, request })
                 state.working = prepared.working
 
                 const active = prepared.request
@@ -65,10 +53,7 @@ export default function trace(in: Input): Output {
                     const root_collection = request.slot.is_zero && is_collection
                     const leaf: u32? = root_collection ? request.node : request.outer
 
-                    const nested = {
-                        ...active,
-                        outer: leaf
-                    }
+                    const nested = { ...active, outer: leaf }
 
                     const paired = match kind {
                         ExpressionKind.Conditional => true,
@@ -135,10 +120,7 @@ export default function trace(in: Input): Output {
                         const first = object ? lhs + 1 : lhs
                         const count: u64 = rhs
 
-                        state.stack = loop({
-                            stack: state.stack,
-                            remaining: count
-                        }, {
+                        state.stack = loop({ stack: state.stack, remaining: count }, {
                             while: push_state => push_state.remaining.is_not_zero,
                             next: push_state => {
                                 const idx = push_state.remaining - 1
@@ -166,11 +148,7 @@ export default function trace(in: Input): Output {
                             return: push_state => push_state.stack
                         })
                     } else if (kind == ExpressionKind.Some) {
-                        state.current = {
-                            ...active,
-                            node: lhs,
-                            outer: null
-                        }
+                        state.current = { ...active, node: lhs, outer: null }
                     } else if (kind == ExpressionKind.UnionValue) {
                         const variant: u64 = lhs
                         const value = decodeOptional(rhs)
@@ -188,9 +166,7 @@ export default function trace(in: Input): Output {
                             const v_type: u64 = members[variant]
                             const v_cnt = v_type.is_not_zero ? body.counts[v_type] : 0
 
-                            if (
-                                active.slot >= v_off && active.slot < v_off + v_cnt
-                            ) {
+                            if (active.slot >= v_off && active.slot < v_off + v_cnt) {
                                 state.current = {
                                     ...active,
                                     node: value,
@@ -225,10 +201,7 @@ export default function trace(in: Input): Output {
                             }).value
                         }
 
-                        state.stack = loop({
-                            stack: state.stack,
-                            remaining: count
-                        }, {
+                        state.stack = loop({ stack: state.stack, remaining: count }, {
                             while: push_state => push_state.remaining.is_not_zero,
                             next: push_state => {
                                 const idx = push_state.remaining - 1

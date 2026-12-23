@@ -2,26 +2,17 @@ import readRowName from "core/named_rows/name"
 
 import type { Exports } from "./model"
 
-export type Input = {
-    exports: Exports,
-    name: string
-}
+export type Input = { exports: Exports, name: string }
 
 export type Output = u64?
 
 export default function (in: Input): Output {
     const found: u64? = null
 
-    return loop({
-        row: 0,
-        found
-    }, {
+    return loop({ row: 0, found }, {
         while: state => state.found.is_null && state.row < in.exports.length,
         next: state => {
-            if (readRowName({
-                rows: in.exports.rows,
-                index: state.row
-            }) == in.name) {
+            if (readRowName({ rows: in.exports.rows, index: state.row }) == in.name) {
                 state.found = state.row
             }
 

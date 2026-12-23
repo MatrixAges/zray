@@ -3,23 +3,14 @@ import { Failure } from "./model"
 
 import type { Step } from "./model"
 
-export type Input = {
-    published: bool,
-    watching: bool
-}
+export type Input = { published: bool, watching: bool }
 
 export type Output = Step.Pick("completed", "failure")
 
 export default function (in: Input): Output {
     return match {
-        in.published => {
-            completed: CommandStatus.success
-        },
-        in.watching => {
-            completed: CommandStatus.retry
-        },
-        _ => {
-            failure: Failure.LibraryInputsChanged
-        }
+        in.published => { completed: CommandStatus.success },
+        in.watching => { completed: CommandStatus.retry },
+        _ => { failure: Failure.LibraryInputsChanged }
     }
 }

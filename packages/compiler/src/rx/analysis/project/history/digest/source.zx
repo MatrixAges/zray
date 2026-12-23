@@ -11,11 +11,7 @@ export default function (in: Input): Output {
     const data: u8[] = []
     const present: bool[] = []
 
-    return loop({
-        row: 0,
-        data,
-        present
-    }, {
+    return loop({ row: 0, data, present }, {
         while: state => state.row < in.paths.length,
         next: state => {
             const { row } = state
@@ -39,9 +35,6 @@ export default function (in: Input): Output {
             state.present = state.present.push(digest.is_not_null).value
             state.row += 1
         },
-        return: state => ({
-            data: state.data,
-            present: state.present
-        })
+        return: state => ({ data: state.data, present: state.present })
     })
 }

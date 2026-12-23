@@ -11,10 +11,7 @@ import type { LowerState } from "@/analysis/lower_state"
 
 export type Input = [LowerState, u64[], u32[]]
 
-export type Output = {
-    lower: LowerState,
-    repr_depth: u64
-}
+export type Output = { lower: LowerState, repr_depth: u64 }
 
 export default function (in: Input): Output {
     const lower = in[0]
@@ -37,11 +34,7 @@ export default function (in: Input): Output {
     })
 
     return {
-        lower: {
-            ...pushed,
-            cache: converted,
-            flags.state_active: true
-        },
+        lower: { ...pushed, cache: converted, flags.state_active: true },
         repr_depth: depth
     }
 }

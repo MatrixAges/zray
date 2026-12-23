@@ -7,10 +7,7 @@ export type Input = {
     has_read: bool
 }
 
-export type Output = {
-    used: UsedSlice[],
-    used_idx: u64
-}
+export type Output = { used: UsedSlice[], used_idx: u64 }
 
 export default function (in: Input): Output {
     const target_identity = in.all_slices[in.slice_index].identity
@@ -25,17 +22,14 @@ export default function (in: Input): Output {
         const prev = in.used[found]
 
         const next_used = match {
-            in.has_read && !prev.has_read => copy(in.used).with(found, {
-                ...prev,
-                has_read: true
-            }),
+            in.has_read && !prev.has_read => copy(in.used).with(
+                found,
+                { ...prev, has_read: true }
+            ),
             _ => copy(in.used)
         }
 
-        return {
-            used: next_used,
-            used_idx: found
-        }
+        return { used: next_used, used_idx: found }
     }
 
     const no_off: u64? = null

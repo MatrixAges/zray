@@ -13,10 +13,7 @@ import type { ExprNode } from "@/zx/frontend/parser/expressions/state"
 import type { ContextCallSite } from "../context_model"
 import type { AstBuf, ObjectFieldArg } from "./model"
 
-export type Input = {
-    buf: AstBuf,
-    calls: ContextCallSite[]
-}
+export type Input = { buf: AstBuf, calls: ContextCallSite[] }
 
 export type Output = AstBuf
 
@@ -73,16 +70,9 @@ export default function (in: Input): Output {
 
                 if (lref_slot.is_not_null) {
                     if (stmt.operator == Operator.None) {
-                        st.stmts[st.pos] = {
-                            ...stmt,
-                            kind: StatementKind.StoreSet
-                        }
+                        st.stmts[st.pos] = { ...stmt, kind: StatementKind.StoreSet }
                     } else {
-                        const desugared = desugarCompoundLref(
-                            st.buf,
-                            lref_slot,
-                            stmt
-                        )
+                        const desugared = desugarCompoundLref(st.buf, lref_slot, stmt)
 
                         st.buf = desugared.buf
                         st.stmts[st.pos] = desugared.stmt
@@ -94,19 +84,13 @@ export default function (in: Input): Output {
         }
     })
 
-    return {
-        ...rewritten.buf,
-        blocks.statements: rewritten.stmts
-    }
+    return { ...rewritten.buf, blocks.statements: rewritten.stmts }
 }
 
 function findLrefSlot(exprs: u64[], slots: u64[], target: u64): u64? {
     const no_slot: u64? = null
 
-    return loop({
-        pos: 0,
-        found: no_slot
-    }, {
+    return loop({ pos: 0, found: no_slot }, {
         while: st => st.pos < exprs.length && st.found.is_null,
         next: st => {
             if (exprs[st.pos] == target) {
@@ -123,10 +107,7 @@ function desugarCompoundLref(
     buf: AstBuf,
     lref_slot: u64,
     stmt: Statement
-): {
-    buf: AstBuf,
-    stmt: Statement
-} {
+): { buf: AstBuf, stmt: Statement } {
     const empty_s: string[] = []
     const zero_sp: Span = { start: 0, end: 0 }
 
@@ -160,10 +141,7 @@ function desugarCompoundLref(
     const next_nodes = copy(read_ref.buf.expressions.nodes).push(bin_node).value
 
     return {
-        buf: {
-            ...read_ref.buf,
-            expressions.nodes: next_nodes
-        },
+        buf: { ...read_ref.buf, expressions.nodes: next_nodes },
         stmt: {
             ...stmt,
             kind: StatementKind.StoreSet,
@@ -176,10 +154,7 @@ function desugarCompoundLref(
 function stepCtxSite(
     buf: AstBuf,
     site: ContextCallSite
-): {
-    buf: AstBuf,
-    node: ExprNode
-} {
+): { buf: AstBuf, node: ExprNode } {
     const empty_s: string[] = []
     const node = buf.expressions.nodes[site.expr_idx]
 
@@ -195,10 +170,7 @@ function stepCtxSite(
         const rf = intern({ pool: ref_ident.buf.pool, text: "value" })
 
         return {
-            buf: {
-                ...ref_ident.buf,
-                pool: rf.pool
-            },
+            buf: { ...ref_ident.buf, pool: rf.pool },
             node: {
                 ...node,
                 kind: ExprKind.Field,
@@ -211,16 +183,7 @@ function stepCtxSite(
     if (site.is_in_ref) {
         const ri = intern({ pool: buf.pool, text: "__zx_orig_in" })
 
-        return {
-            buf: {
-                ...buf,
-                pool: ri.pool
-            },
-            node: {
-                ...node,
-                name: ri.span
-            }
-        }
+        return { buf: { ...buf, pool: ri.pool }, node: { ...node, name: ri.span } }
     }
 
     const empty_f: ObjectFieldArg[] = []
@@ -233,29 +196,18 @@ function stepCtxSite(
         _ => empty_f
     }
 
-    const obj = buildCtxCallArg(buf, {
-        base_fields: with_orig,
-        slots: site.used_ctx_slots,
-        span: node.span
-    })
+    const obj = buildCtxCallArg(
+        buf,
+        { base_fields: with_orig, slots: site.used_ctx_slots, span: node.span }
+    )
 
     const new_head = obj.buf.expressions.extra_data.length
 
-    const next_extra = pushU32s({
-        arr: obj.buf.expressions.extra_data,
-        vals: [obj.id]
-    })
+    const next_extra = pushU32s({ arr: obj.buf.expressions.extra_data, vals: [obj.id] })
 
     return {
-        buf: {
-            ...obj.buf,
-            expressions.extra_data: next_extra
-        },
-        node: {
-            ...node,
-            head: new_head,
-            count: 1
-        }
+        buf: { ...obj.buf, expressions.extra_data: next_extra },
+        node: { ...node, head: new_head, count: 1 }
     }
 }
 
@@ -266,17 +218,10 @@ function buildCtxCallArg(
         slots: u64[],
         span: Span
     }
-): {
-    buf: AstBuf,
-    id: u64
-} {
+): { buf: AstBuf, id: u64 } {
     const empty_s: string[] = []
 
-    const built = loop({
-        pos: 0,
-        buf,
-        fields: spec.base_fields
-    }, {
+    const built = loop({ pos: 0, buf, fields: spec.base_fields }, {
         while: st => st.pos < spec.slots.length,
         next: st => {
             const val = exprRef({
@@ -296,9 +241,5 @@ function buildCtxCallArg(
         }
     })
 
-    return exprObj({
-        buf: built.buf,
-        fields: built.fields,
-        span: spec.span
-    })
+    return exprObj({ buf: built.buf, fields: built.fields, span: spec.span })
 }

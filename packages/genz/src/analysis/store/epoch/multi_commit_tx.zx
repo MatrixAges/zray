@@ -30,12 +30,10 @@ export default function (in: Input): Output {
 
     const sc0 = open(b0)
 
-    const b1 = branch(
-        {
-            scope: { ...sc0, state: result({ state: sc0.state, value: null }) },
-            condition: p.not_col
-        }
-    )
+    const b1 = branch({
+        scope: { ...sc0, state: result({ state: sc0.state, value: null }) },
+        condition: p.not_col
+    })
 
     const b2 = evaluate({ state: b1, value: p.lock_c, discard: false })
     const d0 = deferExpr({ state: { ...st, statements: b2 }, value: p.unlk_c })
@@ -56,13 +54,11 @@ export default function (in: Input): Output {
         mutable: false
     })
 
-    const b_rv = buildTxVersions(
-        {
-            state: { ...d0, statements: b4 },
-            req_id: p.req_id,
-            vs_t: p.vs_t
-        }
-    )
+    const b_rv = buildTxVersions({
+        state: { ...d0, statements: b4 },
+        req_id: p.req_id,
+        vs_t: p.vs_t
+    })
 
     const b5 = binding({
         state: b_rv.statements,
@@ -140,9 +136,7 @@ export default function (in: Input): Output {
         state: {
             ...d2,
             loops: lp.columns,
-            statements: evaluate(
-                { state: lp.state, value: p.pub_c, discard: false }
-            )
+            statements: evaluate({ state: lp.state, value: p.pub_c, discard: false })
         },
         name: commit_tx_log_name.bytes,
         names: [

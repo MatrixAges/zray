@@ -13,10 +13,7 @@ import normalizePreparedStatement from "./normalize_prepared_statement"
 import type { AstPublication as PreparedAstPublication } from "ast_rows"
 import type { AppendPublicationResult, AstLog } from "./model"
 
-export type Input = {
-    log: AstLog,
-    publication: PreparedAstPublication
-}
+export type Input = { log: AstLog, publication: PreparedAstPublication }
 
 export type Output = AppendPublicationResult
 
@@ -121,10 +118,7 @@ export default function (in: Input): Output {
             log: after_decl,
             fresh: publication.fresh_name
         }),
-        _ => {
-            log: after_decl,
-            name: after_body.name
-        }
+        _ => { log: after_decl, name: after_body.name }
     }
 
     const final_log = match {

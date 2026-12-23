@@ -1,7 +1,4 @@
-export type Input = {
-    rows: u8[][][],
-    indent: string
-}
+export type Input = { rows: u8[][][], indent: string }
 
 export type Output = u8[][]
 
@@ -12,10 +9,7 @@ export default function (in: Input): Output {
 
     const first: u8[][] = ["[\n"]
 
-    const parts = loop({
-        row: 0,
-        parts: first
-    }, {
+    const parts = loop({ row: 0, parts: first }, {
         while: state => state.row < in.rows.length,
         next: state => {
             if (state.row.is_not_zero) {

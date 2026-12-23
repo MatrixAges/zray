@@ -1,76 +1,33 @@
 import type { ManifestData } from "package_workspace_host"
 import type { ObservationContext } from "snapshot_host"
 
-export type Known = {
-    path: string,
-    physical: string,
-    manifest: ManifestData
-}
+export type Known = { path: string, physical: string, manifest: ManifestData }
 
-export type Files = {
-    root: string,
-    registration?: ObservationContext
-}
+export type Files = { root: string, registration?: ObservationContext }
 
-export type Patterns = Files & {
-    patterns: string[]
-}
+export type Patterns = Files & { patterns: string[] }
 
-export type Input = Patterns & {
-    known?: Known,
-    root_name: string,
-    path: string
-}
+export type Input = Patterns & { known?: Known, root_name: string, path: string }
 
-export type Directories = Patterns & {
-    pending: string[]
-}
+export type Directories = Patterns & { pending: string[] }
 
-export type Pending = {
-    stack: string[],
-    children: string[]
-}
+export type Pending = { stack: string[], children: string[] }
 
-export type Accepted = {
-    paths: string[],
-    manifests: Known[]
-}
+export type Accepted = { paths: string[], manifests: Known[] }
 
-export type AcceptedMember = {
-    accepted: Accepted,
-    path: string,
-    data: Known
-}
+export type AcceptedMember = { accepted: Accepted, path: string, data: Known }
 
-export type Output = Accepted & {
-    diagnostic?: string
-}
+export type Output = Accepted & { diagnostic?: string }
 
-export type Snapshot = {
-    root: string,
-    known: Known,
-    members: Output
-}
+export type Snapshot = { root: string, known: Known, members: Output }
 
-export type Discovered = {
-    paths: string[]
-}
+export type Discovered = { paths: string[] }
 
-export type Seen = {
-    names: string[],
-    locations: string[]
-}
+export type Seen = { names: string[], locations: string[] }
 
-export type RecordPathInput = {
-    discovered: Discovered,
-    path: string
-}
+export type RecordPathInput = { discovered: Discovered, path: string }
 
-export type RegisterNameInput = {
-    seen: Seen,
-    name: string,
-    location: string
-}
+export type RegisterNameInput = { seen: Seen, name: string, location: string }
 
 export type MergePathsInput = {
     source: string[],
@@ -88,7 +45,4 @@ export type Members = Files & {
     running: bool
 }
 
-export type Member = Files & {
-    known?: Known,
-    path: string
-}
+export type Member = Files & { known?: Known, path: string }

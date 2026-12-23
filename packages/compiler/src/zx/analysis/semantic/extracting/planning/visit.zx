@@ -5,11 +5,7 @@ import { Status } from "./model"
 
 import type { State, Request } from "./model"
 
-export type Input = {
-    request: Request,
-    state: State,
-    index: u64
-}
+export type Input = { request: Request, state: State, index: u64 }
 
 export type Output = State
 
@@ -27,10 +23,7 @@ export default function (in: Input): Output {
         request: in.request,
         plan: in.state,
         on_stack,
-        pending: {
-            ids,
-            ready
-        }
+        pending: { ids, ready }
     }, {
         while: current =>
             current.plan.status == Status.Ready && current.pending.ids.is_not_empty,

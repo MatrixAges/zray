@@ -3,11 +3,7 @@ import validUtf8 from "@/zx/frontend/lexer/utf8/validate"
 
 import array from "./array"
 
-export type Input = {
-    text?: string,
-    indent: string,
-    parts: u8[][]
-}
+export type Input = { text?: string, indent: string, parts: u8[][] }
 
 export type Output = u8[][]
 
@@ -21,18 +17,12 @@ export default function (in: Input): Output {
     const raw = text.bytes
 
     if (validUtf8(raw)) {
-        return jsonParts({
-            text,
-            parts: in.parts
-        })
+        return jsonParts({ text, parts: in.parts })
     }
 
     const lines = raw.map(byte => [(`${in.indent}  ${byte}`).bytes]).value
 
-    const rows = array({
-        rows: lines,
-        indent: in.indent
-    })
+    const rows = array({ rows: lines, indent: in.indent })
 
     return in.parts.concat(rows).value
 }

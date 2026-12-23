@@ -31,43 +31,19 @@ export type Input = {
     void_val: u32
 }
 
-export type Output = {
-    state: State,
-    exp: u32
-}
+export type Output = { state: State, exp: u32 }
 
 export default function (in: Input): Output {
-    const n_exp = fresh({
-        state: in.state,
-        prefix: var_prefix
-    })
-
-    const n_eneg = fresh({
-        state: n_exp.state,
-        prefix: var_prefix
-    })
+    const n_exp = fresh({ state: in.state, prefix: var_prefix })
+    const n_eneg = fresh({ state: n_exp.state, prefix: var_prefix })
 
     const st0 = n_eneg.state
 
-    const exp_id = identifier({
-        state: st0.context,
-        name: n_exp.name
-    })
+    const exp_id = identifier({ state: st0.context, name: n_exp.name })
+    const eneg_id = identifier({ state: exp_id.state, name: n_eneg.name })
 
-    const eneg_id = identifier({
-        state: exp_id.state,
-        name: n_eneg.name
-    })
-
-    const le = integer({
-        state: eneg_id.state,
-        value: byte_lower_e
-    })
-
-    const ue = integer({
-        state: le.state,
-        value: byte_upper_e
-    })
+    const le = integer({ state: eneg_id.state, value: byte_lower_e })
+    const ue = integer({ state: le.state, value: byte_upper_e })
 
     const is_le = binary({
         state: ue.state,
@@ -135,11 +111,7 @@ export default function (in: Input): Output {
 
     const e_sc = open(b_exp)
 
-    const e_adv = assignment({
-        state: e_sc.state,
-        target: in.idx,
-        value: in.idx_plus1
-    })
+    const e_adv = assignment({ state: e_sc.state, target: in.idx, value: in.idx_plus1 })
 
     const b_eneg = binding({
         state: e_adv,
@@ -150,32 +122,14 @@ export default function (in: Input): Output {
 
     const es_sc = open(b_eneg)
 
-    const es_s1 = assignment({
-        state: es_sc.state,
-        target: eneg_id.id,
-        value: is_em.id
-    })
+    const es_s1 = assignment({ state: es_sc.state, target: eneg_id.id, value: is_em.id })
 
-    const es_s2 = assignment({
-        state: es_s1,
-        target: in.idx,
-        value: in.idx_plus1
-    })
+    const es_s2 = assignment({ state: es_s1, target: in.idx, value: in.idx_plus1 })
 
-    const s_es = branch({
-        scope: {
-            ...es_sc,
-            state: es_s2
-        },
-        condition: has_es.id
-    })
+    const s_es = branch({ scope: { ...es_sc, state: es_s2 }, condition: has_es.id })
 
     const ed_done = scanExpDigits({
-        state: {
-            ...st0,
-            context: has_es.state,
-            statements: s_es
-        },
+        state: { ...st0, context: has_es.state, statements: s_es },
         sl_len: in.sl_len,
         idx: in.idx,
         idx_plus1: in.idx_plus1,
@@ -206,23 +160,14 @@ export default function (in: Input): Output {
         value: neg_exp.id
     })
 
-    const s_en = branch({
-        scope: {
-            ...en_sc,
-            state: en_set
-        },
-        condition: eneg_id.id
-    })
+    const s_en = branch({ scope: { ...en_sc, state: en_set }, condition: eneg_id.id })
 
     return {
         state: {
             ...ed_done,
             context: neg_exp.state,
             statements: branch({
-                scope: {
-                    ...e_sc,
-                    state: s_en
-                },
+                scope: { ...e_sc, state: s_en },
                 condition: has_e.id
             })
         },

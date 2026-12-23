@@ -25,10 +25,7 @@ export default function (in: Input): Output {
 
     const empty_u32s: u32[] = []
 
-    const seeded = loop({
-        si: 0,
-        stack: empty_u32s
-    }, {
+    const seeded = loop({ si: 0, stack: empty_u32s }, {
         while: st => st.si < control.statement_kinds.length,
         next: st => {
             if (control.statement_kinds[st.si] == StatementKind.Result) {
@@ -53,11 +50,7 @@ export default function (in: Input): Output {
         return: st => st.stack
     })
 
-    return loop({
-        stack: seeded,
-        pos: 0,
-        found: empty_u32s
-    }, {
+    return loop({ stack: seeded, pos: 0, found: empty_u32s }, {
         while: st => st.pos < st.stack.length && st.pos < 256,
         next: st => {
             const row: u64 = st.stack[st.pos]
@@ -131,10 +124,7 @@ function pushRange(req: {
     first: u64,
     count: u64
 }): u32[] {
-    return loop({
-        items: req.stack,
-        index: 0
-    }, {
+    return loop({ items: req.stack, index: 0 }, {
         while: arm => arm.index < req.count,
         next: arm => {
             arm.items = arm.items.push(req.extra[req.first + arm.index]).value

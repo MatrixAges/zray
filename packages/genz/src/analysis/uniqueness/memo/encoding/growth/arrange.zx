@@ -13,10 +13,7 @@ export default function (in: Input): Output {
     const zero: u32 = 0
     const initial: u32[] = bytes.repeat(count, 0).map(byte => zero).value
 
-    const seeded = loop({
-        index: 0,
-        indices: initial
-    }, {
+    const seeded = loop({ index: 0, indices: initial }, {
         while: s => s.index < count,
         next: s => {
             s.indices[s.index] = integers.narrow(s.index)
@@ -25,10 +22,7 @@ export default function (in: Input): Output {
         return: s => s.indices
     })
 
-    const prepared = loop({
-        position: count / 2,
-        indices: seeded
-    }, {
+    const prepared = loop({ position: count / 2, indices: seeded }, {
         while: s => s.position.is_not_zero,
         next: s => {
             s.position -= 1
@@ -44,10 +38,7 @@ export default function (in: Input): Output {
         return: s => s.indices
     })
 
-    return loop({
-        limit: count,
-        indices: prepared
-    }, {
+    return loop({ limit: count, indices: prepared }, {
         while: s => s.limit > 1,
         next: s => {
             s.limit -= 1

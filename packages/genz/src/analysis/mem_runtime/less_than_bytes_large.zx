@@ -157,21 +157,22 @@ export default function (in: Input): Output {
 
     const sc_diff64 = open(b_d3)
 
-    const g_d0 = guard(
-        { state: sc_diff64.state, condition: d0_diff.id, value: call_cmp0.id }
-    )
+    const g_d0 = guard({
+        state: sc_diff64.state,
+        condition: d0_diff.id,
+        value: call_cmp0.id
+    })
 
     const g_d1 = guard({ state: g_d0, condition: d1_diff.id, value: call_cmp16.id })
     const g_d2 = guard({ state: g_d1, condition: d2_diff.id, value: call_cmp32.id })
     const r_d3 = result({ state: g_d2, value: call_cmp48.id })
 
-    const br_diff64 = branch(
-        { scope: { ...sc_diff64, state: r_d3 }, condition: diff_64.id }
-    )
+    const br_diff64 = branch({
+        scope: { ...sc_diff64, state: r_d3 },
+        condition: diff_64.id
+    })
 
-    const step_i64 = assignment(
-        { state: br_diff64, target: syms.i, value: i_plus_64.id }
-    )
+    const step_i64 = assignment({ state: br_diff64, target: syms.i, value: i_plus_64.id })
 
     const loop_simd64 = whileLoop({
         scope: { ...w_scope64, state: step_i64 },
@@ -192,19 +193,18 @@ export default function (in: Input): Output {
         condition: loop_cond.id
     })
 
-    const g_tail = guard(
-        {
-            state: loop_simd.state,
-            condition: tail_cond.id,
-            value: call_cmp_tail.id
-        }
-    )
+    const g_tail = guard({
+        state: loop_simd.state,
+        condition: tail_cond.id,
+        value: call_cmp_tail.id
+    })
 
     const ret_simd = result({ state: g_tail, value: syms.len_lt })
 
-    const br_simd = branch(
-        { scope: { ...sc_simd, state: ret_simd }, condition: simd_ct.id }
-    )
+    const br_simd = branch({
+        scope: { ...sc_simd, state: ret_simd },
+        condition: simd_ct.id
+    })
 
     const fn_ret = result({ state: br_simd, value: call_fb.id })
     const fn_closed = close(fn_ret)
@@ -230,11 +230,7 @@ export default function (in: Input): Output {
     })
 }
 
-function binOp(
-    context: Context,
-    operator: Op,
-    pair: { left: u32, right: u32 }
-): CtxNode {
+function binOp(context: Context, operator: Op, pair: { left: u32, right: u32 }): CtxNode {
     return binary({
         state: context,
         operator,

@@ -15,18 +15,12 @@ export default function (in: Input): Output {
     }
 
     const io = match {
-        in.source.io_argument => argument({
-            state: allocated,
-            name: io_name.bytes
-        }),
+        in.source.io_argument => argument({ state: allocated, name: io_name.bytes }),
         _ => allocated
     }
 
     const injected = match {
-        in.source.process_argument => argument({
-            state: io,
-            name: process_name.bytes
-        }),
+        in.source.process_argument => argument({ state: io, name: process_name.bytes }),
         _ => io
     }
 
@@ -35,16 +29,10 @@ export default function (in: Input): Output {
             return injected
         }
 
-        return argument({
-            state: injected,
-            name: input_name.bytes
-        })
+        return argument({ state: injected, name: input_name.bytes })
     }
 
-    return loop({
-        state: injected,
-        index: 0
-    }, {
+    return loop({ state: injected, index: 0 }, {
         while: current => current.index < in.source.input_count,
         next: current => {
             const owner = identifier({
@@ -55,10 +43,7 @@ export default function (in: Input): Output {
             const value = field({
                 state: owner.state,
                 target: owner.id,
-                name: integer({
-                    output: [],
-                    value: current.index
-                })
+                name: integer({ output: [], value: current.index })
             })
 
             current.state.context = value.state

@@ -6,21 +6,13 @@ import sequence from "./sequence"
 
 import type { Children } from "./model"
 
-export type Input = Children & {
-    facts: u32[]
-}
+export type Input = Children & { facts: u32[] }
 
-export type Output = {
-    flags: u32,
-    facts: u32[]
-}
+export type Output = { flags: u32, facts: u32[] }
 
 export default function (in: Input): Output {
     if (in.head.is_zero) {
-        return {
-            flags: 0,
-            facts: in.facts
-        }
+        return { flags: 0, facts: in.facts }
     }
 
     const row = in.head - 1
@@ -31,31 +23,15 @@ export default function (in: Input): Output {
         integers.andBits(fallback, alternate)
 
     if (has_else.is_zero) {
-        const body = sequence({
-            view,
-            head: in.head,
-            facts: in.facts
-        })
+        const body = sequence({ view, head: in.head, facts: in.facts })
 
         return {
-            flags: integers.narrow(
-                integers.andBits(
-                    body.flags,
-                    returns
-                )
-            ),
+            flags: integers.narrow(integers.andBits(body.flags, returns)),
             facts: body.facts
         }
     }
 
-    const body = sequence({
-        view,
-        head: previous([
-            view,
-            row
-        ]),
-        facts: in.facts
-    })
+    const body = sequence({ view, head: previous([view, row]), facts: in.facts })
 
     const either =
         integers.orBits(body.flags, fallback)
@@ -66,8 +42,5 @@ export default function (in: Input): Output {
     const result = integers.andBits(either, returns)
     const end = integers.andBits(both, terminates)
 
-    return {
-        flags: integers.narrow(result + end),
-        facts: body.facts
-    }
+    return { flags: integers.narrow(result + end), facts: body.facts }
 }

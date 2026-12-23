@@ -7,11 +7,7 @@
         <If on={$in.indexed.is_not_null}>
             <Call
                 fn="indexed"
-                in={{
-                    scan: $in.scan,
-                    xml: $in.xml,
-                    references: $in.indexed
-                }}
+                in={{ scan: $in.scan, xml: $in.xml, references: $in.indexed }}
             />
 
             <Return value={$ctx.indexed} />
@@ -23,10 +19,7 @@
                 in={{
                     scan: $in.scan,
                     xml: $in.xml,
-                    cursor: {
-                        layout: $in.xml.layout,
-                        pending: [$in.root]
-                    }
+                    cursor: { layout: $in.xml.layout, pending: [$in.root] }
                 }}
             />
 
@@ -37,10 +30,7 @@
             <If on={$in.imports.is_not_null}>
                 <Call
                     fn="../imports/scan"
-                    in={{
-                        scan: $in.scan,
-                        imports: $in.imports
-                    }}
+                    in={{ scan: $in.scan, imports: $in.imports }}
                 />
 
                 <Return value={$ctx.scan} />

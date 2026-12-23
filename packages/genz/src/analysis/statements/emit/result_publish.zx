@@ -26,11 +26,7 @@ export default function (in: Input): Output {
     const bases = emitOrigin(emit)
 
     const built = match {
-        !transaction => ordinary({
-            value,
-            transaction,
-            bases
-        }),
+        !transaction => ordinary({ value, transaction, bases }),
         _ => finish(commit(save(
             initialize({
                 value,
@@ -68,12 +64,7 @@ export default function (in: Input): Output {
 
     const after_effects = emitPublish({
         state: spanned.emit,
-        publication: {
-            effects: effects([
-                built.serial,
-                false
-            ])
-        }
+        publication: { effects: effects([built.serial, false]) }
     })
 
     return collectAstSpans({

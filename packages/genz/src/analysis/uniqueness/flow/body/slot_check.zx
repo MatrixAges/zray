@@ -11,19 +11,12 @@ export type Input = {
     text_changed: bool
 }
 
-export type Output = {
-    held: bool[],
-    out_held: u32[],
-    changed: bool
-}
+export type Output = { held: bool[], out_held: u32[], changed: bool }
 
 export default function (in: Input): Output {
     const in_count = in.union_held.length
 
-    const union_changed = loop({
-        index: 0,
-        changed: false
-    }, {
+    const union_changed = loop({ index: 0, changed: false }, {
         while: s => !s.changed && s.index < in_count,
         next: s => {
             if (in.union_held[s.index] != in.current_held[s.index]) {
@@ -54,9 +47,5 @@ export default function (in: Input): Output {
         - or narrowed
     )
 
-    return {
-        held: in.union_held,
-        out_held,
-        changed
-    }
+    return { held: in.union_held, out_held, changed }
 }

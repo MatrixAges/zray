@@ -22,10 +22,7 @@ import {
 
 export type Input = [StatementKind, bool]
 
-export type Output = {
-    word: u64,
-    text?: u8[]
-}
+export type Output = { word: u64, text?: u8[] }
 
 export default function (in: Input): Output {
     const [kind, symbolic] = in
@@ -44,10 +41,7 @@ export default function (in: Input): Output {
 
         const text = tag.bytes
 
-        return {
-            word: text.length,
-            text
-        }
+        return { word: text.length, text }
     }
 
     const tag = match kind {
@@ -61,7 +55,5 @@ export default function (in: Input): Output {
         _ => statement_result
     }
 
-    return {
-        word: tag
-    }
+    return { word: tag }
 }

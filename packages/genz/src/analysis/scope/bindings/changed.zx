@@ -1,16 +1,9 @@
 import type { Indices as LocalsIndices, Storage } from "../../value/locals"
 import type { Preparation } from "./step_model"
 
-export type Input = {
-    prepared: Preparation,
-    before: LocalsIndices,
-    after: Storage
-}
+export type Input = { prepared: Preparation, before: LocalsIndices, after: Storage }
 
-export type Output = {
-    pause: bool,
-    prepared: Preparation
-}
+export type Output = { pause: bool, prepared: Preparation }
 
 export default function (in: Input): Output {
     const state_changed = in.after.state_count != in.before.state_count
@@ -39,11 +32,5 @@ export default function (in: Input): Output {
         _ => null
     }
 
-    return {
-        pause,
-        prepared: {
-            ...in.prepared,
-            storage
-        }
-    }
+    return { pause, prepared: { ...in.prepared, storage } }
 }

@@ -9,15 +9,9 @@ import { invoke, publish } from "../../vector_runtime"
 import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Unary } from "./operator"
 
-export type Input = Unary.Omit("operand") & {
-    emit: EmitState,
-    value: u32
-}
+export type Input = Unary.Omit("operand") & { emit: EmitState, value: u32 }
 
-export type Output = {
-    emit: EmitState,
-    value: u32
-}
+export type Output = { emit: EmitState, value: u32 }
 
 export default function (in: Input): Output {
     const { emit, shared, operator, value } = in
@@ -38,10 +32,7 @@ export default function (in: Input): Output {
             })
         })
 
-        return {
-            emit: published.emit,
-            value: published.root
-        }
+        return { emit: published.emit, value: published.root }
     }
 
     const unary = operator == Op.Negate || operator == Op.BitNot || operator == Op.Not
@@ -68,8 +59,5 @@ export default function (in: Input): Output {
         })
     })
 
-    return {
-        emit: published.emit,
-        value: published.root
-    }
+    return { emit: published.emit, value: published.root }
 }

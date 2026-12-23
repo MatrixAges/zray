@@ -38,9 +38,7 @@ export default function (in: Input): Output {
         arguments: []
     })
 
-    const s_arena = field(
-        { state: init_reg.state, target: self, name: arena_name.bytes }
-    )
+    const s_arena = field({ state: init_reg.state, target: self, name: arena_name.bytes })
 
     const alloc = invoke({
         state: s_arena.state,
@@ -49,9 +47,10 @@ export default function (in: Input): Output {
         arguments: []
     })
 
-    const root_t = identifier(
-        { state: alloc.state, name: published_root_type_name.bytes }
-    )
+    const root_t = identifier({
+        state: alloc.state,
+        name: published_root_type_name.bytes
+    })
 
     const root_ptr = pointer({ state: root_t.state, value: root_t.id })
 
@@ -105,20 +104,16 @@ export default function (in: Input): Output {
         while: c => c.r < objects.root_count && c.ctx.valid && c.stmts.valid,
         next: c => {
             const idx_l = integer({ state: c.ctx, value: c.r })
-            const cell_r = subscript(
-                {
-                    state: idx_l.state,
-                    target: cells.id,
-                    index: idx_l.id
-                }
-            )
-            const pub_f = field(
-                {
-                    state: cell_r.state,
-                    target: cell_r.id,
-                    name: published_root_field_name.bytes
-                }
-            )
+            const cell_r = subscript({
+                state: idx_l.state,
+                target: cells.id,
+                index: idx_l.id
+            })
+            const pub_f = field({
+                state: cell_r.state,
+                target: cell_r.id,
+                name: published_root_field_name.bytes
+            })
             if (c.r.is_zero) {
                 const init_r = invoke({
                     state: pub_f.state,
@@ -127,13 +122,11 @@ export default function (in: Input): Output {
                     arguments: [base_id.id]
                 })
                 c.ctx = init_r.state
-                c.stmts = assignment(
-                    {
-                        state: c.stmts,
-                        target: pub_f.id,
-                        value: init_r.id
-                    }
-                )
+                c.stmts = assignment({
+                    state: c.stmts,
+                    target: pub_f.id,
+                    value: init_r.id
+                })
             } else {
                 const rn = name({ prefix: "zx_root_r", index: c.r })
                 const r_create = checked(invoke({
@@ -159,13 +152,7 @@ export default function (in: Input): Output {
                 })
                 const a1 = assignment({ state: a0, target: r_d.id, value: base_d.id })
                 c.ctx = r_init.state
-                c.stmts = assignment(
-                    {
-                        state: a1,
-                        target: pub_f.id,
-                        value: r_init.id
-                    }
-                )
+                c.stmts = assignment({ state: a1, target: pub_f.id, value: r_init.id })
             }
             c.r += 1
         }

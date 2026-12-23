@@ -26,19 +26,9 @@ export default function (in: Input): Output {
             ...in.breaks,
             defer_expression: in.extra.defer_expression
         },
-        fields: {
-            ...in.fields,
-            alignment: []
-        },
-        declarations: {
-            ...emptyDeclarations({}),
-            ...in.declarations
-        },
-        arms: {
-            value: [],
-            capture: [],
-            result: []
-        },
+        fields: { ...in.fields, alignment: [] },
+        declarations: { ...emptyDeclarations({}), ...in.declarations },
+        arms: { value: [], capture: [], result: [] },
         first: 0,
         count: integers.narrow(in.declarations.tags.length),
         valid: in.valid && in.context.valid && body.valid

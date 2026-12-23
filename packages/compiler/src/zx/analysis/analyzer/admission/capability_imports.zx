@@ -34,10 +34,7 @@ export default function (in: Input): Output {
     const delta = emptyTypes({})
     const end = in.aliases.row_count + in.aliases.names.length
 
-    return loop({
-        index: 0,
-        diagnostic: empty
-    }, {
+    return loop({ index: 0, diagnostic: empty }, {
         while: cur => cur.diagnostic.message.is_empty && cur.index < in.imports.length,
         next: cur => {
             const item = in.imports[cur.index]
@@ -49,10 +46,7 @@ export default function (in: Input): Output {
                     import_names: in.import_names,
                     aliases: in.aliases,
                     end,
-                    tables: {
-                        base: in.table,
-                        delta
-                    },
+                    tables: { base: in.table, delta },
                     item,
                     empty
                 })
@@ -70,17 +64,11 @@ function checkItem(req: {
     import_names: Span[],
     aliases: Aliases,
     end: u64,
-    tables: {
-        base: Table,
-        delta: Table
-    },
+    tables: { base: Table, delta: Table },
     item: Import,
     empty: Diagnostic
 }): Diagnostic {
-    return loop({
-        pos: 0,
-        diagnostic: req.empty
-    }, {
+    return loop({ pos: 0, diagnostic: req.empty }, {
         while: state => state.diagnostic.message.is_empty && state.pos < req.item.count,
         next: state => {
             const name = importName({
@@ -90,16 +78,14 @@ function checkItem(req: {
                 index: req.item.first + state.pos
             })
 
-            const candidate = findAlias({
-                aliases: req.aliases,
-                name,
-                end: req.end
-            })
+            const candidate = findAlias({ aliases: req.aliases, name, end: req.end })
 
-            if (candidate.is_not_null && isCapability({
-                tables: req.tables,
-                id: candidate
-            })) {
+            if (
+                candidate.is_not_null && isCapability({
+                    tables: req.tables,
+                    id: candidate
+                })
+            ) {
                 state.diagnostic = {
                     code: "capability",
                     message: "capability types must be imported with 'import type'",

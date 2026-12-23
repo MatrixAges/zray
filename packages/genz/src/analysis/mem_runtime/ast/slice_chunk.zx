@@ -17,10 +17,7 @@ export default function (in: Input): Output {
             target: in.target,
             start: in.offset
         }),
-        _ => {
-            state: in.context,
-            id: in.target
-        }
+        _ => { state: in.context, id: in.target }
     }
 
     const bounded = slice({
@@ -30,8 +27,5 @@ export default function (in: Input): Output {
         end: in.len
     })
 
-    return dereference({
-        state: bounded.state,
-        value: bounded.id
-    })
+    return dereference({ state: bounded.state, value: bounded.id })
 }

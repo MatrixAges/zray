@@ -15,50 +15,18 @@ import { ExpressionsPrimitive as P } from "@/printer/model"
 import type { Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const yes = boolean({
-        state: initialize(in),
-        value: true
-    })
+    const yes = boolean({ state: initialize(in), value: true })
 
-    const byte = primitive({
-        state: yes.state,
-        value: P.U8
-    })
+    const byte = primitive({ state: yes.state, value: P.U8 })
+    const unit = primitive({ state: byte.state, value: P.Void })
+    const anyopaque = primitive({ state: unit.state, value: P.Anyopaque })
+    const anyopaque_ptr = pointer({ state: anyopaque.state, value: anyopaque.id })
+    const error_type = primitive({ state: anyopaque_ptr.state, value: P.Anyerror })
+    const bytes = constSlice({ state: error_type.state, value: byte.id })
 
-    const unit = primitive({
-        state: byte.state,
-        value: P.Void
-    })
+    const empty_tuple = tuple({ state: bytes.state, values: [] })
 
-    const anyopaque = primitive({
-        state: unit.state,
-        value: P.Anyopaque
-    })
-
-    const anyopaque_ptr = pointer({
-        state: anyopaque.state,
-        value: anyopaque.id
-    })
-
-    const error_type = primitive({
-        state: anyopaque_ptr.state,
-        value: P.Anyerror
-    })
-
-    const bytes = constSlice({
-        state: error_type.state,
-        value: byte.id
-    })
-
-    const empty_tuple = tuple({
-        state: bytes.state,
-        values: []
-    })
-
-    const empty_headers = address({
-        state: empty_tuple.state,
-        value: empty_tuple.id
-    })
+    const empty_headers = address({ state: empty_tuple.state, value: empty_tuple.id })
 
     return {
         context: empty_headers.state,

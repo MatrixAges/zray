@@ -21,10 +21,7 @@ export type Output = Result
 
 export default function (in: Input): Output {
     if (in.captures.targets.is_empty) {
-        return {
-            state: in.state,
-            value: in.body
-        }
+        return { state: in.state, value: in.body }
     }
 
     const values: u32[] = []
@@ -96,11 +93,5 @@ export default function (in: Input): Output {
         borrows: bound.borrows
     })
 
-    return {
-        state: {
-            ...in.state,
-            local.expressions: result.table
-        },
-        value: result.id
-    }
+    return { state: { ...in.state, local.expressions: result.table }, value: result.id }
 }

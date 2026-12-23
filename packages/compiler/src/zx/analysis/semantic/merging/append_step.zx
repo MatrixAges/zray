@@ -43,16 +43,9 @@ export default function (in: Input): Output {
         references: in.state.references
     })
 
-    const value = candidate({
-        source: request.source,
-        index,
-        references: remapped
-    })
+    const value = candidate({ source: request.source, index, references: remapped })
 
-    const tables = {
-        base: request.base,
-        delta: in.state.delta
-    }
+    const tables = { base: request.base, delta: in.state.delta }
 
     const key = match {
         !in.is_nom && (in.base_index.is_not_null || in.delta_index.is_not_null) =>
@@ -63,10 +56,7 @@ export default function (in: Input): Output {
     const result = match {
         in.is_nom => nominal({
             tables,
-            origins: {
-                base: request.base_origins,
-                delta: in.state.origins
-            },
+            origins: { base: request.base_origins, delta: in.state.origins },
             origin: in.identity,
             candidate: value,
             index: in.nominal_index,
@@ -83,11 +73,7 @@ export default function (in: Input): Output {
 
     if (result == 1) {
         return {
-            state: {
-                ...in.state,
-                references: remapped,
-                status: Status.Conflict
-            },
+            state: { ...in.state, references: remapped, status: Status.Conflict },
             delta_index: in.delta_index,
             nominal_index: in.nominal_index
         }
@@ -101,10 +87,7 @@ export default function (in: Input): Output {
     }
 
     const added = match {
-        result.is_zero => delta({
-            delta: in.state.delta,
-            candidate: value
-        }),
+        result.is_zero => delta({ delta: in.state.delta, candidate: value }),
         _ => in.state.delta
     }
 
@@ -118,10 +101,7 @@ export default function (in: Input): Output {
     }
 
     const updated_delta: TypeHashIndex? = match {
-        result.is_zero && in.delta_index.is_not_null => insert([
-            in.delta_index,
-            key
-        ]),
+        result.is_zero && in.delta_index.is_not_null => insert([in.delta_index, key]),
         _ => in.delta_index
     }
 

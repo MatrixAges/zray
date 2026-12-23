@@ -9,10 +9,7 @@ export type Output = u8[]
 export default function (in: Input): Output {
     const [seed, index] = in
 
-    const digest = crypto.sha256Parts([
-        seed,
-        bytes.encodeU64Le(index)
-    ])
+    const digest = crypto.sha256Parts([seed, bytes.encodeU64Le(index)])
 
     return borrowU8Range(digest, 0, seed.length)
 }

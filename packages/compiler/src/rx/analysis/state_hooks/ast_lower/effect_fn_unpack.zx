@@ -14,10 +14,7 @@ export type Input = {
     span: Span
 }
 
-export type Output = {
-    buf: AstBuf,
-    stmts: u64[]
-}
+export type Output = { buf: AstBuf, stmts: u64[] }
 
 export default function (in: Input): Output {
     const empty_u: u64[] = []
@@ -48,11 +45,7 @@ function emitCaptureUnpacks(req: {
     const empty_s: string[] = []
     const empty_u: u64[] = []
 
-    const cap_res = loop({
-        pos: 0,
-        buf,
-        stmts: copy(stmts)
-    }, {
+    const cap_res = loop({ pos: 0, buf, stmts: copy(stmts) }, {
         while: st => st.pos < env.captures.length,
         next: st => {
             const fv = exprRef({
@@ -80,17 +73,10 @@ function emitCaptureUnpacks(req: {
 
     const with_in = match {
         env.captures_in => emitInUnpack(cap_res.buf, cap_res.stmts, span),
-        _ => {
-            buf: cap_res.buf,
-            stmts: cap_res.stmts
-        }
+        _ => { buf: cap_res.buf, stmts: cap_res.stmts }
     }
 
-    return loop({
-        pos: 0,
-        buf: with_in.buf,
-        stmts: with_in.stmts
-    }, {
+    return loop({ pos: 0, buf: with_in.buf, stmts: with_in.stmts }, {
         while: st => st.pos < env.ctx_slots.length,
         next: st => {
             const fv = exprRef({
@@ -114,10 +100,7 @@ function emitCaptureUnpacks(req: {
             st.stmts = st.stmts.push(cs.id).value
             st.pos += 1
         },
-        return: st => ({
-            buf: st.buf,
-            stmts: st.stmts
-        })
+        return: st => ({ buf: st.buf, stmts: st.stmts })
     })
 }
 
@@ -142,10 +125,7 @@ function emitInUnpack(buf: AstBuf, stmts: u64[], span: Span): Output {
         span
     })
 
-    return {
-        buf: cs.buf,
-        stmts: copy(stmts).push(cs.id).value
-    }
+    return { buf: cs.buf, stmts: copy(stmts).push(cs.id).value }
 }
 
 function emitStateSnaps(req: {
@@ -159,11 +139,7 @@ function emitStateSnaps(req: {
     const empty_s: string[] = []
     const empty_u: u64[] = []
 
-    return loop({
-        pos: 0,
-        buf,
-        stmts: copy(stmts)
-    }, {
+    return loop({ pos: 0, buf, stmts: copy(stmts) }, {
         while: st => st.pos < used.length,
         next: st => {
             if (used[st.pos].has_read) {
@@ -190,9 +166,6 @@ function emitStateSnaps(req: {
 
             st.pos += 1
         },
-        return: st => ({
-            buf: st.buf,
-            stmts: st.stmts
-        })
+        return: st => ({ buf: st.buf, stmts: st.stmts })
     })
 }

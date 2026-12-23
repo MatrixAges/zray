@@ -53,7 +53,10 @@ export default function findAnyBitset(in: Input): Output {
     return loop({ pos: scan.pos, found }, {
         while: st => st.pos < haystack.length && st.found.is_null,
         next: st => {
-            if (contains({ set: in.set, byte: haystack[st.pos] })) {
+            if (contains({
+                set: in.set,
+                byte: haystack[st.pos]
+            })) {
                 st.found = st.pos
             }
 

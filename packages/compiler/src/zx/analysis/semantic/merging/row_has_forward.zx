@@ -3,11 +3,7 @@ import { Kind } from "core/type_table/model"
 
 import type { Table } from "core/type_table/model"
 
-export type Input = {
-    table: Table,
-    index: u64,
-    base_offset: u64
-}
+export type Input = { table: Table, index: u64, base_offset: u64 }
 
 export type Output = bool
 
@@ -22,10 +18,7 @@ export default function (in: Input): Output {
     const end = start + in.table.second[in.index]
     const self_global = in.base_offset + in.index
 
-    return loop({
-        pos: start,
-        hit: false
-    }, {
+    return loop({ pos: start, hit: false }, {
         while: s => !s.hit && s.pos < end,
         next: s => {
             const child: u64 = in.table.field_types[s.pos]

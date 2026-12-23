@@ -2,11 +2,7 @@ import children from "../../ir/children"
 
 import type { Expressions } from "core/expression_table/model"
 
-export type Input = {
-    table: Expressions,
-    marks: u32[],
-    calls: u32[]
-}
+export type Input = { table: Expressions, marks: u32[], calls: u32[] }
 
 export type Output = bool[]
 
@@ -25,20 +21,13 @@ export default function (in: Input): Output {
 
             if (!current.marked[id]) {
                 current.marked[id] = true
-                current.marks = current.marks.concat(children({
-                    table,
-                    id
-                })).value
+                current.marks = current.marks.concat(children({ table, id })).value
             }
         },
         return: state => state.marked
     })
 
-    return loop({
-        calls: in.calls,
-        marked: expanded,
-        position: 0
-    }, {
+    return loop({ calls: in.calls, marked: expanded, position: 0 }, {
         while: current => current.position < current.calls.length,
         next: current => {
             const id: u64 = current.calls[current.position]

@@ -8,15 +8,9 @@ import { ExpressionsBuiltinName } from "@/printer/model"
 import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Unary } from "./operator"
 
-export type Input = Unary.Omit("operand") & {
-    emit: EmitState,
-    value: u32
-}
+export type Input = Unary.Omit("operand") & { emit: EmitState, value: u32 }
 
-export type Output = {
-    emit: EmitState,
-    value: u32
-}
+export type Output = { emit: EmitState, value: u32 }
 
 export default function (in: Input): Output {
     const { emit } = in
@@ -27,10 +21,7 @@ export default function (in: Input): Output {
     const cast = builtin({
         state: ctx0,
         name: ExpressionsBuiltinName.As,
-        arguments: [
-            in.type_expr,
-            in.value
-        ]
+        arguments: [in.type_expr, in.value]
     })
 
     requireAllocation(cast.state.valid)
@@ -46,8 +37,5 @@ export default function (in: Input): Output {
         }
     })
 
-    return {
-        emit: published.state,
-        value: cast.id
-    }
+    return { emit: published.state, value: cast.id }
 }

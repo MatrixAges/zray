@@ -4,11 +4,7 @@ import type { Control } from "core/control_table/model"
 import type { FunctionOutput } from "@/zx/modules/artifact/remapping"
 import type { Attributes, Entry } from "./model"
 
-export type Input = {
-    body?: FunctionOutput,
-    control?: Control,
-    attributes?: Attributes
-}
+export type Input = { body?: FunctionOutput, control?: Control, attributes?: Attributes }
 
 export type Output = Entry
 
@@ -16,10 +12,7 @@ export default function (in: Input): Output {
     const { body, control, attributes } = in
 
     if (body.is_null || attributes.is_null) {
-        return {
-            ...empty({}),
-            recursive: null
-        }
+        return { ...empty({}), recursive: null }
     }
 
     return {

@@ -6,10 +6,7 @@ import nativeOwner from "./native_owner"
 
 import type { TypeSource as Input } from "./model"
 
-export type Output = {
-    valid: bool,
-    positions: u64?[]
-}
+export type Output = { valid: bool, positions: u64?[] }
 
 export default function (in: Input): Output {
     const origins = in.origins
@@ -26,17 +23,10 @@ export default function (in: Input): Output {
     )
 
     if (condition) {
-        return {
-            valid: false,
-            positions: empty
-        }
+        return { valid: false, positions: empty }
     }
 
-    const shape = loop({
-        origins,
-        index: 0,
-        valid: true
-    }, {
+    const shape = loop({ origins, index: 0, valid: true }, {
         while: current => current.valid && current.index < current.origins.ids.length,
         next: current => {
             const code = current.origins.kinds[current.index]
@@ -51,10 +41,7 @@ export default function (in: Input): Output {
     })
 
     if (!shape.valid) {
-        return {
-            valid: false,
-            positions: empty
-        }
+        return { valid: false, positions: empty }
     }
 
     const absent: u64? = null
@@ -104,8 +91,5 @@ export default function (in: Input): Output {
         }
     })
 
-    return {
-        valid: result.valid,
-        positions: result.positions
-    }
+    return { valid: result.valid, positions: result.positions }
 }

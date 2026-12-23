@@ -1,10 +1,6 @@
 import type { Run } from "../model"
 
-export type Input = {
-    runs: Run[],
-    start: u16,
-    end: u16
-}
+export type Input = { runs: Run[], start: u16, end: u16 }
 
 export type Output = Run[]
 
@@ -49,11 +45,7 @@ export default function runRemoveRange(in: Input): Output {
     return body
 }
 
-function appendSplit(
-    out: Run[],
-    r: Run,
-    span: { s32: u32, e32: u32 }
-): Run[] {
+function appendSplit(out: Run[], r: Run, span: { s32: u32, e32: u32 }): Run[] {
     const fs32: u32 = r.start
     const fe32 = fs32 + r.length
     const left: Run = { start: r.start, length: (span.s32 - fs32 - 1).try_u16.or_zero }

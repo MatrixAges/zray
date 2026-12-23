@@ -17,21 +17,14 @@ export type Input = {
     span: Span
 }
 
-export type Output = {
-    expressions: Expressions,
-    value: u32
-}
+export type Output = { expressions: Expressions, value: u32 }
 
 export default function (in: Input): Output {
     const original = in.type_id
 
     const value = append({
         table: in.expressions,
-        metadata: {
-            type_id: original,
-            span_start: in.span.start,
-            span_end: in.span.end
-        },
+        metadata: { type_id: original, span_start: in.span.start, span_end: in.span.end },
         kind: ValueKind.Reference,
         value: in.symbol
     })
@@ -57,8 +50,5 @@ export default function (in: Input): Output {
         })
     }
 
-    return {
-        expressions: result.table,
-        value: result.id
-    }
+    return { expressions: result.table, value: result.id }
 }

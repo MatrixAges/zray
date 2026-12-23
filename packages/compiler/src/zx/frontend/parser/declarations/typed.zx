@@ -17,18 +17,12 @@ export default function (in: Input): Output {
         kind: in.control.token.kind,
         word: in.control.token.word,
         symbol: in.control.token.symbol,
-        span: {
-            start: in.control.token.span.start,
-            end: in.control.token.span.end
-        },
+        span: { start: in.control.token.span.start, end: in.control.token.span.end },
         line_break: in.control.token.line_break,
         dollar: in.control.token.dollar
     }
 
-    const types = typeStep({
-        state: in.types,
-        token: token
-    })
+    const types = typeStep({ state: in.types, token: token })
 
     const index = types.control.index
 
@@ -48,11 +42,7 @@ export default function (in: Input): Output {
     }
 
     if (failed) {
-        return {
-            ...state,
-            control.phase: Phase.Done,
-            control.type_diagnostic: true
-        }
+        return { ...state, control.phase: Phase.Done, control.type_diagnostic: true }
     }
 
     if (!done) {
@@ -61,10 +51,7 @@ export default function (in: Input): Output {
 
     if (state.control.phase == Phase.MemberPayload) {
         if (state.control.token.symbol != Symbol.CloseParen) {
-            return fail({
-                state,
-                message: "expected )"
-            })
+            return fail({ state, message: "expected )" })
         }
 
         return consume({
@@ -77,10 +64,7 @@ export default function (in: Input): Output {
     }
 
     if (state.control.token.symbol == Symbol.Semicolon) {
-        return fail({
-            state,
-            message: "semicolons are not allowed in ZX"
-        })
+        return fail({ state, message: "semicolons are not allowed in ZX" })
     }
 
     const not_eof = state.control.token.kind != Kind.Eof

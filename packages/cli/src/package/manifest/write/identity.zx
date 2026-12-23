@@ -13,30 +13,18 @@ export default function (in: Input): Output {
     const { name, version, entry, library } = in
 
     const base: string[] = [
-        field({
-            key: name_key,
-            text: name
-        }),
-        field({
-            key: version_key,
-            text: version
-        })
+        field({ key: name_key, text: name }),
+        field({ key: version_key, text: version })
     ]
 
     const with_entry: string[] = match {
         entry.is_null => base,
-        _ => base.push(field({
-            key: entry_key,
-            text: entry
-        })).value
+        _ => base.push(field({ key: entry_key, text: entry })).value
     }
 
     const parts: string[] = match {
         library.is_null => with_entry,
-        _ => with_entry.push(field({
-            key: library_key,
-            text: library
-        })).value
+        _ => with_entry.push(field({ key: library_key, text: library })).value
     }
 
     return strings.join("", parts)

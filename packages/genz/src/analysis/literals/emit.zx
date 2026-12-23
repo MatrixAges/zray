@@ -28,30 +28,12 @@ export default function (in: Input): Output {
     }
 
     const value = match literal.kind {
-        ExpressionsKind.Integer => {
-            ...empty,
-            integer: [literal.integer]
-        },
-        ExpressionsKind.Float => {
-            ...empty,
-            float: [literal.float]
-        },
-        ExpressionsKind.String => {
-            ...empty,
-            string: [literal.text]
-        },
-        ExpressionsKind.Boolean => {
-            ...empty,
-            boolean: [literal.boolean]
-        },
-        ExpressionsKind.EnumLiteral => {
-            ...empty,
-            enum_literal: [literal.text]
-        },
-        ExpressionsKind.ErrorValue => {
-            ...empty,
-            error_value: [literal.text]
-        },
+        ExpressionsKind.Integer => { ...empty, integer: [literal.integer] },
+        ExpressionsKind.Float => { ...empty, float: [literal.float] },
+        ExpressionsKind.String => { ...empty, string: [literal.text] },
+        ExpressionsKind.Boolean => { ...empty, boolean: [literal.boolean] },
+        ExpressionsKind.EnumLiteral => { ...empty, enum_literal: [literal.text] },
+        ExpressionsKind.ErrorValue => { ...empty, error_value: [literal.text] },
         _ => empty
     }
 
@@ -74,9 +56,7 @@ export default function (in: Input): Output {
             builtin_name: [ExpressionsBuiltinName.As],
             builtin_arguments: [[
                 in.type_expr,
-                integers.narrow(
-                    in.base + negated.tags.length - 1
-                )
+                integers.narrow(in.base + negated.tags.length - 1)
             ]]
         },
         _ => negated

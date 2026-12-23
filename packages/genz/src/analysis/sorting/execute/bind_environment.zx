@@ -5,13 +5,7 @@ import type { Environment as Input, StatementValueOutput as Output } from "./mod
 export default function (in: Input): Output {
     const { emit, value } = in
 
-    const bound = publishOperand({
-        emit,
-        value
-    })
+    const bound = publishOperand({ emit, value })
 
-    return {
-        emit: bound.emit,
-        value: bound.pick("root", "span")
-    }
+    return { emit: bound.emit, value: bound.pick("root", "span") }
 }

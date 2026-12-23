@@ -3,10 +3,7 @@ import memory from "memory"
 
 import type { ReadColumn } from "memory"
 
-export type History = {
-    count: u64,
-    fingerprints: ReadColumn
-}
+export type History = { count: u64, fingerprints: ReadColumn }
 
 export type Input = [History, u8[]]
 
@@ -17,11 +14,7 @@ export default function (in: Input): Output {
 
     return loop(history.count, {
         while: count => count.is_not_zero && !bytes.equals(
-            memory.readFixedBytes(
-                history.fingerprints,
-                count - 1,
-                current.length
-            ),
+            memory.readFixedBytes(history.fingerprints, count - 1, current.length),
             current
         ),
         next: count => {

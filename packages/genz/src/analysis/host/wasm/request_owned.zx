@@ -23,10 +23,7 @@ import container from "./container"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const return_type = primitive({
-        state: in.tree.ast.context,
-        value: P.Void
-    })
+    const return_type = primitive({ state: in.tree.ast.context, value: P.Void })
 
     const this_type = builtin({
         state: return_type.state,
@@ -34,22 +31,11 @@ export default function (in: Input): Output {
         arguments: []
     })
 
-    const self_type_node = pointer({
-        state: this_type.state,
-        value: this_type.id
-    })
+    const self_type_node = pointer({ state: this_type.state, value: this_type.id })
 
     const deinitialized = invoke({
-        state: {
-            ...in.tree,
-            ast.context: self_type_node.state,
-            extra: in.tree.extra
-        },
-        path: [
-            self_name,
-            arena_name,
-            deinit_name
-        ],
+        state: { ...in.tree, ast.context: self_type_node.state, extra: in.tree.extra },
+        path: [self_name, arena_name, deinit_name],
         arguments: [],
         fallible: false
     })
@@ -68,10 +54,7 @@ export default function (in: Input): Output {
             extra: in.tree.extra
         },
         name: deinit_name,
-        parameters: [{
-            name: self_name,
-            value: self_type_node.id
-        }],
+        parameters: [{ name: self_name, value: self_type_node.id }],
         return_type: return_type.id,
         exported: false,
         abi_export: false
@@ -81,11 +64,7 @@ export default function (in: Input): Output {
 
     const arena_type_node = path({
         state: declared.ast.context,
-        path: [
-            std_name,
-            heap_name,
-            arena_type
-        ]
+        path: [std_name, heap_name, arena_type]
     })
 
     const fields_first = integers.narrow(declared.ast.fields.name.length)
@@ -116,9 +95,7 @@ export default function (in: Input): Output {
 
     return {
         ...container_type.state,
-        tree.ast: {
-            ...container_type.state.tree.ast,
-        },
+        tree.ast: { ...container_type.state.tree.ast },
         tree.extra: container_type.state.tree.extra,
         request_type: container_type.id
     }

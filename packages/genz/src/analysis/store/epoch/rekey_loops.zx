@@ -34,11 +34,7 @@ export type Input = {
     vals_id: u32
 }
 
-export type Output = {
-    context: Context,
-    statements: Statements,
-    loops: Loops
-}
+export type Output = { context: Context, statements: Statements, loops: Loops }
 
 export default function (in: Input): Output {
     const undef = undefinedValue(in.context)
@@ -71,53 +67,14 @@ export default function (in: Input): Output {
         right: in.one
     })
 
-    const saved_at = index({
-        state: ci_next.state,
-        target: in.saved_id,
-        index: in.ci_id
-    })
-
-    const s0 = index({
-        state: saved_at.state,
-        target: saved_at.id,
-        index: in.zero
-    })
-
-    const s1 = index({
-        state: s0.state,
-        target: saved_at.id,
-        index: in.one
-    })
-
-    const s2 = index({
-        state: s1.state,
-        target: saved_at.id,
-        index: in.two
-    })
-
-    const k_at = index({
-        state: s2.state,
-        target: in.keys_id,
-        index: in.ci_id
-    })
-
-    const k0 = index({
-        state: k_at.state,
-        target: k_at.id,
-        index: in.zero
-    })
-
-    const k1 = index({
-        state: k0.state,
-        target: k_at.id,
-        index: in.one
-    })
-
-    const v_at = index({
-        state: k1.state,
-        target: in.vals_id,
-        index: in.ci_id
-    })
+    const saved_at = index({ state: ci_next.state, target: in.saved_id, index: in.ci_id })
+    const s0 = index({ state: saved_at.state, target: saved_at.id, index: in.zero })
+    const s1 = index({ state: s0.state, target: saved_at.id, index: in.one })
+    const s2 = index({ state: s1.state, target: saved_at.id, index: in.two })
+    const k_at = index({ state: s2.state, target: in.keys_id, index: in.ci_id })
+    const k0 = index({ state: k_at.state, target: k_at.id, index: in.zero })
+    const k1 = index({ state: k0.state, target: k_at.id, index: in.one })
+    const v_at = index({ state: k1.state, target: in.vals_id, index: in.ci_id })
 
     const clear_call = invoke({
         state: v_at.state,
@@ -140,22 +97,13 @@ export default function (in: Input): Output {
         no: s0.id
     })
 
-    const new_key = tuple({
-        state: key_slot.state,
-        values: [
-            key_slot.id,
-            s1.id
-        ]
-    })
+    const new_key = tuple({ state: key_slot.state, values: [key_slot.id, s1.id] })
 
     const put_call = invoke({
         state: new_key.state,
         target: in.zx_claim,
         path: ["putAssumeCapacity"],
-        arguments: [
-            new_key.id,
-            s2.id
-        ]
+        arguments: [new_key.id, s2.id]
     })
 
     const b_saved = binding({
@@ -192,77 +140,33 @@ export default function (in: Input): Output {
 
     const w1 = open(b_ci)
 
-    const w1_0 = assignment({
-        state: w1.state,
-        target: s0.id,
-        value: k0.id
-    })
+    const w1_0 = assignment({ state: w1.state, target: s0.id, value: k0.id })
 
-    const w1_1 = assignment({
-        state: w1_0,
-        target: s1.id,
-        value: k1.id
-    })
-
-    const w1_2 = assignment({
-        state: w1_1,
-        target: s2.id,
-        value: v_at.id
-    })
-
-    const w1_inc = assignment({
-        state: w1_2,
-        target: in.ci_id,
-        value: ci_next.id
-    })
+    const w1_1 = assignment({ state: w1_0, target: s1.id, value: k1.id })
+    const w1_2 = assignment({ state: w1_1, target: s2.id, value: v_at.id })
+    const w1_inc = assignment({ state: w1_2, target: in.ci_id, value: ci_next.id })
 
     const loop1 = whileLoop({
-        scope: {
-            ...w1,
-            state: w1_inc
-        },
+        scope: { ...w1, state: w1_inc },
         columns: in.loops,
         condition: ci_lt.id
     })
 
-    const cleared = evaluate({
-        state: loop1.state,
-        value: clear_call.id,
-        discard: false
-    })
+    const cleared = evaluate({ state: loop1.state, value: clear_call.id, discard: false })
 
-    const reset_ci = assignment({
-        state: cleared,
-        target: in.ci_id,
-        value: in.zero
-    })
+    const reset_ci = assignment({ state: cleared, target: in.ci_id, value: in.zero })
 
     const w2 = open(reset_ci)
 
-    const w2_0 = evaluate({
-        state: w2.state,
-        value: put_call.id,
-        discard: false
-    })
+    const w2_0 = evaluate({ state: w2.state, value: put_call.id, discard: false })
 
-    const w2_inc = assignment({
-        state: w2_0,
-        target: in.ci_id,
-        value: ci_next.id
-    })
+    const w2_inc = assignment({ state: w2_0, target: in.ci_id, value: ci_next.id })
 
     const loop2 = whileLoop({
-        scope: {
-            ...w2,
-            state: w2_inc
-        },
+        scope: { ...w2, state: w2_inc },
         columns: loop1.columns,
         condition: ci_lt.id
     })
 
-    return {
-        context: put_call.state,
-        statements: loop2.state,
-        loops: loop2.columns
-    }
+    return { context: put_call.state, statements: loop2.state, loops: loop2.columns }
 }

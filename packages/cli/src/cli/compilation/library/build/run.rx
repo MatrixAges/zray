@@ -21,27 +21,20 @@
                 <Return
                     value={{
                         stage: Library.Stage.Analyze,
-                        exports: [{
-                            path: ".",
-                            source: $in.fallback_entry
-                        }]
+                        exports: [{ path: ".", source: $in.fallback_entry }]
                     }}
                 />
             </If>
 
             <Return
-                value={{
-                    stage: Library.Stage.Analyze
-                }}
+                value={{ stage: Library.Stage.Analyze }}
             />
         </Case>
 
         <Case value={Library.Stage.Analyze}>
             <If on={$in.accepted}>
                 <Return
-                    value={{
-                        stage: Library.Stage.Link
-                    }}
+                    value={{ stage: Library.Stage.Link }}
                 />
             </If>
         </Case>
@@ -49,10 +42,7 @@
         <Case value={Library.Stage.Link}>
             <Call
                 fn="../../cache/generation_path"
-                in={{
-                    root: $in.project_root,
-                    digest: $in.cache_digest
-                }}
+                in={{ root: $in.project_root, digest: $in.cache_digest }}
             />
 
             <Return
@@ -66,9 +56,7 @@
         <Case value={Library.Stage.Emit}>
             <If on={$in.accepted}>
                 <Return
-                    value={{
-                        stage: Library.Stage.ReadGeneration
-                    }}
+                    value={{ stage: Library.Stage.ReadGeneration }}
                 />
             </If>
         </Case>
@@ -87,9 +75,7 @@
             </If>
 
             <Return
-                value={{
-                    stage: Library.Stage.ResolveProject
-                }}
+                value={{ stage: Library.Stage.ResolveProject }}
             />
         </Case>
 
@@ -97,33 +83,21 @@
             <If on={$in.random.is_not_null}>
                 <Call
                     fn="staging"
-                    in={{
-                        cwd: $in.cwd,
-                        random: $in.random,
-                        windows: $in.windows
-                    }}
+                    in={{ cwd: $in.cwd, random: $in.random, windows: $in.windows }}
                 />
 
                 <Call
                     fn="@/standard/fs/ops.mkdir"
-                    in={{
-                        path: $ctx.staging,
-                        recursive: true
-                    }}
+                    in={{ path: $ctx.staging, recursive: true }}
                 />
 
                 <Call
                     fn="register_staging"
-                    in={{
-                        path: $ctx.staging
-                    }}
+                    in={{ path: $ctx.staging }}
                 />
 
                 <Return
-                    value={{
-                        stage: Library.Stage.StageFiles,
-                        staging: $ctx.staging
-                    }}
+                    value={{ stage: Library.Stage.StageFiles, staging: $ctx.staging }}
                 />
             </If>
         </Case>
@@ -153,25 +127,16 @@
         <Case value={Library.Stage.Publish}>
             <Call
                 fn="publication_status"
-                in={{
-                    published: $in.accepted,
-                    watching: $in.watching
-                }}
+                in={{ published: $in.accepted, watching: $in.watching }}
             />
 
             <Return
-                value={{
-                    stage: Library.Stage.Done,
-                    ...$ctx.publication_status
-                }}
+                value={{ stage: Library.Stage.Done, ...$ctx.publication_status }}
             />
         </Case>
     </Switch>
 
     <Return
-        value={{
-            stage: Library.Stage.Done,
-            completed: Compile.CommandStatus.failed
-        }}
+        value={{ stage: Library.Stage.Done, completed: Compile.CommandStatus.failed }}
     />
 </Module>

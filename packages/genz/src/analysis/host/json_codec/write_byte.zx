@@ -5,18 +5,12 @@ import { write_byte_name } from "./const"
 
 import type { State } from "./model"
 
-export type Input = {
-    state: State,
-    byte: u64
-}
+export type Input = { state: State, byte: u64 }
 
 export type Output = State
 
 export default function (in: Input): Output {
-    const literal = integer({
-        state: in.state.context,
-        value: in.byte
-    })
+    const literal = integer({ state: in.state.context, value: in.byte })
 
     const callee = field({
         state: literal.state,

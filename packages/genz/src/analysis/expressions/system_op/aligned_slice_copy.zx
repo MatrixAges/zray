@@ -114,10 +114,7 @@ export default function (in: Input): Output {
         right: src_gt_rem.id
     })
 
-    const err_val = errorValue({
-        state: oob_cond.state,
-        value: "IndexOutOfBounds".bytes
-    })
+    const err_val = errorValue({ state: oob_cond.state, value: "IndexOutOfBounds".bytes })
 
     const mutable_slice = builtin({
         state: err_val.state,
@@ -153,11 +150,7 @@ export default function (in: Input): Output {
         name: "ptr".bytes
     })
 
-    const src_ptr = field({
-        state: dst_ptr.state,
-        target: src_ref.id,
-        name: "ptr".bytes
-    })
+    const src_ptr = field({ state: dst_ptr.state, target: src_ref.id, name: "ptr".bytes })
 
     const dst_addr = builtin({
         state: src_ptr.state,

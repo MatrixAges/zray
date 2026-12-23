@@ -5,16 +5,9 @@ import memory from "memory"
 
 import type { Pending, Storage } from "./model"
 
-export type Input = {
-    registry: Storage,
-    pending: Pending,
-    text: string
-}
+export type Input = { registry: Storage, pending: Pending, text: string }
 
-export type Output = {
-    slot: u64,
-    entry: u64
-}
+export type Output = { slot: u64, entry: u64 }
 
 export default function (in: Input): Output {
     const { registry, pending, text } = in
@@ -23,10 +16,7 @@ export default function (in: Input): Output {
     const capacity = buckets.is_null ? registry.capacity : buckets.length
 
     if (capacity.is_zero) {
-        return {
-            slot: 0,
-            entry: 0
-        }
+        return { slot: 0, entry: 0 }
     }
 
     const mask = capacity - 1
@@ -39,10 +29,7 @@ export default function (in: Input): Output {
         while: state => !state.found,
         next: state => {
             const slot = state.slot
-            const item = get({
-                index: pending.slots,
-                key: slot
-            })
+            const item = get({ index: pending.slots, key: slot })
             const entry: u64 = match {
                 buckets.is_not_null => buckets[slot],
                 item.is_not_null => registry.count + item + 1,

@@ -4,9 +4,7 @@ import renderRange from "../expand_chunks"
 
 import type { ChunkBatch, Destination, Ranges } from "./model"
 
-export type Input = Destination & {
-    ranges: Ranges
-}
+export type Input = Destination & { ranges: Ranges }
 
 export type Output = ChunkBatch
 
@@ -15,20 +13,11 @@ export default function (in: Input): Output {
 
     const output: u8[] = []
 
-    const rendered = loop({
-        index: 0,
-        output
-    }, {
+    const rendered = loop({ index: 0, output }, {
         while: state => state.index < ranges.count,
         next: state => {
-            const first = readU32({
-                ...ranges.starts,
-                row: state.index
-            })
-            const count = readU32({
-                ...ranges.lengths,
-                row: state.index
-            })
+            const first = readU32({ ...ranges.starts, row: state.index })
+            const count = readU32({ ...ranges.lengths, row: state.index })
 
             if (count.is_not_zero) {
                 state.output = renderRange({

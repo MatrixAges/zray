@@ -6,11 +6,7 @@ import compressSmall from "./level_small"
 
 import type { BitWriter } from "./model"
 
-export type Input = {
-    data: u8[],
-    out: u8[],
-    level: u64
-}
+export type Input = { data: u8[], out: u8[], level: u64 }
 
 export type Output = u8[]
 
@@ -29,9 +25,5 @@ export default function compressPayload(in: Input): Output {
         return compressLevel1({ bw, src: in.data }).out
     }
 
-    return compressLevelChain({
-        bw,
-        src: in.data,
-        cfg: levelConfig(in.level)
-    }).out
+    return compressLevelChain({ bw, src: in.data, cfg: levelConfig(in.level) }).out
 }

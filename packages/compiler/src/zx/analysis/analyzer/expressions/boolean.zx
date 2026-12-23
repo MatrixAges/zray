@@ -5,11 +5,7 @@ import type { Span } from "@/zx/frontend/lexer"
 import type { Prepared } from "../model"
 import type { Result } from "./model"
 
-export type Input = {
-    state: Prepared,
-    value: bool,
-    span: Span
-}
+export type Input = { state: Prepared, value: bool, span: Span }
 
 export type Output = Result
 
@@ -24,11 +20,5 @@ export default function (in: Input): Output {
         value: in.value
     })
 
-    return {
-        state: {
-            ...in.state,
-            local.expressions: result.table
-        },
-        value: result.id
-    }
+    return { state: { ...in.state, local.expressions: result.table }, value: result.id }
 }

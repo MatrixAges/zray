@@ -10,16 +10,11 @@ export type Output = u8[]?
 export default function (in: Input): Output {
     const { source } = in
 
-    const after = loop({
-        token: nextToken(in)
-    }, {
+    const after = loop({ token: nextToken(in) }, {
         while: state => state.token.kind != Kind.End &&
             source[state.token.start] == ascii_close_paren,
         next: state => {
-            state.token = nextToken({
-                source,
-                start: state.token.end
-            })
+            state.token = nextToken({ source, start: state.token.end })
         },
         return: state => state.token
     })
@@ -28,10 +23,7 @@ export default function (in: Input): Output {
         return null
     }
 
-    const member = nextToken({
-        source,
-        start: after.end
-    })
+    const member = nextToken({ source, start: after.end })
 
     return match {
         member.kind == Kind.Identifier => bytes.slice(source, member.start, member.end),

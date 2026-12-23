@@ -21,10 +21,7 @@ export type Input = {
     file: string
 }
 
-export type Output = {
-    state: State,
-    eval: Eval
-}
+export type Output = { state: State, eval: Eval }
 
 export default function (in: Input): Output {
     const { state, exprs, types, row, operand, file } = in
@@ -32,10 +29,7 @@ export default function (in: Input): Output {
     const op = decodeUnaryOperator(exprs.rhs[row])
 
     if (op == UnaryOperator.Copy) {
-        return {
-            state,
-            eval: operand
-        }
+        return { state, eval: operand }
     }
 
     const node = state.pool.nodes[operand.value]
@@ -89,10 +83,7 @@ export default function (in: Input): Output {
     const res = evaluateUnary({
         invert: decodeUnaryOperator(exprs.rhs[row]) == UnaryOperator.Not,
         width,
-        operand: {
-            value: text,
-            safe: operand.safe
-        }
+        operand: { value: text, safe: operand.safe }
     })
 
     if (res.value.is_null) {

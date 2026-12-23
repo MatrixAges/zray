@@ -11,11 +11,7 @@ export type Output = string[]
 export default function (in: Input): Output {
     const names: string[] = []
 
-    const result = loop({
-        source: in,
-        names,
-        index: 0
-    }, {
+    const result = loop({ source: in, names, index: 0 }, {
         while: current => current.index < current.source.kinds.length,
         next: current => {
             const index = current.index
@@ -39,23 +35,14 @@ export default function (in: Input): Output {
                     const state = stateName({
                         names: current.source.names,
                         index,
-                        key: stateKey({
-                            keys: current.source.keys,
-                            index
-                        })
+                        key: stateKey({ keys: current.source.keys, index })
                     })
 
                     current.names = current.names.push(state).value
 
                     if (aggregate) {
                         current.names = current.names.push(
-                            strings.join(
-                                "",
-                                [
-                                    view_prefix,
-                                    state
-                                ]
-                            )
+                            strings.join("", [view_prefix, state])
                         ).value
                     }
                 }

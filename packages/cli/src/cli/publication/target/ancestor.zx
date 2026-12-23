@@ -8,17 +8,10 @@ export type Input = string
 export default function (in: Input): Output {
     const initial = pathParent(in) ?? in
 
-    return loop({
-        logical: initial,
-        physical: "",
-        searching: true
-    }, {
+    return loop({ logical: initial, physical: "", searching: true }, {
         while: state => state.searching,
         next: state => {
-            const physical = resolvePublicationPath([
-                state.logical,
-                true
-            ])
+            const physical = resolvePublicationPath([state.logical, true])
 
             if (physical.is_not_empty) {
                 state.physical = physical
@@ -33,9 +26,6 @@ export default function (in: Input): Output {
                 }
             }
         },
-        return: state => ({
-            path: state.physical,
-            prefix: state.logical.length
-        })
+        return: state => ({ path: state.physical, prefix: state.logical.length })
     })
 }

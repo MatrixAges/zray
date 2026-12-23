@@ -14,45 +14,18 @@ import sealSeq from "./seal_seq"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const type_t = primitive({
-        state: in.context,
-        value: P.Type
-    })
+    const type_t = primitive({ state: in.context, value: P.Type })
+    const usize_t = primitive({ state: type_t.state, value: P.Usize })
 
-    const usize_t = primitive({
-        state: type_t.state,
-        value: P.Usize
-    })
+    const t_id = identifier({ state: usize_t.state, name: "T" })
+    const val_id = identifier({ state: t_id.state, name: "value" })
 
-    const t_id = identifier({
-        state: usize_t.state,
-        name: "T"
-    })
+    const t_ptr = pointer({ state: val_id.state, value: t_id.id })
 
-    const val_id = identifier({
-        state: t_id.state,
-        name: "value"
-    })
+    const zero = integer({ state: t_ptr.state, value: 0 })
+    const one = integer({ state: zero.state, value: 1 })
 
-    const t_ptr = pointer({
-        state: val_id.state,
-        value: t_id.id
-    })
-
-    const zero = integer({
-        state: t_ptr.state,
-        value: 0
-    })
-
-    const one = integer({
-        state: zero.state,
-        value: 1
-    })
-
-    const seal_fn = identifier({
-        state: one.state,
-        name: seal_published_name.bytes
-    })
+    const seal_fn = identifier({ state: one.state, name: seal_published_name.bytes })
 
     const seq = sealSeq({
         context: seal_fn.state,
@@ -95,19 +68,12 @@ export default function (in: Input): Output {
         lits: seq.lits
     })
 
-    const suf_fn = identifier({
-        state: arr.context,
-        name: "sealUnionField"
-    })
+    const suf_fn = identifier({ state: arr.context, name: "sealUnionField" })
 
     const call_suf = call({
         state: suf_fn.state,
         callee: suf_fn.id,
-        arguments: [
-            t_id.id,
-            zero.id,
-            val_id.id
-        ],
+        arguments: [t_id.id, zero.id, val_id.id],
         fallible: false
     })
 
@@ -136,18 +102,9 @@ export default function (in: Input): Output {
             loops: arr.loops
         },
         name: seal_published_name.bytes,
-        names: [
-            "T",
-            "value"
-        ],
-        types: [
-            type_t.id,
-            t_ptr.id
-        ],
-        comptime_flags: [
-            true,
-            false
-        ],
+        names: ["T", "value"],
+        types: [type_t.id, t_ptr.id],
+        comptime_flags: [true, false],
         return_type: in.unit,
         exported: false,
         root: true

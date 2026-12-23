@@ -4,23 +4,15 @@
     <Type from="@/analysis/lower_state/emit" as="Emit" />
 
     <Args
-        in={{
-            emit: Emit.EmitState,
-            call: Argument.Call
-        }}
+        in={{ emit: Emit.EmitState, call: Argument.Call }}
         out={Argument.Outcome}
     />
 
     <Return
         value={{
             emit: $in.emit,
-            work: {
-                mode: Borrow.Mode.Auto,
-                id: $in.call.operand.or_zero
-            },
-            pending: {
-                call: $in.call
-            }
+            work: { mode: Borrow.Mode.Auto, id: $in.call.operand.or_zero },
+            pending: { call: $in.call }
         }}
     />
 </Module>

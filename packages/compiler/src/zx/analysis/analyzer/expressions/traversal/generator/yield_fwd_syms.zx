@@ -11,17 +11,9 @@ import type { Prepared } from "@/zx/analysis/analyzer/model"
 import type { StageWrapper } from "./state/model"
 import type { StagePair } from "./yield_wrap_stage"
 
-export type Input = {
-    state: Prepared,
-    v0_sym: u32,
-    wrappers: StageWrapper[]
-}
+export type Input = { state: Prepared, v0_sym: u32, wrappers: StageWrapper[] }
 
-export type Output = {
-    state: Prepared,
-    cur_sym: u32,
-    pairs: StagePair[]
-}
+export type Output = { state: Prepared, cur_sym: u32, pairs: StagePair[] }
 
 export default function (in: Input): Output {
     const empty_pairs: StagePair[] = []
@@ -61,10 +53,7 @@ export default function (in: Input): Output {
                         second: 0,
                         label: "",
                         children: [scalar_u64, in_ty],
-                        fields: {
-                            names: [],
-                            types: []
-                        },
+                        fields: { names: [], types: [] },
                         names: []
                     },
                     span: w.span
@@ -82,16 +71,9 @@ export default function (in: Input): Output {
                 cur.cur_sym = e_sym.symbol
             }
 
-            cur.pairs = cur.pairs.push({
-                in_sym,
-                out_sym: cur.cur_sym
-            }).value
+            cur.pairs = cur.pairs.push({ in_sym, out_sym: cur.cur_sym }).value
             cur.idx += 1
         },
-        return: cur => ({
-            state: cur.state,
-            cur_sym: cur.cur_sym,
-            pairs: cur.pairs
-        })
+        return: cur => ({ state: cur.state, cur_sym: cur.cur_sym, pairs: cur.pairs })
     })
 }

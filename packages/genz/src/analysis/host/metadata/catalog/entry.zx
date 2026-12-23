@@ -11,10 +11,7 @@ import namespace from "./namespace"
 
 import type { State, Module } from "./model"
 
-export type Input = {
-    state: State,
-    value: Module
-}
+export type Input = { state: State, value: Module }
 
 export type Output = State
 
@@ -28,10 +25,7 @@ export default function (in: Input): Output {
         implementation_path_name
     ]
 
-    const names = namespace({
-        state: in.state.ast.context,
-        values: in.value.namespace
-    })
+    const names = namespace({ state: in.state.ast.context, values: in.value.namespace })
 
     const values = [
         in.value.specifier,
@@ -42,11 +36,7 @@ export default function (in: Input): Output {
         in.value.implementation_path
     ]
 
-    const fields = loop({
-        context: names.state,
-        table: in.state.ast.fields,
-        index: 0
-    }, {
+    const fields = loop({ context: names.state, table: in.state.ast.fields, index: 0 }, {
         while: current => current.index < field_names.length,
         next: current => {
             const node = match {

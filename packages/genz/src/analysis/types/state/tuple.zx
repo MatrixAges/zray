@@ -13,11 +13,7 @@ export type Output = u32[]
 export default function (in: Input): Output {
     const items: u32[] = []
 
-    const children = loop({
-        index: in.first,
-        end: in.first + in.count,
-        items
-    }, {
+    const children = loop({ index: in.first, end: in.first + in.count, items }, {
         while: current => current.index < current.end,
         next: current => {
             const child: u64 = in.children[current.index]

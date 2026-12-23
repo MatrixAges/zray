@@ -9,10 +9,7 @@ import storeWrite from "./store_write"
 import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Outcome as Result, Input as Statement } from "./model"
 
-export type Input = {
-    emit: EmitState,
-    statement: Statement
-}
+export type Input = { emit: EmitState, statement: Statement }
 
 export type Output = Result
 
@@ -44,10 +41,7 @@ export default function (in: Input): Output {
             }
         }
 
-        const target = storeWrite({
-            emit,
-            slot
-        })
+        const target = storeWrite({ emit, slot })
 
         return {
             emit: target.emit,
@@ -61,7 +55,5 @@ export default function (in: Input): Output {
         }
     }
 
-    return {
-        emit
-    }
+    return { emit }
 }

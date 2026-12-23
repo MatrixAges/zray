@@ -10,10 +10,7 @@ import type { State as Input, State as Output } from "./model"
 export default function (in: Input): Output {
     const unit = makeUnit(in.tree.ast.context)
 
-    const scalar_execute_fn = path({
-        state: unit.state,
-        path: [scalar_execute]
-    })
+    const scalar_execute_fn = path({ state: unit.state, path: [scalar_execute] })
 
     const execute = call({
         state: scalar_execute_fn.state,
@@ -22,15 +19,9 @@ export default function (in: Input): Output {
         fallible: false
     })
 
-    const returned = result({
-        state: in.tree.ast.statements,
-        value: execute.id
-    })
+    const returned = result({ state: in.tree.ast.statements, value: execute.id })
 
-    const return_type = primitive({
-        state: execute.state,
-        value: P.U32
-    })
+    const return_type = primitive({ state: execute.state, value: P.U32 })
 
     const convention = text({
         state: return_type.state,
@@ -53,8 +44,5 @@ export default function (in: Input): Output {
         convention: convention.id
     })
 
-    return {
-        ...in,
-        tree: declared
-    }
+    return { ...in, tree: declared }
 }

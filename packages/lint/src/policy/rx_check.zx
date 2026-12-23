@@ -15,11 +15,7 @@ export type Output = Finding[]
 export default function (in: Input): Output {
     const source = in
 
-    const parsed = parse([
-        source,
-        "",
-        true
-    ])
+    const parsed = parse([source, "", true])
 
     const { control, tree } = parsed
 
@@ -27,17 +23,11 @@ export default function (in: Input): Output {
         return []
     }
 
-    const decoded = decode([
-        source,
-        tree.parts
-    ])
+    const decoded = decode([source, tree.parts])
 
     const empty: Finding[] = []
 
-    return loop({
-        remaining: control.result + 1,
-        items: empty
-    }, {
+    return loop({ remaining: control.result + 1, items: empty }, {
         while: state => state.remaining.is_not_zero,
         next: state => {
             state.remaining -= 1
@@ -47,10 +37,7 @@ export default function (in: Input): Output {
                 bytes.equals(source.slice(node.name.start, node.name.end), "Call")
             const end = node.attribute_start + node.attribute_count
 
-            state.items = loop({
-                row: node.attribute_start,
-                items: state.items
-            }, {
+            state.items = loop({ row: node.attribute_start, items: state.items }, {
                 while: attrs => attrs.row < end,
                 next: attrs => {
                     const attr = tree.attributes[attrs.row]
@@ -111,31 +98,19 @@ function inspect(req: {
     const deep = val.length >= 9 && bytes.startsWithText(val, 0, "../../../")
 
     const first = match {
-        boundary => items.push({
-            ...base,
-            text: encoding.decodeUtf8(val)
-        }).value,
-        deep => items.push({
-            ...base,
-            kind: rx_deep
-        }).value,
+        boundary => items.push({ ...base, text: encoding.decodeUtf8(val) }).value,
+        deep => items.push({ ...base, kind: rx_deep }).value,
         _ => items
     }
 
     if (selfImport(val)) {
-        return first.push({
-            ...base,
-            kind: rx_self
-        }).value
+        return first.push({ ...base, kind: rx_self }).value
     }
 
     const suffix = val.length >= 6 && bytes.startsWithText(val, val.length - 6, "/index")
 
     if (suffix || bytes.indexOfText(val, 0, "/index.").is_not_null) {
-        return first.push({
-            ...base,
-            kind: rx_explicit
-        }).value
+        return first.push({ ...base, kind: rx_explicit }).value
     }
 
     return first

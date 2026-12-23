@@ -13,37 +13,24 @@ export type Output = ExprState
 export default function (in: Input): Output {
     if (in.control.phase == Phase.GenericCall) {
         if (in.control.token.symbol != Symbol.OpenParen) {
-            return fail({
-                state: in,
-                code: "syntax",
-                message: "("
-            })
+            return fail({ state: in, code: "syntax", message: "(" })
         }
 
         const argument = in.control.type_argument
 
-        return startArguments({
-            state: in,
-            type_argument: argument
-        })
+        return startArguments({ state: in, type_argument: argument })
     }
 
     const token = {
         kind: in.control.token.kind,
         word: in.control.token.word,
         symbol: in.control.token.symbol,
-        span: {
-            start: in.control.token.span.start,
-            end: in.control.token.span.end
-        },
+        span: { start: in.control.token.span.start, end: in.control.token.span.end },
         line_break: in.control.token.line_break,
         dollar: in.control.token.dollar
     }
 
-    const types = typeStep({
-        state: in.types,
-        token: token
-    })
+    const types = typeStep({ state: in.types, token: token })
 
     const index = types.control.index
     const root_index = in.control.stream.is_zero ? index : in.control.root_index
@@ -78,11 +65,7 @@ export default function (in: Input): Output {
             tree: state.tree,
             types: state.types,
             frames: state.frames,
-            control: {
-                ...state.control,
-                phase: Phase.Done,
-                type_diagnostic: true
-            }
+            control: { ...state.control, phase: Phase.Done, type_diagnostic: true }
         }
     }
 
@@ -91,11 +74,7 @@ export default function (in: Input): Output {
     }
 
     if (types.control.token.symbol != Symbol.Greater) {
-        return fail({
-            state,
-            code: "syntax",
-            message: ">"
-        })
+        return fail({ state, code: "syntax", message: ">" })
     }
 
     return consume({
@@ -104,10 +83,7 @@ export default function (in: Input): Output {
             tree: state.tree,
             types: state.types,
             frames: state.frames,
-            control: {
-                ...state.control,
-                type_argument: argument
-            }
+            control: { ...state.control, type_argument: argument }
         },
         phase: Phase.GenericCall
     })

@@ -28,43 +28,27 @@ export type Input = {
     mark?: Tracker
 }
 
-export type Output = {
-    emit: LowerEmit,
-    count: u32
-}
+export type Output = { emit: LowerEmit, count: u32 }
 
 export default function (in: Input): Output {
     const { emit, callee, state, mark } = in
 
     const base_state = initialize(emitOrigin(emit))
 
-    const allocator = identifier({
-        state: base_state,
-        name: allocator_name.bytes
-    })
+    const allocator = identifier({ state: base_state, name: allocator_name.bytes })
 
-    const pointer = address({
-        state: allocator.state,
-        value: state
-    })
+    const pointer = address({ state: allocator.state, value: state })
 
     const scratch_arg = scratchArgument(pointer.state, in.scratch, allocator.id)
 
     const invoked = call({
         state: scratch_arg.state,
         callee,
-        arguments: [
-            allocator.id,
-            pointer.id,
-            scratch_arg.id
-        ],
+        arguments: [allocator.id, pointer.id, scratch_arg.id],
         fallible: true
     })
 
-    const body = expressionStatement({
-        state: invoked.state,
-        value: invoked.id
-    })
+    const body = expressionStatement({ state: invoked.state, value: invoked.id })
 
     const finalized = match {
         mark.is_not_null => assignment({
@@ -91,10 +75,7 @@ export default function (in: Input): Output {
     const after_stmt = emitPublish({
         state: after_expr,
         publication: {
-            effects: {
-                serial: finalized.serial,
-                allocation: AstAllocation.Required
-            },
+            effects: { serial: finalized.serial, allocation: AstAllocation.Required },
             statement: {
                 source: finalized.statements,
                 ownership: AstPayloadOwnership.Owned
@@ -102,28 +83,15 @@ export default function (in: Input): Output {
         }
     }).state
 
-    return {
-        emit: after_stmt,
-        count: integers.narrow(finalized.statements.tags.length)
-    }
+    return { emit: after_stmt, count: integers.narrow(finalized.statements.tags.length) }
 }
 
-function scratchArgument(
-    state: Context,
-    use_scratch: bool,
-    fallback: u32
-): Node {
+function scratchArgument(state: Context, use_scratch: bool, fallback: u32): Node {
     if (!use_scratch) {
-        return {
-            state,
-            id: fallback
-        }
+        return { state, id: fallback }
     }
 
-    const arena = identifier({
-        state,
-        name: iteration_arena_name.bytes
-    })
+    const arena = identifier({ state, name: iteration_arena_name.bytes })
 
     return method({
         state: arena.state,

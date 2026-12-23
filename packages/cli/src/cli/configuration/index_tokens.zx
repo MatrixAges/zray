@@ -10,17 +10,10 @@ export type Output = JsonToken[]
 export default function (in: Input): Output {
     const tokens: JsonToken[] = []
 
-    return loop({
-        offset: 0,
-        tokens,
-        done: false
-    }, {
+    return loop({ offset: 0, tokens, done: false }, {
         while: state => !state.done,
         next: state => {
-            const item = token({
-                source: in,
-                offset: state.offset
-            })
+            const item = token({ source: in, offset: state.offset })
 
             state.offset = item.after
 
@@ -37,10 +30,7 @@ export default function (in: Input): Output {
                     _ => JsonKind.Scalar
                 }
 
-                state.tokens = state.tokens.push({
-                    kind,
-                    text: item.text
-                }).value
+                state.tokens = state.tokens.push({ kind, text: item.text }).value
             }
         },
         return: state => state.tokens

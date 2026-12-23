@@ -9,23 +9,12 @@ export default function (in: Input): Output {
         mutex: in.mutex
     }
 
-    const lock = lockCall({
-        ...request,
-        state: in.prepared.state.context,
-        unlock: false
-    })
+    const lock = lockCall({ ...request, state: in.prepared.state.context, unlock: false })
 
-    const unlock = lockCall({
-        ...request,
-        state: lock.state,
-        unlock: true
-    })
+    const unlock = lockCall({ ...request, state: lock.state, unlock: true })
 
     return {
-        called: {
-            ...in,
-            prepared.state.context: unlock.state
-        },
+        called: { ...in, prepared.state.context: unlock.state },
         lock: lock.id,
         unlock: unlock.id
     }

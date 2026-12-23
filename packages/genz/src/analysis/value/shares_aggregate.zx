@@ -6,11 +6,7 @@ import { aggregate, unary, walkValue as walk } from "../types/reachability"
 
 import type { Table } from "core/type_table/model"
 
-export type Input = {
-    types: Table,
-    input: u32,
-    output: u32
-}
+export type Input = { types: Table, input: u32, output: u32 }
 
 export type Output = bool
 
@@ -54,30 +50,14 @@ export default function (in: Input): Output {
     }
 
     if (!input_children) {
-        return contains({
-            types: in.types,
-            parent: in.output,
-            root: in.input
-        })
+        return contains({ types: in.types, parent: in.output, root: in.input })
     }
 
     if (!output_children) {
-        return contains({
-            types: in.types,
-            parent: in.input,
-            root: in.output
-        })
+        return contains({ types: in.types, parent: in.input, root: in.output })
     }
 
-    const output = walk({
-        types: in.types,
-        start: in.output,
-        other: []
-    })
+    const output = walk({ types: in.types, start: in.output, other: [] })
 
-    return walk({
-        types: in.types,
-        start: in.input,
-        other: output.slots
-    }).found
+    return walk({ types: in.types, start: in.input, other: output.slots }).found
 }

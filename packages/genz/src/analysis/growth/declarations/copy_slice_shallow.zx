@@ -30,21 +30,10 @@ export default function (in: Input): Output {
     const t_id = symbols.element
     const alloc_id = symbols.allocator
 
-    const src = identifier({
-        state: in.context,
-        name: src_name.bytes
-    })
+    const src = identifier({ state: in.context, name: src_name.bytes })
+    const writable = identifier({ state: src.state, name: writable_name.bytes })
 
-    const writable = identifier({
-        state: src.state,
-        name: writable_name.bytes
-    })
-
-    const src_len = field({
-        state: writable.state,
-        target: src.id,
-        name: "len"
-    })
+    const src_len = field({ state: writable.state, target: src.id, name: "len" })
 
     const is_empty = binary({
         state: src_len.state,
@@ -55,10 +44,7 @@ export default function (in: Input): Output {
 
     const empty_obj = emptyObject(is_empty.state)
 
-    const empty_slice = address({
-        state: empty_obj.state,
-        value: empty_obj.id
-    })
+    const empty_slice = address({ state: empty_obj.state, value: empty_obj.id })
 
     const src_ty = builtin({
         state: empty_slice.state,
@@ -69,10 +55,7 @@ export default function (in: Input): Output {
     const elem_fn = importPath({
         state: src_ty.state,
         module: standard_name,
-        path: [
-            "meta",
-            "Elem"
-        ]
+        path: ["meta", "Elem"]
     })
 
     const src_elem_ty = call({
@@ -89,36 +72,19 @@ export default function (in: Input): Output {
         right: t_id
     })
 
-    const c_same = comptimeExpr({
-        state: same_elem.state,
-        value: same_elem.id
-    })
+    const c_same = comptimeExpr({ state: same_elem.state, value: same_elem.id })
 
-    const dupe_fn = field({
-        state: c_same.state,
-        target: alloc_id,
-        name: "dupe"
-    })
+    const dupe_fn = field({ state: c_same.state, target: alloc_id, name: "dupe" })
 
     const call_dupe = call({
         state: dupe_fn.state,
         callee: dupe_fn.id,
-        arguments: [
-            t_id,
-            src.id
-        ],
+        arguments: [t_id, src.id],
         fallible: false
     })
 
-    const try_dupe = tryValue({
-        state: call_dupe.state,
-        value: call_dupe.id
-    })
-
-    const slice_fn = identifier({
-        state: try_dupe.state,
-        name: copy_slice_name.bytes
-    })
+    const try_dupe = tryValue({ state: call_dupe.state, value: call_dupe.id })
+    const slice_fn = identifier({ state: try_dupe.state, name: copy_slice_name.bytes })
 
     const call_slice = call({
         state: slice_fn.state,
@@ -132,43 +98,28 @@ export default function (in: Input): Output {
         fallible: false
     })
 
-    const try_slice = tryValue({
-        state: call_slice.state,
-        value: call_slice.id
-    })
+    const try_slice = tryValue({ state: call_slice.state, value: call_slice.id })
 
     const empty_scope = open(in.statements)
 
     const after_empty = branch({
         scope: {
             ...empty_scope,
-            state: result({
-                state: empty_scope.state,
-                value: empty_slice.id
-            })
+            state: result({ state: empty_scope.state, value: empty_slice.id })
         },
         condition: is_empty.id
     })
 
     const yes_scope = open(after_empty)
 
-    const yes_closed = close(result({
-        state: yes_scope.state,
-        value: try_dupe.id
-    }))
+    const yes_closed = close(result({ state: yes_scope.state, value: try_dupe.id }))
 
-    const no_scope = {
-        ...yes_scope,
-        state: yes_closed.state
-    }
+    const no_scope = { ...yes_scope, state: yes_closed.state }
 
     const stmts = elseBranch({
         scope: {
             ...no_scope,
-            state: result({
-                state: no_scope.state,
-                value: try_slice.id
-            })
+            state: result({ state: no_scope.state, value: try_slice.id })
         },
         condition: c_same.id,
         yes_first: yes_closed.first,
@@ -176,11 +127,7 @@ export default function (in: Input): Output {
     })
 
     return complete({
-        state: {
-            ...in,
-            context: try_slice.state,
-            statements: stmts
-        },
+        state: { ...in, context: try_slice.state, statements: stmts },
         method: Method.CopySliceShallow
     })
 }

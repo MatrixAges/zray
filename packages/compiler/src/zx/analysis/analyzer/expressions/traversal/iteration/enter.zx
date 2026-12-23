@@ -12,16 +12,10 @@ export type Input = Work
 export type Output = Work
 
 export default function (in: Input): Output {
-    const prepared = rules({
-        source: in.source,
-        node: in.node
-    })
+    const prepared = rules({ source: in.source, node: in.node })
 
     if (prepared.diagnostic.message.is_not_empty) {
-        return {
-            ...in,
-            state.diagnostic: prepared.diagnostic
-        }
+        return { ...in, state.diagnostic: prepared.diagnostic }
     }
 
     const active_gen =
@@ -36,20 +30,14 @@ export default function (in: Input): Output {
 
     const initial_expected: u32? = match {
         prepared.result_node.is_not_null => null,
-        _ => payload({
-            types: in.state.types,
-            expected: in.expected
-        })
+        _ => payload({ types: in.state.types, expected: in.expected })
     }
 
     const tree = in.source.tree
     const initial = tree.nodes[prepared.initial]
     const untyped = initial_expected.is_null && initial.kind == ExprKind.Object
 
-    const discover = untyped && loop({
-        index: 0,
-        found: false
-    }, {
+    const discover = untyped && loop({ index: 0, found: false }, {
         while: cur => cur.index < initial.count && !cur.found,
         next: cur => {
             const field = tree.fields[tree.extra_data[initial.head + cur.index]]
@@ -76,16 +64,8 @@ export default function (in: Input): Output {
         },
         pending: [],
         readonly: null,
-        condition_captures: {
-            sources: [],
-            targets: [],
-            values: []
-        },
-        step_captures: {
-            sources: [],
-            targets: [],
-            values: []
-        },
+        condition_captures: { sources: [], targets: [], values: [] },
+        step_captures: { sources: [], targets: [], values: [] },
         gen_wrapped,
         gen_wrapper_type: 0,
         gen_user_type: 0,

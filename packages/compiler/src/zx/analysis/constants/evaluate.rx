@@ -7,10 +7,7 @@
 
     <If on={$ctx.closure.message.is_not_empty}>
         <Return
-            value={{
-                value: null,
-                diagnostic: $ctx.closure
-            }}
+            value={{ value: null, diagnostic: $ctx.closure }}
         />
     </If>
 
@@ -18,18 +15,12 @@
 
     <Call
         fn="walk"
-        in={{
-            input: $in,
-            cursor: $ctx.initial
-        }}
+        in={{ input: $in, cursor: $ctx.initial }}
     />
 
     <Call
         fn="publish"
-        in={{
-            input: $in,
-            cursor: $ctx.walk
-        }}
+        in={{ input: $in, cursor: $ctx.walk }}
     />
 
     <Return value={$ctx.publish} />

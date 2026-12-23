@@ -42,11 +42,7 @@ export default function (in: Input): Output {
         span: w.span
     })
 
-    const g_ref = reference({
-        state: s_sym.state,
-        symbol: in.gen_sym,
-        span: w.span
-    })
+    const g_ref = reference({ state: s_sym.state, symbol: in.gen_sym, span: w.span })
 
     const rem_val = projectField({
         state: g_ref.state,
@@ -55,29 +51,18 @@ export default function (in: Input): Output {
         span: w.span
     })
 
-    const one = integer({
-        state: rem_val.state,
-        value: 1,
-        span: w.span
-    })
+    const one = integer({ state: rem_val.state, value: 1, span: w.span })
 
     const next_rem = appendBinary({
         table: one.state.local.expressions,
-        metadata: {
-            type_id: scalar_u64,
-            span_start: w.span.start,
-            span_end: w.span.end
-        },
+        metadata: { type_id: scalar_u64, span_start: w.span.start, span_end: w.span.end },
         operator: BinaryOperator.Subtract,
         left: rem_val.value,
         right: one.value
     })
 
     const next_rem_sym = symbol({
-        state: {
-            ...one.state,
-            local.expressions: next_rem.table
-        },
+        state: { ...one.state, local.expressions: next_rem.table },
         name: "$take_next",
         type_id: scalar_u64,
         ownership: Ownership.Copy,
@@ -96,11 +81,7 @@ export default function (in: Input): Output {
         span: w.span
     })
 
-    const zero = integer({
-        state: rem_r2.state,
-        value: 0,
-        span: w.span
-    })
+    const zero = integer({ state: rem_r2.state, value: 0, span: w.span })
 
     const hit_zero = appendBinary({
         table: zero.state.local.expressions,
@@ -115,10 +96,7 @@ export default function (in: Input): Output {
     })
 
     const s_ref_done = reference({
-        state: {
-            ...zero.state,
-            local.expressions: hit_zero.table
-        },
+        state: { ...zero.state, local.expressions: hit_zero.table },
         symbol: s_sym.symbol,
         span: w.span
     })
@@ -143,10 +121,7 @@ export default function (in: Input): Output {
     })
 
     const s_ref_upd = reference({
-        state: {
-            ...prev_done.state,
-            local.expressions: done_or.table
-        },
+        state: { ...prev_done.state, local.expressions: done_or.table },
         symbol: s_sym.symbol,
         span: w.span
     })
@@ -174,11 +149,5 @@ export default function (in: Input): Output {
         borrows: [false, false]
     })
 
-    return {
-        state: {
-            ...upd.state,
-            local.expressions: scoped.table
-        },
-        value: scoped.id
-    }
+    return { state: { ...upd.state, local.expressions: scoped.table }, value: scoped.id }
 }

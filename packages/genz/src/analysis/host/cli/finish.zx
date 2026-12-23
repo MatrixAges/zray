@@ -15,11 +15,7 @@ import type { State as Input, State as Output } from "./model"
 export default function (in: Input): Output {
     const parameter = path({
         state: in.context,
-        path: [
-            standard_name,
-            process_name,
-            init_type
-        ]
+        path: [standard_name, process_name, init_type]
     })
 
     const fields = append({
@@ -87,10 +83,7 @@ export default function (in: Input): Output {
         statements: body.state,
         fields,
         declarations: declared.state,
-        extra: {
-            ...in.extra,
-            ...returned.table.omit("tags", "offsets")
-        },
+        extra: { ...in.extra, ...returned.table.omit("tags", "offsets") },
         valid
     }
 }

@@ -5,25 +5,15 @@ import { invalid_setter_list, missing_setter } from "./const"
 
 import type { Binding, Expression, Scope } from "./model"
 
-export type Input = {
-    expression?: Expression,
-    scope: Scope
-}
+export type Input = { expression?: Expression, scope: Scope }
 
-export type Output = {
-    binding?: Binding,
-    offset: u64,
-    message?: string
-}
+export type Output = { binding?: Binding, offset: u64, message?: string }
 
 export default function (in: Input): Output {
     const expression = in.expression
 
     if (expression.is_null) {
-        return {
-            offset: 0,
-            message: invalid_setter_list
-        }
+        return { offset: 0, message: invalid_setter_list }
     }
 
     const { source, tree } = expression
@@ -31,10 +21,7 @@ export default function (in: Input): Output {
     const root = tree.nodes[expression.root]
 
     if (root.kind != ExprKind.List || root.count != 1) {
-        return {
-            offset: 0,
-            message: invalid_setter_list
-        }
+        return { offset: 0, message: invalid_setter_list }
     }
 
     const path: u64 = tree.extra_data[root.head]

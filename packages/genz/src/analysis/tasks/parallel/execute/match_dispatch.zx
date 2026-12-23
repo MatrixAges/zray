@@ -3,10 +3,7 @@ import { MatchStage, PendingState } from "./model"
 import type { Output as ArmsOutput } from "@/analysis/match/workflow"
 import type { Dispatch as Output, MatchCursor } from "./model"
 
-export type Input = {
-    cursor: MatchCursor,
-    arms: ArmsOutput
-}
+export type Input = { cursor: MatchCursor, arms: ArmsOutput }
 
 export default function (in: Input): Output {
     const { cursor, arms } = in
@@ -23,23 +20,14 @@ export default function (in: Input): Output {
     const work = arms.work
 
     if (work.is_null) {
-        return {
-            emit: arms.emit,
-            uses_context: false,
-            uses_io: false
-        }
+        return { emit: arms.emit, uses_context: false, uses_io: false }
     }
 
     return {
         emit: arms.emit,
         uses_context: false,
         uses_io: false,
-        work: {
-            expression: {
-                id: work.children.left,
-                layout: work.children.layout
-            }
-        },
+        work: { expression: { id: work.children.left, layout: work.children.layout } },
         pending: PendingState.Match({
             ...cursor,
             pending: work,

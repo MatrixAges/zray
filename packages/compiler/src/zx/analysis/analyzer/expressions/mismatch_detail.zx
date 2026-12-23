@@ -18,10 +18,7 @@ export type Input = {
 export type Output = string
 
 export default function (in: Input): Output {
-    const int_detail = integerMismatch({
-        actual: in.actual,
-        expected: in.expected
-    })
+    const int_detail = integerMismatch({ actual: in.actual, expected: in.expected })
 
     if (int_detail.is_not_null) {
         return int_detail
@@ -33,16 +30,9 @@ export default function (in: Input): Output {
         id: in.expected
     })
 
-    const base_actual = describeType({
-        tables: in.tables,
-        origins: null,
-        id: in.actual
-    })
+    const base_actual = describeType({ tables: in.tables, origins: null, id: in.actual })
 
-    const origins: Origins = {
-        base: in.nominal_base,
-        delta: in.nominal_delta
-    }
+    const origins: Origins = { base: in.nominal_base, delta: in.nominal_delta }
 
     const need_origins =
         base_expected == base_actual ||
@@ -54,20 +44,12 @@ export default function (in: Input): Output {
         })
 
     const expected_raw = match need_origins {
-        true => describeType({
-            tables: in.tables,
-            origins,
-            id: in.expected
-        }),
+        true => describeType({ tables: in.tables, origins, id: in.expected }),
         _ => base_expected
     }
 
     const actual_raw = match need_origins {
-        true => describeType({
-            tables: in.tables,
-            origins,
-            id: in.actual
-        }),
+        true => describeType({ tables: in.tables, origins, id: in.actual }),
         _ => base_actual
     }
 
@@ -92,10 +74,7 @@ function hasDistinctOrigins(req: {
     expected: u32,
     actual: u32
 }): bool {
-    if (
-        !isNominal(req.tables, req.expected) ||
-            !isNominal(req.tables, req.actual)
-    ) {
+    if (!isNominal(req.tables, req.expected) || !isNominal(req.tables, req.actual)) {
         return false
     }
 
@@ -110,11 +89,7 @@ function hasDistinctOrigins(req: {
         return false
     }
 
-    return (
-        exp.kind != act.kind ||
-            exp.owner != act.owner ||
-            exp.member != act.member
-    )
+    return (exp.kind != act.kind || exp.owner != act.owner || exp.member != act.member)
 }
 
 function isNominal(tables: Tables, id: u32): bool {
@@ -138,11 +113,7 @@ function isNominal(tables: Tables, id: u32): bool {
 function findOrigin(origins: Origins, id: u32): Origin? {
     const none: Origin? = null
 
-    return loop({
-        pass: 0,
-        idx: 0,
-        found: none
-    }, {
+    return loop({ pass: 0, idx: 0, found: none }, {
         while: st => st.found.is_null && st.pass < 2,
         next: st => {
             const table = st.pass.is_zero ? origins.delta : origins.base

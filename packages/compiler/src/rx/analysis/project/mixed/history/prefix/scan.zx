@@ -11,10 +11,7 @@ export type Output = u64
 export default function (in: Input): Output {
     const { order, entry, end, sources, history } = in
 
-    return loop({
-        position: in.first,
-        reuse: true
-    }, {
+    return loop({ position: in.first, reuse: true }, {
         while: state => state.reuse && state.position < end,
         next: state => {
             state.reuse = probe({

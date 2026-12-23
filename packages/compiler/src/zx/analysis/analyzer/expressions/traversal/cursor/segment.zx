@@ -32,9 +32,10 @@ export default function (in: Input): Output {
         }
     }
 
-    const bad_throw = findThrow(
-        { expressions: work.state.local.expressions, first: in.first }
-    )
+    const bad_throw = findThrow({
+        expressions: work.state.local.expressions,
+        first: in.first
+    })
 
     if (bad_throw.is_not_null) {
         return {
@@ -128,13 +129,11 @@ export default function (in: Input): Output {
             return finish({...pending, points: children, arm.yes: target})
         }
 
-        const subject = reference(
-            {
-                state: work.state,
-                symbol: inputs[inputs.length - 1],
-                span: item.span
-            }
-        )
+        const subject = reference({
+            state: work.state,
+            symbol: inputs[inputs.length - 1],
+            span: item.span
+        })
 
         const cmp = rangeCondition({
             table: subject.state.local.expressions,
@@ -348,11 +347,9 @@ export default function (in: Input): Output {
         exit: head
     }
 
-    return finish(
-        {
-            ...jump,
-            points: queued.push(check).value.push(body).value,
-            arm.yes: head
-        }
-    )
+    return finish({
+        ...jump,
+        points: queued.push(check).value.push(body).value,
+        arm.yes: head
+    })
 }

@@ -1,9 +1,6 @@
 import type { ResolvedSignature } from "@/zx/analysis/analyzer/module/privates"
 
-export type Input = {
-    signatures: ResolvedSignature[],
-    index: u64
-}
+export type Input = { signatures: ResolvedSignature[], index: u64 }
 
 export type Output = {
     original: ResolvedSignature[],
@@ -16,10 +13,13 @@ export default function (in: Input): Output {
 
     const sig = in.signatures[index]
 
-    const signatures = copy(in.signatures).with(index, {
-        ...sig,
-        params: [{name: "in", span: sig.name_span, type_id: sig.input_type}]
-    })
+    const signatures = copy(in.signatures).with(
+        index,
+        {
+            ...sig,
+            params: [{name: "in", span: sig.name_span, type_id: sig.input_type}]
+        }
+    )
 
     return {original: in.signatures, index, signatures}
 }

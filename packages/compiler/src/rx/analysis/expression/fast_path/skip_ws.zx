@@ -1,16 +1,11 @@
-export type Input = {
-    src: u8[],
-    start: u64
-}
+export type Input = { src: u8[], start: u64 }
 
 export type Output = u64
 
 export default function (in: Input): Output {
     const { src, start } = in
 
-    return loop({
-        pos: start
-    }, {
+    return loop({ pos: start }, {
         while: state => match {
             state.pos < src.length => match src[state.pos] {
                 ' ' => true,

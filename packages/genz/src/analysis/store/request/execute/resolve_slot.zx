@@ -35,11 +35,7 @@ export default function (in: Input): Output {
     const args = parameters(in.context)
     const values: u32[] = []
 
-    const slots = loop({
-        state: args.state,
-        values,
-        row: 0
-    }, {
+    const slots = loop({ state: args.state, values, row: 0 }, {
         while: current => current.row < in.source.objects.count,
         next: current => {
             const slot = field({
@@ -54,21 +50,11 @@ export default function (in: Input): Output {
         }
     })
 
-    const table = tuple({
-        state: slots.state,
-        values: slots.values
-    })
+    const table = tuple({ state: slots.state, values: slots.values })
 
-    const slot = index({
-        state: table.state,
-        target: table.id,
-        index: args.slot
-    })
+    const slot = index({ state: table.state, target: table.id, index: args.slot })
 
-    const current = dereference({
-        state: slot.state,
-        value: slot.id
-    })
+    const current = dereference({ state: slot.state, value: slot.id })
 
     const version_type = builtin({
         state: current.state,
@@ -89,28 +75,16 @@ export default function (in: Input): Output {
         right: current_type.id
     })
 
-    const same_type = comptimeValue({
-        state: type_match.state,
-        value: type_match.id
-    })
+    const same_type = comptimeValue({ state: type_match.state, value: type_match.id })
 
     const equal = standard({
         state: same_type.state,
-        path: [
-            meta_name,
-            "eql"
-        ],
-        arguments: [
-            current.id,
-            args.version
-        ],
+        path: [meta_name, "eql"],
+        arguments: [current.id, args.version],
         fallible: false
     })
 
-    const mismatch = boolean({
-        state: equal.state,
-        value: false
-    })
+    const mismatch = boolean({ state: equal.state, value: false })
 
     const same = conditional({
         state: mismatch.state,
@@ -125,10 +99,7 @@ export default function (in: Input): Output {
         arguments: [slot.id]
     })
 
-    const missing = integer({
-        state: address.state,
-        value: 0
-    })
+    const missing = integer({ state: address.state, value: 0 })
 
     const resolved = conditional({
         state: missing.state,
@@ -141,22 +112,11 @@ export default function (in: Input): Output {
         state: {
             ...in,
             context: resolved.state,
-            statements: result({
-                state: in.statements,
-                value: resolved.id
-            })
+            statements: result({ state: in.statements, value: resolved.id })
         },
         name: resolve_method.bytes,
-        names: [
-            self_name.bytes,
-            slot_parameter.bytes,
-            version_parameter.bytes
-        ],
-        types: [
-            in.request_pointer,
-            args.word,
-            args.any
-        ],
+        names: [self_name.bytes, slot_parameter.bytes, version_parameter.bytes],
+        types: [in.request_pointer, args.word, args.any],
         return_type: args.word,
         comptime_parameter: 1
     })

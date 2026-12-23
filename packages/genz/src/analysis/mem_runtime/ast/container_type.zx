@@ -12,10 +12,7 @@ export type Input = {
 }
 
 export default function (in: Input): Output {
-    const appended = appendFields({
-        state: in.state,
-        fields: in.fields
-    })
+    const appended = appendFields({ state: in.state, fields: in.fields })
 
     const s = appended.state
 
@@ -40,10 +37,7 @@ export default function (in: Input): Output {
         id: res.id,
         state: {
             ...s,
-            extra: {
-                ...s.extra,
-                ...res.table.omit("tags", "offsets")
-            },
+            extra: { ...s.extra, ...res.table.omit("tags", "offsets") },
             context.expressions: {
                 ...s.context.expressions,
                 ...res.table.pick("tags", "offsets")

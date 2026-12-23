@@ -19,10 +19,7 @@ export default function (in: Input): Output {
         next: state => {
             const used = in.used[state.index]
 
-            const added = loop({
-                index: 0,
-                bytes: 0
-            }, {
+            const added = loop({ index: 0, bytes: 0 }, {
                 while: current => current.index < in.nodes.length,
                 next: current => {
                     const node: u64 = in.nodes[current.index]

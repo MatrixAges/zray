@@ -14,21 +14,11 @@ export { AstPayloadOwnership } from "ast_rows"
 export { Value } from "@/analysis/entry/public"
 export { emitOrigin, emitPublish } from "@/analysis/lower_state/emit"
 
-export type Input = Alias.Omit("bases") & {
-    emit: EmitState
-}
+export type Input = Alias.Omit("bases") & { emit: EmitState }
 
-export type Facts = {
-    tasks: bool,
-    enabled: bool,
-    queries: Query[]
-}
+export type Facts = { tasks: bool, enabled: bool, queries: Query[] }
 
-export type PolicyInput = Facts & {
-    kinds: u8[],
-    input_type: u32,
-    output_type: u32
-}
+export type PolicyInput = Facts & { kinds: u8[], input_type: u32, output_type: u32 }
 
 export type Forward =
     ForwardSource.Omit("represented_output", "input_type", "output_type")
@@ -51,6 +41,4 @@ export type StateEntry = Target & {
     route: Route
 }
 
-export type ValueEntry = Target.Pick("state") & {
-    route: Route
-}
+export type ValueEntry = Target.Pick("state") & { route: Route }

@@ -7,10 +7,7 @@ import { advancePos, expectEof, fail, skipWs } from "./util"
 
 import type { State } from "./model"
 
-export type Input = {
-    state: State,
-    byte: u64
-}
+export type Input = { state: State, byte: u64 }
 
 export type Output = State
 
@@ -24,10 +21,7 @@ export default function (in: Input): Output {
         index: eof.source.pos
     })
 
-    const lit = integer({
-        state: ch.state,
-        value: in.byte
-    })
+    const lit = integer({ state: ch.state, value: in.byte })
 
     const neq = binary({
         state: lit.state,
@@ -39,27 +33,11 @@ export default function (in: Input): Output {
     const sc = open(eof.statements)
 
     const fl = fail({
-        state: {
-            ...eof,
-            context: neq.state,
-            statements: sc.state
-        },
+        state: { ...eof, context: neq.state, statements: sc.state },
         error: err_syntax
     })
 
-    const checked = branch({
-        scope: {
-            ...sc,
-            state: fl.statements
-        },
-        condition: neq.id
-    })
+    const checked = branch({ scope: { ...sc, state: fl.statements }, condition: neq.id })
 
-    return advancePos({
-        state: {
-            ...fl,
-            statements: checked
-        },
-        delta: 1
-    })
+    return advancePos({ state: { ...fl, statements: checked }, delta: 1 })
 }

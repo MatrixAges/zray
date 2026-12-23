@@ -20,20 +20,12 @@ export default function (in: Input): Output {
         observed.is_null ||
             observed.response.response.status == ProtocolStatus.BackendFailed
     ) {
-        return {
-            phase: Phase.Done,
-            status: Status.BackendFailed
-        }
+        return { phase: Phase.Done, status: Status.BackendFailed }
     }
 
     if (!observed.dependencies.complete) {
-        return {
-            phase: Phase.Done,
-            status: Status.IncompleteInputs
-        }
+        return { phase: Phase.Done, status: Status.IncompleteInputs }
     }
 
-    return {
-        phase: Phase.PublishObserved
-    }
+    return { phase: Phase.PublishObserved }
 }

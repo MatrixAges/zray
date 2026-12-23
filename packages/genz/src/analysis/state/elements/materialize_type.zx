@@ -6,22 +6,12 @@ import storage from "./storage"
 import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Source } from "./storage"
 
-export type Input = {
-    state: EmitState,
-    source: Source,
-    list: u32
-}
+export type Input = { state: EmitState, source: Source, list: u32 }
 
-export type Output = {
-    state: EmitState,
-    id: u32
-}
+export type Output = { state: EmitState, id: u32 }
 
 export default function (in: Input): Output {
-    const element = storage({
-        ...in.source,
-        list: in.list
-    })
+    const element = storage({ ...in.source, list: in.list })
 
     const materialized = emitMaterialize({
         state: in.state,
@@ -29,8 +19,5 @@ export default function (in: Input): Output {
         representation: storedType(element.table)
     })
 
-    return {
-        state: materialized.state,
-        id: materialized.id
-    }
+    return { state: materialized.state, id: materialized.id }
 }

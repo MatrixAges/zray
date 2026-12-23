@@ -26,14 +26,8 @@ export default function (in: Input): Output {
         id: result.id,
         state: {
             ...in,
-            expressions: {
-                ...in.expressions,
-                ...result.table.pick("tags", "offsets")
-            },
-            forms: {
-                ...in.forms,
-                ...result.table.omit("tags", "offsets")
-            },
+            expressions: { ...in.expressions, ...result.table.pick("tags", "offsets") },
+            forms: { ...in.forms, ...result.table.omit("tags", "offsets") },
             valid: in.valid && result.valid
         }
     }

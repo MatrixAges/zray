@@ -3,10 +3,7 @@
     <Type from="@/rx/analysis/inference/solve/span_site" as="Site" />
 
     <Args
-        in={{
-            collect: M.CollectState,
-            mod: M.ModuleInput
-        }}
+        in={{ collect: M.CollectState, mod: M.ModuleInput }}
         out={M.CollectState}
     />
 
@@ -46,11 +43,7 @@
 
     <Call
         fn="bind/validate_name"
-        in={{
-            name: $in.mod.shortcut_name,
-            task: false,
-            span: $in.mod.shortcut_span
-        }}
+        in={{ name: $in.mod.shortcut_name, task: false, span: $in.mod.shortcut_span }}
     />
 
     <If on={$ctx.validate_name.reject.is_not_null}>
@@ -81,26 +74,18 @@
                 $ctx.resolve_graph_reject.spans.binding_collisions.length,
             active_names: [],
             active_values: [],
-            in_names: [
-                $ctx.validate_name.path
-            ],
+            in_names: [$ctx.validate_name.path],
             in_values: [
                 $ctx.append_port.outputs[$in.collect.row]
             ],
-            in_spans: [
-                $in.mod.shortcut_span
-            ],
+            in_spans: [$in.mod.shortcut_span],
             parallel: false
         }}
     />
 
     <Call
         fn="bind/resolve_reject"
-        in={[
-            $ctx.resolve_graph_reject.spans,
-            $ctx.bind_result,
-            $in.mod.shortcut_span
-        ]}
+        in={[$ctx.resolve_graph_reject.spans, $ctx.bind_result, $in.mod.shortcut_span]}
     />
 
     <Return

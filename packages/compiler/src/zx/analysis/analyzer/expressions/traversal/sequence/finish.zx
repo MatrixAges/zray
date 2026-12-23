@@ -19,10 +19,7 @@ export default function (in: Input): Output {
     const fixed = frame.fixed
 
     const type_id = match {
-        fixed.is_not_null => {
-            state: in.state,
-            id: fixed
-        },
+        fixed.is_not_null => { state: in.state, id: fixed },
         _ => construct({
             state: in.state,
             candidate: {
@@ -31,10 +28,7 @@ export default function (in: Input): Output {
                 second: 0,
                 label: "",
                 children: [],
-                fields: {
-                    names: [],
-                    types: []
-                },
+                fields: { names: [], types: [] },
                 names: []
             },
             span
@@ -42,10 +36,7 @@ export default function (in: Input): Output {
     }
 
     if (type_id.state.diagnostic.message.is_not_empty) {
-        return {
-            ...in,
-            state: type_id.state
-        }
+        return { ...in, state: type_id.state }
     }
 
     const is_fixed_array =
@@ -63,21 +54,14 @@ export default function (in: Input): Output {
 
     const result = append({
         table: type_id.state.local.expressions,
-        metadata: {
-            type_id: type_id.id,
-            span_start: span.start,
-            span_end: span.end
-        },
+        metadata: { type_id: type_id.id, span_start: span.start, span_end: span.end },
         kind: sequence_kind,
         values: frame.values
     })
 
     return {
         ...in,
-        state: {
-            ...type_id.state,
-            local.expressions: result.table
-        },
+        state: { ...type_id.state, local.expressions: result.table },
         value: result.id,
         phase: Phase.Complete,
         frames.sequences: in.frames.sequences.pop().value

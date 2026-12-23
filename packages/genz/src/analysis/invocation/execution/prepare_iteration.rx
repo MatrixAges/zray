@@ -3,23 +3,13 @@
     <Type from="@/analysis/lower_state/emit" as="Emit" />
 
     <Args
-        in={{
-            emit: Emit.EmitState,
-            iteration: Call.Iteration,
-            operand_value: u32
-        }}
-        out={{
-            emit: Emit.EmitState,
-            prepared: Call.Prepared
-        }}
+        in={{ emit: Emit.EmitState, iteration: Call.Iteration, operand_value: u32 }}
+        out={{ emit: Emit.EmitState, prepared: Call.Prepared }}
     />
 
     <Call
         fn="../../aggregate/execute/publish_operand"
-        in={{
-            emit: $in.emit,
-            value: $in.operand_value
-        }}
+        in={{ emit: $in.emit, value: $in.operand_value }}
     />
 
     <Call
@@ -27,26 +17,16 @@
         in={{
             emit: $ctx.publish_operand.emit,
             value: $ctx.publish_operand.root,
-            source: {
-                ...$in.iteration.borrow,
-                root: $in.iteration.operand_type
-            }
+            source: { ...$in.iteration.borrow, root: $in.iteration.operand_type }
         }}
     />
 
     <Call
         fn="set_argument"
-        in={[
-            $in.iteration,
-            $ctx.publish_operand,
-            $ctx.execute.value
-        ]}
+        in={[$in.iteration, $ctx.publish_operand, $ctx.execute.value]}
     />
 
     <Return
-        value={{
-            emit: $ctx.execute.emit,
-            prepared: $ctx.set_argument
-        }}
+        value={{ emit: $ctx.execute.emit, prepared: $ctx.set_argument }}
     />
 </Module>

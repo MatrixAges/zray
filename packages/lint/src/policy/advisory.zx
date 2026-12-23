@@ -86,12 +86,10 @@ export default function (in: Input): Output {
         next: s => {
             const flag = ordered[s.index]
             const { start, end } = flag.span
-            const pos = locate(
-                {
-                    source: source.slice(s.offset, start),
-                    offset: start - s.offset
-                }
-            )
+            const pos = locate({
+                source: source.slice(s.offset, start),
+                offset: start - s.offset
+            })
 
             s.line += pos.line - 1
             s.column = pos.line == 1 ? s.column + pos.column - 1 : pos.column
@@ -114,8 +112,9 @@ export default function (in: Input): Output {
 function largeInput(req: Parsed): Finding[] {
     const { source, header } = req
 
-    const decl = header.declarations.find(item =>
-        bytes.equals(source.slice(item.name.start, item.name.end), "Input")
+    const decl = header.declarations.find(
+        item =>
+            bytes.equals(source.slice(item.name.start, item.name.end), "Input")
     )
 
     if (decl.is_null) {

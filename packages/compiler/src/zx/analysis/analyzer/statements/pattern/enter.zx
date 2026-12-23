@@ -22,26 +22,17 @@ export default function (in: Input): Output {
             temporary: false
         })
 
-        return {
-            ...bound.work,
-            frames: bound.work.frames.pop().value
-        }
+        return { ...bound.work, frames: bound.work.frames.pop().value }
     }
 
     if (node.kind == PatternKind.Hole) {
-        return {
-            ...in,
-            frames: in.frames.pop().value
-        }
+        return { ...in, frames: in.frames.pop().value }
     }
 
     const type_id = in.state.local.expressions.types[frame.value]
 
     const target = row({
-        tables: {
-            base: in.state.types.context.base,
-            delta: in.state.types.delta
-        },
+        tables: { base: in.state.types.context.base, delta: in.state.types.delta },
         id: type_id
     })
 
@@ -78,10 +69,7 @@ export default function (in: Input): Output {
     }
 
     const saved = match {
-        reusable({
-            expressions: in.state.local.expressions,
-            value: frame.value
-        }) => ({
+        reusable({ expressions: in.state.local.expressions, value: frame.value }) => ({
             work: in,
             value: frame.value
         }),
@@ -95,10 +83,7 @@ export default function (in: Input): Output {
 
     const empty: u64[] = []
 
-    const order = loop({
-        index: 0,
-        values: empty
-    }, {
+    const order = loop({ index: 0, values: empty }, {
         while: state => state.index < node.count,
         next: state => {
             state.values = state.values.push(

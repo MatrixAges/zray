@@ -5,10 +5,7 @@
 
     <Call
         fn="layout"
-        in={{
-            size: $in.source.length,
-            reading: false
-        }}
+        in={{ size: $in.source.length, reading: false }}
     />
 
     <If on={!$ctx.layout.accepted}>
@@ -22,29 +19,17 @@
 
     <Call
         fn="prefix"
-        in={{
-            compiler: $in.compiler,
-            key: $ctx.path.key
-        }}
+        in={{ compiler: $in.compiler, key: $ctx.path.key }}
     />
 
     <Call fn="length" in={$ctx.layout.payload_size} />
 
     <Call
         fn="assemble"
-        in={{
-            prefix: $ctx.prefix,
-            length: $ctx.length
-        }}
+        in={{ prefix: $ctx.prefix, length: $ctx.length }}
     />
 
     <Return
-        value={{
-            path: $ctx.path.path,
-            chunks: [
-                $ctx.assemble,
-                $in.source
-            ]
-        }}
+        value={{ path: $ctx.path.path, chunks: [$ctx.assemble, $in.source] }}
     />
 </Module>

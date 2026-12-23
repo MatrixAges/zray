@@ -22,82 +22,67 @@ import { unsupported_entity } from "../diagnostic/const"
 import starts from "../starts"
 import number from "./number"
 
-export type Input = {
-    source: u8[],
-    start: u64,
-    end: u64
-}
+export type Input = { source: u8[], start: u64, end: u64 }
 
-export type Output = {
-    codepoint: u64,
-    message: string
-}
+export type Output = { codepoint: u64, message: string }
 
 export default function (in: Input): Output {
     const length = in.end - in.start
 
-    if (length == xml_entity_amp.length && starts({
-        source: in.source,
-        offset: in.start,
-        text: xml_entity_amp
-    })) {
-        return {
-            codepoint: ascii_ampersand,
-            message: no_diagnostic
-        }
+    if (
+        length == xml_entity_amp.length && starts({
+            source: in.source,
+            offset: in.start,
+            text: xml_entity_amp
+        })
+    ) {
+        return { codepoint: ascii_ampersand, message: no_diagnostic }
     }
 
-    if (length == xml_entity_lt.length && starts({
-        source: in.source,
-        offset: in.start,
-        text: xml_entity_lt
-    })) {
-        return {
-            codepoint: ascii_less_than,
-            message: no_diagnostic
-        }
+    if (
+        length == xml_entity_lt.length && starts({
+            source: in.source,
+            offset: in.start,
+            text: xml_entity_lt
+        })
+    ) {
+        return { codepoint: ascii_less_than, message: no_diagnostic }
     }
 
-    if (length == xml_entity_gt.length && starts({
-        source: in.source,
-        offset: in.start,
-        text: xml_entity_gt
-    })) {
-        return {
-            codepoint: ascii_greater_than,
-            message: no_diagnostic
-        }
+    if (
+        length == xml_entity_gt.length && starts({
+            source: in.source,
+            offset: in.start,
+            text: xml_entity_gt
+        })
+    ) {
+        return { codepoint: ascii_greater_than, message: no_diagnostic }
     }
 
-    if (length == xml_entity_quot.length && starts({
-        source: in.source,
-        offset: in.start,
-        text: xml_entity_quot
-    })) {
-        return {
-            codepoint: ascii_double_quote,
-            message: no_diagnostic
-        }
+    if (
+        length == xml_entity_quot.length && starts({
+            source: in.source,
+            offset: in.start,
+            text: xml_entity_quot
+        })
+    ) {
+        return { codepoint: ascii_double_quote, message: no_diagnostic }
     }
 
-    if (length == xml_entity_apos.length && starts({
-        source: in.source,
-        offset: in.start,
-        text: xml_entity_apos
-    })) {
-        return {
-            codepoint: ascii_single_quote,
-            message: no_diagnostic
-        }
+    if (
+        length == xml_entity_apos.length && starts({
+            source: in.source,
+            offset: in.start,
+            text: xml_entity_apos
+        })
+    ) {
+        return { codepoint: ascii_single_quote, message: no_diagnostic }
     }
 
     if (
         length < xml_decimal_prefix.length + 1 || in.source[in.start] != ascii_hash
     ) {
-        return {
-            codepoint: 0,
-            message: unsupported_entity
-        }
+        return { codepoint: 0, message: unsupported_entity }
     }
 
     const hexadecimal = in.source[in.start + 1] == ascii_lower_x

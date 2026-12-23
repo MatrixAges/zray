@@ -4,10 +4,7 @@ import readNext from "./next"
 
 import type { Cursor as Input } from "./model"
 
-export type Output = {
-    after: u64,
-    error_name?: string
-}
+export type Output = { after: u64, error_name?: string }
 
 export default function (in: Input): Output {
     const close = delimiter({
@@ -18,23 +15,14 @@ export default function (in: Input): Output {
     })
 
     if (close.done) {
-        return {
-            after: close.offset,
-            error_name: close.error_name
-        }
+        return { after: close.offset, error_name: close.error_name }
     }
 
     if (in.source[close.offset] != '\"') {
-        return {
-            after: close.offset,
-            error_name: "SyntaxError"
-        }
+        return { after: close.offset, error_name: "SyntaxError" }
     }
 
-    const next = readNext({
-        source: in.source,
-        offset: close.offset
-    })
+    const next = readNext({ source: in.source, offset: close.offset })
 
     return {
         after: next.after,

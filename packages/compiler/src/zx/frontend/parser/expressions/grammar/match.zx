@@ -14,11 +14,7 @@ export type Output = ExprState
 export default function (in: Input): Output {
     if (in.control.phase == Phase.MatchEnd) {
         if (in.control.token.symbol != Symbol.CloseBrace) {
-            return fail({
-                state: in,
-                code: "syntax",
-                message: "expected }"
-            })
+            return fail({ state: in, code: "syntax", message: "expected }" })
         }
 
         return finish(takeFrame(in))
@@ -26,11 +22,7 @@ export default function (in: Input): Output {
 
     if (in.control.phase == Phase.MatchFallbackArrow) {
         if (in.control.token.symbol != Symbol.Arrow) {
-            return fail({
-                state: in,
-                code: "syntax",
-                message: "expected =>"
-            })
+            return fail({ state: in, code: "syntax", message: "expected =>" })
         }
 
         const control: ExprControl = {
@@ -108,10 +100,7 @@ export default function (in: Input): Output {
             const result = taken.state.tree.arms[last].result
 
             return finish({
-                state: {
-                    ...taken.state,
-                    control.result: result
-                },
+                state: { ...taken.state, control.result: result },
                 frame: taken.frame
             })
         }

@@ -6,19 +6,12 @@
 
     <Call
         fn="model.header"
-        in={{
-            ...$in.expressions.pick("kinds", "types"),
-            id: $in.id
-        }}
+        in={{ ...$in.expressions.pick("kinds", "types"), id: $in.id }}
     />
 
     <Call
         fn="@/analysis/types/lowering/type_expression"
-        in={{
-            state: $in.emit,
-            type_id: $ctx.header.type_id,
-            iteration: false
-        }}
+        in={{ state: $in.emit, type_id: $ctx.header.type_id, iteration: false }}
     />
 
     <Call fn="@/analysis/expressions/evaluate/kind/literal_kind" in={$ctx.header.kind} />
@@ -91,20 +84,14 @@
         />
 
         <Return
-            value={{
-                ...$ctx.start.dispatch,
-                emit: $ctx.start.emit
-            }}
+            value={{ ...$ctx.start.dispatch, emit: $ctx.start.emit }}
         />
     </If>
 
     <If on={$ctx.header.kind == Parallel.ExpressionKind.Object}>
         <Call
             module="object_run"
-            in={{
-                ...$in.omit("emit"),
-                emit: $ctx.type_expression.state
-            }}
+            in={{ ...$in.omit("emit"), emit: $ctx.type_expression.state }}
         />
 
         <Return value={$ctx.object_run} />
@@ -164,19 +151,13 @@
     <If on={$ctx.regular.read.is_not_null}>
         <Call
             fn="@/analysis/expressions/read/prepare"
-            in={{
-                ...$ctx.regular.read,
-                emit: $ctx.regular.emit
-            }}
+            in={{ ...$ctx.regular.read, emit: $ctx.regular.emit }}
         />
 
         <Call fn="@/analysis/expressions/read/dispatch" />
 
         <Return
-            value={{
-                ...$ctx.dispatch.dispatch,
-                emit: $ctx.dispatch.emit
-            }}
+            value={{ ...$ctx.dispatch.dispatch, emit: $ctx.dispatch.emit }}
         />
 
         <Else>
@@ -219,10 +200,7 @@
 
                 <Call
                     fn="@/analysis/collections/workflow/dispatch"
-                    in={{
-                        outcome: $ctx.lower,
-                        comparisons: $in.comparisons
-                    }}
+                    in={{ outcome: $ctx.lower, comparisons: $in.comparisons }}
                 />
 
                 <Return value={$ctx.dispatch} />

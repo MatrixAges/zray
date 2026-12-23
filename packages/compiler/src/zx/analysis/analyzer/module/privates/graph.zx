@@ -30,10 +30,7 @@ export default function (in: Input): Output {
 
     const empty_adj: u64[][] = []
 
-    const callers_init = loop({
-        idx: 0,
-        items: empty_adj
-    }, {
+    const callers_init = loop({ idx: 0, items: empty_adj }, {
         while: cur => cur.idx < count,
         next: cur => {
             cur.items = cur.items.push(empty_u64s).value
@@ -110,10 +107,7 @@ export default function (in: Input): Output {
                 outer.diagnostic = walk.diagnostic
             } else {
                 outer.out_deg = outer.out_deg.push(walk.seen.length).value
-                outer.callers = loop({
-                    pos: 0,
-                    callers: outer.callers
-                }, {
+                outer.callers = loop({ pos: 0, callers: outer.callers }, {
                     while: r => r.pos < walk.seen.length,
                     next: r => {
                         const target = walk.seen[r.pos]
@@ -130,16 +124,10 @@ export default function (in: Input): Output {
     })
 
     if (graph.diagnostic.message.is_not_empty) {
-        return {
-            order: empty_u64s,
-            diagnostic: graph.diagnostic
-        }
+        return { order: empty_u64s, diagnostic: graph.diagnostic }
     }
 
-    const queue = loop({
-        idx: 0,
-        items: empty_u64s
-    }, {
+    const queue = loop({ idx: 0, items: empty_u64s }, {
         while: q => q.idx < count,
         next: q => {
             if (graph.out_deg[q.idx].is_zero) {
@@ -151,11 +139,7 @@ export default function (in: Input): Output {
         return: q => q.items
     })
 
-    const topo = loop({
-        q: queue,
-        deg: graph.out_deg,
-        order: empty_u64s
-    }, {
+    const topo = loop({ q: queue, deg: graph.out_deg, order: empty_u64s }, {
         while: k => k.q.is_not_empty,
         next: k => {
             const popped = k.q.pop()
@@ -166,11 +150,7 @@ export default function (in: Input): Output {
                 k.order = k.order.push(u).value
                 const adj = graph.callers[u]
 
-                const updated = loop({
-                    pos: 0,
-                    q: k.q,
-                    deg: k.deg
-                }, {
+                const updated = loop({ pos: 0, q: k.q, deg: k.deg }, {
                     while: c => c.pos < adj.length,
                     next: c => {
                         const caller = adj[c.pos]
@@ -193,11 +173,7 @@ export default function (in: Input): Output {
     })
 
     if (topo.order.length < count) {
-        const cycle = loop({
-            idx: 0,
-            first: count,
-            has_generator: false
-        }, {
+        const cycle = loop({ idx: 0, first: count, has_generator: false }, {
             while: s => s.idx < count,
             next: s => {
                 if (topo.deg[s.idx].is_not_zero) {
@@ -231,8 +207,5 @@ export default function (in: Input): Output {
         }
     }
 
-    return {
-        order: topo.order,
-        diagnostic: empty_diag
-    }
+    return { order: topo.order, diagnostic: empty_diag }
 }

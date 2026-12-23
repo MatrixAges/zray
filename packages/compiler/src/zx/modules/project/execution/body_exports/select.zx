@@ -30,11 +30,7 @@ export default function (in: Input): Output {
                 _ => (memory.readTextColumn(functions, row, false).or_empty)
             }
 
-            const inserted = claim({
-                index: state.index,
-                key: name.bytes,
-                value: 0
-            })
+            const inserted = claim({ index: state.index, key: name.bytes, value: 0 })
 
             if (inserted.previous.is_not_null) {
                 state.duplicate = duplicateMessage(name)
@@ -45,9 +41,6 @@ export default function (in: Input): Output {
             state.index = inserted.index
             state.row += 1
         },
-        return: state => ({
-            entry: state.entry,
-            duplicate: state.duplicate
-        })
+        return: state => ({ entry: state.entry, duplicate: state.duplicate })
     })
 }

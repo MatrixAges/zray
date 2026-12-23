@@ -43,16 +43,9 @@ export default function (in: Input): Output {
         const { target, position } = in
 
         if (target.is_not_null && position.is_not_null) {
-            const indexed = emitIndex({
-                emit,
-                values: target,
-                position
-            })
+            const indexed = emitIndex({ emit, values: target, position })
 
-            return {
-                emit: indexed.emit,
-                value: indexed.value
-            }
+            return { emit: indexed.emit, value: indexed.value }
         }
 
         const operand = table.lhs[payload]
@@ -86,10 +79,7 @@ export default function (in: Input): Output {
             buffered: false
         })
 
-        return {
-            emit: measured.emit,
-            value: measured.value
-        }
+        return { emit: measured.emit, value: measured.value }
     }
 
     const tuple = kind == ExpressionKind.TupleField
@@ -107,10 +97,7 @@ export default function (in: Input): Output {
     )
 
     if (unboxed) {
-        return {
-            emit,
-            value
-        }
+        return { emit, value }
     }
 
     const name = memberName({
@@ -127,8 +114,5 @@ export default function (in: Input): Output {
         owned_name: tuple
     })
 
-    return {
-        emit: field_out.emit,
-        value: field_out.value
-    }
+    return { emit: field_out.emit, value: field_out.value }
 }

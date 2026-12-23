@@ -6,33 +6,20 @@ import mark from "./mark"
 
 import type { Scan, State as Output } from "./model"
 
-export type Input = {
-    scan: Scan,
-    id: u32,
-    type_id: u32
-}
+export type Input = { scan: Scan, id: u32, type_id: u32 }
 
 export default function (in: Input): Output {
     const state = in.scan.state
     const expressions = in.scan.source.expressions
 
     if (expressions.types[in.id] != in.type_id) {
-        return {
-            ...state,
-            valid: false
-        }
+        return { ...state, valid: false }
     }
 
-    const value = key({
-        expressions,
-        id: in.id
-    })
+    const value = key({ expressions, id: in.id })
 
     if (!value.valid) {
-        return {
-            ...state,
-            valid: false
-        }
+        return { ...state, valid: false }
     }
 
     const dense = !value.negative && value.value < dense_key_limit
@@ -56,9 +43,5 @@ export default function (in: Input): Output {
         key: value
     })
 
-    return {
-        ...state,
-        ...marked.pick("slots", "count"),
-        valid: marked.fresh
-    }
+    return { ...state, ...marked.pick("slots", "count"), valid: marked.fresh }
 }

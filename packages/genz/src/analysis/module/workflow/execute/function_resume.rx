@@ -9,10 +9,7 @@
 
         <Call
             fn="adapter_selection"
-            in={[
-                $in.source,
-                $in.resume.reply.adapter_flags
-            ]}
+            in={[$in.source, $in.resume.reply.adapter_flags]}
         />
 
         <Call fn="submit" in={Workflow.Step.Types} />
@@ -36,10 +33,7 @@
     <If on={$in.resume.state.phase == Program.Phase.Types}>
         <Call
             module="function_sections"
-            in={{
-                source: $in.source,
-                state: $in.resume.state
-            }}
+            in={{ source: $in.source, state: $in.resume.state }}
         />
 
         <Return
@@ -67,10 +61,7 @@
 
         <Call
             module="function_bodies"
-            in={{
-                source: $in.source,
-                state: $in.resume.state
-            }}
+            in={{ source: $in.source, state: $in.resume.state }}
         />
 
         <Return
@@ -85,13 +76,7 @@
     <If on={$in.resume.state.phase == Program.Phase.Suffix}>
         <Call
             module="finish"
-            in={[
-                {
-                    emit: $in.source.emit,
-                    function_file: true
-                },
-                $in.resume.reply
-            ]}
+            in={[{ emit: $in.source.emit, function_file: true }, $in.resume.reply]}
         />
 
         <Return
@@ -100,19 +85,13 @@
                 valid: true,
                 next: {
                     operation: $ctx.finish.operation,
-                    state: {
-                        ...$in.resume.state,
-                        phase: Program.Phase.Auxiliary
-                    }
+                    state: { ...$in.resume.state, phase: Program.Phase.Auxiliary }
                 }
             }}
         />
     </If>
 
     <Return
-        value={{
-            emit: $in.source.emit,
-            valid: true
-        }}
+        value={{ emit: $in.source.emit, valid: true }}
     />
 </Module>

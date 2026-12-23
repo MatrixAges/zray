@@ -9,11 +9,7 @@ import type { Block, Checker } from "./check_utf8"
 
 export type Input = u8[]
 
-export type Output = {
-    indexes: u32[],
-    count: u64,
-    status: u8
-}
+export type Output = { indexes: u32[], count: u64, status: u8 }
 
 export type Blocks = {
     pos: u64,
@@ -33,11 +29,7 @@ export type Blocks = {
 
 export default function (in: Input): Output {
     if (in.length.is_zero) {
-        return {
-            indexes: [],
-            count: 0,
-            status: 2
-        }
+        return { indexes: [], count: 0, status: 2 }
     }
 
     const len = integer.narrow(in.length)
@@ -53,11 +45,7 @@ export default function (in: Input): Output {
     const q: Block = Vec.splat(34)
     const ctrl: Block = Vec.splat(32)
 
-    const utf8: Checker = {
-        errors: zero,
-        previous: zero,
-        incomplete: zero
-    }
+    const utf8: Checker = { errors: zero, previous: zero, incomplete: zero }
 
     const initial: Blocks = {
         pos: 0,
@@ -191,10 +179,7 @@ function finish(raw: u8[], state: Blocks, len: u32): Output {
     const ctrl: Block = Vec.splat(32)
     const start: u32 = state.base -% 64
 
-    const full = loop({
-        bits: state.pending,
-        indexes: state.indexes
-    }, {
+    const full = loop({ bits: state.pending, indexes: state.indexes }, {
         while: w => w.bits.is_not_zero,
         next: w => {
             const offset: u32 = w.bits.trailing_zeros
@@ -296,10 +281,7 @@ function finish(raw: u8[], state: Blocks, len: u32): Output {
 
             s.pos = raw.length
 
-            s.indexes = loop({
-                bits,
-                indexes: s.indexes
-            }, {
+            s.indexes = loop({ bits, indexes: s.indexes }, {
                 while: w => w.bits.is_not_zero,
                 next: w => {
                     const offset: u32 = w.bits.trailing_zeros
@@ -328,9 +310,5 @@ function finish(raw: u8[], state: Blocks, len: u32): Output {
     const second = first.appendAssumeCapacity(len)
     const third = second.appendAssumeCapacity(0)
 
-    return {
-        indexes: third.appendSliceAssumeCapacity(slashes_done),
-        count,
-        status
-    }
+    return { indexes: third.appendSliceAssumeCapacity(slashes_done), count, status }
 }

@@ -48,11 +48,7 @@ export default function decodeFseTable(in: Input): Output {
                 s.count += 1
                 s.zeros_left -= 1
             } else if (s.in_zeros) {
-                const rep = readFwdBits({
-                    data: sub,
-                    bit_pos: s.bit_pos,
-                    count: 2
-                })
+                const rep = readFwdBits({ data: sub, bit_pos: s.bit_pos, count: 2 })
 
                 s.bit_pos = rep.bit_pos
 
@@ -112,18 +108,11 @@ export default function decodeFseTable(in: Input): Output {
         accuracy_log
     })
 
-    return {
-        table,
-        next_offset: in.offset + bytes_used
-    }
+    return { table, next_offset: in.offset + bytes_used }
 }
 
 function readExtraCountBit(req: ExtraCountBitInput): FwdBitOutput {
-    const extra = readFwdBits({
-        data: req.sub,
-        bit_pos: req.bit_pos,
-        count: 1
-    })
+    const extra = readFwdBits({ data: req.sub, bit_pos: req.bit_pos, count: 1 })
 
     const shift = (req.max_bits - 1) & 63
     const combined = req.small + (extra.value << shift)

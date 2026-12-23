@@ -12,10 +12,7 @@ export enum RootKind {
     Device
 }
 
-export type Root = {
-    kind: RootKind,
-    end: u64
-}
+export type Root = { kind: RootKind, end: u64 }
 
 export type Input = u8[]
 
@@ -23,20 +20,14 @@ export type Output = Root
 
 export default function (in: Input): Output {
     if (in.is_empty) {
-        return {
-            kind: RootKind.Relative,
-            end: 0
-        }
+        return { kind: RootKind.Relative, end: 0 }
     }
 
     const first = in[0]
 
     if (isSeparator(first)) {
         if (in.length < 2 || !isSeparator(in[1])) {
-            return {
-                kind: RootKind.Rooted,
-                end: 1
-            }
+            return { kind: RootKind.Rooted, end: 1 }
         }
 
         const device =
@@ -45,16 +36,10 @@ export default function (in: Input): Output {
         const device_root = device && (in.length == 3 || isSeparator(in[3]))
 
         if (device_root) {
-            return {
-                kind: RootKind.Device,
-                end: in.length == 3 ? 3 : 4
-            }
+            return { kind: RootKind.Device, end: in.length == 3 ? 3 : 4 }
         }
 
-        return {
-            kind: RootKind.Network,
-            end: network(in).end
-        }
+        return { kind: RootKind.Network, end: network(in).end }
     }
 
     const single_utf16_unit_utf8_len = match {
@@ -70,10 +55,7 @@ export default function (in: Input): Output {
         in[single_utf16_unit_utf8_len] != ascii_colon
 
     if (relative) {
-        return {
-            kind: RootKind.Relative,
-            end: 0
-        }
+        return { kind: RootKind.Relative, end: 0 }
     }
 
     const end = single_utf16_unit_utf8_len + 1

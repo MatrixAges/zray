@@ -7,29 +7,20 @@
 
     <If on={$in.continuation.is_not_null}>
         <Return
-            value={{
-                ...$in.continuation,
-                running: true
-            }}
+            value={{ ...$in.continuation, running: true }}
         />
     </If>
 
     <If on={$in.entry_path.is_not_null}>
         <Call
             module="observe_path"
-            in={{
-                registration: $in.registration,
-                path: $in.entry_path
-            }}
+            in={{ registration: $in.registration, path: $in.entry_path }}
         />
     </If>
 
     <Call
         fn="../../publication/target/ops.resolvePublicationPath"
-        in={[
-            $in.root,
-            false
-        ]}
+        in={[$in.root, false]}
     />
 
     <If on={$in.entry_path.is_not_null}>
@@ -91,11 +82,7 @@
             has_bundle: $in.bundle_files.is_not_empty,
             index: 0,
             running: true,
-            flags: {
-                valid: true,
-                dynamic_resources: false,
-                c_imports: $in.header
-            }
+            flags: { valid: true, dynamic_resources: false, c_imports: $in.header }
         }}
     />
 </Module>

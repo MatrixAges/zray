@@ -4,14 +4,9 @@ import quoteHeader from "./quote_header"
 
 import type { Input as NativePath } from "./native_path"
 
-export type Input = NativePath.Omit("extension") & {
-    header: string
-}
+export type Input = NativePath.Omit("extension") & { header: string }
 
-export type Output = {
-    path: string,
-    source: string
-}
+export type Output = { path: string, source: string }
 
 export default function (in: Input): Output {
     const { directory, name } = in
@@ -19,11 +14,7 @@ export default function (in: Input): Output {
     const include = quoteHeader(in.header)
 
     return {
-        path: nativePath({
-            directory,
-            name,
-            extension: header_extension
-        }),
+        path: nativePath({ directory, name, extension: header_extension }),
         source: `${include_prefix}${include}${line_end}`
     }
 }

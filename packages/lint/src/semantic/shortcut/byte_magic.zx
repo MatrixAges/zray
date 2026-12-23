@@ -13,10 +13,7 @@ export type Output = ShortcutIssue[]
 export default function (in: Input): Output {
     const empty: ShortcutIssue[] = []
 
-    const after_binary = loop({
-        index: 0,
-        issues: empty
-    }, {
+    const after_binary = loop({ index: 0, issues: empty }, {
         while: state => state.index < in.expr_kinds.length,
         next: state => {
             const kind = in.expr_kinds[state.index]
@@ -40,10 +37,7 @@ export default function (in: Input): Output {
         return: state => state.issues
     })
 
-    return loop({
-        index: 0,
-        issues: after_binary
-    }, {
+    return loop({ index: 0, issues: after_binary }, {
         while: state => state.index < in.control_case_values.length,
         next: state => {
             const val_id = in.control_case_values[state.index]
@@ -68,9 +62,7 @@ export default function (in: Input): Output {
 }
 
 function hasSpan(issues: ShortcutIssue[], span: Span): bool {
-    return issues.some(
-        item => item.span.start == span.start && item.span.end == span.end
-    )
+    return issues.some(item => item.span.start == span.start && item.span.end == span.end)
 }
 
 function validSpan(req: Input, index: u64): Span? {
@@ -127,11 +119,7 @@ function parseDecimalValue(text: u8[]): u64? {
         return null
     }
 
-    const parsed = loop({
-        index: 0,
-        value: 0,
-        valid: true
-    }, {
+    const parsed = loop({ index: 0, value: 0, valid: true }, {
         while: state => state.valid && state.index < text.length,
         next: state => {
             const b = text[state.index]
@@ -230,10 +218,7 @@ function collectMatch(req: Input, index: u64, issues: ShortcutIssue[]): Shortcut
         return issues
     }
 
-    const has_opcode_arm = loop({
-        idx: 0,
-        opcode: false
-    }, {
+    const has_opcode_arm = loop({ idx: 0, opcode: false }, {
         while: state => !state.opcode && state.idx < count,
         next: state => {
             const cond_id: u64 = req.expr_extra[start + 2 + state.idx]
@@ -247,11 +232,7 @@ function collectMatch(req: Input, index: u64, issues: ShortcutIssue[]): Shortcut
 
                     if (span.is_not_null) {
                         const val = parseDecimalValue(
-                            borrowU8Range(
-                                req.source,
-                                span.start,
-                                span.end - span.start
-                            )
+                            borrowU8Range(req.source, span.start, span.end - span.start)
                         )
 
                         if (val.is_not_null) {
@@ -275,10 +256,7 @@ function collectMatch(req: Input, index: u64, issues: ShortcutIssue[]): Shortcut
         return issues
     }
 
-    return loop({
-        idx: 0,
-        items: issues
-    }, {
+    return loop({ idx: 0, items: issues }, {
         while: state => state.idx < count,
         next: state => {
             const cond_id: u64 = req.expr_extra[start + 2 + state.idx]

@@ -11,11 +11,7 @@ import { minimum_capacity } from "./const"
 
 import type { Node as Output, State as Growth } from "./model"
 
-export type Input = {
-    state: Growth,
-    cap: u32,
-    needed: u32
-}
+export type Input = { state: Growth, cap: u32, needed: u32 }
 
 export default function (in: Input): Output {
     const { state } = in
@@ -28,38 +24,20 @@ export default function (in: Input): Output {
         right: symbols.two
     })
 
-    const add = importPath({
-        state: half.state,
-        module: "std",
-        path: [
-            "math",
-            "add"
-        ]
-    })
+    const add = importPath({ state: half.state, module: "std", path: ["math", "add"] })
 
     const sum = call({
         state: add.state,
         callee: add.id,
-        arguments: [
-            symbols.size,
-            in.cap,
-            half.id
-        ],
+        arguments: [symbols.size, in.cap, half.id],
         fallible: false
     })
 
-    const oom = text({
-        state: sum.state,
-        kind: E.ErrorValue,
-        value: "OutOfMemory"
-    })
+    const oom = text({ state: sum.state, kind: E.ErrorValue, value: "OutOfMemory" })
 
     const scope = open(state.statements)
 
-    const failure = close(result({
-        state: scope.state,
-        value: oom.id
-    }))
+    const failure = close(result({ state: scope.state, value: oom.id }))
 
     const checked_sum = caught({
         state: {
@@ -76,27 +54,14 @@ export default function (in: Input): Output {
         count: failure.count
     })
 
-    const minimum = integer({
-        state: checked_sum.state.context,
-        value: minimum_capacity
-    })
+    const minimum = integer({ state: checked_sum.state.context, value: minimum_capacity })
 
     const grown = builtin({
         state: minimum.state,
         name: F.Max,
-        arguments: [
-            in.needed,
-            checked_sum.id,
-            minimum.id
-        ]
+        arguments: [in.needed, checked_sum.id, minimum.id]
     })
 
-    return {
-        id: grown.id,
-        state: {
-            ...checked_sum.state,
-            context: grown.state
-        }
-    }
+    return { id: grown.id, state: { ...checked_sum.state, context: grown.state } }
 }
 

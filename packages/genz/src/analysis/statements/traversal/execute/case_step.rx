@@ -7,17 +7,11 @@
         <If on={$in.step.pending_action.literal == true}>
             <Call
                 fn="apply_case"
-                in={{
-                    step: $in.step,
-                    literal: $in.step.operand
-                }}
+                in={{ step: $in.step, literal: $in.step.operand }}
             />
 
             <Return
-                value={{
-                    ...$ctx.apply_case,
-                    emit: $in.emit
-                }}
+                value={{ ...$ctx.apply_case, emit: $in.emit }}
             />
         </If>
 
@@ -46,10 +40,7 @@
             <Call
                 module="@/analysis/expressions/evaluate/binary/resolved"
                 in={{
-                    source: {
-                        ...$in.step.pending_action.comparison,
-                        emit: $in.emit
-                    },
+                    source: { ...$in.step.pending_action.comparison, emit: $in.emit },
                     left: $in.step.pending_action.left.or_zero,
                     right: $in.step.operand
                 }}
@@ -57,17 +48,11 @@
 
             <Call
                 fn="apply_case"
-                in={{
-                    step: $in.step,
-                    comparison: $ctx.resolved.value
-                }}
+                in={{ step: $in.step, comparison: $ctx.resolved.value }}
             />
 
             <Return
-                value={{
-                    ...$ctx.apply_case,
-                    emit: $ctx.resolved.emit
-                }}
+                value={{ ...$ctx.apply_case, emit: $ctx.resolved.emit }}
             />
         </If>
     </If>
@@ -80,10 +65,7 @@
                 ...$in.step.pick("state", "child"),
                 emit: $in.emit,
                 ok: true,
-                work: {
-                    id: $ctx.case_plan.comparison.left_ir,
-                    layout: false
-                },
+                work: { id: $ctx.case_plan.comparison.left_ir, layout: false },
                 pending_action: $ctx.case_plan
             }}
         />
@@ -95,11 +77,7 @@
                 ...$in.step.pick("state", "child"),
                 emit: $in.emit,
                 ok: true,
-                work: {
-                    id: $in.step.first,
-                    layout: false,
-                    checked_regular: true
-                },
+                work: { id: $in.step.first, layout: false, checked_regular: true },
                 pending_action: $ctx.case_plan
             }}
         />
@@ -107,15 +85,10 @@
 
     <Call
         fn="apply_case"
-        in={{
-            step: $in.step
-        }}
+        in={{ step: $in.step }}
     />
 
     <Return
-        value={{
-            ...$ctx.apply_case,
-            emit: $in.emit
-        }}
+        value={{ ...$ctx.apply_case, emit: $in.emit }}
     />
 </Module>

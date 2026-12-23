@@ -7,10 +7,7 @@ import type { MemberList } from "./publication"
 
 export type Input = MemberList.Pick("source", "row")
 
-export type Output = {
-    count: u64,
-    intrinsics?: ReadColumn
-}
+export type Output = { count: u64, intrinsics?: ReadColumn }
 
 export default function (in: Input): Output {
     const { source, row } = in
@@ -19,14 +16,8 @@ export default function (in: Input): Output {
 
     const intrinsics: ReadColumn? = match {
         count.is_zero => null,
-        _ => selectColumn({
-            source: source.intrinsics,
-            row
-        })
+        _ => selectColumn({ source: source.intrinsics, row })
     }
 
-    return {
-        count,
-        intrinsics
-    }
+    return { count, intrinsics }
 }

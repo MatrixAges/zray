@@ -17,11 +17,7 @@ export type Output = Result
 
 export default function (in: Input): Output {
     if (!in.index_of) {
-        return boolean({
-            state: in.state,
-            value: false,
-            span: in.span
-        })
+        return boolean({ state: in.state, value: false, span: in.span })
     }
 
     const none = empty({
@@ -34,11 +30,5 @@ export default function (in: Input): Output {
         optional: true
     })
 
-    return {
-        state: {
-            ...in.state,
-            local.expressions: none.table
-        },
-        value: none.id
-    }
+    return { state: { ...in.state, local.expressions: none.table }, value: none.id }
 }

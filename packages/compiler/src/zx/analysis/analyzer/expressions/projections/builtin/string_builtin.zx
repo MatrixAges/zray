@@ -28,22 +28,13 @@ export default function (in: Input): Output {
                 second: 0,
                 label: "",
                 children: [],
-                fields: {
-                    names: [],
-                    types: []
-                },
+                fields: { names: [], types: [] },
                 names: []
             }
         })
 
         if (list_type.state.diagnostic.message.is_not_empty) {
-            return {
-                handled: true,
-                result: {
-                    state: list_type.state,
-                    value: 0
-                }
-            }
+            return { handled: true, result: { state: list_type.state, value: 0 } }
         }
 
         return unaryEmit({
@@ -89,10 +80,7 @@ export default function (in: Input): Output {
             operand: in.target
         })
 
-        const trimmed_state = {
-            ...in.state,
-            local.expressions: trimmed.table
-        }
+        const trimmed_state = { ...in.state, local.expressions: trimmed.table }
 
         const length = value({
             state: trimmed_state,
@@ -125,11 +113,5 @@ export default function (in: Input): Output {
         }
     }
 
-    return {
-        handled: false,
-        result: {
-            state: in.state,
-            value: 0
-        }
-    }
+    return { handled: false, result: { state: in.state, value: 0 } }
 }

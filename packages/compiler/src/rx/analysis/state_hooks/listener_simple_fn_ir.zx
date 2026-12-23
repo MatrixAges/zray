@@ -104,11 +104,7 @@ function buildReducer(req: Input, symbols: Symbols, sym_id: u32): Output {
         stores: empty_stores
     })
 
-    const set_ctrl = setter({
-        table: emptyControl(),
-        slot: 0,
-        value: call_res.id
-    })
+    const set_ctrl = setter({ table: emptyControl(), slot: 0, value: call_res.id })
 
     return finish(symbols, unit(call_res.table, req.void_type), set_ctrl)
 }
@@ -125,10 +121,7 @@ function buildPayloadTuple(req: Input, sg: Result, sym_id: u32): Result {
         table: payload.table,
         metadata: { type_id: req.reducer_input_type, span_start: 0, span_end: 0 },
         kind: SequenceKind.Tuple,
-        values: [
-            sg.id,
-            payload.id
-        ]
+        values: [sg.id, payload.id]
     })
 }
 
@@ -143,15 +136,8 @@ function unit(table: Expressions, void_type: u32): Result {
 function finish(symbols: Symbols, expr: Result, control: Control): Output {
     const value: u32? = expr.id
 
-    const ctrl = result({
-        table: control,
-        value
-    })
-
-    const blk = block({
-        table: ctrl,
-        first: 0
-    })
+    const ctrl = result({ table: control, value })
+    const blk = block({ table: ctrl, first: 0 })
 
     return {
         symbols,

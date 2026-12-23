@@ -14,15 +14,9 @@ export default function (in: Input): Output {
     return {
         emit,
         next: {
-            child: {
-                id: work.id,
-                layout: work.layout
-            },
+            child: { id: work.id, layout: work.layout },
             continuation: Continuation.Exit(
-                ExitContinuation.Projection({
-                    destination,
-                    pending: work
-                })
+                ExitContinuation.Projection({ destination, pending: work })
             )
         }
     }

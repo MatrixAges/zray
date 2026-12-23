@@ -4,10 +4,7 @@ import growthBody from "../capability/growth/body"
 
 import type { Program } from "../model"
 
-export type Input = {
-    program: Program,
-    grows: bool[]
-}
+export type Input = { program: Program, grows: bool[] }
 
 export type Output = bool[]
 
@@ -22,10 +19,7 @@ export default function (in: Input): Output {
 
     const fn_count = in.program.functions.expressions.length
 
-    return loop({
-        marks: empty,
-        slot: 0
-    }, {
+    return loop({ marks: empty, slot: 0 }, {
         while: state => state.slot <= fn_count,
         next: state => {
             const is_root = state.slot == fn_count
@@ -40,10 +34,7 @@ export default function (in: Input): Output {
                     _ => in.program.functions.expressions[state.slot]
                 }
 
-                state.marks = loop({
-                    marks: state.marks,
-                    index: 0
-                }, {
+                state.marks = loop({ marks: state.marks, index: 0 }, {
                     while: inner => inner.index < expressions.kinds.length,
                     next: inner => {
                         const target_kind = expressions.kinds[inner.index]

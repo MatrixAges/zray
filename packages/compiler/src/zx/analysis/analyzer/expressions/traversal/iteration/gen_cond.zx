@@ -46,10 +46,7 @@ export default function (in: Input): Output {
     const g_ty = in.state.local.symbols.types[gen_sym]
 
     const need_borrow = contains({
-        tables: {
-            base: in.state.types.context.base,
-            delta: in.state.types.delta
-        },
+        tables: { base: in.state.types.context.base, delta: in.state.types.delta },
         id: pair_ty,
         native_references: false
     })
@@ -62,13 +59,17 @@ export default function (in: Input): Output {
         span: in.span
     })
 
-    const p_ref_u = reference(
-        { state: cond_sym.state, symbol: cond_sym.symbol, span: in.span }
-    )
+    const p_ref_u = reference({
+        state: cond_sym.state,
+        symbol: cond_sym.symbol,
+        span: in.span
+    })
 
-    const p_ref_g = reference(
-        { state: p_ref_u.state, symbol: cond_sym.symbol, span: in.span }
-    )
+    const p_ref_g = reference({
+        state: p_ref_u.state,
+        symbol: cond_sym.symbol,
+        span: in.span
+    })
 
     const u_proj = appendProjection({
         table: p_ref_g.state.local.expressions,

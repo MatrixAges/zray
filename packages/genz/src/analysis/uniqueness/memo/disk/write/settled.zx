@@ -22,15 +22,9 @@ export default function (in: Input): Output {
     const mask = level_modulus - true_byte
     const count = memory.listLength(callees, index)
 
-    const initial: u8[][] = [
-        in.digest,
-        bytes.encodeU32Le(integers.narrow(count))
-    ]
+    const initial: u8[][] = [in.digest, bytes.encodeU32Le(integers.narrow(count))]
 
-    const collected = loop({
-        member: 0,
-        parts: initial
-    }, {
+    const collected = loop({ member: 0, parts: initial }, {
         while: state => state.member < count,
         next: state => {
             const callee = readListWord({
@@ -41,11 +35,14 @@ export default function (in: Input): Output {
             const payload =
                 memory.readListText(levels, index, state.member).bytes
 
-            const entry = bytes.join("", [
-                bytes.encodeU32Le(callee),
-                bytes.encodeU32Le(integers.narrow(payload.length)),
-                bytes.mask(payload, mask)
-            ])
+            const entry = bytes.join(
+                "",
+                [
+                    bytes.encodeU32Le(callee),
+                    bytes.encodeU32Le(integers.narrow(payload.length)),
+                    bytes.mask(payload, mask)
+                ]
+            )
 
             state.parts = state.parts.push(entry).value
             state.member += 1

@@ -2,20 +2,12 @@ import { text } from "@/zx/analysis/semantic/resolving/source"
 
 import type { Ref } from "@/zx/frontend/parser/native/model"
 
-export type Input = {
-    source: u8[],
-    refs: Ref[],
-    name: string
-}
+export type Input = { source: u8[], refs: Ref[], name: string }
 
 export type Output = bool
 
 export default function (in: Input): Output {
-    return loop({
-        pos: 0,
-        matched: false,
-        sync: false
-    }, {
+    return loop({ pos: 0, matched: false, sync: false }, {
         while: cur => !cur.matched && cur.pos < in.refs.length,
         next: cur => {
             const item = in.refs[cur.pos]

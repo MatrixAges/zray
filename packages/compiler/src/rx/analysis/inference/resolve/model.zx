@@ -34,10 +34,7 @@ export type Session = {
     base_index?: TypeHashIndex
 }
 
-export type Input = {
-    resolver: Session,
-    node: u32
-}
+export type Input = { resolver: Session, node: u32 }
 
 export type State = {
     frames: u64[],
@@ -50,9 +47,7 @@ export type State = {
     route: Route
 }
 
-export type Request = State & {
-    resolver: Session
-}
+export type Request = State & { resolver: Session }
 
 export enum StepKind {
     Complete,
@@ -90,20 +85,11 @@ export type BaseCounts = {
     names: u64
 }
 
-export type DeltaBatch = {
-    delta: TypeTable,
-    base_labels: string[]
-}
+export type DeltaBatch = { delta: TypeTable, base_labels: string[] }
 
-export type DeltaInput = {
-    resolver: Session,
-    base_counts: BaseCounts
-}
+export type DeltaInput = { resolver: Session, base_counts: BaseCounts }
 
-export type ApplyInput = {
-    resolver: Session,
-    outcome: Outcome.Omit("state")
-}
+export type ApplyInput = { resolver: Session, outcome: Outcome.Omit("state") }
 
 export type Reject = {
     node: u32,

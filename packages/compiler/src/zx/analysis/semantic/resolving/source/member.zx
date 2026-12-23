@@ -5,11 +5,7 @@ import text from "./text"
 
 import type { Source, Name } from "./model"
 
-export type Input = {
-    source: Source,
-    enumeration: u64,
-    index: u64
-}
+export type Input = { source: Source, enumeration: u64, index: u64 }
 
 export type Output = Name
 
@@ -18,11 +14,7 @@ export default function (in: Input): Output {
 
     if (native.is_not_null) {
         if (native.nodes[in.enumeration].kind == NodeKind.Capability) {
-            return {
-                text: capability_enum_member,
-                start: 0,
-                end: 0
-            }
+            return { text: capability_enum_member, start: 0, end: 0 }
         }
 
         return native.nodes[in.enumeration].names[in.index]

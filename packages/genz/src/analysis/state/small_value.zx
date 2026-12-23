@@ -3,11 +3,7 @@ import smallTable from "./small_value_table"
 
 import type { Boundaries, Program } from "../model"
 
-export type Input = {
-    program: Program,
-    boundaries: Boundaries,
-    local: bool[]
-}
+export type Input = { program: Program, boundaries: Boundaries, local: bool[] }
 
 export type Output = bool[]
 
@@ -15,10 +11,7 @@ export default function (in: Input): Output {
     const types = in.program.types
     const sized = smallTable(types)
 
-    const initial_roots: u32[] = [
-        in.boundaries.input_type,
-        in.boundaries.output_type
-    ]
+    const initial_roots: u32[] = [in.boundaries.input_type, in.boundaries.output_type]
 
     const exported_roots = loop({
         functions: in.program.functions,
@@ -70,11 +63,7 @@ export default function (in: Input): Output {
         roots
     })
 
-    return loop({
-        small: sized,
-        boundary,
-        index: 0
-    }, {
+    return loop({ small: sized, boundary, index: 0 }, {
         while: state => state.index < state.small.length,
         next: state => {
             if (state.boundary[state.index] && state.small[state.index]) {

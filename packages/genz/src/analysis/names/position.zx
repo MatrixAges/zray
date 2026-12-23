@@ -1,18 +1,11 @@
 import bytes from "std:bytes"
 
-export type Input = {
-    names: string[],
-    name: string
-}
+export type Input = { names: string[], name: string }
 
 export type Output = u64
 
 export default function (in: Input): Output {
-    return loop({
-        ...in,
-        first: 0,
-        end: in.names.length
-    }, {
+    return loop({ ...in, first: 0, end: in.names.length }, {
         while: current => current.first < current.end,
         next: current => {
             const middle = current.first + (current.end - current.first) / 2

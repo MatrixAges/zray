@@ -14,10 +14,7 @@ import type { Span } from "@/zx/frontend/lexer"
 import type { Result } from "../../model"
 import type { StageWrapper } from "./state/model"
 
-export type StagePair = {
-    in_sym: u32,
-    out_sym: u32
-}
+export type StagePair = { in_sym: u32, out_sym: u32 }
 
 export type Input = {
     state: Prepared,
@@ -34,9 +31,11 @@ export default function (in: Input): Output {
     const w = in.wrapper
 
     if (w.kind == StageKind.Map) {
-        const in_ref = reference(
-            { state: in.state, symbol: in.pair.in_sym, span: w.span }
-        )
+        const in_ref = reference({
+            state: in.state,
+            symbol: in.pair.in_sym,
+            span: w.span
+        })
 
         const p_arr = paramList(w.param)
 
@@ -71,9 +70,11 @@ export default function (in: Input): Output {
     }
 
     if (w.kind == StageKind.Filter || w.kind == StageKind.TakeWhile) {
-        const in_ref = reference(
-            { state: in.state, symbol: in.pair.in_sym, span: w.span }
-        )
+        const in_ref = reference({
+            state: in.state,
+            symbol: in.pair.in_sym,
+            span: w.span
+        })
 
         const p_arr = paramList(w.param)
 
@@ -90,11 +91,7 @@ export default function (in: Input): Output {
 
         const no_branch = match (w.kind == StageKind.Filter) {
             true => reference({ state: cond.state, symbol: in.gen_sym, span: w.span }),
-            _ => stopGenState({
-                state: cond.state,
-                gen_sym: in.gen_sym,
-                span: w.span
-            })
+            _ => stopGenState({ state: cond.state, gen_sym: in.gen_sym, span: w.span })
         }
 
         const branched = appendConditional({
@@ -129,9 +126,7 @@ export default function (in: Input): Output {
 function stopGenState(arg: { state: Prepared, gen_sym: u32, span: Span }): Result {
     const t_val = boolean({ state: arg.state, value: true, span: arg.span })
 
-    const g_ref = reference(
-        { state: t_val.state, symbol: arg.gen_sym, span: arg.span }
-    )
+    const g_ref = reference({ state: t_val.state, symbol: arg.gen_sym, span: arg.span })
 
     return updateState({
         state: g_ref.state,

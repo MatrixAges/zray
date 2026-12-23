@@ -10,11 +10,7 @@ import type { Cursor, TaskMeta } from "./collect"
 import type { Cursor as Iteration } from "./iteration"
 import type { Input, Prepared, Request as Source, Selected, Selection } from "./model"
 
-export type Prepare = {
-    source: Input,
-    selection?: Selected,
-    receipt?: Receipt
-}
+export type Prepare = { source: Input, selection?: Selected, receipt?: Receipt }
 
 export type SavedSelection = Selection.Pick(
     "changes",
@@ -32,9 +28,7 @@ export type SavedScope = Input.Omit(
     "loop_fields",
     "shared",
     "layout"
-) & {
-    selection: SavedSelection
-}
+) & { selection: SavedSelection }
 
 export type SavedSelected = Selected.Pick(
     "changes",
@@ -44,10 +38,7 @@ export type SavedSelected = Selected.Pick(
     "stacked"
 )
 
-export type SavedPrepare = {
-    source: SavedScope,
-    selection?: SavedSelected
-}
+export type SavedPrepare = { source: SavedScope, selection?: SavedSelected }
 
 export type SavedCollectCursor = Cursor.Omit(
     "source",
@@ -57,40 +48,22 @@ export type SavedCollectCursor = Cursor.Omit(
     "receipt",
     "reused",
     "forward_loop_state"
-) & {
-    source: SavedScope,
-    selection: SavedSelected
-}
+) & { source: SavedScope, selection: SavedSelected }
 
 export type SavedIterationCursor = Iteration.Omit("source", "selection") & {
     source: SavedScope,
     selection: SavedSelected
 }
 
-export type PrepareRequest = {
-    emit: EmitState,
-    bindings: Prepare
-}
+export type PrepareRequest = { emit: EmitState, bindings: Prepare }
 
-export type BindingsRequest = {
-    bindings: Prepare,
-    receipt?: Receipt
-}
+export type BindingsRequest = { bindings: Prepare, receipt?: Receipt }
 
-export type CollectRequest = {
-    cursor: Cursor,
-    receipt?: Receipt
-}
+export type CollectRequest = { cursor: Cursor, receipt?: Receipt }
 
-export type IterationRequest = {
-    iteration: Iteration,
-    receipt: Receipt
-}
+export type IterationRequest = { iteration: Iteration, receipt: Receipt }
 
-export type StartRequest = {
-    source: Source,
-    locals?: LocalsRequest
-}
+export type StartRequest = { source: Source, locals?: LocalsRequest }
 
 export enum Request {
     Start(StartRequest),
@@ -99,10 +72,7 @@ export enum Request {
     Iteration(IterationRequest)
 }
 
-export type RunInput = {
-    emit: EmitState,
-    request: Request
-}
+export type RunInput = { emit: EmitState, request: Request }
 
 export type Preparation = {
     bindings: Input,
@@ -115,25 +85,15 @@ export type Preparation = {
 
 export type PreparationMeta = Preparation.Omit("bindings")
 
-export type BindingsWork = {
-    bindings: SavedPrepare
-}
+export type BindingsWork = { bindings: SavedPrepare }
 
-export type CollectWork = {
-    cursor: SavedCollectCursor
-}
+export type CollectWork = { cursor: SavedCollectCursor }
 
-export type IterationWork = {
-    iteration: SavedIterationCursor
-}
+export type IterationWork = { iteration: SavedIterationCursor }
 
-export type ReusedResult = {
-    cursor: SavedCollectCursor
-}
+export type ReusedResult = { cursor: SavedCollectCursor }
 
-export type ExpressionResult = {
-    value: u32
-}
+export type ExpressionResult = { value: u32 }
 
 export enum Outcome {
     Prepared(SavedScope),
@@ -154,8 +114,4 @@ export type RunResult = {
     outcome: Outcome
 }
 
-export type PreparedValue = {
-    emit: EmitState,
-    value?: Prepared,
-    work?: Work
-}
+export type PreparedValue = { emit: EmitState, value?: Prepared, work?: Work }

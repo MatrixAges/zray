@@ -9,10 +9,7 @@ import { child_allocator_name } from "../../regions/const"
 import type { State as Input, Commit as Output } from "../model"
 
 export default function (in: Input): Output {
-    const changes = identifier({
-        state: in.context,
-        name: changes_name.bytes
-    })
+    const changes = identifier({ state: in.context, name: changes_name.bytes })
 
     const valid = checked(invoke({
         state: changes.state,
@@ -30,13 +27,7 @@ export default function (in: Input): Output {
     const scope = open(in.statements)
 
     const guarded = branch({
-        scope: {
-            ...scope,
-            state: result({
-                state: scope.state,
-                value: null
-            })
-        },
+        scope: { ...scope, state: result({ state: scope.state, value: null }) },
         condition: rejected.id,
         capture: null
     })
@@ -60,11 +51,7 @@ export default function (in: Input): Output {
     })
 
     return {
-        state: {
-            ...in,
-            context: child.state,
-            statements: guarded
-        },
+        state: { ...in, context: child.state, statements: guarded },
         changes: changes.id,
         parent: parent.id,
         retained: 0,

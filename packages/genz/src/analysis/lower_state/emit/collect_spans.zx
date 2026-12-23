@@ -15,10 +15,7 @@ export type Input = {
     declarations: bool
 }
 
-export type Output = {
-    emit: EmitState,
-    span: u64
-}
+export type Output = { emit: EmitState, span: u64 }
 
 export default function (in: Input): Output {
     const request: LayoutRequest = match {
@@ -61,8 +58,5 @@ export default function (in: Input): Output {
         _ => in.emit
     }
 
-    return {
-        emit: next_emit,
-        span: block.start * word_radix + block.count
-    }
+    return { emit: next_emit, span: block.start * word_radix + block.count }
 }

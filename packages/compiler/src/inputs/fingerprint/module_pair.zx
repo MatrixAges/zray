@@ -21,22 +21,13 @@ export default function (in: Input): Output {
             const path_bytes = path.bytes
             const path_len = bytes.encodeU64Le(path_bytes.length)
 
-            const shape_row = bytes.join("", [
-                path_len,
-                path_bytes
-            ])
+            const shape_row = bytes.join("", [path_len, path_bytes])
 
-            const frame_row = bytes.join("", [
-                shape_row,
-                digest
-            ])
+            const frame_row = bytes.join("", [shape_row, digest])
 
             state.frame_parts = state.frame_parts.push(frame_row).value
             state.shape_parts = state.shape_parts.push(shape_row).value
-            state.rows = state.rows.push({
-                path,
-                digest
-            }).value
+            state.rows = state.rows.push({ path, digest }).value
 
             state.position += 1
         },

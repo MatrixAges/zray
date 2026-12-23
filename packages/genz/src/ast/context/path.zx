@@ -3,20 +3,11 @@ import identifier from "./identifier"
 
 import type { State, Node as Output } from "./model"
 
-export type Input = {
-    state: State,
-    path: string[]
-}
+export type Input = { state: State, path: string[] }
 
 export default function (in: Input): Output {
     if (in.path.is_empty) {
-        return {
-            state: {
-                ...in.state,
-                valid: false
-            },
-            id: 0
-        }
+        return { state: { ...in.state, valid: false }, id: 0 }
     }
 
     const root = identifier({
@@ -24,10 +15,7 @@ export default function (in: Input): Output {
         name: in.path[0].bytes
     })
 
-    return loop({
-        node: root,
-        index: 1
-    }, {
+    return loop({ node: root, index: 1 }, {
         while: current => current.node.state.valid && current.index < in.path.length,
         next: current => {
             current.node = field({

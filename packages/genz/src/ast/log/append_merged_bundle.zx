@@ -6,10 +6,7 @@ import type { MergedAst } from "@/ast/builder"
 import type { AstState } from "@/ast/builder/state"
 import type { AstLog } from "./model"
 
-export type Input = {
-    log: AstLog,
-    bundle: MergedAst
-}
+export type Input = { log: AstLog, bundle: MergedAst }
 
 export type Output = AstLog
 
@@ -30,10 +27,7 @@ export default function (in: Input): Output {
         _ => log.state
     }
 
-    const next_state = mergeMergedAst({
-        state: with_spans,
-        bundle
-    })
+    const next_state = mergeMergedAst({ state: with_spans, bundle })
 
     return {
         ...log,

@@ -26,12 +26,7 @@ export default function (in: Input): Output {
 
     const after_fields = emitPublish({
         state: after_expr,
-        publication: {
-            field: {
-                source: output.fields,
-                borrow_text: true
-            }
-        }
+        publication: { field: { source: output.fields, borrow_text: true } }
     }).state
 
     const span_res = publishSpan({
@@ -53,11 +48,5 @@ export default function (in: Input): Output {
         }
     }).state
 
-    return {
-        emit: after_effects,
-        value: {
-            root: output.root,
-            span: span_res.span
-        }
-    }
+    return { emit: after_effects, value: { root: output.root, span: span_res.span } }
 }

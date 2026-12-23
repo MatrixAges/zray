@@ -18,10 +18,7 @@ export default function (in: Input): Output {
     const yes = stack[stack.length - 2]
     const condition = stack[stack.length - 3]
 
-    const popped = {
-        ...state,
-        stack: stack.splice(stack.length - 3, 3, []).value
-    }
+    const popped = { ...state, stack: stack.splice(stack.length - 3, 3, []).value }
 
     const made = conditional({
         table: popped.tables.expressions,
@@ -36,10 +33,7 @@ export default function (in: Input): Output {
     })
 
     const counted = append({
-        state: {
-            ...popped,
-            tables.expressions: made.table
-        },
+        state: { ...popped, tables.expressions: made.table },
         id: made.id
     })
 

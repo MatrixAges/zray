@@ -5,20 +5,11 @@ import isCapability from "./is_capability"
 
 import type { Tables } from "core/type_table/model"
 
-export type Input = {
-    tables: Tables,
-    id: u32
-}
+export type Input = { tables: Tables, id: u32 }
 
-export type Output = {
-    has_capability: bool,
-    invalid_container: bool
-}
+export type Output = { has_capability: bool, invalid_container: bool }
 
-export type WorkItem = {
-    id: u32,
-    in_invalid: bool
-}
+export type WorkItem = { id: u32, in_invalid: bool }
 
 export default function (in: Input): Output {
     const base_count = in.tables.base.kinds.length
@@ -26,10 +17,7 @@ export default function (in: Input): Output {
     const root_index: u64 = in.id
 
     if (root_index >= total) {
-        return {
-            has_capability: false,
-            invalid_container: false
-        }
+        return { has_capability: false, invalid_container: false }
     }
 
     const root_delta = root_index >= base_count
@@ -38,10 +26,7 @@ export default function (in: Input): Output {
     const root_kind = kind(root_tbl.kinds[root_local])
 
     if (root_kind == Kind.Enumeration) {
-        return {
-            has_capability: isCapability(in),
-            invalid_container: false
-        }
+        return { has_capability: isCapability(in), invalid_container: false }
     }
 
     const is_scalar = match root_kind {
@@ -57,10 +42,7 @@ export default function (in: Input): Output {
     const is_leaf = is_scalar || is_error_set || is_native_ref
 
     if (is_leaf) {
-        return {
-            has_capability: false,
-            invalid_container: false
-        }
+        return { has_capability: false, invalid_container: false }
     }
 
     const max_steps: u64 = 8192
@@ -112,10 +94,7 @@ export default function (in: Input): Output {
                         tag == Kind.Tuple
 
                     if (tag == Kind.Enumeration) {
-                        if (isCapability({
-                            tables: in.tables,
-                            id: item.id
-                        })) {
+                        if (isCapability({ tables: in.tables, id: item.id })) {
                             st.has_capability = true
 
                             if (item.in_invalid) {

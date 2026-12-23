@@ -8,10 +8,7 @@
     <If on={$ctx.skip_generator}>
         <Return
             value={{
-                state: {
-                    ...$in.state,
-                    pos: $in.state.pos + 1
-                },
+                state: { ...$in.state, pos: $in.state.pos + 1 },
                 running: $in.state.pos + 1 < $in.state.order.length
             }}
         />
@@ -70,10 +67,7 @@
     <If on={$ctx.finish.state.diagnostic.message.is_not_empty}>
         <Call
             fn="fail_one"
-            in={{
-                loop_state: $ctx.prepare_one.loop_state,
-                state: $ctx.finish.state
-            }}
+            in={{ loop_state: $ctx.prepare_one.loop_state, state: $ctx.finish.state }}
         />
 
         <Return value={$ctx.fail_one} />

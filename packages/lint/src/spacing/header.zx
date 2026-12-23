@@ -24,10 +24,7 @@ export default function (in: Input): Output {
     const constant_count = in.constants.length
     const empty_edits: Edit[] = []
 
-    const header_target = loop({
-        row: 0,
-        target: in.function_start
-    }, {
+    const header_target = loop({ row: 0, target: in.function_start }, {
         while: state => state.row < in.private_functions.length,
         next: state => {
             if (in.private_before[state.row]) {
@@ -143,11 +140,7 @@ export default function (in: Input): Output {
         return: state => state.edits
     })
 
-    return loop({
-        row: 0,
-        cursor: in.default_end,
-        edits: header_edits
-    }, {
+    return loop({ row: 0, cursor: in.default_end, edits: header_edits }, {
         while: state => state.row < in.private_functions.length,
         next: state => {
             if (!in.private_before[state.row]) {

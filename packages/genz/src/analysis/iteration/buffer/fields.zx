@@ -2,33 +2,13 @@ import { items_field, owned_field, owner_field } from "../types"
 
 import type { Columns as Output } from "@/ast/fields"
 
-export type Input = {
-    owner: u32,
-    items: u32,
-    owned: u32
-}
+export type Input = { owner: u32, items: u32, owned: u32 }
 
 export default function (in: Input): Output {
     return {
-        name: [
-            owner_field.bytes,
-            items_field.bytes,
-            owned_field.bytes
-        ],
-        value: [
-            in.owner,
-            in.items,
-            in.owned
-        ],
-        default_value: [
-            null,
-            null,
-            null
-        ],
-        comptime_parameter: [
-            false,
-            false,
-            false
-        ]
+        name: [owner_field.bytes, items_field.bytes, owned_field.bytes],
+        value: [in.owner, in.items, in.owned],
+        default_value: [null, null, null],
+        comptime_parameter: [false, false, false]
     }
 }

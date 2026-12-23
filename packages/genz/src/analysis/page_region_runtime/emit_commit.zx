@@ -24,10 +24,7 @@ import {
 import type { State } from "../map_runtime/declarations/model"
 import type { Prepared } from "./prepare"
 
-export type Input = {
-    state: State,
-    syms: Prepared
-}
+export type Input = { state: State, syms: Prepared }
 
 export type Output = State
 
@@ -62,11 +59,7 @@ export default function (in: Input): Output {
         value: off_cast.id
     })
 
-    const cnt_cast = builtin({
-        state: off_bind,
-        name: B.IntCast,
-        arguments: [p.size_id]
-    })
+    const cnt_cast = builtin({ state: off_bind, name: B.IntCast, arguments: [p.size_id] })
 
     const cnt_bind = binding({
         state: cnt_cast.state,
@@ -75,11 +68,7 @@ export default function (in: Input): Output {
         value: cnt_cast.id
     })
 
-    const len_fld = field({
-        state: cnt_bind,
-        target: p.self_id,
-        name: "length".bytes
-    })
+    const len_fld = field({ state: cnt_bind, target: p.self_id, name: "length".bytes })
 
     const off_gt = binary({
         state: len_fld.state,
@@ -127,11 +116,7 @@ export default function (in: Input): Output {
         right: p.count_id
     })
 
-    const ptr_fld = field({
-        state: end_expr.state,
-        target: p.self_id,
-        name: "ptr".bytes
-    })
+    const ptr_fld = field({ state: end_expr.state, target: p.self_id, name: "ptr".bytes })
 
     const sub_slice = slice({
         state: ptr_fld.state,

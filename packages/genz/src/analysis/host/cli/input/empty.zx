@@ -19,30 +19,14 @@ import type { State as Input, State as Output } from "../model"
 export default function (in: Input): Output {
     const process = path({
         state: in.context,
-        path: [
-            application_name,
-            requires_process_name
-        ]
+        path: [application_name, requires_process_name]
     })
 
-    const disabled = unary({
-        state: process.state,
-        operator: U.Not,
-        operand: process.id
-    })
+    const disabled = unary({ state: process.state, operator: U.Not, operand: process.id })
 
-    const length = path({
-        state: disabled.state,
-        path: [
-            args_name,
-            length_name
-        ]
-    })
+    const length = path({ state: disabled.state, path: [args_name, length_name] })
 
-    const expected = integer({
-        state: length.state,
-        value: no_input_argc
-    })
+    const expected = integer({ state: length.state, value: no_input_argc })
 
     const different = binary({
         state: expected.state,
@@ -61,17 +45,11 @@ export default function (in: Input): Output {
     const value = unit(condition.state)
 
     const body = block({
-        state: {
-            ...in,
-            context: value.state
-        },
+        state: { ...in, context: value.state },
         condition: condition.id,
         value: value.id,
         error: no_arguments_error
     })
 
-    return {
-        ...body.state,
-        empty_input: body.id
-    }
+    return { ...body.state, empty_input: body.id }
 }

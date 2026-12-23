@@ -3,22 +3,14 @@ import memory from "memory"
 
 import type { RootLayout, State } from "./model"
 
-export type Input = State & {
-    bytes: u8[],
-    offset: u64,
-    layout: RootLayout
-}
+export type Input = State & { bytes: u8[], offset: u64, layout: RootLayout }
 
 export type Output = State
 
 export default function (in: Input): Output {
     const { bytes, offset, layout } = in
 
-    const kinds = rowList({
-        row: bytes,
-        offset: offset + layout.kinds,
-        width: 1
-    })
+    const kinds = rowList({ row: bytes, offset: offset + layout.kinds, width: 1 })
 
     const lhs = memory.readColumnU32List({
         bytes,
@@ -34,11 +26,7 @@ export default function (in: Input): Output {
         stride: 0
     }, 0)
 
-    return loop({
-        row: 0,
-        needed: in.needed,
-        count: in.count
-    }, {
+    return loop({ row: 0, needed: in.needed, count: in.count }, {
         while: state => state.row < kinds.length,
         next: state => {
             if (kinds[state.row] == layout.call_kind) {

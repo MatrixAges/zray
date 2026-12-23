@@ -3,22 +3,12 @@ import { Kind } from "../../unification"
 
 import type { Graph } from "../../optional/state/model"
 
-export type Input = {
-    graph: Graph,
-    parents: u32[],
-    value: u32
-}
+export type Input = { graph: Graph, parents: u32[], value: u32 }
 
-export type Output = {
-    node: u32,
-    known?: u32
-}
+export type Output = { node: u32, known?: u32 }
 
 export default function (in: Input): Output {
-    const node = representative({
-        parents: in.parents,
-        value: in.value
-    })
+    const node = representative({ parents: in.parents, value: in.value })
 
     const index: u64 = node
 
@@ -27,8 +17,5 @@ export default function (in: Input): Output {
         _ => null
     }
 
-    return {
-        node,
-        known
-    }
+    return { node, known }
 }

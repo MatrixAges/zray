@@ -110,9 +110,7 @@ export default function (in: Input): Output {
     const va_id = identifier({ state: vb_expr.state, name: "va" })
     const vb_id = identifier({ state: va_id.state, name: "vb" })
 
-    const diff_loop = vecDiff(
-        { context: vb_id.state, left: va_id.id, right: vb_id.id }
-    )
+    const diff_loop = vecDiff({ context: vb_id.state, left: va_id.id, right: vb_id.id })
 
     const tail_cond = binary({
         state: diff_loop.state,
@@ -144,13 +142,17 @@ export default function (in: Input): Output {
         len: syms.sixteen
     })
 
-    const diff_tail = vecDiff(
-        { context: tvb_expr.state, left: va_id.id, right: vb_id.id }
-    )
+    const diff_tail = vecDiff({
+        context: tvb_expr.state,
+        left: va_id.id,
+        right: vb_id.id
+    })
 
-    const eq_tail = unary(
-        { state: diff_tail.state, operator: UOp.Not, operand: diff_tail.id }
-    )
+    const eq_tail = unary({
+        state: diff_tail.state,
+        operator: UOp.Not,
+        operand: diff_tail.id
+    })
 
     const scalar_cond = binary({
         state: eq_tail.state,
@@ -178,9 +180,7 @@ export default function (in: Input): Output {
 
     const fn_scope = open(in.statements)
 
-    const g_len = guard(
-        { state: fn_scope.state, condition: len_neq.id, value: syms.no }
-    )
+    const g_len = guard({ state: fn_scope.state, condition: len_neq.id, value: syms.no })
 
     const b_n = binding({
         state: g_len,
@@ -197,9 +197,11 @@ export default function (in: Input): Output {
         right_name: "bp"
     })
 
-    const g_ptr = guard(
-        { state: s_ptrs.statements, condition: ptr_eq.id, value: syms.yes }
-    )
+    const g_ptr = guard({
+        state: s_ptrs.statements,
+        condition: ptr_eq.id,
+        value: syms.yes
+    })
 
     const sc_simd = open(g_ptr)
     const sc_ge16 = open(sc_simd.state)
@@ -220,9 +222,7 @@ export default function (in: Input): Output {
         value: syms.no
     })
 
-    const step_64 = assignment(
-        { state: g_diff64, target: syms.i, value: i_plus_64.id }
-    )
+    const step_64 = assignment({ state: g_diff64, target: syms.i, value: i_plus_64.id })
 
     const loop_simd64 = whileLoop({
         scope: { ...w_simd64, state: step_64 },
@@ -277,19 +277,22 @@ export default function (in: Input): Output {
 
     const r_tail = result({ state: b_tvb, value: eq_tail.id })
 
-    const br_tail = branch(
-        { scope: { ...sc_tail, state: r_tail }, condition: tail_cond.id }
-    )
+    const br_tail = branch({
+        scope: { ...sc_tail, state: r_tail },
+        condition: tail_cond.id
+    })
 
     const r_simd_true = result({ state: br_tail, value: syms.yes })
 
-    const br_ge16 = branch(
-        { scope: { ...sc_ge16, state: r_simd_true }, condition: ge_16.id }
-    )
+    const br_ge16 = branch({
+        scope: { ...sc_ge16, state: r_simd_true },
+        condition: ge_16.id
+    })
 
-    const br_simd = branch(
-        { scope: { ...sc_simd, state: br_ge16 }, condition: simd_ct.id }
-    )
+    const br_simd = branch({
+        scope: { ...sc_simd, state: br_ge16 },
+        condition: simd_ct.id
+    })
 
     const b_i_b = binding({
         state: br_simd,
@@ -313,11 +316,7 @@ export default function (in: Input): Output {
     const fn_closed = close(fn_ret)
 
     return addFn({
-        state: {
-            ...s_ptrs,
-            statements: fn_closed.state,
-            whiles: loop_byte.columns
-        },
+        state: { ...s_ptrs, statements: fn_closed.state, whiles: loop_byte.columns },
         name: "eqlBytesLarge",
         params: [
             { name: "a", value: syms.u8_const_slice },

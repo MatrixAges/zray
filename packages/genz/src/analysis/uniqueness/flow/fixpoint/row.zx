@@ -3,20 +3,12 @@ import { ExpressionKind } from "core/expression_table/kinds"
 import type { Expressions } from "core/expression_table/model"
 import type { Graph } from "./model"
 
-export type Input = Graph & {
-    expressions: Expressions,
-    caller: u32,
-    fill: bool
-}
+export type Input = Graph & { expressions: Expressions, caller: u32, fill: bool }
 
 export type Output = Graph
 
 export default function (in: Input): Output {
-    return loop({
-        index: in.expressions.kinds.length,
-        first: in.first,
-        items: in.items
-    }, {
+    return loop({ index: in.expressions.kinds.length, first: in.first, items: in.items }, {
         while: row => row.index.is_not_zero,
         next: row => {
             row.index -= 1
@@ -35,9 +27,6 @@ export default function (in: Input): Output {
             }
 
         },
-        return: row => ({
-            first: row.first,
-            items: row.items
-        })
+        return: row => ({ first: row.first, items: row.items })
     })
 }

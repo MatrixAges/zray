@@ -3,20 +3,14 @@ import applyNameUpdates from "./apply_name_updates"
 import type { LowerState } from "@/analysis/lower_state"
 import type { ScopeGuardState } from "../model"
 
-export type Input = {
-    lower: LowerState,
-    guard: ScopeGuardState
-}
+export type Input = { lower: LowerState, guard: ScopeGuardState }
 
 export type Output = LowerState
 
 export default function (in: Input): Output {
     const { lower, guard } = in
 
-    const with_mutable = loop({
-        idx: 0,
-        items: copy(lower.symbols.mutable_symbols)
-    }, {
+    const with_mutable = loop({ idx: 0, items: copy(lower.symbols.mutable_symbols) }, {
         while: s => s.idx < guard.mutable_restore.length,
         next: s => {
             const entry = guard.mutable_restore[s.idx]
@@ -60,19 +54,13 @@ export default function (in: Input): Output {
 
             s.idx += 1
         },
-        return: s => ({
-            used: s.used,
-            names: s.names,
-            borrowed: s.borrowed
-        })
+        return: s => ({ used: s.used, names: s.names, borrowed: s.borrowed })
     })
 
     return {
         ...lower,
         used: restored.used,
-        names: applyNameUpdates(
-            { names: restored.names, updates: guard.names_restore }
-        ),
+        names: applyNameUpdates({ names: restored.names, updates: guard.names_restore }),
         symbols.state_symbols: match guard.has_symbols {
             true => guard.saved_state,
             _ => lower.symbols.state_symbols

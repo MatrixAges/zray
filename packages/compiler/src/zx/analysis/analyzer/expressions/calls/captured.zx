@@ -3,15 +3,9 @@ import { value as resolve } from "../../bindings"
 import type { Name } from "@/zx/analysis/semantic/resolving/source"
 import type { Prepared } from "../../model"
 
-export type Input = {
-    state: Prepared,
-    name: Name
-}
+export type Input = { state: Prepared, name: Name }
 
-export type Output = {
-    state: Prepared,
-    found: bool
-}
+export type Output = { state: Prepared, found: bool }
 
 export default function (in: Input): Output {
     const found = loop({
@@ -32,14 +26,8 @@ export default function (in: Input): Output {
     })
 
     if (!found) {
-        return {
-            state: in.state,
-            found: false
-        }
+        return { state: in.state, found: false }
     }
 
-    return {
-        state: resolve(in).state,
-        found: true
-    }
+    return { state: resolve(in).state, found: true }
 }

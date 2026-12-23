@@ -20,10 +20,7 @@ export type Input = {
     opt_elem_type_expr?: u32
 }
 
-export type Output = {
-    emit: EmitState,
-    value: u32
-}
+export type Output = { emit: EmitState, value: u32 }
 
 export default function (in: Input): Output {
     const { eval, cursor } = in
@@ -35,10 +32,7 @@ export default function (in: Input): Output {
 
         const empty_entries: EntryInput[] = []
 
-        const entries = loop({
-            index: 0,
-            items: empty_entries
-        }, {
+        const entries = loop({ index: 0, items: empty_entries }, {
             while: s => s.index < count,
             next: s => {
                 const pair = first + s.index * 2
@@ -79,17 +73,11 @@ export default function (in: Input): Output {
                     variables: out.variables,
                     ownership: AstPayloadOwnership.Owned
                 },
-                effects: effects([
-                    out.serial,
-                    count.is_positive
-                ])
+                effects: effects([out.serial, count.is_positive])
             }
         })
 
-        return {
-            emit: published.state,
-            value: out.root
-        }
+        return { emit: published.state, value: out.root }
     }
 
     const { op, first, count, lowered } = cursor
@@ -102,10 +90,7 @@ export default function (in: Input): Output {
         _ => false
     }
 
-    const expr_flags = sourceFlags({
-        id: eval.id,
-        flags: eval.projection.flags
-    })
+    const expr_flags = sourceFlags({ id: eval.id, flags: eval.projection.flags })
 
     const out = emitOperation({
         origin,
@@ -151,15 +136,9 @@ export default function (in: Input): Output {
                 variables: out.variables,
                 ownership: AstPayloadOwnership.Owned
             },
-            effects: effects([
-                out.serial,
-                mutating
-            ])
+            effects: effects([out.serial, mutating])
         }
     })
 
-    return {
-        emit: published.state,
-        value: out.root
-    }
+    return { emit: published.state, value: out.root }
 }

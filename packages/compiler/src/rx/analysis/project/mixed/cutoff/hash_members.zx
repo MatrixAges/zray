@@ -8,37 +8,20 @@ import { no_intrinsic } from "./model"
 import type { Table as TypeTable } from "core/type_table/model"
 import type { BindingColumns } from "@/zx/modules/binding"
 
-export type Input = {
-    members: BindingColumns,
-    types: TypeTable
-}
+export type Input = { members: BindingColumns, types: TypeTable }
 
 export type Output = u8[]
 
 export default function (in: Input): Output {
     const { members, types } = in
 
-    const parts = loop({
-        row: 0,
-        parts: [bytes.encodeU64Le(members.count)]
-    }, {
+    const parts = loop({ row: 0, parts: [bytes.encodeU64Le(members.count)] }, {
         while: state => state.row < members.count,
         next: state => {
             const row = state.row
-            const ns = memory.readTextColumn(
-                members.namespace,
-                row,
-                true
-            ).or_empty.bytes
-            const name = memory.readTextColumn(
-                members.name,
-                row,
-                false
-            ).or_empty.bytes
-            const intrinsic = memory.readColumnOptionalU8(
-                members.intrinsic,
-                row
-            )
+            const ns = memory.readTextColumn(members.namespace, row, true).or_empty.bytes
+            const name = memory.readTextColumn(members.name, row, false).or_empty.bytes
+            const intrinsic = memory.readColumnOptionalU8(members.intrinsic, row)
             const op: u64 = match {
                 intrinsic.is_not_null => intrinsic,
                 _ => no_intrinsic
@@ -53,21 +36,11 @@ export default function (in: Input): Output {
             state.parts = state.parts.push(bytes.encodeU64Le(op)).value
 
             if (in_t.is_not_null) {
-                state.parts = state.parts.push(
-                    hashType({
-                        types,
-                        tid: in_t
-                    })
-                ).value
+                state.parts = state.parts.push(hashType({ types, tid: in_t })).value
             }
 
             if (out_t.is_not_null) {
-                state.parts = state.parts.push(
-                    hashType({
-                        types,
-                        tid: out_t
-                    })
-                ).value
+                state.parts = state.parts.push(hashType({ types, tid: out_t })).value
             }
 
             state.row += 1
@@ -75,7 +48,5 @@ export default function (in: Input): Output {
         return: state => state.parts
     })
 
-    return crypto.blake3FinalHex(crypto.blake3Init(bytes.concatAll(
-        parts
-    )))
+    return crypto.blake3FinalHex(crypto.blake3Init(bytes.concatAll(parts)))
 }

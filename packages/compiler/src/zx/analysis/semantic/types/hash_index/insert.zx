@@ -16,14 +16,8 @@ export default function (in: Input): Output {
 
     const prepared = match {
         !grown => index,
-        index.buckets.is_empty => rechain([
-            index.hashes,
-            2
-        ]),
-        _ => rechain([
-            index.hashes,
-            index.buckets.length * 2
-        ])
+        index.buckets.is_empty => rechain([index.hashes, 2]),
+        _ => rechain([index.hashes, index.buckets.length * 2])
     }
 
     if (hash.is_zero) {
@@ -34,17 +28,12 @@ export default function (in: Input): Output {
         }
     }
 
-    const placed = link([
-        prepared,
-        hash
-    ])
+    const placed = link([prepared, hash])
 
     return {
         buckets: prepared.buckets.with(
             placed.slot,
-            integers.narrow(
-                prepared.hashes.length + 1
-            )
+            integers.narrow(prepared.hashes.length + 1)
         ),
         next_in_bucket: prepared.next_in_bucket.push(placed.head).value,
         hashes: prepared.hashes.push(hash).value

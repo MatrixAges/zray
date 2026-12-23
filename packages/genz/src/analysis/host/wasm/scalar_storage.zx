@@ -14,16 +14,10 @@ import type { State as Input, State as Output } from "./model"
 export default function (in: Input): Output {
     const output_type_node = path({
         state: in.tree.ast.context,
-        path: [
-            application_name,
-            output_type
-        ]
+        path: [application_name, output_type]
     })
 
-    const scalar_type_fn = path({
-        state: output_type_node.state,
-        path: [scalar_type]
-    })
+    const scalar_type_fn = path({ state: output_type_node.state, path: [scalar_type] })
 
     const scalar_output = call({
         state: scalar_type_fn.state,
@@ -35,20 +29,13 @@ export default function (in: Input): Output {
     const initial = undefinedValue(scalar_output.state)
 
     const result_declared = variable({
-        state: {
-            ...in,
-            tree.ast.context: initial.state,
-            tree.extra: in.tree.extra
-        },
+        state: { ...in, tree.ast.context: initial.state, tree.extra: in.tree.extra },
         name: scalar_result,
         value: initial.id,
         type_expr: scalar_output.id
     })
 
-    const no = boolean({
-        state: result_declared.tree.ast.context,
-        value: false
-    })
+    const no = boolean({ state: result_declared.tree.ast.context, value: false })
 
     const ready_declared = variable({
         state: {
@@ -62,9 +49,7 @@ export default function (in: Input): Output {
 
     return {
         ...ready_declared,
-        tree.ast: {
-            ...ready_declared.tree.ast,
-        },
+        tree.ast: { ...ready_declared.tree.ast },
         tree.extra: ready_declared.tree.extra
     }
 }

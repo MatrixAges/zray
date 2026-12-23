@@ -32,10 +32,7 @@ export default function (in: Input): Output {
                 count: 0
             })
 
-            current = {
-                ...result,
-                frames: result.frames.pop().value
-            }
+            current = { ...result, frames: result.frames.pop().value }
         }
     })
 
@@ -43,10 +40,7 @@ export default function (in: Input): Output {
         return {
             tree: state.tree,
             frames: state.frames,
-            control: {
-                ...state.control,
-                phase: Phase.Done
-            }
+            control: { ...state.control, phase: Phase.Done }
         }
     }
 
@@ -54,18 +48,11 @@ export default function (in: Input): Output {
 
     if (kind == TypeKind.Group) {
         if (state.control.token.symbol != Symbol.CloseParen) {
-            return fail({
-                state,
-                code: "syntax",
-                message: "expected )"
-            })
+            return fail({ state, code: "syntax", message: "expected )" })
         }
 
         return consume({
-            state: {
-                ...state,
-                frames: state.frames.pop().value
-            },
+            state: { ...state, frames: state.frames.pop().value },
             phase: Phase.Suffix
         })
     }

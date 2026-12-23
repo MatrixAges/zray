@@ -14,15 +14,9 @@ export type Input = [Source, Bases]
 export default function (in: Input): Output {
     const [request, bases] = in
 
-    const definition: Definition = {
-        ...request.omit("emit"),
-        bases
-    }
+    const definition: Definition = { ...request.omit("emit"), bases }
 
-    const root = identifier({
-        state: initialize(bases),
-        name: definition.native
-    })
+    const root = identifier({ state: initialize(bases), name: definition.native })
 
     const target = targetFunction({
         state: root.state,
@@ -30,10 +24,7 @@ export default function (in: Input): Output {
         path: definition.member
     })
 
-    const allocator = identifier({
-        state: target.state,
-        name: allocator_name.bytes
-    })
+    const allocator = identifier({ state: target.state, name: allocator_name.bytes })
 
     const scalar = kind(definition.input_kind) == Kind.Scalar
     const empty_tuple = definition.expand_tuple && definition.input_count.is_zero

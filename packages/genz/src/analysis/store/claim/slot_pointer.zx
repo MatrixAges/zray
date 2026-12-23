@@ -7,11 +7,7 @@ import { read_method } from "./const"
 
 import type { State, Node as Output } from "@/ast/context"
 
-export type Input = {
-    state: State,
-    context: u32,
-    slot: u64
-}
+export type Input = { state: State, context: u32, slot: u64 }
 
 export default function (in: Input): Output {
     const supported = hasMethod({
@@ -20,10 +16,7 @@ export default function (in: Input): Output {
         method: read_method
     })
 
-    const index = integer({
-        state: supported.state,
-        value: in.slot
-    })
+    const index = integer({ state: supported.state, value: in.slot })
 
     const fetched = invokeZx({
         state: index.state,

@@ -19,10 +19,7 @@ export type Input = [
     u32?
 ]
 
-export type Output = {
-    nonnull: string[],
-    stack: Frame[]
-}
+export type Output = { nonnull: string[], stack: Frame[] }
 
 export default function (in: Input): Output {
     const [
@@ -47,10 +44,7 @@ export default function (in: Input): Output {
         truth: present
     })
 
-    const with_borrowed = loop({
-        idx: 0,
-        items: nonnull
-    }, {
+    const with_borrowed = loop({ idx: 0, items: nonnull }, {
         while: s => s.idx < walked.borrowed.length,
         next: s => {
             s.items = s.items.push(encoding.decodeUtf8(walked.borrowed[s.idx])).value
@@ -59,10 +53,7 @@ export default function (in: Input): Output {
         return: s => s.items
     })
 
-    const with_rendered = loop({
-        idx: 0,
-        items: with_borrowed
-    }, {
+    const with_rendered = loop({ idx: 0, items: with_borrowed }, {
         while: s => s.idx < walked.rendered.length,
         next: s => {
             s.items = s.items.push(encoding.decodeUtf8(walked.rendered[s.idx])).value
@@ -73,10 +64,7 @@ export default function (in: Input): Output {
 
     return {
         nonnull: with_rendered,
-        stack: stack.push({
-            ...emptyFrame(FrameKind.PopFacts),
-            count: saved
-        }).value.push({
+        stack: stack.push({ ...emptyFrame(FrameKind.PopFacts), count: saved }).value.push({
             ...emptyFrame(FrameKind.Eval),
             node: operand,
             expected,

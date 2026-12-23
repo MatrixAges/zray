@@ -31,10 +31,7 @@ export type Input = {
     seal_v: u32
 }
 
-export type Output = {
-    statements: Statements,
-    loops: Loops
-}
+export type Output = { statements: Statements, loops: Loops }
 
 export default function (in: Input): Output {
     const sc_mp = open(in.statements)
@@ -68,11 +65,7 @@ export default function (in: Input): Output {
     const mp_k_done = branch({
         scope: {
             ...sc_mp_k,
-            state: evaluate({
-                state: sc_mp_k.state,
-                value: in.seal_k,
-                discard: false
-            })
+            state: evaluate({ state: sc_mp_k.state, value: in.seal_k, discard: false })
         },
         condition: in.ct_k_comp
     })
@@ -82,11 +75,7 @@ export default function (in: Input): Output {
     const mp_v_done = branch({
         scope: {
             ...sc_mp_v,
-            state: evaluate({
-                state: sc_mp_v.state,
-                value: in.seal_v,
-                discard: false
-            })
+            state: evaluate({ state: sc_mp_v.state, value: in.seal_v, discard: false })
         },
         condition: in.ct_v_comp
     })
@@ -105,22 +94,13 @@ export default function (in: Input): Output {
     })
 
     const mp_done = branch({
-        scope: {
-            ...sc_mp_kv,
-            state: mp_lp.state
-        },
+        scope: { ...sc_mp_kv, state: mp_lp.state },
         condition: in.ct_kv_comp
     })
 
     return {
         statements: branch({
-            scope: {
-                ...sc_mp,
-                state: result({
-                    state: mp_done,
-                    value: null
-                })
-            },
+            scope: { ...sc_mp, state: result({ state: mp_done, value: null }) },
             condition: in.ct_map
         }),
         loops: mp_lp.columns

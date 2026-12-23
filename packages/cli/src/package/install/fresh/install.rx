@@ -7,10 +7,7 @@
 
     <Call
         module="../registry_document/validate"
-        in={[
-            $ctx.decodeUtf8,
-            $in.options.limit
-        ]}
+        in={[$ctx.decodeUtf8, $in.options.limit]}
     />
 
     <If on={$ctx.validate.rows.is_not_null}>
@@ -31,19 +28,13 @@
                     "maximum_packages",
                     "root"
                 ),
-                catalog: {
-                    registry: $ctx.validate.rows,
-                    index_base: $ctx.realpath
-                }
+                catalog: { registry: $ctx.validate.rows, index_base: $ctx.realpath }
             }}
         />
 
         <Call
             module="finish"
-            in={{
-                configuration: $in.options.configuration,
-                closure: $ctx.resolve
-            }}
+            in={{ configuration: $in.options.configuration, closure: $ctx.resolve }}
         />
 
         <Return value={$ctx.finish} />

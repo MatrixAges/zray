@@ -12,10 +12,7 @@ import { enumOwner } from "../projections"
 
 import type { Context } from "./model"
 
-export type Input = {
-    context: Context,
-    callee: u64
-}
+export type Input = { context: Context, callee: u64 }
 
 export type Output = u32?
 
@@ -83,11 +80,7 @@ export default function (in: Input): Output {
         return null
     }
 
-    const name = readName({
-        source,
-        kind: NameKind.Expression,
-        index: in.callee
-    }).text
+    const name = readName({ source, kind: NameKind.Expression, index: in.callee }).text
 
     const namespace: string? = field ? root_name : null
     const missing: u32? = null

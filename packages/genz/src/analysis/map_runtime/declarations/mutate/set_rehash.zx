@@ -50,16 +50,10 @@ export default function (in: Input): Output {
     const grown_cap = builtin({
         state: doubled_cap.state,
         name: B.Max,
-        arguments: [
-            doubled_cap.id,
-            in.new_len_id
-        ]
+        arguments: [doubled_cap.id, in.new_len_id]
     })
 
-    const cap_grow_start = stmtPos({
-        ...env.state,
-        context: grown_cap.state
-    })
+    const cap_grow_start = stmtPos({ ...env.state, context: grown_cap.state })
 
     const st_cap = assignment({
         state: grown_cap.state,
@@ -84,16 +78,10 @@ export default function (in: Input): Output {
     const copy_entries = builtin({
         state: src_entries.state,
         name: B.Memcpy,
-        arguments: [
-            dst_entries.id,
-            src_entries.id
-        ]
+        arguments: [dst_entries.id, src_entries.id]
     })
 
-    const copy_prev_start = stmtPos({
-        ...env.state,
-        context: copy_entries.state
-    })
+    const copy_prev_start = stmtPos({ ...env.state, context: copy_entries.state })
 
     const st_copy = expressionStatement({
         state: copy_entries.state,
@@ -120,10 +108,7 @@ export default function (in: Input): Output {
     })
 
     const rehash_call = callId({
-        state: {
-            ...env.state,
-            context: slots_ptr.state
-        },
+        state: { ...env.state, context: slots_ptr.state },
         name: "rehashBuckets",
         arguments: [
             rehash_entries.id,

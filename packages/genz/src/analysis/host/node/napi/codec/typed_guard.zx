@@ -9,10 +9,7 @@ import { is_typed_name, is_typed } from "./const"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const no = boolean({
-        state: in.tree.ast.context,
-        value: false
-    })
+    const no = boolean({ state: in.tree.ast.context, value: false })
 
     const declared = binding({
         state: in.tree.ast.statements,
@@ -21,38 +18,16 @@ export default function (in: Input): Output {
         mutable: true
     })
 
-    const env = path({
-        state: no.state,
-        path: [env_name]
-    })
+    const env = path({ state: no.state, path: [env_name] })
+    const value = path({ state: env.state, path: [value_name] })
+    const typed = path({ state: value.state, path: [is_typed_name] })
 
-    const value = path({
-        state: env.state,
-        path: [value_name]
-    })
-
-    const typed = path({
-        state: value.state,
-        path: [is_typed_name]
-    })
-
-    const pointer = address({
-        state: typed.state,
-        value: typed.id
-    })
+    const pointer = address({ state: typed.state, value: typed.id })
 
     const queried = check({
-        state: {
-            ...in.tree,
-            ast.context: pointer.state,
-            ast.statements: declared
-        },
+        state: { ...in.tree, ast.context: pointer.state, ast.statements: declared },
         name: is_typed,
-        arguments: [
-            env.id,
-            value.id,
-            pointer.id
-        ]
+        arguments: [env.id, value.id, pointer.id]
     })
 
     return {

@@ -91,23 +91,11 @@ export default function (in: Input): Output {
             })
         }
 
-        return {
-            handled: false,
-            result: {
-                state: in.state,
-                value: 0
-            }
-        }
+        return { handled: false, result: { state: in.state, value: 0 } }
     }
 
     if (in.type_id < type_id_u8 || in.type_id > type_id_f64) {
-        return {
-            handled: false,
-            result: {
-                state: in.state,
-                value: 0
-            }
-        }
+        return { handled: false, result: { state: in.state, value: 0 } }
     }
 
     const is_float = in.type_id == type_id_f32 || in.type_id == type_id_f64
@@ -158,13 +146,7 @@ export default function (in: Input): Output {
             })
 
             if (wrapped.state.diagnostic.message.is_not_empty) {
-                return {
-                    handled: true,
-                    result: {
-                        state: wrapped.state,
-                        value: 0
-                    }
-                }
+                return { handled: true, result: { state: wrapped.state, value: 0 } }
             }
 
             const try_op = match try_inner {
@@ -281,10 +263,7 @@ export default function (in: Input): Output {
                 operand: in.target
             })
 
-            const pop_state = {
-                ...in.state,
-                local.expressions: pop.table
-            }
+            const pop_state = { ...in.state, local.expressions: pop.table }
 
             const one = literalInt({
                 state: pop_state,
@@ -306,13 +285,7 @@ export default function (in: Input): Output {
             }
         }
 
-        return {
-            handled: false,
-            result: {
-                state: in.state,
-                value: 0
-            }
-        }
+        return { handled: false, result: { state: in.state, value: 0 } }
     }
 
     return floatBuiltin(in)

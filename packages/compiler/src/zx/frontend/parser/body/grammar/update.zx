@@ -34,11 +34,7 @@ export default function (in: Input): Output {
         tree: in.tree,
         frames: in.frames,
         suspended: in.suspended,
-        frame: {
-            ...in.frame,
-            statement: kind,
-            first: result
-        },
+        frame: { ...in.frame, statement: kind, first: result },
         control: in.control
     }
 
@@ -77,14 +73,8 @@ export default function (in: Input): Output {
                 tree: state.tree,
                 frames: state.frames,
                 suspended: state.suspended,
-                frame: {
-                    ...state.frame,
-                    statement: StatementKind.Evaluate
-                },
-                control: {
-                    ...state.control,
-                    phase: Phase.EndStatement
-                }
+                frame: { ...state.frame, statement: StatementKind.Evaluate },
+                control: { ...state.control, phase: Phase.EndStatement }
             }
         }
 
@@ -104,11 +94,7 @@ export default function (in: Input): Output {
             frames: state.frames,
             suspended: state.suspended,
             frame: state.frame,
-            control: {
-                ...state.control,
-                phase: Phase.Done,
-                diagnostic: diagnostic
-            }
+            control: { ...state.control, phase: Phase.Done, diagnostic: diagnostic }
         }
     }
 
@@ -146,10 +132,7 @@ export default function (in: Input): Output {
             tree: state.tree,
             frames: state.frames,
             suspended: state.suspended,
-            frame: {
-                ...state.frame,
-                operator: binary_operator
-            },
+            frame: { ...state.frame, operator: binary_operator },
             control: state.control
         },
         phase: Phase.UpdateAssign

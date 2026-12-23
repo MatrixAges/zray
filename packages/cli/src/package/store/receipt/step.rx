@@ -13,19 +13,13 @@
 
     <If on={$ctx.admit.status != Receipt.Status.Valid}>
         <Return
-            value={{
-                ...$in,
-                status: $ctx.admit.status
-            }}
+            value={{ ...$in, status: $ctx.admit.status }}
         />
     </If>
 
     <If on={$ctx.admit.row.is_null}>
         <Return
-            value={{
-                ...$in,
-                visited: $in.visited + 1
-            }}
+            value={{ ...$in, visited: $in.visited + 1 }}
         />
 
         <Else>
@@ -43,10 +37,7 @@
 
             <If on={$ctx.file.is_null}>
                 <Return
-                    value={{
-                        ...$in,
-                        status: Receipt.Status.CorruptPackageStore
-                    }}
+                    value={{ ...$in, status: Receipt.Status.CorruptPackageStore }}
                 />
 
                 <Else>

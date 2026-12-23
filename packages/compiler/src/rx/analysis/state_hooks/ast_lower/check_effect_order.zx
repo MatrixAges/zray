@@ -1,11 +1,7 @@
 import type { Program } from "@/zx/frontend/parser/syntax/model"
 import type { Analyzed, ControlFacts, DiagnosticOut } from "../model"
 
-export type Input = {
-    program: Program,
-    analyzed: Analyzed,
-    facts: ControlFacts
-}
+export type Input = { program: Program, analyzed: Analyzed, facts: ControlFacts }
 
 export type Output = DiagnosticOut?
 
@@ -20,11 +16,7 @@ export default function (in: Input): Output {
 
     const blk = program.blocks.blocks[program.body]
 
-    return loop({
-        pos: 0,
-        saw_ret: false,
-        diag: no_diag
-    }, {
+    return loop({ pos: 0, saw_ret: false, diag: no_diag }, {
         while: c => c.pos < blk.count && c.diag.is_null,
         next: c => {
             const si: u64 = program.blocks.extra_data[blk.head + c.pos]

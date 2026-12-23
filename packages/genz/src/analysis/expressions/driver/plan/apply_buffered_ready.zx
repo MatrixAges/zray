@@ -43,11 +43,10 @@ export default function (in: Input): Output {
 
     return {
         ...with_sym,
-        iteration_stack: copy(with_sym.iteration_stack).with(top, {
-            ...ctx,
-            declarations: next_decls,
-            reads: next_reads
-        })
+        iteration_stack: copy(with_sym.iteration_stack).with(
+            top,
+            { ...ctx, declarations: next_decls, reads: next_reads }
+        )
     }
 }
 
@@ -70,13 +69,7 @@ function applyUsedSymbol(lower: LowerState, sym: u32?): LowerState {
         return lower
     }
 
-    return markUsed({
-        state: {
-            ...lower,
-            used: copy(lower.used)
-        },
-        index: idx
-    })
+    return markUsed({ state: { ...lower, used: copy(lower.used) }, index: idx })
 }
 
 function bumpRead(reads: u64[], id: u32, expr_count: u64): u64[] {

@@ -5,10 +5,7 @@ import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Input as Aliases } from "../aliases"
 import type { Contract as Input } from "./source"
 
-export type Output = {
-    emit: EmitState,
-    aliases: Aliases
-}
+export type Output = { emit: EmitState, aliases: Aliases }
 
 export default function (in: Input): Output {
     const { input, output } = in
@@ -19,11 +16,7 @@ export default function (in: Input): Output {
             type_id: input,
             representation: Representation.Type
         }),
-        _ => {
-            state: in.emit,
-            id: 0,
-            valid: true
-        }
+        _ => { state: in.emit, id: 0, valid: true }
     }
 
     const output_res = match {
@@ -32,11 +25,7 @@ export default function (in: Input): Output {
             type_id: output,
             representation: Representation.Type
         }),
-        _ => {
-            state: input_res.state,
-            id: 0,
-            valid: true
-        }
+        _ => { state: input_res.state, id: 0, valid: true }
     }
 
     return {

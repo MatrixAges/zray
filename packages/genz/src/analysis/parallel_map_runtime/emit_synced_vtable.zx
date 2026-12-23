@@ -25,10 +25,7 @@ export type RawOpInput = {
     is_resize_op: bool
 }
 
-export type Input = {
-    state: State,
-    prepared: Prepared
-}
+export type Input = { state: State, prepared: Prepared }
 
 export type Output = State
 
@@ -72,21 +69,24 @@ export default function (in: Input): Output {
     return emitAllocatorMethod(after_free, in.prepared)
 }
 
-function emitSyncPreamble(s: State, p: Prepared): {
-    state: State,
-    child: u32,
-    start: u32
-} {
+function emitSyncPreamble(
+    s: State,
+    p: Prepared
+): { state: State, child: u32, start: u32 } {
     const syms = s.symbols
     const ctx_arg = identifier({ state: s.context, name: "context".bytes })
 
-    const aligned = builtin(
-        { state: ctx_arg.state, name: B.AlignCast, arguments: [ctx_arg.id] }
-    )
+    const aligned = builtin({
+        state: ctx_arg.state,
+        name: B.AlignCast,
+        arguments: [ctx_arg.id]
+    })
 
-    const cast = builtin(
-        { state: aligned.state, name: B.PtrCast, arguments: [aligned.id] }
-    )
+    const cast = builtin({
+        state: aligned.state,
+        name: B.PtrCast,
+        arguments: [aligned.id]
+    })
 
     const start = stmtPos({ ...s, context: cast.state })
 
@@ -115,15 +115,9 @@ function emitSyncPreamble(s: State, p: Prepared): {
 
     const rel_defer = deferExpression({ state: rel.state.context, value: rel.id })
 
-    const child = field(
-        { state: rel_defer, target: syms.self_id, name: "child".bytes }
-    )
+    const child = field({ state: rel_defer, target: syms.self_id, name: "child".bytes })
 
-    return {
-        state: { ...rel.state, context: child.state },
-        child: child.id,
-        start
-    }
+    return { state: { ...rel.state, context: child.state }, child: child.id, start }
 }
 
 function emitRawAlloc(input: RawOpInput): State {

@@ -13,11 +13,7 @@ export type Output = Publication
 export default function (in: Input): Output {
     const demand = in.scope.stubs
 
-    return loop({
-        index: 0,
-        files: in.files,
-        jobs: in.jobs
-    }, {
+    return loop({ index: 0, files: in.files, jobs: in.jobs }, {
         while: state => state.index < demand.callees.length,
         next: state => {
             const index = state.index
@@ -31,10 +27,7 @@ export default function (in: Input): Output {
             const comptime_entry =
                 !in.use_prefix && in.originals.comptime_entries[callee]
 
-            state.files = state.files.push({
-                path,
-                source: ""
-            }).value
+            state.files = state.files.push({ path, source: "" }).value
             state.jobs = state.jobs.push({
                 destination,
                 stub: {

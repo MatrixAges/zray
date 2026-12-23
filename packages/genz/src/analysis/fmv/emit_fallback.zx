@@ -40,10 +40,7 @@ export type Input = {
     fmv: Plan
 }
 
-export type Output = {
-    emit: EmitState,
-    block: Block
-}
+export type Output = { emit: EmitState, block: Block }
 
 export default function (in: Input): Output {
     const { prelude_span, references, fmv } = in
@@ -160,10 +157,7 @@ export default function (in: Input): Output {
     }).state
 
     const final_res = match fmv.form {
-        Form.Match => {
-            emit: e1,
-            values: with_else.arm_results
-        },
+        Form.Match => { emit: e1, values: with_else.arm_results },
         _ => emitFallbackBlocks({
             emit: e1,
             arms: fmv.arms,
@@ -198,10 +192,7 @@ export default function (in: Input): Output {
         state: final_res.emit,
         publication: {
             expression: {
-                source: {
-                    ...emptyExpressions({}),
-                    ...sel.table.pick("tags", "offsets")
-                },
+                source: { ...emptyExpressions({}), ...sel.table.pick("tags", "offsets") },
                 ownership: AstPayloadOwnership.BorrowingText,
                 details: {
                     selection: {
@@ -220,14 +211,8 @@ export default function (in: Input): Output {
     const stmt_init = initialize(emitOrigin(e2))
 
     const stmt_ctx = match fmv.form {
-        Form.Match => result({
-            state: stmt_init,
-            value: sel.id
-        }),
-        _ => expressionStatement({
-            state: stmt_init,
-            value: sel.id
-        }),
+        Form.Match => result({ state: stmt_init, value: sel.id }),
+        _ => expressionStatement({ state: stmt_init, value: sel.id }),
     }
 
     requireAllocation(stmt_ctx.valid)
@@ -249,10 +234,7 @@ export default function (in: Input): Output {
         declarations: false
     })
 
-    return {
-        emit: total.emit,
-        block: unpackSpan(total.span)
-    }
+    return { emit: total.emit, block: unpackSpan(total.span) }
 }
 
 function appendFallbackResult(spec: {

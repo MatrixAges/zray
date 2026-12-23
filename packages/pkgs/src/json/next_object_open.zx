@@ -10,30 +10,15 @@ export type Input = [string, u64]
 export default function (in: Input): Output {
     const [source, start] = in
 
-    const pos = skipWhitespace([
-        source,
-        start
-    ])
+    const pos = skipWhitespace([source, start])
 
     if (pos >= source.length) {
-        return {
-            status: Status.UnexpectedEndOfInput,
-            pos,
-            done: false
-        }
+        return { status: Status.UnexpectedEndOfInput, pos, done: false }
     }
 
     if (source[pos] == ascii_close_brace) {
-        return {
-            status: Status.Valid,
-            pos: pos + 1,
-            done: true
-        }
+        return { status: Status.Valid, pos: pos + 1, done: true }
     }
 
-    return {
-        status: Status.Valid,
-        pos,
-        done: false
-    }
+    return { status: Status.Valid, pos, done: false }
 }

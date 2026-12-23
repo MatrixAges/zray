@@ -28,22 +28,13 @@ export default function (in: Input): Output {
     const scope = open(outer.state)
 
     const sent = response({
-        state: {
-            ...in,
-            context: condition.state
-        },
+        state: { ...in, context: condition.state },
         status: bad_request_name,
         message: empty_body_message
     })
 
     const checked = branch({
-        scope: {
-            ...scope,
-            state: result({
-                state: scope.state,
-                value: sent.id
-            })
-        },
+        scope: { ...scope, state: result({ state: scope.state, value: sent.id }) },
         condition: condition.id
     })
 

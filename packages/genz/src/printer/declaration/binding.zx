@@ -24,18 +24,12 @@ export default function (in: Input): Output {
     }
 
     const visibility: Frame[] = match {
-        in.exported => [{
-            ...frame,
-            token: Token.PubPrefix
-        }],
+        in.exported => [{ ...frame, token: Token.PubPrefix }],
         _ => []
     }
 
     const binding = visibility.concat([
-        {
-            ...frame,
-            token: in.mutable ? Token.VarPrefix : Token.ConstPrefix
-        },
+        { ...frame, token: in.mutable ? Token.VarPrefix : Token.ConstPrefix },
         in.name
     ]).value
 
@@ -44,31 +38,14 @@ export default function (in: Input): Output {
     const typed = match {
         annotation.is_null => binding,
         _ => binding.concat([
-            {
-                ...frame,
-                token: Token.Colon
-            },
-            {
-                ...frame,
-                action: Action.Expression,
-                id: annotation
-            }
+            { ...frame, token: Token.Colon },
+            { ...frame, action: Action.Expression, id: annotation }
         ]).value
     }
 
     return typed.concat([
-        {
-            ...frame,
-            token: Token.Assignment
-        },
-        {
-            ...frame,
-            action: Action.Expression,
-            id: in.value
-        },
-        {
-            ...frame,
-            token: Token.StatementEnd
-        }
+        { ...frame, token: Token.Assignment },
+        { ...frame, action: Action.Expression, id: in.value },
+        { ...frame, token: Token.StatementEnd }
     ]).value
 }

@@ -22,22 +22,13 @@ export default function (in: Input): Output {
         const constants_end = types + request.constants.length
 
         const name = match {
-            in.namespace => publicName({
-                names: in.members,
-                index
-            }),
-            index < types => readRowName({
-                rows: request.exports.rows,
-                index: index
-            }),
+            in.namespace => publicName({ names: in.members, index }),
+            index < types => readRowName({ rows: request.exports.rows, index: index }),
             index < constants_end => publicName({
                 names: request.constants,
                 index: index - types
             }),
-            _ => publicName({
-                names: in.members,
-                index: index - constants_end
-            })
+            _ => publicName({ names: in.members, index: index - constants_end })
         }
 
         return {
@@ -48,8 +39,5 @@ export default function (in: Input): Output {
         }
     }
 
-    return explicitName([
-        request.names,
-        index
-    ])
+    return explicitName([request.names, index])
 }

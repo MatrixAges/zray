@@ -20,13 +20,7 @@
         <Call
             fn="append"
             in={[
-                {
-                    ...$in,
-                    source: {
-                        ...$in.source,
-                        emit: $ctx.emit_list.emit
-                    }
-                },
+                { ...$in, source: { ...$in.source, emit: $ctx.emit_list.emit } },
                 $ctx.read.name,
                 $ctx.emit_list.root
             ]}
@@ -37,10 +31,7 @@
         <Else>
             <Call
                 fn="value"
-                in={[
-                    $in.source.emit,
-                    $ctx.read.literal
-                ]}
+                in={[$in.source.emit, $ctx.read.literal]}
             />
 
             <Call fn="operations.requireAllocation" in={$ctx.value.valid} />
@@ -50,9 +41,7 @@
                     fn="operations.emitPublish"
                     in={{
                         state: $in.source.emit,
-                        publication: {
-                            expression: $ctx.value.expression
-                        }
+                        publication: { expression: $ctx.value.expression }
                     }}
                 />
             </Task>
@@ -70,11 +59,7 @@
 
             <Call
                 fn="cast"
-                in={[
-                    $ctx.task.mat_type.state,
-                    $ctx.task.mat_type.id,
-                    $ctx.value.root
-                ]}
+                in={[$ctx.task.mat_type.state, $ctx.task.mat_type.id, $ctx.value.root]}
             />
 
             <Call fn="operations.requireAllocation" in={$ctx.cast.valid} />
@@ -84,9 +69,7 @@
                     fn="operations.emitPublish"
                     in={{
                         state: $ctx.task.mat_type.state,
-                        publication: {
-                            expression: $ctx.cast.expression
-                        }
+                        publication: { expression: $ctx.cast.expression }
                     }}
                 />
             </Task>
@@ -96,10 +79,7 @@
                 in={[
                     {
                         ...$in,
-                        source: {
-                            ...$in.source,
-                            emit: $ctx.task.after_cast.state
-                        }
+                        source: { ...$in.source, emit: $ctx.task.after_cast.state }
                     },
                     $ctx.read.name,
                     $ctx.cast.root

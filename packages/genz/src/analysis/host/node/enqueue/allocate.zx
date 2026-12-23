@@ -29,21 +29,11 @@ import { create_name } from "./const"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const task_type = path({
-        state: in.tree.ast.context,
-        path: [task_name]
-    })
+    const task_type = path({ state: in.tree.ast.context, path: [task_name] })
 
     const created = invoke({
-        state: {
-            ...in.tree,
-            ast.context: task_type.state
-        },
-        path: [
-            api_name,
-            host_allocator_name,
-            create_name
-        ],
+        state: { ...in.tree, ast.context: task_type.state },
+        path: [api_name, host_allocator_name, create_name],
         arguments: [task_type.id],
         fallible: true
     })
@@ -55,20 +45,11 @@ export default function (in: Input): Output {
         mutable: false
     })
 
-    const task = path({
-        state: created.state.ast.context,
-        path: [task_capture]
-    })
+    const task = path({ state: created.state.ast.context, path: [task_capture] })
 
-    const target = dereference({
-        state: task.state,
-        value: task.id
-    })
+    const target = dereference({ state: task.state, value: task.id })
 
-    const context = path({
-        state: target.state,
-        path: [context_name]
-    })
+    const context = path({ state: target.state, path: [context_name] })
 
     const fields = field({
         table: in.tree.ast.fields,
@@ -77,10 +58,7 @@ export default function (in: Input): Output {
         comptime_parameter: false
     })
 
-    const deferred = path({
-        state: context.state,
-        path: [deferred_name]
-    })
+    const deferred = path({ state: context.state, path: [deferred_name] })
 
     const initialized = object({
         state: deferred.state,
@@ -104,10 +82,7 @@ export default function (in: Input): Output {
     if (in.tree.ast.stateful) {
         const host_alloc = path({
             state: initialized.state,
-            path: [
-                api_name,
-                host_allocator_name
-            ]
+            path: [api_name, host_allocator_name]
         })
 
         const arena_init = invoke({
@@ -129,10 +104,7 @@ export default function (in: Input): Output {
 
         const arena_target = path({
             state: arena_init.state.ast.context,
-            path: [
-                task_capture,
-                arena_name
-            ]
+            path: [task_capture, arena_name]
         })
 
         return {
@@ -151,23 +123,14 @@ export default function (in: Input): Output {
 
     const buf_field = path({
         state: initialized.state,
-        path: [
-            task_capture,
-            inline_buf_name
-        ]
+        path: [task_capture, inline_buf_name]
     })
 
-    const buf_ptr = address({
-        state: buf_field.state,
-        value: buf_field.id
-    })
+    const buf_ptr = address({ state: buf_field.state, value: buf_field.id })
 
     const host_alloc = path({
         state: buf_ptr.state,
-        path: [
-            api_name,
-            host_allocator_name
-        ]
+        path: [api_name, host_allocator_name]
     })
 
     const backing_init = invoke({
@@ -183,19 +146,13 @@ export default function (in: Input): Output {
             job_arena_type,
             init_name
         ],
-        arguments: [
-            buf_ptr.id,
-            host_alloc.id
-        ],
+        arguments: [buf_ptr.id, host_alloc.id],
         fallible: false
     })
 
     const backing_target = path({
         state: backing_init.state.ast.context,
-        path: [
-            task_capture,
-            backing_name
-        ]
+        path: [task_capture, backing_name]
     })
 
     const backing_assigned = assignment({
@@ -210,11 +167,7 @@ export default function (in: Input): Output {
             ast.context: backing_target.state,
             ast.statements: backing_assigned
         },
-        path: [
-            task_capture,
-            backing_name,
-            allocator_name
-        ],
+        path: [task_capture, backing_name, allocator_name],
         arguments: [],
         fallible: false
     })
@@ -233,10 +186,7 @@ export default function (in: Input): Output {
 
     const arena_target = path({
         state: arena_init.state.ast.context,
-        path: [
-            task_capture,
-            arena_name
-        ]
+        path: [task_capture, arena_name]
     })
 
     return {

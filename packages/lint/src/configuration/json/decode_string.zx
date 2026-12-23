@@ -4,10 +4,7 @@ import encoding from "std:encoding"
 import decodeUnicode from "./decode_unicode"
 import { Status } from "./model"
 
-export type Input = {
-    source: u8[],
-    start: u64
-}
+export type Input = { source: u8[], start: u64 }
 
 export type Output = {
     status: Status,
@@ -131,10 +128,7 @@ function decodeEscaped(source: u8[], head: u8[], first_slash: u64): Output {
                             const esc = source[s.pos + 1]
 
                             if (esc == 'u') {
-                                const uni = decodeUnicode({
-                                    source,
-                                    pos: s.pos + 2
-                                })
+                                const uni = decodeUnicode({ source, pos: s.pos + 2 })
 
                                 if (uni.status != Status.Ok) {
                                     s.status = uni.status

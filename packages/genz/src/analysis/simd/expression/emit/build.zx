@@ -11,10 +11,7 @@ import literal from "./literal"
 import type { ModelColumns as Columns, Result } from "@/ast/expressions"
 import type { Input as Source, Output } from "./model"
 
-export type Input = {
-    source: Source,
-    table: Columns
-}
+export type Input = { source: Source, table: Columns }
 
 export default function (in: Input): Output {
     const results: u32[] = []
@@ -36,10 +33,7 @@ export default function (in: Input): Output {
             }
 
             const value = match item.operation {
-                Operation.Invalid => {
-                    ...initial,
-                    valid: false
-                },
+                Operation.Invalid => { ...initial, valid: false },
                 Operation.Element => initial,
                 Operation.Literal => literal({
                     table: current.table,

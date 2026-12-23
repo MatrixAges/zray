@@ -16,17 +16,9 @@ import workspace from "./workspace"
 import type { Values } from "./model"
 import type { Diagnostic, Document } from "./value"
 
-export type Input = {
-    document: Document,
-    pairs: u32[],
-    version_limit: u64
-}
+export type Input = { document: Document, pairs: u32[], version_limit: u64 }
 
-export type State = {
-    index: u64,
-    problem?: Diagnostic,
-    values: Values
-}
+export type State = { index: u64, problem?: Diagnostic, values: Values }
 
 export type Output = State.Omit("index")
 
@@ -67,10 +59,7 @@ export default function (in: Input): Output {
                 document,
                 id: pairs[state.index + 1]
             })
-            const value = {
-                document,
-                node: item
-            }
+            const value = { document, node: item }
             const selected = field({
                 mapping: Mapping.Manifest,
                 key: (key.scalar ?? empty_text)
@@ -91,18 +80,12 @@ export default function (in: Input): Output {
                     state.values.version = parsed
                     state.problem = problem
                 case Field.Entry:
-                    const [parsed, problem] = path({
-                        ...value,
-                        entry: true
-                    })
+                    const [parsed, problem] = path({ ...value, entry: true })
 
                     state.values.entry = parsed
                     state.problem = problem
                 case Field.Library:
-                    const [parsed, problem] = path({
-                        ...value,
-                        entry: false
-                    })
+                    const [parsed, problem] = path({ ...value, entry: false })
 
                     state.values.library = parsed
                     state.problem = problem
@@ -153,34 +136,22 @@ export default function (in: Input): Output {
                     state.values.externals = parsed
                     state.problem = problem
                 case Field.Libraries:
-                    const [parsed, problem] = strings({
-                        ...value,
-                        workspace: false
-                    })
+                    const [parsed, problem] = strings({ ...value, workspace: false })
 
                     state.values.libraries = parsed
                     state.problem = problem
                 case Field.IncludePaths:
-                    const [parsed, problem] = strings({
-                        ...value,
-                        workspace: false
-                    })
+                    const [parsed, problem] = strings({ ...value, workspace: false })
 
                     state.values.include_paths = parsed
                     state.problem = problem
                 case Field.LibraryPaths:
-                    const [parsed, problem] = strings({
-                        ...value,
-                        workspace: false
-                    })
+                    const [parsed, problem] = strings({ ...value, workspace: false })
 
                     state.values.library_paths = parsed
                     state.problem = problem
                 default:
-                    state.problem = issue([
-                        key,
-                        unknown_manifest_field
-                    ])
+                    state.problem = issue([key, unknown_manifest_field])
             }
 
             state.index += mapping_size

@@ -25,17 +25,10 @@ export default function (in: Input): Output {
 
     if (phase == Phase.RefName) {
         if (token.kind != Kind.Identifier) {
-            return fail({
-                state: in,
-                code: "syntax",
-                message: "expected an identifier"
-            })
+            return fail({ state: in, code: "syntax", message: "expected an identifier" })
         }
 
-        const name = {
-            start: token.span.start,
-            end: token.span.end
-        }
+        const name = { start: token.span.start, end: token.span.end }
 
         return advance({
             state: {
@@ -50,48 +43,26 @@ export default function (in: Input): Output {
 
     if (phase == Phase.RefOpen) {
         if (token.symbol != Symbol.OpenBrace) {
-            return fail({
-                state: in,
-                code: "syntax",
-                message: "expected {"
-            })
+            return fail({ state: in, code: "syntax", message: "expected {" })
         }
 
-        return advance({
-            state: in,
-            phase: Phase.RefField,
-            count: 1
-        })
+        return advance({ state: in, phase: Phase.RefField, count: 1 })
     }
 
     if (token.symbol != Symbol.Colon) {
-        return fail({
-            state: in,
-            code: "syntax",
-            message: "expected :"
-        })
+        return fail({ state: in, code: "syntax", message: "expected :" })
     }
 
-    return advance({
-        state: in,
-        phase: Phase.RefValue,
-        count: 1
-    })
+    return advance({ state: in, phase: Phase.RefValue, count: 1 })
 }
 
 function emptyRef(name: { start: u64, end: u64 }): Ref {
     return {
         name,
-        ownership_span: {
-            start: 0,
-            end: 0
-        },
+        ownership_span: { start: 0, end: 0 },
         ownership_owned: false,
         has_ownership: false,
-        dispose: {
-            start: 0,
-            end: 0
-        },
+        dispose: { start: 0, end: 0 },
         has_dispose: false,
         sync: false,
         has_sync: false

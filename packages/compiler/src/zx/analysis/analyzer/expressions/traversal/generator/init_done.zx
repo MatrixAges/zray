@@ -8,33 +8,18 @@ import boolean from "@/zx/analysis/analyzer/expressions/boolean"
 import type { Prepared } from "@/zx/analysis/analyzer/model"
 import type { Span } from "@/zx/frontend/lexer"
 
-export type Input = {
-    state: Prepared,
-    take_symbols: u32[],
-    span: Span
-}
+export type Input = { state: Prepared, take_symbols: u32[], span: Span }
 
-export type Output = {
-    state: Prepared,
-    value: u32
-}
+export type Output = { state: Prepared, value: u32 }
 
 export default function (in: Input): Output {
     if (in.take_symbols.is_empty) {
-        return boolean({
-            state: in.state,
-            value: false,
-            span: in.span
-        })
+        return boolean({ state: in.state, value: false, span: in.span })
     }
 
     const zero_u32: u32 = 0
 
-    return loop({
-        state: in.state,
-        pos: 0,
-        cur_val: zero_u32
-    }, {
+    return loop({ state: in.state, pos: 0, cur_val: zero_u32 }, {
         while: cur => cur.pos < in.take_symbols.length,
         next: cur => {
             const sym_ref = reference({
@@ -43,11 +28,7 @@ export default function (in: Input): Output {
                 span: in.span
             })
 
-            const zero = integer({
-                state: sym_ref.state,
-                value: 0,
-                span: in.span
-            })
+            const zero = integer({ state: sym_ref.state, value: 0, span: in.span })
 
             const is_zero = appendBinary({
                 table: zero.state.local.expressions,
@@ -61,10 +42,7 @@ export default function (in: Input): Output {
                 right: zero.value
             })
 
-            const next_state = {
-                ...zero.state,
-                local.expressions: is_zero.table
-            }
+            const next_state = { ...zero.state, local.expressions: is_zero.table }
 
             if (cur.pos.is_zero) {
                 cur.state = next_state
@@ -82,18 +60,12 @@ export default function (in: Input): Output {
                     right: is_zero.id
                 })
 
-                cur.state = {
-                    ...next_state,
-                    local.expressions: combined.table
-                }
+                cur.state = { ...next_state, local.expressions: combined.table }
                 cur.cur_val = combined.id
             }
 
             cur.pos += 1
         },
-        return: cur => ({
-            state: cur.state,
-            value: cur.cur_val
-        })
+        return: cur => ({ state: cur.state, value: cur.cur_val })
     })
 }

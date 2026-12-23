@@ -1,18 +1,11 @@
 import type { Cursor as Input } from "./model"
 
-export type Output = {
-    value?: u64,
-    after: u64
-}
+export type Output = { value?: u64, after: u64 }
 
 export default function (in: Input): Output {
     const { source, offset } = in
 
-    const result = loop({
-        cursor: offset,
-        value: 0,
-        valid: true
-    }, {
+    const result = loop({ cursor: offset, value: 0, valid: true }, {
         while: state => {
             const room = state.cursor < source.length
             const pending = state.cursor - offset < 4

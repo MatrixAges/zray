@@ -24,10 +24,7 @@
     <If on={$in.call.loop_predicate.is_not_null}>
         <Call
             fn="arg_meta"
-            in={{
-                builder: $in.builder,
-                expr_id: $in.arg_id
-            }}
+            in={{ builder: $in.builder, expr_id: $in.arg_id }}
         />
 
         <Call
@@ -57,9 +54,7 @@
             in={{
                 ...$ctx.link_input,
                 scope: {
-                    active: [
-                        $ctx.push_loop_param.symbol
-                    ],
+                    active: [$ctx.push_loop_param.symbol],
                     target_names: $ctx.push_loop_param.builder.sym_text.names,
                     target_types: $ctx.push_loop_param.builder.sym_loc.types
                 }
@@ -76,11 +71,7 @@
                     builder: $ctx.push_loop_param.builder,
                     bindings: $in.bindings,
                     check_initializers: $in.check_initializers,
-                    ctrl: {
-                        reject: true,
-                        paused: false,
-                        mapping: []
-                    }
+                    ctrl: { reject: true, paused: false, mapping: [] }
                 }}
             />
 

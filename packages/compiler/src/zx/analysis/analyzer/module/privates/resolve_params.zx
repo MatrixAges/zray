@@ -18,11 +18,7 @@ export type Input = {
     count: u64
 }
 
-export type Output = {
-    state: Prepared,
-    params: ResolvedParam[],
-    type_ids: u32[]
-}
+export type Output = { state: Prepared, params: ResolvedParam[], type_ids: u32[] }
 
 export default function (in: Input): Output {
     const empty_params: ResolvedParam[] = []
@@ -38,10 +34,7 @@ export default function (in: Input): Output {
         next: cur => {
             const raw = in.parameters[in.first + cur.pos]
 
-            const param = text({
-                source: in.bytes,
-                span: raw.name
-            }).text
+            const param = text({ source: in.bytes, span: raw.name }).text
 
             const raw_bytes = encoding.encodeUtf8(param)
             const dollar = raw_bytes.is_not_empty && raw_bytes[0] == '$'
@@ -55,10 +48,10 @@ export default function (in: Input): Output {
             const duplicate = cur.params.some(item => item.name == param)
 
             if (reserved) {
-                const reserved_msg = match {
-                    param == "in" =>
+                const reserved_msg = match param {
+                    "in" =>
                         "parameter name 'in' is reserved for the default export function; choose another name",
-                    param == "_" =>
+                    "_" =>
                         "parameter name '_' is reserved; choose a descriptive name",
                     _ =>
                         "parameter names starting with '$' are reserved; remove the leading '$'"
@@ -86,10 +79,7 @@ export default function (in: Input): Output {
             } else {
                 const resolved = annotation({
                     state: cur.state,
-                    reference: {
-                        enumeration: false,
-                        index: raw.value
-                    }
+                    reference: { enumeration: false, index: raw.value }
                 })
 
                 cur.state = resolved.state
@@ -106,13 +96,15 @@ export default function (in: Input): Output {
                                 end: raw.name.end
                             }
                         }
-                    } else if (row({
-                        tables: {
-                            base: cur.state.types.context.base,
-                            delta: cur.state.types.delta
-                        },
-                        id: resolved.id
-                    }).kind == Kind.Task) {
+                    } else if (
+                        row({
+                            tables: {
+                                base: cur.state.types.context.base,
+                                delta: cur.state.types.delta
+                            },
+                            id: resolved.id
+                        }).kind == Kind.Task
+                    ) {
                         cur.state = {
                             ...cur.state,
                             diagnostic: {

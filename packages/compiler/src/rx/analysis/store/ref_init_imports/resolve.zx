@@ -14,10 +14,7 @@ import type { Import } from "@/zx/frontend/parser/imports"
 import type { ImportsModelOutput } from "../../app_state"
 import type { Request, ResolvedImport, Response } from "./model"
 
-export type Input = {
-    request: Request,
-    scanned: ImportsModelOutput
-}
+export type Input = { request: Request, scanned: ImportsModelOutput }
 
 export type Output = Response
 
@@ -25,10 +22,7 @@ export default function (in: Input): Output {
     const empty: ResolvedImport[] = []
     const req = in.request
 
-    const imports = loop({
-        pos: 0,
-        rows: empty
-    }, {
+    const imports = loop({ pos: 0, rows: empty }, {
         while: c => c.pos < in.scanned.imports.length,
         next: c => {
             const imp = in.scanned.imports[c.pos]
@@ -49,10 +43,7 @@ export default function (in: Input): Output {
                     namespace
                 }
 
-                c.rows = loop({
-                    index: 0,
-                    rows: c.rows
-                }, {
+                c.rows = loop({ index: 0, rows: c.rows }, {
                     while: it => it.index < limit,
                     next: it => {
                         const row = resolveBinding(in, binding, it.index)
@@ -130,8 +121,9 @@ function resolveBinding(data: Input, binding: {
         return null
     }
 
-    const fi = req.fn_externals.findIndex(ext =>
-        externalName(req, ext, binding.module_idx) == name
+    const fi = req.fn_externals.findIndex(
+        ext =>
+            externalName(req, ext, binding.module_idx) == name
     )
 
     if (fi.is_null) {
@@ -188,10 +180,7 @@ function externalName(req: Request, ext: u32?, module_idx: u64): string? {
 function findCapType(req: Request, vt: u32): u32? {
     const none: u32? = null
 
-    return loop({
-        pos: 0,
-        found: none
-    }, {
+    return loop({ pos: 0, found: none }, {
         while: c => c.pos < req.native_type_ids_starts.length && c.found.is_null,
         next: c => {
             const start = req.native_type_ids_starts[c.pos]

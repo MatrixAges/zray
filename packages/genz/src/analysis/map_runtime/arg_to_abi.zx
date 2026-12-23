@@ -19,10 +19,7 @@ export type Output = Node
 
 export default function (in: Input): Output {
     if (!in.state_active) {
-        return {
-            state: in.state,
-            id: in.raw_expr
-        }
+        return { state: in.state, id: in.raw_expr }
     }
 
     const idx: u64 = in.arg_type
@@ -41,16 +38,10 @@ export default function (in: Input): Output {
         const inner: u64 = in.types.first[idx]
 
         if (kind(in.types.kinds[inner]) == Kind.List) {
-            const cap = fresh({
-                serial: in.state.serial,
-                prefix: "zx_map_opt_"
-            })
+            const cap = fresh({ serial: in.state.serial, prefix: "zx_map_opt_" })
 
             const cap_ident = identifier({
-                state: {
-                    ...in.state,
-                    serial: cap.serial
-                },
+                state: { ...in.state, serial: cap.serial },
                 name: cap.name
             })
 
@@ -73,8 +64,5 @@ export default function (in: Input): Output {
         }
     }
 
-    return {
-        state: in.state,
-        id: in.raw_expr
-    }
+    return { state: in.state, id: in.raw_expr }
 }

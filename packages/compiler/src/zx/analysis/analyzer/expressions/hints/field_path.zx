@@ -12,11 +12,7 @@ import pipelineSymbol from "./symbol"
 
 import type { Context } from "./model"
 
-export type Input = {
-    context: Context,
-    node: u64,
-    value: u64
-}
+export type Input = { context: Context, node: u64, value: u64 }
 
 export type Output = bool
 
@@ -97,11 +93,7 @@ export default function (in: Input): Output {
     const local = in.context.state.local
     const source = in.context.source
 
-    const binding = injected({
-        local,
-        source,
-        node: path.node
-    })
+    const binding = injected({ local, source, node: path.node })
 
     const symbol = match {
         in.context.pipeline.is_not_null => pipelineSymbol({

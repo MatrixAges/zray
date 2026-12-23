@@ -10,10 +10,7 @@ import type { Continuation as Request } from "./execute_model"
 
 export type Input = [Request, ConvertedValue, u32]
 
-export type Output = {
-    emit: EmitState,
-    request: Normalization
-}
+export type Output = { emit: EmitState, request: Normalization }
 
 export default function (in: Input): Output {
     const [request, qualified, element] = in
@@ -26,11 +23,7 @@ export default function (in: Input): Output {
             type_id: expression.type_id,
             representation: Representation.StateType
         }),
-        _ => {
-            state: request.emit,
-            id: 0,
-            valid: true
-        }
+        _ => { state: request.emit, id: 0, valid: true }
     }
 
     const bases = emitOrigin(layout.state)

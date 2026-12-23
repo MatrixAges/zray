@@ -4,19 +4,13 @@ import type { ProbeInput as Key } from "../../source_index"
 
 export type Input = Key
 
-export type Output = {
-    bucket: u64,
-    row: u64
-}
+export type Output = { bucket: u64, row: u64 }
 
 export default function (in: Input): Output {
     const { buckets } = in
 
     if (buckets.is_empty) {
-        return {
-            bucket: 0,
-            row: 0
-        }
+        return { bucket: 0, row: 0 }
     }
 
     const bucket = probe(in)

@@ -10,13 +10,11 @@ import lanes from "./lanes"
 import type { Symbols as Input, Symbols as Output } from "./model"
 
 export default function (in: Input): Output {
-    const tag = text(
-        {
-            state: in.rows.context,
-            kind: ExpressionsKind.EnumLiteral,
-            value: "And"
-        }
-    )
+    const tag = text({
+        state: in.rows.context,
+        kind: ExpressionsKind.EnumLiteral,
+        value: "And"
+    })
 
     const mask = binary({
         state: tag.state,
@@ -25,9 +23,11 @@ export default function (in: Input): Output {
         right: in.right
     })
 
-    const native = builtin(
-        { state: mask.state, name: Fn.Reduce, arguments: [tag.id, mask.id] }
-    )
+    const native = builtin({
+        state: mask.state,
+        name: Fn.Reduce,
+        arguments: [tag.id, mask.id]
+    })
 
     const equal = binary({
         state: native.state,

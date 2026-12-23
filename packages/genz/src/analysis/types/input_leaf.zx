@@ -12,11 +12,7 @@ import {
 
 import type { Table } from "core/type_table/model"
 
-export type Input = {
-    types: Table,
-    id: u32,
-    borrowed: bool
-}
+export type Input = { types: Table, id: u32, borrowed: bool }
 
 export type Output = bool
 
@@ -27,18 +23,12 @@ export default function (in: Input): Output {
     const count: u64 = object ? in.types.second[root] : 1
     const end = first + count
 
-    return loop({
-        position: first,
-        valid: true
-    }, {
+    return loop({ position: first, valid: true }, {
         while: state => state.valid && state.position < end,
         next: state => {
             const id = object ? in.types.field_types[state.position] : in.id
 
-            const base = loop({
-                id,
-                valid: true
-            }, {
+            const base = loop({ id, valid: true }, {
                 while: current => current.valid && (
                     in.types.kinds[current.id] == kind_optional ||
                         in.types.kinds[current.id] == kind_list

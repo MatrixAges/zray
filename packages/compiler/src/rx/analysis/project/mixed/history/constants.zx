@@ -16,25 +16,16 @@ export default function (in: Input): Output {
         return true
     }
 
-    return loop({
-        row: 0,
-        equal: true
-    }, {
+    return loop({ row: 0, equal: true }, {
         while: state => state.equal && state.row < left.count,
         next: state => {
             const row = state.row
             const name = (memory.readTextColumn(left.names, row, false).or_empty)
-            const type_id = readU32({
-                ...left.types,
-                row
-            })
+            const type_id = readU32({ ...left.types, row })
 
             state.equal =
                 name == (memory.readTextColumn(right.names, row, false).or_empty) &&
-                type_id == readU32({
-                    ...right.types,
-                    row
-                }) &&
+                type_id == readU32({ ...right.types, row }) &&
                 equal({
                     previous: left.values,
                     current: right.values,

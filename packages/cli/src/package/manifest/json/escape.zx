@@ -6,18 +6,13 @@ export default function (in: Input): Output {
     const { source, offset } = in
 
     if (offset == source.length) {
-        return {
-            after: offset
-        }
+        return { after: offset }
     }
 
     const escaped = source[offset]
 
     if (escaped == 'u') {
-        return unicode({
-            source,
-            offset: offset + 1
-        })
+        return unicode({ source, offset: offset + 1 })
     }
 
     const value: u8? = match escaped {
@@ -33,13 +28,8 @@ export default function (in: Input): Output {
     }
 
     if (value.is_null) {
-        return {
-            after: offset
-        }
+        return { after: offset }
     }
 
-    return {
-        after: offset + 1,
-        value: [value]
-    }
+    return { after: offset + 1, value: [value] }
 }

@@ -17,30 +17,18 @@ export type Input = {
 }
 
 export default function (in: Input): Output {
-    const initial: Output = {
-        callees: [],
-        variants: []
-    }
+    const initial: Output = { callees: [], variants: [] }
 
-    return loop({
-        result: initial,
-        position: in.start
-    }, {
+    return loop({ result: initial, position: in.start }, {
         while: current => current.position < in.end,
         next: current => {
             const index = in.order[current.position]
             const key = in.demand.index.keys[index]
-            const copied = in.filter && get({
-                index: in.copies,
-                key
-            }).is_not_null
+            const copied = in.filter && get({ index: in.copies, key }).is_not_null
 
             if (!copied) {
                 const callee = integers.narrow(key % scope_scale)
-                const names = variants({
-                    demand: in.demand,
-                    position: index
-                })
+                const names = variants({ demand: in.demand, position: index })
 
                 current.result.callees = current.result.callees.push(callee).value
                 current.result.variants = current.result.variants.push(names).value

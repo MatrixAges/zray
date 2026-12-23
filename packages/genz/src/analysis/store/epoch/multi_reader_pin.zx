@@ -46,47 +46,36 @@ export default function (in: Input): Output {
     const acq = text({ state: nil.state, kind: K.EnumLiteral, value: "acquire" })
     const rel = text({ state: acq.state, kind: K.EnumLiteral, value: "release" })
     const acq_rel = text({ state: rel.state, kind: K.EnumLiteral, value: "acq_rel" })
+    const mono = text({ state: acq_rel.state, kind: K.EnumLiteral, value: "monotonic" })
 
-    const mono = text(
-        { state: acq_rel.state, kind: K.EnumLiteral, value: "monotonic" }
-    )
-
-    const max_slots = identifier(
-        { state: mono.state, name: max_reader_slots_name.bytes }
-    )
-
+    const max_slots = identifier({ state: mono.state, name: max_reader_slots_name.bytes })
     const unpinned = identifier({ state: max_slots.state, name: unpinned_name.bytes })
 
-    const opt_u = optionalType(
-        { state: { ...in, context: unpinned.state }, value: usize_t.id }
-    )
+    const opt_u = optionalType({
+        state: { ...in, context: unpinned.state },
+        value: usize_t.id
+    })
 
     const r_id = identifier({ state: opt_u.state.context, name: "r" })
     const i_id = identifier({ state: r_id.state, name: "i" })
     const ep_id = identifier({ state: i_id.state, name: "ep" })
     const slot_opt = identifier({ state: ep_id.state, name: "slot_opt" })
 
-    const cells = field(
-        {
-            state: slot_opt.state,
-            target: in.self,
-            name: root_cells_field_name.bytes
-        }
-    )
+    const cells = field({
+        state: slot_opt.state,
+        target: in.self,
+        name: root_cells_field_name.bytes
+    })
 
     const cell_r = subscript({ state: cells.state, target: cells.id, index: r_id.id })
 
-    const init_f = field(
-        {
-            state: cell_r.state,
-            target: cell_r.id,
-            name: regions_initialized_name.bytes
-        }
-    )
+    const init_f = field({
+        state: cell_r.state,
+        target: cell_r.id,
+        name: regions_initialized_name.bytes
+    })
 
-    const not_init = unary(
-        { state: init_f.state, operator: UOp.Not, operand: init_f.id }
-    )
+    const not_init = unary({ state: init_f.state, operator: UOp.Not, operand: init_f.id })
 
     const ge = invoke({
         state: not_init.state,
@@ -95,9 +84,11 @@ export default function (in: Input): Output {
         arguments: [acq.id]
     })
 
-    const rslots = field(
-        { state: ge.state, target: cell_r.id, name: reader_slots_name.bytes }
-    )
+    const rslots = field({
+        state: ge.state,
+        target: cell_r.id,
+        name: reader_slots_name.bytes
+    })
 
     const rs_i = subscript({ state: rslots.state, target: rslots.id, index: i_id.id })
     const rs_ep = field({ state: rs_i.state, target: rs_i.id, name: "epoch" })
@@ -137,12 +128,10 @@ export default function (in: Input): Output {
 
     const g0 = open(opt_u.state.statements)
 
-    const br0 = branch(
-        {
-            scope: { ...g0, state: result({ state: g0.state, value: nil.id }) },
-            condition: not_init.id
-        }
-    )
+    const br0 = branch({
+        scope: { ...g0, state: result({ state: g0.state, value: nil.id }) },
+        condition: not_init.id
+    })
 
     const g1 = binding({
         state: br0,
@@ -163,21 +152,15 @@ export default function (in: Input): Output {
     const sc1 = open(g2)
     const sc1_b = open(sc1.state)
 
-    const br_cas = branch(
-        {
-            scope: { ...sc1_b, state: result({ state: sc1_b.state, value: i_id.id }) },
-            condition: cas_ok.id
-        }
-    )
+    const br_cas = branch({
+        scope: { ...sc1_b, state: result({ state: sc1_b.state, value: i_id.id }) },
+        condition: cas_ok.id
+    })
 
     const lp1 = whileLoop({
         scope: {
             ...sc1,
-            state: assignment({
-                state: br_cas,
-                target: i_id.id,
-                value: i_next.id
-            })
+            state: assignment({ state: br_cas, target: i_id.id, value: i_next.id })
         },
         columns: opt_u.state.loops,
         condition: i_lt.id
@@ -200,9 +183,7 @@ export default function (in: Input): Output {
 
     const idx_id = identifier({ state: st1.context, name: "idx" })
 
-    const rs_idx = subscript(
-        { state: idx_id.state, target: rslots.id, index: idx_id.id }
-    )
+    const rs_idx = subscript({ state: idx_id.state, target: rslots.id, index: idx_id.id })
 
     const rs_st = invoke({
         state: rs_idx.state,
@@ -224,20 +205,13 @@ export default function (in: Input): Output {
     const u_guarded = branch({
         scope: {
             ...u_inner,
-            state: evaluate({
-                state: u_inner.state,
-                value: rs_st.id,
-                discard: false
-            })
+            state: evaluate({ state: u_inner.state, value: rs_st.id, discard: false })
         },
         condition: idx_lt_u.id
     })
 
     const u_br = branch({
-        scope: {
-            ...u_sc,
-            state: u_guarded
-        },
+        scope: { ...u_sc, state: u_guarded },
         condition: slot_opt.id,
         capture: "idx"
     })

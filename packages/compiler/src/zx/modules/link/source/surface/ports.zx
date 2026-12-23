@@ -5,10 +5,7 @@ import type { Output as Declarations } from "../declarations/model"
 import type { Output as Initializers } from "../initializers/resolve_model"
 import type { Result } from "../members"
 
-export type Ports = {
-    input_type: u32,
-    output_type: u32
-}
+export type Ports = { input_type: u32, output_type: u32 }
 
 export type Source = {
     declared: Ports,
@@ -62,13 +59,7 @@ export default function (in: Input): Output {
         initializers,
         declarations,
         append,
-        input_type: remap({
-            id: declared.input_type,
-            mapping: types
-        }),
-        output_type: remap({
-            id: declared.output_type,
-            mapping: types
-        })
+        input_type: remap({ id: declared.input_type, mapping: types }),
+        output_type: remap({ id: declared.output_type, mapping: types })
     }
 }

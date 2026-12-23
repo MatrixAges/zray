@@ -39,17 +39,11 @@ export default function (in: Input): Output {
 
     const members: Member[] = []
 
-    return loop({
-        members,
-        index: 0
-    }, {
+    return loop({ members, index: 0 }, {
         while: current => current.index < functions.length,
         next: current => {
             const declaration = functions[current.index]
-            const name = text({
-                source,
-                span: declaration.name
-            }).text
+            const name = text({ source, span: declaration.name }).text
             const export_name: string? = match {
                 declaration.capability.end > declaration.capability.start =>
                     `${capability_method_prefix}${

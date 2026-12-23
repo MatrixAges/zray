@@ -21,23 +21,13 @@ export default function (in: Input): Output {
     const reserved = in.source.mode == Mode.Push || in.source.mode == Mode.Append
     const member = reserved ? append_reserved_member : append_member
 
-    const append = field({
-        state: in.context,
-        target: in.owner,
-        name: member.bytes
-    })
+    const append = field({ state: in.context, target: in.owner, name: member.bytes })
 
-    const allocator = identifier({
-        state: append.state,
-        name: allocator_name.bytes
-    })
+    const allocator = identifier({ state: append.state, name: allocator_name.bytes })
 
     const arguments = match {
         reserved => [in.items],
-        _ => [
-            allocator.id,
-            in.items
-        ]
+        _ => [allocator.id, in.items]
     }
 
     const copied = call({
@@ -61,19 +51,13 @@ export default function (in: Input): Output {
             operator: ExpressionsUnaryOperator.Not,
             operand: in.owned
         }),
-        _ => ({
-            state: prepared.context,
-            id: 0
-        })
+        _ => ({ state: prepared.context, id: 0 })
     }
 
     const context = borrowed.state
 
     const selected = branch({
-        table: {
-            ...context.statements,
-            ...in.body
-        },
+        table: { ...context.statements, ...in.body },
         base: 0,
         condition: reserved ? borrowed.id : in.owned,
         yes_start: reserved ? first + 1 : first,

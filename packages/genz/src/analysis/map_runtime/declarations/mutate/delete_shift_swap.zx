@@ -6,10 +6,7 @@ import { asType, callId, intCast, stmtPos } from "../ast"
 import type { State } from "../model"
 import type { DeleteIds } from "./delete_prep"
 
-export type Input = {
-    ids: DeleteIds,
-    state: State
-}
+export type Input = { ids: DeleteIds, state: State }
 
 export type Output = {
     state: State,
@@ -27,25 +24,11 @@ export default function (in: Input): Output {
     const { env } = ids
     const { symbols } = env.state
 
-    const slot_id = identifier({
-        state: in.state.context,
-        name: "slot"
-    })
+    const slot_id = identifier({ state: in.state.context, name: "slot" })
 
-    const ideal_id = identifier({
-        state: slot_id.state,
-        name: "ideal"
-    })
-
-    const dcur_id = identifier({
-        state: ideal_id.state,
-        name: "dist_cur"
-    })
-
-    const dhole_id = identifier({
-        state: dcur_id.state,
-        name: "dist_hole"
-    })
+    const ideal_id = identifier({ state: slot_id.state, name: "ideal" })
+    const dcur_id = identifier({ state: ideal_id.state, name: "dist_cur" })
+    const dhole_id = identifier({ state: dcur_id.state, name: "dist_hole" })
 
     const ctrl_hole = subscript({
         state: dhole_id.state,
@@ -65,10 +48,7 @@ export default function (in: Input): Output {
         index: ids.hole_id
     })
 
-    const shift_start = stmtPos({
-        ...in.state,
-        context: slots_hole.state
-    })
+    const shift_start = stmtPos({ ...in.state, context: slots_hole.state })
 
     const sy1 = assignment({
         state: slots_hole.state,
@@ -76,23 +56,11 @@ export default function (in: Input): Output {
         value: ctrl_cur.id
     })
 
-    const sy2 = assignment({
-        state: sy1,
-        target: slots_hole.id,
-        value: slot_id.id
-    })
-
-    const sy3 = assignment({
-        state: sy2,
-        target: ids.hole_id,
-        value: ids.cur_id
-    })
+    const sy2 = assignment({ state: sy1, target: slots_hole.id, value: slot_id.id })
+    const sy3 = assignment({ state: sy2, target: ids.hole_id, value: ids.cur_id })
 
     const shift_count =
-        stmtPos({
-            ...in.state,
-            context: sy3
-        }) - shift_start
+        stmtPos({ ...in.state, context: sy3 }) - shift_start
 
     const entry_slot = subscript({
         state: sy3,
@@ -107,10 +75,7 @@ export default function (in: Input): Output {
     })
 
     const key_hash = callId({
-        state: {
-            ...in.state,
-            context: entry_key.state
-        },
+        state: { ...in.state, context: entry_key.state },
         name: "hashKey",
         arguments: [entry_key.id]
     })
@@ -124,17 +89,11 @@ export default function (in: Input): Output {
     const ideal_rem = builtin({
         state: bc_u64.state.context,
         name: B.Rem,
-        arguments: [
-            key_hash.id,
-            bc_u64.id
-        ]
+        arguments: [key_hash.id, bc_u64.id]
     })
 
     const ideal_cast = intCast({
-        state: {
-            ...bc_u64.state,
-            context: ideal_rem.state
-        },
+        state: { ...bc_u64.state, context: ideal_rem.state },
         value: ideal_rem.id
     })
 

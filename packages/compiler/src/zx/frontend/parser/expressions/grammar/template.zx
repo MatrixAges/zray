@@ -14,11 +14,7 @@ export default function (in: Input): Output {
         const previous = in.prepared.lexical.parts[cursor - 1].previous
 
         const continuation = {
-            ...frame({
-                kind: FrameKind.TemplatePart,
-                start: 0,
-                depth: 0
-            }),
+            ...frame({ kind: FrameKind.TemplatePart, start: 0, depth: 0 }),
             cursor
         }
 
@@ -86,10 +82,7 @@ export default function (in: Input): Output {
         return emit({
             state: {
                 prepared: taken.state.prepared,
-                tree: {
-                    ...taken.state.tree,
-                    extra_data: flushed.extra_data
-                },
+                tree: { ...taken.state.tree, extra_data: flushed.extra_data },
                 types: taken.state.types,
                 frames: taken.state.frames,
                 control: control
@@ -109,24 +102,13 @@ export default function (in: Input): Output {
     if (!expression) {
         const count = taken.state.control.template_count + 1
 
-        const part: Part = {
-            span: {
-                start,
-                end
-            },
-            value: 0,
-            expression: false
-        }
+        const part: Part = { span: { start, end }, value: 0, expression: false }
 
         const [parts, row] = taken.state.tree.parts.append(part)
 
         const scratch = taken.state.control.scratch.push(row).value
 
-        const control = {
-            ...taken.state.control,
-            template_count: count,
-            scratch
-        }
+        const control = { ...taken.state.control, template_count: count, scratch }
 
         return {
             prepared: taken.state.prepared,

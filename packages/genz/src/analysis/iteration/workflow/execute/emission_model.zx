@@ -57,10 +57,7 @@ export type Growth = Emit.Pick(
     "state"
 )
 
-export type GrowthResult = {
-    emit: LowerEmit,
-    span: u64
-}
+export type GrowthResult = { emit: LowerEmit, span: u64 }
 
 export type Assignment = Emit.Pick(
     "emit",
@@ -94,10 +91,7 @@ export type AssignmentValue =
         "expressions",
         "renewal_source",
         "fields"
-    ) & {
-        assignment: AssignmentKind,
-        value: u32
-    }
+    ) & { assignment: AssignmentKind, value: u32 }
 
 export type FieldValue =
     Emit.Pick("emit", "type_id") & {
@@ -111,11 +105,7 @@ export type FieldValue =
         origin?: u32
     }
 
-export type FieldResult = {
-    emit: LowerEmit,
-    value: u32,
-    spans: Snapshot
-}
+export type FieldResult = { emit: LowerEmit, value: u32, spans: Snapshot }
 
 export type Projection =
     FieldValue.Pick(
@@ -127,18 +117,10 @@ export type Projection =
         facts: OwnershipFacts.Pick("types", "selected"),
         layout: u32,
         mode: Mode,
-        fields_update: {
-            values: u32[],
-            changed: u32[],
-            replacements: u32[]
-        }
+        fields_update: { values: u32[], changed: u32[], replacements: u32[] }
     }
 
-export type Assigned = {
-    emit: LowerEmit,
-    prefix: u64,
-    count: u32
-}
+export type Assigned = { emit: LowerEmit, prefix: u64, count: u32 }
 
 export type Recovery =
     Emit.Pick(
@@ -147,9 +129,7 @@ export type Recovery =
         "type_id",
         "assignment_facts",
         "fields"
-    ) & {
-        restore: bool
-    }
+    ) & { restore: bool }
 
 export type EmitState = Emit.Pick(
     "initial_plan",
@@ -197,9 +177,7 @@ export type Finish =
         frame_span: u64
     }
 
-export type FinishMeta = Finish.Omit("result") & {
-    result: Resources.Omit("emit")
-}
+export type FinishMeta = Finish.Omit("result") & { result: Resources.Omit("emit") }
 
 export type FinishState = Finish.Omit(
     "result",

@@ -9,28 +9,17 @@ export type Input = {
     strings: u8[]
 }
 
-export type Output = {
-    strings: u8[],
-    word: u64
-}
+export type Output = { strings: u8[], word: u64 }
 
 export default function decodeSlowEntry(in: Input): Output {
-    const entry = decodeLongEntry({
-        raw: in.raw,
-        start: in.start,
-        limit: in.limit
-    })
+    const entry = decodeLongEntry({ raw: in.raw, start: in.start, limit: in.limit })
 
     if ((entry & source_bit).is_not_zero) {
         return { strings: in.strings, word: entry }
     }
 
     return writeEscaped({
-        span: {
-            raw: in.raw,
-            start: in.start,
-            limit: in.limit
-        },
+        span: { raw: in.raw, start: in.start, limit: in.limit },
         slash: entry,
         strings: in.strings
     })

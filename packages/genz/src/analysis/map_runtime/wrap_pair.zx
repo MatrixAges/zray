@@ -14,36 +14,21 @@ export type Input = {
 export type Output = Node
 
 export default function (in: Input): Output {
-    const blk_label = fresh({
-        serial: in.state.serial,
-        prefix: "zx_map_op_"
-    })
+    const blk_label = fresh({ serial: in.state.serial, prefix: "zx_map_op_" })
 
-    const res_name = fresh({
-        serial: blk_label.serial,
-        prefix: "zx_map_res_"
-    })
+    const res_name = fresh({ serial: blk_label.serial, prefix: "zx_map_res_" })
 
     const stmt_start = in.state.statements.tags.length
 
     const bound = binding({
-        state: {
-            ...in.state,
-            serial: res_name.serial
-        },
+        state: { ...in.state, serial: res_name.serial },
         name: res_name.name,
         value: in.pair_expr
     })
 
-    const res_ident = identifier({
-        state: bound,
-        name: res_name.name
-    })
+    const res_ident = identifier({ state: bound, name: res_name.name })
 
-    const zero = integer({
-        state: res_ident.state,
-        value: 0
-    })
+    const zero = integer({ state: res_ident.state, value: 0 })
 
     const first_elem = subscript({
         state: zero.state,
@@ -51,10 +36,7 @@ export default function (in: Input): Output {
         index: zero.id
     })
 
-    const one = integer({
-        state: first_elem.state,
-        value: 1
-    })
+    const one = integer({ state: first_elem.state, value: 1 })
 
     const raw_second = subscript({
         state: one.state,
@@ -71,10 +53,7 @@ export default function (in: Input): Output {
 
     const pair_val = tuple({
         state: second_elem.state,
-        values: [
-            first_elem.id,
-            second_elem.id
-        ]
+        values: [first_elem.id, second_elem.id]
     })
 
     return block({

@@ -18,15 +18,9 @@ import {
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const names = [
-        resolve_name,
-        reject_name
-    ]
+    const names = [resolve_name, reject_name]
 
-    const is_deferred = path({
-        state: in.tree.ast.context,
-        path: [is_deferred_name]
-    })
+    const is_deferred = path({ state: in.tree.ast.context, path: [is_deferred_name] })
 
     const not_deferred = unary({
         state: is_deferred.state,
@@ -42,27 +36,15 @@ export default function (in: Input): Output {
         tree.ast.statements: scope.state
     }
 
-    const built = loop({
-        state: initial,
-        offset: 0
-    }, {
+    const built = loop({ state: initial, offset: 0 }, {
         while: current => current.offset < names.length,
         next: current => {
             const context = current.state.tree.ast.context
-            const env = path({
-                state: context,
-                path: [env_name]
-            })
+            const env = path({ state: context, path: [env_name] })
 
-            const count = path({
-                state: env.state,
-                path: [input_count_name]
-            })
+            const count = path({ state: env.state, path: [input_count_name] })
 
-            const offset = integer({
-                state: count.state,
-                value: current.offset
-            })
+            const offset = integer({ state: count.state, value: current.offset })
 
             const position = binary({
                 state: offset.state,
@@ -71,10 +53,7 @@ export default function (in: Input): Output {
                 right: offset.id
             })
 
-            const arguments = path({
-                state: position.state,
-                path: [arguments_name]
-            })
+            const arguments = path({ state: position.state, path: [arguments_name] })
 
             const value = index({
                 state: arguments.state,
@@ -95,16 +74,10 @@ export default function (in: Input): Output {
                 ]
             })
 
-            const pointer = address({
-                state: target.state,
-                value: target.id
-            })
+            const pointer = address({ state: target.state, value: target.id })
 
             const tree = check({
-                state: {
-                    ...current.state.tree,
-                    ast.context: pointer.state
-                },
+                state: { ...current.state.tree, ast.context: pointer.state },
                 name: create_reference,
                 arguments: [
                     env.id,
@@ -114,10 +87,7 @@ export default function (in: Input): Output {
                 ]
             })
 
-            current.state = {
-                ...current.state,
-                tree
-            }
+            current.state = { ...current.state, tree }
             current.offset += 1
         },
         return: current => current.state
@@ -126,10 +96,7 @@ export default function (in: Input): Output {
     return {
         ...built,
         tree.ast.statements: branch({
-            scope: {
-                ...scope,
-                state: built.tree.ast.statements
-            },
+            scope: { ...scope, state: built.tree.ast.statements },
             condition: not_deferred.id
         })
     }

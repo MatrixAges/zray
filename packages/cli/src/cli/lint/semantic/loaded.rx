@@ -9,10 +9,7 @@
     <If on={$ctx.entry_kind != Lint.Entry.Ordinary && $in.project.entry.is_not_null}>
         <Call
             fn="../../standard/path/resolve"
-            in={[
-                $in.project.root,
-                $in.project.entry
-            ]}
+            in={[$in.project.root, $in.project.entry]}
         />
 
         <Call
@@ -32,10 +29,7 @@
 
     <Call
         fn="export_override"
-        in={{
-            manifest: $in.manifest,
-            project: $in.project
-        }}
+        in={{ manifest: $in.manifest, project: $in.project }}
     />
 
     <If on={!$ctx.export_override.valid}>
@@ -51,17 +45,12 @@
         <Return
             value={{
                 stage: Semantic.Stage.AnalyzeLibrary,
-                exports: [{
-                    path: ".",
-                    source: $ctx.export_override.entry
-                }]
+                exports: [{ path: ".", source: $ctx.export_override.entry }]
             }}
         />
     </If>
 
     <Return
-        value={{
-            stage: Semantic.Stage.AnalyzeLibrary
-        }}
+        value={{ stage: Semantic.Stage.AnalyzeLibrary }}
     />
 </Module>

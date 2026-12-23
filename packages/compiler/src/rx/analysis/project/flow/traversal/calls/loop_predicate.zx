@@ -33,52 +33,34 @@ export type Input = {
     )
 }
 
-export type Output = {
-    invalid: bool,
-    field?: u32
-}
+export type Output = { invalid: bool, field?: u32 }
 
 export default function (in: Input): Output {
     const { input_type, output_type, types } = in
 
     if (input_type != output_type || input_type == scalar_void) {
-        return {
-            invalid: true,
-            field: null
-        }
+        return { invalid: true, field: null }
     }
 
     const type_row: u64 = input_type
 
     if (kind(types.kinds[type_row]) != Kind.Object) {
-        return {
-            invalid: false,
-            field: null
-        }
+        return { invalid: false, field: null }
     }
 
     const source = in.predicate.bytes
 
-    const first = whitespace({
-        source,
-        offset: 0
-    })
+    const first = whitespace({ source, offset: 0 })
 
     const prefix = "$in."
 
     if (!bytes.startsWithText(source, first, prefix)) {
-        return {
-            invalid: false,
-            field: null
-        }
+        return { invalid: false, field: null }
     }
 
     const start = first + prefix.length
 
-    const end = loop({
-        end: start,
-        done: false
-    }, {
+    const end = loop({ end: start, done: false }, {
         while: state => state.end < source.length && !state.done,
         next: state => {
             const byte = source[state.end]
@@ -95,16 +77,10 @@ export default function (in: Input): Output {
         return: state => state.end
     })
 
-    const trailing = whitespace({
-        source,
-        offset: end
-    })
+    const trailing = whitespace({ source, offset: end })
 
     if (end == start || trailing != source.length) {
-        return {
-            invalid: false,
-            field: null
-        }
+        return { invalid: false, field: null }
     }
 
     const first_field: u64 = types.first[type_row]
@@ -129,14 +105,8 @@ export default function (in: Input): Output {
     }
 
     if (field.is_not_null && types.field_types[first_field + field] == scalar_bool) {
-        return {
-            invalid: false,
-            field: integer.narrow(field)
-        }
+        return { invalid: false, field: integer.narrow(field) }
     }
 
-    return {
-        invalid: false,
-        field: null
-    }
+    return { invalid: false, field: null }
 }

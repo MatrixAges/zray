@@ -4,10 +4,7 @@ import unique from "./unique"
 
 import type { TextColumn } from "memory"
 
-export type Input = {
-    names: TextColumn,
-    count: u64
-}
+export type Input = { names: TextColumn, count: u64 }
 
 export type Output = bool
 
@@ -18,10 +15,7 @@ export default function (in: Input): Output {
 
     const names: string[] = []
 
-    const values = loop({
-        row: 0,
-        names
-    }, {
+    const values = loop({ row: 0, names }, {
         while: state => state.row < in.count,
         next: state => {
             const name = (memory.readTextColumn(in.names, state.row, false).or_empty)

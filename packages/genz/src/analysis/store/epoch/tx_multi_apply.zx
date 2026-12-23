@@ -55,10 +55,7 @@ export default function (in: Input): Output {
         integers.narrow(unpacked.declarations.tags.length)
 
     const st_body = emitBody({
-        state: {
-            ...unpacked,
-            context: meta.context
-        },
+        state: { ...unpacked, context: meta.context },
         alloc_t: t.alloc_t,
         any_t: t.any_t,
         s_void_err: t.s_void_err,
@@ -80,11 +77,7 @@ export default function (in: Input): Output {
 
     const disc_outer = tuple({
         state: st_body.context,
-        values: [
-            t.af_id,
-            t.ws_id,
-            t.ht_id
-        ]
+        values: [t.af_id, t.ws_id, t.ht_id]
     })
 
     const cont = container({
@@ -121,31 +114,13 @@ export default function (in: Input): Output {
                 },
                 valid: disc_outer.state.valid && cont.valid
             },
-            extra: {
-                ...st_body.extra,
-                ...cont.table.omit("tags", "offsets")
-            },
-            statements: result({
-                state: st_disc,
-                value: cont.id
-            })
+            extra: { ...st_body.extra, ...cont.table.omit("tags", "offsets") },
+            statements: result({ state: st_disc, value: cont.id })
         },
         name: tx_multi_apply_name.bytes,
-        names: [
-            "apply_fn",
-            "write_slots",
-            "has_txn"
-        ],
-        types: [
-            t.any_t,
-            t.any_t,
-            t.bool_t
-        ],
-        comptime_flags: [
-            true,
-            true,
-            true
-        ],
+        names: ["apply_fn", "write_slots", "has_txn"],
+        types: [t.any_t, t.any_t, t.bool_t],
+        comptime_flags: [true, true, true],
         return_type: t.type_t,
         exported: false,
         root: true

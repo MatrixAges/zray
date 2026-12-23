@@ -20,19 +20,11 @@ import pageRegion from "./page_region"
 import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Cursor, DomainInput, EmitResult, StepInput } from "./model"
 
-export type Input = StepInput.Omit("cursor", "receipt") & {
-    cursor: Cursor
-}
+export type Input = StepInput.Omit("cursor", "receipt") & { cursor: Cursor }
 
-export type Output = {
-    emit: EmitState,
-    value: u32
-}
+export type Output = { emit: EmitState, value: u32 }
 
-export type MaterializedAbi = {
-    emit: EmitState,
-    type_expr?: u32
-}
+export type MaterializedAbi = { emit: EmitState, type_expr?: u32 }
 
 export default function (in: Input): Output {
     const { cursor, id, emit, types, expressions, flags, shared } = in
@@ -52,10 +44,7 @@ export default function (in: Input): Output {
 
     const resolved: MaterializedAbi = match {
         abi_source.is_not_null => materializeAbiType(emit, abi_source),
-        _ => ({
-            emit,
-            type_expr: null
-        })
+        _ => ({ emit, type_expr: null })
     }
 
     const next_emit = resolved.emit
@@ -92,24 +81,14 @@ export default function (in: Input): Output {
                 variables: out.state.variables,
                 ownership: AstPayloadOwnership.Owned
             },
-            effects: effects([
-                out.state.serial,
-                out.uses_allocator
-            ])
+            effects: effects([out.state.serial, out.uses_allocator])
         }
     })
 
-    return {
-        emit: published.state,
-        value: out.root
-    }
+    return { emit: published.state, value: out.root }
 }
 
-function abiTypeSource(
-    source: Input,
-    op: SystemOpKind,
-    in_place: bool
-): u32? {
+function abiTypeSource(source: Input, op: SystemOpKind, in_place: bool): u32? {
     const result_type = source.expressions.types[source.id]
 
     if (op == SystemOpKind.FixedArrayFilled) {
@@ -173,8 +152,5 @@ function materializeAbiType(emit: EmitState, type_id: u32): MaterializedAbi {
         representation: Representation.AbiType
     })
 
-    return {
-        emit: materialized.state,
-        type_expr: materialized.id
-    }
+    return { emit: materialized.state, type_expr: materialized.id }
 }

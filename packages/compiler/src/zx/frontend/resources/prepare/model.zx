@@ -4,11 +4,7 @@ import type { Diagnostic } from "../../lexer"
 import type { Origin, ReferenceRows } from "../expansion/model"
 import type { TemplateList } from "../model"
 
-export type Environment = {
-    roots: Rows,
-    root: string,
-    windows: bool
-}
+export type Environment = { roots: Rows, root: string, windows: bool }
 
 export type Source = Environment & {
     source: u8[],
@@ -17,37 +13,19 @@ export type Source = Environment & {
     references?: ReferenceRows
 }
 
-export type SourceResult = {
-    source: u8[],
-    origins: Origin[],
-    diagnostic?: Diagnostic
-}
+export type SourceResult = { source: u8[], origins: Origin[], diagnostic?: Diagnostic }
 
-export type Templates = {
-    paths: ListColumn,
-    contents: ListColumn
-}
+export type Templates = { paths: ListColumn, contents: ListColumn }
 
 export type Input = Environment & {
-    sources: {
-        paths: TextColumn,
-        contents: TextColumn,
-        count: u64
-    },
+    sources: { paths: TextColumn, contents: TextColumn, count: u64 },
     templates: Templates,
     references?: ReferenceRows
 }
 
-export type Edition = {
-    index: u64,
-    source: u8[],
-    origins: Origin[]
-}
+export type Edition = { index: u64, source: u8[], origins: Origin[] }
 
-export type Failure = {
-    index: u64,
-    issue: Diagnostic
-}
+export type Failure = { index: u64, issue: Diagnostic }
 
 export type State = {
     input: Input,

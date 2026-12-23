@@ -25,15 +25,8 @@ import { addFunction, constPointer, fallibleType } from "./ast"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const any_t = primitive({
-        state: in.context,
-        value: P.Anytype
-    })
-
-    const usize_t = primitive({
-        state: any_t.state,
-        value: P.Usize
-    })
+    const any_t = primitive({ state: in.context, value: P.Anytype })
+    const usize_t = primitive({ state: any_t.state, value: P.Usize })
 
     const root_t = identifier({
         state: usize_t.state,
@@ -41,60 +34,23 @@ export default function (in: Input): Output {
     })
 
     const s_croot = constPointer({
-        state: {
-            ...in,
-            context: root_t.state
-        },
+        state: { ...in, context: root_t.state },
         value: root_t.id
     })
 
-    const s_void_err = fallibleType({
-        state: s_croot.state,
-        payload: in.unit
-    })
+    const s_void_err = fallibleType({ state: s_croot.state, payload: in.unit })
 
     const st0 = s_void_err.state
 
-    const map_id = identifier({
-        state: st0.context,
-        name: "mapping"
-    })
+    const map_id = identifier({ state: st0.context, name: "mapping" })
+    const idx_id = identifier({ state: map_id.state, name: "idx" })
+    const conf_id = identifier({ state: idx_id.state, name: "conflicts" })
+    const prev_id = identifier({ state: conf_id.state, name: "prev_root" })
+    const req_id = identifier({ state: prev_id.state, name: "req_versions" })
+    const zero = integer({ state: req_id.state, value: 0 })
+    const one = integer({ state: zero.state, value: 1 })
 
-    const idx_id = identifier({
-        state: map_id.state,
-        name: "idx"
-    })
-
-    const conf_id = identifier({
-        state: idx_id.state,
-        name: "conflicts"
-    })
-
-    const prev_id = identifier({
-        state: conf_id.state,
-        name: "prev_root"
-    })
-
-    const req_id = identifier({
-        state: prev_id.state,
-        name: "req_versions"
-    })
-
-    const zero = integer({
-        state: req_id.state,
-        value: 0
-    })
-
-    const one = integer({
-        state: zero.state,
-        value: 1
-    })
-
-    const map_len = field({
-        state: one.state,
-        target: map_id.id,
-        name: "len"
-    })
+    const map_len = field({ state: one.state, target: map_id.id, name: "len" })
 
     const lt_len = binary({
         state: map_len.state,
@@ -103,10 +59,7 @@ export default function (in: Input): Output {
         right: map_len.id
     })
 
-    const ct_lt = comptime({
-        state: lt_len.state,
-        value: lt_len.id
-    })
+    const ct_lt = comptime({ state: lt_len.state, value: lt_len.id })
 
     const conf_at = subscript({
         state: ct_lt.state,
@@ -120,19 +73,12 @@ export default function (in: Input): Output {
         index: idx_id.id
     })
 
-    const vc_fn = identifier({
-        state: map_at.state,
-        name: "versionsConflict"
-    })
+    const vc_fn = identifier({ state: map_at.state, name: "versionsConflict" })
 
     const vc_call = call({
         state: vc_fn.state,
         callee: vc_fn.id,
-        arguments: [
-            map_at.id,
-            prev_id.id,
-            req_id.id
-        ],
+        arguments: [map_at.id, prev_id.id, req_id.id],
         fallible: false
     })
 
@@ -143,10 +89,7 @@ export default function (in: Input): Output {
         right: one.id
     })
 
-    const cmc_fn = identifier({
-        state: next_idx.state,
-        name: "checkMappedConflicts"
-    })
+    const cmc_fn = identifier({ state: next_idx.state, name: "checkMappedConflicts" })
 
     const cmc_rec = checked(call({
         state: cmc_fn.state,
@@ -172,28 +115,18 @@ export default function (in: Input): Output {
     })
 
     const after_cf = branch({
-        scope: {
-            ...sc_cf,
-            state: rej_cf.statements
-        },
+        scope: { ...sc_cf, state: rej_cf.statements },
         condition: conf_at.id
     })
 
-    const after_rec = evaluate({
-        state: after_cf,
-        value: cmc_rec.id,
-        discard: false
-    })
+    const after_rec = evaluate({ state: after_cf, value: cmc_rec.id, discard: false })
 
     return addFunction({
         state: {
             ...st0,
             context: rej_cf.context,
             statements: branch({
-                scope: {
-                    ...sc_lt,
-                    state: after_rec
-                },
+                scope: { ...sc_lt, state: after_rec },
                 condition: ct_lt.id
             })
         },

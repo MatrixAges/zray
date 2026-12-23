@@ -40,10 +40,7 @@ export default function (in: Input): Output {
             if (frame.action == WorkAction.Finish) {
                 const type_id: u64 = current.program.expressions.types[frame.subject]
 
-                if (!referenceType({
-                    types: current.program.types,
-                    id: type_id
-                })) {
+                if (!referenceType({ types: current.program.types, id: type_id })) {
                     current.value = uniform(State.Copy)
                 }
             } else if (frame.action == WorkAction.Project) {
@@ -63,18 +60,12 @@ export default function (in: Input): Output {
                     forest: current.memory.forest,
                     type_id: current.program.expressions.types[frame.subject],
                     shell: State.Owned,
-                    children: [
-                        0,
-                        current.value
-                    ],
+                    children: [0, current.value],
                     first: 0,
                     count: 2
                 })
 
-                current.memory = {
-                    ...current.memory,
-                    forest: built.forest
-                }
+                current.memory = { ...current.memory, forest: built.forest }
                 current.value = built.fact
             } else if (frame.action == WorkAction.ArrayResult) {
                 const state = summary({
@@ -94,10 +85,7 @@ export default function (in: Input): Output {
 
                 if (
                     !frame.moving &&
-                        referenceType({
-                            types: current.program.types,
-                            id: type_id
-                        })
+                        referenceType({ types: current.program.types, id: type_id })
                 ) {
                     current.memory = borrow({
                         types: current.program.types,
@@ -147,18 +135,13 @@ export default function (in: Input): Output {
                             current.program.expressions.types[frame.subject]
                     })
 
-                    current.memory = {
-                        ...current.memory,
-                        forest: built.forest
-                    }
+                    current.memory = { ...current.memory, forest: built.forest }
                     current.builders = built.builders
                     current.value = built.fact
                 } else {
                     current.value =
                         match {
-                            kind == ExpressionKind.Template => uniform(
-                                State.Copy
-                            ),
+                            kind == ExpressionKind.Template => uniform(State.Copy),
                             _ => current.values[current.values.length - 1]
                         }
                     current.values = current.values.pop().value
@@ -173,14 +156,12 @@ export default function (in: Input): Output {
 
                     current.memory.forest.children[first + frame.index] =
                         current.value
-                } else if (summary({
-                    forest: current.memory.forest,
-                    fact: current.value
-                }) == State.Borrowed) {
+                } else if (
+                    summary({ forest: current.memory.forest, fact: current.value }) ==
+                        State.Borrowed
+                ) {
                     current.values[current.values.length - 1] =
-                        uniform(
-                            State.Borrowed
-                        )
+                        uniform(State.Borrowed)
                 }
 
                 current.work = push({
@@ -217,10 +198,7 @@ export default function (in: Input): Output {
                 current.value = current.values[current.values.length - 1]
                 current.values = current.values.pop().value
             } else if (frame.action == WorkAction.UnionResult) {
-                current = unionResult([
-                    current,
-                    frame
-                ])
+                current = unionResult([current, frame])
             }
         }
     })

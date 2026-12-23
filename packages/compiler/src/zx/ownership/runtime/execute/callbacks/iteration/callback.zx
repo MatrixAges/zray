@@ -51,10 +51,7 @@ export default function (in: Input): Output {
                 frame: boundary,
                 action: Action.ReleaseNewLoans
             })
-            current.snapshots = drop({
-                stack: current.snapshots,
-                frame: boundary
-            })
+            current.snapshots = drop({ stack: current.snapshots, frame: boundary })
 
             if (condition) {
                 const lhs: u64 = current.program.expressions.lhs[iteration]
@@ -69,10 +66,7 @@ export default function (in: Input): Output {
                     value
                 })
 
-                current.memory = {
-                    ...current.memory,
-                    forest: captured.forest
-                }
+                current.memory = { ...current.memory, forest: captured.forest }
                 current.loops = captured.loops
                 current.value = value
             }

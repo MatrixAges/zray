@@ -33,20 +33,10 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const idx_id = identifier({
-        state: in.state.context,
-        name: "idx"
-    })
+    const idx_id = identifier({ state: in.state.context, name: "idx" })
 
-    const self_id = identifier({
-        state: idx_id.state,
-        name: "self"
-    })
-
-    const val_id = identifier({
-        state: self_id.state,
-        name: "val"
-    })
+    const self_id = identifier({ state: idx_id.state, name: "self" })
+    const val_id = identifier({ state: self_id.state, name: "val" })
 
     const map_idx = subscript({
         state: val_id.state,
@@ -54,10 +44,7 @@ export default function (in: Input): Output {
         index: idx_id.id
     })
 
-    const rst_fn = identifier({
-        state: map_idx.state,
-        name: "RootSlotType"
-    })
+    const rst_fn = identifier({ state: map_idx.state, name: "RootSlotType" })
 
     const rst_call = call({
         state: rst_fn.state,
@@ -66,49 +53,23 @@ export default function (in: Input): Output {
         fallible: false
     })
 
-    const self_root = field({
-        state: rst_call.state,
-        target: self_id.id,
-        name: "root"
-    })
+    const self_root = field({ state: rst_call.state, target: self_id.id, name: "root" })
+    const self_dst = field({ state: self_root.state, target: self_id.id, name: "dst" })
+    const self_dirty = field({ state: self_dst.state, target: self_id.id, name: "dirty" })
 
-    const self_dst = field({
-        state: self_root.state,
-        target: self_id.id,
-        name: "dst"
-    })
-
-    const self_dirty = field({
-        state: self_dst.state,
-        target: self_id.id,
-        name: "dirty"
-    })
-
-    const grs_fn = identifier({
-        state: self_dirty.state,
-        name: "getRootSlot"
-    })
+    const grs_fn = identifier({ state: self_dirty.state, name: "getRootSlot" })
 
     const get_call = call({
         state: grs_fn.state,
         callee: grs_fn.id,
-        arguments: [
-            map_idx.id,
-            self_root.id
-        ],
+        arguments: [map_idx.id, self_root.id],
         fallible: false
     })
 
-    const get_deref = dereference({
-        state: get_call.state,
-        value: get_call.id
-    })
+    const get_deref = dereference({ state: get_call.state, value: get_call.id })
 
     const s_void_err = fallibleType({
-        state: {
-            ...in.state,
-            context: get_deref.state
-        },
+        state: { ...in.state, context: get_deref.state },
         payload: in.state.unit
     })
 
@@ -117,16 +78,8 @@ export default function (in: Input): Output {
 
     const draft_fields = appendFields({
         table: in.state.fields,
-        names: [
-            "dst",
-            "root",
-            "dirty"
-        ],
-        values: [
-            in.alloc_t,
-            in.root_ptr,
-            in.dirty_ptr
-        ]
+        names: ["dst", "root", "dirty"],
+        values: [in.alloc_t, in.root_ptr, in.dirty_ptr]
     })
 
     const draft_decls_first =
@@ -137,24 +90,12 @@ export default function (in: Input): Output {
         state: {
             ...s_void_err.state,
             fields: draft_fields,
-            statements: result({
-                state: in.state.statements,
-                value: get_deref.id
-            })
+            statements: result({ state: in.state.statements, value: get_deref.id })
         },
         name: "get",
-        names: [
-            "self",
-            "idx"
-        ],
-        types: [
-            in.this_t,
-            in.usize_t
-        ],
-        comptime_flags: [
-            false,
-            true
-        ],
+        names: ["self", "idx"],
+        types: [in.this_t, in.usize_t],
+        comptime_flags: [false, true],
         return_type: rst_call.id,
         exported: true,
         root: false

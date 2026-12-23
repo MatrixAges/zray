@@ -17,15 +17,8 @@ export default function (in: Input): Output {
         source.operation == Operation.RenewWritable
 
     if (renewing) {
-        const target = address({
-            state: allocator.state,
-            value: source.value
-        })
-
-        const exact = boolean({
-            state: target.state,
-            value: source.flag
-        })
+        const target = address({ state: allocator.state, value: source.value })
+        const exact = boolean({ state: target.state, value: source.flag })
 
         const writable = boolean({
             state: exact.state,
@@ -52,15 +45,9 @@ export default function (in: Input): Output {
             name: length_member.bytes
         })
 
-        const exact = boolean({
-            state: count.state,
-            value: source.flag
-        })
+        const exact = boolean({ state: count.state, value: source.flag })
 
-        const offset = integer({
-            state: exact.state,
-            value: 0
-        })
+        const offset = integer({ state: exact.state, value: 0 })
 
         return {
             ...in,
@@ -76,10 +63,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const flag = boolean({
-        state: allocator.state,
-        value: source.flag
-    })
+    const flag = boolean({ state: allocator.state, value: source.flag })
 
     if (source.operation == Operation.ReserveExclusive) {
         return {

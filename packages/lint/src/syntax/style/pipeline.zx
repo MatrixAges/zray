@@ -7,21 +7,14 @@ import type { Input as Policy } from "../../condition"
 import type { Body } from "../model"
 import type { Issue } from "./model"
 
-export type Input = {
-    body: Body,
-    root: u64,
-    source: u8[]
-}
+export type Input = { body: Body, root: u64, source: u8[] }
 
 export type Output = Issue?
 
 export default function (in: Input): Output {
     const nodes = in.body.expressions.nodes
 
-    const steps = loop({
-        row: in.root,
-        count: 0
-    }, {
+    const steps = loop({ row: in.root, count: 0 }, {
         while: state => nodes[state.row].kind == ExprKind.Pipeline,
         next: state => {
             state.row = nodes[state.row].first
@@ -51,11 +44,7 @@ export default function (in: Input): Output {
 
     const issue: Issue? = null
 
-    return loop({
-        row: in.root,
-        remaining: steps + 1,
-        issue
-    }, {
+    return loop({ row: in.root, remaining: steps + 1, issue }, {
         while: state => state.issue.is_null && state.remaining.is_not_zero,
         next: state => {
             const node = nodes[state.row]
@@ -68,11 +57,7 @@ export default function (in: Input): Output {
             })
 
             if (message.is_not_null) {
-                state.issue = {
-                    span,
-                    naming: false,
-                    message
-                }
+                state.issue = { span, naming: false, message }
             }
 
             state.row = node.first

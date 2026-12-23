@@ -3,30 +3,18 @@ import choose from "../select"
 
 import type { Found, Output, Record } from "./model"
 
-export type Input = Found & {
-    ahead: bool,
-    following_trace: bool
-}
+export type Input = Found & { ahead: bool, following_trace: bool }
 
 export default function (in: Input): Output {
     const { trace_row, memo_row, ahead, following_trace } = in
 
     const record: Record? = match {
-        trace_row.is_not_null => {
-            trace: true,
-            row: trace_row
-        },
-        memo_row.is_not_null => {
-            trace: false,
-            row: memo_row
-        },
+        trace_row.is_not_null => { trace: true, row: trace_row },
+        memo_row.is_not_null => { trace: false, row: memo_row },
         _ => null
     }
 
-    const origin = choose({
-        cached: record.is_not_null,
-        ahead
-    })
+    const origin = choose({ cached: record.is_not_null, ahead })
 
     const cached_row: u32? = match {
         !following_trace && origin == Origin.Cached => memo_row,

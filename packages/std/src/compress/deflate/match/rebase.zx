@@ -8,28 +8,16 @@ export type Input = {
     head3: u32[]
 }
 
-export type Output = {
-    base_pos: u64,
-    head: u32[],
-    head3: u32[]
-}
+export type Output = { base_pos: u64, head: u32[], head3: u32[] }
 
 export default function maybeRebase(in: Input): Output {
     if (in.pos - in.base_pos < rebase_limit) {
-        return {
-            base_pos: in.base_pos,
-            head: in.head,
-            head3: in.head3
-        }
+        return { base_pos: in.base_pos, head: in.head, head3: in.head3 }
     }
 
     const shift32 = rebase_shift.try_u32.or_zero
     const next_head = rebaseTable({ table: in.head, shift32 })
     const next_head3 = rebaseTable({ table: in.head3, shift32 })
 
-    return {
-        base_pos: in.base_pos + rebase_shift,
-        head: next_head,
-        head3: next_head3
-    }
+    return { base_pos: in.base_pos + rebase_shift, head: next_head, head3: next_head3 }
 }

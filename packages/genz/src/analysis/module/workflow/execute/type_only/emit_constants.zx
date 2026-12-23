@@ -21,10 +21,7 @@ import readConstant from "./read_constant"
 import type { Rows as ConstantsInput } from "core/constant/rows"
 import type { StepState } from "./workflow"
 
-export type Input = {
-    step: StepState,
-    constants: ConstantsInput
-}
+export type Input = { step: StepState, constants: ConstantsInput }
 
 export type Output = StepState
 
@@ -44,11 +41,7 @@ export default function (in: Input): Output {
     }, {
         while: s => s.valid && s.row < in.constants.count,
         next: s => {
-            const item = readConstant({
-                rows: in.constants,
-                types,
-                row: s.row
-            })
+            const item = readConstant({ rows: in.constants, types, row: s.row })
 
             if (item.items.is_not_null) {
                 const list = emitListConstant({
@@ -74,10 +67,7 @@ export default function (in: Input): Output {
                     s.row += 1
                 }
             } else {
-                const value = emitLiteral({
-                    ast: s.ast,
-                    literal: item.literal
-                })
+                const value = emitLiteral({ ast: s.ast, literal: item.literal })
 
                 if (!value.valid) {
                     s.ast = value.ast
@@ -100,10 +90,7 @@ export default function (in: Input): Output {
                             table: emptyExpressions({}),
                             base: astCounts(type_expr.ast).expressions,
                             name: ExpressionsBuiltinName.As,
-                            arguments: [
-                                type_expr.id,
-                                value.root
-                            ]
+                            arguments: [type_expr.id, value.root]
                         })
 
                         if (!cast.valid) {
@@ -135,19 +122,12 @@ export default function (in: Input): Output {
     })
 
     if (!emitted.valid) {
-        return {
-            ast: emitted.ast,
-            cache: emitted.cache,
-            valid: false
-        }
+        return { ast: emitted.ast, cache: emitted.cache, valid: false }
     }
 
     const counts = astCounts(emitted.ast)
 
-    const with_fields = commitFields({
-        state: emitted.ast,
-        fields: emitted.fields
-    })
+    const with_fields = commitFields({ state: emitted.ast, fields: emitted.fields })
 
     const built = object({
         table: {
@@ -163,50 +143,25 @@ export default function (in: Input): Output {
     })
 
     if (!built.valid) {
-        return {
-            ast: with_fields,
-            cache: emitted.cache,
-            valid: false
-        }
+        return { ast: with_fields, cache: emitted.cache, valid: false }
     }
 
     const with_object = commitExpressionRows({
         state: with_fields,
-        source: {
-            ...emptyExpressions({}),
-            ...built.table.pick("tags", "offsets")
-        },
-        forms: {
-            ...emptyForms({}),
-            ...built.table.omit("tags", "offsets")
-        }
+        source: { ...emptyExpressions({}), ...built.table.pick("tags", "offsets") },
+        forms: { ...emptyForms({}), ...built.table.omit("tags", "offsets") }
     })
 
     const decl = appendConstant({
         table: emptyDeclarations({}),
-        value: {
-            name: constant_namespace.bytes,
-            value: built.id,
-            exported: true
-        }
+        value: { name: constant_namespace.bytes, value: built.id, exported: true }
     })
 
     if (!decl.valid) {
-        return {
-            ast: with_object,
-            cache: emitted.cache,
-            valid: false
-        }
+        return { ast: with_object, cache: emitted.cache, valid: false }
     }
 
-    const ast = commitModuleDeclarations({
-        state: with_object,
-        constants: decl.table
-    })
+    const ast = commitModuleDeclarations({ state: with_object, constants: decl.table })
 
-    return {
-        ast,
-        cache: emitted.cache,
-        valid: true
-    }
+    return { ast, cache: emitted.cache, valid: true }
 }

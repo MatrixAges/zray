@@ -7,26 +7,16 @@ import type { Request as EvalWork } from "@/analysis/expressions/evaluate"
 import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Storage as LocalsStorage } from "@/analysis/value/locals"
 
-export type Input = {
-    emit: EmitState,
-    symbols: LocalsStorage,
-    work: EvalWork
-}
+export type Input = { emit: EmitState, symbols: LocalsStorage, work: EvalWork }
 
-export type Output = {
-    emit: EmitState,
-    next: NextAction
-}
+export type Output = { emit: EmitState, next: NextAction }
 
 export default function (in: Input): Output {
     return {
         emit: {
             log: in.emit.log,
             cache: in.emit.cache,
-            lower: installStorage({
-                lower: in.emit.lower,
-                storage: in.symbols
-            })
+            lower: installStorage({ lower: in.emit.lower, storage: in.symbols })
         },
         next: startResolveAction(in.work)
     }

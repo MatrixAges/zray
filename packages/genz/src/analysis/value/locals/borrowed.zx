@@ -11,10 +11,7 @@ export default function (in: Input): Output {
     const source = in.source
     const position: u64 = in.value
 
-    const owned: Output = {
-        borrowed: false,
-        resource: Resource.None
-    }
+    const owned: Output = { borrowed: false, resource: Resource.None }
 
     if (in.phase == Resource.None) {
         const type_id: u64 = source.symbol_types[in.symbol]
@@ -43,14 +40,13 @@ export default function (in: Input): Output {
             return owned
         }
 
-        if (!source.active || inputProjection({
-            expressions: source.expressions,
-            value: in.value
-        })) {
-            return {
-                ...owned,
-                borrowed: true
-            }
+        if (
+            !source.active || inputProjection({
+                expressions: source.expressions,
+                value: in.value
+            })
+        ) {
+            return { ...owned, borrowed: true }
         }
     }
 
@@ -58,27 +54,18 @@ export default function (in: Input): Output {
         const aliases = in.cache.aliases
 
         if (aliases.is_null) {
-            return {
-                ...owned,
-                resource: Resource.Aliases
-            }
+            return { ...owned, resource: Resource.Aliases }
         }
 
         if (aliases[position]) {
-            return {
-                ...owned,
-                borrowed: true
-            }
+            return { ...owned, borrowed: true }
         }
     }
 
     const projected = in.cache.projected
 
     if (projected.is_null) {
-        return {
-            ...owned,
-            resource: Resource.Projections
-        }
+        return { ...owned, resource: Resource.Projections }
     }
 
     return {

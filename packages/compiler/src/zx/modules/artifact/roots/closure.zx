@@ -2,10 +2,7 @@ import dependency from "./dependency"
 
 import type { Table } from "core/type_table/model"
 
-export type Input = {
-    table: Table,
-    needed?: bool[]
-}
+export type Input = { table: Table, needed?: bool[] }
 
 export type Output = bool[]?
 
@@ -18,10 +15,7 @@ export default function (in: Input): Output {
 
     const empty_stack: u64[] = []
 
-    const initial_stack = loop({
-        stack: empty_stack,
-        pos: 0
-    }, {
+    const initial_stack = loop({ stack: empty_stack, pos: 0 }, {
         while: cur => cur.pos < needed.length,
         next: cur => {
             if (needed[cur.pos]) {

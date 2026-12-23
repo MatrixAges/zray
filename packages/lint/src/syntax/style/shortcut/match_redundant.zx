@@ -1,0 +1,104 @@
+import bytes from "std:bytes"
+
+import { Operator } from "../../../../zx/frontend/parser/expressions/prepare/model"
+import { ExprKind } from "../../../../zx/frontend/parser/expressions/state/model"
+import sliceSpan from "./slice_span"
+
+import type { CheckInput as Input, ShortcutIssue } from "./model"
+
+export type { CheckInput as Input } from "./model"
+
+export type Output = ShortcutIssue?
+
+export default function (in: Input): Output {
+    const tree = in.body.expressions
+    const node = tree.nodes[in.row]
+
+    if (node.kind != ExprKind.Match || node.first.is_zero) {
+        return null
+    }
+
+    const subject = node.first - 1
+    const issue: ShortcutIssue? = null
+
+    return loop({ index: 0, issue }, {
+        while: s => s.index < node.count && s.issue.is_null,
+        next: s => {
+            const arm = tree.arms[tree.extra_data[node.head + s.index]]
+            const pattern = tree.nodes[arm.condition]
+
+            const equality = pattern.operator == Operator.Equal ||
+                pattern.operator == Operator.NotEqual
+
+            if (pattern.kind == ExprKind.Binary && equality) {
+                const repeated = sameExpr(in, subject, pattern.first) ||
+                    sameExpr(in, subject, pattern.second)
+
+                if (repeated) {
+                    s.issue = {
+                        span: pattern.span,
+                        message: match pattern.operator {
+                            Operator.NotEqual =>
+                                "redundant subject comparison in match arm, use 'match { ... }' for != conditions",
+                            _ =>
+                                "redundant subject comparison in match arm, match the value directly (e.g. true => ...)"
+                        }
+                    }
+                }
+            } else if (sameExpr(in, subject, arm.condition)) {
+                s.issue = {
+                    span: pattern.span,
+                    message:
+                        "redundant subject comparison in match arm, replace the repeated subject with a pattern"
+                }
+            }
+
+            s.index += 1
+        },
+        return: s => s.issue
+    })
+}
+
+function sameExpr(req: Input, left: u64, right: u64): bool {
+    const nodes = req.body.expressions.nodes
+    const source = req.source
+
+    return loop({
+        left,
+        right,
+        equal: true,
+        done: false
+    }, {
+        while: s => s.equal && !s.done,
+        next: s => {
+            const a = nodes[s.left]
+            const b = nodes[s.right]
+
+            if (a.kind != b.kind || a.operator != b.operator) {
+                s.equal = false
+            } else if (a.kind == ExprKind.Index) {
+                const x = nodes[a.second]
+                const y = nodes[b.second]
+
+                const literal = x.kind == ExprKind.Number && y.kind == ExprKind.Number
+
+                s.equal = literal && bytes.equals(
+                    sliceSpan({ source, span: x.name }),
+                    sliceSpan({ source, span: y.name })
+                )
+            } else if (a.kind == ExprKind.Field || a.kind == ExprKind.Identifier) {
+                s.equal = bytes.equals(
+                    sliceSpan({ source, span: a.name }),
+                    sliceSpan({ source, span: b.name })
+                )
+                s.done = a.kind == ExprKind.Identifier
+            } else {
+                s.equal = false
+            }
+
+            s.left = a.first
+            s.right = b.first
+        },
+        return: s => s.equal
+    })
+}

@@ -9,10 +9,7 @@ import { cold_hint } from "../index"
 import type { State as Context } from "@/ast/context"
 import type { Failure as Output } from "./state/model"
 
-export type Input = {
-    context: Context,
-    name: u8[]
-}
+export type Input = { context: Context, name: u8[] }
 
 export default function (in: Input): Output {
     const first = integers.narrow(in.context.statements.tags.length)
@@ -29,10 +26,7 @@ export default function (in: Input): Output {
         arguments: [cold.id]
     })
 
-    const hinted = expressionStatement({
-        state: hint.state,
-        value: hint.id
-    })
+    const hinted = expressionStatement({ state: hint.state, value: hint.id })
 
     const failure = text({
         state: hinted,
@@ -44,20 +38,13 @@ export default function (in: Input): Output {
 
     if (capture.is_null) {
         return {
-            context: result({
-                state: failure.state,
-                value: failure.id
-            }),
+            context: result({ state: failure.state, value: failure.id }),
             first: hinted.source.statement_base + first,
             count: 2
         }
     }
 
-    const bound = binding({
-        state: failure.state,
-        name: capture.name,
-        value: failure.id
-    })
+    const bound = binding({ state: failure.state, name: capture.name, value: failure.id })
 
     const exited = breakValue({
         table: bound.statements,

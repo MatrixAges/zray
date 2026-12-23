@@ -9,11 +9,7 @@ import skipWs from "./skip_ws"
 import type { ExprNode } from "@/zx/frontend/parser/expressions/state"
 import type { Atom as Output } from "./model"
 
-export type Input = {
-    src: u8[],
-    start: u64,
-    nodes: ExprNode[]
-}
+export type Input = { src: u8[], start: u64, nodes: ExprNode[] }
 
 export default function (in: Input): Output {
     const { src, start, nodes } = in
@@ -35,10 +31,7 @@ export default function (in: Input): Output {
         return parseLiteral(in)
     }
 
-    const end = scanIdent({
-        src,
-        start
-    })
+    const end = scanIdent({ src, start })
 
     if (dollar && end == start + 1) {
         return {
@@ -56,19 +49,13 @@ export default function (in: Input): Output {
             end,
             depth: 1
         }),
-        name: {
-            start,
-            end
-        }
+        name: { start, end }
     }
 
     const empty = nodes.is_empty
 
     if (empty) {
-        const ws1 = skipWs({
-            src,
-            start: end
-        })
+        const ws1 = skipWs({ src, start: end })
 
         if (ws1 >= src.length || src[ws1] != '.') {
             return {
@@ -79,10 +66,7 @@ export default function (in: Input): Output {
             }
         }
 
-        const fs1 = skipWs({
-            src,
-            start: ws1 + 1
-        })
+        const fs1 = skipWs({ src, start: ws1 + 1 })
 
         if (fs1 >= src.length || !isIdentStart(src[fs1])) {
             return {
@@ -93,10 +77,7 @@ export default function (in: Input): Output {
             }
         }
 
-        const fe1 = scanIdent({
-            src,
-            start: fs1
-        })
+        const fe1 = scanIdent({ src, start: fs1 })
 
         const field1: ExprNode = {
             ...node({
@@ -106,26 +87,17 @@ export default function (in: Input): Output {
                 depth: 2
             }),
             first: 0,
-            name: {
-                start: fs1,
-                end: fe1
-            }
+            name: { start: fs1, end: fe1 }
         }
 
-        const ws2 = skipWs({
-            src,
-            start: fe1
-        })
+        const ws2 = skipWs({ src, start: fe1 })
 
         if (ws2 >= src.length || src[ws2] != '.') {
             return {
                 ok: true,
                 root: 1,
                 end: fe1,
-                nodes: [
-                    root_node,
-                    field1
-                ]
+                nodes: [root_node, field1]
             }
         }
 
@@ -135,10 +107,7 @@ export default function (in: Input): Output {
             root: 1,
             end: fe1,
             depth: 2,
-            nodes: [
-                root_node,
-                field1
-            ]
+            nodes: [root_node, field1]
         })
     }
 

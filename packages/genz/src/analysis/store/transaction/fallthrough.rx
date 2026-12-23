@@ -45,17 +45,11 @@
 
         <Call
             fn="../../node_headers/block/span"
-            in={[
-                $ctx.readOrigin.statement_base,
-                $ctx.tx_control.statements.tags.length
-            ]}
+            in={[$ctx.readOrigin.statement_base, $ctx.tx_control.statements.tags.length]}
         />
 
         <Return
-            value={{
-                emit: $ctx.emitPublish.state,
-                span: $ctx.span
-            }}
+            value={{ emit: $ctx.emitPublish.state, span: $ctx.span }}
         />
     </If>
 
@@ -63,10 +57,7 @@
 
     <If on={!$ctx.policy}>
         <Return
-            value={{
-                emit: $in.emit,
-                span: 0
-            }}
+            value={{ emit: $in.emit, span: 0 }}
         />
     </If>
 
@@ -74,10 +65,7 @@
 
     <If on={$ctx.block_terminates}>
         <Return
-            value={{
-                emit: $in.emit,
-                span: 0
-            }}
+            value={{ emit: $in.emit, span: 0 }}
         />
     </If>
 
@@ -85,10 +73,7 @@
 
     <Call
         fn="commit"
-        in={{
-            bases: $ctx.readOrigin,
-            commit_apply: $in.commit_apply
-        }}
+        in={{ bases: $ctx.readOrigin, commit_apply: $in.commit_apply }}
     />
 
     <Call fn="../rows.requireAllocation" in={$ctx.commit.valid} />
@@ -113,16 +98,10 @@
 
     <Call
         fn="../../node_headers/block/span"
-        in={[
-            $ctx.readOrigin.statement_base,
-            $ctx.commit.statements.tags.length
-        ]}
+        in={[$ctx.readOrigin.statement_base, $ctx.commit.statements.tags.length]}
     />
 
     <Return
-        value={{
-            emit: $ctx.emitPublish.state,
-            span: $ctx.span
-        }}
+        value={{ emit: $ctx.emitPublish.state, span: $ctx.span }}
     />
 </Module>

@@ -6,26 +6,17 @@
 
     <Call
         fn="break_rows"
-        in={{
-            name: $in.plan.name,
-            value: $in.plan.value
-        }}
+        in={{ name: $in.plan.name, value: $in.plan.value }}
     />
 
     <Call
         fn="block_rows"
-        in={{
-            ...$in.pick("plan", "guard"),
-            name: $in.plan.name
-        }}
+        in={{ ...$in.pick("plan", "guard"), name: $in.plan.name }}
     />
 
     <Call
         fn="rows.effects"
-        in={[
-            $in.plan.serial,
-            $in.uses_allocator
-        ]}
+        in={[$in.plan.serial, $in.uses_allocator]}
     />
 
     <If on={$in.body.is_not_null}>
@@ -55,10 +46,7 @@
         />
 
         <Return
-            value={{
-                emit: $ctx.emitPublish.state,
-                value: $in.plan.root
-            }}
+            value={{ emit: $ctx.emitPublish.state, value: $in.plan.root }}
         />
     </If>
 
@@ -82,9 +70,6 @@
     />
 
     <Return
-        value={{
-            emit: $ctx.emitPublish.state,
-            value: $in.plan.root
-        }}
+        value={{ emit: $ctx.emitPublish.state, value: $in.plan.root }}
     />
 </Module>

@@ -8,10 +8,7 @@
 
     <Call
         fn="archive_declarations"
-        in={{
-            build: $state.lock,
-            row: $in.owner
-        }}
+        in={{ build: $state.lock, row: $in.owner }}
     />
 
     <Call
@@ -31,31 +28,20 @@
 
     <If on={$ctx.advance.restart == true}>
         <Return
-            value={{
-                ...$in,
-                restart: true,
-                running: false
-            }}
+            value={{ ...$in, restart: true, running: false }}
         />
     </If>
 
     <If on={$ctx.advance.status != Installation.Status.Installed}>
         <Return
-            value={{
-                ...$in,
-                status: $ctx.advance.status,
-                running: false
-            }}
+            value={{ ...$in, status: $ctx.advance.status, running: false }}
         />
     </If>
 
     <If on={$ctx.advance.release.is_null}>
         <Call
             fn="append_edges"
-            in={{
-                batches: $in.batches,
-                batch: $ctx.advance.edges
-            }}
+            in={{ batches: $in.batches, batch: $ctx.advance.edges }}
         />
 
         <Return
@@ -92,11 +78,7 @@
             <If on={$ctx.archive.target.is_not_null}>
                 <Call
                     fn="next"
-                    in={{
-                        dependency: $in,
-                        advance: $ctx.advance,
-                        archive: $ctx.archive
-                    }}
+                    in={{ dependency: $in, advance: $ctx.advance, archive: $ctx.archive }}
                 />
 
                 <Return value={$ctx.next} />

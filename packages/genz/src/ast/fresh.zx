@@ -1,23 +1,11 @@
 import { integer } from "../printer/text"
 
-export type Input = {
-    serial: u64,
-    prefix: string
-}
+export type Input = { serial: u64, prefix: string }
 
-export type Output = {
-    serial: u64,
-    name: u8[]
-}
+export type Output = { serial: u64, name: u8[] }
 
 export default function (in: Input): Output {
     const serial = in.serial + 1
 
-    return {
-        serial,
-        name: integer({
-            output: copy(in.prefix.bytes),
-            value: serial
-        })
-    }
+    return { serial, name: integer({ output: copy(in.prefix.bytes), value: serial }) }
 }

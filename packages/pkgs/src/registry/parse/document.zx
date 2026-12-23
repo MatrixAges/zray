@@ -20,10 +20,7 @@ import type { CursorInput as Input, DocumentValue as Output } from "./model"
 export default function (in: Input): Output {
     const { source } = in
 
-    const opened = nextObjectOpen([
-        source,
-        in.pos
-    ])
+    const opened = nextObjectOpen([source, in.pos])
 
     if (opened.status != Status.Valid) {
         return empty(opened.status, opened.pos)
@@ -47,10 +44,7 @@ export default function (in: Input): Output {
     }, {
         while: s => s.status == Status.Valid && !s.done,
         next: s => {
-            const key = nextKey([
-                source,
-                s.pos
-            ])
+            const key = nextKey([source, s.pos])
 
             if (key.status != Status.Valid) {
                 s.status = key.status
@@ -60,10 +54,7 @@ export default function (in: Input): Output {
                     if (s.has_version) {
                         s.status = Status.DuplicateField
                     } else {
-                        const value = readU32([
-                            source,
-                            key.pos
-                        ])
+                        const value = readU32([source, key.pos])
 
                         if (value.status != Status.Valid) {
                             s.status = value.status
@@ -135,11 +126,10 @@ function empty(status: Status, pos: u64): Output {
     }
 }
 
-function readPackages(source: string, start: u64): {
-    status: Status,
-    pos: u64,
-    items: IndexedPackage[]
-} {
+function readPackages(
+    source: string,
+    start: u64
+): { status: Status, pos: u64, items: IndexedPackage[] } {
     const opened = beginContainer({
         source,
         pos: start,
@@ -148,11 +138,7 @@ function readPackages(source: string, start: u64): {
     })
 
     if (opened.status != Status.Valid || opened.done) {
-        return {
-            status: opened.status,
-            pos: opened.pos,
-            items: []
-        }
+        return { status: opened.status, pos: opened.pos, items: [] }
     }
 
     const initial_items: IndexedPackage[] = []
@@ -165,10 +151,7 @@ function readPackages(source: string, start: u64): {
     }, {
         while: s => s.status == Status.Valid && !s.done,
         next: s => {
-            const item = parsePackage({
-                source,
-                pos: s.pos
-            })
+            const item = parsePackage({ source, pos: s.pos })
 
             if (item.status != Status.Valid) {
                 s.status = item.status
@@ -187,11 +170,7 @@ function readPackages(source: string, start: u64): {
             }
         },
         return: s => {
-            return {
-                status: s.status,
-                pos: s.pos,
-                items: s.items
-            }
+            return { status: s.status, pos: s.pos, items: s.items }
         }
     })
 }

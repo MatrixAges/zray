@@ -2,9 +2,7 @@ import memory from "memory"
 
 import type { Columns, Input as Publication } from "./model"
 
-export type Source = Columns & {
-    copy_tag: u8
-}
+export type Source = Columns & { copy_tag: u8 }
 
 export type Input = [Source, u64]
 
@@ -27,9 +25,6 @@ export default function (in: Input): Output {
         types: memory.borrowU32Range(source.types, first, count),
         span_start: memory.borrowU64Range(source.span_start, first, count),
         span_end: memory.borrowU64Range(source.span_end, first, count),
-        ownership: {
-            count,
-            copy_tag: source.copy_tag
-        }
+        ownership: { count, copy_tag: source.copy_tag }
     }
 }

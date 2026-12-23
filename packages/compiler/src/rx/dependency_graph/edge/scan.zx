@@ -29,11 +29,7 @@ export type Sources = {
     layout: Layout
 }
 
-export type Batch = {
-    targets: u64[],
-    issues: Issue[],
-    references: u64[]
-}
+export type Batch = { targets: u64[], issues: Issue[], references: u64[] }
 
 export type Input = {
     source: Source,
@@ -42,11 +38,7 @@ export type Input = {
     layout: Layout
 }
 
-export type Candidate = {
-    value: string,
-    allowed: bool,
-    row: u64
-}
+export type Candidate = { value: string, allowed: bool, row: u64 }
 
 export type Output = Batch
 
@@ -62,29 +54,16 @@ export default function (in: Input): Output {
 
     const count = index.is_null ? 0 : index.count
 
-    const empty: Batch = {
-        targets: [],
-        issues: [],
-        references: []
-    }
+    const empty: Batch = { targets: [], issues: [], references: [] }
 
-    return loop({
-        pending,
-        row: 0,
-        batch: empty
-    }, {
+    return loop({ pending, row: 0, batch: empty }, {
         while: state => state.pending.is_not_empty || state.row < count,
         next: state => {
             const row = index.is_null ? state.row : count - state.row - 1
             const step: TreeStep = match {
-                index.is_not_null => ({
-                    pending: state.pending
-                }),
+                index.is_not_null => ({ pending: state.pending }),
                 _ => next({
-                    cursor: {
-                        pending: state.pending,
-                        layout
-                    },
+                    cursor: { pending: state.pending, layout },
                     graph_only: true,
                     skip: 0
                 })
@@ -95,18 +74,9 @@ export default function (in: Input): Output {
             const reference: Reference? = step.reference
 
             const candidate: Candidate? = match {
-                index.is_not_null && readBool({
-                    column: index.graph,
-                    row
-                }) => ({
-                    value: readIndirectText({
-                        column: index.values,
-                        index: row
-                    }),
-                    allowed: readBool({
-                        column: index.packages,
-                        row
-                    }),
+                index.is_not_null && readBool({ column: index.graph, row }) => ({
+                    value: readIndirectText({ column: index.values, index: row }),
+                    allowed: readBool({ column: index.packages, row }),
                     row
                 }),
                 reference.is_not_null => ({

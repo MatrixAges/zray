@@ -7,10 +7,7 @@ import { packSpan } from "@/ast/log"
 import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Output as Built, Published } from "./model"
 
-export type Input = {
-    emit: EmitState,
-    output: Built
-}
+export type Input = { emit: EmitState, output: Built }
 
 export type Output = Published
 
@@ -43,10 +40,7 @@ export default function (in: Input): Output {
 
     return {
         emit: after_stmt,
-        span: packSpan({
-            start,
-            len
-        }),
+        span: packSpan({ start, len }),
         uses_allocator: output.uses_allocator
     }
 }

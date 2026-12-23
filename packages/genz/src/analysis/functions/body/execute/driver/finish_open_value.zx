@@ -7,15 +7,9 @@ import type { EmitState } from "@/analysis/lower_state/emit"
 import type { ValueScope } from "../phase"
 import type { ValueScopeFrame } from "./model"
 
-export type OpenedValue = {
-    emit: EmitState,
-    scope: ValueScopeFrame
-}
+export type OpenedValue = { emit: EmitState, scope: ValueScopeFrame }
 
-export type Input = {
-    opened: OpenedValue,
-    value: ValueScope
-}
+export type Input = { opened: OpenedValue, value: ValueScope }
 
 export type Output = OpenedValue
 
@@ -36,10 +30,7 @@ export default function (in: Input): Output {
     }
 
     const with_sym = match {
-        mode.bind_input => addStateSymbol({
-            state: lower0,
-            key: 0
-        }),
+        mode.bind_input => addStateSymbol({ state: lower0, key: 0 }),
         _ => lower0
     }
 
@@ -54,17 +45,11 @@ export default function (in: Input): Output {
     const emit1: EmitState = {
         log: emit0.log,
         cache: emit0.cache,
-        lower: {
-            ...with_sym,
-            flags.value_output: mode.value_output
-        }
+        lower: { ...with_sym, flags.value_output: mode.value_output }
     }
 
     const emit2 = match {
-        in.value.reset => resetLower({
-            emit: emit1,
-            form: ResetForm.Body
-        }),
+        in.value.reset => resetLower({ emit: emit1, form: ResetForm.Body }),
         _ => emit1
     }
 
@@ -72,10 +57,7 @@ export default function (in: Input): Output {
         emit: {
             log: emit2.log,
             cache: emit2.cache,
-            lower: {
-                ...emit2.lower,
-                flags.borrow_input: in.value.borrow_input
-            }
+            lower: { ...emit2.lower, flags.borrow_input: in.value.borrow_input }
         },
         scope: scope1
     }

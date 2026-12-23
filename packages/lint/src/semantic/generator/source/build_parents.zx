@@ -10,10 +10,7 @@ export default function (in: Input): Output {
     const len = in.nodes.length
     const empty: u64?[] = []
 
-    const parents = loop({
-        i: 0,
-        arr: empty
-    }, {
+    const parents = loop({ i: 0, arr: empty }, {
         while: cur => cur.i < len,
         next: cur => {
             cur.arr = cur.arr.push(null).value
@@ -22,10 +19,7 @@ export default function (in: Input): Output {
         return: cur => cur.arr
     })
 
-    return loop({
-        row: 0,
-        parents
-    }, {
+    return loop({ row: 0, parents }, {
         while: cur => cur.row < len,
         next: cur => {
             const kids = directChildExprs({ exprs: in, row: cur.row })
@@ -37,15 +31,8 @@ export default function (in: Input): Output {
     })
 }
 
-function assignParent(arg: {
-    base: u64?[],
-    kids: u64[],
-    parent: u64
-}): u64?[] {
-    return loop({
-        i: 0,
-        arr: arg.base
-    }, {
+function assignParent(arg: { base: u64?[], kids: u64[], parent: u64 }): u64?[] {
+    return loop({ i: 0, arr: arg.base }, {
         while: cur => cur.i < arg.kids.length,
         next: cur => {
             const c = arg.kids[cur.i]

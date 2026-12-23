@@ -4,41 +4,20 @@ import binding from "./binding"
 
 import type { StateBody } from "./model"
 
-export type Input = {
-    state: StateBody,
-    value: u32
-}
+export type Input = { state: StateBody, value: u32 }
 
-export type Output = {
-    state: StateBody,
-    id: u32
-}
+export type Output = { state: StateBody, id: u32 }
 
 export default function (in: Input): Output {
-    const name = fresh({
-        serial: in.state.context.serial,
-        prefix: operand_prefix
-    })
+    const name = fresh({ serial: in.state.context.serial, prefix: operand_prefix })
 
     const bound = binding({
-        state: {
-            ...in.state,
-            context.serial: name.serial
-        },
+        state: { ...in.state, context.serial: name.serial },
         name: name.name,
         value: in.value
     })
 
-    const value = identifier({
-        state: bound.context,
-        name: name.name
-    })
+    const value = identifier({ state: bound.context, name: name.name })
 
-    return {
-        state: {
-            ...bound,
-            context: value.state
-        },
-        id: value.id
-    }
+    return { state: { ...bound, context: value.state }, id: value.id }
 }

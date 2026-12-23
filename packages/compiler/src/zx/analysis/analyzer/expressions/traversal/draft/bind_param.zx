@@ -12,10 +12,7 @@ export type Input = {
     prev_draft?: u32
 }
 
-export type Output = {
-    state: Prepared,
-    symbol: u32
-}
+export type Output = { state: Prepared, symbol: u32 }
 
 export default function (in: Input): Output {
     const bound = appendBinding({
@@ -27,11 +24,7 @@ export default function (in: Input): Output {
 
     if (bound.diagnostic.message.is_not_empty) {
         return {
-            state: {
-                ...in.state,
-                local: bound.local,
-                diagnostic: bound.diagnostic
-            },
+            state: { ...in.state, local: bound.local, diagnostic: bound.diagnostic },
             symbol: 0
         }
     }

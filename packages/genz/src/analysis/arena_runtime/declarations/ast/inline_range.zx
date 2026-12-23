@@ -12,10 +12,7 @@ import {
 
 import type { State } from "../model"
 
-export type Input = {
-    state: State,
-    with_bounds: bool
-}
+export type Input = { state: State, with_bounds: bool }
 
 export type Output = {
     state: State,
@@ -100,15 +97,8 @@ export default function (in: Input): Output {
         }
     }
 
-    const mem_addr_id = identifier({
-        state: inline_base_expr.state,
-        name: "mem_addr"
-    })
-
-    const inline_start_id = identifier({
-        state: mem_addr_id.state,
-        name: "inline_start"
-    })
+    const mem_addr_id = identifier({ state: inline_base_expr.state, name: "mem_addr" })
+    const inline_start_id = identifier({ state: mem_addr_id.state, name: "inline_start" })
 
     const inline_limit = binary({
         state: inline_start_id.state,

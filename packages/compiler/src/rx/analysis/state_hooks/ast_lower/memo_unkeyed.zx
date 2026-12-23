@@ -15,17 +15,9 @@ import type { ExprNode } from "@/zx/frontend/parser/expressions/state"
 import type { LocalStateHook } from "../local_state_model"
 import type { AstBuf, ObjectFieldArg } from "./model"
 
-export type Input = {
-    buf: AstBuf,
-    ls: LocalStateHook,
-    orig_stmt: Statement
-}
+export type Input = { buf: AstBuf, ls: LocalStateHook, orig_stmt: Statement }
 
-export type Output = {
-    buf: AstBuf,
-    handled: bool,
-    stmts: u64[]
-}
+export type Output = { buf: AstBuf, handled: bool, stmts: u64[] }
 
 export default function (in: Input): Output {
     const { buf, ls, orig_stmt } = in
@@ -42,11 +34,7 @@ export default function (in: Input): Output {
     const vname = ls.value_name ?? `__lval_${ls.slot}`
     const dep_count = ls.dep_exprs.length
 
-    const deps = loop({
-        pos: 0,
-        buf,
-        stmts: empty_u
-    }, {
+    const deps = loop({ pos: 0, buf, stmts: empty_u }, {
         while: st => st.pos < dep_count,
         next: st => {
             const ds = stmtEmit({
@@ -92,11 +80,7 @@ export default function (in: Input): Output {
     })
 
     const ok_prep = match {
-        dep_count.is_zero => {
-            buf: hit_nn.buf,
-            cond_id: hit_nn.id,
-            ok_stmt: no_u
-        },
+        dep_count.is_zero => { buf: hit_nn.buf, cond_id: hit_nn.id, ok_stmt: no_u },
         _ => buildDepsCheck({
             buf: hit_nn.buf,
             slot: ls.slot,
@@ -136,11 +120,7 @@ export default function (in: Input): Output {
         span
     })
 
-    const entry_fields = loop({
-        pos: 0,
-        buf: val_stmt.buf,
-        fields: empty_f
-    }, {
+    const entry_fields = loop({ pos: 0, buf: val_stmt.buf, fields: empty_f }, {
         while: st => st.pos < dep_count,
         next: st => {
             const dr = exprRef({
@@ -165,21 +145,17 @@ export default function (in: Input): Output {
         span
     })
 
-    const inner_obj = exprObj(
-        {
-            buf: vr.buf,
-            fields: entry_fields.fields.push({ name: "value", value: vr.id }).value,
-            span
-        }
-    )
+    const inner_obj = exprObj({
+        buf: vr.buf,
+        fields: entry_fields.fields.push({ name: "value", value: vr.id }).value,
+        span
+    })
 
-    const outer_obj = exprObj(
-        {
-            buf: inner_obj.buf,
-            fields: [{ name: "entry", value: inner_obj.id }],
-            span
-        }
-    )
+    const outer_obj = exprObj({
+        buf: inner_obj.buf,
+        fields: [{ name: "entry", value: inner_obj.id }],
+        span
+    })
 
     const set_miss = stmtEmit({
         buf: outer_obj.buf,
@@ -209,10 +185,10 @@ export default function (in: Input): Output {
 
     const miss_cond_expr = match {
         dep_count.is_zero => ok_ref,
-        _ => pushNode(ok_ref.buf, {
-            ...baseExpr(ExprKind.Unary, span),
-            first: ok_ref.id
-        })
+        _ => pushNode(
+            ok_ref.buf,
+            { ...baseExpr(ExprKind.Unary, span), first: ok_ref.id }
+        )
     }
 
     const miss_br = stmtCond({
@@ -255,10 +231,7 @@ function pushNode(buf: AstBuf, node: ExprNode): { buf: AstBuf, id: u64 } {
     const id = buf.expressions.nodes.length
 
     return {
-        buf: {
-            ...buf,
-            expressions.nodes: copy(buf.expressions.nodes).push(node).value
-        },
+        buf: { ...buf, expressions.nodes: copy(buf.expressions.nodes).push(node).value },
         id
     }
 }

@@ -5,11 +5,7 @@ import representative from "../forest/borrowed_root"
 
 import type { View } from "../object_closure/replay/replay"
 
-export type Input = {
-    view: View,
-    row: u64,
-    root: u32
-}
+export type Input = { view: View, row: u64, root: u32 }
 
 export type Output = bool
 
@@ -18,10 +14,7 @@ export default function (in: Input): Output {
     const { columns, parents } = view.graph
     const { results, keys, omit } = view.selection
 
-    const source = describe({
-        columns,
-        root
-    })
+    const source = describe({ columns, root })
 
     if (source.mode != Mode.Inferred) {
         return false
@@ -41,10 +34,7 @@ export default function (in: Input): Output {
 
     const requested = keys[row]
 
-    const valid_keys = loop({
-        index: 0,
-        valid: true
-    }, {
+    const valid_keys = loop({ index: 0, valid: true }, {
         while: state => state.valid && state.index < requested.length,
         next: state => {
             const name = requested[state.index]
@@ -72,11 +62,7 @@ export default function (in: Input): Output {
         return false
     }
 
-    return loop({
-        index: 0,
-        written: 0,
-        settled: true
-    }, {
+    return loop({ index: 0, written: 0, settled: true }, {
         while: state => state.settled && state.index < source.names.length,
         next: state => {
             const index = state.index

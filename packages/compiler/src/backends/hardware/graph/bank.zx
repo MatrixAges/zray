@@ -14,41 +14,22 @@ export type Output = bool
 export default function (in: Input): Output {
     const { ports, graph, output } = in
 
-    return loop({
-        index: 0,
-        valid: true
-    }, {
+    return loop({ index: 0, valid: true }, {
         while: state => state.valid && state.index < ports.count,
         next: state => {
             const index = state.index
-            const boolean = readBool({
-                column: ports.booleans,
-                row: index
-            })
-            const signed = readBool({
-                column: ports.signed,
-                row: index
-            })
+            const boolean = readBool({ column: ports.booleans, row: index })
+            const signed = readBool({ column: ports.signed, row: index })
             const name = (memory.readTextColumn(ports.names, index, false).or_empty)
 
-            state.valid = !(signed && boolean) && matches({
-                text: name,
-                index,
-                output
-            })
+            state.valid = !(signed && boolean) && matches({ text: name, index, output })
 
             if (state.valid && output) {
-                const id: u64 = readU32({
-                    ...ports.nodes,
-                    row: index
-                })
+                const id: u64 = readU32({ ...ports.nodes, row: index })
                 state.valid = id < graph.count && sameSort({
                     sorts: graph.sorts,
                     index: id,
-                    width: readU16({
-                        ...ports.widths,
-                        row: index
-                    }),
+                    width: readU16({ ...ports.widths, row: index }),
                     boolean
                 })
             }

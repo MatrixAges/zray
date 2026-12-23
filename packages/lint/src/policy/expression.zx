@@ -4,11 +4,7 @@ import { Kind } from "./model"
 import type { ExprNode, ExprTree } from "../../zx/frontend/parser/expressions/state"
 import type { Visit } from "./model"
 
-export type Input = {
-    tree: ExprTree,
-    node: ExprNode,
-    work: Visit[]
-}
+export type Input = { tree: ExprTree, node: ExprNode, work: Visit[] }
 
 export type Output = Visit[]
 
@@ -18,10 +14,7 @@ export default function (in: Input): Output {
     const kind = node.kind
 
     if (kind == ExprKind.StateBlock) {
-        return work.push({
-            kind: Kind.Block,
-            row: node.first
-        }).value
+        return work.push({ kind: Kind.Block, row: node.first }).value
     }
 
     if (kind == ExprKind.Conditional) {
@@ -36,10 +29,7 @@ export default function (in: Input): Output {
             _ => work
         }
 
-        const arms = edges({
-            ...in,
-            work: initial
-        })
+        const arms = edges({ ...in, work: initial })
 
         return match {
             node.first.is_zero => arms,
@@ -83,20 +73,14 @@ export default function (in: Input): Output {
 }
 
 function expr(row: u64): Visit {
-    return {
-        kind: Kind.Expression,
-        row
-    }
+    return { kind: Kind.Expression, row }
 }
 
 function edges(req: Input): Visit[] {
     const { tree, node } = req
     const { kind, count } = node
 
-    return loop({
-        work: req.work,
-        remaining: kind == ExprKind.Map ? count * 2 : count
-    }, {
+    return loop({ work: req.work, remaining: kind == ExprKind.Map ? count * 2 : count }, {
         while: state => state.remaining.is_not_zero,
         next: state => {
             state.remaining -= 1

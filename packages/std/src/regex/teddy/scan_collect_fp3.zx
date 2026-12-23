@@ -185,7 +185,10 @@ export default function scanCollectFp3(in: Input): Output {
                         const bi = w.m.trailing_zeros
                         const cand = s.pos + bi - 2
 
-                        w.out = appendBucket(bcfg, w.out, { pos: cand, mask: c[bi] })
+                        w.out = appendBucket(bcfg, w.out, {
+                            pos: cand,
+                            mask: c[bi]
+                        })
                         w.m = w.m & (w.m - 1)
                     },
                     return: w => w.out

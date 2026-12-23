@@ -19,10 +19,7 @@ export default function (in: Input): Output {
 
     const index = in.index
 
-    return loop({
-        tokens: in.tokens,
-        done: false
-    }, {
+    return loop({ tokens: in.tokens, done: false }, {
         while: state => !state.done,
         next: state => {
             const token = state.tokens[index]
@@ -34,21 +31,11 @@ export default function (in: Input): Output {
                     block: token.text == open_object ? in.flag : token.block
                 }
             } else if (in.mode == OpKind.ExcludeEnding) {
-                state.tokens[index] = {
-                    ...token,
-                    object: false,
-                    block: in.flag
-                }
+                state.tokens[index] = { ...token, object: false, block: in.flag }
             } else if (in.mode == OpKind.MultilineEnding) {
-                state.tokens[index] = {
-                    ...token,
-                    multiline: true
-                }
+                state.tokens[index] = { ...token, multiline: true }
             } else {
-                state.tokens[index] = {
-                    ...token,
-                    boundary: true
-                }
+                state.tokens[index] = { ...token, boundary: true }
             }
 
             state.done = true

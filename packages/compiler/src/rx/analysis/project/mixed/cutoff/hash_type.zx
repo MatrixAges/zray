@@ -7,11 +7,7 @@ import enterPath from "./hash_path"
 
 import type { Table as TypeTable } from "core/type_table/model"
 
-export type Input = {
-    types: TypeTable,
-    tid: u32,
-    path?: u32[]
-}
+export type Input = { types: TypeTable, tid: u32, path?: u32[] }
 
 export type Output = u8[]
 
@@ -33,10 +29,7 @@ export default function hashType(in: Input): Output {
     const kind = kindOf(code)
 
     if (kind == Kind.Scalar) {
-        return bytes.concatAll([
-            [code],
-            bytes.encodeU64Le(first)
-        ])
+        return bytes.concatAll([[code], bytes.encodeU64Le(first)])
     }
 
     if (kind == Kind.PageRegion) {
@@ -54,13 +47,7 @@ export default function hashType(in: Input): Output {
 
         return crypto.blake3FinalHex(
             crypto.blake3Init(
-                bytes.concatAll([
-                    [
-                        code
-                    ],
-                    child,
-                    bytes.encodeU64Le(second)
-                ])
+                bytes.concatAll([[code], child, bytes.encodeU64Le(second)])
             )
         )
     }
@@ -80,16 +67,7 @@ export default function hashType(in: Input): Output {
             path: next_path
         })
 
-        return crypto.blake3FinalHex(
-            crypto.blake3Init(
-                bytes.concatAll([
-                    [
-                        code
-                    ],
-                    child
-                ])
-            )
-        )
+        return crypto.blake3FinalHex(crypto.blake3Init(bytes.concatAll([[code], child])))
     }
 
     if (kind == Kind.Task || kind == Kind.Map) {
@@ -106,15 +84,7 @@ export default function hashType(in: Input): Output {
         })
 
         return crypto.blake3FinalHex(
-            crypto.blake3Init(
-                bytes.concatAll([
-                    [
-                        code
-                    ],
-                    res,
-                    err
-                ])
-            )
+            crypto.blake3Init(bytes.concatAll([[code], res, err]))
         )
     }
 
@@ -123,13 +93,7 @@ export default function hashType(in: Input): Output {
 
         return crypto.blake3FinalHex(
             crypto.blake3Init(
-                bytes.concatAll([
-                    [
-                        code
-                    ],
-                    bytes.encodeU64Le(raw.length),
-                    raw
-                ])
+                bytes.concatAll([[code], bytes.encodeU64Le(raw.length), raw])
             )
         )
     }
@@ -139,15 +103,9 @@ export default function hashType(in: Input): Output {
             throw error.InvalidCutoffType
         }
 
-        const tuple_init: u8[][] = [
-            [code],
-            bytes.encodeU64Le(second)
-        ]
+        const tuple_init: u8[][] = [[code], bytes.encodeU64Le(second)]
 
-        const parts = loop({
-            row: 0,
-            parts: tuple_init
-        }, {
+        const parts = loop({ row: 0, parts: tuple_init }, {
             while: state => state.row < second,
             next: state => {
                 const child = hashType({
@@ -161,11 +119,7 @@ export default function hashType(in: Input): Output {
             return: state => state.parts
         })
 
-        return crypto.blake3FinalHex(crypto.blake3Init(
-            bytes.concatAll(
-                parts
-            )
-        ))
+        return crypto.blake3FinalHex(crypto.blake3Init(bytes.concatAll(parts)))
     }
 
     if (kind == Kind.ErrorSet || kind == Kind.Enumeration) {
@@ -182,10 +136,7 @@ export default function hashType(in: Input): Output {
             _ => [[code]]
         }
 
-        const parts = loop({
-            row: 0,
-            parts: init
-        }, {
+        const parts = loop({ row: 0, parts: init }, {
             while: state => state.row < second,
             next: state => {
                 const raw = types.names[first + state.row].bytes
@@ -196,11 +147,7 @@ export default function hashType(in: Input): Output {
             return: state => state.parts
         })
 
-        return crypto.blake3FinalHex(crypto.blake3Init(
-            bytes.concatAll(
-                parts
-            )
-        ))
+        return crypto.blake3FinalHex(crypto.blake3Init(bytes.concatAll(parts)))
     }
 
     if (
@@ -219,10 +166,7 @@ export default function hashType(in: Input): Output {
         _ => [[code]]
     }
 
-    const field_parts = loop({
-        row: 0,
-        parts: field_init
-    }, {
+    const field_parts = loop({ row: 0, parts: field_init }, {
         while: state => state.row < second,
         next: state => {
             const slot = first + state.row
@@ -240,9 +184,5 @@ export default function hashType(in: Input): Output {
         return: state => state.parts
     })
 
-    return crypto.blake3FinalHex(crypto.blake3Init(
-        bytes.concatAll(
-            field_parts
-        )
-    ))
+    return crypto.blake3FinalHex(crypto.blake3Init(bytes.concatAll(field_parts)))
 }

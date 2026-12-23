@@ -130,23 +130,9 @@ export default function (in: Input): Output {
         return rejected
     }
 
-    const source = member({
-        expressions,
-        subject: initial,
-        field: source_index
-    })
-
-    const start = member({
-        expressions,
-        subject: initial,
-        field: index_index
-    })
-
-    const empty = member({
-        expressions,
-        subject: initial,
-        field: result_index
-    })
+    const source = member({ expressions, subject: initial, field: source_index })
+    const start = member({ expressions, subject: initial, field: index_index })
+    const empty = member({ expressions, subject: initial, field: result_index })
 
     const condition_5 = (
         - source.is_null
@@ -160,11 +146,7 @@ export default function (in: Input): Output {
 
     if (
         expressions.types[source] != output ||
-            !integer({
-                expressions,
-                subject: start,
-                expected: 0
-            })
+            !integer({ expressions, subject: start, expected: 0 })
     ) {
         return rejected
     }
@@ -213,11 +195,7 @@ export default function (in: Input): Output {
             count: bindings,
             element: null,
             accumulator: null,
-            iteration: {
-                symbol: parameter,
-                source: source_index,
-                index: index_index
-            }
+            iteration: { symbol: parameter, source: source_index, index: index_index }
         },
         iteration: {
             initial,

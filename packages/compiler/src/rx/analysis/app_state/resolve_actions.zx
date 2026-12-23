@@ -5,26 +5,16 @@ import type { State } from "@/zx/analysis/semantic/resolving"
 import type { PreparedAction } from "./model"
 import type { RawAction } from "./validate_extras"
 
-export type Input = {
-    raw_actions: RawAction[],
-    state: State
-}
+export type Input = { raw_actions: RawAction[], state: State }
 
-export type Output = {
-    state: State,
-    actions: PreparedAction[]
-}
+export type Output = { state: State, actions: PreparedAction[] }
 
 export default function (in: Input): Output {
     const { raw_actions } = in
 
     const empty_actions: PreparedAction[] = []
 
-    return loop({
-        state: copy(in.state),
-        pos: 0,
-        actions: empty_actions
-    }, {
+    return loop({ state: copy(in.state), pos: 0, actions: empty_actions }, {
         while: cur =>
             cur.pos < raw_actions.length && cur.state.diagnostic.message.is_empty,
         next: cur => {
@@ -42,13 +32,12 @@ export default function (in: Input): Output {
                 const payload_type: u32? =
                     a.payload_type.is_not_null ? resolved.result : no_id
 
-                if (payload_type.is_not_null && containsCapability({
-                    tables: {
-                        base: resolved.context.base,
-                        delta: resolved.delta
-                    },
-                    id: payload_type
-                }).has_capability) {
+                if (
+                    payload_type.is_not_null && containsCapability({
+                        tables: { base: resolved.context.base, delta: resolved.delta },
+                        id: payload_type
+                    }).has_capability
+                ) {
                     cur.state = {
                         ...resolved,
                         diagnostic: {
@@ -70,29 +59,16 @@ export default function (in: Input): Output {
 
             cur.pos += 1
         },
-        return: cur => ({
-            state: cur.state,
-            actions: cur.actions
-        })
+        return: cur => ({ state: cur.state, actions: cur.actions })
     })
 }
 
 function resolveNode(state: State, node_index: u64): State {
     const entry = frame({
         operation: Operation.Node,
-        name: {
-            text: "",
-            start: 0,
-            end: 0
-        },
-        reference: {
-            enumeration: false,
-            index: node_index
-        }
+        name: { text: "", start: 0, end: 0 },
+        reference: { enumeration: false, index: node_index }
     })
 
-    return run({
-        ...state,
-        frames: copy(state.frames).push(entry).value
-    })
+    return run({ ...state, frames: copy(state.frames).push(entry).value })
 }

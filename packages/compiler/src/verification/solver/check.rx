@@ -7,10 +7,7 @@
 
     <Call
         fn="initialize"
-        in={{
-            proof: $in,
-            paths: $ctx.paths
-        }}
+        in={{ proof: $in, paths: $ctx.paths }}
     />
 
     <Call fn="write_file_atomic" in={$ctx.initialize.correctness} />
@@ -26,19 +23,12 @@
 
     <Call
         fn="save_response"
-        in={{
-            path: $ctx.paths.version,
-            result: $ctx.version
-        }}
+        in={{ path: $ctx.paths.version, result: $ctx.version }}
     />
 
     <If on={!$ctx.save_response}>
         <Return
-            value={{
-                verdict: Solver.Verdict.VersionFailed,
-                status: "",
-                model: []
-            }}
+            value={{ verdict: Solver.Verdict.VersionFailed, status: "", model: [] }}
         />
     </If>
 
@@ -71,17 +61,11 @@
     <If on={$ctx.evaluate.verdict == Solver.Verdict.Counterexample}>
         <Call
             module="counterexample"
-            in={{
-                ...$in.pick("solver", "path", "correctness"),
-                model: $ctx.paths.model
-            }}
+            in={{ ...$in.pick("solver", "path", "correctness"), model: $ctx.paths.model }}
         />
 
         <Return
-            value={{
-                ...$ctx.evaluate,
-                model: $ctx.counterexample
-            }}
+            value={{ ...$ctx.evaluate, model: $ctx.counterexample }}
         />
     </If>
 

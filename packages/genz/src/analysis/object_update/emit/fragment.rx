@@ -22,22 +22,14 @@
     <If on={!$in.source.in_place}>
         <Call
             fn="variable"
-            in={{
-                state: $ctx.initialize,
-                layout: $in.layout,
-                initial: $in.initial
-            }}
+            in={{ state: $ctx.initialize, layout: $in.layout, initial: $in.initial }}
         />
 
         <Call module="updates" />
 
         <Call
             fn="finish"
-            in={{
-                state: $ctx.updates,
-                label: $in.label,
-                in_place: false
-            }}
+            in={{ state: $ctx.updates, label: $in.label, in_place: false }}
         />
 
         <Return value={$ctx.finish} />
@@ -47,11 +39,7 @@
 
     <Call
         fn="finish"
-        in={{
-            state: $ctx.updates,
-            label: $in.label,
-            in_place: true
-        }}
+        in={{ state: $ctx.updates, label: $in.label, in_place: true }}
     />
 
     <Return value={$ctx.finish} />

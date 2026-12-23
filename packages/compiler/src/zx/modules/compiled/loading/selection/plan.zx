@@ -5,25 +5,15 @@ import lookup from "./lookup"
 
 import type { Exports, Selection, SelectionPlan } from "../../model"
 
-export type Input = {
-    source: Exports,
-    export_index: u64[],
-    selection?: Selection
-}
+export type Input = { source: Exports, export_index: u64[], selection?: Selection }
 
-export type Output = {
-    status: Status,
-    selection?: SelectionPlan
-}
+export type Output = { status: Status, selection?: SelectionPlan }
 
 export default function (in: Input): Output {
     const { source, selection } = in
 
     if (selection.is_null) {
-        return {
-            status: Status.Ready,
-            selection: null
-        }
+        return { status: Status.Ready, selection: null }
     }
 
     const rows: u64[] = []
@@ -39,24 +29,12 @@ export default function (in: Input): Output {
             current.found && current.index < selection.count,
         next: current => {
             const module =
-                (
-                    memory.readTextColumn(
-                        selection.modules,
-                        current.index,
-                        false
-                    ).or_empty
-                )
-            const row = lookup({
-                source,
-                index: in.export_index,
-                name: module
-            })
+                (memory.readTextColumn(selection.modules, current.index, false).or_empty)
+            const row = lookup({ source, index: in.export_index, name: module })
 
             if (row.is_not_null) {
                 const selected_rows = current.rows
-                const selected = loop({
-                    index: 0
-                }, {
+                const selected = loop({ index: 0 }, {
                     while: item =>
                         item.index < selected_rows.length &&
                         selected_rows[item.index] != row,

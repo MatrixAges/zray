@@ -9,20 +9,11 @@ import type { State as Input } from "./model"
 import type { Input as Output } from "./reserve"
 
 export default function (in: Input): Output {
-    const size_type = primitive({
-        state: in.context,
-        value: ExpressionsPrimitive.Usize
-    })
+    const size_type = primitive({ state: in.context, value: ExpressionsPrimitive.Usize })
 
-    const one = integer({
-        state: size_type.state,
-        value: 1
-    })
+    const one = integer({ state: size_type.state, value: 1 })
 
-    const standard = identifier({
-        state: one.state,
-        name: standard_name.bytes
-    })
+    const standard = identifier({ state: one.state, name: standard_name.bytes })
 
     const math = field({
         state: standard.state,
@@ -39,36 +30,19 @@ export default function (in: Input): Output {
     const sum = call({
         state: addition.state,
         callee: addition.id,
-        arguments: [
-            size_type.id,
-            in.length,
-            one.id
-        ],
+        arguments: [size_type.id, in.length, one.id],
         fallible: true
     })
 
     const name = "zx_reserved_length"
 
     const bound = binding({
-        state: {
-            context: sum.state,
-            body: in.body
-        },
+        state: { context: sum.state, body: in.body },
         name,
         value: sum.id
     })
 
-    const count = identifier({
-        state: bound.context,
-        name
-    })
+    const count = identifier({ state: bound.context, name })
 
-    return {
-        state: {
-            ...in,
-            ...bound,
-            context: count.state
-        },
-        count: count.id
-    }
+    return { state: { ...in, ...bound, context: count.state }, count: count.id }
 }

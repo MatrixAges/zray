@@ -11,30 +11,15 @@ export default function (in: Input): Output {
     const info = refsInfo(in.source.objects)
 
     const io_val = match {
-        info.has_init_io => boolean({
-            state: in.context,
-            value: true
-        }),
-        _ => path({
-            state: in.context,
-            path: [
-                application_name,
-                requires_io_name
-            ]
-        })
+        info.has_init_io => boolean({ state: in.context, value: true }),
+        _ => path({ state: in.context, path: [application_name, requires_io_name] })
     }
 
     const proc_val = match {
-        info.has_init_process => boolean({
-            state: io_val.state,
-            value: true
-        }),
+        info.has_init_process => boolean({ state: io_val.state, value: true }),
         _ => path({
             state: io_val.state,
-            path: [
-                application_name,
-                requires_process_name
-            ]
+            path: [application_name, requires_process_name]
         })
     }
 
@@ -54,9 +39,5 @@ export default function (in: Input): Output {
         exported: true
     })
 
-    return {
-        ...in,
-        context: proc_val.state,
-        declarations: decl_proc
-    }
+    return { ...in, context: proc_val.state, declarations: decl_proc }
 }

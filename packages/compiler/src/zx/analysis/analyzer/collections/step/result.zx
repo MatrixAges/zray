@@ -58,20 +58,11 @@ export default function (in: Input): Output {
             no: in.previous
         })
 
-        return {
-            state: {
-                ...in.state,
-                local.expressions: cond.table
-            },
-            value: cond.id
-        }
+        return { state: { ...in.state, local.expressions: cond.table }, value: cond.id }
     }
 
     if (in.kind != TransformOp.Filter) {
-        return {
-            state: in.state,
-            value: in.value
-        }
+        return { state: in.state, value: in.value }
     }
 
     const yes = push({
@@ -98,11 +89,5 @@ export default function (in: Input): Output {
         no: in.previous
     })
 
-    return {
-        state: {
-            ...yes.state,
-            local.expressions: result.table
-        },
-        value: result.id
-    }
+    return { state: { ...yes.state, local.expressions: result.table }, value: result.id }
 }

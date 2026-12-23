@@ -38,10 +38,7 @@
                 <Call
                     fn="register_payload"
                     in={[
-                        {
-                            ...$in.outcome.cursor,
-                            merge: $ctx.merge_next.cursor
-                        },
+                        { ...$in.outcome.cursor, merge: $ctx.merge_next.cursor },
                         $ctx.merge_next.register
                     ]}
                 />
@@ -53,10 +50,7 @@
                 <Call
                     fn="normalize_merge"
                     in={[
-                        {
-                            ...$in.outcome.cursor,
-                            merge: $ctx.merge_next.cursor
-                        },
+                        { ...$in.outcome.cursor, merge: $ctx.merge_next.cursor },
                         $ctx.merge_next.merge
                     ]}
                 />
@@ -109,10 +103,7 @@
         <If on={$ctx.run.diagnostic.is_not_null}>
             <Call
                 fn="normalize_diagnostic"
-                in={[
-                    $in.outcome.cursor,
-                    $ctx.run.diagnostic
-                ]}
+                in={[$in.outcome.cursor, $ctx.run.diagnostic]}
             />
 
             <Return value={$ctx.normalize_diagnostic} />
@@ -121,10 +112,7 @@
         <If on={$ctx.run.require_list.is_not_null}>
             <Call
                 fn="span_site"
-                in={[
-                    $ctx.run.require_list.site.spans,
-                    $ctx.run.require_list.site.row
-                ]}
+                in={[$ctx.run.require_list.site.spans, $ctx.run.require_list.site.row]}
             />
 
             <Return
@@ -140,17 +128,15 @@
                         next: 0
                     },
                     unify: {
-                        items: [
-                            {
-                                left: $ctx.run.require_list.value,
-                                right: 0,
-                                left_wrap: Solve.WrapLeft.ListPayload,
-                                right_wrap: Solve.WrapRight.None,
-                                layers: 0,
-                                site: $ctx.span_site,
-                                unify: false
-                            }
-                        ]
+                        items: [{
+                            left: $ctx.run.require_list.value,
+                            right: 0,
+                            left_wrap: Solve.WrapLeft.ListPayload,
+                            right_wrap: Solve.WrapRight.None,
+                            layers: 0,
+                            site: $ctx.span_site,
+                            unify: false
+                        }]
                     }
                 }}
             />
@@ -182,10 +168,7 @@
     <If on={$ctx.materialize.diagnostic.is_not_null}>
         <Call
             fn="normalize_diagnostic"
-            in={[
-                $in.outcome.cursor,
-                $ctx.materialize.diagnostic
-            ]}
+            in={[$in.outcome.cursor, $ctx.materialize.diagnostic]}
         />
 
         <Return value={$ctx.normalize_diagnostic} />
@@ -198,10 +181,7 @@
         <Call
             fn="normalize_optional"
             in={[
-                {
-                    ...$in.outcome.cursor,
-                    materialization: $ctx.materialize.state
-                },
+                { ...$in.outcome.cursor, materialization: $ctx.materialize.state },
                 $ctx.materialize.optionals
             ]}
         />

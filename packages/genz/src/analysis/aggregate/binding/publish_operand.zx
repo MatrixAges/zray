@@ -8,10 +8,7 @@ import reference from "./reference"
 
 import type { EmitState } from "@/analysis/lower_state/emit"
 
-export type Input = {
-    emit: EmitState,
-    value: u32
-}
+export type Input = { emit: EmitState, value: u32 }
 
 export type Output = {
     emit: EmitState,
@@ -30,22 +27,13 @@ export default function (in: Input): Output {
 
     requireAllocation(bound.valid)
 
-    const rows = operandRows({
-        name: bound.name,
-        value: in.value
-    })
-
-    const bound_stmt = publishBinding({
-        emit: in.emit,
-        rows: rows.statements
-    })
+    const rows = operandRows({ name: bound.name, value: in.value })
+    const bound_stmt = publishBinding({ emit: in.emit, rows: rows.statements })
 
     const published = emitPublish({
         state: bound_stmt.emit,
         publication: {
-            effects: {
-                serial: bound.serial
-            },
+            effects: { serial: bound.serial },
             expression: {
                 source: rows.expressions,
                 ownership: AstPayloadOwnership.Borrowed

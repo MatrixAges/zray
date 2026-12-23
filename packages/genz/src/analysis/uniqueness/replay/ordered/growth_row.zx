@@ -8,35 +8,21 @@ import { level_modulus } from "./const"
 
 import type { Growth } from "./columns"
 
-export type Input = {
-    source: Growth,
-    row: u64,
-    index: u64
-}
+export type Input = { source: Growth, row: u64, index: u64 }
 
-export type Output = {
-    key: u64,
-    want: u8
-}
+export type Output = { key: u64, want: u8 }
 
 export default function (in: Input): Output {
     const { source, row, index } = in
 
     const key: u64 = match source.wide {
         true => memory.readListU64(source.keys, row, index),
-        _ => readListWord({
-            column: source.keys,
-            row: row,
-            member: index
-        })
+        _ => readListWord({ column: source.keys, row: row, member: index })
     }
 
     return {
         key,
-        want: readListByte({
-            column: source.wants,
-            row: row,
-            member: index
-        }) % level_modulus
+        want: readListByte({ column: source.wants, row: row, member: index }) %
+            level_modulus
     }
 }

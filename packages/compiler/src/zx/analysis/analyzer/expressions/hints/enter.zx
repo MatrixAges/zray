@@ -16,33 +16,18 @@ export type Input = {
 export type Output = Work
 
 export default function (in: Input): Output {
-    const known = direct({
-        context: in.context,
-        node: in.node,
-        declared: in.declared
-    })
+    const known = direct({ context: in.context, node: in.node, declared: in.declared })
 
     if (known.handled) {
-        return {
-            ...in.work,
-            result: known.type_id,
-            list_depth: known.list_depth
-        }
+        return { ...in.work, result: known.type_id, list_depth: known.list_depth }
     }
 
     const tree = in.context.source.tree
     const node = tree.nodes[in.node]
 
-    const work = {
-        ...in.work,
-        result: known.type_id,
-        list_depth: known.list_depth
-    }
+    const work = { ...in.work, result: known.type_id, list_depth: known.list_depth }
 
-    const child: Frame = {
-        operation: Operation.Probe,
-        node: node.first
-    }
+    const child: Frame = { operation: Operation.Probe, node: node.first }
 
     if (node.kind == ExprKind.Field || node.kind == ExprKind.Index) {
         const operation = match {
@@ -53,10 +38,9 @@ export default function (in: Input): Output {
 
         return {
             ...work,
-            frames: work.frames.push({
-                operation: operation,
-                node: in.node
-            }).value.push(child).value
+            frames: work.frames.push({ operation: operation, node: in.node }).value.push(
+                child
+            ).value
         }
     }
 
@@ -81,10 +65,7 @@ export default function (in: Input): Output {
     }
 
     if (node.kind == ExprKind.Unary) {
-        return {
-            ...work,
-            frames: work.frames.push(child).value
-        }
+        return { ...work, frames: work.frames.push(child).value }
     }
 
     if (node.kind == ExprKind.Binary) {
@@ -94,20 +75,12 @@ export default function (in: Input): Output {
                 frames: work.frames.push({
                     operation: Operation.Optional,
                     node: in.node
-                }).value.push({
-                    operation: Operation.Declared,
-                    node: node.first
-                }).value
+                }).value.push({ operation: Operation.Declared, node: node.first }).value
             }
         }
 
-        if (
-            node.operator == Operator.ShiftLeft || node.operator == Operator.ShiftRight
-        ) {
-            return {
-                ...work,
-                frames: work.frames.push(child).value
-            }
+        if (node.operator == Operator.ShiftLeft || node.operator == Operator.ShiftRight) {
+            return { ...work, frames: work.frames.push(child).value }
         }
 
         const boolean = (
@@ -125,11 +98,7 @@ export default function (in: Input): Output {
         )
 
         return match {
-            boolean => {
-                ...work,
-                result: 1,
-                list_depth: 0
-            },
+            boolean => { ...work, result: 1, list_depth: 0 },
             _ => {
                 ...work,
                 frames: work.frames.push({
@@ -146,10 +115,7 @@ export default function (in: Input): Output {
             frames: work.frames.push({
                 operation: Operation.Fallback,
                 node: node.third
-            }).value.push({
-                operation: Operation.Probe,
-                node: node.second
-            }).value
+            }).value.push({ operation: Operation.Probe, node: node.second }).value
         }
     }
 
@@ -157,16 +123,9 @@ export default function (in: Input): Output {
         const frames = work.frames.push({
             operation: Operation.MatchLiteral,
             node: in.node
-        }).value.push({
-            operation: Operation.Fallback,
-            node: node.second
-        }).value
+        }).value.push({ operation: Operation.Fallback, node: node.second }).value
 
-        const scheduled = loop({
-            tree,
-            frames,
-            remaining: node.count
-        }, {
+        const scheduled = loop({ tree, frames, remaining: node.count }, {
             while: current => current.remaining.is_not_zero,
             next: current => {
                 current.remaining -= 1
@@ -183,10 +142,7 @@ export default function (in: Input): Output {
             }
         })
 
-        return {
-            ...work,
-            frames: scheduled.frames
-        }
+        return { ...work, frames: scheduled.frames }
     }
 
     return work

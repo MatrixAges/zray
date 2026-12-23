@@ -50,9 +50,7 @@ export type Input = {
     destination?: u64
 }
 
-export type Output = BaseOutput & {
-    frames: Frame[]
-}
+export type Output = BaseOutput & { frames: Frame[] }
 
 export default function visit(in: Input): Output {
     const { request, destination } = in
@@ -159,10 +157,7 @@ export default function visit(in: Input): Output {
                                 function_index: dependency.read_function,
                                 slot: state.request.slot
                             }),
-                            _ => {
-                                reads: state.reads,
-                                value: base
-                            }
+                            _ => { reads: state.reads, value: base }
                         }
 
                         state.reads = first.reads
@@ -236,10 +231,7 @@ export default function visit(in: Input): Output {
                         }),
                         _ => state.value
                     },
-                    _ => meet({
-                        left: frame.value,
-                        right: state.value
-                    })
+                    _ => meet({ left: frame.value, right: state.value })
                 }
 
                 if (start_right.is_not_null) {
@@ -249,16 +241,8 @@ export default function visit(in: Input): Output {
                         value: next_value,
                         phase: 1
                     }).value
-                    state.request = {
-                        node: start_right,
-                        slot,
-                        raw: false
-                    }
-                    state.destination = index({
-                        ...slots,
-                        node: start_right,
-                        slot
-                    })
+                    state.request = { node: start_right, slot, raw: false }
+                    state.destination = index({ ...slots, node: start_right, slot })
                     state.returning = false
                 } else {
                     const ready_value = match {
@@ -278,16 +262,8 @@ export default function visit(in: Input): Output {
                             cursor: frame.cursor + 1,
                             phase: 2
                         }).value
-                        state.request = {
-                            node: arm_node,
-                            slot,
-                            raw: false
-                        }
-                        state.destination = index({
-                            ...slots,
-                            node: arm_node,
-                            slot
-                        })
+                        state.request = { node: arm_node, slot, raw: false }
+                        state.destination = index({ ...slots, node: arm_node, slot })
                         state.returning = false
                     } else {
                         const finished = complete({

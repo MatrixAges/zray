@@ -21,19 +21,13 @@ export default function (in: Input): Output {
     const zero: u32 = 0
     const empty: u32[] = bytes.repeat(capacity, 0).map(byte => zero).value
 
-    return loop({
-        buckets: empty,
-        index: 0
-    }, {
+    return loop({ buckets: empty, index: 0 }, {
         while: state => state.index < count,
         next: state => {
             const entry: Cell = updates[state.index]
             const bucket = position({
                 ...entry.omit("value"),
-                pending: {
-                    updates,
-                    buckets: state.buckets
-                }
+                pending: { updates, buckets: state.buckets }
             })
 
             state.buckets[bucket] = integers.narrow(state.index + 1)

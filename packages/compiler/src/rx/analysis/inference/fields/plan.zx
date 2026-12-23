@@ -17,10 +17,7 @@ export type Output = Plan
 export default function (in: Input): Output {
     const { members } = in.site
 
-    const receiver: Receiver = {
-        ...in.site.receiver,
-        name: in.name
-    }
+    const receiver: Receiver = { ...in.site.receiver, name: in.name }
 
     const route = in.open ? Route.Open : access(receiver)
 
@@ -38,17 +35,10 @@ export default function (in: Input): Output {
             (receiver.name == "is_null" || receiver.name == "is_not_null")
 
         if (missing_null_check) {
-            return {
-                route: Route.Reject,
-                value: 0,
-                message: optional_only_message
-            }
+            return { route: Route.Reject, value: 0, message: optional_only_message }
         }
 
-        return {
-            route: field.route,
-            value: field.value
-        }
+        return { route: field.route, value: field.value }
     }
 
     const fallback = builtin(receiver)
@@ -59,8 +49,5 @@ export default function (in: Input): Output {
 
     const length = route == Route.Length || route == Route.RequireList
 
-    return {
-        route,
-        value: length ? scalar_u64 : 0
-    }
+    return { route, value: length ? scalar_u64 : 0 }
 }

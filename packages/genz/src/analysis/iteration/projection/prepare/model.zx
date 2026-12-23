@@ -7,38 +7,21 @@ import type {
 import type { State as History } from "../../transfer/history/model"
 import type { Input as Projection, Plan } from "../model"
 
-export type Input = {
-    source: Projection,
-    resources: Resources
-}
+export type Input = { source: Projection, resources: Resources }
 
-export type Output = {
-    plan: Plan
-} & Resolved
+export type Output = { plan: Plan } & Resolved
 
-export type Project = Input & {
-    history: History,
-    value: u32
-}
+export type Project = Input & { history: History, value: u32 }
 
 export type ResourcesState = Resources.Omit("emit")
 
-export type CursorState = Cursor.Omit("resources") & {
-    resources: ResourcesState
-}
+export type CursorState = Cursor.Omit("resources") & { resources: ResourcesState }
 
 export type ProjectState = Project.Pick("history", "value")
 
-export type Progress = {
-    project: ProjectState,
-    cursor: CursorState
-}
+export type Progress = { project: ProjectState, cursor: CursorState }
 
-export type Advance = {
-    emit: EmitState,
-    progress: Progress,
-    value?: u32
-}
+export type Advance = { emit: EmitState, progress: Progress, value?: u32 }
 
 export type Result = {
     emit: EmitState,

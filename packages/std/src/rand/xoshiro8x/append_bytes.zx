@@ -100,18 +100,11 @@ export default function appendBytes8x(in: Input): Output {
     const with_lo = blocks.out.appendSliceAssumeCapacity(simd.u64x4ToBytesLe(step.lo))
 
     if (blocks.rem == 32) {
-        return {
-            state: step.state,
-            bytes: with_lo
-        }
+        return { state: step.state, bytes: with_lo }
     }
 
     return {
         state: step.state,
-        bytes: appendVec4xTail({
-            out: with_lo,
-            value: step.hi,
-            count: blocks.rem - 32
-        })
+        bytes: appendVec4xTail({ out: with_lo, value: step.hi, count: blocks.rem - 32 })
     }
 }

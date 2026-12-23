@@ -15,11 +15,7 @@ export type Output = Publication
 export default function (in: Input): Output {
     const empty_jobs: Job[] = []
 
-    return loop({
-        scope: 0,
-        files: in.copies,
-        jobs: empty_jobs
-    }, {
+    return loop({ scope: 0, files: in.copies, jobs: empty_jobs }, {
         while: state => state.scope < in.scopes.length,
         next: state => {
             const use_prefix = state.scope < in.prefixes.length

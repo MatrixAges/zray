@@ -53,10 +53,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (
-        right.kind == ExprKind.String &&
-            bytes.equals(right_text, "\"\"")
-    ) {
+    if (right.kind == ExprKind.String && bytes.equals(right_text, "\"\"")) {
         return { span: node.span, message: msg_or_empty }
     }
 
@@ -65,10 +62,7 @@ export default function (in: Input): Output {
     }
 
     if (right.kind == ExprKind.Boolean) {
-        return {
-            span: node.span,
-            message: right.flag ? msg_or_true : msg_or_false
-        }
+        return { span: node.span, message: right.flag ? msg_or_true : msg_or_false }
     }
 
     return null

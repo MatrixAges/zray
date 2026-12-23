@@ -22,10 +22,7 @@ export default function (in: Input): Output {
     const cleared_emit = {
         log: in.emit.log,
         cache: in.emit.cache,
-        lower: {
-            ...in.emit.lower,
-            flags.borrow_input: false
-        }
+        lower: { ...in.emit.lower, flags.borrow_input: false }
     }
 
     const ready_emit = match {
@@ -69,10 +66,7 @@ function toBytesList(items: string[]): u8[][] {
 
     const init: u8[][] = Array.withCapacity(items.length)
 
-    return loop({
-        idx: 0,
-        out: init
-    }, {
+    return loop({ idx: 0, out: init }, {
         while: s => s.idx < items.length,
         next: s => {
             s.out = s.out.push(items[s.idx].bytes).value

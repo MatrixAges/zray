@@ -9,10 +9,7 @@ import { layout_prefix } from "./const"
 import type { Built as Output, State as Input } from "./model"
 
 export default function (in: Input): Output {
-    const name = fresh({
-        serial: in.source.serial,
-        prefix: layout_prefix
-    })
+    const name = fresh({ serial: in.source.serial, prefix: layout_prefix })
 
     const binding_name = name.name
 
@@ -46,9 +43,7 @@ export default function (in: Input): Output {
                 in.expressions.struct_type_start.push(in.source.field_base).value,
             struct_type_len:
                 in.expressions.struct_type_len.push(
-                    integers.narrow(
-                        in.fields.name.length
-                    )
+                    integers.narrow(in.fields.name.length)
                 ).value,
             identifier: in.expressions.identifier.push(binding_name).value
         },

@@ -50,11 +50,8 @@ export default function (in: Input): Output {
             const yielding = kind == ExprKind.Yield || kind == ExprKind.YieldAll
             const parallel = kind == ExprKind.Call &&
                 tree.nodes[node.first].kind == ExprKind.Identifier &&
-                name({
-                    source,
-                    kind: NameKind.Expression,
-                    index: node.first
-                }).text == "parallel"
+                name({ source, kind: NameKind.Expression, index: node.first }).text ==
+                "parallel"
             const callback = kind == ExprKind.Lambda || kind == ExprKind.Async || parallel
 
             const pair = match kind {
@@ -104,9 +101,7 @@ export default function (in: Input): Output {
                 const nested = tree.nodes.some(n => {
                     const inside = n.span.start >= span.start && n.span.end <= span.end
                     return inside &&
-                        (
-                            n.kind == ExprKind.Yield || n.kind == ExprKind.YieldAll
-                        )
+                        (n.kind == ExprKind.Yield || n.kind == ExprKind.YieldAll)
                 }) || blocks.statements.some(stmt => {
                     const inside =
                         stmt.span.start >= span.start && stmt.span.end <= span.end
@@ -141,16 +136,8 @@ export default function (in: Input): Output {
                     ).value
                 }
             } else if (kind == ExprKind.Conditional) {
-                s.stack = s.stack.push(
-                    {...visit, id: node.third, guarded: true}
-                ).value
-                s.stack = s.stack.push(
-                    {
-                        ...visit,
-                        id: node.second,
-                        guarded: true
-                    }
-                ).value
+                s.stack = s.stack.push({ ...visit, id: node.third, guarded: true }).value
+                s.stack = s.stack.push({ ...visit, id: node.second, guarded: true }).value
                 s.stack = s.stack.push(first).value
             } else if (pair) {
                 const op = node.operator
@@ -164,13 +151,11 @@ export default function (in: Input): Output {
                 }).value.push(first).value
             } else if (many) {
                 if (kind == ExprKind.Match && node.flag) {
-                    s.stack = s.stack.push(
-                        {
-                            ...visit,
-                            id: node.second,
-                            guarded: true
-                        }
-                    ).value
+                    s.stack = s.stack.push({
+                        ...visit,
+                        id: node.second,
+                        guarded: true
+                    }).value
                 }
 
                 const count = kind == ExprKind.Map ? node.count * 2 : node.count
@@ -183,29 +168,23 @@ export default function (in: Input): Output {
 
                         if (kind == ExprKind.Match) {
                             const arm = tree.arms[id]
-                            a.pending = a.pending.push(
-                                {
-                                    ...visit,
-                                    id: arm.result,
-                                    guarded: true
-                                }
-                            ).value
-                            a.pending = a.pending.push(
-                                {
-                                    ...visit,
-                                    id: arm.condition,
-                                    guarded: true
-                                }
-                            ).value
+                            a.pending = a.pending.push({
+                                ...visit,
+                                id: arm.result,
+                                guarded: true
+                            }).value
+                            a.pending = a.pending.push({
+                                ...visit,
+                                id: arm.condition,
+                                guarded: true
+                            }).value
                         } else if (kind == ExprKind.Template) {
                             const part = tree.parts[id]
                             if (part.expression) {
-                                a.pending = a.pending.push(
-                                    {
-                                        ...visit,
-                                        id: part.value
-                                    }
-                                ).value
+                                a.pending = a.pending.push({
+                                    ...visit,
+                                    id: part.value
+                                }).value
                             }
                         } else {
                             const child =
@@ -213,12 +192,7 @@ export default function (in: Input): Output {
                                     ExprKind.Object => tree.fields[id].value,
                                     _ => id
                                 }
-                            a.pending = a.pending.push(
-                                {
-                                    ...visit,
-                                    id: child
-                                }
-                            ).value
+                            a.pending = a.pending.push({ ...visit, id: child }).value
                         }
                     },
                     return: a => a.pending
@@ -227,9 +201,7 @@ export default function (in: Input): Output {
                 if (kind == ExprKind.Call) {
                     s.stack = s.stack.push(first).value
                 } else if (kind == ExprKind.Match && node.first.is_not_zero) {
-                    s.stack = s.stack.push(
-                        {...visit, id: node.first - 1}
-                    ).value
+                    s.stack = s.stack.push({ ...visit, id: node.first - 1 }).value
                 }
             } else if (single) {
                 s.stack = s.stack.push(first).value

@@ -23,20 +23,10 @@ export type Input = Request
 export type Output = Outcome
 
 export default function (in: Input): Output {
-    const unhandled: Outcome = {
-        handled: false,
-        result: {
-            state: in.state,
-            value: 0
-        }
-    }
+    const unhandled: Outcome = { handled: false, result: { state: in.state, value: 0 } }
 
     if (in.name.text == "is_null" || in.name.text == "is_not_null") {
-        const empty = none({
-            state: in.state,
-            span: in.span,
-            type_id: in.type_id
-        })
+        const empty = none({ state: in.state, span: in.span, type_id: in.type_id })
 
         return {
             handled: true,
@@ -66,11 +56,7 @@ export default function (in: Input): Output {
             })
         }
 
-        const fallback = zero({
-            state: in.state,
-            span: in.span,
-            type_id: inner_id
-        })
+        const fallback = zero({ state: in.state, span: in.span, type_id: inner_id })
 
         return {
             handled: true,
@@ -86,10 +72,7 @@ export default function (in: Input): Output {
 
     if (in.name.text == "or_empty") {
         const inner_row = row({
-            tables: {
-                base: in.state.types.context.base,
-                delta: in.state.types.delta
-            },
+            tables: { base: in.state.types.context.base, delta: in.state.types.delta },
             id: inner_id
         })
 
@@ -125,10 +108,7 @@ export default function (in: Input): Output {
             })
         }
 
-        const fallback_state = {
-            ...in.state,
-            local.expressions: fallback.table
-        }
+        const fallback_state = { ...in.state, local.expressions: fallback.table }
 
         return {
             handled: true,

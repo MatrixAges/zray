@@ -6,6 +6,8 @@ import {
     open_call,
     open_list,
     comma,
+    colon,
+    arrow,
     access_dot,
     import_from,
     no_operator
@@ -54,9 +56,12 @@ export default function (in: Input): Output {
             const token = current.graph.input.tokens[index]
             const next = index + 1
             const total = current.graph.input.tokens.length
+            const partner = current.graph.partners[index]
+            const block_close =
+                partner.is_not_null && current.graph.input.tokens[partner].block
+            const close_obj = token.text == close_object && !block_close
             const closing =
-                token.text == close_object || token.text == close_call ||
-                token.text == close_list
+                close_obj || token.text == close_call || token.text == close_list
             const op_priority = operatorPriority(token.text)
             const is_operator = op_priority != no_operator
             const ending = match token.text {
@@ -68,8 +73,15 @@ export default function (in: Input): Output {
             }
             const tail = next < total ? current.widths[next] : 0
             const width = current.graph.gaps[index] + token.text.length
+            const annotation = match {
+                token.text != colon => false,
+                token.gap.is_not_zero || index.is_zero => false,
+                _ => current.graph.input.tokens[index - 1].text == close_call
+            }
 
-            if (closing) {
+            if (annotation) {
+                current.widths[index] = width + returnWidth(current.graph, next)
+            } else if (closing) {
                 current.widths[index] = width + tail
             } else if (ending) {
                 current.widths[index] = width
@@ -85,7 +97,6 @@ export default function (in: Input): Output {
                     current.graph.input.tokens[next].text.length
             }
 
-            const partner = current.graph.partners[index]
             const closing_partner = partner.is_not_null && partner < index
             const forced = current.graph.forced_wraps[index]
             const nonempty = partner.is_not_null && partner > index + 1
@@ -126,4 +137,50 @@ export default function (in: Input): Output {
         flat_width_suffix: result.flat_widths,
         flat_next: result.flat_next
     }
+}
+
+function returnWidth(graph: Graph, start: u64): u64 {
+    const tokens = graph.input.tokens
+
+    return loop({ index: start, width: 0, done: false }, {
+        while: state => !state.done && state.index < tokens.length,
+        next: state => {
+            const index = state.index
+            const token = tokens[index]
+            const boundary = match token.text {
+                ";" => true,
+                comma => true,
+                close_call => true,
+                close_list => true,
+                close_object => true,
+                _ => token.comment
+            }
+            const new_line = index > start && token.newline
+
+            if (boundary || new_line) {
+                state.done = true
+            } else {
+                const partner = graph.partners[index]
+                const stop = match {
+                    token.text == arrow => true,
+                    token.text == open_object && token.block => true,
+                    graph.forced_wraps[index] => true,
+                    partner.is_null => false,
+                    _ => graph.vertical_counts[partner] > graph.vertical_counts[index]
+                }
+                const end = match {
+                    stop => index,
+                    partner.is_null => index,
+                    _ => partner > index ? partner : index
+                }
+
+                const span = graph.widths[end] - graph.widths[index]
+
+                state.width += graph.gaps[index] + span + tokens[end].text.length
+                state.index = end + 1
+                state.done = stop
+            }
+        },
+        return: state => state.width
+    })
 }

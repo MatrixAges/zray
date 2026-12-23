@@ -13,10 +13,7 @@ import normalizeExpression from "./normalize_expression"
 import type { AstPublication as RawAstPublication } from "@/ast/rows"
 import type { AppendPublicationResult, AstLog } from "./model"
 
-export type Input = {
-    log: AstLog,
-    publication: RawAstPublication
-}
+export type Input = { log: AstLog, publication: RawAstPublication }
 
 export type Output = AppendPublicationResult
 
@@ -77,11 +74,7 @@ export default function (in: Input): Output {
     if (in.publication.statement.is_not_null && tail_clear) {
         if (no_spans && no_expr_field) {
             return appendStatementEntry({
-                result: {
-                    log: in.log,
-                    name: [],
-                    reference_span: null
-                },
+                result: { log: in.log, name: [], reference_span: null },
                 chunk: {
                     rows: in.publication.statement.source,
                     variables: in.publication.statement.variables,
@@ -98,10 +91,7 @@ export default function (in: Input): Output {
 
         if (no_other_span && no_payload) {
             return {
-                log: appendSpan({
-                    log: in.log,
-                    span: in.publication.span
-                }),
+                log: appendSpan({ log: in.log, span: in.publication.span }),
                 name: [],
                 reference_span: null
             }
@@ -111,10 +101,7 @@ export default function (in: Input): Output {
     if (in.publication.field.is_not_null && tail_clear) {
         if (no_spans && no_expr_stmt) {
             return {
-                log: appendFields({
-                    log: in.log,
-                    fields: in.publication.field.source
-                }),
+                log: appendFields({ log: in.log, fields: in.publication.field.source }),
                 name: [],
                 reference_span: null
             }
@@ -131,11 +118,7 @@ export default function (in: Input): Output {
                 fresh: in.publication.fresh_name
             })
 
-            return {
-                log: fresh.log,
-                name: fresh.name,
-                reference_span: null
-            }
+            return { log: fresh.log, name: fresh.name, reference_span: null }
         }
     }
 
@@ -242,10 +225,7 @@ export default function (in: Input): Output {
             log: after_decl,
             fresh: in.publication.fresh_name
         }),
-        _ => {
-            log: after_decl,
-            name: after_body.name
-        }
+        _ => { log: after_decl, name: after_body.name }
     }
 
     const final_log = match {

@@ -30,15 +30,9 @@ export default function (in: Input): Output {
 
     const files = (memory.readTextListColumn(providers.files, target, false).or_empty)
 
-    const intrinsics = selectColumn({
-        source: providers.intrinsics,
-        row: target
-    })
+    const intrinsics = selectColumn({ source: providers.intrinsics, row: target })
 
-    return loop({
-        row: 0,
-        status: Visibility.Missing
-    }, {
+    return loop({ row: 0, status: Visibility.Missing }, {
         while: state => state.status == Visibility.Missing && state.row < count,
         next: state => {
             const { row } = state

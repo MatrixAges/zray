@@ -7,18 +7,11 @@
     <If on={$in.source.route.value == Entry.Value.Alias}>
         <Call
             module="public_alias"
-            in={{
-                emit: $in.source.state,
-                state: false,
-                target: null
-            }}
+            in={{ emit: $in.source.state, state: false, target: null }}
         />
 
         <Return
-            value={{
-                emit: $ctx.public_alias,
-                next: null
-            }}
+            value={{ emit: $ctx.public_alias, next: null }}
         />
     </If>
 
@@ -41,10 +34,7 @@
             emit: $in.source.state,
             next: {
                 operation: $ctx.body_request,
-                state: {
-                    aliases: $in.aliases,
-                    stage: Program.Stage.PublicValue
-                }
+                state: { aliases: $in.aliases, stage: Program.Stage.PublicValue }
             }
         }}
     />

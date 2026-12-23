@@ -5,19 +5,13 @@
 
     <Call
         fn="match_input"
-        in={{
-            environment: $in.environment,
-            id: $in.source.id
-        }}
+        in={{ environment: $in.environment, id: $in.source.id }}
     />
 
     <If on={$ctx.match_input.is_not_null}>
         <Call
             fn="object_input"
-            in={[
-                $in.source,
-                $ctx.match_input
-            ]}
+            in={[$in.source, $ctx.match_input]}
         />
 
         <Call module="../match/candidate" in={$ctx.match_input} />
@@ -35,9 +29,11 @@
             <If
                 on={
                 $ctx.in_place_candidate ||
-                    (!$ctx.candidate.all_changed &&
-                        $ctx.object_input.field_indices.length >
-                        $ctx.candidate.extra_fields.length + 2)
+                    (
+                        !$ctx.candidate.all_changed &&
+                            $ctx.object_input.field_indices.length >
+                            $ctx.candidate.extra_fields.length + 2
+                    )
                 }
             >
                 <Call
@@ -82,10 +78,7 @@
                     source: $ctx.object_input,
                     observed: $in.observed,
                     field_source: $ctx.field_source,
-                    fields: {
-                        values: [],
-                        spans: []
-                    }
+                    fields: { values: [], spans: [] }
                 }
             }}
         />
@@ -96,9 +89,6 @@
     <Call fn="../../expressions/require_row" in={null} />
 
     <Return
-        value={{
-            emit: $in.emit,
-            expression: $ctx.require_row
-        }}
+        value={{ emit: $in.emit, expression: $ctx.require_row }}
     />
 </Module>

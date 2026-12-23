@@ -55,16 +55,10 @@ export default function (in: Input): Output {
         state: hash_call.state,
         target: symbols.self_id,
         member: "findBucket",
-        arguments: [
-            env.key_id,
-            hash_call.id
-        ]
+        arguments: [env.key_id, hash_call.id]
     })
 
-    const b_id = identifier({
-        state: find_call.state.context,
-        name: "b"
-    })
+    const b_id = identifier({ state: find_call.state.context, name: "b" })
 
     const miss_blk = blockScope({
         state: b_id.state,
@@ -93,11 +87,7 @@ export default function (in: Input): Output {
         index: ids.del_slot_id
     })
 
-    const prev_expr = field({
-        state: del_entry.state,
-        target: del_entry.id,
-        name: "val"
-    })
+    const prev_expr = field({ state: del_entry.state, target: del_entry.id, name: "val" })
 
     const len_is_one = binary({
         state: prev_expr.state,
@@ -160,11 +150,7 @@ export default function (in: Input): Output {
         right: symbols.one
     })
 
-    const res_len = field({
-        state: ei_plus.state,
-        target: env.res_id,
-        name: "len"
-    })
+    const res_len = field({ state: ei_plus.state, target: env.res_id, name: "len" })
 
     const e_shift_cond = binary({
         state: res_len.state,
@@ -187,13 +173,7 @@ export default function (in: Input): Output {
         right: env.bcount_id
     })
 
-    const del_ret = tuple({
-        state: bi_lt_bc.state,
-        values: [
-            env.res_id,
-            ids.prev_id
-        ]
-    })
+    const del_ret = tuple({ state: bi_lt_bc.state, values: [env.res_id, ids.prev_id] })
 
     return {
         state: {

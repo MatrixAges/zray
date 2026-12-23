@@ -2,11 +2,7 @@ import memory from "memory"
 
 import type { Columns, File, Generated } from "./model"
 
-export type Input = {
-    existing: Columns,
-    facades: Columns,
-    generated: Generated
-}
+export type Input = { existing: Columns, facades: Columns, generated: Generated }
 
 export type Output = File[]
 
@@ -15,10 +11,7 @@ export default function (in: Input): Output {
 
     const { existing, facades, generated } = in
 
-    const borrowed = loop({
-        row: 0,
-        files
-    }, {
+    const borrowed = loop({ row: 0, files }, {
         while: state => state.row < existing.count + facades.count,
         next: state => {
             const installed = state.row < existing.count
@@ -27,11 +20,7 @@ export default function (in: Input): Output {
 
             state.files = state.files.push({
                 name: (memory.readTextColumn(columns.names, row, false).or_empty),
-                source: memory.readTextColumn(
-                    columns.sources,
-                    row,
-                    false
-                ).or_empty.bytes,
+                source: memory.readTextColumn(columns.sources, row, false).or_empty.bytes,
                 imports:
                     (
                         memory.readTextListColumn(
@@ -46,8 +35,5 @@ export default function (in: Input): Output {
         return: state => state.files
     })
 
-    return borrowed.concat([
-        generated.contract,
-        generated.state
-    ]).value
+    return borrowed.concat([generated.contract, generated.state]).value
 }

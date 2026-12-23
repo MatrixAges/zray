@@ -7,25 +7,13 @@ import type { Reserved } from "../../table/model"
 import type { Demanded, Flowed, Input, Planned as PlanShape, Settled } from "../model"
 import type { Input as Cursor } from "../rows/model"
 
-export type Rows = Cursor & {
-    count: u32
-}
+export type Rows = Cursor & { count: u32 }
 
-export type Record = {
-    digest: u8[],
-    slot: Placement,
-    used: bool
-}
+export type Record = { digest: u8[], slot: Placement, used: bool }
 
-export type SettlementResult = Record & {
-    passed: Contributions,
-    output: u8[]
-}
+export type SettlementResult = Record & { passed: Contributions, output: u8[] }
 
-export type DemandResult = Record & Snapshot & {
-    marks: MarkColumns,
-    grew: bool
-}
+export type DemandResult = Record & Snapshot & { marks: MarkColumns, grew: bool }
 
 export type Plan = Planned & Record
 
@@ -39,26 +27,15 @@ export type FlowFields = {
 
 export type Flow = FlowFields & Record
 
-export type Admission = Input & {
-    digests: u8[][],
-    placements: Placement[],
-}
+export type Admission = Input & { digests: u8[][], placements: Placement[] }
 
-export type Settlements = Admission & {
-    settled: Settled[]
-}
+export type Settlements = Admission & { settled: Settled[] }
 
-export type Demands = Admission & {
-    demanded: Demanded[]
-}
+export type Demands = Admission & { demanded: Demanded[] }
 
-export type Plans = Admission & {
-    planned: PlanShape[]
-}
+export type Plans = Admission & { planned: PlanShape[] }
 
-export type Flows = Admission & {
-    flowed: Flowed[]
-}
+export type Flows = Admission & { flowed: Flowed[] }
 
 export type Loaded = {
     settled: SettlementResult[],

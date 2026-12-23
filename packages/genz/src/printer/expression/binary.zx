@@ -27,19 +27,9 @@ export default function (in: Input): Output {
         const alignment: u64 = tree.aligned_const_slice_alignment[row]
 
         return [
-            {
-                ...frame,
-                token: Token.AlignedConstSliceOpen
-            },
-            {
-                ...frame,
-                action: Action.Integer,
-                number: alignment
-            },
-            {
-                ...frame,
-                token: Token.AlignedConstSliceClose
-            },
+            { ...frame, token: Token.AlignedConstSliceOpen },
+            { ...frame, action: Action.Integer, number: alignment },
+            { ...frame, token: Token.AlignedConstSliceClose },
             {
                 ...frame,
                 action: Action.Expression,
@@ -50,59 +40,37 @@ export default function (in: Input): Output {
 
     if (kind == ExpressionsKind.Binary) {
         return [
-            {
-                ...frame,
-                token: Token.Open
-            },
+            { ...frame, token: Token.Open },
             {
                 ...frame,
                 action: Action.Expression,
                 id: tree.binary_left[row]
             },
-            {
-                ...frame,
-                token: Token.Space
-            },
+            { ...frame, token: Token.Space },
             {
                 ...frame,
                 token: operator(tree.binary_operator[row])
             },
-            {
-                ...frame,
-                token: Token.Space
-            },
+            { ...frame, token: Token.Space },
             {
                 ...frame,
                 action: Action.Expression,
                 id: tree.binary_right[row]
             },
-            {
-                ...frame,
-                token: Token.Close
-            }
+            { ...frame, token: Token.Close }
         ]
     }
 
     if (kind == ExpressionsKind.Field) {
         return [
-            {
-                ...frame,
-                token: Token.Open
-            },
+            { ...frame, token: Token.Open },
             {
                 ...frame,
                 action: Action.Expression,
                 id: tree.field_target[row]
             },
-            {
-                ...frame,
-                token: Token.Field
-            },
-            {
-                ...frame,
-                action: Action.Identifier,
-                bytes: ByteSource.FieldName
-            }
+            { ...frame, token: Token.Field },
+            { ...frame, action: Action.Identifier, bytes: ByteSource.FieldName }
         ]
     }
 
@@ -111,49 +79,26 @@ export default function (in: Input): Output {
         const end = tree.slice_end[row]
 
         const prefix: Frame[] = [
-            {
-                ...frame,
-                token: Token.Open
-            },
+            { ...frame, token: Token.Open },
             {
                 ...frame,
                 action: Action.Expression,
                 id: tree.slice_target[row]
             },
-            {
-                ...frame,
-                token: Token.Index
-            },
+            { ...frame, token: Token.Index },
             match {
-                first.is_null => {
-                    ...frame,
-                    token: Token.Zero
-                },
-                _ => {
-                    ...frame,
-                    action: Action.Expression,
-                    id: first
-                }
+                first.is_null => { ...frame, token: Token.Zero },
+                _ => { ...frame, action: Action.Expression, id: first }
             },
-            {
-                ...frame,
-                token: Token.Range
-            }
+            { ...frame, token: Token.Range }
         ]
 
         const bounded = match {
             end.is_null => prefix,
-            _ => prefix.push({
-                ...frame,
-                action: Action.Expression,
-                id: end
-            }).value
+            _ => prefix.push({ ...frame, action: Action.Expression, id: end }).value
         }
 
-        return bounded.push({
-            ...frame,
-            token: Token.ArrayClose
-        }).value
+        return bounded.push({ ...frame, token: Token.ArrayClose }).value
     }
 
     const left = match kind {
@@ -173,18 +118,11 @@ export default function (in: Input): Output {
     const prefix: Frame[] =
         match {
             kind == ExpressionsKind.Range => [],
-            _ => [{
-                ...frame,
-                token: opening
-            }]
+            _ => [{ ...frame, token: opening }]
         }
 
     const operands = prefix.concat([
-        {
-            ...frame,
-            action: Action.Expression,
-            id: left
-        },
+        { ...frame, action: Action.Expression, id: left },
         {
             ...frame,
             token:
@@ -194,11 +132,7 @@ export default function (in: Input): Output {
                     _ => Token.Range,
                 }
         },
-        {
-            ...frame,
-            action: Action.Expression,
-            id: right
-        }
+        { ...frame, action: Action.Expression, id: right }
     ]).value
 
     return match {

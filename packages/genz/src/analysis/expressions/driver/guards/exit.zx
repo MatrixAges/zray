@@ -15,15 +15,9 @@ import type {
 } from "@/analysis/lower_state"
 import type { GuardRestore } from "../model"
 
-export type Input = {
-    lower: LowerState,
-    guard: GuardRestore
-}
+export type Input = { lower: LowerState, guard: GuardRestore }
 
-export type Output = {
-    lower: LowerState,
-    capture_unused?: bool
-}
+export type Output = { lower: LowerState, capture_unused?: bool }
 
 export default function (in: Input): Output {
     const { lower, guard } = in
@@ -98,10 +92,7 @@ export default function (in: Input): Output {
         _ => base_lower
     }
 
-    return {
-        lower: final_lower,
-        capture_unused: cap_unused
-    }
+    return { lower: final_lower, capture_unused: cap_unused }
 }
 
 function restoreCaches(cache: ExpressionMap, guard: GuardRestore): ExpressionMap {
@@ -144,11 +135,7 @@ function restoreCaches(cache: ExpressionMap, guard: GuardRestore): ExpressionMap
     }
 }
 
-function restoreMatch(
-    map: ExpressionMap,
-    key: u32,
-    prev: u32?
-): ExpressionMap {
+function restoreMatch(map: ExpressionMap, key: u32, prev: u32?): ExpressionMap {
     const cur = cacheGet({ map, key })
 
     if (cur != prev) {
@@ -192,13 +179,8 @@ function restoreIterFields(
     })
 }
 
-function trimStringAppends(
-    items: StringAppendLoop[],
-    depth: u64
-): StringAppendLoop[] {
-    return loop({
-        st: copy(items)
-    }, {
+function trimStringAppends(items: StringAppendLoop[], depth: u64): StringAppendLoop[] {
+    return loop({ st: copy(items) }, {
         while: s => s.st.length > depth,
         next: s => {
             s.st = s.st.pop().value

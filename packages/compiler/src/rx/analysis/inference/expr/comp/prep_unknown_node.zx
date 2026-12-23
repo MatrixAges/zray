@@ -11,11 +11,7 @@ export type Input = [
     Span
 ]
 
-export type Output = {
-    state: State,
-    spans: CollectSpans,
-    id: u32
-}
+export type Output = { state: State, spans: CollectSpans, id: u32 }
 
 export default function (in: Input): Output {
     const [
@@ -26,11 +22,7 @@ export default function (in: Input): Output {
     ] = in
 
     if (existing.is_not_null) {
-        return {
-            state,
-            spans,
-            id: existing
-        }
+        return { state, spans, id: existing }
     }
 
     const empty_u32: u32[] = []
@@ -38,23 +30,13 @@ export default function (in: Input): Output {
 
     const added = appendNode([
         state,
-        {
-            kind: Kind.Unknown,
-            argument: 0,
-            members: empty_u32
-        },
-        {
-            source: SpanSource.Node,
-            row: node_row
-        }
+        { kind: Kind.Unknown, argument: 0, members: empty_u32 },
+        { source: SpanSource.Node, row: node_row }
     ])
 
     return {
         state: added.state,
-        spans: {
-            ...spans,
-            nodes: spans.nodes.push(span).value
-        },
+        spans: { ...spans, nodes: spans.nodes.push(span).value },
         id: added.id
     }
 }

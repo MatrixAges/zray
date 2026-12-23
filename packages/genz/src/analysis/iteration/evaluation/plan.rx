@@ -11,28 +11,18 @@
 
     <Call
         fn="select"
-        in={{
-            source: $in,
-            regular: $ctx.cached.probe.value.is_not_null
-        }}
+        in={{ source: $in, regular: $ctx.cached.probe.value.is_not_null }}
     />
 
     <If on={$ctx.select == Evaluation.Route.Call}>
         <Call fn="callee" in={$in} />
 
         <Return
-            value={{
-                ...$ctx.cached,
-                route: $ctx.select,
-                value_call: $ctx.callee
-            }}
+            value={{ ...$ctx.cached, route: $ctx.select, value_call: $ctx.callee }}
         />
     </If>
 
     <Return
-        value={{
-            ...$ctx.cached,
-            route: $ctx.select
-        }}
+        value={{ ...$ctx.cached, route: $ctx.select }}
     />
 </Module>

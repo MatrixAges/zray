@@ -36,18 +36,12 @@ export default function (in: Input): Output {
 
     const left = match {
         rooted => in.left,
-        _ => representative({
-            parents: in.parents,
-            value: in.left
-        })
+        _ => representative({ parents: in.parents, value: in.left })
     }
 
     const right = match {
         rooted => in.right,
-        _ => representative({
-            parents: in.parents,
-            value: in.right
-        })
+        _ => representative({ parents: in.parents, value: in.right })
     }
 
     const route = left == right ? Route.Same : Route.Ready

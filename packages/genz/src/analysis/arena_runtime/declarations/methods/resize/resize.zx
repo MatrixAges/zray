@@ -16,22 +16,10 @@ export default function (in: Input): Output {
     const base = baseExprs(in)
     const check = checkExprs(base)
 
-    const grow = growExprs({
-        base,
-        check
-    })
+    const grow = growExprs({ base, check })
 
-    const sp = spans({
-        base,
-        check,
-        grow
-    })
-
-    const first = bodyFirst({
-        base,
-        check,
-        spans: sp
-    })
+    const sp = spans({ base, check, grow })
+    const first = bodyFirst({ base, check, spans: sp })
 
     const s_resize = emitResize({
         base,
@@ -40,9 +28,5 @@ export default function (in: Input): Output {
         first
     })
 
-    return emitRemap({
-        state: s_resize,
-        base,
-        check
-    })
+    return emitRemap({ state: s_resize, base, check })
 }

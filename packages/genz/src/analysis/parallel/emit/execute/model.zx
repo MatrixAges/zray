@@ -10,18 +10,11 @@ import type { Output as LeadNames } from "./lead_names"
 
 export { requireAllocation } from "memory"
 
-export type Writer = {
-    emit: EmitState
-}
+export type Writer = { emit: EmitState }
 
-export type Label = Writer & {
-    kind: Kind
-}
+export type Label = Writer & { kind: Kind }
 
-export type NameOutput = {
-    emit: EmitState,
-    name: u8[]
-}
+export type NameOutput = { emit: EmitState, name: u8[] }
 
 export type Invocations = Writer & {
     types: TypeTable,
@@ -37,10 +30,7 @@ export type Invocations = Writer & {
     references: References
 }
 
-export type Input = Invocations & {
-    used: bool[],
-    names: u8[][]
-}
+export type Input = Invocations & { used: bool[], names: u8[][] }
 
 export type InputMeta = Input.Omit("emit")
 
@@ -55,31 +45,15 @@ export type Branch = {
     running: bool
 }
 
-export type Active = {
-    source: InputMeta,
-    shared: u8[],
-    cursor: Branch
-}
+export type Active = { source: InputMeta, shared: u8[], cursor: Branch }
 
-export type BranchesInput = Active & {
-    emit: EmitState
-}
+export type BranchesInput = Active & { emit: EmitState }
 
-export type Pending = {
-    active: Active,
-    lead: Lead
-}
+export type Pending = { active: Active, lead: Lead }
 
-export type Resolved = {
-    emit: EmitState,
-    pending: Pending,
-    value: u32
-}
+export type Resolved = { emit: EmitState, pending: Pending, value: u32 }
 
-export type BranchOutcome = {
-    emit: EmitState,
-    cursor: Branch
-}
+export type BranchOutcome = { emit: EmitState, cursor: Branch }
 
 export type Outcome = {
     emit: EmitState,

@@ -8,29 +8,16 @@ export type Input = string
 export type Output = string?
 
 export default function (in: Input): Output {
-    const candidates = [
-        official_lib,
-        system_lib,
-        sibling_lib
-    ]
+    const candidates = [official_lib, system_lib, sibling_lib]
 
     const no_match: string? = null
 
-    return loop({
-        idx: 0,
-        matched: no_match
-    }, {
+    return loop({ idx: 0, matched: no_match }, {
         while: s => s.matched.is_null && s.idx < candidates.length,
         next: s => {
             const rel = candidates[s.idx]
-            const candidate = resolve([
-                in,
-                rel
-            ])
-            const path = join([
-                candidate,
-                library_probe
-            ])
+            const candidate = resolve([in, rel])
+            const path = join([candidate, library_probe])
             const [failure, _] = try fs.stat(path)
 
             if (failure.is_null) {

@@ -16,17 +16,11 @@ export default function (in: Input): Output {
         return state
     }
 
-    const origin = resolveSite([
-        state.meta.sites,
-        site
-    ])
+    const origin = resolveSite([state.meta.sites, site])
 
     const empty_u32: u32[] = []
 
-    return loop({
-        idx: 0,
-        state
-    }, {
+    return loop({ idx: 0, state }, {
         while: s => s.idx < types.length,
         next: s => {
             s.state = appendNode([

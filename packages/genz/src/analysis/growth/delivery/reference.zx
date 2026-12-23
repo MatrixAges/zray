@@ -10,28 +10,16 @@ import type { EmitState } from "@/analysis/lower_state/emit"
 
 export type Input = EmitState
 
-export type Output = {
-    emit: EmitState,
-    root: u32,
-    name: u8[]
-}
+export type Output = { emit: EmitState, root: u32, name: u8[] }
 
 export default function (in: Input): Output {
     const current = emitOrigin(in)
 
-    const next = fresh({
-        serial: current.serial,
-        prefix: renewed_prefix
-    })
+    const next = fresh({ serial: current.serial, prefix: renewed_prefix })
 
     const named = emitPublish({
         state: in,
-        publication: {
-            fresh_name: {
-                text: next.name,
-                serial: next.serial
-            }
-        }
+        publication: { fresh_name: { text: next.name, serial: next.serial } }
     })
 
     const published = emitPublish({
@@ -44,9 +32,5 @@ export default function (in: Input): Output {
         }
     })
 
-    return {
-        emit: published.state,
-        root: current.expression_base,
-        name: named.name
-    }
+    return { emit: published.state, root: current.expression_base, name: named.name }
 }

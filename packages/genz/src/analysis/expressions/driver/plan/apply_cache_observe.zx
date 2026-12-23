@@ -9,10 +9,7 @@ export type Input = {
     in_iter: bool
 }
 
-export type Output = {
-    lower: LowerState,
-    prior: u64
-}
+export type Output = { lower: LowerState, prior: u64 }
 
 export default function (in: Input): Output {
     const { lower, key, reference, in_iter } = in
@@ -31,10 +28,10 @@ export default function (in: Input): Output {
         return {
             lower: {
                 ...lower,
-                iteration_stack: copy(lower.iteration_stack).with(top, {
-                    ...ctx,
-                    cache: res.map
-                })
+                iteration_stack: copy(lower.iteration_stack).with(
+                    top,
+                    { ...ctx, cache: res.map }
+                )
             },
             prior: res.prior
         }
@@ -47,8 +44,5 @@ export default function (in: Input): Output {
         reads: lower.cache_reads
     })
 
-    return {
-        lower: { ...lower, cache: res.map },
-        prior: res.prior
-    }
+    return { lower: { ...lower, cache: res.map }, prior: res.prior }
 }

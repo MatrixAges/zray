@@ -18,10 +18,7 @@ import {
 import type { Gated as Input, Prepared as Output } from "../model"
 
 export default function (in: Input): Output {
-    const allocator = path({
-        state: in.state.context,
-        path: [allocator_name]
-    })
+    const allocator = path({ state: in.state.context, path: [allocator_name] })
 
     const created = invoke({
         state: allocator.state,
@@ -45,16 +42,10 @@ export default function (in: Input): Output {
 
     const writer_field = path({
         state: created.state,
-        path: [
-            json_writer_name,
-            writer_name
-        ]
+        path: [json_writer_name, writer_name]
     })
 
-    const writer_ptr = address({
-        state: writer_field.state,
-        value: writer_field.id
-    })
+    const writer_ptr = address({ state: writer_field.state, value: writer_field.id })
 
     const failure = text({
         state: writer_ptr.state,
@@ -64,10 +55,7 @@ export default function (in: Input): Output {
 
     const outer = open(declared)
 
-    const body = close(result({
-        state: outer.state,
-        value: failure.id
-    }))
+    const body = close(result({ state: outer.state, value: failure.id }))
 
     const scope = open({
         ...body.state,
@@ -75,17 +63,10 @@ export default function (in: Input): Output {
         root_offsets: outer.parent_offsets
     })
 
-    const value = path({
-        state: failure.state,
-        path: [output_name]
-    })
+    const value = path({ state: failure.state, path: [output_name] })
 
     return {
-        output: {
-            ...in,
-            state.context: value.state,
-            state.statements: scope.state
-        },
+        output: { ...in, state.context: value.state, state.statements: scope.state },
         parent_tags: scope.parent_tags,
         parent_offsets: scope.parent_offsets,
         failure_first: body.first,

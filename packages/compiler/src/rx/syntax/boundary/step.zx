@@ -37,11 +37,7 @@ export default function (in: Input): Output {
             _ => unterminated_interpolation
         }
 
-        return fail({
-            state: in,
-            offset: issue,
-            message: message
-        })
+        return fail({ state: in, offset: issue, message: message })
     }
 
     if (in.frame.mode == Mode.Template) {
@@ -80,10 +76,7 @@ export default function (in: Input): Output {
     return {
         source: in.source,
         frames: in.frames,
-        frame: {
-            ...in.frame,
-            mode: finished ? Mode.Interpolation : mode
-        },
+        frame: { ...in.frame, mode: finished ? Mode.Interpolation : mode },
         offset: offset,
         comment_start: in.comment_start,
         done: false,

@@ -7,10 +7,7 @@
 
     <Call
         module="run"
-        in={{
-            ...$in.omit("memo"),
-            view: $ctx.context
-        }}
+        in={{ ...$in.omit("memo"), view: $ctx.context }}
     />
 
     <If on={$in.memo.is_not_null}>
@@ -18,10 +15,7 @@
 
         <Call
             fn="receipt"
-            in={[
-                $ctx.run,
-                $ctx.store
-            ]}
+            in={[$ctx.run, $ctx.store]}
         />
 
         <Return value={$ctx.receipt} />
@@ -29,10 +23,7 @@
 
     <Call
         fn="receipt"
-        in={[
-            $ctx.run,
-            null
-        ]}
+        in={[$ctx.run, null]}
     />
 
     <Return value={$ctx.receipt} />

@@ -21,11 +21,7 @@ import type { Span } from "@/zx/frontend/lexer"
 import type { Result } from "../../model"
 import type { Layout } from "./model"
 
-export type Input = {
-    state: Prepared,
-    span: Span,
-    layout: Layout
-}
+export type Input = { state: Prepared, span: Span, layout: Layout }
 
 export type Output = {body: Result, layout: Layout}
 
@@ -87,9 +83,11 @@ export default function (in: Input): Output {
         span
     })
 
-    const {state: current_state, value: current_id} = reference(
-        {state: param_state, symbol: parameter, span}
-    )
+    const {state: current_state, value: current_id} = reference({
+        state: param_state,
+        symbol: parameter,
+        span
+    })
 
     const subject = project({
         state: current_state,
@@ -126,9 +124,11 @@ export default function (in: Input): Output {
         span
     })
 
-    const {state: ref_state, value: final_ref} = reference(
-        {state: final_state, symbol: final_id, span}
-    )
+    const {state: ref_state, value: final_ref} = reference({
+        state: final_state,
+        symbol: final_id,
+        span
+    })
 
     if (layout.step.is_not_null) {
         const {state: out_state, value: out_id} = project({
@@ -201,9 +201,11 @@ export default function (in: Input): Output {
         span
     })
 
-    const result = tuple(
-        {state: yielded.state, values: [cursor_id, yielded.value], span}
-    )
+    const result = tuple({
+        state: yielded.state,
+        values: [cursor_id, yielded.value],
+        span
+    })
 
     const output_type = result.state.local.expressions.types[result.value]
 
@@ -242,11 +244,7 @@ function pair(ref: Result, step: u32, span: Span): Result {
 function moreSteps(ready: Result, optional: u32, span: Span): Appended {
     const metadata = {type_id: optional, span_start: span.start, span_end: span.end}
 
-    const none = empty({
-        table: ready.state.local.expressions,
-        metadata,
-        optional: true
-    })
+    const none = empty({ table: ready.state.local.expressions, metadata, optional: true })
 
     return binary({
         table: none.table,

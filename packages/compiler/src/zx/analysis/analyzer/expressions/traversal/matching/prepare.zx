@@ -38,14 +38,10 @@ export default function (in: Input): Output {
         span: in.source.tree.nodes[frame.node].span
     })
 
-    const selections = in.frames.selections.with(index, {
-        ...frame,
-        expected: resolved.type_id
-    })
+    const selections = in.frames.selections.with(
+        index,
+        { ...frame, expected: resolved.type_id }
+    )
 
-    return next({
-        ...in,
-        state: resolved.state,
-        frames.selections: selections
-    })
+    return next({ ...in, state: resolved.state, frames.selections: selections })
 }

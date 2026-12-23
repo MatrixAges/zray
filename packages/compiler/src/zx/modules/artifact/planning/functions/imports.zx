@@ -14,10 +14,7 @@ export type Output = Plan
 export default function (in: Input): Output {
     const { request, modules, signatures, imports, override } = in
 
-    return loop({
-        plan: in.plan,
-        row: 0
-    }, {
+    return loop({ plan: in.plan, row: 0 }, {
         while: state =>
             state.plan.state.status == Status.Ready &&
             state.row < imports.count,

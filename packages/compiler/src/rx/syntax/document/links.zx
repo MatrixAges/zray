@@ -1,13 +1,8 @@
 import type { Node } from "./model"
 
-export type Input = {
-    nodes: Node[]
-}
+export type Input = { nodes: Node[] }
 
-export type Output = {
-    first: u64[],
-    next: u64[]
-}
+export type Output = { first: u64[], next: u64[] }
 
 export default function (in: Input): Output {
     const empty: u64[] = []
@@ -19,11 +14,7 @@ export default function (in: Input): Output {
         }
     })
 
-    return loop({
-        row: 0,
-        first: copy(zeros),
-        next: zeros
-    }, {
+    return loop({ row: 0, first: copy(zeros), next: zeros }, {
         while: state => state.row < in.nodes.length,
         next: state => {
             const reversed = loop({

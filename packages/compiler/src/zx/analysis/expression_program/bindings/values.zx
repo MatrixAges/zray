@@ -5,11 +5,7 @@ import check from "./check"
 
 import type { Analysis } from "../model"
 
-export type Input = {
-    analysis: Analysis,
-    names: string[],
-    types: u32[]
-}
+export type Input = { analysis: Analysis, names: string[], types: u32[] }
 
 export type Output = Analysis
 
@@ -44,11 +40,7 @@ export default function (in: Input): Output {
                     start: span.start,
                     end: span.end
                 },
-                _ => check({
-                    local: current.analysis.state.local,
-                    name,
-                    span
-                }),
+                _ => check({ local: current.analysis.state.local, name, span }),
             }
 
             current.analysis.state.diagnostic = diagnostic
@@ -65,9 +57,7 @@ export default function (in: Input): Output {
 
                 current.analysis.state.local.symbols = binding.table
                 current.analysis.state.local.active =
-                    current.analysis.state.local.active.push(
-                        binding.id
-                    ).value
+                    current.analysis.state.local.active.push(binding.id).value
                 current.analysis.state.local.expression_bindings =
                     current.analysis.state.local.expression_bindings.push(
                         binding.id

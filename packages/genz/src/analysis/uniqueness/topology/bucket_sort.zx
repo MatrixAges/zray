@@ -5,17 +5,11 @@ export type Input = {
     max_depth: u32
 }
 
-export type Output = {
-    order: u64[],
-    ends: u64[]
-}
+export type Output = { order: u64[], ends: u64[] }
 
 export default function (in: Input): Output {
     if (in.scc_nodes.is_empty) {
-        return {
-            order: [],
-            ends: []
-        }
+        return { order: [], ends: [] }
     }
 
     const max_depth: u64 = in.max_depth
@@ -23,10 +17,7 @@ export default function (in: Input): Output {
 
     const empty_counts: u64[] = []
 
-    const zero_counts: u64[] = loop({
-        out: empty_counts,
-        i: 0
-    }, {
+    const zero_counts: u64[] = loop({ out: empty_counts, i: 0 }, {
         while: s => s.i < num_layers,
         next: s => {
             s.out = s.out.push(0).value
@@ -35,11 +26,7 @@ export default function (in: Input): Output {
         return: s => s.out
     })
 
-    const counted = loop({
-        i: 0,
-        counts: zero_counts,
-        in
-    }, {
+    const counted = loop({ i: 0, counts: zero_counts, in }, {
         while: s => s.i < s.in.scc_nodes.length,
         next: s => {
             const u: u64 = s.in.scc_nodes[s.i]
@@ -91,8 +78,5 @@ export default function (in: Input): Output {
         return: s => s.order
     })
 
-    return {
-        order: filled,
-        ends: prefixed.ends
-    }
+    return { order: filled, ends: prefixed.ends }
 }

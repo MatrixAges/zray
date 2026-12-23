@@ -27,10 +27,7 @@ export type Input = {
     id: u64
 }
 
-export type Access = {
-    target: PathKey,
-    needed: u64
-}
+export type Access = { target: PathKey, needed: u64 }
 
 export type Output = bool
 
@@ -70,16 +67,9 @@ export default function (in: Input): Output {
         return false
     }
 
-    const target = source({
-        expressions,
-        aliases,
-        id: target_id
-    })
+    const target = source({ expressions, aliases, id: target_id })
 
-    const length = staticLength({
-        expressions,
-        id: target.value
-    })
+    const length = staticLength({ expressions, id: target.value })
 
     const target_key = target.key
 
@@ -87,51 +77,26 @@ export default function (in: Input): Output {
         return false
     }
 
-    const index = source({
-        expressions,
-        aliases,
-        id: idx_id
-    })
+    const index = source({ expressions, aliases, id: idx_id })
 
     const idx: u64 = index.value
 
-    const add = offset({
-        expressions,
-        subtract: false,
-        id: index.value
-    })
-
-    const sub = offset({
-        expressions,
-        subtract: true,
-        id: index.value
-    })
+    const add = offset({ expressions, subtract: false, id: index.value })
+    const sub = offset({ expressions, subtract: true, id: index.value })
 
     const single = expressions.kinds[id] == ExpressionKind.Index || update
     const previous = single && sub.is_not_null && sub.amount == 1
 
     const parent = sub.is_not_null && previous && minimum({
         facts,
-        key: resolveKey({
-            expressions,
-            aliases,
-            id: sub.base
-        }),
+        key: resolveKey({ expressions, aliases, id: sub.base }),
         length: false,
         amount: 1
     })
 
     const idx_key = match {
-        add.is_not_null => resolveKey({
-            expressions,
-            aliases,
-            id: add.base
-        }),
-        sub.is_not_null && parent => resolveKey({
-            expressions,
-            aliases,
-            id: sub.base
-        }),
+        add.is_not_null => resolveKey({ expressions, aliases, id: add.base }),
+        sub.is_not_null && parent => resolveKey({ expressions, aliases, id: sub.base }),
         _ => index.key
     }
 
@@ -175,10 +140,7 @@ export default function (in: Input): Output {
     const needed: u64 = parent ? 0 : amount + width
     const tail = resolveStrictSubLength(expressions, aliases, idx)
 
-    const zero = literal({
-        expressions,
-        id: idx
-    })
+    const zero = literal({ expressions, id: idx })
 
     const at_zero = zero.is_not_null && zero.is_zero
 
@@ -186,10 +148,7 @@ export default function (in: Input): Output {
         return true
     }
 
-    const edge = at_zero || sameKey({
-        a: tail,
-        b: target_key
-    })
+    const edge = at_zero || sameKey({ a: tail, b: target_key })
 
     const can_match_direct = (parent || add.is_not_null) && index.key.valid
 
@@ -205,10 +164,7 @@ export default function (in: Input): Output {
             s.index -= 1
             const fact = facts[s.index]
 
-            const direct = can_match_direct && sameKey({
-                a: fact.idx,
-                b: index.key
-            })
+            const direct = can_match_direct && sameKey({ a: fact.idx, b: index.key })
 
             const required: u64 = direct ? width : needed
 
@@ -247,10 +203,11 @@ export default function (in: Input): Output {
                             b: target_key
                         })
                     } else if (fact.kind == FactKind.LessVar) {
-                        s.proven = withinLength(facts, fact, {
-                            target: target_key,
-                            needed: required
-                        })
+                        s.proven = withinLength(
+                            facts,
+                            fact,
+                            { target: target_key, needed: required }
+                        )
                     }
                 }
             }
@@ -284,10 +241,7 @@ function withinLength(facts: Fact[], via: Fact, access: Access): bool {
     const target = access.target
     const needed: u64 = access.needed > via.len ? access.needed - via.len : 0
 
-    return loop({
-        index: facts.length,
-        found: false
-    }, {
+    return loop({ index: facts.length, found: false }, {
         while: s => !s.found && s.index.is_positive,
         next: s => {
             s.index -= 1
@@ -323,8 +277,18 @@ function resolveStrictSubLength(
 
     const op = decodeBinaryOperator(expressions.rhs[idx])
     const base: u64 = expressions.lhs[idx]
-    const lhs = source({ expressions, aliases, id: expressions.extra[base] })
-    const rhs = source({ expressions, aliases, id: expressions.extra[base + 1] })
+
+    const lhs = source({
+        expressions,
+        aliases,
+        id: expressions.extra[base]
+    })
+
+    const rhs = source({
+        expressions,
+        aliases,
+        id: expressions.extra[base + 1]
+    })
 
     if (expressions.kinds[lhs.value] != ExpressionKind.Length) {
         return invalid

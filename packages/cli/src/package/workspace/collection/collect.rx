@@ -18,11 +18,7 @@
             />
 
             <Return
-                value={{
-                    paths: [],
-                    manifests: [],
-                    diagnostic: $ctx.invalid_pattern
-                }}
+                value={{ paths: [], manifests: [], diagnostic: $ctx.invalid_pattern }}
             />
         </If>
 
@@ -36,18 +32,12 @@
 
         <Call
             module="directories"
-            in={{
-                ...$in.pick("root", "registration"),
-                path: ""
-            }}
+            in={{ ...$in.pick("root", "registration"), path: "" }}
         />
 
         <Call
             fn="queue"
-            in={{
-                stack: [],
-                children: $ctx.directories
-            }}
+            in={{ stack: [], children: $ctx.directories }}
         />
 
         <Loop on={$in.pending.is_not_empty}>
@@ -77,17 +67,11 @@
         <Call fn="result" in={$state.state.accepted} />
 
         <Return
-            value={{
-                ...$ctx.result,
-                diagnostic: $ctx.members.diagnostic
-            }}
+            value={{ ...$ctx.result, diagnostic: $ctx.members.diagnostic }}
         />
     </If>
 
     <Return
-        value={{
-            paths: [],
-            manifests: []
-        }}
+        value={{ paths: [], manifests: [] }}
     />
 </Module>

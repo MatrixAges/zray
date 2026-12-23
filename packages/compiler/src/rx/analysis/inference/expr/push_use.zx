@@ -1,10 +1,6 @@
 import type { State } from "../graph"
 
-export type Input = {
-    state: State,
-    value: u32,
-    emit: bool
-}
+export type Input = { state: State, value: u32, emit: bool }
 
 export type Output = State
 
@@ -17,9 +13,6 @@ export default function (in: Input): Output {
 
     return {
         ...in.state,
-        pending.bindings: {
-            ...prev_b,
-            uses: prev_b.uses.push(in.value).value
-        }
+        pending.bindings: { ...prev_b, uses: prev_b.uses.push(in.value).value }
     }
 }

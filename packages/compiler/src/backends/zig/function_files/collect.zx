@@ -15,10 +15,7 @@ export default function (in: Input): Output {
         while: current => current.valid && current.index < in.sources.length,
         next: current => {
             const { index } = current
-            const id: u64 = readU32({
-                ...in.ids,
-                row: index
-            })
+            const id: u64 = readU32({ ...in.ids, row: index })
             const key = in.keys[id]
             const existing = current.seen.get(key)
 

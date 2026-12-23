@@ -7,10 +7,7 @@ import usage from "./usage"
 import type { Repetition } from "./closure_model"
 import type { Context, Read, State as Output } from "./model"
 
-export type Input = {
-    context: Context,
-    repetitions: Repetition[]
-}
+export type Input = { context: Context, repetitions: Repetition[] }
 
 export default function (in: Input): Output {
     const owners: u32[] = []
@@ -25,15 +22,7 @@ export default function (in: Input): Output {
     const known = unknowns(total)
 
     if (in.repetitions.is_empty) {
-        return {
-            known,
-            carried: {
-                owners,
-                offsets,
-                values
-            },
-            reads
-        }
+        return { known, carried: { owners, offsets, values }, reads }
     }
 
     return loop({
@@ -52,16 +41,9 @@ export default function (in: Input): Output {
 
             const size = in.context.body.counts[type_id]
 
-            const row_initial = {
-                values: state.values,
-                slot: 0
-            }
+            const row_initial = { values: state.values, slot: 0 }
 
-            const row_scope = {
-                context: in.context,
-                repetition,
-                size
-            }
+            const row_scope = { context: in.context, repetition, size }
 
             const row_values = loop(row_initial, {
                 while: current => current.slot < row_scope.size,

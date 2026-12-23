@@ -12,16 +12,9 @@ import workspaceIndex from "./workspace_index"
 
 import type { Finding, Paths } from "./model"
 
-export type Input = {
-    item: Finding,
-    paths: Paths,
-    source: string
-}
+export type Input = { item: Finding, paths: Paths, source: string }
 
-export type Output = {
-    message?: string,
-    target?: string
-}
+export type Output = { message?: string, target?: string }
 
 export default function (in: Input): Output {
     const { item, paths, source } = in
@@ -52,9 +45,7 @@ export default function (in: Input): Output {
 
     const syntax = item.kind == zx_syntax
 
-    const issue: Output = {
-        message: item.text
-    }
+    const issue: Output = { message: item.text }
 
     if (item.end <= item.start + 2) {
         if (syntax) {
@@ -108,9 +99,7 @@ export default function (in: Input): Output {
     const direct = regular(`${target}.zx`)
 
     if (target == current && !direct) {
-        return {
-            message: self_message
-        }
+        return { message: self_message }
     }
 
     const parent_dir = parent(target)
@@ -127,14 +116,10 @@ export default function (in: Input): Output {
     }
 
     if (regular(`${parent_dir}/index.zx`)) {
-        return {
-            message: bypass_message
-        }
+        return { message: bypass_message }
     }
 
-    return {
-        target
-    }
+    return { target }
 }
 
 function isSystemSource(dir: string): bool {

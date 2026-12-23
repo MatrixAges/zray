@@ -7,15 +7,9 @@ import { CallArgument } from "../../invocation/model"
 
 import type { Boundary, Facts } from "./model"
 
-export type Input = {
-    facts: Facts,
-    boundary: Boundary
-}
+export type Input = { facts: Facts, boundary: Boundary }
 
-export type Output = {
-    argument: CallArgument,
-    inline_object: bool
-}
+export type Output = { argument: CallArgument, inline_object: bool }
 
 export default function (in: Input): Output {
     const { facts, boundary } = in
@@ -43,8 +37,5 @@ export default function (in: Input): Output {
         - and uncached
     )
 
-    return {
-        argument: CallArgument.Value,
-        inline_object: inline_value && inline_source
-    }
+    return { argument: CallArgument.Value, inline_object: inline_value && inline_source }
 }

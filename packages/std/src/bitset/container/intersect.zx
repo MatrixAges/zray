@@ -37,10 +37,9 @@ export default function containerIntersect(in: Input): Output {
                 Container.Array(ba) => ba.is_empty ? null : arrayIntersectBitmap(ba, ab),
                 Container.Bitmap(bb) => match {
                     bb.card.is_zero => null,
-                    _ => normalizeContainer(Container.Bitmap(bitmapAnd({
-                        a: ab.words,
-                        b: bb.words
-                    })))
+                    _ => normalizeContainer(
+                        Container.Bitmap(bitmapAnd({ a: ab.words, b: bb.words }))
+                    )
                 },
                 Container.Run(br) => match {
                     br.is_empty => null,
@@ -64,10 +63,7 @@ export default function containerIntersect(in: Input): Output {
                 Container.Run(br) => match {
                     br.is_empty => null,
                     isFullRun(in.b) => in.a,
-                    _ => normalizeContainer(runIntersect({
-                        a: ar,
-                        b: br
-                    }))
+                    _ => normalizeContainer(runIntersect({ a: ar, b: br }))
                 }
             }
         }

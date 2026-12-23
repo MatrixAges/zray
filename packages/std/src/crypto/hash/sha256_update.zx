@@ -5,10 +5,7 @@ import sha256PutByte from "./sha256_put_byte"
 
 import type { Block32, Digest32, Sha256Ctx } from "./model"
 
-export type Input = {
-    ctx: Sha256Ctx,
-    data: u8[]
-}
+export type Input = { ctx: Sha256Ctx, data: u8[] }
 
 export type Output = Sha256Ctx
 
@@ -32,26 +29,16 @@ export default function sha256Update(in: Input): Output {
         }
     }
 
-    const after_bulk = loop({
-        state: after_head.state,
-        pos: after_head.pos
-    }, {
+    const after_bulk = loop({ state: after_head.state, pos: after_head.pos }, {
         while: s => s.pos + 64 <= len,
         next: s => {
-            s.state = sha256Compress({
-                state: s.state,
-                block: loadBlock(data, s.pos)
-            })
+            s.state = sha256Compress({ state: s.state, block: loadBlock(data, s.pos) })
             s.pos += 64
         },
         return: s => s
     })
 
-    const tail = loop({
-        buf: after_head.buf,
-        used: after_head.used,
-        pos: after_bulk.pos
-    }, {
+    const tail = loop({ buf: after_head.buf, used: after_head.used, pos: after_bulk.pos }, {
         while: s => s.pos < len,
         next: s => {
             s.buf = sha256PutByte({
@@ -81,11 +68,7 @@ function fillHead(ctx: Sha256Ctx, data: u8[], start: u64): {
 } {
     const len = data.length
 
-    const filled = loop({
-        buf: ctx.buf,
-        used: ctx.used,
-        pos: start
-    }, {
+    const filled = loop({ buf: ctx.buf, used: ctx.used, pos: start }, {
         while: s => s.used < 64 && s.pos < len,
         next: s => {
             s.buf = sha256PutByte({
@@ -101,10 +84,7 @@ function fillHead(ctx: Sha256Ctx, data: u8[], start: u64): {
 
     if (filled.used == 64) {
         return {
-            state: sha256Compress({
-                state: ctx.state,
-                block: filled.buf
-            }),
+            state: sha256Compress({ state: ctx.state, block: filled.buf }),
             buf: zeroBlock(0),
             used: 0,
             pos: filled.pos

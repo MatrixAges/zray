@@ -8,44 +8,19 @@ import { create_buffer } from "./const"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const env = path({
-        state: in.tree.ast.context,
-        path: [env_name]
-    })
+    const env = path({ state: in.tree.ast.context, path: [env_name] })
 
-    const length = path({
-        state: env.state,
-        path: [
-            value_name,
-            len_name
-        ]
-    })
-
-    const pointer = path({
-        state: length.state,
-        path: [
-            value_name,
-            ptr_name
-        ]
-    })
+    const length = path({ state: env.state, path: [value_name, len_name] })
+    const pointer = path({ state: length.state, path: [value_name, ptr_name] })
 
     const nil = nullValue(pointer.state)
 
-    const result_value = path({
-        state: nil.state,
-        path: [result_name]
-    })
+    const result_value = path({ state: nil.state, path: [result_name] })
 
-    const address = address({
-        state: result_value.state,
-        value: result_value.id
-    })
+    const address = address({ state: result_value.state, value: result_value.id })
 
     const written = check({
-        state: {
-            ...in.tree,
-            ast.context: address.state
-        },
+        state: { ...in.tree, ast.context: address.state },
         name: create_buffer,
         arguments: [
             env.id,

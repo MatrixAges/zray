@@ -16,20 +16,11 @@ import {
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const ready = path({
-        state: in.tree.ast.context,
-        path: [scalar_ready]
-    })
+    const ready = path({ state: in.tree.ast.context, path: [scalar_ready] })
 
-    const result = path({
-        state: ready.state,
-        path: [scalar_result]
-    })
+    const result = path({ state: ready.state, path: [scalar_result] })
 
-    const zero = integer({
-        state: result.state,
-        value: 0
-    })
+    const zero = integer({ state: result.state, value: 0 })
 
     const selected = conditional({
         state: zero.state,
@@ -38,23 +29,14 @@ export default function (in: Input): Output {
         no: zero.id
     })
 
-    const returned = makeResult({
-        state: in.tree.ast.statements,
-        value: selected.id
-    })
+    const returned = makeResult({ state: in.tree.ast.statements, value: selected.id })
 
     const output_type_node = path({
         state: selected.state,
-        path: [
-            application_name,
-            output_type
-        ]
+        path: [application_name, output_type]
     })
 
-    const scalar_type_fn = path({
-        state: output_type_node.state,
-        path: [scalar_type]
-    })
+    const scalar_type_fn = path({ state: output_type_node.state, path: [scalar_type] })
 
     const return_type = call({
         state: scalar_type_fn.state,
@@ -84,8 +66,5 @@ export default function (in: Input): Output {
         convention: convention.id
     })
 
-    return {
-        ...in,
-        tree: declared
-    }
+    return { ...in, tree: declared }
 }

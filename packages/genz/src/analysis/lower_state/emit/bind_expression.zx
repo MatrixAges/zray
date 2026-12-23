@@ -2,11 +2,7 @@ import { putExpression } from "../ops"
 
 import type { EmitState } from "./model"
 
-export type Input = {
-    state: EmitState,
-    id: u32,
-    value: u32
-}
+export type Input = { state: EmitState, id: u32, value: u32 }
 
 export type Output = EmitState
 
@@ -27,9 +23,5 @@ export default function (in: Input): Output {
         value: in.value
     })
 
-    return {
-        log: in.state.log,
-        cache: in.state.cache,
-        lower
-    }
+    return { log: in.state.log, cache: in.state.cache, lower }
 }

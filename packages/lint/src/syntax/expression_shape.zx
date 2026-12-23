@@ -5,9 +5,7 @@ import sameType from "./type_shape"
 
 import type { Body, Pair } from "./model"
 
-export type Input = Pair & {
-    body: Body
-}
+export type Input = Pair & { body: Body }
 
 export type Output = bool
 
@@ -15,17 +13,9 @@ export default function (in: Input): Output {
     const body = in.body
     const nodes = body.expressions.nodes
 
-    const pairs: Pair[] = [
-        {
-            left: in.left,
-            right: in.right
-        }
-    ]
+    const pairs: Pair[] = [{ left: in.left, right: in.right }]
 
-    return loop({
-        stack: pairs,
-        equal: true
-    }, {
+    return loop({ stack: pairs, equal: true }, {
         while: state => state.equal && state.stack.is_not_empty,
         next: state => {
             const popped = state.stack.pop()

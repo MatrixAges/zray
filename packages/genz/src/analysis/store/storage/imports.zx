@@ -8,20 +8,11 @@ import importModule from "./import_module"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const names = [
-        standard_name,
-        application_name
-    ]
+    const names = [standard_name, application_name]
 
-    const paths = [
-        standard_name,
-        in.source.application
-    ]
+    const paths = [standard_name, in.source.application]
 
-    const result = loop({
-        state: in,
-        index: 0
-    }, {
+    const result = loop({ state: in, index: 0 }, {
         while: current => current.index < names.length,
         next: current => {
             const name = names[current.index].bytes

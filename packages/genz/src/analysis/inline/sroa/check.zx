@@ -80,10 +80,7 @@ export default function (in: Input): Output {
     const arg_first = is_tuple ? raw_lhs : raw_lhs + 1
     const arg_count: u64 = exprs.rhs[in.argument]
 
-    const initial_used = loop({
-        remaining: arg_count,
-        items: empty_bool
-    }, {
+    const initial_used = loop({ remaining: arg_count, items: empty_bool }, {
         while: state => state.remaining.is_not_zero,
         next: state => {
             state.items = state.items.push(false).value

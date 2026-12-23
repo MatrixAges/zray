@@ -61,16 +61,10 @@ export default function (in: Input): Output {
 
     const receiver = work.state.local.expressions.types[work.value]
 
-    const hint = payload({
-        types: work.state.types,
-        expected: in.frame.expected
-    })
+    const hint = payload({ types: work.state.types, expected: in.frame.expected })
 
     const output = row({
-        tables: {
-            base: work.state.types.context.base,
-            delta: work.state.types.delta
-        },
+        tables: { base: work.state.types.context.base, delta: work.state.types.delta },
         id: hint.or_zero
     })
 

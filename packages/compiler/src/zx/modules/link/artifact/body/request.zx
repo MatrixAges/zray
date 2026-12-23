@@ -11,9 +11,7 @@ import type {
 import type { Root } from "@/zx/modules/artifact/materializing/publication"
 
 export type Source = Root.Omit("external", "native_module", "attributes") &
-    Attributes.Pick("ownership", "store_mode", "root") & {
-        external: bool
-    }
+    Attributes.Pick("ownership", "store_mode", "root") & { external: bool }
 
 export type Input = {
     source: Source,
@@ -25,10 +23,7 @@ export type Input = {
     append: bool
 }
 
-export type Output = {
-    body: Materialize,
-    append?: u64
-}
+export type Output = { body: Materialize, append?: u64 }
 
 export default function (in: Input): Output {
     const { source, first, append, max_offset, functions, natives, types } = in
@@ -67,10 +62,7 @@ export default function (in: Input): Output {
                         prefix: 0,
                         count: 0
                     },
-                    functions: sparse(reuse({
-                        ids: functions,
-                        row: first
-                    })),
+                    functions: sparse(reuse({ ids: functions, row: first })),
                     natives: sparse(natives),
                     candidate: append ? null : integers.narrow(first)
                 },
@@ -80,10 +72,7 @@ export default function (in: Input): Output {
             },
             control: root.is_null ? null : control,
             attributes,
-            metadata: {
-                file: source.file,
-                external: null
-            }
+            metadata: { file: source.file, external: null }
         }
     }
 }

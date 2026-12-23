@@ -12,43 +12,27 @@ import type { Origin as Row } from "../../../package_rules/lock/rows"
 import type { Cursor as Input, Output as Path } from "../../manifest/json"
 import type { Output as Archive } from "./archive"
 
-export type Output = {
-    value?: Row,
-    after: u64,
-    error_name?: string
-}
+export type Output = { value?: Row, after: u64, error_name?: string }
 
 export default function (in: Input): Output {
     const open = readNext(in)
 
     if (open.kind != Kind.OpenObject) {
-        return {
-            after: open.after,
-            error_name: tokenProblem(open.kind)
-        }
+        return { after: open.after, error_name: tokenProblem(open.kind) }
     }
 
     const tag = field({
         source: in.source,
         offset: open.after,
         seen: 0,
-        names: [
-            "workspace",
-            "archive"
-        ]
+        names: ["workspace", "archive"]
     })
 
     if (tag.done) {
-        return {
-            after: tag.offset,
-            error_name: tag.error_name ?? "UnexpectedToken"
-        }
+        return { after: tag.offset, error_name: tag.error_name ?? "UnexpectedToken" }
     }
 
-    const cursor = {
-        source: in.source,
-        offset: tag.offset
-    }
+    const cursor = { source: in.source, offset: tag.offset }
 
     const path: Path? = match {
         tag.index.is_not_null && tag.index.is_zero => readText(cursor),
@@ -73,16 +57,10 @@ export default function (in: Input): Output {
     }
 
     if (error_name.is_not_null) {
-        return {
-            after,
-            error_name
-        }
+        return { after, error_name }
     }
 
-    const close = closeUnion({
-        source: in.source,
-        offset: after
-    })
+    const close = closeUnion({ source: in.source, offset: after })
 
     return {
         after: close.after,

@@ -17,11 +17,7 @@ export type Output = bool
 export default function (in: Input): Output {
     const first = in.is_not_empty && in[0] == ascii_bang ? 1 : 0
 
-    return loop({
-        i: first,
-        start: first,
-        valid: in.is_not_empty
-    }, {
+    return loop({ i: first, start: first, valid: in.is_not_empty }, {
         while: s => s.valid && s.i < in.length,
         next: s => {
             const byte = in[s.i]

@@ -1,47 +1,22 @@
 import type { Layout } from "./layout"
 
-export type LiveIndex = {
-    keys: u32[],
-    buckets: u32[]
-}
+export type LiveIndex = { keys: u32[], buckets: u32[] }
 
-export type Slots = {
-    condition: u32,
-    step: u32
-}
+export type Slots = { condition: u32, step: u32 }
 
-export type Input = Slots & {
-    layout: Layout,
-    state: LiveIndex,
-    stack: LiveIndex
-}
+export type Input = Slots & { layout: Layout, state: LiveIndex, stack: LiveIndex }
 
-export type View = Input.Omit("layout") & {
-    names: u8[][]
-}
+export type View = Input.Omit("layout") & { names: u8[][] }
 
-export type Captured = {
-    previous_condition: u8[],
-    previous_step: u8[]
-}
+export type Captured = { previous_condition: u8[], previous_step: u8[] }
 
-export type Pair = Slots & {
-    index: LiveIndex
-}
+export type Pair = Slots & { index: LiveIndex }
 
-export type Missing = {
-    condition: bool,
-    step: bool
-}
+export type Missing = { condition: bool, step: bool }
 
-export type Membership = {
-    state: Missing,
-    stack: Missing
-}
+export type Membership = { state: Missing, stack: Missing }
 
-export type Plan = Membership & Slots & {
-    layout: Layout
-}
+export type Plan = Membership & Slots & { layout: Layout }
 
 export type Output = {
     add_condition: bool,

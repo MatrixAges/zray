@@ -3,10 +3,7 @@ import { Kind } from "std:fs"
 
 import isHexDigest from "./is_hex_digest"
 
-export type Input = {
-    build_root: string,
-    kept: string[]
-}
+export type Input = { build_root: string, kept: string[] }
 
 export type Output = string[]
 
@@ -19,10 +16,7 @@ export default function (in: Input): Output {
         return empty
     }
 
-    return loop({
-        idx: 0,
-        out: empty
-    }, {
+    return loop({ idx: 0, out: empty }, {
         while: s => s.idx < dir_entries.length,
         next: s => {
             const entry = dir_entries[s.idx]

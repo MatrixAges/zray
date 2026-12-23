@@ -5,16 +5,9 @@ import { ExpressionsKind } from "@/printer/model"
 import type { ExpressionForms, ExpressionRows } from "ast_rows"
 import type { Guard, Plan } from "./model"
 
-export type Input = {
-    plan: Plan,
-    name: u8[],
-    guard?: Guard
-}
+export type Input = { plan: Plan, name: u8[], guard?: Guard }
 
-export type Output = {
-    block: ExpressionRows,
-    conditionals?: ExpressionForms
-}
+export type Output = { block: ExpressionRows, conditionals?: ExpressionForms }
 
 export default function (in: Input): Output {
     const { plan, name, guard } = in
@@ -29,23 +22,14 @@ export default function (in: Input): Output {
     }
 
     if (guard.is_null) {
-        return {
-            block,
-            conditionals: null
-        }
+        return { block, conditionals: null }
     }
 
     return {
         block: {
             ...block,
-            tags: [
-                ExpressionsKind.Conditional,
-                ExpressionsKind.Block
-            ],
-            offsets: [
-                0,
-                0
-            ]
+            tags: [ExpressionsKind.Conditional, ExpressionsKind.Block],
+            offsets: [0, 0]
         },
         conditionals: {
             ...emptyForms({}),

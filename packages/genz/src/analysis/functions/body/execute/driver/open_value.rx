@@ -9,10 +9,7 @@
             scope: Driver.ValueScopeFrame,
             abi_state: bool
         }}
-        out={{
-            emit: Emit.EmitState,
-            scope: Driver.ValueScopeFrame
-        }}
+        out={{ emit: Emit.EmitState, scope: Driver.ValueScopeFrame }}
     />
 
     <If on={$in.emit.lower.flags.state_active}>
@@ -23,10 +20,7 @@
                     cache: $in.emit.cache,
                     lower: {
                         ...$in.emit.lower,
-                        flags: {
-                            ...$in.emit.lower.flags,
-                            abi_state: $in.abi_state
-                        }
+                        flags: { ...$in.emit.lower.flags, abi_state: $in.abi_state }
                     }
                 },
                 scope: {
@@ -79,18 +73,12 @@
 
                     <Call
                         module="@/analysis/state/entry/emit/execute"
-                        in={{
-                            state: $in.emit,
-                            facts: $ctx.build_entry_facts.facts
-                        }}
+                        in={{ state: $in.emit, facts: $ctx.build_entry_facts.facts }}
                     />
 
                     <Call
                         fn="build_converted_map"
-                        in={{
-                            slots: $ctx.execute.slots,
-                            values: $ctx.execute.values
-                        }}
+                        in={{ slots: $ctx.execute.slots, values: $ctx.execute.values }}
                     />
 
                     <Return

@@ -7,15 +7,9 @@ import { executing_name, zxc_reset, busy_code } from "./const"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const running = path({
-        state: in.tree.ast.context,
-        path: [executing_name]
-    })
+    const running = path({ state: in.tree.ast.context, path: [executing_name] })
 
-    const busy = integer({
-        state: running.state,
-        value: busy_code
-    })
+    const busy = integer({ state: running.state, value: busy_code })
 
     const busy_guard = guard({
         state: in.tree.ast.statements,
@@ -35,31 +29,17 @@ export default function (in: Input): Output {
         fallible: false
     })
 
-    const reset_called = evaluate({
-        state: busy_guard,
-        value: reset.id,
-        discard: false
-    })
+    const reset_called = evaluate({ state: busy_guard, value: reset.id, discard: false })
 
-    const yes = boolean({
-        state: reset.state.ast.context,
-        value: true
-    })
+    const yes = boolean({ state: reset.state.ast.context, value: true })
 
-    const entered = assignment({
-        state: reset_called,
-        target: running.id,
-        value: yes.id
-    })
+    const entered = assignment({ state: reset_called, target: running.id, value: yes.id })
 
     const defer_scope_opened = open(entered)
 
     const defer_scope = defer_scope_opened.pick("parent_tags", "parent_offsets")
 
-    const no = boolean({
-        state: yes.state,
-        value: false
-    })
+    const no = boolean({ state: yes.state, value: false })
 
     const exited = assignment({
         state: defer_scope_opened.state,

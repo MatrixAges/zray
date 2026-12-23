@@ -6,30 +6,15 @@ import { publicPosition } from "@/zx/modules/binding"
 import type { Signature as Input, Selection as Output } from "./model"
 
 export default function (in: Input): Output {
-    const row = publicPosition({
-        names: in.names,
-        name: in.name
-    })
+    const row = publicPosition({ names: in.names, name: in.name })
 
     if (row.is_null) {
-        return {
-            row,
-            has_store: false
-        }
+        return { row, has_store: false }
     }
 
-    const has_store = readBool({
-        column: in.stores,
-        row
-    })
+    const has_store = readBool({ column: in.stores, row })
 
-    const callable = readByte({
-        column: in.kinds,
-        row
-    }) == in.callable
+    const callable = readByte({ column: in.kinds, row }) == in.callable
 
-    return {
-        row: callable ? row : null,
-        has_store
-    }
+    return { row: callable ? row : null, has_store }
 }

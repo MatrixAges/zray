@@ -10,11 +10,7 @@ export type Input = {
     types: TypeTree
 }
 
-export type Output = {
-    expressions: ExprTree,
-    blocks: BlockTree,
-    types: TypeTree
-}
+export type Output = { expressions: ExprTree, blocks: BlockTree, types: TypeTree }
 
 export default function (in: Input): Output {
     return {
@@ -29,10 +25,7 @@ function shiftSpan(sp: Span, delta: u64): Span {
         return sp
     }
 
-    return {
-        start: sp.start + delta,
-        end: sp.end + delta
-    }
+    return { start: sp.start + delta, end: sp.end + delta }
 }
 
 function rebaseExprs(tree: ExprTree, delta: u64): ExprTree {
@@ -49,23 +42,9 @@ function rebaseExprs(tree: ExprTree, delta: u64): ExprTree {
                 name: shiftSpan(n.name, delta)
             })
         ).value,
-        fields: tree.fields.map(
-            f => ({
-                ...f,
-                name: shiftSpan(f.name, delta)
-            })
-        ).value,
-        parameters: tree.parameters.map(
-            p => ({
-                name: shiftSpan(p.name, delta)
-            })
-        ).value,
-        parts: tree.parts.map(
-            p => ({
-                ...p,
-                span: shiftSpan(p.span, delta)
-            })
-        ).value
+        fields: tree.fields.map(f => ({ ...f, name: shiftSpan(f.name, delta) })).value,
+        parameters: tree.parameters.map(p => ({ name: shiftSpan(p.name, delta) })).value,
+        parts: tree.parts.map(p => ({ ...p, span: shiftSpan(p.span, delta) })).value
     }
 }
 
@@ -83,12 +62,7 @@ function rebaseBlocks(tree: BlockTree, delta: u64): BlockTree {
                 name: shiftSpan(s.name, delta)
             })
         ).value,
-        blocks: tree.blocks.map(
-            b => ({
-                ...b,
-                span: shiftSpan(b.span, delta)
-            })
-        ).value,
+        blocks: tree.blocks.map(b => ({ ...b, span: shiftSpan(b.span, delta) })).value,
         names: tree.names.map(
             n => ({
                 ...n,
@@ -96,12 +70,7 @@ function rebaseBlocks(tree: BlockTree, delta: u64): BlockTree {
                 key: shiftSpan(n.key, delta)
             })
         ).value,
-        cases: tree.cases.map(
-            c => ({
-                ...c,
-                span: shiftSpan(c.span, delta)
-            })
-        ).value
+        cases: tree.cases.map(c => ({ ...c, span: shiftSpan(c.span, delta) })).value
     }
 }
 
@@ -112,12 +81,7 @@ function rebaseTypes(tree: TypeTree, delta: u64): TypeTree {
 
     return {
         ...tree,
-        nodes: tree.nodes.map(
-            n => ({
-                ...n,
-                name: shiftSpan(n.name, delta)
-            })
-        ).value,
+        nodes: tree.nodes.map(n => ({ ...n, name: shiftSpan(n.name, delta) })).value,
         fields: tree.fields.map(
             f => ({
                 ...f,

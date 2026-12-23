@@ -14,11 +14,7 @@ export type Input = {
     one: u64
 }
 
-export type Output = {
-    bits: u64[],
-    stack: u32[],
-    sp: u64
-}
+export type Output = { bits: u64[], stack: u32[], sp: u64 }
 
 export default function stepActiveWords(in: Input): Output {
     const n_states = in.nfa.op_kind.length
@@ -50,12 +46,10 @@ export default function stepActiveWords(in: Input): Output {
                         nfa_byte => in.nfa.op_a[st_idx] == in.rep_b,
                         nfa_class =>
                             in.nfa.op_a[st_idx] < in.nfa.classes.length &&
-                            contains(
-                                {
-                                    cc: in.nfa.classes[in.nfa.op_a[st_idx]],
-                                    byte: in.rep_b
-                                }
-                            ),
+                            contains({
+                                cc: in.nfa.classes[in.nfa.op_a[st_idx]],
+                                byte: in.rep_b
+                            }),
                         _ => false
                     }
 
@@ -81,10 +75,6 @@ export default function stepActiveWords(in: Input): Output {
             s.sp = inner.sp
             s.wi += 1
         },
-        return: s => {
-            bits: s.bits,
-            stack: s.stack,
-            sp: s.sp
-        }
+        return: s => { bits: s.bits, stack: s.stack, sp: s.sp }
     })
 }

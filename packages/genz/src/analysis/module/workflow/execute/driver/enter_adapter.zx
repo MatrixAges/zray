@@ -10,16 +10,9 @@ import type { EmitState } from "@/analysis/lower_state/emit"
 import type { BodyRequest } from "../kind/operation"
 import type { AdapterSaved } from "./model"
 
-export type Input = {
-    emit: EmitState,
-    req: BodyRequest
-}
+export type Input = { emit: EmitState, req: BodyRequest }
 
-export type Output = {
-    emit: EmitState,
-    saved: AdapterSaved,
-    bind?: u8[]
-}
+export type Output = { emit: EmitState, saved: AdapterSaved, bind?: u8[] }
 
 export default function (in: Input): Output {
     const lower = in.emit.lower
@@ -38,20 +31,14 @@ export default function (in: Input): Output {
         emit: {
             log: in.emit.log,
             cache: in.emit.cache,
-            lower: {
-                ...lower,
-                cache: emptyExpressionMap({})
-            }
+            lower: { ...lower, cache: emptyExpressionMap({}) }
         },
         form: ResetForm.Adapter
     })
 
     const rl = reset_emit.lower
 
-    const base_used = fillBools({
-        count: rl.used.length,
-        value: false
-    })
+    const base_used = fillBools({ count: rl.used.length, value: false })
 
     const used = match {
         base_used.is_not_empty => base_used.with(0, true),
@@ -77,10 +64,7 @@ export default function (in: Input): Output {
                 ...rl,
                 names,
                 used,
-                cache_reads: fillU64s({
-                    count: rl.cache_reads.length,
-                    value: 0
-                }),
+                cache_reads: fillU64s({ count: rl.cache_reads.length, value: 0 }),
                 symbols.borrowed_symbols: fillBools({
                     count: rl.symbols.borrowed_symbols.length,
                     value: false

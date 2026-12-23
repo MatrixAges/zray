@@ -28,15 +28,10 @@ export default function (in: Input): Output {
 
     const opened = in.output.push(ascii_double_quote).value
 
-    const escaped = loop({
-        output: opened,
-        index: 0
-    }, {
+    const escaped = loop({ output: opened, index: 0 }, {
         while: state => state.index < text.length,
         next: state => {
-            const run_end = loop({
-                pos: state.index
-            }, {
+            const run_end = loop({ pos: state.index }, {
                 while: scan => scan.pos < text.length && !needsEscape(text[scan.pos]),
                 next: scan => {
                     scan.pos += 1
@@ -46,11 +41,7 @@ export default function (in: Input): Output {
 
             if (run_end > state.index) {
                 state.output = state.output.concat(
-                    bytes.slice(
-                        text,
-                        state.index,
-                        run_end
-                    )
+                    bytes.slice(text, state.index, run_end)
                 ).value
                 state.index = run_end
             }

@@ -7,10 +7,7 @@ import type { ExpressionForms, ExpressionRows } from "ast_rows"
 import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Output, Result } from "./model"
 
-export type Input = {
-    emit: EmitState,
-    result: Result
-}
+export type Input = { emit: EmitState, result: Result }
 
 export default function (in: Input): Output {
     const { result, emit } = in
@@ -94,16 +91,8 @@ export default function (in: Input): Output {
 
     const after_fields = emitPublish({
         state: after_rows,
-        publication: {
-            field: {
-                source: result.fields,
-                borrow_text: true
-            }
-        }
+        publication: { field: { source: result.fields, borrow_text: true } }
     }).state
 
-    return {
-        emit: after_fields,
-        value: result.root
-    }
+    return { emit: after_fields, value: result.root }
 }

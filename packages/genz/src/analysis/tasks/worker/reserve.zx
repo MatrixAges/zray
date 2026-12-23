@@ -19,10 +19,7 @@ export type Output = {
 export default function (in: Input): Output {
     const [index, expression_base] = in
 
-    const name = integer({
-        output: copy(worker_prefix.bytes),
-        value: index
-    })
+    const name = integer({ output: copy(worker_prefix.bytes), value: index })
 
     const value = header({
         tags: [],
@@ -43,11 +40,7 @@ export default function (in: Input): Output {
     })
 
     return {
-        expressions: {
-            ...empty({}),
-            tags: value.tags,
-            offsets: value.offsets
-        },
+        expressions: { ...empty({}), tags: value.tags, offsets: value.offsets },
         declarations: declarations.table,
         valid: value.valid && declarations.valid
     }

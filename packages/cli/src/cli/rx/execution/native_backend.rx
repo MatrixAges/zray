@@ -7,9 +7,7 @@
     <Switch on={$in.phase}>
         <Case value={Execution.Phase.ReportCache}>
             <Return
-                value={{
-                    phase: Execution.Phase.Toolchain
-                }}
+                value={{ phase: Execution.Phase.Toolchain }}
             />
         </Case>
 
@@ -27,17 +25,13 @@
             </If>
 
             <Return
-                value={{
-                    phase: Execution.Phase.ResolveNative
-                }}
+                value={{ phase: Execution.Phase.ResolveNative }}
             />
         </Case>
 
         <Case value={Execution.Phase.ResolveNative}>
             <Return
-                value={{
-                    phase: Execution.Phase.Backend
-                }}
+                value={{ phase: Execution.Phase.Backend }}
             />
         </Case>
 
@@ -45,20 +39,13 @@
             <Return
                 value={{
                     phase: Execution.Phase.Done,
-                    outcome: {
-                        status: $in.backend_status
-                    }
+                    outcome: { status: $in.backend_status }
                 }}
             />
         </Case>
     </Switch>
 
     <Return
-        value={{
-            phase: Execution.Phase.Done,
-            outcome: {
-                status: IO.Status.failed
-            }
-        }}
+        value={{ phase: Execution.Phase.Done, outcome: { status: IO.Status.failed } }}
     />
 </Module>

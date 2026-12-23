@@ -50,7 +50,13 @@ export default function (in: Input): Output {
     }
 
     const gap: u64 = in.strict ? constant + 1 : constant
-    const subtrahend = source({ expressions, aliases, id: expressions.extra[first + 1] })
+
+    const subtrahend = source({
+        expressions,
+        aliases,
+        id: expressions.extra[first + 1]
+    })
+
     const add = offset({ expressions, subtract: false, id: subtrahend.value })
 
     const idx = match {
@@ -65,29 +71,41 @@ export default function (in: Input): Output {
     }
 
     const total_gap: u64 = gap + extra
-    const minuend = source({ expressions, aliases, id: expressions.extra[first] })
+
+    const minuend = source({
+        expressions,
+        aliases,
+        id: expressions.extra[first]
+    })
+
     const base = subtractionStart(expressions, minuend.value)
 
     const limit = match {
-        base.is_not_null => source(
-            { expressions, aliases, id: expressions.extra[base] }
-        ),
+        base.is_not_null => source({
+            expressions,
+            aliases,
+            id: expressions.extra[base]
+        }),
         _ => minuend
     }
 
     if (expressions.kinds[limit.value] == ExpressionKind.Length) {
-        const arr = resolveKey(
-            { expressions, aliases, id: expressions.lhs[limit.value] }
-        )
+        const arr = resolveKey({
+            expressions,
+            aliases,
+            id: expressions.lhs[limit.value]
+        })
 
         if (!arr.valid) {
             return null
         }
 
         if (base.is_not_null) {
-            const margin = source(
-                { expressions, aliases, id: expressions.extra[base + 1] }
-            )
+            const margin = source({
+                expressions,
+                aliases,
+                id: expressions.extra[base + 1]
+            })
 
             const amount = literal({ expressions, id: margin.value })
 
@@ -182,10 +200,7 @@ function lengthBound(idx: PathKey, arr: PathKey, len: u64): Fact {
 function findBoundedArray(facts: Fact[], key: PathKey, needed: u64): Fact? {
     const empty: Fact? = null
 
-    return loop({
-        pos: facts.length,
-        found: empty
-    }, {
+    return loop({ pos: facts.length, found: empty }, {
         while: s => s.found.is_null && s.pos.is_positive,
         next: s => {
             s.pos -= 1
@@ -193,9 +208,10 @@ function findBoundedArray(facts: Fact[], key: PathKey, needed: u64): Fact? {
             const bounded = fact.kind == FactKind.UpperBound ||
                 fact.kind == FactKind.LessEqLen
 
-            const matches = bounded && fact.len >= needed && sameKey(
-                { a: fact.idx, b: key }
-            )
+            const matches = bounded && fact.len >= needed && sameKey({
+                a: fact.idx,
+                b: key
+            })
 
             if (matches) {
                 s.found = fact

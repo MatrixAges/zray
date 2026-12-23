@@ -2,23 +2,16 @@ import strings from "std:string"
 
 import type { Window } from "./window"
 
-export type Pair = {
-    left: string[],
-    right: string[]
-}
+export type Pair = { left: string[], right: string[] }
 
-export type Input = Window & {
-    pair: Pair
-}
+export type Input = Window & { pair: Pair }
 
 export type Output = u64
 
 export default function (in: Input): Output {
     const { left, right } = in.pair
 
-    return loop({
-        index: in.first
-    }, {
+    return loop({ index: in.first }, {
         while: state => state.index < in.end &&
             strings.sameStorage(left[state.index], right[state.index]),
         next: state => {

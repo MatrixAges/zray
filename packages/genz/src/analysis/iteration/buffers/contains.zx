@@ -5,11 +5,7 @@ import { children, layoutRepresented as represented } from "../../types"
 
 import type { Table } from "core/type_table/model"
 
-export type Input = {
-    types: Table,
-    id: u32,
-    products: bool
-}
+export type Input = { types: Table, id: u32, products: bool }
 
 export type Output = bool
 
@@ -45,11 +41,9 @@ export default function (in: Input): Output {
                 )
 
                 if (condition) {
-                    current.pending = current.pending.concat(children({
-                        types: current.types,
-                        id,
-                        deep: false
-                    })).value
+                    current.pending = current.pending.concat(
+                        children({ types: current.types, id, deep: false })
+                    ).value
                 }
             }
         },

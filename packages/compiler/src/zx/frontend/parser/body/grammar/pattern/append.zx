@@ -3,21 +3,14 @@ import { PatternKind, Phase } from "../../model"
 import type { Span } from "@/zx/frontend/lexer"
 import type { State, Name } from "../../model"
 
-export type Input = {
-    state: State,
-    span: Span,
-    kind: PatternKind
-}
+export type Input = { state: State, span: Span, kind: PatternKind }
 
 export type Output = State
 
 export default function (in: Input): Output {
     const state = in.state
 
-    const span = {
-        start: 0,
-        end: 0
-    }
+    const span = { start: 0, end: 0 }
 
     const key = match state.frame.pattern_kind {
         PatternKind.Object => state.frame.name,
@@ -25,15 +18,9 @@ export default function (in: Input): Output {
     }
 
     const name: Name = {
-        span: {
-            start: in.span.start,
-            end: in.span.end
-        },
+        span: { start: in.span.start, end: in.span.end },
         kind: in.kind,
-        key: {
-            start: key.start,
-            end: key.end
-        },
+        key: { start: key.start, end: key.end },
         head: 0,
         count: 0
     }

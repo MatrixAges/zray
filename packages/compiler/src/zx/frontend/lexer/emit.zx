@@ -20,10 +20,7 @@ export type Output = LexerState
 
 export default function (in: Input): Output {
     if (in.comment) {
-        const span: Span = {
-            start: in.start,
-            end: in.end
-        }
+        const span: Span = { start: in.start, end: in.end }
 
         return {
             source_length: in.state.source_length,
@@ -52,10 +49,7 @@ export default function (in: Input): Output {
     const word =
         match {
             in.kind == kind_identifier || in.kind == kind_keyword =>
-                matchKeywordPacked({
-                    lo: in.state.keyword_lo,
-                    hi: in.state.keyword_hi
-                }),
+                matchKeywordPacked({ lo: in.state.keyword_lo, hi: in.state.keyword_hi }),
             _ => Keyword.Root
         }
 

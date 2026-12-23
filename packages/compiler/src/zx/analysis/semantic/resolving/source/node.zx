@@ -5,10 +5,7 @@ import text from "./text"
 
 import type { Source, Reference, Node } from "./model"
 
-export type Input = {
-    source: Source,
-    reference: Reference
-}
+export type Input = { source: Source, reference: Reference }
 
 export type Output = Node
 
@@ -21,36 +18,19 @@ export default function (in: Input): Output {
         if (row.kind == NodeKind.Capability) {
             return {
                 kind: NodeKind.Enumeration,
-                name: {
-                    text: "",
-                    start: 0,
-                    end: 0
-                },
-                child: {
-                    enumeration: false,
-                    index: 0
-                },
+                name: { text: "", start: 0, end: 0 },
+                child: { enumeration: false, index: 0 },
                 count: 1,
                 position: 0
             }
         }
 
-        const name = row.name ?? {
-            text: "",
-            start: 0,
-            end: 0
-        }
+        const name = row.name ?? { text: "", start: 0, end: 0 }
 
         return {
             kind: row.kind,
-            name: {
-                ...name,
-                text: row.kind == NodeKind.Intersection ? "&" : name.text
-            },
-            child: row.child ?? {
-                enumeration: false,
-                index: 0
-            },
+            name: { ...name, text: row.kind == NodeKind.Intersection ? "&" : name.text },
+            child: row.child ?? { enumeration: false, index: 0 },
             count: match row.kind {
                 NodeKind.Object => row.fields.length,
                 NodeKind.Tuple => row.items.length,
@@ -68,15 +48,8 @@ export default function (in: Input): Output {
         if (declaration.capability) {
             return {
                 kind: NodeKind.Enumeration,
-                name: {
-                    text: "",
-                    start: 0,
-                    end: 0
-                },
-                child: {
-                    enumeration: false,
-                    index: 0
-                },
+                name: { text: "", start: 0, end: 0 },
+                child: { enumeration: false, index: 0 },
                 count: 1,
                 position: 0
             }
@@ -85,10 +58,7 @@ export default function (in: Input): Output {
         const first = declaration.first
         const count = declaration.count
 
-        const tagged = loop({
-            index: 0,
-            found: false
-        }, {
+        const tagged = loop({ index: 0, found: false }, {
             while: state => !state.found && state.index < count,
             next: state => {
                 state.found =
@@ -100,15 +70,8 @@ export default function (in: Input): Output {
 
         return {
             kind: tagged ? NodeKind.TaggedUnion : NodeKind.Enumeration,
-            name: {
-                text: "",
-                start: 0,
-                end: 0
-            },
-            child: {
-                enumeration: false,
-                index: 0
-            },
+            name: { text: "", start: 0, end: 0 },
+            child: { enumeration: false, index: 0 },
             count,
             position: 0
         }
@@ -129,14 +92,8 @@ export default function (in: Input): Output {
 
     return {
         kind: kind,
-        name: text({
-            source: in.source.indexed.bytes,
-            span: node.name
-        }),
-        child: {
-            enumeration: false,
-            index: node.child
-        },
+        name: text({ source: in.source.indexed.bytes, span: node.name }),
+        child: { enumeration: false, index: node.child },
         count: node.count,
         position: node.head
     }

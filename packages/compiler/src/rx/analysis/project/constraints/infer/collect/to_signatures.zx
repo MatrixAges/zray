@@ -7,17 +7,9 @@ import type {
 } from "@/rx/analysis/project/signatures/model"
 import type { PortsState } from "../model"
 
-export type FinishPorts = PortsState.Pick(
-    "binding_ends",
-    "task_ends",
-    "binding_names"
-)
+export type FinishPorts = PortsState.Pick("binding_ends", "task_ends", "binding_names")
 
-export type Input = {
-    base_counts: BaseCounts,
-    ports: PortsState,
-    solve: SolveResult
-}
+export type Input = { base_counts: BaseCounts, ports: PortsState, solve: SolveResult }
 
 export type Output = {
     request: SignaturesRequest,
@@ -59,10 +51,7 @@ export default function (in: Input): Output {
         request: {
             graph: {
                 nodes: solve.nodes ?? empty_nodes,
-                tables: solve.tables ?? {
-                    base: empty_table,
-                    delta: empty_table
-                },
+                tables: solve.tables ?? { base: empty_table, delta: empty_table },
                 known: {
                     count: 0,
                     metadata: [],

@@ -19,19 +19,13 @@ export type Output = string
 export default function (in: Input): Output {
     const { outputs } = in
 
-    const with_cleared = loop({
-        row: 0,
-        parts: [templateFile("./templates/always.tpl")]
-    }, {
+    const with_cleared = loop({ row: 0, parts: [templateFile("./templates/always.tpl")] }, {
         while: state => state.row < outputs.count,
         next: state => {
             const name =
                 (memory.readTextColumn(outputs.names, state.row, false).or_empty)
 
-            const width: u64 = readU16({
-                ...outputs.widths,
-                row: state.row
-            })
+            const width: u64 = readU16({ ...outputs.widths, row: state.row })
 
             const line =
                 `${reset_indent}${name}${reset_assignment}${width}${zero_literal}`
@@ -62,9 +56,7 @@ export default function (in: Input): Output {
 
     const final = with_latched
         .push(templateFile("./templates/end_registers.tpl")).value
-        .push(
-            end_file
-        ).value
+        .push(end_file).value
 
     return strings.join("", final)
 }

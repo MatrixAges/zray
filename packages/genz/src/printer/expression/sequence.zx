@@ -35,42 +35,24 @@ export default function (in: Input): Output {
     }
 
     const opening: Frame[] = match kind {
-        ExpressionsKind.TupleType => [{
-            ...frame,
-            token: Token.TupleTypeOpen
-        }],
-        ExpressionsKind.Tuple => [{
-            ...frame,
-            token: Token.TupleOpen
-        }],
+        ExpressionsKind.TupleType => [{ ...frame, token: Token.TupleTypeOpen }],
+        ExpressionsKind.Tuple => [{ ...frame, token: Token.TupleOpen }],
         ExpressionsKind.Array => [
-            {
-                ...frame,
-                token: Token.InferredArray
-            },
+            { ...frame, token: Token.InferredArray },
             {
                 ...frame,
                 action: Action.Expression,
                 id: tree.array_element_type[row]
             },
-            {
-                ...frame,
-                token: Token.BraceOpen
-            }
+            { ...frame, token: Token.BraceOpen }
         ],
         ExpressionsKind.Builtin => [
-            {
-                ...frame,
-                token: Token.Builtin
-            },
+            { ...frame, token: Token.Builtin },
             {
                 ...frame,
                 token: builtin(tree.builtin_name[row])
             },
-            {
-                ...frame,
-                token: Token.Open
-            }
+            { ...frame, token: Token.Open }
         ],
         _ => [
             {
@@ -78,10 +60,7 @@ export default function (in: Input): Output {
                 action: Action.Expression,
                 id: tree.call_callee[row]
             },
-            {
-                ...frame,
-                token: Token.Open
-            }
+            { ...frame, token: Token.Open }
         ],
     }
 

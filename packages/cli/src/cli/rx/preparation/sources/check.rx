@@ -6,11 +6,7 @@
     <If on={$in.discovered.is_not_null && $in.checked < $in.discovered.paths.count}>
         <Call
             fn="../ops.readTextColumn"
-            in={[
-                $in.discovered.paths,
-                $in.checked,
-                false
-            ]}
+            in={[$in.discovered.paths, $in.checked, false]}
         />
 
         <Call
@@ -37,17 +33,11 @@
         </If>
 
         <Return
-            value={{
-                ...$in,
-                checked: $in.checked + 1
-            }}
+            value={{ ...$in, checked: $in.checked + 1 }}
         />
     </If>
 
     <Return
-        value={{
-            ...$in,
-            phase: Preparation.Phase.Roots
-        }}
+        value={{ ...$in, phase: Preparation.Phase.Roots }}
     />
 </Module>

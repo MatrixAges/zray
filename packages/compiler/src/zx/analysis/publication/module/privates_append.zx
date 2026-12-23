@@ -3,11 +3,7 @@ import type { Complete } from "core/function_table/complete"
 import type { Body } from "core/ir/body"
 import type { Loop, Traversal } from "./privates_model"
 
-export type Input = {
-    state: Loop,
-    file: string,
-    body: Body
-}
+export type Input = { state: Loop, file: string, body: Body }
 
 export type Output = Traversal
 
@@ -44,11 +40,7 @@ export default function (in: Input): Output {
     }
 
     return {
-        state: {
-            source,
-            pos: next_pos,
-            owned: next_owned
-        },
+        state: { source, pos: next_pos, owned: next_owned },
         running: next_pos < source.files.length
     }
 }

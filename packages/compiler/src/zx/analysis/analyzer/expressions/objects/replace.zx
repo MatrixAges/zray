@@ -1,19 +1,11 @@
 import type { Entries } from "./model"
 
-export type Input = {
-    entries: Entries,
-    name: string,
-    value: u32
-}
+export type Input = { entries: Entries, name: string, value: u32 }
 
 export type Output = Entries
 
 export default function (in: Input): Output {
-    const found = loop({
-        names: in.entries.names,
-        name: in.name,
-        index: 0
-    }, {
+    const found = loop({ names: in.entries.names, name: in.name, index: 0 }, {
         while: current =>
             current.index < current.names.length &&
             current.names[current.index] != current.name,

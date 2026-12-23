@@ -35,10 +35,7 @@ export default function (in: Input): Output {
     }
 
     if (single.is_not_null) {
-        return {
-            found: in.index.is_zero,
-            expression: single
-        }
+        return { found: in.index.is_zero, expression: single }
     }
 
     if (kind == ExpressionKind.Index || kind == ExpressionKind.Binary) {
@@ -48,10 +45,7 @@ export default function (in: Input): Output {
             _ => rhs
         }
 
-        return {
-            found: index < 2,
-            expression: value
-        }
+        return { found: index < 2, expression: value }
     }
 
     const choice = match kind {
@@ -75,10 +69,7 @@ export default function (in: Input): Output {
             }
         }
 
-        return {
-            found: index < 3,
-            expression: value
-        }
+        return { found: index < 3, expression: value }
     }
 
     if (kind == ExpressionKind.Transform) {

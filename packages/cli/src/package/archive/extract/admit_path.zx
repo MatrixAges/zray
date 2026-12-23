@@ -29,10 +29,7 @@ export default function (in: Input): Output {
     const empty: u8[] = []
 
     const key = match {
-        has_upper => loop({
-            i: 0,
-            out: empty
-        }, {
+        has_upper => loop({ i: 0, out: empty }, {
             while: s => s.i < raw.length,
             next: s => {
                 const byte = raw[s.i]
@@ -49,20 +46,11 @@ export default function (in: Input): Output {
         _ => raw
     }
 
-    if (get({
-        index: in.claimed.index,
-        key
-    }).is_not_null) {
+    if (get({ index: in.claimed.index, key }).is_not_null) {
         return false
     }
 
-    set_claimed({
-        index: insert({
-            index: in.claimed.index,
-            key,
-            value: 1
-        })
-    })
+    set_claimed({ index: insert({ index: in.claimed.index, key, value: 1 }) })
 
     return true
 }

@@ -3,19 +3,13 @@
     <Type from="../../value/call/argument/borrow/model" as="Borrow" />
 
     <Args
-        in={Emit.PreparedInput & {
-            borrowed: Borrow.BorrowedOperand
-        }}
+        in={Emit.PreparedInput & { borrowed: Borrow.BorrowedOperand }}
         out={Emit.Outcome}
     />
 
     <Call
         fn="binding"
-        in={[
-            $in.emit,
-            $in.prepared.statement,
-            $in.borrowed
-        ]}
+        in={[$in.emit, $in.prepared.statement, $in.borrowed]}
     />
 
     <Call
@@ -34,9 +28,6 @@
     />
 
     <Return
-        value={{
-            emit: $ctx.publish.emit,
-            emitted: $ctx.publish.committed
-        }}
+        value={{ emit: $ctx.publish.emit, emitted: $ctx.publish.committed }}
     />
 </Module>

@@ -10,10 +10,7 @@ import textArray from "./text_array"
 
 import type { ManifestData } from "package_workspace_host"
 
-export type Input = {
-    manifest: ManifestData,
-    indent: string
-}
+export type Input = { manifest: ManifestData, indent: string }
 
 export type Output = string
 
@@ -33,35 +30,25 @@ export default function (in: Input): Output {
         _ => "null"
     }
 
-    const exports = manifest.exports.map(entry => renderExport([
-        entry,
-        item
-    ])).value
+    const exports = manifest.exports.map(entry => renderExport([entry, item])).value
 
-    const dependencies = manifest.dependencies.map(entry => renderDependency([
-        entry,
-        item
-    ])).value
+    const dependencies = manifest.dependencies.map(
+        entry => renderDependency([entry, item])
+    ).value
 
-    const development = manifest.dev_dependencies.map(entry => renderDependency([
-        entry,
-        item
-    ])).value
+    const development = manifest.dev_dependencies.map(
+        entry => renderDependency([entry, item])
+    ).value
 
-    const interfaces = manifest.native_interfaces.map(entry => renderInterface([
-        entry,
-        item
-    ])).value
+    const interfaces = manifest.native_interfaces.map(
+        entry => renderInterface([entry, item])
+    ).value
 
-    const externals = manifest.externals.map(entry => renderExternal([
-        entry,
-        item
-    ])).value
+    const externals = manifest.externals.map(entry => renderExternal([entry, item])).value
 
-    const modules = manifest.native_modules.map(entry => renderModule([
-        entry,
-        item
-    ])).value
+    const modules = manifest.native_modules.map(
+        entry => renderModule([entry, item])
+    ).value
 
     const lint_config = manifest.lint
 
@@ -100,8 +87,5 @@ export default function (in: Input): Output {
         `"library_paths": ${textArray([manifest.library_paths, child])}`
     ]
 
-    return object([
-        fields,
-        indent
-    ])
+    return object([fields, indent])
 }

@@ -1,41 +1,20 @@
 import bound from "./bound"
 import { slot_stride, sort_owner_stride } from "./const"
 
-export type Input = {
-    keys: u64[],
-    owner: u32,
-    value: bool
-}
+export type Input = { keys: u64[], owner: u32, value: bool }
 
-export type Output = {
-    first: u64,
-    end: u64
-}
+export type Output = { first: u64, end: u64 }
 
 export default function (in: Input): Output {
     const owner: u64 = in.owner
     const flag_offset: u64 = in.value ? 1 : 0
     const group = owner * (sort_owner_stride / slot_stride) + flag_offset
 
-    const first = bound({
-        keys: in.keys,
-        first: 0,
-        group
-    })
+    const first = bound({ keys: in.keys, first: 0, group })
 
     if (first == in.keys.length || in.keys[first] / slot_stride != group) {
-        return {
-            first,
-            end: first
-        }
+        return { first, end: first }
     }
 
-    return {
-        first,
-        end: bound({
-            keys: in.keys,
-            first: first + 1,
-            group: group + 1
-        })
-    }
+    return { first, end: bound({ keys: in.keys, first: first + 1, group: group + 1 }) }
 }

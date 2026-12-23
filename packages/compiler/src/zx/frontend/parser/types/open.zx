@@ -18,18 +18,9 @@ export default function (in: Input): Output {
     const frame = {
         kind: in.kind,
         name: in.name,
-        field: {
-            start: 0,
-            end: 0
-        },
-        align_keyword: {
-            start: 0,
-            end: 0
-        },
-        align_value: {
-            start: 0,
-            end: 0
-        },
+        field: { start: 0, end: 0 },
+        align_keyword: { start: 0, end: 0 },
+        align_value: { start: 0, end: 0 },
         optional: false,
         head: in.state.control.scratch.length,
         count: 0,
@@ -38,14 +29,7 @@ export default function (in: Input): Output {
 
     const frames = in.state.frames.push(frame).value
 
-    const state = {
-        tree: in.state.tree,
-        frames: frames,
-        control: in.state.control
-    }
+    const state = { tree: in.state.tree, frames: frames, control: in.state.control }
 
-    return consume({
-        state: state,
-        phase: in.phase
-    })
+    return consume({ state: state, phase: in.phase })
 }

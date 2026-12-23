@@ -13,35 +13,22 @@
 
         <Call
             fn="emission_input"
-            in={[
-                $ctx.input.value,
-                $in.value,
-                $ctx.emitOrigin
-            ]}
+            in={[$ctx.input.value, $in.value, $ctx.emitOrigin]}
         />
 
         <Call module="../emit" />
 
         <Call
             fn="publish_ast"
-            in={{
-                emit: $ctx.input.emit,
-                output: $ctx.emit
-            }}
+            in={{ emit: $ctx.input.emit, output: $ctx.emit }}
         />
 
         <Return
-            value={{
-                emit: $ctx.publish_ast.emit,
-                value: $ctx.publish_ast.value
-            }}
+            value={{ emit: $ctx.publish_ast.emit, value: $ctx.publish_ast.value }}
         />
     </If>
 
     <Return
-        value={{
-            emit: $ctx.input.emit,
-            value: null
-        }}
+        value={{ emit: $ctx.input.emit, value: null }}
     />
 </Module>

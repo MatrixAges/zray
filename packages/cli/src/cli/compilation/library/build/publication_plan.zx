@@ -7,24 +7,12 @@ export type Input = Build.Pick(
     "output",
     "windows",
     "managed_paths"
-) & {
-    lease: StagingLease
-}
+) & { lease: StagingLease }
 
 export type Output = PublicationPlan
 
 export default function (in: Input): Output {
-    const destination = resolve([
-        [
-            in.cwd,
-            in.output
-        ],
-        in.windows
-    ])
+    const destination = resolve([[in.cwd, in.output], in.windows])
 
-    return {
-        destination,
-        staging: in.lease.path,
-        managed_paths: in.managed_paths
-    }
+    return { destination, staging: in.lease.path, managed_paths: in.managed_paths }
 }

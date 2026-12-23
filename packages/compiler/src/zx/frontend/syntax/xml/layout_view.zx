@@ -10,10 +10,7 @@ import type {
 } from "../../../../lint/rx/model"
 import type { Document } from "./layout_model"
 
-export type Input = {
-    document: Document,
-    mode: Mode
-}
+export type Input = { document: Document, mode: Mode }
 
 export default function (in: Input): Output {
     const { source, tree, first, next, decoded } = in.document
@@ -30,11 +27,7 @@ export default function (in: Input): Output {
     const empty: Node[] = []
     const queue: u64[] = [in.document.root]
 
-    const nodes = loop({
-        cursor: 0,
-        queue,
-        rows: empty
-    }, {
+    const nodes = loop({ cursor: 0, queue, rows: empty }, {
         while: state => state.cursor < state.queue.length,
         next: state => {
             const row = state.queue[state.cursor]

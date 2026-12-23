@@ -10,17 +10,11 @@ import container from "./container"
 import type { Readable as Input, Output } from "./model"
 
 export default function (in: Input): Output {
-    const name = fresh({
-        serial: in.state.context.serial,
-        prefix: context_prefix
-    })
+    const name = fresh({ serial: in.state.context.serial, prefix: context_prefix })
 
     const context_name = name.name
 
-    const type_node = identifier({
-        state: in.state.context,
-        name: context_name
-    })
+    const type_node = identifier({ state: in.state.context, name: context_name })
 
     const values_first = integers.narrow(
         in.state.source.bases.field_base +
@@ -40,10 +34,7 @@ export default function (in: Input): Output {
         count: integers.narrow(in.names.length)
     })
 
-    const label = fresh({
-        serial: name.serial,
-        prefix: block_prefix
-    })
+    const label = fresh({ serial: name.serial, prefix: block_prefix })
 
     const block_name = label.name
 
@@ -51,19 +42,12 @@ export default function (in: Input): Output {
         in.state.source.bases.field_base + values.name.length
     )
 
-    const fields = appendValues({
-        table: values,
-        names: in.names,
-        values: in.types
-    })
+    const fields = appendValues({ table: values, names: in.names, values: in.types })
 
     const structure = container({
         state: {
             ...in.state,
-            context: {
-                ...result.state,
-                serial: label.serial
-            },
+            context: { ...result.state, serial: label.serial },
             fields
         },
         first: fields_first,

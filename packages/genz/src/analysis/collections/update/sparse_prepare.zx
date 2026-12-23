@@ -13,20 +13,12 @@ import type {
     Target
 } from "../../store/transaction"
 
-export type Input = Emit & Target & {
-    edit: LoweredColumn
-}
+export type Input = Emit & Target & { edit: LoweredColumn }
 
-export type Output = Buffer & {
-    writes: Evaluated[]
-}
+export type Output = Buffer & { writes: Evaluated[] }
 
 export default function (in: Input): Output {
-    const column = field({
-        state: in.context,
-        target: in.old,
-        name: in.edit.field
-    })
+    const column = field({ state: in.context, target: in.old, name: in.edit.field })
 
     const length = field({
         state: column.state,
@@ -43,29 +35,17 @@ export default function (in: Input): Output {
 
     const writes: Evaluated[] = []
 
-    const prepared = loop({
-        work: initial,
-        writes,
-        remaining: in.edit.changes.length
-    }, {
+    const prepared = loop({ work: initial, writes, remaining: in.edit.changes.length }, {
         while: state => state.remaining.is_not_zero,
         next: state => {
             state.remaining -= 1
             const change = in.edit.changes[state.remaining]
-            const bound = operands({
-                ...state.work,
-                ...change
-            })
+            const bound = operands({ ...state.work, ...change })
 
             state.work = bound.omit("position", "replacement")
-            state.writes = state.writes.push(
-                bound.pick("position", "replacement")
-            ).value
+            state.writes = state.writes.push(bound.pick("position", "replacement")).value
         }
     })
 
-    return {
-        ...buffer(prepared.work),
-        writes: prepared.writes
-    }
+    return { ...buffer(prepared.work), writes: prepared.writes }
 }

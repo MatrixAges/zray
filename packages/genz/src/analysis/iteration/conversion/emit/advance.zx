@@ -6,20 +6,14 @@ import optional from "./optional"
 
 import type { Input as Source, State } from "./model"
 
-export type Input = {
-    source: Source,
-    state: State
-}
+export type Input = { source: Source, state: State }
 
 export type Output = State
 
 export default function (in: Input): Output {
     const node: u64 = in.source.plan.events[in.state.index]
 
-    const step = {
-        ...in,
-        node
-    }
+    const step = { ...in, node }
 
     const state = match {
         in.source.plan.entering[in.state.index] => enter(step),
@@ -32,8 +26,5 @@ export default function (in: Input): Output {
         }
     }
 
-    return {
-        ...state,
-        index: state.index + 1
-    }
+    return { ...state, index: state.index + 1 }
 }

@@ -10,11 +10,7 @@ import literal from "./literal"
 
 import type { Context } from "./model"
 
-export type Input = {
-    context: Context,
-    node: u64,
-    expected?: u32
-}
+export type Input = { context: Context, node: u64, expected?: u32 }
 
 export type Output = u32?
 
@@ -39,11 +35,7 @@ export default function (in: Input): Output {
                 tree.nodes[node.second].kind == ExprKind.Null
         )
 
-    const left = known({
-        context: in.context,
-        node: node.first,
-        declared
-    })
+    const left = known({ context: in.context, node: node.first, declared })
 
     if (left.is_not_null) {
         return left >= scalar_u8 && left <= scalar_i64 ? null : left
@@ -51,22 +43,13 @@ export default function (in: Input): Output {
 
     const right: u32? = match {
         flags.shift => null,
-        _ => known({
-            context: in.context,
-            node: node.second,
-            declared
-        })
+        _ => known({ context: in.context, node: node.second, declared })
     }
 
     if (right.is_not_null) {
         const integer_right = right >= scalar_u8 && right <= scalar_i64
 
-        if (
-            integer_right && !untypedNumber({
-                tree,
-                node: node.first
-            })
-        ) {
+        if (integer_right && !untypedNumber({ tree, node: node.first })) {
             return null
         }
 
@@ -75,10 +58,7 @@ export default function (in: Input): Output {
 
     const expected: u32? = match {
         flags.comparison => null,
-        _ => payload({
-            types: in.context.state.types,
-            expected: in.expected
-        })
+        _ => payload({ types: in.context.state.types, expected: in.expected })
     }
 
     return match {

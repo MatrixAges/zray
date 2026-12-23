@@ -34,11 +34,7 @@ export default function (in: Input): Output {
 
     const empty_ids: u32[] = []
 
-    const p_loop = loop({
-        ctx: s_ret_state.context,
-        ids: empty_ids,
-        i: 0
-    }, {
+    const p_loop = loop({ ctx: s_ret_state.context, ids: empty_ids, i: 0 }, {
         while: c => c.i < p_names.length,
         next: c => {
             const id = identifier({
@@ -61,10 +57,7 @@ export default function (in: Input): Output {
     const dirty_id = p_loop.ids[7]
     const pay_id = p_loop.ids[8]
 
-    const tup = tuple({
-        state: p_loop.ctx,
-        values: p_loop.ids
-    })
+    const tup = tuple({ state: p_loop.ctx, values: p_loop.ids })
 
     const aligned_pay = builtin({
         state: tup.state,
@@ -78,10 +71,7 @@ export default function (in: Input): Output {
         arguments: [aligned_pay.id]
     })
 
-    const chg_id = identifier({
-        state: cast_pay.state,
-        name: "changes"
-    })
+    const chg_id = identifier({ state: cast_pay.state, name: "changes" })
 
     const scr_alloc = invoke({
         state: chg_id.state,
@@ -90,23 +80,13 @@ export default function (in: Input): Output {
         arguments: []
     })
 
-    const promote_fn = identifier({
-        state: scr_alloc.state,
-        name: "promote"
-    })
+    const promote_fn = identifier({ state: scr_alloc.state, name: "promote" })
 
     const nil = nullValue(promote_fn.state)
 
-    const yes = boolean({
-        state: nil.state,
-        value: true
-    })
+    const yes = boolean({ state: nil.state, value: true })
 
-    const b0 = evaluate({
-        state: s_ret_state.statements,
-        value: tup.id,
-        discard: true
-    })
+    const b0 = evaluate({ state: s_ret_state.statements, value: tup.id, discard: true })
 
     const b1 = binding({
         state: b0,
@@ -136,11 +116,7 @@ export default function (in: Input): Output {
     })
 
     return addFunction({
-        state: {
-            ...s_ret_state,
-            context: slots_loop.ctx,
-            statements: slots_loop.stmts
-        },
+        state: { ...s_ret_state, context: slots_loop.ctx, statements: slots_loop.stmts },
         name: replay_pending_name.bytes,
         names: p_names,
         types: [

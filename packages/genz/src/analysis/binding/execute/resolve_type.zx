@@ -10,17 +10,11 @@ export default function (in: Input): Output {
     const [binding, mode] = in
 
     if (mode == TypeMode.None) {
-        return {
-            emit: binding.emit,
-            id: null
-        }
+        return { emit: binding.emit, id: null }
     }
 
     if (mode == TypeMode.LoopLayout) {
-        return {
-            emit: binding.emit,
-            id: binding.loop_layout
-        }
+        return { emit: binding.emit, id: binding.loop_layout }
     }
 
     if (mode == TypeMode.Layout) {
@@ -30,10 +24,7 @@ export default function (in: Input): Output {
             representation: Representation.Layout
         })
 
-        return {
-            emit: res.state,
-            id: res.id
-        }
+        return { emit: res.state, id: res.id }
     }
 
     const lowered = lowerType({
@@ -42,8 +33,5 @@ export default function (in: Input): Output {
         iteration: false
     })
 
-    return {
-        emit: lowered.state,
-        id: lowered.id
-    }
+    return { emit: lowered.state, id: lowered.id }
 }

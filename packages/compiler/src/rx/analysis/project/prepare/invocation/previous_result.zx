@@ -17,24 +17,13 @@ export default function (in: Input): Output {
     const task = source.task
 
     if (task.is_not_null) {
-        const name = findAttribute({
-            layout,
-            node: task,
-            key: name_attribute
-        })
+        const name = findAttribute({ layout, node: task, key: name_attribute })
 
         if (name.is_not_null) {
-            const value = columns.readBorrowedRowText(
-                name,
-                layout.attribute_value,
-                false
-            )
+            const value = columns.readBorrowedRowText(name, layout.attribute_value, false)
 
             if (value.is_not_null) {
-                return resultPath([
-                    value,
-                    true
-                ])
+                return resultPath([value, true])
             }
         }
 
@@ -61,13 +50,7 @@ export default function (in: Input): Output {
         return null
     }
 
-    const name = selectName({
-        reference,
-        function_target: target == "fn"
-    })
+    const name = selectName({ reference, function_target: target == "fn" })
 
-    return resultPath([
-        name,
-        false
-    ])
+    return resultPath([name, false])
 }

@@ -14,17 +14,9 @@ export type Input = {
 export type Output = State
 
 export default function (in: Input): Output {
-    const lp = field({
-        state: in.state.context,
-        target: in.left_slice,
-        name: "ptr"
-    })
+    const lp = field({ state: in.state.context, target: in.left_slice, name: "ptr" })
 
-    const rp = field({
-        state: lp.state,
-        target: in.right_slice,
-        name: "ptr"
-    })
+    const rp = field({ state: lp.state, target: in.right_slice, name: "ptr" })
 
     const s1 = binding({
         state: in.state.statements,

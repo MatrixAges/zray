@@ -1,7 +1,4 @@
-export type DfsFrame = {
-    fn_id: u32,
-    pos: u32
-}
+export type DfsFrame = { fn_id: u32, pos: u32 }
 
 export type Input = {
     root_fn_id: u32,
@@ -25,21 +22,12 @@ export default function (in: Input): Output {
         return []
     }
 
-    const init_stack: DfsFrame[] = [
-        {
-            fn_id: in.root_fn_id,
-            pos: 0
-        }
-    ]
+    const init_stack: DfsFrame[] = [{ fn_id: in.root_fn_id, pos: 0 }]
 
     const init_seen: u32[] = [in.root_fn_id]
     const empty_post: u32[] = []
 
-    return loop({
-        stack: init_stack,
-        seen: init_seen,
-        post: empty_post
-    }, {
+    return loop({ stack: init_stack, seen: init_seen, post: empty_post }, {
         while: st => st.stack.is_not_empty,
         next: st => {
             const [rest, top] = st.stack.pop()
@@ -56,10 +44,7 @@ export default function (in: Input): Output {
                     const start = in.fn_callee_starts[fn_idx]
                     const child = in.fn_callee_ids[start + top.pos]
 
-                    st.stack = st.stack.push({
-                        fn_id: top.fn_id,
-                        pos: top.pos + 1
-                    }).value
+                    st.stack = st.stack.push({ fn_id: top.fn_id, pos: top.pos + 1 }).value
 
                     const child_idx: u64 = child
                     const can_visit =
@@ -75,10 +60,7 @@ export default function (in: Input): Output {
 
                         if (!already) {
                             st.seen = st.seen.push(child).value
-                            st.stack = st.stack.push({
-                                fn_id: child,
-                                pos: 0
-                            }).value
+                            st.stack = st.stack.push({ fn_id: child, pos: 0 }).value
                         }
                     }
                 }

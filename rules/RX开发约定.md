@@ -136,6 +136,8 @@ RX 模块中的具体计算使用 `Call.fn`，例如 `users/load.rx`：
 
 命名调用使用 `<Call fn="operations.normalize" in={$in} />`：先解析完整文件名及对应目录入口，找不到时按最后一个点拆分，解析模块并查找其公开函数。命中完整文件后，该文件的编译错误或缺少默认函数直接报错。`Call.fn` 只能解析模块的默认导出或显式 `export` 的公开函数，禁止并会在编译期拒绝指向 ZX 文件内私有纯函数。同一写法始终用 `$ctx.normalize` 绑定结果。名字、类型、State 授权、依赖图和 CLI 使用相同的静态选择。
 
+`[...]`、`fn(...)`、`{ ... }` 已分行时，若只有 0–3 项、无注释且整行能放进 90 列，`zxc format` 会折回单行并去掉尾逗号。唯一的实参或数组元素必须分行时，外层括号仍紧贴它，如 `foo({ ... })`、`[{ ... }]`。
+
 #### 传递数据与默认输入省略
 
 - `$in` 表示当前模块接收的输入；`in` 明确传给被调用模块或函数的数据。
@@ -174,6 +176,26 @@ RX 模块中的具体计算使用 `Call.fn`，例如 `users/load.rx`：
 布尔条件使用 `<If on={condition}>`，直属步骤是真分支；可选 `<Else>` 包裹假分支，必须是 `If` 的最后一个子标签且只能出现一次（不增加 `Then`）。`on` 必须为布尔表达式，省略 `Else` 时假分支继续后续步骤。分支内部结果只在当前分支及子层可见；需要返回时在各分支显式 `Return`。多值与标签联合匹配使用 `<Switch on={subject}>` 与 `<Case value={Union.Variant}>`（检查穷尽或 `<Default>`），并在匹配分支内直接通过 `<subject>.<Variant>` 读取对应变体的载荷。
 
 需要重复同一个调用时，使用 `<Loop on={$in.running}>` 包一个静态 `Call`。`Call.in` 是初值，`on` 中的 `$in` 是每轮的当前状态。`Call` 必须返回同型非 `void` 状态。条件变为 `false` 后，最终状态沿用 `Call` 目标的结果名（如 `$ctx.step`）。只在循环跨越实际编排边界时使用 `Loop`（禁止在 `Call` 上声明 `while`）；集合遍历等纯算法放在 ZX 中。
+
+#### 用 ZX 函数做分支判断或分类
+
+RX 把分类交给 ZX 时，若至少有两个非默认分支，且每个分支都用 `==` 比较同一个无副作用的主体（`Scalar`、`Enumeration`、`ErrorSet` 或 `TaggedUnion`），应写成 `match <subject> { ... }`，否则 `zxc lint --semantic` 报 `error[shortcut]`。
+
+```zx
+export type Input = u16
+
+export type Output = string
+
+export default function (in: Input): Output {
+    return match in {
+        200 => "OK",
+        404 => "Not Found",
+        _ => "Other"
+    }
+}
+```
+
+分支只写匹配值，禁止重复比较主体，如 `match flag { flag == true => ... }`，否则 `zxc lint` 报 `error[shortcut]`。对 `T?`、`u8[]`、对象、元组或混合条件，保留条件式 `match { ... }`。
 
 ### 属性字符串、表达式与对象复用
 

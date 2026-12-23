@@ -38,8 +38,10 @@ export default function (in: Input): Output {
     }, {
         while: state =>
             !state.found &&
-            (state.expr_idx < state.exprs.length ||
-                state.block_idx < state.blocks.length),
+            (
+                state.expr_idx < state.exprs.length ||
+                    state.block_idx < state.blocks.length
+            ),
         next: state => {
             if (state.expr_idx < state.exprs.length) {
                 const expr_id: u64 = state.exprs[state.expr_idx]
@@ -61,10 +63,7 @@ export default function (in: Input): Output {
                         const offset: u64 = in.expressions.lhs[expr_id]
                         const count: u64 = in.expressions.rhs[expr_id]
 
-                        state.found = loop({
-                            pos: 0,
-                            hit: false
-                        }, {
+                        state.found = loop({ pos: 0, hit: false }, {
                             while: cap => !cap.hit && cap.pos < count,
                             next: cap => {
                                 if (in.expressions.extra[offset + 1 + cap.pos] ==
@@ -79,10 +78,7 @@ export default function (in: Input): Output {
                     }
 
                     if (!state.found) {
-                        const kids = children({
-                            table: in.expressions,
-                            id: expr_id
-                        })
+                        const kids = children({ table: in.expressions, id: expr_id })
 
                         state.exprs = state.exprs.concat(kids).value
                     }
@@ -204,10 +200,7 @@ function appendSlice(spec: {
     first: u64,
     count: u64
 }): u32[] {
-    return loop({
-        idx: 0,
-        out: spec.target
-    }, {
+    return loop({ idx: 0, out: spec.target }, {
         while: s => s.idx < spec.count,
         next: s => {
             s.out = s.out.push(spec.source[spec.first + s.idx]).value

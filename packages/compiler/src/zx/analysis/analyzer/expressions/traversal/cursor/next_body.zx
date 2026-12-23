@@ -51,11 +51,7 @@ export default function (in: Input): Output {
 
     const output_type = layout.out_tuple.or_zero
 
-    const metadata = {
-        type_id: output_type,
-        span_start: span.start,
-        span_end: span.end
-    }
+    const metadata = { type_id: output_type, span_start: span.start, span_end: span.end }
 
     const state = {
         ...prepared,
@@ -150,10 +146,7 @@ function resume(arg: {
     span: Span,
     pos: u64,
     run_id: u32
-}): {
-    result: Result,
-    capture?: u32
-} {
+}): { result: Result, capture?: u32 } {
     const {state, layout, span, pos, run_id} = arg
 
     const arm = layout.arms[pos]
@@ -231,7 +224,10 @@ function resume(arg: {
         slots.is_empty => {state: fields.state, value: 0},
         _ => buildObject({
             state: fields.state,
-            fields: {names: layout.names[target], values: fields.values},
+            fields: {
+                names: layout.names[target],
+                values: fields.values
+            },
             span
         })
     }

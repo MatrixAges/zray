@@ -6,10 +6,7 @@
     <If on={$in.validate_control.is_not_null}>
         <Call
             module="@/zx/ir/canonical/control/structure"
-            in={{
-                control: $in.validate_control,
-                root: $in.attributes.root
-            }}
+            in={{ control: $in.validate_control, root: $in.attributes.root }}
         />
 
         <If on={!$ctx.structure}>
@@ -22,20 +19,14 @@
     <If on={$ctx.admit_body.is_not_null}>
         <Call
             module="stores/optional"
-            in={{
-                source: $in.admission.stores,
-                types: $ctx.admit_body.stores
-            }}
+            in={{ source: $in.admission.stores, types: $ctx.admit_body.stores }}
         />
 
         <Call module="optional_control" in={$in.control} />
 
         <Call
             fn="metadata"
-            in={{
-                ...$in.metadata,
-                instance: null
-            }}
+            in={{ ...$in.metadata, instance: null }}
         />
 
         <Return

@@ -10,27 +10,19 @@
 
     <If on={$in.reject.is_not_null}>
         <Return
-            value={{
-                reject: $in.reject
-            }}
+            value={{ reject: $in.reject }}
         />
     </If>
 
     <If on={$in.resolver.tables.base.kinds.length == $in.base_counts.kinds}>
         <Return
-            value={{
-                table: $in.table,
-                base_index: $in.resolver.base_index
-            }}
+            value={{ table: $in.table, base_index: $in.resolver.base_index }}
         />
     </If>
 
     <Call
         fn="../../inference/resolve/build_delta"
-        in={{
-            resolver: $in.resolver,
-            base_counts: $in.base_counts
-        }}
+        in={{ resolver: $in.resolver, base_counts: $in.base_counts }}
     />
 
     <Call

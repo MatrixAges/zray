@@ -47,9 +47,11 @@ export default function (in: Input): Output {
     const map_id = identifier({ state: obs_id.state, name: "mapping" })
     const parent = field({ state: map_id.state, target: self_id.id, name: "parent" })
 
-    const mapped_slot = subscript(
-        { state: parent.state, target: map_id.id, index: slot_id.id }
-    )
+    const mapped_slot = subscript({
+        state: parent.state,
+        target: map_id.id,
+        index: slot_id.id
+    })
 
     const s0 = addSimpleSlotForward({
         state: { ...in, context: mapped_slot.state },
@@ -80,13 +82,11 @@ export default function (in: Input): Output {
         fallible: false
     })
 
-    const rr_ret = builtin(
-        {
-            state: rr_call.state,
-            name: Builtin.TypeOf,
-            arguments: [rr_call.id]
-        }
-    )
+    const rr_ret = builtin({
+        state: rr_call.state,
+        name: Builtin.TypeOf,
+        arguments: [rr_call.id]
+    })
 
     const s2 = addMethod({
         state: { ...s1, context: rr_ret.state },
@@ -106,13 +106,11 @@ export default function (in: Input): Output {
         fallible: false
     })
 
-    const ar_ret = builtin(
-        {
-            state: ar_call.state,
-            name: Builtin.TypeOf,
-            arguments: [ar_call.id]
-        }
-    )
+    const ar_ret = builtin({
+        state: ar_call.state,
+        name: Builtin.TypeOf,
+        arguments: [ar_call.id]
+    })
 
     const s3 = addMethod({
         state: { ...s2, context: ar_ret.state },
@@ -131,13 +129,11 @@ export default function (in: Input): Output {
         value: obs_id.id
     })
 
-    const obs_ret = builtin(
-        {
-            state: obs_call.state,
-            name: Builtin.TypeOf,
-            arguments: [obs_id.id]
-        }
-    )
+    const obs_ret = builtin({
+        state: obs_call.state,
+        name: Builtin.TypeOf,
+        arguments: [obs_id.id]
+    })
 
     const s4 = addMethod({
         state: { ...s3, context: obs_ret.state },
@@ -157,13 +153,11 @@ export default function (in: Input): Output {
         fallible: false
     })
 
-    const sb_ret = builtin(
-        {
-            state: sb_call.state,
-            name: Builtin.TypeOf,
-            arguments: [sb_call.id]
-        }
-    )
+    const sb_ret = builtin({
+        state: sb_call.state,
+        name: Builtin.TypeOf,
+        arguments: [sb_call.id]
+    })
 
     const s5 = addMethod({
         state: { ...s4, context: sb_ret.state },
@@ -183,13 +177,11 @@ export default function (in: Input): Output {
         fallible: false
     })
 
-    const sc_ret = builtin(
-        {
-            state: sc_call.state,
-            name: Builtin.TypeOf,
-            arguments: [sc_call.id]
-        }
-    )
+    const sc_ret = builtin({
+        state: sc_call.state,
+        name: Builtin.TypeOf,
+        arguments: [sc_call.id]
+    })
 
     return addMethod({
         state: { ...s5, context: sc_ret.state },
@@ -227,13 +219,11 @@ function addReadStoreSlot(req: {
         fallible: false
     })
 
-    const fallback = builtin(
-        {
-            state: name_expr.state,
-            name: Builtin.Field,
-            arguments: [parent, name_expr.id]
-        }
-    )
+    const fallback = builtin({
+        state: name_expr.state,
+        name: Builtin.Field,
+        arguments: [parent, name_expr.id]
+    })
 
     const forwarded = invokeZx({
         state: fallback.state,
@@ -256,13 +246,7 @@ function addReadStoreSlot(req: {
         no: fallback.id
     })
 
-    const ret_t = builtin(
-        {
-            state: val.state,
-            name: Builtin.TypeOf,
-            arguments: [val.id]
-        }
-    )
+    const ret_t = builtin({ state: val.state, name: Builtin.TypeOf, arguments: [val.id] })
 
     return addMethod({
         state: { ...state, context: ret_t.state },

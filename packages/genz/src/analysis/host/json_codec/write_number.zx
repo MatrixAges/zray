@@ -10,11 +10,7 @@ import widenFloat from "./widen_float"
 
 import type { State } from "./model"
 
-export type Input = {
-    state: State,
-    scalar: u32,
-    value: u32
-}
+export type Input = { state: State, scalar: u32, value: u32 }
 
 export type Output = State
 
@@ -22,10 +18,7 @@ export default function (in: Input): Output {
     const is_float = in.scalar == scalar_f32 || in.scalar == scalar_f64
 
     const checked = match {
-        is_float => checkFinite({
-            state: in.state,
-            value: in.value
-        }),
+        is_float => checkFinite({ state: in.state, value: in.value }),
         _ => in.state
     }
 
@@ -34,10 +27,7 @@ export default function (in: Input): Output {
             context: checked.context,
             value: in.value
         }),
-        _ => {
-            state: checked.context,
-            id: in.value
-        }
+        _ => { state: checked.context, id: in.value }
     }
 
     const format = text({
@@ -46,10 +36,7 @@ export default function (in: Input): Output {
         value: format_value.bytes
     })
 
-    const args = tuple({
-        state: format.state,
-        values: [printed.id]
-    })
+    const args = tuple({ state: format.state, values: [printed.id] })
 
     const callee = field({
         state: args.state,
@@ -60,10 +47,7 @@ export default function (in: Input): Output {
     const written = call({
         state: callee.state,
         callee: callee.id,
-        arguments: [
-            format.id,
-            args.id
-        ],
+        arguments: [format.id, args.id],
         fallible: true
     })
 

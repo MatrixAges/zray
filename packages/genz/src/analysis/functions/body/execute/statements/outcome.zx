@@ -8,23 +8,13 @@ import type { Effects } from "@/analysis/statements/emit/set_effects"
 import type { SelectionBinding } from "@/analysis/statements/traversal/execute"
 import type { Storage as LocalsStorage } from "@/analysis/value/locals"
 
-export type StatementWork = {
-    work: Work,
-    symbols: LocalsStorage
-}
+export type StatementWork = { work: Work, symbols: LocalsStorage }
 
-export type Done = {
-    span: u64,
-    effects: Effects
-}
+export type Done = { span: u64, effects: Effects }
 
 export type Input = StmtOutcome
 
-export type Output = {
-    done?: Done,
-    work?: StatementWork,
-    binding?: SelectionBinding
-}
+export type Output = { done?: Done, work?: StatementWork, binding?: SelectionBinding }
 
 export default function (in: Input): Output {
     return match in {
@@ -38,23 +28,11 @@ export default function (in: Input): Output {
                 }
             }
         },
-        StmtOutcome.FlatWork(fw) => {
-            work: {
-                work: fw.work,
-                symbols: fw.flat.symbols
-            }
-        },
+        StmtOutcome.FlatWork(fw) => { work: { work: fw.work, symbols: fw.flat.symbols } },
         StmtOutcome.Walk(w) =>
             match w.pause {
-                WalkPause.Work(work) => {
-                    work: {
-                        work,
-                        symbols: w.walk.symbols
-                    }
-                },
-                WalkPause.Binding(binding) => {
-                    binding
-                }
+                WalkPause.Work(work) => { work: { work, symbols: w.walk.symbols } },
+                WalkPause.Binding(binding) => { binding }
             }
     }
 }

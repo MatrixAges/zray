@@ -15,11 +15,7 @@ import { Route } from "./model"
 import type { Layout } from "@/rx/syntax/tree/layout"
 import type { FlowIssue as Output } from "../invocation/model"
 
-export type Input = {
-    route: Route,
-    node: u8[],
-    layout: Layout
-}
+export type Input = { route: Route, node: u8[], layout: Layout }
 
 export default function (in: Input): Output {
     const { route, node, layout } = in
@@ -27,21 +23,13 @@ export default function (in: Input): Output {
     const width = layout.location_width
 
     if (route == Route.TaskReturns) {
-        const attribute = findAttribute({
-            layout,
-            node,
-            key: task_out
-        }).or_empty
+        const attribute = findAttribute({ layout, node, key: task_out }).or_empty
 
         return {
             code: return_path_code,
             message: conflicting_output,
             location:
-                memory.borrowU8Range(
-                    attribute,
-                    layout.attribute_value_location,
-                    width
-                )
+                memory.borrowU8Range(attribute, layout.attribute_value_location, width)
         }
     }
 
@@ -53,10 +41,6 @@ export default function (in: Input): Output {
             message: unreachable_step,
             location
         },
-        _ => {
-            code: unsupported_code,
-            message: unsupported_step,
-            location
-        }
+        _ => { code: unsupported_code, message: unsupported_step, location }
     }
 }

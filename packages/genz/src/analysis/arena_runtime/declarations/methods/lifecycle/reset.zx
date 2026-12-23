@@ -27,23 +27,10 @@ export default function (in: Input): Output {
         value: e.next_retained_id
     })
 
-    const k1 = assignment({
-        state: k0,
-        target: e.prev_id,
-        value: e.chunk_id
-    })
+    const k1 = assignment({ state: k0, target: e.prev_id, value: e.chunk_id })
+    const k2 = assignment({ state: k1, target: e.cur_id, value: e.chunk_next })
 
-    const k2 = assignment({
-        state: k1,
-        target: e.cur_id,
-        value: e.chunk_next
-    })
-
-    const s_keep: State = {
-        ...e.state,
-        context: k2,
-        valid: e.state.valid && k2.valid
-    }
+    const s_keep: State = { ...e.state, context: k2, valid: e.state.valid && k2.valid }
 
     const keep_count = stmtPos(s_keep) - keep_start
     const unlink_yes_start = stmtPos(s_keep)
@@ -54,11 +41,7 @@ export default function (in: Input): Output {
         value: sym.null_val
     })
 
-    const s_uy: State = {
-        ...s_keep,
-        context: uy0,
-        valid: s_keep.valid && uy0.valid
-    }
+    const s_uy: State = { ...s_keep, context: uy0, valid: s_keep.valid && uy0.valid }
 
     const unlink_yes_count = stmtPos(s_uy) - unlink_yes_start
     const unlink_no_start = stmtPos(s_uy)
@@ -69,26 +52,14 @@ export default function (in: Input): Output {
         value: sym.null_val
     })
 
-    const s_un: State = {
-        ...s_uy,
-        context: un0,
-        valid: s_uy.valid && un0.valid
-    }
+    const s_un: State = { ...s_uy, context: un0, valid: s_uy.valid && un0.valid }
 
     const unlink_no_count = stmtPos(s_un) - unlink_no_start
     const drop_start = stmtPos(s_un)
 
-    const d0 = binding({
-        state: s_un.context,
-        name: "doomed",
-        value: e.unwrap_drop
-    })
+    const d0 = binding({ state: s_un.context, name: "doomed", value: e.unwrap_drop })
 
-    const d1 = assignment({
-        state: d0,
-        target: e.drop_id,
-        value: e.doomed_next
-    })
+    const d1 = assignment({ state: d0, target: e.drop_id, value: e.doomed_next })
 
     const d2 = binding({
         state: d1,
@@ -97,16 +68,9 @@ export default function (in: Input): Output {
         value: e.cast_raw
     })
 
-    const d3 = expression({
-        state: d2,
-        value: e.free_call
-    })
+    const d3 = expression({ state: d2, value: e.free_call })
 
-    const s_drop: State = {
-        ...s_un,
-        context: d3,
-        valid: s_un.valid && d3.valid
-    }
+    const s_drop: State = { ...s_un, context: d3, valid: s_un.valid && d3.valid }
 
     const drop_count = stmtPos(s_drop) - drop_start
     const release_start = stmtPos(s_drop)
@@ -155,11 +119,7 @@ export default function (in: Input): Output {
     const release_count = stmtPos(s_release) - release_start
     const outer_start = stmtPos(s_release)
 
-    const o0 = binding({
-        state: s_release.context,
-        name: "chunk",
-        value: e.unwrap_cur
-    })
+    const o0 = binding({ state: s_release.context, name: "chunk", value: e.unwrap_cur })
 
     const o1 = binding({
         state: o0,
@@ -214,11 +174,7 @@ export default function (in: Input): Output {
         value: e.self_first
     })
 
-    const s_fn_pre: State = {
-        ...s_outer,
-        context: f3,
-        valid: s_outer.valid && f3.valid
-    }
+    const s_fn_pre: State = { ...s_outer, context: f3, valid: s_outer.valid && f3.valid }
 
     const s_fn_loop = whileLoop({
         state: s_fn_pre,
@@ -233,17 +189,8 @@ export default function (in: Input): Output {
         value: e.self_first
     })
 
-    const r1 = assignment({
-        state: r0,
-        target: e.self_end,
-        value: sym.zero
-    })
-
-    const r2 = assignment({
-        state: r1,
-        target: e.self_inline_end,
-        value: sym.zero
-    })
+    const r1 = assignment({ state: r0, target: e.self_end, value: sym.zero })
+    const r2 = assignment({ state: r1, target: e.self_inline_end, value: sym.zero })
 
     const s_reset: State = {
         ...s_fn_loop,
@@ -255,14 +202,8 @@ export default function (in: Input): Output {
         state: s_reset,
         name: reset_method_name,
         params: [
-            {
-                name: "self",
-                value: sym.this_ptr
-            },
-            {
-                name: "limit",
-                value: sym.usize_prim
-            }
+            { name: "self", value: sym.this_ptr },
+            { name: "limit", value: sym.usize_prim }
         ],
         return_type: sym.void_prim,
         body_start: fn_start,

@@ -22,10 +22,7 @@
     <If on={$in.request.action == Collection.Action.Promote}>
         <Call
             fn="promote_seen"
-            in={{
-                seen: $state.collection.seen,
-                index: $in.request.previous
-            }}
+            in={{ seen: $state.collection.seen, index: $in.request.previous }}
         />
 
         <Else>
@@ -62,11 +59,7 @@
 
     <If on={$ctx.read.issue.is_not_null}>
         <Return
-            value={{
-                ...$in.request.item.flags,
-                valid: false,
-                issue: $ctx.read.issue
-            }}
+            value={{ ...$in.request.item.flags, valid: false, issue: $ctx.read.issue }}
         />
     </If>
 
@@ -99,11 +92,7 @@
 
         <If on={$ctx.enqueue_refs.issue.is_not_null}>
             <Return
-                value={{
-                    ...$ctx.scan,
-                    valid: false,
-                    issue: $ctx.enqueue_refs.issue
-                }}
+                value={{ ...$ctx.scan, valid: false, issue: $ctx.enqueue_refs.issue }}
             />
         </If>
     </If>

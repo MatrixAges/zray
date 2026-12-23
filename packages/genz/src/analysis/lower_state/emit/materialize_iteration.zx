@@ -35,17 +35,9 @@ import type {
     EmitState
 } from "./model"
 
-export type Input = {
-    state: EmitState,
-    type_id: u32,
-    item: bool
-}
+export type Input = { state: EmitState, type_id: u32, item: bool }
 
-export type LeafResult = {
-    log: AstLog,
-    cache: TypeCache,
-    layouts: u32[]
-}
+export type LeafResult = { log: AstLog, cache: TypeCache, layouts: u32[] }
 
 export default function (in: Input): Output {
     const raw_idx: u64 = in.type_id
@@ -64,17 +56,10 @@ export default function (in: Input): Output {
     const top_idx = stack.length - 1
     const ctx = stack[top_idx]
 
-    const cached = getExpr({
-        map: ctx.types,
-        key: effective_id
-    })
+    const cached = getExpr({ map: ctx.types, key: effective_id })
 
     if (cached.is_not_null) {
-        return {
-            state: in.state,
-            id: cached,
-            valid: true
-        }
+        return { state: in.state, id: cached, valid: true }
     }
 
     const op = iterOperation({
@@ -94,18 +79,12 @@ export default function (in: Input): Output {
         inline_lists: ctx.inline_lists
     }
 
-    const plan = walkTraverse({
-        source: plan_in,
-        state: walkInit(plan_in)
-    })
+    const plan = walkTraverse({ source: plan_in, state: walkInit(plan_in) })
 
     const leaves = resolveLeaves(
         in.state.log,
         in.state.cache,
-        {
-            leaves: plan.leaves,
-            state_active: in.state.lower.flags.state_active
-        }
+        { leaves: plan.leaves, state_active: in.state.lower.flags.state_active }
     )
 
     const origin = logOrigin(leaves.log)
@@ -132,18 +111,10 @@ export default function (in: Input): Output {
             expression: {
                 source: built.expressions,
                 ownership: AstPayloadOwnership.Owned,
-                details: {
-                    layouts: built.layouts
-                }
+                details: { layouts: built.layouts }
             },
-            field: {
-                source: built.fields,
-                borrow_text: false
-            },
-            effects: effects([
-                built.serial,
-                false
-            ])
+            field: { source: built.fields, borrow_text: false },
+            effects: effects([built.serial, false])
         }
     }).log
 
@@ -154,11 +125,10 @@ export default function (in: Input): Output {
     const updated_types = insertEntries(ctx.types, built.cache_types, built.cache_values)
     const updated_decls = copy(ctx.declarations).push(span).value
 
-    const next_stack = replaceTop(stack, {
-        ...ctx,
-        types: updated_types,
-        declarations: updated_decls
-    })
+    const next_stack = replaceTop(
+        stack,
+        { ...ctx, types: updated_types, declarations: updated_decls }
+    )
 
     return {
         state: {
@@ -185,14 +155,7 @@ function materializeNonIter(state: EmitState, type_id: u32): Output {
     })
 
     if (!res.valid) {
-        return {
-            state: {
-                ...state,
-                cache: res.cache
-            },
-            id: 0,
-            valid: false
-        }
+        return { state: { ...state, cache: res.cache }, id: 0, valid: false }
     }
 
     const next_log = match {
@@ -204,11 +167,7 @@ function materializeNonIter(state: EmitState, type_id: u32): Output {
     }
 
     return {
-        state: {
-            log: next_log,
-            cache: res.cache,
-            lower: state.lower
-        },
+        state: { log: next_log, cache: res.cache, lower: state.lower },
         id: res.id,
         valid: true
     }
@@ -217,10 +176,7 @@ function materializeNonIter(state: EmitState, type_id: u32): Output {
 function resolveLeaves(
     log: AstLog,
     cache: TypeCache,
-    req: {
-        leaves: u32[],
-        state_active: bool
-    }
+    req: { leaves: u32[], state_active: bool }
 ): LeafResult {
     const empty: u32[] = []
 
@@ -252,19 +208,11 @@ function resolveLeaves(
             s.layouts = s.layouts.push(res.id).value
             s.row += 1
         },
-        return: s => ({
-            log: s.log,
-            cache: s.cache,
-            layouts: s.layouts
-        })
+        return: s => ({ log: s.log, cache: s.cache, layouts: s.layouts })
     })
 }
 
-function appendIterStatements(
-    log: AstLog,
-    rows: StatementRows,
-    count: u64
-): AstLog {
+function appendIterStatements(log: AstLog, rows: StatementRows, count: u64): AstLog {
     if (count.is_zero) {
         return log
     }
@@ -272,23 +220,13 @@ function appendIterStatements(
     return appendPublication({
         log,
         publication: {
-            statement: {
-                source: rows,
-                ownership: AstPayloadOwnership.Owned
-            }
+            statement: { source: rows, ownership: AstPayloadOwnership.Owned }
         }
     }).log
 }
 
-function insertEntries(
-    map: ExpressionMap,
-    keys: u32[],
-    values: u32[]
-): ExpressionMap {
-    return loop({
-        idx: 0,
-        map
-    }, {
+function insertEntries(map: ExpressionMap, keys: u32[], values: u32[]): ExpressionMap {
+    return loop({ idx: 0, map }, {
         while: s => s.idx < keys.length,
         next: s => {
             s.map = putExpr({
@@ -310,10 +248,7 @@ function replaceTop(
     const last = stack.length - 1
     const out = copy(stack)
 
-    return loop({
-        done: false,
-        items: out
-    }, {
+    return loop({ done: false, items: out }, {
         while: s => !s.done,
         next: s => {
             s.items[last] = updated

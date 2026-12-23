@@ -6,10 +6,7 @@ import { ExprKind } from "@/zx/frontend/parser/expressions/state"
 import type { Prepared } from "../../model"
 import type { Source } from "../request"
 
-export type PendingEmpty = {
-    expr: u32,
-    node: u64
-}
+export type PendingEmpty = { expr: u32, node: u64 }
 
 export type Input = {
     state: Prepared,
@@ -23,10 +20,7 @@ export type Output = Prepared
 
 export default function (in: Input): Output {
     const target = row({
-        tables: {
-            base: in.state.types.context.base,
-            delta: in.state.types.delta
-        },
+        tables: { base: in.state.types.context.base, delta: in.state.types.delta },
         id: in.type_id
     })
 
@@ -44,10 +38,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const types = loop({
-        types: in.state.local.expressions.types,
-        index: 0
-    }, {
+    const types = loop({ types: in.state.local.expressions.types, index: 0 }, {
         while: current => current.index < in.pending.length,
         next: current => {
             const id: u64 = in.pending[current.index].expr
@@ -58,10 +49,7 @@ export default function (in: Input): Output {
         return: current => current.types
     })
 
-    return {
-        ...in.state,
-        local.expressions.types: types
-    }
+    return { ...in.state, local.expressions.types: types }
 }
 
 function numeric(source: Source, index: u64): bool {

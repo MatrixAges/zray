@@ -25,11 +25,7 @@ export type Input = {
 export default function (in: Input): Output {
     const { item, sig } = in
 
-    const params = loop({
-        emit: in.emit,
-        index: 0,
-        table: emptyFields({})
-    }, {
+    const params = loop({ emit: in.emit, index: 0, table: emptyFields({}) }, {
         while: state => state.index < item.param_names.length,
         next: state => {
             const ptype = lowerType({
@@ -78,10 +74,7 @@ export default function (in: Input): Output {
             type_id: in.input_types[fid],
             iteration: false
         }),
-        _ => {
-            state: ret.state,
-            id: 0
-        }
+        _ => { state: ret.state, id: 0 }
     }
 
     const in_type_expr: u32? = match {

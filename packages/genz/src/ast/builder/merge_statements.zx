@@ -30,10 +30,7 @@ export default function (in: Input): Output {
     const base_counts = in.state.counts
     const prev = in.state.table
 
-    const next_offsets = loop({
-        i: 0,
-        offsets: prev.offsets
-    }, {
+    const next_offsets = loop({ i: 0, offsets: prev.offsets }, {
         while: st => st.i < s_tags.length,
         next: st => {
             const off = base_counts[stmtTagIndex(s_tags[st.i])] + s_offsets[st.i]
@@ -44,10 +41,7 @@ export default function (in: Input): Output {
         return: st => st.offsets
     })
 
-    const next_counts = loop({
-        i: 0,
-        counts: base_counts
-    }, {
+    const next_counts = loop({ i: 0, counts: base_counts }, {
         while: st => st.i < s_tags.length,
         next: st => {
             st.counts[stmtTagIndex(s_tags[st.i])] += 1
@@ -129,10 +123,7 @@ export default function (in: Input): Output {
         _ => with_variables
     }
 
-    return {
-        table,
-        counts: next_counts
-    }
+    return { table, counts: next_counts }
 }
 
 function mergeSelectedStatements(req: Input): Output {
@@ -141,11 +132,7 @@ function mergeSelectedStatements(req: Input): Output {
     const s_offsets = s.offsets
     const payload = { statements: s, variables: req.variables, loops: req.loops }
 
-    return loop({
-        index: 0,
-        table: req.state.table,
-        counts: req.state.counts
-    }, {
+    return loop({ index: 0, table: req.state.table, counts: req.state.counts }, {
         while: st => st.index < s_tags.length,
         next: st => {
             const tag = s_tags[st.index]
@@ -298,7 +285,10 @@ function appendSelectedPayload(
             }
         case StatementsKind.UnreachableStmt: return table
         case StatementsKind.Result:
-            return { ...table, result: table.result.push(s.result[src]).value }
+            return {
+                ...table,
+                result: table.result.push(s.result[src]).value
+            }
         case StatementsKind.Branch:
             return {
                 ...table,

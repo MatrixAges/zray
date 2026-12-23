@@ -14,17 +14,11 @@
 
             <Call
                 fn="record_seen"
-                in={{
-                    state: $state.seen,
-                    path: $in.root_path
-                }}
+                in={{ state: $state.seen, path: $in.root_path }}
             />
 
             <Return
-                value={{
-                    ...$in,
-                    phase: Discovery.Phase.WalkSource
-                }}
+                value={{ ...$in, phase: Discovery.Phase.WalkSource }}
             />
         </Case>
 
@@ -39,10 +33,7 @@
         <Case value={Discovery.Phase.PrepareSource}>
             <Call
                 fn="../../standard/path/resolve"
-                in={[
-                    $in.root,
-                    $in.owner
-                ]}
+                in={[$in.root, $in.owner]}
             />
 
             <Return
@@ -90,10 +81,7 @@
             <If on={$in.valid && $in.path.is_not_null}>
                 <Call
                     fn="record_seen"
-                    in={{
-                        state: $state.seen,
-                        path: $in.path
-                    }}
+                    in={{ state: $state.seen, path: $in.path }}
                 />
             </If>
 
@@ -119,9 +107,6 @@
     </Switch>
 
     <Return
-        value={{
-            ...$in,
-            phase: Discovery.Phase.Done
-        }}
+        value={{ ...$in, phase: Discovery.Phase.Done }}
     />
 </Module>

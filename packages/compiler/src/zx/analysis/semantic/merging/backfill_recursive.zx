@@ -1,10 +1,6 @@
 import type { Table } from "core/type_table/model"
 
-export type Deferred = {
-    source_index: u64,
-    target_id: u32,
-    is_new: bool
-}
+export type Deferred = { source_index: u64, target_id: u32, is_new: bool }
 
 export type Input = {
     source: Table,
@@ -14,19 +10,12 @@ export type Input = {
     deferred: Deferred[]
 }
 
-export type Output = {
-    delta: Table,
-    conflict: bool
-}
+export type Output = { delta: Table, conflict: bool }
 
 export default function (in: Input): Output {
     const base_count = in.base.kinds.length
 
-    return loop({
-        delta: in.delta,
-        conflict: false,
-        pos: 0
-    }, {
+    return loop({ delta: in.delta, conflict: false, pos: 0 }, {
         while: cur => !cur.conflict && cur.pos < in.deferred.length,
         next: cur => {
             const item = in.deferred[cur.pos]
@@ -38,10 +27,7 @@ export default function (in: Input): Output {
                 const local = tid - base_count
                 const tgt_first: u64 = cur.delta.first[local]
 
-                cur.delta = loop({
-                    table: cur.delta,
-                    k: 0
-                }, {
+                cur.delta = loop({ table: cur.delta, k: 0 }, {
                     while: s => s.k < count,
                     next: s => {
                         const mapped =
@@ -60,10 +46,7 @@ export default function (in: Input): Output {
                 const tgt_first: u64 = tbl.first[local]
                 const tgt_count: u64 = tbl.second[local]
 
-                const ok = tgt_count == count && loop({
-                    k: 0,
-                    same: true
-                }, {
+                const ok = tgt_count == count && loop({ k: 0, same: true }, {
                     while: s => s.same && s.k < count,
                     next: s => {
                         const mapped =

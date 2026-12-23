@@ -119,9 +119,7 @@ export default function (in: Input): Output {
                     emit,
                     uses_context: false,
                     uses_io: false,
-                    work: {
-                        task: in.run.task
-                    },
+                    work: { task: in.run.task },
                     forward_loop_state: in.run.forward_loop_state,
                     pending: PendingState.Scope({
                         result,
@@ -176,10 +174,7 @@ function dispatchPrepared(req: {
     result: u32,
     outcome: ScopeOutcomeType
 }): Dispatch {
-    const mut = planMutable({
-        sources: req.alias_sources,
-        mutable: req.mutable
-    })
+    const mut = planMutable({ sources: req.alias_sources, mutable: req.mutable })
 
     return {
         emit: req.emit,
@@ -198,21 +193,17 @@ function dispatchPrepared(req: {
     }
 }
 
-function planMutable(req: {
-    sources?: u32[],
-    mutable: bool[]
-}): {
-    apply: u32[],
-    restore: MutableRestore[]
-} {
+function planMutable(
+    req: {
+        sources?: u32[],
+        mutable: bool[]
+    }
+): { apply: u32[], restore: MutableRestore[] } {
     const empty_apply: u32[] = []
     const empty_restore: MutableRestore[] = []
 
     if (req.sources.is_null || req.sources.is_empty) {
-        return {
-            apply: empty_apply,
-            restore: empty_restore
-        }
+        return { apply: empty_apply, restore: empty_restore }
     }
 
     const empty_set: Set<u32> = Set.empty()
@@ -240,9 +231,6 @@ function planMutable(req: {
 
             s.idx += 1
         },
-        return: s => ({
-            apply: s.apply,
-            restore: s.restore
-        })
+        return: s => ({ apply: s.apply, restore: s.restore })
     })
 }

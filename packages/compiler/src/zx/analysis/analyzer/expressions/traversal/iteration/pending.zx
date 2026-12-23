@@ -10,10 +10,7 @@ import { Action } from "../model"
 
 import type { Work } from "../model"
 
-export type Input = {
-    work: Work,
-    kind: Kind
-}
+export type Input = { work: Work, kind: Kind }
 
 export type Output = Work
 
@@ -46,11 +43,7 @@ export default function (in: Input): Output {
         return work
     }
 
-    const name = readName({
-        source: work.source,
-        kind: NameKind.Field,
-        index
-    }).text
+    const name = readName({ source: work.source, kind: NameKind.Field, index }).text
 
     const types = work.state.types
 
@@ -71,11 +64,7 @@ export default function (in: Input): Output {
     })
 
     const collection = construct({
-        state: {
-            ...work.state,
-            types.delta: temporary,
-            types.delta_index: null
-        },
+        state: { ...work.state, types.delta: temporary, types.delta_index: null },
         candidate: {
             kind: in.kind,
             first: element,
@@ -100,9 +89,6 @@ export default function (in: Input): Output {
         ...work,
         state: collection.state,
         expected: collection.id,
-        frames.iterations: frames.iterations.with(position, {
-            ...frame,
-            pending
-        })
+        frames.iterations: frames.iterations.with(position, { ...frame, pending })
     }
 }

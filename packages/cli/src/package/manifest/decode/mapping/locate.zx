@@ -19,10 +19,7 @@ export default function (in: Input): Output {
 
     const start = bytes.hash(key.bytes) % slots.length
 
-    return loop({
-        slot: start,
-        found: false
-    }, {
+    return loop({ slot: start, found: false }, {
         while: current => !current.found,
         next: current => {
             const entry = slots[current.slot]

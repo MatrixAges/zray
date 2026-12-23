@@ -26,10 +26,7 @@ export default function (in: Input): Output {
 
     const missing: u32? = null
 
-    const fallback: Field = {
-        action: FieldAction.Field,
-        value: 0
-    }
+    const fallback: Field = { action: FieldAction.Field, value: 0 }
 
     const count = rows.all ? rows.names.length : rows.indices.length
 
@@ -48,10 +45,7 @@ export default function (in: Input): Output {
             }
             const value = rows.values[index]
             const source: u32? = match {
-                rows.declared => find({
-                    known,
-                    type_id: value
-                }),
+                rows.declared => find({ known, type_id: value }),
                 _ => value
             }
             const target = field({
@@ -59,11 +53,7 @@ export default function (in: Input): Output {
                 known,
                 name: rows.names[index]
             })
-            const same = equivalent({
-                target,
-                source,
-                parents
-            })
+            const same = equivalent({ target, source, parents })
 
             if (same) {
                 state.position += 1

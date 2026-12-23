@@ -13,10 +13,7 @@ import type { Batch } from "../../ports/model"
 import type { InferRequest, PortsState } from "../model"
 import type { DeclaredInit, DeclLoopState } from "./model"
 
-export type Input = {
-    batches: Batch[],
-    request: InferRequest
-}
+export type Input = { batches: Batch[], request: InferRequest }
 
 export type Output = DeclLoopState
 
@@ -65,10 +62,7 @@ export default function (in: Input): Output {
     const empty_declared: DeclaredInit[] = []
     const empty_strings: string[] = []
 
-    const total_nodes = loop({
-        b_idx: 0,
-        total: 0
-    }, {
+    const total_nodes = loop({ b_idx: 0, total: 0 }, {
         while: s => s.b_idx < batches.length,
         next: s => {
             s.total += batches[s.b_idx].offsets.length * 2
@@ -77,23 +71,13 @@ export default function (in: Input): Output {
         return: s => s.total
     })
 
-    const applied_state = loop({
-        idx: 0,
-        state: initial_graph
-    }, {
+    const applied_state = loop({ idx: 0, state: initial_graph }, {
         while: s => s.idx < total_nodes,
         next: s => {
             s.state = appendNode([
                 s.state,
-                {
-                    kind: Kind.Unknown,
-                    argument: 0,
-                    members: empty_u32
-                },
-                {
-                    source: SpanSource.Node,
-                    row: s.idx
-                }
+                { kind: Kind.Unknown, argument: 0, members: empty_u32 },
+                { source: SpanSource.Node, row: s.idx }
             ]).state
             s.idx += 1
         },
@@ -118,10 +102,7 @@ export default function (in: Input): Output {
             if (s.o_idx < batch.offsets.length) {
                 const mod_row = batch.first + s.o_idx
                 const off = batch.offsets[s.o_idx]
-                const span: Span = {
-                    start: off,
-                    end: off
-                }
+                const span: Span = { start: off, end: off }
 
                 const in_id: u32 = integers.narrow(s.row_id)
                 const out_id: u32 = integers.narrow(s.row_id + 1)
@@ -137,10 +118,7 @@ export default function (in: Input): Output {
                 const decl = batch.declared
 
                 if (decl.is_not_null) {
-                    const span: Span = {
-                        start: decl.offset,
-                        end: decl.offset
-                    }
+                    const span: Span = { start: decl.offset, end: decl.offset }
 
                     s.fixed = s.fixed.with(decl.row, true)
                     s.declared = s.declared.push({
@@ -185,10 +163,7 @@ export default function (in: Input): Output {
             row: 0,
             shortcut: first_shortcut,
             state: applied_state,
-            spans: {
-                ...emptyCollectSpans({}),
-                nodes: applied.node_spans
-            },
+            spans: { ...emptyCollectSpans({}), nodes: applied.node_spans },
             ports,
             case_truths: base_ports.case_truths
         },

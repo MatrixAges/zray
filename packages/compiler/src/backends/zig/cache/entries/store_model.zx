@@ -1,19 +1,11 @@
 import type { TextColumn } from "memory"
 import type { Action, ModelInput as WriteSchedule } from "../writes"
 
-export type Previous = {
-    pending?: u64,
-    source: string
-}
+export type Previous = { pending?: u64, source: string }
 
-export type Change = {
-    append?: u64,
-    retire?: u64
-}
+export type Change = { append?: u64, retire?: u64 }
 
-export type Plan = Change & {
-    finish: Action
-}
+export type Plan = Change & { finish: Action }
 
 export type Input = WriteSchedule.Pick("active", "threaded") & {
     previous?: Previous,

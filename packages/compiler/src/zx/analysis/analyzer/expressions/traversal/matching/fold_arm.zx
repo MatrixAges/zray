@@ -13,20 +13,12 @@ export type Input = {
     span: Span
 }
 
-export type Output = {
-    state: Prepared,
-    value: u32,
-    intervals: Interval[]
-}
+export type Output = { state: Prepared, value: u32, intervals: Interval[] }
 
 export default function (in: Input): Output {
     const { state, value, intervals, span } = in
 
-    const folded = foldConstant({
-        state,
-        value,
-        span
-    })
+    const folded = foldConstant({ state, value, span })
 
     const fkind =
         folded.state.local.expressions.kinds[folded.value]
@@ -36,11 +28,7 @@ export default function (in: Input): Output {
         fkind == ExpressionKind.NegativeInteger
 
     if (!folded.folded || !is_int) {
-        return {
-            state: folded.state,
-            value: folded.value,
-            intervals
-        }
+        return { state: folded.state, value: folded.value, intervals }
     }
 
     const res = checkInterval({
@@ -51,9 +39,5 @@ export default function (in: Input): Output {
         span
     })
 
-    return {
-        state: res.state,
-        value: folded.value,
-        intervals: res.intervals
-    }
+    return { state: res.state, value: folded.value, intervals: res.intervals }
 }

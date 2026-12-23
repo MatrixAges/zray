@@ -3,11 +3,7 @@ import path from "std:path"
 import { Kind } from "@/rx/path_kind"
 import normalize from "@/rx/path_segments/normalize"
 
-export type Input = {
-    owner: string,
-    references: string?[],
-    count: u64
-}
+export type Input = { owner: string, references: string?[], count: u64 }
 
 export type Output = string?[]
 
@@ -26,10 +22,7 @@ export default function (in: Input): Output {
                     path: reference.bytes,
                     suffix: "",
                     collect: true,
-                    spelling: {
-                        directory,
-                        path: reference
-                    }
+                    spelling: { directory, path: reference }
                 })
 
                 const service = resolved.valid ? resolved.spelling : null

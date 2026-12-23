@@ -6,9 +6,7 @@ import switchName from "../../switch/name"
 import type { EmitState } from "@/analysis/lower_state/emit"
 import type { OpenSelection, StepInput as Input } from "./model"
 
-export type Output = OpenSelection & {
-    emit: EmitState
-}
+export type Output = OpenSelection & { emit: EmitState }
 
 export default function (in: Input): Output {
     const { emit, step } = in
@@ -22,18 +20,11 @@ export default function (in: Input): Output {
     const subject_ir = control.selection_subjects[payload]
     const current = emitOrigin(emit)
 
-    const generated = switchName({
-        serial: current.serial
-    })
+    const generated = switchName({ serial: current.serial })
 
     const published = emitPublish({
         state: emit,
-        publication: {
-            effects: effects([
-                generated.serial,
-                false
-            ])
-        }
+        publication: { effects: effects([generated.serial, false]) }
     })
 
     return {

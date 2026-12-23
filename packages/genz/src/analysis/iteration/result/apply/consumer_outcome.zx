@@ -11,15 +11,9 @@ export default function (in: Input): Output {
     if (child.is_not_null && cursor.is_not_null) {
         return {
             emit,
-            work: {
-                child,
-                progress: ProjectProgress.Consumer(cursor.omit("emit"))
-            }
+            work: { child, progress: ProjectProgress.Consumer(cursor.omit("emit")) }
         }
     }
 
-    return {
-        emit,
-        value: in.root
-    }
+    return { emit, value: in.root }
 }

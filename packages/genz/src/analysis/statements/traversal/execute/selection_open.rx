@@ -10,11 +10,7 @@
     >
         <Call
             fn="selection_apply"
-            in={[
-                $in,
-                $in.step.pending_action.selection,
-                $in.step.operand
-            ]}
+            in={[$in, $in.step.pending_action.selection, $in.step.operand]}
         />
 
         <Return value={$ctx.selection_apply} />
@@ -27,13 +23,8 @@
             ...$in.step.pick("state", "child"),
             emit: $ctx.selection_open.emit,
             ok: true,
-            work: {
-                id: $ctx.selection_open.subject,
-                layout: false
-            },
-            pending_action: {
-                selection: $ctx.selection_open.omit("emit")
-            }
+            work: { id: $ctx.selection_open.subject, layout: false },
+            pending_action: { selection: $ctx.selection_open.omit("emit") }
         }}
     />
 </Module>

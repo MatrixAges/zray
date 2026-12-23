@@ -50,10 +50,7 @@ export default function (in: Input): Output {
             })
         }
 
-        return {
-            ...in.state,
-            mode: Mode.Template
-        }
+        return { ...in.state, mode: Mode.Template }
     }
 
     if (in.state.mode == Mode.Template) {
@@ -62,10 +59,7 @@ export default function (in: Input): Output {
         }
 
         if (in.byte == ascii_backslash) {
-            return {
-                ...in.state,
-                mode: Mode.TemplateEscape
-            }
+            return { ...in.state, mode: Mode.TemplateEscape }
         }
 
         const condition_2 = (
@@ -82,10 +76,7 @@ export default function (in: Input): Output {
     }
 
     if (in.state.mode == Mode.InterpolationStringEscape) {
-        return {
-            ...in.state,
-            mode: Mode.InterpolationString
-        }
+        return { ...in.state, mode: Mode.InterpolationString }
     }
 
     if (in.state.mode == Mode.InterpolationString) {
@@ -100,10 +91,7 @@ export default function (in: Input): Output {
     }
 
     if (in.state.mode == Mode.InterpolationCharEscape) {
-        return {
-            ...in.state,
-            mode: Mode.InterpolationChar
-        }
+        return { ...in.state, mode: Mode.InterpolationChar }
     }
 
     if (in.state.mode == Mode.InterpolationChar) {
@@ -138,11 +126,7 @@ export default function (in: Input): Output {
         if (condition_3) {
             const next_skip_until = in.state.offset + 2
 
-            return {
-                ...in.state,
-                skip_until: next_skip_until,
-                mode: Mode.Interpolation
-            }
+            return { ...in.state, skip_until: next_skip_until, mode: Mode.Interpolation }
         }
 
         return in.state
@@ -158,10 +142,7 @@ export default function (in: Input): Output {
             _ => in.state.braces - 1
         }
 
-        return {
-            ...in.state,
-            braces: next_braces
-        }
+        return { ...in.state, braces: next_braces }
     }
 
     if (in.byte == ascii_backtick) {
@@ -169,17 +150,11 @@ export default function (in: Input): Output {
     }
 
     if (in.byte == ascii_double_quote) {
-        return {
-            ...in.state,
-            mode: Mode.InterpolationString
-        }
+        return { ...in.state, mode: Mode.InterpolationString }
     }
 
     if (in.byte == ascii_single_quote) {
-        return {
-            ...in.state,
-            mode: Mode.InterpolationChar
-        }
+        return { ...in.state, mode: Mode.InterpolationChar }
     }
 
     if (in.byte == ascii_slash && in.has_next) {

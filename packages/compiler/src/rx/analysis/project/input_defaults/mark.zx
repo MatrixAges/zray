@@ -2,11 +2,7 @@ import representative from "../../inference/forest/borrowed_root"
 
 import type { Edges } from "../../inference/assignment/model"
 
-export type Input = {
-    edges: Edges,
-    parents: u32[],
-    count: u64
-}
+export type Input = { edges: Edges, parents: u32[], count: u64 }
 
 export type Output = bool[]
 
@@ -15,9 +11,7 @@ export default function (in: Input): Output {
 
     const initial: bool[] = []
 
-    const marked = loop({
-        items: initial
-    }, {
+    const marked = loop({ items: initial }, {
         while: state => state.items.length < count,
         next: state => {
             state.items = state.items.push(false).value
@@ -25,10 +19,7 @@ export default function (in: Input): Output {
         return: state => state.items
     })
 
-    return loop({
-        row: 0,
-        items: marked
-    }, {
+    return loop({ row: 0, items: marked }, {
         while: state => state.row < edges.left.length,
         next: state => {
             const row = state.row

@@ -1,15 +1,9 @@
 import { integer as formatInteger } from "@/printer/text"
 
-export type Input = {
-    prefix: string,
-    serial: u64
-}
+export type Input = { prefix: string, serial: u64 }
 
 export type Output = u8[]
 
 export default function (in: Input): Output {
-    return formatInteger({
-        output: copy(in.prefix.bytes),
-        value: in.serial
-    })
+    return formatInteger({ output: copy(in.prefix.bytes), value: in.serial })
 }

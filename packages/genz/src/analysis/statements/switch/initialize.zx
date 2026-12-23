@@ -20,19 +20,9 @@ export default function (in: Input): Output {
             branch_capture_reference: [],
             branch_error_capture: []
         },
-        tail: {
-            start: 0,
-            count: 0
-        },
-        outer: {
-            tags: [],
-            offsets: []
-        },
-        arms: {
-            value: [],
-            capture: [],
-            result: []
-        },
+        tail: { start: 0, count: 0 },
+        outer: { tags: [], offsets: [] },
+        arms: { value: [], capture: [], result: [] },
         extra: {
             selection_subject: [],
             selection_arms_start: [],
@@ -44,13 +34,7 @@ export default function (in: Input): Output {
     const fallback = in.fallback_start
 
     if (fallback.is_not_null) {
-        return {
-            ...empty,
-            tail: {
-                start: fallback,
-                count: in.fallback_count
-            }
-        }
+        return { ...empty, tail: { start: fallback, count: in.fallback_count } }
     }
 
     if (!in.exhaustive) {
@@ -66,23 +50,13 @@ export default function (in: Input): Output {
     })
 
     if (in.cases.body_start.is_empty) {
-        return {
-            ...empty,
-            outer: row.pick("tags", "offsets"),
-            context.valid: row.valid
-        }
+        return { ...empty, outer: row.pick("tags", "offsets"), context.valid: row.valid }
     }
 
     return {
         ...empty,
         context.valid: row.valid,
-        branches: {
-            ...empty.branches,
-            ...row.pick("tags", "offsets")
-        },
-        tail: {
-            start: in.bases.statement_base,
-            count: 1
-        }
+        branches: { ...empty.branches, ...row.pick("tags", "offsets") },
+        tail: { start: in.bases.statement_base, count: 1 }
     }
 }

@@ -7,34 +7,22 @@
 
     <If on={!$ctx.validate.valid}>
         <Return
-            value={{
-                status: Names.Status.InvalidOrigin,
-                types: []
-            }}
+            value={{ status: Names.Status.InvalidOrigin, types: [] }}
         />
     </If>
 
     <Call
         fn="types"
-        in={{
-            source: $in,
-            positions: $ctx.validate.positions
-        }}
+        in={{ source: $in, positions: $ctx.validate.positions }}
     />
 
     <If on={!$ctx.types.valid}>
         <Return
-            value={{
-                status: Names.Status.MissingOrigin,
-                types: []
-            }}
+            value={{ status: Names.Status.MissingOrigin, types: [] }}
         />
     </If>
 
     <Return
-        value={{
-            status: Names.Status.Valid,
-            types: $ctx.types.names
-        }}
+        value={{ status: Names.Status.Valid, types: $ctx.types.names }}
     />
 </Module>

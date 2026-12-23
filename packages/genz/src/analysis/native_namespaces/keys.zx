@@ -18,18 +18,14 @@ export default function (in: Input): Output {
     }, {
         while: current => current.index < current.modules.specifiers.length,
         next: current => {
-            current.names = current.names.push(key({
-                modules: current.modules,
-                index: current.index
-            })).value
+            current.names = current.names.push(
+                key({ modules: current.modules, index: current.index })
+            ).value
             current.scoped =
                 current.scoped || current.modules.identities[current.index].is_not_null
             current.index += 1
         }
     })
 
-    return {
-        names: result.names.sort().value,
-        scoped: result.scoped
-    }
+    return { names: result.names.sort().value, scoped: result.scoped }
 }

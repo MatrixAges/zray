@@ -9,15 +9,9 @@ import staticLength from "./static_length"
 import type { Expressions } from "core/expression_table/model"
 import type { Alias, Fact, PathKey } from "./model"
 
-export type Output = {
-    aliases: Alias[],
-    facts: Fact[]
-}
+export type Output = { aliases: Alias[], facts: Fact[] }
 
-export type Input = Output & {
-    expressions: Expressions,
-    id: u64
-}
+export type Input = Output & { expressions: Expressions, id: u64 }
 
 export default function (in: Input): Output {
     const { expressions, aliases, facts } = in
@@ -33,10 +27,7 @@ export default function (in: Input): Output {
     const id = initial.value
     const tuple = expressions.kinds[id] == ExpressionKind.Tuple
 
-    const base: Output = {
-        aliases,
-        facts
-    }
+    const base: Output = { aliases, facts }
 
     if (!tuple && expressions.kinds[id] != ExpressionKind.Object) {
         return base
@@ -48,25 +39,15 @@ export default function (in: Input): Output {
     const condition = expressions.extra[start + 1]
     const body = expressions.extra[start + 5]
 
-    return loop({
-        ...base,
-        pos: 0
-    }, {
+    return loop({ ...base, pos: 0 }, {
         while: s => s.pos < count,
         next: s => {
             const row = first + s.pos
             const field = tuple ? integers.narrow(s.pos) : expressions.extra[row + 1]
             const value = expressions.extra[tuple ? row : row + 1 + count]
-            const origin = source({
-                expressions,
-                aliases,
-                id: value
-            })
+            const origin = source({ expressions, aliases, id: value })
 
-            const length = staticLength({
-                expressions,
-                id: origin.value
-            })
+            const length = staticLength({ expressions, id: origin.value })
 
             const aggregate =
                 expressions.kinds[origin.value] == ExpressionKind.Tuple ||
@@ -98,29 +79,19 @@ export default function (in: Input): Output {
 
                     s.facts = s.facts.push(fact).value.push({
                         ...fact,
-                        arr: {
-                            ...key,
-                            symbol: condition
-                        }
+                        arr: { ...key, symbol: condition }
                     }).value
                 } else {
                     s.aliases = s.aliases.push({
                         symbol: param,
                         field,
                         value
-                    }).value.push({
-                        symbol: condition,
-                        field,
-                        value
-                    }).value
+                    }).value.push({ symbol: condition, field, value }).value
                 }
             }
 
             s.pos += 1
         },
-        return: s => ({
-            aliases: s.aliases,
-            facts: s.facts
-        })
+        return: s => ({ aliases: s.aliases, facts: s.facts })
     })
 }

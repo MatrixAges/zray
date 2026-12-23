@@ -30,11 +30,7 @@ export type Input = {
     overwrite: bool
 }
 
-export type Output = {
-    syms: Symbols,
-    exprs: Expressions,
-    body_id: u32
-}
+export type Output = { syms: Symbols, exprs: Expressions, body_id: u32 }
 
 export default function (in: Input): Output {
     const data = in.data
@@ -189,11 +185,7 @@ export default function (in: Input): Output {
         borrows: [false, false]
     })
 
-    return {
-        syms: nh_sym.table,
-        exprs: body.table,
-        body_id: body.id
-    }
+    return { syms: nh_sym.table, exprs: body.table, body_id: body.id }
 }
 
 function buildManyStep(
@@ -226,18 +218,18 @@ function buildManyStep(
             no: cur_ids2.id
         })
 
-        return obj3(fin_ids.table, adp.many_loop_type, [
-            spec.next_ent_set,
-            fin_ids.id,
-            spec.next_pos
-        ])
+        return obj3(
+            fin_ids.table,
+            adp.many_loop_type,
+            [spec.next_ent_set, fin_ids.id, spec.next_pos]
+        )
     }
 
-    const yes_obj = obj3(spec.exprs, adp.many_loop_type, [
-        spec.next_ent_set,
-        spec.next_ids_push,
-        spec.next_pos
-    ])
+    const yes_obj = obj3(
+        spec.exprs,
+        adp.many_loop_type,
+        [spec.next_ent_set, spec.next_ids_push, spec.next_pos]
+    )
 
     const keep_ent = fldNode(yes_obj.table, {
         target: spec.body_ref,
@@ -253,11 +245,11 @@ function buildManyStep(
         tuple: false
     })
 
-    const no_obj = obj3(keep_ids.table, adp.many_loop_type, [
-        keep_ent.id,
-        keep_ids.id,
-        spec.next_pos
-    ])
+    const no_obj = obj3(
+        keep_ids.table,
+        adp.many_loop_type,
+        [keep_ent.id, keep_ids.id, spec.next_pos]
+    )
 
     return conditional({
         table: no_obj.table,
@@ -279,10 +271,11 @@ function sym(table: Symbols, name: string, type_id: u32): { table: Symbols, id: 
     })
 }
 
-function refNode(table: Expressions, sym_id: u32, type_id: u32): {
+function refNode(
     table: Expressions,
-    id: u32
-} {
+    sym_id: u32,
+    type_id: u32
+): { table: Expressions, id: u32 } {
     return valueExpr({
         table,
         metadata: { type_id, span_start: 0, span_end: 0 },
@@ -306,10 +299,11 @@ function fldNode(table: Expressions, spec: {
     })
 }
 
-function obj3(table: Expressions, type_id: u32, values: u32[]): {
+function obj3(
     table: Expressions,
-    id: u32
-} {
+    type_id: u32,
+    values: u32[]
+): { table: Expressions, id: u32 } {
     const empty_u: u32[] = []
 
     return objectExpr({

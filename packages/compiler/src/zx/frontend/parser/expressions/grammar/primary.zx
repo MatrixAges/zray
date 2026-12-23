@@ -64,20 +64,12 @@ export default function (in: Input): Output {
         tree: in.tree,
         types: in.types,
         frames: in.frames,
-        control: {
-            ...in.control,
-            depth,
-            primary_start: start
-        }
+        control: { ...in.control, depth, primary_start: start }
     }
 
     if (state.control.token.word == Keyword.Match) {
         const continuation = {
-            ...frame({
-                kind: FrameKind.MatchSubject,
-                start,
-                depth
-            }),
+            ...frame({ kind: FrameKind.MatchSubject, start, depth }),
             head: state.control.scratch.length
         }
 
@@ -121,11 +113,7 @@ export default function (in: Input): Output {
 
     if (unary) {
         const continuation = {
-            ...frame({
-                kind: FrameKind.Unary,
-                start,
-                depth
-            }),
+            ...frame({ kind: FrameKind.Unary, start, depth }),
             flag: sym == Symbol.Minus,
             operator: sym == Symbol.Tilde ? Operator.BitNot : Operator.None
         }
@@ -152,23 +140,13 @@ export default function (in: Input): Output {
                     1].lexed.tokens
         }
 
-        if (isLambda({
-            tokens,
-            index: state.control.index
-        })) {
-            return startLambda({
-                state,
-                updating: false
-            })
+        if (isLambda({ tokens, index: state.control.index })) {
+            return startLambda({ state, updating: false })
         }
     }
 
     if (state.control.token.symbol == Symbol.OpenParen) {
-        const continuation = frame({
-            kind: FrameKind.Group,
-            start,
-            depth
-        })
+        const continuation = frame({ kind: FrameKind.Group, start, depth })
 
         const frames = state.frames.push(continuation).value
 
@@ -192,11 +170,7 @@ export default function (in: Input): Output {
     }
 
     if (state.control.token.symbol == Symbol.Hash) {
-        return startMap({
-            state,
-            start,
-            depth
-        })
+        return startMap({ state, start, depth })
     }
 
     if (

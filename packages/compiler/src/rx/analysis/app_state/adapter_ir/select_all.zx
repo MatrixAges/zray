@@ -22,10 +22,7 @@ import type { Expressions } from "core/expression_table/model"
 import type { Symbols } from "core/symbol_table/model"
 import type { Env, Program as Out, ResolvedInput } from "./model"
 
-export type Input = {
-    data: ResolvedInput,
-    env: Env
-}
+export type Input = { data: ResolvedInput, env: Env }
 
 export type Output = Out
 
@@ -258,10 +255,7 @@ export default function (in: Input): Output {
     })
 }
 
-function sym(table: Symbols, name: string, type_id: u32): {
-    table: Symbols,
-    id: u32
-} {
+function sym(table: Symbols, name: string, type_id: u32): { table: Symbols, id: u32 } {
     return symbolAppend({
         table,
         name,
@@ -272,10 +266,11 @@ function sym(table: Symbols, name: string, type_id: u32): {
     })
 }
 
-function refNode(table: Expressions, sym_id: u32, type_id: u32): {
+function refNode(
     table: Expressions,
-    id: u32
-} {
+    sym_id: u32,
+    type_id: u32
+): { table: Expressions, id: u32 } {
     return valueExpr({
         table,
         metadata: { type_id, span_start: 0, span_end: 0 },

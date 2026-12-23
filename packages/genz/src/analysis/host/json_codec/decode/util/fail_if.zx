@@ -4,32 +4,19 @@ import fail from "./fail"
 
 import type { State } from "../model"
 
-export type Input = {
-    state: State,
-    condition: u32,
-    error: string
-}
+export type Input = { state: State, condition: u32, error: string }
 
 export type Output = State
 
 export default function (in: Input): Output {
     const sc = open(in.state.statements)
 
-    const fl = fail({
-        state: {
-            ...in.state,
-            statements: sc.state
-        },
-        error: in.error
-    })
+    const fl = fail({ state: { ...in.state, statements: sc.state }, error: in.error })
 
     return {
         ...fl,
         statements: branch({
-            scope: {
-                ...sc,
-                state: fl.statements
-            },
+            scope: { ...sc, state: fl.statements },
             condition: in.condition
         })
     }

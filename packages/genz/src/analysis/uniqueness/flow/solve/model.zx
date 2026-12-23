@@ -9,9 +9,7 @@ import type { Input as Initial, Plan as InitialRows } from "../initial/model"
 
 export type Rows = InitialRows
 
-export type Saved = Summary & {
-    used: bool
-}
+export type Saved = Summary & { used: bool }
 
 export type Memo = Index & {
     rows: Saved[],
@@ -20,11 +18,7 @@ export type Memo = Index & {
     little_endian: bool
 }
 
-export type Bodies = Functions & {
-    control: Control[],
-    roots: u32?[],
-    symbols: Symbols[]
-}
+export type Bodies = Functions & { control: Control[], roots: u32?[], symbols: Symbols[] }
 
 export type Input = {
     functions: Bodies,
@@ -38,22 +32,11 @@ export type Input = {
     memo?: Memo
 }
 
-export type MemoUpdate = {
-    key: u8[],
-    hit: bool,
-    row?: u32
-}
+export type MemoUpdate = { key: u8[], hit: bool, row?: u32 }
 
-export type MemoWrite = {
-    key: u8[],
-    rows: Summary
-}
+export type MemoWrite = { key: u8[], rows: Summary }
 
-export type Output = Rows & {
-    keep: u32[],
-    publish: MemoWrite[],
-    publication?: BatchPlan
-}
+export type Output = Rows & { keep: u32[], publish: MemoWrite[], publication?: BatchPlan }
 
 export type LayeredWork = {
     input: Input,
@@ -80,15 +63,9 @@ export type VisitBody = {
     rows: Rows
 }
 
-export type Body = VisitBody & {
-    memo?: Memo
-}
+export type Body = VisitBody & { memo?: Memo }
 
-export type Visit = {
-    index: u32,
-    rows: Visited,
-    memo?: MemoUpdate
-}
+export type Visit = { index: u32, rows: Visited, memo?: MemoUpdate }
 
 export type LayeredTail = {
     ends: u64[],
@@ -98,10 +75,7 @@ export type LayeredTail = {
     publish: MemoWrite[]
 }
 
-export type OpenLayer = {
-    tail: LayeredTail,
-    batch: Work
-}
+export type OpenLayer = { tail: LayeredTail, batch: Work }
 
 export type Work = {
     input: Input,

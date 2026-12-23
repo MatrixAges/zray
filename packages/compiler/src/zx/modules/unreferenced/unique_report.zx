@@ -29,11 +29,7 @@ function paths(items: string[]): string[] {
     const seen: Set<string> = Set.empty()
     const rows: string[] = []
 
-    return loop({
-        i: 0,
-        seen,
-        rows
-    }, {
+    return loop({ i: 0, seen, rows }, {
         while: s => s.i < items.length,
         next: s => {
             const path = items[s.i]
@@ -53,11 +49,7 @@ function references(items: CollectorReference[], sep: string): CollectorReferenc
     const seen: Set<string> = Set.empty()
     const rows: CollectorReference[] = []
 
-    return loop({
-        i: 0,
-        seen,
-        rows
-    }, {
+    return loop({ i: 0, seen, rows }, {
         while: s => s.i < items.length,
         next: s => {
             const item = items[s.i]

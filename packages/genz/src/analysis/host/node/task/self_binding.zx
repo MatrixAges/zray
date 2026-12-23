@@ -13,41 +13,23 @@ import { data_name, self_name, selfParameter } from "../context"
 
 import type { ModelState as Input, ModelState as State } from "../../tree"
 
-export type Output = {
-    state: State,
-    data_type: u32
-}
+export type Output = { state: State, data_type: u32 }
 
 export default function (in: Input): Output {
     const self = selfParameter(in.ast)
 
-    const opaque = primitive({
-        state: self.state.context,
-        value: P.Anyopaque
-    })
+    const opaque = primitive({ state: self.state.context, value: P.Anyopaque })
 
-    const pointed = pointer({
-        state: opaque.state,
-        value: opaque.id
-    })
+    const pointed = pointer({ state: opaque.state, value: opaque.id })
 
     const nullable = optional({
-        state: {
-            ...self.state,
-            context: pointed.state
-        },
+        state: { ...self.state, context: pointed.state },
         value: pointed.id
     })
 
-    const data = path({
-        state: nullable.state.context,
-        path: [data_name]
-    })
+    const data = path({ state: nullable.state.context, path: [data_name] })
 
-    const unwrapped = unwrap({
-        state: data.state,
-        value: data.id
-    })
+    const unwrapped = unwrap({ state: data.state, value: data.id })
 
     const aligned = builtin({
         state: unwrapped.state,

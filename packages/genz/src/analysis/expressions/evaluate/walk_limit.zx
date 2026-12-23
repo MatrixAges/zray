@@ -13,15 +13,9 @@ import { failure } from "../../intrinsics/guard"
 import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Unary } from "./operator"
 
-export type Input = Unary.Omit("operand") & {
-    emit: EmitState,
-    value: u32
-}
+export type Input = Unary.Omit("operand") & { emit: EmitState, value: u32 }
 
-export type Output = {
-    emit: EmitState,
-    value: u32
-}
+export type Output = { emit: EmitState, value: u32 }
 
 export default function (in: Input): Output {
     const { emit } = in
@@ -29,16 +23,10 @@ export default function (in: Input): Output {
     const origin = emitOrigin(emit)
     const start = initialize(origin)
 
-    const label = fresh({
-        serial: start.serial,
-        prefix: "zx_walk_limit_"
-    })
+    const label = fresh({ serial: start.serial, prefix: "zx_walk_limit_" })
 
     const failed = failure({
-        context: {
-            ...start,
-            serial: label.serial
-        },
+        context: { ...start, serial: label.serial },
         name: walk_depth_exceeded.bytes
     })
 
@@ -85,15 +73,9 @@ export default function (in: Input): Output {
                 variables: wrapped.state.variables,
                 ownership: AstPayloadOwnership.Owned
             },
-            effects: effects([
-                wrapped.state.serial,
-                false
-            ])
+            effects: effects([wrapped.state.serial, false])
         }
     })
 
-    return {
-        emit: published.state,
-        value: wrapped.id
-    }
+    return { emit: published.state, value: wrapped.id }
 }

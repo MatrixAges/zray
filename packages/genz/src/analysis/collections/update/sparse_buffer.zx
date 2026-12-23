@@ -37,11 +37,7 @@ export default function (in: Input): Output {
         right: in.count
     })
 
-    const pointer = field({
-        state: enough.state,
-        target: in.column,
-        name: "ptr"
-    })
+    const pointer = field({ state: enough.state, target: in.column, name: "ptr" })
 
     const writable = builtin({
         state: pointer.state,
@@ -49,11 +45,7 @@ export default function (in: Input): Output {
         arguments: [pointer.id]
     })
 
-    const reuse = slice({
-        state: writable.state,
-        target: writable.id,
-        end: in.count
-    })
+    const reuse = slice({ state: writable.state, target: writable.id, end: in.count })
 
     const missing = undefinedValue(reuse.state)
 
@@ -98,10 +90,7 @@ export default function (in: Input): Output {
         emit: allocated.emit,
         context: allocated.context,
         statements: branch({
-            scope: {
-                ...scope,
-                state: allocated.statements
-            },
+            scope: { ...scope, state: allocated.statements },
             condition: grow.id
         })
     }

@@ -9,21 +9,11 @@ export type Input = State
 export type Output = State
 
 export default function (in: Input): Output {
-    const key_id = identifier({
-        state: in.context,
-        name: "key"
-    })
+    const key_id = identifier({ state: in.context, name: "key" })
 
     const wyhash_ty = stdPath({
-        state: {
-            ...in,
-            context: key_id.state,
-            valid: in.valid && key_id.state.valid
-        },
-        parts: [
-            "hash",
-            "Wyhash"
-        ]
+        state: { ...in, context: key_id.state, valid: in.valid && key_id.state.valid },
+        parts: ["hash", "Wyhash"]
     })
 
     const init_call = methodCall({
@@ -33,15 +23,9 @@ export default function (in: Input): Output {
         arguments: [in.symbols.zero]
     })
 
-    const hasher_id = identifier({
-        state: init_call.state.context,
-        name: "hasher"
-    })
+    const hasher_id = identifier({ state: init_call.state.context, name: "hasher" })
 
-    const hasher_addr = address({
-        state: hasher_id.state,
-        value: hasher_id.id
-    })
+    const hasher_addr = address({ state: hasher_id.state, value: hasher_id.id })
 
     const call_into = callId({
         state: {
@@ -50,10 +34,7 @@ export default function (in: Input): Output {
             valid: init_call.state.valid && hasher_addr.state.valid
         },
         name: "hashInto",
-        arguments: [
-            hasher_addr.id,
-            key_id.id
-        ]
+        arguments: [hasher_addr.id, key_id.id]
     })
 
     const final_call = methodCall({
@@ -66,37 +47,17 @@ export default function (in: Input): Output {
     const s_pre = final_call.state
     const body_start = stmtPos(s_pre)
 
-    const c1 = variable({
-        state: s_pre.context,
-        name: "hasher",
-        value: init_call.id
-    })
+    const c1 = variable({ state: s_pre.context, name: "hasher", value: init_call.id })
 
-    const c2 = expressionStatement({
-        state: c1,
-        value: call_into.id
-    })
+    const c2 = expressionStatement({ state: c1, value: call_into.id })
+    const c3 = result({ state: c2, value: final_call.id })
 
-    const c3 = result({
-        state: c2,
-        value: final_call.id
-    })
-
-    const s_body: State = {
-        ...s_pre,
-        context: c3,
-        valid: s_pre.valid && c3.valid
-    }
+    const s_body: State = { ...s_pre, context: c3, valid: s_pre.valid && c3.valid }
 
     return addFn({
         state: s_body,
         name: "hashKey",
-        params: [
-            {
-                name: "key",
-                value: in.symbols.k
-            }
-        ],
+        params: [{ name: "key", value: in.symbols.k }],
         return_type: in.symbols.u64_prim,
         body_start,
         body_count: stmtPos(s_body) - body_start,

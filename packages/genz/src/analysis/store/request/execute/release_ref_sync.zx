@@ -24,55 +24,27 @@ export default function (in: Input): Output {
         name: ref_sync_held_name.bytes
     })
 
-    const no = boolean({
-        state: held.state,
-        value: false
-    })
+    const no = boolean({ state: held.state, value: false })
 
-    const parent = field({
-        state: no.state,
-        target: in.self,
-        name: parent_name.bytes
-    })
+    const parent = field({ state: no.state, target: in.self, name: parent_name.bytes })
 
     const unlock = invoke({
         state: parent.state,
         target: parent.id,
-        path: [
-            ref_sync_lock_name,
-            "unlock"
-        ],
+        path: [ref_sync_lock_name, "unlock"],
         arguments: []
     })
 
     const sc = open(in.statements)
 
-    const s1 = assignment({
-        state: sc.state,
-        target: held.id,
-        value: no.id
-    })
+    const s1 = assignment({ state: sc.state, target: held.id, value: no.id })
 
-    const s2 = evaluate({
-        state: s1,
-        value: unlock.id,
-        discard: false
-    })
+    const s2 = evaluate({ state: s1, value: unlock.id, discard: false })
 
-    const br = branch({
-        scope: {
-            ...sc,
-            state: s2
-        },
-        condition: held.id
-    })
+    const br = branch({ scope: { ...sc, state: s2 }, condition: held.id })
 
     return method({
-        state: {
-            ...in,
-            context: unlock.state,
-            statements: br
-        },
+        state: { ...in, context: unlock.state, statements: br },
         name: release_ref_sync_name.bytes,
         names: [self_name.bytes],
         types: [in.request_pointer],

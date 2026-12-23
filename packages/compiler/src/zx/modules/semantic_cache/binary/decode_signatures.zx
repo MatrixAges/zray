@@ -13,10 +13,7 @@ import type { Stream } from "./model"
 
 export type Input = Stream
 
-export type Output = {
-    stream: Stream,
-    signatures: Table
-}
+export type Output = { stream: Stream, signatures: Table }
 
 export default function (in: Input): Output {
     const input_types = readU32s(in)
@@ -50,11 +47,7 @@ export default function (in: Input): Output {
     const input_flags = readBools(ext_exports.stream)
     const empty_inputs: Names?[] = []
 
-    const inputs_res = loop({
-        index: 0,
-        stream: input_flags.stream,
-        items: empty_inputs
-    }, {
+    const inputs_res = loop({ index: 0, stream: input_flags.stream, items: empty_inputs }, {
         while: state => state.stream.valid && state.index < input_flags.values.length,
         next: state => {
             if (input_flags.values[state.index]) {
@@ -76,11 +69,7 @@ export default function (in: Input): Output {
     const error_flags = readBools(inputs_res.stream)
     const empty_errors: Errors[] = []
 
-    const errors_res = loop({
-        index: 0,
-        stream: error_flags.stream,
-        items: empty_errors
-    }, {
+    const errors_res = loop({ index: 0, stream: error_flags.stream, items: empty_errors }, {
         while: state => state.stream.valid && state.index < error_flags.values.length,
         next: state => {
             if (error_flags.values[state.index]) {

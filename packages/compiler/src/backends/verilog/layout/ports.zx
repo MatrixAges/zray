@@ -13,16 +13,10 @@ export default function (in: Input): Output {
 
     const initial: string[] = []
 
-    const collected = loop({
-        row: 0,
-        parts: initial
-    }, {
+    const collected = loop({ row: 0, parts: initial }, {
         while: state => state.row < ports.count,
         next: state => {
-            const width: u64 = readU16({
-                ...ports.widths,
-                row: state.row
-            })
+            const width: u64 = readU16({ ...ports.widths, row: state.row })
             const name = (memory.readTextColumn(ports.names, state.row, false).or_empty)
             const line = `${prefix}${width - 1}${range_separator}${name}${port_end}`
 

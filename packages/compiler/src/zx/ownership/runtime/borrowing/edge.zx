@@ -11,10 +11,7 @@ export type Input = {
     permanent: bool
 }
 
-export type Output = {
-    found: bool,
-    expression: u64
-}
+export type Output = { found: bool, expression: u64 }
 
 export default function (in: Input): Output {
     const { expressions, index, permanent } = in
@@ -124,17 +121,11 @@ export default function (in: Input): Output {
             - and (valid_operation)
         )
 
-        return {
-            found,
-            expression: initial.is_not_null ? initial : 0
-        }
+        return { found, expression: initial.is_not_null ? initial : 0 }
     }
 
     if (index.is_not_zero) {
-        return {
-            found: false,
-            expression: 0
-        }
+        return { found: false, expression: 0 }
     }
 
     const operand: u32? = match kind {
@@ -154,8 +145,5 @@ export default function (in: Input): Output {
         _ => null
     }
 
-    return {
-        found: operand.is_not_null,
-        expression: operand.is_not_null ? operand : 0
-    }
+    return { found: operand.is_not_null, expression: operand.is_not_null ? operand : 0 }
 }

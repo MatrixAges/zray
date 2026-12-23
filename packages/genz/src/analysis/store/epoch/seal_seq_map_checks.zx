@@ -46,73 +46,38 @@ export default function (in: Input): Output {
     const ent_ft = builtin({
         state: in.context,
         name: Builtin.FieldType,
-        arguments: [
-            t_id,
-            in.s_ent
-        ]
+        arguments: [t_id, in.s_ent]
     })
 
     const ent_t = standard({
         state: ent_ft.state,
-        path: [
-            "meta",
-            "Elem"
-        ],
+        path: ["meta", "Elem"],
         arguments: [ent_ft.id],
         fallible: false
     })
 
-    const s_key = text({
-        state: ent_t.state,
-        kind: K.String,
-        value: "key"
-    })
-
-    const s_val = text({
-        state: s_key.state,
-        kind: K.String,
-        value: "val"
-    })
+    const s_key = text({ state: ent_t.state, kind: K.String, value: "key" })
+    const s_val = text({ state: s_key.state, kind: K.String, value: "val" })
 
     const k_t = builtin({
         state: s_val.state,
         name: Builtin.FieldType,
-        arguments: [
-            ent_t.id,
-            s_key.id
-        ]
+        arguments: [ent_t.id, s_key.id]
     })
 
     const v_t = builtin({
         state: k_t.state,
         name: Builtin.FieldType,
-        arguments: [
-            ent_t.id,
-            s_val.id
-        ]
+        arguments: [ent_t.id, s_val.id]
     })
 
-    const k_comp_raw = isCompound({
-        context: v_t.state,
-        ty_id: k_t.id,
-        lits
-    })
+    const k_comp_raw = isCompound({ context: v_t.state, ty_id: k_t.id, lits })
 
-    const ct_k_comp = comptime({
-        state: k_comp_raw.state,
-        value: k_comp_raw.id
-    })
+    const ct_k_comp = comptime({ state: k_comp_raw.state, value: k_comp_raw.id })
 
-    const v_comp_raw = isCompound({
-        context: ct_k_comp.state,
-        ty_id: v_t.id,
-        lits
-    })
+    const v_comp_raw = isCompound({ context: ct_k_comp.state, ty_id: v_t.id, lits })
 
-    const ct_v_comp = comptime({
-        state: v_comp_raw.state,
-        value: v_comp_raw.id
-    })
+    const ct_v_comp = comptime({ state: v_comp_raw.state, value: v_comp_raw.id })
 
     const kv_or = binary({
         state: ct_v_comp.state,
@@ -121,16 +86,9 @@ export default function (in: Input): Output {
         right: v_comp_raw.id
     })
 
-    const ct_kv_comp = comptime({
-        state: kv_or.state,
-        value: kv_or.id
-    })
+    const ct_kv_comp = comptime({ state: kv_or.state, value: kv_or.id })
 
-    const v_entries = field({
-        state: ct_kv_comp.state,
-        target: val_id,
-        name: "entries"
-    })
+    const v_entries = field({ state: ct_kv_comp.state, target: val_id, name: "entries" })
 
     const ent_at = subscript({
         state: v_entries.state,
@@ -138,52 +96,27 @@ export default function (in: Input): Output {
         index: idx_id
     })
 
-    const ent_k = field({
-        state: ent_at.state,
-        target: ent_at.id,
-        name: "key"
-    })
+    const ent_k = field({ state: ent_at.state, target: ent_at.id, name: "key" })
+    const ent_v = field({ state: ent_k.state, target: ent_at.id, name: "val" })
 
-    const ent_v = field({
-        state: ent_k.state,
-        target: ent_at.id,
-        name: "val"
-    })
-
-    const ent_k_addr = address({
-        state: ent_v.state,
-        value: ent_k.id
-    })
-
-    const ent_v_addr = address({
-        state: ent_k_addr.state,
-        value: ent_v.id
-    })
+    const ent_k_addr = address({ state: ent_v.state, value: ent_k.id })
+    const ent_v_addr = address({ state: ent_k_addr.state, value: ent_v.id })
 
     const seal_k = call({
         state: ent_v_addr.state,
         callee: seal_fn,
-        arguments: [
-            k_t.id,
-            ent_k_addr.id
-        ],
+        arguments: [k_t.id, ent_k_addr.id],
         fallible: false
     })
 
     const seal_v = call({
         state: seal_k.state,
         callee: seal_fn,
-        arguments: [
-            v_t.id,
-            ent_v_addr.id
-        ],
+        arguments: [v_t.id, ent_v_addr.id],
         fallible: false
     })
 
-    const ssf_fn = identifier({
-        state: seal_v.state,
-        name: "sealStructFields"
-    })
+    const ssf_fn = identifier({ state: seal_v.state, name: "sealStructFields" })
 
     return {
         context: ssf_fn.state,

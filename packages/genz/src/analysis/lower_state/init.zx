@@ -66,11 +66,7 @@ export default function (in: Input): Output {
         serial: 0,
         pending_name: in.pending_name ?? "zx_pending",
         reference_storage: [],
-        env: in.env ?? {
-            queries: [],
-            expression_types: [],
-            has_construct: false
-        },
+        env: in.env ?? { queries: [], expression_types: [], has_construct: false },
         flags: in.flags ?? emptyFlags({})
     }
 }
@@ -82,10 +78,7 @@ function toBytesList(items: string[]): u8[][] {
 
     const init: u8[][] = Array.withCapacity(items.length)
 
-    return loop({
-        idx: 0,
-        out: init
-    }, {
+    return loop({ idx: 0, out: init }, {
         while: s => s.idx < items.length,
         next: s => {
             s.out = s.out.push(items[s.idx].bytes).value

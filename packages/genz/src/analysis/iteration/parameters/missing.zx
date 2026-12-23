@@ -5,11 +5,7 @@ import type { Pair as Input, Missing as Output } from "./model"
 export default function (in: Input): Output {
     const { keys, buckets } = in.index
 
-    const condition = lookup({
-        keys,
-        buckets,
-        key: in.condition
-    }).is_null
+    const condition = lookup({ keys, buckets, key: in.condition }).is_null
 
     const step = in.step != in.condition && lookup({
         keys,
@@ -17,8 +13,5 @@ export default function (in: Input): Output {
         key: in.step
     }).is_null
 
-    return {
-        condition,
-        step
-    }
+    return { condition, step }
 }

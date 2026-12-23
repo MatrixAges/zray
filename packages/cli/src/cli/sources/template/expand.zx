@@ -8,11 +8,7 @@ import resolveReference from "./resolve_reference"
 import type { TemplateFile, TemplateOrigin } from "./model"
 import type { Output as Expanded, TemplateRequest } from "./model"
 
-export type Input = {
-    owner: string,
-    request: TemplateRequest,
-    files: TemplateFile[]
-}
+export type Input = { owner: string, request: TemplateRequest, files: TemplateFile[] }
 
 export type Output = Expanded
 
@@ -69,20 +65,13 @@ export default function (in: Input): Output {
 
                     state.parts = state.parts.push(prefix).value
                         .push(backtick).value
-                        .push(
-                            existing.source
-                        ).value
-                        .push(
-                            backtick
-                        ).value
+                        .push(existing.source).value
+                        .push(backtick).value
                     state.origins = state.origins.push({
                         path: target.path,
                         source: existing.source,
                         reference: reference.span,
-                        expanded: {
-                            start,
-                            end
-                        }
+                        expanded: { start, end }
                     }).value
 
                     state.offset = reference.span.end
@@ -95,9 +84,7 @@ export default function (in: Input): Output {
     })
 
     if (!expanded.valid) {
-        return {
-            files
-        }
+        return { files }
     }
 
     const suffix = borrowU8Range(

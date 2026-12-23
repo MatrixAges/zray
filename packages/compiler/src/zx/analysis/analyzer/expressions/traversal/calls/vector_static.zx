@@ -22,16 +22,10 @@ export default function (in: Input): Output {
         index: node.first
     })
 
-    const hint = payload({
-        types: in.state.types,
-        expected: in.expected
-    })
+    const hint = payload({ types: in.state.types, expected: in.expected })
 
     const target = row({
-        tables: {
-            base: in.state.types.context.base,
-            delta: in.state.types.delta
-        },
+        tables: { base: in.state.types.context.base, delta: in.state.types.delta },
         id: hint.or_zero
     })
 

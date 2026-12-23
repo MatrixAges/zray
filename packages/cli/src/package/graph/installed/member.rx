@@ -15,19 +15,14 @@
 
     <If on={$ctx.find_member.is_null}>
         <Return
-            value={{
-                status: Project.Status.LockFileOutdated
-            }}
+            value={{ status: Project.Status.LockFileOutdated }}
         />
 
         <Else>
             <Return
                 value={{
                     status: Project.Status.Valid,
-                    row: {
-                        path: $ctx.realpath,
-                        member: $ctx.find_member
-                    }
+                    row: { path: $ctx.realpath, member: $ctx.find_member }
                 }}
             />
         </Else>

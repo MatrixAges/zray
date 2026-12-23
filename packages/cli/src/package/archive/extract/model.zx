@@ -13,14 +13,9 @@ export type Input = {
     maximum_name: u64
 }
 
-export type Claimed = {
-    index: Index
-}
+export type Claimed = { index: Index }
 
-export type AdmitInput = {
-    claimed: Claimed,
-    path: string
-}
+export type AdmitInput = { claimed: Claimed, path: string }
 
 export enum Action {
     Skip,
@@ -36,14 +31,9 @@ export type Entry = {
     next: u64
 }
 
-export type ReadInput = Input.Pick("source", "names", "maximum_name") & {
-    offset: u64
-}
+export type ReadInput = Input.Pick("source", "names", "maximum_name") & { offset: u64 }
 
-export type ReadResult = {
-    status: Status,
-    entry?: Entry
-}
+export type ReadResult = { status: Status, entry?: Entry }
 
 export type Classified = {
     status: Status,
@@ -53,27 +43,12 @@ export type Classified = {
     executable: bool
 }
 
-export type File = {
-    path: string,
-    sha256: string,
-    executable: bool
-}
+export type File = { path: string, sha256: string, executable: bool }
 
-export type Output = {
-    status: Status,
-    files: File[]
-}
+export type Output = { status: Status, files: File[] }
 
-export type Payload = Gzip & {
-    bytes: u8[],
-    names: string
-}
+export type Payload = Gzip & { bytes: u8[], names: string }
 
-export type Archive = Input.Pick("directory", "maximum_name") & {
-    payload: Payload
-}
+export type Archive = Input.Pick("directory", "maximum_name") & { payload: Payload }
 
-export type Step = Input & Output & {
-    offset: u64,
-    running: bool
-}
+export type Step = Input & Output & { offset: u64, running: bool }

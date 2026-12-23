@@ -2,20 +2,11 @@ import type { Contracts } from "core/contract_table/model"
 import type { Expressions } from "core/expression_table/model"
 import type { ReferenceColumn } from "memory/columns"
 
-export type Body = {
-    expressions: Expressions,
-    contracts: Contracts
-}
+export type Body = { expressions: Expressions, contracts: Contracts }
 
-export type Functions = {
-    expressions: Expressions[],
-    contracts: Contracts[]
-}
+export type Functions = { expressions: Expressions[], contracts: Contracts[] }
 
-export type State = {
-    needed: bool[],
-    count: u64
-}
+export type State = { needed: bool[], count: u64 }
 
 export type RootLayout = {
     expressions: u64,
@@ -27,31 +18,14 @@ export type RootLayout = {
     expression_width: u64
 }
 
-export type RootRows = {
-    programs: ReferenceColumn,
-    layout: RootLayout
-}
+export type RootRows = { programs: ReferenceColumn, layout: RootLayout }
 
-export type Input = {
-    functions: Functions,
-    roots: RootRows,
-    members: u32[]
-}
+export type Input = { functions: Functions, roots: RootRows, members: u32[] }
 
 import type { Input as ThreadInput } from "./thread"
 
-export type Request = {
-    graph?: Input,
-    thread?: ThreadInput
-}
+export type Request = { graph?: Input, thread?: ThreadInput }
 
-export type Response = {
-    state?: State,
-    thread?: bool[]
-}
+export type Response = { state?: State, thread?: bool[] }
 
-export type Imports = Body & {
-    names: string[],
-    members: u32[],
-    native?: string
-}
+export type Imports = Body & { names: string[], members: u32[], native?: string }

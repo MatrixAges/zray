@@ -15,15 +15,8 @@ export type Output = State
 
 export default function (in: Input): Output {
     if (in.state.expression.control.token.symbol != in.symbol) {
-        return fail({
-            state: in.state,
-            code: "syntax",
-            message: in.message
-        })
+        return fail({ state: in.state, code: "syntax", message: in.message })
     }
 
-    return consume({
-        state: in.state,
-        phase: in.phase
-    })
+    return consume({ state: in.state, phase: in.phase })
 }

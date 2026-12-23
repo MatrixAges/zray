@@ -7,17 +7,11 @@ export type Input = {
     type_only: bool
 }
 
-export type Output = {
-    active: bool[],
-    callees: u32[][]
-}
+export type Output = { active: bool[], callees: u32[][] }
 
 export default function (in: Input): Output {
     if (in.roots.is_empty && in.type_only) {
-        return {
-            active: in.local,
-            callees: in.callees
-        }
+        return { active: in.local, callees: in.callees }
     }
 
     const empty_queue: u32[] = []
@@ -95,8 +89,5 @@ export default function (in: Input): Output {
         (edges, index) => reachable[index] ? edges : empty_edges
     ).value
 
-    return {
-        active: reachable,
-        callees
-    }
+    return { active: reachable, callees }
 }

@@ -7,56 +7,34 @@
 
     <Call
         fn="../remap/symbols"
-        in={{
-            source: $in.symbols,
-            mapping: $in.mapping.types
-        }}
+        in={{ source: $in.symbols, mapping: $in.mapping.types }}
     />
 
     <Call
         fn="../remap/expressions"
-        in={{
-            source: $in.expressions,
-            mapping: $in.mapping.types,
-            first: $in.first
-        }}
+        in={{ source: $in.expressions, mapping: $in.mapping.types, first: $in.first }}
     />
 
     <Call
         module="../remap/contracts"
-        in={{
-            source: $in.contracts,
-            mapping: $in.mapping.types,
-            first: $in.first
-        }}
+        in={{ source: $in.contracts, mapping: $in.mapping.types, first: $in.first }}
     />
 
     <Call
         fn="../remap/stores"
-        in={{
-            source: $in.stores,
-            mapping: $in.mapping.types,
-            instance: $in.instance
-        }}
+        in={{ source: $in.stores, mapping: $in.mapping.types, instance: $in.instance }}
     />
 
     <Call fn="@/zx/modules/artifact/materializing/columns.control" in={$in.control} />
 
     <Call
         fn="@/zx/modules/artifact/materializing/metadata"
-        in={{
-            file: $in.header.file,
-            instance: $in.instance,
-            external: $in.external
-        }}
+        in={{ file: $in.header.file, instance: $in.instance, external: $in.external }}
     />
 
     <Return
         value={{
-            header: {
-                ...$ctx.ports,
-                file: $ctx.metadata.file
-            },
+            header: { ...$ctx.ports, file: $ctx.metadata.file },
             symbols: $ctx.symbols,
             expressions: $ctx.expressions,
             contracts: $ctx.contracts,

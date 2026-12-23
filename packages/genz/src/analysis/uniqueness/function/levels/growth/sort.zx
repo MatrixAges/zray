@@ -9,10 +9,7 @@ export default function (in: Input): Output {
         return in
     }
 
-    const ordered = loop({
-        index: 1,
-        sorted: true
-    }, {
+    const ordered = loop({ index: 1, sorted: true }, {
         while: state => state.sorted && state.index < in.length,
         next: state => {
             state.sorted = in[state.index - 1].key <= in[state.index].key
@@ -25,18 +22,12 @@ export default function (in: Input): Output {
         return in
     }
 
-    return loop({
-        items: in.map(row => row).value,
-        index: 1
-    }, {
+    return loop({ items: in.map(row => row).value, index: 1 }, {
         while: state => state.index < state.items.length,
         next: state => {
             const entry = state.items[state.index]
 
-            const shifted = loop({
-                items: state.items,
-                cursor: state.index
-            }, {
+            const shifted = loop({ items: state.items, cursor: state.index }, {
                 while: inner =>
                     inner.cursor.is_positive &&
                     inner.items[inner.cursor - 1].key > entry.key,
@@ -44,10 +35,7 @@ export default function (in: Input): Output {
                     inner.items[inner.cursor] = inner.items[inner.cursor - 1]
                     inner.cursor -= 1
                 },
-                return: inner => ({
-                    items: inner.items,
-                    cursor: inner.cursor
-                })
+                return: inner => ({ items: inner.items, cursor: inner.cursor })
             })
 
             state.items = shifted.items.with(shifted.cursor, entry)

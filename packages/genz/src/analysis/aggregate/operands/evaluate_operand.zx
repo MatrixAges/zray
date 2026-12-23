@@ -11,10 +11,7 @@ import type { Operand, Prepared } from "./lowering/evaluation"
 
 export type Input = [EmitState, Prepared, u32]
 
-export type Output = {
-    emit: EmitState,
-    operand: Operand
-}
+export type Output = { emit: EmitState, operand: Operand }
 
 export default function (in: Input): Output {
     const [emit, prepared, value] = in
@@ -56,10 +53,7 @@ export default function (in: Input): Output {
     const published = emitPublish({
         state: emit,
         publication: {
-            effects: effects([
-                ref.serial,
-                false
-            ]),
+            effects: effects([ref.serial, false]),
             expression: {
                 source: identifier(name),
                 ownership: AstPayloadOwnership.Borrowed

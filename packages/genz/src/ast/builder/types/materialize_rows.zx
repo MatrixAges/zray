@@ -148,10 +148,7 @@ export default function (in: Input): Output {
         sparse_abi_values: abi_sparse ? in.cache.sparse_abi_types : null,
         sparse_abi_layouts: abi_sparse ? in.cache.sparse_abi_layouts : null,
         sparse_shared: shared_sparse ? in.cache.sparse_shared : null,
-        request: {
-            id: effective_id,
-            mode: req_mode
-        }
+        request: { id: effective_id, mode: req_mode }
     })
 
     const result = sharedConstruct(plan)
@@ -268,10 +265,7 @@ function findSparseShared(spec: {
     mode: Mode,
     layout: bool
 }): u32 {
-    return loop({
-        index: 0,
-        found: max_u32
-    }, {
+    return loop({ index: 0, found: max_u32 }, {
         while: s => s.found == max_u32 && s.index < spec.entries.length,
         next: s => {
             const entry = spec.entries[s.index]

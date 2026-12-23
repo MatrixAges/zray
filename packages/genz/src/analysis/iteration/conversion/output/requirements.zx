@@ -6,10 +6,7 @@ import { Requirement } from "./model"
 import type { Plan } from "../model"
 import type { Facts } from "./model"
 
-export type Input = {
-    plan: Plan,
-    facts: Facts
-}
+export type Input = { plan: Plan, facts: Facts }
 
 export type Output = Requirement[]
 
@@ -17,10 +14,7 @@ export default function (in: Input): Output {
     const values: Requirement[] = []
     const facts = in.facts
 
-    return loop({
-        values,
-        index: 0
-    }, {
+    return loop({ values, index: 0 }, {
         while: state => state.index < in.plan.kinds.length,
         next: state => {
             const type_id: u64 = in.plan.types[state.index]

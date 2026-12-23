@@ -5,15 +5,7 @@ import type { FrameParts as Input } from "./output_shape"
 
 export default function (in: Input): Output {
     return {
-        frame: crypto.sha256Parts([
-            in.header.frame,
-            in.modules.frame,
-            in.interfaces
-        ]),
-        shape: crypto.sha256Parts([
-            in.header.shape,
-            in.modules.shape,
-            in.interfaces
-        ])
+        frame: crypto.sha256Parts([in.header.frame, in.modules.frame, in.interfaces]),
+        shape: crypto.sha256Parts([in.header.shape, in.modules.shape, in.interfaces])
     }
 }

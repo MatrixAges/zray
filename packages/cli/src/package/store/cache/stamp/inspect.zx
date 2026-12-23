@@ -57,9 +57,7 @@ export default function (in: Input): Output {
 
             if (entry.name == receipt_file && entry.kind == Kind.File) {
                 s.has_receipt = true
-            } else if (
-                entry.name == package_directory && entry.kind == Kind.Directory
-            ) {
+            } else if (entry.name == package_directory && entry.kind == Kind.Directory) {
                 s.has_package = true
             } else if (entry.name == verified_stamp_file && entry.kind == Kind.File) {
                 s.has_stamp = true
@@ -109,9 +107,7 @@ export default function (in: Input): Output {
 
     const seed = empty_chunks
         .push(bytes.encodeU64Le(receipt_bytes.length)).value
-        .push(
-            receipt_bytes
-        ).value
+        .push(receipt_bytes).value
 
     return {
         root: in,

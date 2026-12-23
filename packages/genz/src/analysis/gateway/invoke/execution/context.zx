@@ -9,10 +9,7 @@ import type { State as Input, State as Output } from "../model"
 export default function (in: Input): Output {
     const context_type = identifier({
         state: in.context,
-        name: integer({
-            output: copy(context_prefix.bytes),
-            value: in.source.index
-        })
+        name: integer({ output: copy(context_prefix.bytes), value: in.source.index })
     })
 
     const value = method({
@@ -29,10 +26,7 @@ export default function (in: Input): Output {
         mutable: true
     })
 
-    const pointer = address({
-        state: value.state,
-        value: in.symbols.context
-    })
+    const pointer = address({ state: value.state, value: in.symbols.context })
 
     return {
         ...in,

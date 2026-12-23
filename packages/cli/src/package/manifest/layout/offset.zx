@@ -5,26 +5,16 @@ import {
     utf8_four_byte_start
 } from "./const"
 
-export type Cursor = {
-    character: u64,
-    byte: u64
-}
+export type Cursor = { character: u64, byte: u64 }
 
-export type Input = {
-    source: u8[],
-    cursor: Cursor,
-    target: u64
-}
+export type Input = { source: u8[], cursor: Cursor, target: u64 }
 
 export type Output = Cursor
 
 export default function (in: Input): Output {
     const { source, cursor, target } = in
 
-    return loop({
-        character: cursor.character,
-        byte: cursor.byte
-    }, {
+    return loop({ character: cursor.character, byte: cursor.byte }, {
         while: current => current.character != target,
         next: current => {
             if (current.character < target) {

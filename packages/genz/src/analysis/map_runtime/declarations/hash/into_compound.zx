@@ -17,10 +17,7 @@ export type Input = {
     update_fn: u32
 }
 
-export type Output = {
-    state: State,
-    cases: HashCase[]
-}
+export type Output = { state: State, cases: HashCase[] }
 
 export default function (in: Input): Output {
     const opt = intoOpt({
@@ -50,10 +47,7 @@ export default function (in: Input): Output {
         value: call_struct.id
     })
 
-    const st2 = result({
-        state: st1,
-        value: in.state.symbols.unit_val
-    })
+    const st2 = result({ state: st1, value: in.state.symbols.unit_val })
 
     const s_struct_done: State = {
         ...call_struct.state,
@@ -63,11 +57,7 @@ export default function (in: Input): Output {
 
     const struct_yes_count = stmtPos(s_struct_done) - struct_yes_start
 
-    const is_struct = tiTag({
-        state: s_struct_done,
-        ti: in.ti,
-        tag: "struct"
-    })
+    const is_struct = tiTag({ state: s_struct_done, ti: in.ti, tag: "struct" })
 
     const arr = intoArray({
         state: is_struct.state,

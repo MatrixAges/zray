@@ -20,23 +20,13 @@ import widenResult from "./widen_result"
 import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Unary } from "./operator"
 
-export type Input = Unary.Omit("operand") & {
-    emit: EmitState,
-    value: u32
-}
+export type Input = Unary.Omit("operand") & { emit: EmitState, value: u32 }
 
-export type Output = {
-    emit: EmitState,
-    value: u32
-}
+export type Output = { emit: EmitState, value: u32 }
 
 export default function (in: Input): Output {
     if (in.array.is_not_null) {
-        return allocateArray({
-            emit: in.emit,
-            layout: in.array,
-            size: in.value
-        })
+        return allocateArray({ emit: in.emit, layout: in.array, size: in.value })
     }
 
     if (in.operator == UnaryOperator.Copy) {
@@ -63,17 +53,11 @@ export default function (in: Input): Output {
             value: in.value
         })
 
-        return {
-            emit: borrowed.state,
-            value: borrowed.root
-        }
+        return { emit: borrowed.state, value: borrowed.root }
     }
 
     if (in.operator == UnaryOperator.BytesToString && in.wrap_bytes) {
-        const items = view({
-            state: initialize(emitOrigin(in.emit)),
-            target: in.value
-        })
+        const items = view({ state: initialize(emitOrigin(in.emit)), target: in.value })
 
         requireAllocation(items.state.valid)
 
@@ -88,10 +72,7 @@ export default function (in: Input): Output {
             }
         })
 
-        return {
-            emit: published.state,
-            value: items.id
-        }
+        return { emit: published.state, value: items.id }
     }
 
     const identity_cast = match in.operator {
@@ -121,26 +102,17 @@ export default function (in: Input): Output {
 
     const root = emit.log.expr_count
 
-    const emitted = emitUnary({
-        operator: in.operator,
-        operand: in.value
-    })
+    const emitted = emitUnary({ operator: in.operator, operand: in.value })
 
     const published = emitPublish({
         state: emit,
         publication: {
             expression: {
-                source: {
-                    ...emptyExpressions({}),
-                    ...emitted
-                },
+                source: { ...emptyExpressions({}), ...emitted },
                 ownership: AstPayloadOwnership.Borrowed
             }
         }
     })
 
-    return {
-        emit: published.state,
-        value: root
-    }
+    return { emit: published.state, value: root }
 }

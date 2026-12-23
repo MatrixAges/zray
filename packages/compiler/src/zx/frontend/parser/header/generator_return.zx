@@ -22,11 +22,7 @@ export default function (in: Input): Output {
     const is_seq_ident = token.kind == Kind.Identifier && bytes.equals(name, "Seq")
 
     if (!cursor && !is_seq_ident) {
-        return fail({
-            state: in,
-            code: "syntax",
-            message: "Output"
-        })
+        return fail({ state: in, code: "syntax", message: "Output" })
     }
 
     const tokens = in.expression.prepared.lexical.lexed.tokens
@@ -37,11 +33,7 @@ export default function (in: Input): Output {
         start: in.expression.control.index
     })
 
-    const next_expr = {
-        ...in.expression,
-        types: ret.types,
-        control.index: ret.index
-    }
+    const next_expr = { ...in.expression, types: ret.types, control.index: ret.index }
 
     if (ret.diagnostic.message.is_not_empty) {
         return {
@@ -56,11 +48,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const args = {
-        source,
-        tree: ret.types.tree,
-        id: ret.result
-    }
+    const args = { source, tree: ret.types.tree, id: ret.result }
 
     const count = cursorArgs(args)
 

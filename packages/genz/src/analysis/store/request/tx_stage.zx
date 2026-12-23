@@ -39,10 +39,7 @@ export default function (in: Input): Output {
         return in
     }
 
-    const app = identifier({
-        state: in.context,
-        name: application_name.bytes
-    })
+    const app = identifier({ state: in.context, name: application_name.bytes })
 
     const pending_t = field({
         state: app.state,
@@ -51,17 +48,11 @@ export default function (in: Input): Output {
     })
 
     const ret_t = fallible({
-        state: {
-            ...in,
-            context: pending_t.state
-        },
+        state: { ...in, context: pending_t.state },
         payload: in.unit
     })
 
-    const changes = identifier({
-        state: ret_t.state.context,
-        name: changes_name.bytes
-    })
+    const changes = identifier({ state: ret_t.state.context, name: changes_name.bytes })
 
     const self_arena = field({
         state: changes.state,
@@ -99,30 +90,17 @@ export default function (in: Input): Output {
         arguments: [pending_t.id]
     }))
 
-    const chg_box = identifier({
-        state: box_chg.state,
-        name: "zx_boxed_chg"
-    })
+    const chg_box = identifier({ state: box_chg.state, name: "zx_boxed_chg" })
 
-    const chg_deref = dereference({
-        state: chg_box.state,
-        value: chg_box.id
-    })
+    const chg_deref = dereference({ state: chg_box.state, value: chg_box.id })
 
     const replay_fn = identifier({
         state: chg_deref.state,
         name: replay_pending_name.bytes
     })
 
-    const replay_ptr = address({
-        state: replay_fn.state,
-        value: replay_fn.id
-    })
-
-    const op_t = identifier({
-        state: replay_ptr.state,
-        name: tx_op_name.bytes
-    })
+    const replay_ptr = address({ state: replay_fn.state, value: replay_fn.id })
+    const op_t = identifier({ state: replay_ptr.state, name: tx_op_name.bytes })
 
     const op_start = in.source.bases.field_base + integers.narrow(in.fields.name.length)
 
@@ -156,10 +134,7 @@ export default function (in: Input): Output {
         state: tx_log.state,
         target: tx_log.id,
         path: ["append"],
-        arguments: [
-            arena_alloc.id,
-            op_obj.id
-        ]
+        arguments: [arena_alloc.id, op_obj.id]
     }))
 
     const l0 = binding({
@@ -170,17 +145,9 @@ export default function (in: Input): Output {
         mutable: false
     })
 
-    const l1 = assignment({
-        state: l0,
-        target: chg_deref.id,
-        value: changes.id
-    })
+    const l1 = assignment({ state: l0, target: chg_deref.id, value: changes.id })
 
-    const l2 = evaluate({
-        state: l1,
-        value: app_call.id,
-        discard: false
-    })
+    const l2 = evaluate({ state: l1, value: app_call.id, discard: false })
 
     return method({
         state: {
@@ -190,14 +157,8 @@ export default function (in: Input): Output {
             statements: l2
         },
         name: stage_tx_name.bytes,
-        names: [
-            self_name.bytes,
-            changes_name.bytes
-        ],
-        types: [
-            in.request_pointer,
-            pending_t.id
-        ],
+        names: [self_name.bytes, changes_name.bytes],
+        types: [in.request_pointer, pending_t.id],
         return_type: ret_t.id
     })
 }

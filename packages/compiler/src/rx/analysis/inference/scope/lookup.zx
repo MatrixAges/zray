@@ -7,10 +7,7 @@ import { implicit_input_name } from "./const"
 import type { Topology } from "../bindings"
 import type { LookupResult as Output, Query } from "./model"
 
-export type Input = Query & {
-    facts: string[],
-    identifier: bool
-}
+export type Input = Query & { facts: string[], identifier: bool }
 
 export default function (in: Input): Output {
     const missing: u32? = null
@@ -18,11 +15,7 @@ export default function (in: Input): Output {
     const name = in.name
     const topology = in.topology
 
-    const matches = loop({
-        next: in.start,
-        first: missing,
-        second: missing
-    }, {
+    const matches = loop({ next: in.start, first: missing, second: missing }, {
         while: state => state.second.is_null && state.next < active.names.length,
         next: state => {
             const row = state.next
@@ -48,19 +41,12 @@ export default function (in: Input): Output {
 
     const implicit_input = in.identifier && name == implicit_input_name
 
-    const refined = contains({
-        names: in.facts,
-        name
-    })
+    const refined = contains({ names: in.facts, name })
 
     const { first, second } = matches
 
     if (second.is_null) {
-        return {
-            value: first,
-            implicit_input,
-            refined
-        }
+        return { value: first, implicit_input, refined }
     }
 
     return {

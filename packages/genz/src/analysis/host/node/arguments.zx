@@ -17,26 +17,14 @@ import { check, value_type, len_name } from "./task"
 
 import type { ModelState as Tree } from "../tree"
 
-export type Input = {
-    tree: Tree,
-    capacity: u64
-}
+export type Input = { tree: Tree, capacity: u64 }
 
 export type Output = Tree
 
 export default function (in: Input): Output {
-    const element = path({
-        state: in.tree.ast.context,
-        path: [
-            api_name,
-            value_type
-        ]
-    })
+    const element = path({ state: in.tree.ast.context, path: [api_name, value_type] })
 
-    const capacity = integer({
-        state: element.state,
-        value: in.capacity
-    })
+    const capacity = integer({ state: element.state, value: in.capacity })
 
     const array_type = fixedArray({
         state: capacity.state,
@@ -54,18 +42,9 @@ export default function (in: Input): Output {
         mutable: true
     })
 
-    const size = primitive({
-        state: missing.state,
-        value: P.Usize
-    })
+    const size = primitive({ state: missing.state, value: P.Usize })
 
-    const length = path({
-        state: size.state,
-        path: [
-            arguments_name,
-            len_name
-        ]
-    })
+    const length = path({ state: size.state, path: [arguments_name, len_name] })
 
     const counted = binding({
         state: arguments,
@@ -75,10 +54,7 @@ export default function (in: Input): Output {
         mutable: true
     })
 
-    const data = dataType({
-        ...in.tree.ast,
-        context: length.state
-    })
+    const data = dataType({ ...in.tree.ast, context: length.state })
 
     const nil = nullValue(data.state.context)
 
@@ -90,54 +66,24 @@ export default function (in: Input): Output {
         mutable: true
     })
 
-    const env = path({
-        state: nil.state,
-        path: [env_name]
-    })
+    const env = path({ state: nil.state, path: [env_name] })
+    const info = path({ state: env.state, path: [info_name] })
+    const count = path({ state: info.state, path: [count_name] })
 
-    const info = path({
-        state: env.state,
-        path: [info_name]
-    })
+    const count_pointer = address({ state: count.state, value: count.id })
 
-    const count = path({
-        state: info.state,
-        path: [count_name]
-    })
+    const values = path({ state: count_pointer.state, path: [arguments_name] })
 
-    const count_pointer = address({
-        state: count.state,
-        value: count.id
-    })
+    const values_pointer = address({ state: values.state, value: values.id })
 
-    const values = path({
-        state: count_pointer.state,
-        path: [arguments_name]
-    })
+    const output = path({ state: values_pointer.state, path: [data_name] })
 
-    const values_pointer = address({
-        state: values.state,
-        value: values.id
-    })
-
-    const output = path({
-        state: values_pointer.state,
-        path: [data_name]
-    })
-
-    const output_pointer = address({
-        state: output.state,
-        value: output.id
-    })
+    const output_pointer = address({ state: output.state, value: output.id })
 
     const tree = check({
         state: {
             ...in.tree,
-            ast: {
-                ...data.state,
-                context: output_pointer.state,
-                statements: stored
-            }
+            ast: { ...data.state, context: output_pointer.state, statements: stored }
         },
         name: get_cb_info,
         arguments: [

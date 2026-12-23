@@ -7,17 +7,11 @@ import {
 
 export type Input = u32
 
-export type Output = {
-    capacity: u64,
-    limit: u64
-}
+export type Output = { capacity: u64, limit: u64 }
 
 export default function (in: Input): Output {
     if (in.is_zero) {
-        return {
-            capacity: 0,
-            limit: 0
-        }
+        return { capacity: 0, limit: 0 }
     }
 
     const count: u64 = in
@@ -29,8 +23,5 @@ export default function (in: Input): Output {
         }
     })
 
-    return {
-        capacity,
-        limit: capacity * load_numerator / load_denominator
-    }
+    return { capacity, limit: capacity * load_numerator / load_denominator }
 }

@@ -10,19 +10,14 @@ import literal from "./literal"
 
 import type { Expressions } from "core/expression_table/model"
 
-export type Input = {
-    expressions: Expressions,
-    id: u64
-}
+export type Input = { expressions: Expressions, id: u64 }
 
 export type Output = u64?
 
 export default function (in: Input): Output {
     const { expressions } = in
 
-    const id = loop({
-        id: in.id
-    }, {
+    const id = loop({ id: in.id }, {
         while: state =>
             expressions.kinds[state.id] == ExpressionKind.Unary && (
                 decodeUnaryOperator(expressions.rhs[state.id]) ==

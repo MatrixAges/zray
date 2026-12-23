@@ -52,10 +52,7 @@ export default function (in: Input): Output {
         declarations: orig_program.declarations
     }
 
-    const buf1: AstBuf = {
-        ...in.buf,
-        pool: imp_res.pool
-    }
+    const buf1: AstBuf = { ...in.buf, pool: imp_res.pool }
 
     const empty_u: u64[] = []
 
@@ -80,29 +77,19 @@ export default function (in: Input): Output {
             ctx_count: analyzed.used_contexts.length,
             span: body_span
         }),
-        _ => {
-            buf: buf1,
-            hdr: hdr1,
-            stmts: empty_u
-        }
+        _ => { buf: buf1, hdr: hdr1, stmts: empty_u }
     }
 
-    const with_snaps = loop({
-        pos: 0,
-        buf: ctx_prep.buf,
-        stmts: ctx_prep.stmts
-    }, {
+    const with_snaps = loop({ pos: 0, buf: ctx_prep.buf, stmts: ctx_prep.stmts }, {
         while: st => st.pos < analyzed.used.length,
         next: st => {
             const r = match {
-                analyzed.used[st.pos].has_read => emitSnap(st.buf, st.stmts, {
-                    pos: st.pos,
-                    span: body_span
-                }),
-                _ => {
-                    buf: st.buf,
-                    stmts: st.stmts
-                }
+                analyzed.used[st.pos].has_read => emitSnap(
+                    st.buf,
+                    st.stmts,
+                    { pos: st.pos, span: body_span }
+                ),
+                _ => { buf: st.buf, stmts: st.stmts }
             }
 
             st.buf = r.buf
@@ -122,14 +109,8 @@ export default function (in: Input): Output {
 function emitSnap(
     buf: AstBuf,
     stmts: u64[],
-    spec: {
-        pos: u64,
-        span: Span
-    }
-): {
-    buf: AstBuf,
-    stmts: u64[]
-} {
+    spec: { pos: u64, span: Span }
+): { buf: AstBuf, stmts: u64[] } {
     const empty_s: string[] = []
     const empty_u: u64[] = []
 
@@ -150,19 +131,13 @@ function emitSnap(
         span: spec.span
     })
 
-    return {
-        buf: cs.buf,
-        stmts: copy(stmts).push(cs.id).value
-    }
+    return { buf: cs.buf, stmts: copy(stmts).push(cs.id).value }
 }
 
 function makeLruHelperNames(analyzed: Analyzed): string[] {
     const empty_s: string[] = []
 
-    return loop({
-        pos: 0,
-        out: empty_s
-    }, {
+    return loop({ pos: 0, out: empty_s }, {
         while: st => st.pos < analyzed.local_state_hooks.length,
         next: st => {
             const ls = analyzed.local_state_hooks[st.pos]
@@ -183,10 +158,7 @@ function makeLruHelperNames(analyzed: Analyzed): string[] {
 function makeHelperNames(count: u64): string[] {
     const empty_s: string[] = []
 
-    return loop({
-        pos: 0,
-        out: empty_s
-    }, {
+    return loop({ pos: 0, out: empty_s }, {
         while: st => st.pos < count,
         next: st => {
             st.out = st.out.push(`__zx_sh_${st.pos}`).value
@@ -199,10 +171,7 @@ function makeHelperNames(count: u64): string[] {
 function makeListenerNames(hooks: HooksInput, used: u64[]): string[] {
     const empty_s: string[] = []
 
-    return loop({
-        pos: 0,
-        out: empty_s
-    }, {
+    return loop({ pos: 0, out: empty_s }, {
         while: st => st.pos < used.length,
         next: st => {
             st.out =

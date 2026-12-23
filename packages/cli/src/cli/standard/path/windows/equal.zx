@@ -12,11 +12,7 @@ export default function (in: Input): Output {
         return true
     }
 
-    return loop({
-        left: 0,
-        right: 0,
-        equal: true
-    }, {
+    return loop({ left: 0, right: 0, equal: true }, {
         while: state => {
             const same = state.equal
             const more = state.left < left.length && state.right < right.length
@@ -24,14 +20,8 @@ export default function (in: Input): Output {
             return same && more
         },
         next: state => {
-            const a = read([
-                left,
-                state.left
-            ])
-            const b = read([
-                right,
-                state.right
-            ])
+            const a = read([left, state.left])
+            const b = read([right, state.right])
 
             state.equal = a.value == b.value ||
                 uppercase(a.value) == uppercase(b.value)

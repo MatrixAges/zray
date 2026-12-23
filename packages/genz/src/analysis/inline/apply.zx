@@ -33,10 +33,7 @@ export type Input = {
     end: u64
 }
 
-export type Output = {
-    functions: Rebuilt[],
-    entry?: Rebuilt
-}
+export type Output = { functions: Rebuilt[], entry?: Rebuilt }
 
 export default function (in: Input): Output {
     const functions: Rebuilt[] = []
@@ -63,10 +60,7 @@ export default function (in: Input): Output {
             const index = current.index
             const entry = index == current.count
             const program = current.program
-            const address = {
-                program,
-                index
-            }
+            const address = { program, index }
             const stores = entry ? program.stores : program.functions.stores[index]
             const expressions = bodyExpressions(address)
             const eligible = stores.paths.is_empty &&
@@ -111,9 +105,7 @@ export default function (in: Input): Output {
                         if (entry) {
                             current.entry = replacement
                         } else {
-                            current.functions = current.functions.push(
-                                replacement
-                            ).value
+                            current.functions = current.functions.push(replacement).value
                         }
                     }
                 }

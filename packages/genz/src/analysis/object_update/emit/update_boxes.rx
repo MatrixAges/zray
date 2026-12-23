@@ -3,11 +3,7 @@
     <Type from="@/analysis/lower_state/emit" as="Emit" />
 
     <Args
-        in={{
-            emit: Emit.EmitState,
-            cursor: Update.Cursor,
-            value?: u32
-        }}
+        in={{ emit: Emit.EmitState, cursor: Update.Cursor, value?: u32 }}
         out={Update.Step}
     />
 
@@ -23,10 +19,7 @@
     <If on={$ctx.boxed_values.ready.is_not_null}>
         <Call
             fn="ready_unboxed"
-            in={{
-                ready: $ctx.boxed_values.ready,
-                in_place: $in.cursor.source.in_place
-            }}
+            in={{ ready: $ctx.boxed_values.ready, in_place: $in.cursor.source.in_place }}
         />
 
         <If on={$ctx.ready_unboxed}>
@@ -77,8 +70,6 @@
     </If>
 
     <Return
-        value={{
-            emit: $ctx.boxed_values.emit
-        }}
+        value={{ emit: $ctx.boxed_values.emit }}
     />
 </Module>

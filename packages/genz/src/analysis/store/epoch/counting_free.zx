@@ -20,25 +20,10 @@ export type Output = State
 export default function (in: Input): Output {
     const s = in.state
 
-    const ctx_ref = identifier({
-        state: s.context,
-        name: "ctx"
-    })
-
-    const mem_ref = identifier({
-        state: ctx_ref.state,
-        name: "memory"
-    })
-
-    const align_ref = identifier({
-        state: mem_ref.state,
-        name: "alignment"
-    })
-
-    const ret_ref = identifier({
-        state: align_ref.state,
-        name: "ret_addr"
-    })
+    const ctx_ref = identifier({ state: s.context, name: "ctx" })
+    const mem_ref = identifier({ state: ctx_ref.state, name: "memory" })
+    const align_ref = identifier({ state: mem_ref.state, name: "alignment" })
+    const ret_ref = identifier({ state: align_ref.state, name: "ret_addr" })
 
     const free_align = builtin({
         state: ret_ref.state,
@@ -52,23 +37,13 @@ export default function (in: Input): Output {
         arguments: [free_align.id]
     })
 
-    const self_typed = identifier({
-        state: free_cast.state,
-        name: "self"
-    })
+    const self_typed = identifier({ state: free_cast.state, name: "self" })
 
     const free_call = invoke({
         state: self_typed.state,
         target: self_typed.id,
-        path: [
-            "child",
-            "rawFree"
-        ],
-        arguments: [
-            mem_ref.id,
-            align_ref.id,
-            ret_ref.id
-        ]
+        path: ["child", "rawFree"],
+        arguments: [mem_ref.id, align_ref.id, ret_ref.id]
     })
 
     const free_bind = binding({

@@ -26,11 +26,7 @@ export type Input = {
     marks: u32[]
 }
 
-export type Output = {
-    marks: u32[],
-    calls: u32[],
-    updates: u32[]
-}
+export type Output = { marks: u32[], calls: u32[], updates: u32[] }
 
 export default function (in: Input): Output {
     const table = in.table
@@ -115,10 +111,7 @@ export default function (in: Input): Output {
 
                     const end = first + count
 
-                    current.marks = loop({
-                        marks: current.marks,
-                        position: first,
-                    }, {
+                    current.marks = loop({ marks: current.marks, position: first }, {
                         while: bindings => bindings.position < end,
                         next: bindings => {
                             if (
@@ -147,10 +140,7 @@ export default function (in: Input): Output {
                     const initial = table.extra[base]
                     const body = table.extra[base + 5]
                     const cond = table.extra[base + 4]
-                    const loop_targets = [
-                        body,
-                        cond
-                    ]
+                    const loop_targets = [body, cond]
 
                     current.loops = current.loops.concat(loop_targets).value
 

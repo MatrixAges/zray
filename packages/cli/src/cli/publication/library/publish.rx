@@ -15,25 +15,19 @@
 
     <If on={$ctx.preflight.status == Target.Status.MissingParent}>
         <Return
-            value={{
-                status: Library.StatusCode.MissingParent
-            }}
+            value={{ status: Library.StatusCode.MissingParent }}
         />
     </If>
 
     <If on={$ctx.preflight.status == Target.Status.Overlap}>
         <Return
-            value={{
-                status: Library.StatusCode.Overlap
-            }}
+            value={{ status: Library.StatusCode.Overlap }}
         />
     </If>
 
     <If on={$ctx.preflight.manifest.is_empty}>
         <Return
-            value={{
-                status: Library.StatusCode.MissingInventory
-            }}
+            value={{ status: Library.StatusCode.MissingInventory }}
         />
     </If>
 
@@ -52,33 +46,21 @@
     <Loop on={$in.index < $in.paths.length}>
         <Call
             module="retire"
-            in={{
-                paths: $in.retired,
-                index: 0
-            }}
+            in={{ paths: $in.retired, index: 0 }}
         />
     </Loop>
 
     <Call
         fn="relative_source"
-        in={{
-            target: $ctx.preflight.manifest,
-            prefix: $ctx.preflight.prefix
-        }}
+        in={{ target: $ctx.preflight.manifest, prefix: $ctx.preflight.prefix }}
     />
 
     <Call
         fn="../ops.copyPublishedFile"
-        in={[
-            $ctx.relative_source,
-            $ctx.preflight.manifest,
-            $in.directory
-        ]}
+        in={[$ctx.relative_source, $ctx.preflight.manifest, $in.directory]}
     />
 
     <Return
-        value={{
-            status: Library.StatusCode.Published
-        }}
+        value={{ status: Library.StatusCode.Published }}
     />
 </Module>

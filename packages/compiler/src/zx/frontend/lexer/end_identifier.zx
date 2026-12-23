@@ -11,10 +11,7 @@ export type Input = LexerState
 export type Output = LexerState
 
 export default function (in: Input): Output {
-    const word = matchKeywordPacked({
-        lo: in.keyword_lo,
-        hi: in.keyword_hi
-    })
+    const word = matchKeywordPacked({ lo: in.keyword_lo, hi: in.keyword_hi })
 
     const kind = match {
         isKeyword(word) => kind_keyword,
@@ -26,9 +23,6 @@ export default function (in: Input): Output {
         start: in.start,
         end: in.offset,
         comment: false,
-        state: {
-            ...in,
-            mode: Mode.Idle
-        }
+        state: { ...in, mode: Mode.Idle }
     })
 }

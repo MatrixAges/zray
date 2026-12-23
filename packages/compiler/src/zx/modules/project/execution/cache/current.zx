@@ -6,10 +6,7 @@ import version from "@/zx/modules/semantic_cache/state/version"
 
 import type { Request } from "./model"
 
-export type Input = {
-    request: Request,
-    context: u8[]
-}
+export type Input = { request: Request, context: u8[] }
 
 export type Output = u64?
 
@@ -32,15 +29,8 @@ export default function (in: Input): Output {
 
     const row = located.entry - 1
 
-    const cached_source = readDigest({
-        column: entries.sources,
-        index: row
-    })
-
-    const cached_context = readDigest({
-        column: entries.contexts,
-        index: row
-    })
+    const cached_source = readDigest({ column: entries.sources, index: row })
+    const cached_context = readDigest({ column: entries.contexts, index: row })
 
     const matches = version({
         cached_source,

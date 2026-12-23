@@ -210,20 +210,16 @@ function stepChunkPos(req: {
                     if (pidx < pat_count) {
                         if (w.emitted_pat[pidx] != req.gen) {
                             w.emitted_pat[pidx] = req.gen
-                            w.matches = w.matches.push(
-                                {
-                                    pattern_id: pat_id,
-                                    end: req.global_pos
-                                }
-                            ).value
-                        }
-                    } else {
-                        w.matches = w.matches.push(
-                            {
+                            w.matches = w.matches.push({
                                 pattern_id: pat_id,
                                 end: req.global_pos
-                            }
-                        ).value
+                            }).value
+                        }
+                    } else {
+                        w.matches = w.matches.push({
+                            pattern_id: pat_id,
+                            end: req.global_pos
+                        }).value
                     }
                 } else if (kind == nfa_byte) {
                     if (req.pos < req.chunk.length) {
@@ -242,9 +238,10 @@ function stepChunkPos(req: {
                         const cls = req.nfa.classes[req.nfa.op_a[s]]
 
                         if (
-                            nxt != no_state && contains(
-                                { cc: cls, byte: req.chunk[req.pos] }
-                            )
+                            nxt != no_state && contains({
+                                cc: cls,
+                                byte: req.chunk[req.pos]
+                            })
                         ) {
                             w.next = w.next.push(nxt).value
                         }

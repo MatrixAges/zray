@@ -8,16 +8,9 @@ import type { Output as BaseExprs } from "./base_exprs"
 import type { Output as CheckExprs } from "./check_exprs"
 import type { Output as Spans } from "./spans"
 
-export type Input = {
-    base: BaseExprs,
-    check: CheckExprs,
-    spans: Spans
-}
+export type Input = { base: BaseExprs, check: CheckExprs, spans: Spans }
 
-export type Output = {
-    state: State,
-    r_start: u32
-}
+export type Output = { state: State, r_start: u32 }
 
 export default function (in: Input): Output {
     const b = in.base
@@ -25,17 +18,11 @@ export default function (in: Input): Output {
     const sp = in.spans
     const sym = sp.state.symbols
 
-    const inl = inlineFast({
-        state: sp.state,
-        base: b
-    })
+    const inl = inlineFast({ state: sp.state, base: b })
 
     const r_start = stmtPos(inl.state)
 
-    const s_dis = discardStmt({
-        state: inl.state,
-        value: b.align_id
-    })
+    const s_dis = discardStmt({ state: inl.state, value: b.align_id })
 
     const s_ctx0 = binding({
         state: s_dis.context,
@@ -65,11 +52,7 @@ export default function (in: Input): Output {
         value: inl.mem_addr_expr
     })
 
-    const s_b0: State = {
-        ...s_dis,
-        context: s_ctx3,
-        valid: s_dis.valid && s_ctx3.valid
-    }
+    const s_b0: State = { ...s_dis, context: s_ctx3, valid: s_dis.valid && s_ctx3.valid }
 
     const s_after_inl = branchStmt({
         state: s_b0,
@@ -89,11 +72,7 @@ export default function (in: Input): Output {
         no_count: 0
     })
 
-    const r0 = binding({
-        state: s_after_cur.context,
-        name: "chunk",
-        value: b.unwrap_cur
-    })
+    const r0 = binding({ state: s_after_cur.context, name: "chunk", value: b.unwrap_cur })
 
     const r1 = binding({
         state: r0,
@@ -153,8 +132,5 @@ export default function (in: Input): Output {
         no_count: 0
     })
 
-    return {
-        state: s_after_fc,
-        r_start
-    }
+    return { state: s_after_fc, r_start }
 }

@@ -15,9 +15,7 @@ export default function (in: Input): Output {
     const invalid = point.is_not_null && point >= 56320 && point < 57344
 
     if (point.is_null || invalid) {
-        return {
-            after: first.after - (invalid ? 1 : 0)
-        }
+        return { after: first.after - (invalid ? 1 : 0) }
     }
 
     const supplementary = point >= 55296 && point < 56320
@@ -26,23 +24,16 @@ export default function (in: Input): Output {
         if (!bytes.startsWithText(source.bytes, end, "\\u")) {
             const truncated = end + 1 == source.length && source[end] == '\\'
 
-            return {
-                after: truncated ? source.length : end
-            }
+            return { after: truncated ? source.length : end }
         }
 
-        const second = hex({
-            source,
-            offset: end + 2
-        })
+        const second = hex({ source, offset: end + 2 })
 
         const low = second.value
         const paired = low.is_not_null && low >= 56320 && low < 57344
 
         if (low.is_null || !paired) {
-            return {
-                after: low.is_null ? second.after : second.after - 1
-            }
+            return { after: low.is_null ? second.after : second.after - 1 }
         }
 
         const value = 65536 + (point - 55296) * 1024 + low - 56320
@@ -71,9 +62,6 @@ export default function (in: Input): Output {
         ]
     }
 
-    return {
-        after: end,
-        value
-    }
+    return { after: end, value }
 }
 

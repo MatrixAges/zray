@@ -112,56 +112,47 @@ export default function extractHint(in: Input): Output {
     }
 }
 
-function tryExtractMultiPrefix(ast: ParsedAst, alt_id: u32, allow_all_exact: bool):
-    PrefilterHint? {
-        if (ast.node_kind[alt_id] != ast_alt) {
-            return null
-        }
+function tryExtractMultiPrefix(
+    ast: ParsedAst,
+    alt_id: u32,
+    allow_all_exact: bool
+): PrefilterHint? {
+    if (ast.node_kind[alt_id] != ast_alt) {
+        return null
+    }
 
-        const start = ast.node_a[alt_id]
-        const len = ast.node_b[alt_id]
+    const start = ast.node_a[alt_id]
+    const len = ast.node_b[alt_id]
 
-        if (len.is_zero) {
-            return null
-        }
+    if (len.is_zero) {
+        return null
+    }
 
-        const empty_items: LiteralPiece[] = []
+    const empty_items: LiteralPiece[] = []
 
-        const res = loop({
-            idx: 0,
-            items: empty_items,
-            all_exact: allow_all_exact,
-            failed: false
-        }, {
-            while: w => !w.failed && w.idx < len,
-            next: w => {
-                const bid = ast.children[start + w.idx]
+    const res = loop({
+        idx: 0,
+        items: empty_items,
+        all_exact: allow_all_exact,
+        failed: false
+    }, {
+        while: w => !w.failed && w.idx < len,
+        next: w => {
+            const bid = ast.children[start + w.idx]
 
-                if (w.all_exact) {
-                    const exact_p = extractLiteral(
-                        { ast, node_id: bid, mode: mode_exact }
-                    )
+            if (w.all_exact) {
+                const exact_p = extractLiteral({ ast, node_id: bid, mode: mode_exact })
 
-                    if (exact_p.is_not_null) {
-                        w.items = w.items.push(exact_p).value
-                        w.idx += 1
-                    } else {
-                        w.all_exact = false
-                        const pref_p = extractLiteral(
-                            { ast, node_id: bid, mode: mode_prefix }
-                        )
-
-                        if (pref_p.is_null) {
-                            w.failed = true
-                        } else {
-                            w.items = w.items.push(pref_p).value
-                            w.idx += 1
-                        }
-                    }
+                if (exact_p.is_not_null) {
+                    w.items = w.items.push(exact_p).value
+                    w.idx += 1
                 } else {
-                    const pref_p = extractLiteral(
-                        { ast, node_id: bid, mode: mode_prefix }
-                    )
+                    w.all_exact = false
+                    const pref_p = extractLiteral({
+                        ast,
+                        node_id: bid,
+                        mode: mode_prefix
+                    })
 
                     if (pref_p.is_null) {
                         w.failed = true
@@ -170,37 +161,47 @@ function tryExtractMultiPrefix(ast: ParsedAst, alt_id: u32, allow_all_exact: boo
                         w.idx += 1
                     }
                 }
+            } else {
+                const pref_p = extractLiteral({ ast, node_id: bid, mode: mode_prefix })
+
+                if (pref_p.is_null) {
+                    w.failed = true
+                } else {
+                    w.items = w.items.push(pref_p).value
+                    w.idx += 1
+                }
             }
-        })
-
-        if (res.failed) {
-            return null
         }
+    })
 
-        const empty_cc: CharClass = {
-            w0: 0,
-            w1: 0,
-            w2: 0,
-            w3: 0
-        }
-
-        const empty_lit: LiteralPiece = { bytes: [], case_insensitive: false }
-
-        return {
-            kind: hint_multi_prefix,
-            literal: empty_lit,
-            min_prefix: 0,
-            max_prefix: 0,
-            start_class: empty_cc,
-            multi_items: res.items,
-            all_exact: res.all_exact
-        }
+    if (res.failed) {
+        return null
     }
 
-function firstNonEmptyChild(ast: ParsedAst, cat_id: u32): {
-    node_id: u32,
-    has_trailing: bool
-}? {
+    const empty_cc: CharClass = {
+        w0: 0,
+        w1: 0,
+        w2: 0,
+        w3: 0
+    }
+
+    const empty_lit: LiteralPiece = { bytes: [], case_insensitive: false }
+
+    return {
+        kind: hint_multi_prefix,
+        literal: empty_lit,
+        min_prefix: 0,
+        max_prefix: 0,
+        start_class: empty_cc,
+        multi_items: res.items,
+        all_exact: res.all_exact
+    }
+}
+
+function firstNonEmptyChild(
+    ast: ParsedAst,
+    cat_id: u32
+): { node_id: u32, has_trailing: bool }? {
     if (ast.node_kind[cat_id] != ast_concat) {
         return null
     }

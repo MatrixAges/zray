@@ -2,26 +2,16 @@ import capture from "./capture"
 
 import type { ListColumn } from "memory"
 
-export type ObservationBatch = {
-    first: u64,
-    end: u64,
-    shared: bool
-}
+export type ObservationBatch = { first: u64, end: u64, shared: bool }
 
-export type Input = {
-    functions: ListColumn,
-    count: u64
-}
+export type Input = { functions: ListColumn, count: u64 }
 
 export type Output = ObservationBatch[]
 
 export default function (in: Input): Output {
     const batches: ObservationBatch[] = []
 
-    return loop({
-        first: 0,
-        batches
-    }, {
+    return loop({ first: 0, batches }, {
         while: state => state.first < in.count,
         next: state => {
             const range = capture({

@@ -2,10 +2,7 @@ import { StatementKind } from "@/zx/frontend/parser/body"
 
 import type { BlockTree } from "@/zx/frontend/parser/body"
 
-export type Input = {
-    blocks: BlockTree,
-    si: u64
-}
+export type Input = { blocks: BlockTree, si: u64 }
 
 export type Output = bool
 
@@ -14,10 +11,7 @@ export default function (in: Input): Output {
 
     const stack_init: u64[] = [si]
 
-    return loop({
-        stmts: stack_init,
-        found: false
-    }, {
+    return loop({ stmts: stack_init, found: false }, {
         while: st => st.stmts.is_not_empty && !st.found,
         next: st => {
             const [rest, cur] = copy(st.stmts).pop()
@@ -36,10 +30,11 @@ export default function (in: Input): Output {
                         st.stmts = pushBlkStmts(blocks, s.third - 1, st.stmts)
                     }
                 } else if (s.kind == StatementKind.Switch) {
-                    st.stmts = pushSwitchBlkStmts(blocks, s.head, {
-                        count: s.count,
-                        out: st.stmts
-                    })
+                    st.stmts = pushSwitchBlkStmts(
+                        blocks,
+                        s.head,
+                        { count: s.count, out: st.stmts }
+                    )
                 }
             }
         },
@@ -50,10 +45,7 @@ export default function (in: Input): Output {
 function pushBlkStmts(blocks: BlockTree, blk_idx: u64, out: u64[]): u64[] {
     const blk = blocks.blocks[blk_idx]
 
-    return loop({
-        pos: 0,
-        arr: out
-    }, {
+    return loop({ pos: 0, arr: out }, {
         while: c => c.pos < blk.count,
         next: c => {
             const idx: u64 = blocks.extra_data[blk.head + c.pos]
@@ -68,15 +60,9 @@ function pushBlkStmts(blocks: BlockTree, blk_idx: u64, out: u64[]): u64[] {
 function pushSwitchBlkStmts(
     blocks: BlockTree,
     head: u64,
-    req: {
-        count: u64,
-        out: u64[]
-    }
+    req: { count: u64, out: u64[] }
 ): u64[] {
-    return loop({
-        pos: 0,
-        arr: req.out
-    }, {
+    return loop({ pos: 0, arr: req.out }, {
         while: c => c.pos < req.count,
         next: c => {
             const ci: u64 = blocks.extra_data[head + c.pos]

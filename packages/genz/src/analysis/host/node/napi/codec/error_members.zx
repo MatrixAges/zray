@@ -11,10 +11,7 @@ export default function (in: Input): Output {
     const first: u64 = in.source.types.first[in.source.id]
     const count: u64 = in.source.types.second[in.source.id]
 
-    const changed = loop({
-        state: in,
-        index: 0
-    }, {
+    const changed = loop({ state: in, index: 0 }, {
         while: current => current.index < count,
         next: current => {
             current.state = memberBranch({
@@ -32,14 +29,7 @@ export default function (in: Input): Output {
         value: invalid_error.bytes
     })
 
-    const returned = result({
-        state: changed.tree.ast.statements,
-        value: invalid.id
-    })
+    const returned = result({ state: changed.tree.ast.statements, value: invalid.id })
 
-    return {
-        ...in,
-        tree.ast.context: invalid.state,
-        tree.ast.statements: returned
-    }
+    return { ...in, tree.ast.context: invalid.state, tree.ast.statements: returned }
 }

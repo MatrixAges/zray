@@ -14,11 +14,7 @@ export default function (in: Input): Output {
 
     const key_bytes = in.key.bytes
 
-    const admitted = claim({
-        index: in.seen,
-        key: key_bytes,
-        value: 0
-    })
+    const admitted = claim({ index: in.seen, key: key_bytes, value: 0 })
 
     if (admitted.previous.is_not_null) {
         return null
@@ -26,16 +22,9 @@ export default function (in: Input): Output {
 
     set_seen(admitted.index)
 
-    if (get({
-        index: in.cached_natives,
-        key: key_bytes
-    }).is_not_null) {
+    if (get({ index: in.cached_natives, key: key_bytes }).is_not_null) {
         return null
     }
 
-    return keyPath({
-        directory: in.directory,
-        key: in.key,
-        native: true
-    })
+    return keyPath({ directory: in.directory, key: in.key, native: true })
 }

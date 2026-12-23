@@ -11,10 +11,7 @@ export type Input = {
     span: Span
 }
 
-export type Output = {
-    state: Prepared,
-    blocks: Blocks
-}
+export type Output = { state: Prepared, blocks: Blocks }
 
 export default function (in: Input): Output {
     if (in.value.is_null && in.state.local.output_type.is_not_zero) {
@@ -36,10 +33,7 @@ export default function (in: Input): Output {
         state: in.state,
         blocks: {
             ...in.blocks,
-            pending: append({
-                table: in.blocks.pending,
-                value: in.value
-            })
+            pending: append({ table: in.blocks.pending, value: in.value })
         }
     }
 }

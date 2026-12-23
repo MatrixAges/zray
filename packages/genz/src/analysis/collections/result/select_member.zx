@@ -8,30 +8,17 @@ export default function (in: Input): Output {
     const selected = field({
         state: in.state.context,
         target: in.root,
-        name: integer({
-            output: [],
-            value: in.index
-        })
+        name: integer({ output: [], value: in.index })
     })
 
-    const state = {
-        ...in.state,
-        context: selected.state
-    }
+    const state = { ...in.state, context: selected.state }
 
     const source = in.source.members[in.index]
 
     const conversion: Conversion? = match {
         source.is_null => null,
-        _ => {
-            ...source,
-            value: selected.id
-        }
+        _ => { ...source, value: selected.id }
     }
 
-    return {
-        state,
-        value: selected.id,
-        conversion
-    }
+    return { state, value: selected.id, conversion }
 }

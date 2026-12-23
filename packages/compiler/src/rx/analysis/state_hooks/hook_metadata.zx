@@ -59,10 +59,9 @@ export default function (in: Input): Output {
                 reducer_count: slice.reducers.length
             }).value
 
-            const rows: ReducerMeta[] = slice.reducers.map(row => ({
-                ...row,
-                has_payload: row.payload_type.is_not_null
-            })).value
+            const rows: ReducerMeta[] = slice.reducers.map(
+                row => ({ ...row, has_payload: row.payload_type.is_not_null })
+            ).value
 
             st.reducers = st.reducers.concat(rows).value
         }
@@ -71,10 +70,12 @@ export default function (in: Input): Output {
     return {
         all_slices: flat.slices,
         all_reducers: flat.reducers,
-        state_imports: in.states.map(row => ({
-            local_name: row.local_name,
-            slice_index: flat.index.get(row.identity).or_zero
-        })).value,
+        state_imports: in.states.map(
+            row => ({
+                local_name: row.local_name,
+                slice_index: flat.index.get(row.identity).or_zero
+            })
+        ).value,
         selector_imports: in.selectors.map((row, pos) => ({
             local_name: row.local_name,
             slice_index: flat.index.get(row.identity).or_zero,

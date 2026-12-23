@@ -7,9 +7,7 @@
 
     <If on={!$ctx.should_scan}>
         <Return
-            value={{
-                references: []
-            }}
+            value={{ references: [] }}
         />
     </If>
 
@@ -17,18 +15,12 @@
 
     <Call
         fn="../references"
-        in={[
-            $in,
-            $ctx.scan
-        ]}
+        in={[$in, $ctx.scan]}
     />
 
     <Call fn="../../diagnostic/present" in={$ctx.references.diagnostic} />
 
     <Return
-        value={{
-            references: $ctx.references.references,
-            diagnostic: $ctx.present
-        }}
+        value={{ references: $ctx.references.references, diagnostic: $ctx.present }}
     />
 </Module>

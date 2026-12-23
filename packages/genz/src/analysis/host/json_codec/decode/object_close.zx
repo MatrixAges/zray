@@ -25,10 +25,7 @@ import { advancePos, expectEof, fail, skipWs, wrapPointerValue } from "./util"
 import type { State, Result } from "./model"
 import type { Output as Opened } from "./object_open"
 
-export type Input = {
-    opened: Opened,
-    state: State
-}
+export type Input = { opened: Opened, state: State }
 
 export type Output = Result
 
@@ -42,47 +39,25 @@ export default function (in: Input): Output {
     const unk_sc = open(in.state.statements)
 
     const unk_fl = fail({
-        state: {
-            ...in.state,
-            context: not_mat.state,
-            statements: unk_sc.state
-        },
+        state: { ...in.state, context: not_mat.state, statements: unk_sc.state },
         error: err_unknown
     })
 
     const s_unk = branch({
-        scope: {
-            ...unk_sc,
-            state: unk_fl.statements
-        },
+        scope: { ...unk_sc, state: unk_fl.statements },
         condition: not_mat.id
     })
 
-    const ws_sep = expectEof(skipWs({
-        ...unk_fl,
-        statements: s_unk
-    }))
+    const ws_sep = expectEof(skipWs({ ...unk_fl, statements: s_unk }))
 
     const cm_sc = open(ws_sep.statements)
 
-    const cm_adv = advancePos({
-        state: {
-            ...ws_sep,
-            statements: cm_sc.state
-        },
-        delta: 1
-    })
+    const cm_adv = advancePos({ state: { ...ws_sep, statements: cm_sc.state }, delta: 1 })
 
     const cm_cl = close(cm_adv.statements)
     const cb_sc = open(cm_cl.state)
 
-    const cb_adv = advancePos({
-        state: {
-            ...cm_adv,
-            statements: cb_sc.state
-        },
-        delta: 1
-    })
+    const cb_adv = advancePos({ state: { ...cm_adv, statements: cb_sc.state }, delta: 1 })
 
     const cb_brk = breakValue({
         state: cb_adv.statements,
@@ -94,39 +69,26 @@ export default function (in: Input): Output {
     const cb_cl = close(cb_brk.state)
 
     const sep_fl = fail({
-        state: {
-            ...cb_adv,
-            statements: cb_cl.state,
-            breaks: cb_brk.columns
-        },
+        state: { ...cb_adv, statements: cb_cl.state, breaks: cb_brk.columns },
         error: err_syntax
     })
 
     const cb_br = elseBranch({
-        scope: {
-            ...cb_sc,
-            state: sep_fl.statements
-        },
+        scope: { ...cb_sc, state: sep_fl.statements },
         condition: in.opened.is_cb,
         yes_first: cb_cl.first,
         yes_count: cb_cl.count
     })
 
     const sep_br = elseBranch({
-        scope: {
-            ...cm_sc,
-            state: cb_br
-        },
+        scope: { ...cm_sc, state: cb_br },
         condition: in.opened.is_cm,
         yes_first: cm_cl.first,
         yes_count: cm_cl.count
     })
 
     const looped = forLoop({
-        scope: {
-            ...in.opened.lp_sc,
-            state: sep_br
-        },
+        scope: { ...in.opened.lp_sc, state: sep_br },
         columns: sep_fl.loops,
         iterable: in.opened.iter,
         capture: discard_name.bytes
@@ -148,17 +110,10 @@ export default function (in: Input): Output {
         root_offsets: in.opened.outer.parent_offsets
     }
 
-    const after_lp = evaluate({
-        state: restored,
-        value: blk.id,
-        discard: false
-    })
+    const after_lp = evaluate({ state: restored, value: blk.id, discard: false })
 
     const after_obj = elseBranch({
-        scope: {
-            ...in.opened.emp_sc,
-            state: after_lp
-        },
+        scope: { ...in.opened.emp_sc, state: after_lp },
         condition: in.opened.is_cb,
         yes_first: in.opened.emp_first,
         yes_count: in.opened.emp_count
@@ -188,20 +143,13 @@ export default function (in: Input): Output {
             })
             const ms_sc = open(cur.state.statements)
             const ms_fl = fail({
-                state: {
-                    ...cur.state,
-                    context: not_seen.state,
-                    statements: ms_sc.state
-                },
+                state: { ...cur.state, context: not_seen.state, statements: ms_sc.state },
                 error: err_missing
             })
             cur.state = {
                 ...ms_fl,
                 statements: branch({
-                    scope: {
-                        ...ms_sc,
-                        state: ms_fl.statements
-                    },
+                    scope: { ...ms_sc, state: ms_fl.statements },
                     condition: not_seen.id
                 })
             }
@@ -213,10 +161,7 @@ export default function (in: Input): Output {
     const fields_first =
         checked.context.source.field_base + integers.narrow(checked.fields.name.length)
 
-    const filled = loop({
-        fields: checked.fields,
-        idx: 0
-    }, {
+    const filled = loop({ fields: checked.fields, idx: 0 }, {
         while: cur => cur.idx < in.opened.count,
         next: cur => {
             cur.fields = appendField({
@@ -240,11 +185,7 @@ export default function (in: Input): Output {
     })
 
     return wrapPointerValue({
-        state: {
-            ...checked,
-            context: obj.state,
-            fields: filled
-        },
+        state: { ...checked, context: obj.state, fields: filled },
         target_type: in.opened.type_expr,
         value_type: in.opened.value_type,
         value: obj.id

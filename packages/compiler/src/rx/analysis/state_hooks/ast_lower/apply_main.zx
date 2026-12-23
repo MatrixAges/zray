@@ -36,10 +36,7 @@ export default function (in: Input): Output {
 
     const used_for_f = forceWrittenReads(analyzed.used)
 
-    const analyzed_f: Analyzed = {
-        ...analyzed,
-        used: used_for_f
-    }
+    const analyzed_f: Analyzed = { ...analyzed, used: used_for_f }
 
     const hdr = header({
         buf: in.buf,
@@ -63,24 +60,17 @@ export default function (in: Input): Output {
             const stmt_idx: u64 =
                 orig_program.blocks.extra_data[orig_blk.head + st.pos]
 
-            const s1 = stepMainStmt(st.buf, st.stmts, {
-                analyzed,
-                plan,
-                stmt_idx
-            })
+            const s1 = stepMainStmt(st.buf, st.stmts, { analyzed, plan, stmt_idx })
 
             const span = orig_program.blocks.statements[stmt_idx].span
 
             const s2 = match {
-                st.pos == plan.last_write_pos => stepMainTxn(s1.buf, s1.stmts, {
-                    plan,
-                    span
-                }),
-                _ => {
-                    buf: s1.buf,
-                    stmts: s1.stmts,
-                    keep_id: st.keep_id
-                }
+                st.pos == plan.last_write_pos => stepMainTxn(
+                    s1.buf,
+                    s1.stmts,
+                    { plan, span }
+                ),
+                _ => { buf: s1.buf, stmts: s1.stmts, keep_id: st.keep_id }
             }
 
             st.buf = s2.buf
@@ -106,10 +96,7 @@ export default function (in: Input): Output {
             keep_id: walk.keep_id,
             span: orig_blk.span
         }),
-        _ => {
-            buf: main_blk.buf,
-            id: main_blk.id
-        }
+        _ => { buf: main_blk.buf, id: main_blk.id }
     }
 
     const body_opt: u64? = main_blk.id
@@ -138,11 +125,7 @@ export default function (in: Input): Output {
 
     return {
         pool: lp.buf.pool,
-        program: {
-            ...main_prog,
-            expressions: lp.buf.expressions,
-            blocks: lp.buf.blocks
-        },
+        program: { ...main_prog, expressions: lp.buf.expressions, blocks: lp.buf.blocks },
         probe_body: probe.id,
         local_probe_body: lp.probe_body,
         keep_id: walk.keep_id,
@@ -158,21 +141,11 @@ function stepMainStmt(
         plan: ApplyPlan,
         stmt_idx: u64
     }
-): {
-    buf: AstBuf,
-    stmts: u64[]
-} {
-    const bound = hookStmt({
-        buf,
-        analyzed: req.analyzed,
-        stmt_idx: req.stmt_idx
-    })
+): { buf: AstBuf, stmts: u64[] } {
+    const bound = hookStmt({ buf, analyzed: req.analyzed, stmt_idx: req.stmt_idx })
 
     if (bound.handled) {
-        return {
-            buf: bound.buf,
-            stmts: copy(stmts).concat(bound.stmts).value
-        }
+        return { buf: bound.buf, stmts: copy(stmts).concat(bound.stmts).value }
     }
 
     const span = buf.blocks.statements[req.stmt_idx].span
@@ -198,10 +171,7 @@ function stepMainStmt(
                     end: wp.cap_end,
                     span
                 }),
-                _ => {
-                    buf: cur.buf,
-                    stmts: cur.stmts
-                }
+                _ => { buf: cur.buf, stmts: cur.stmts }
             }
 
             cur.buf = cap.buf
@@ -212,35 +182,18 @@ function stepMainStmt(
     })
 
     if (!w.found && w.stmts.length == cap_start) {
-        return {
-            buf: w.buf,
-            stmts: w.stmts.push(req.stmt_idx).value
-        }
+        return { buf: w.buf, stmts: w.stmts.push(req.stmt_idx).value }
     }
 
-    return {
-        buf: w.buf,
-        stmts: w.stmts
-    }
+    return { buf: w.buf, stmts: w.stmts }
 }
 
 function stepMainTxn(
     buf: AstBuf,
     stmts: u64[],
-    req: {
-        plan: ApplyPlan,
-        span: Span
-    }
-): {
-    buf: AstBuf,
-    stmts: u64[],
-    keep_id?: u64
-} {
-    const tx = applyMainTxn({
-        buf,
-        plan: req.plan,
-        span: req.span
-    })
+    req: { plan: ApplyPlan, span: Span }
+): { buf: AstBuf, stmts: u64[], keep_id?: u64 } {
+    const tx = applyMainTxn({ buf, plan: req.plan, span: req.span })
 
     const s1 = match {
         tx.txn_id.is_not_null => copy(stmts).push(tx.txn_id).value,
@@ -249,28 +202,18 @@ function stepMainTxn(
 
     const keep_opt: u64? = tx.keep_id
 
-    return {
-        buf: tx.buf,
-        stmts: s1.push(tx.keep_id).value,
-        keep_id: keep_opt
-    }
+    return { buf: tx.buf, stmts: s1.push(tx.keep_id).value, keep_id: keep_opt }
 }
 
 function forceWrittenReads(used: UsedSlice[]): UsedSlice[] {
     const empty_u: UsedSlice[] = []
 
-    return loop({
-        pos: 0,
-        out: empty_u
-    }, {
+    return loop({ pos: 0, out: empty_u }, {
         while: c => c.pos < used.length,
         next: c => {
             const u = used[c.pos]
 
-            c.out = c.out.push({
-                ...u,
-                has_read: u.has_read || u.has_write
-            }).value
+            c.out = c.out.push({ ...u, has_read: u.has_read || u.has_write }).value
             c.pos += 1
         },
         return: c => c.out

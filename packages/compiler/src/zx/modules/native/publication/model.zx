@@ -8,23 +8,11 @@ import type { Output as ExportBindings } from "../delivery/exports"
 import type { Member } from "../interface"
 import type { Output as Binding } from "./binding"
 
-export type Cache = {
-    signatures: Table,
-    inputs: u32[],
-    outputs: u32[]
-}
+export type Cache = { signatures: Table, inputs: u32[], outputs: u32[] }
 
-export type Rows = {
-    fresh: Member[],
-    cached?: Cache,
-    count: u64
-}
+export type Rows = { fresh: Member[], cached?: Cache, count: u64 }
 
-export type Owner = {
-    path: string,
-    namespace: string[],
-    module: u32
-}
+export type Owner = { path: string, namespace: string[], module: u32 }
 
 export type Row = {
     name: string,
@@ -36,24 +24,13 @@ export type Row = {
     flags: Flags
 }
 
-export type Staging = {
-    first: u64,
-    empty: BodyColumns
-}
+export type Staging = { first: u64, empty: BodyColumns }
 
-export type Input = Staging & {
-    rows: Rows,
-    owner: Owner
-}
+export type Input = Staging & { rows: Rows, owner: Owner }
 
-export type Batch = {
-    functions: FunctionRow[],
-    members: Binding[]
-}
+export type Batch = { functions: FunctionRow[], members: Binding[] }
 
-export type Output = Batch & {
-    namespace?: string[]
-}
+export type Output = Batch & { namespace?: string[] }
 
 export type Installation = Batch & {
     namespace: string[],

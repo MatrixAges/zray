@@ -20,11 +20,7 @@ export type Input = {
     body: ActiveBody
 }
 
-export type Output = {
-    lower: LowerState,
-    frames: FrameStack,
-    next: NextAction
-}
+export type Output = { lower: LowerState, frames: FrameStack, next: NextAction }
 
 export default function (in: Input): Output {
     if (in.is_cap_next) {
@@ -42,11 +38,7 @@ function handleLoopCapNext(req: Input): Output {
     const transform = popped.transform
 
     if (reg.is_null) {
-        return {
-            lower: req.lower,
-            frames: rest,
-            next: NextAction.ResumeRegular
-        }
+        return { lower: req.lower, frames: rest, next: NextAction.ResumeRegular }
     }
 
     const lc = reg.loop_cap
@@ -166,11 +158,7 @@ function handleLoopAfterChild(lower: LowerState, frames: FrameStack): Output {
     const transform = popped.transform
 
     if (reg.is_null) {
-        return {
-            lower,
-            frames: rest,
-            next: NextAction.ResumeRegular
-        }
+        return { lower, frames: rest, next: NextAction.ResumeRegular }
     }
 
     const op = reg.loop_pending_op

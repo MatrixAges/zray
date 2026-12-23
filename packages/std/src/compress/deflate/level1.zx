@@ -18,10 +18,7 @@ import { hash4, matchLength, maybeRebaseHead } from "./match"
 
 import type { BitWriter } from "./model"
 
-export type Input = {
-    bw: BitWriter,
-    src: u8[]
-}
+export type Input = { bw: BitWriter, src: u8[] }
 
 export type Output = BitWriter
 
@@ -105,9 +102,7 @@ export default function compressLevel1(in: Input): Output {
 
                     const th = hash4({ src: in.src, pos: tail_pos })
 
-                    s.head[th] = (
-                        (tail_pos - s.base_pos) & 0xffffffff
-                    ).try_u32.or_zero
+                    s.head[th] = ((tail_pos - s.base_pos) & 0xffffffff).try_u32.or_zero
                 }
             } else {
                 const lit: u32 = in.src[s.pos]
@@ -150,9 +145,7 @@ export default function compressLevel1(in: Input): Output {
                 }
             }
 
-            if (
-                s.seqs.length >= seq_flush_thresh || s.block_bytes >= block_flush_bytes
-            ) {
+            if (s.seqs.length >= seq_flush_thresh || s.block_bytes >= block_flush_bytes) {
                 const is_final = s.pos == in.src.length
 
                 const emitted = emitBlock({
@@ -172,10 +165,7 @@ export default function compressLevel1(in: Input): Output {
         }
     })
 
-    const tail = loop({
-        pos: main.pos,
-        seqs: main.seqs
-    }, {
+    const tail = loop({ pos: main.pos, seqs: main.seqs }, {
         while: s => s.pos < in.src.length,
         next: s => {
             const lit: u32 = in.src[s.pos]

@@ -20,34 +20,22 @@
     <If on={$ctx.load.diagnostic.message.is_not_empty}>
         <Call
             fn="../diagnostic"
-            in={[
-                $in.owner.path,
-                $in.source,
-                $ctx.load.diagnostic
-            ]}
+            in={[$in.owner.path, $in.source, $ctx.load.diagnostic]}
         />
 
         <Return
-            value={{
-                diagnostic: $ctx.diagnostic
-            }}
+            value={{ diagnostic: $ctx.diagnostic }}
         />
     </If>
 
     <Call
         module="@/zx/analysis/semantic/merging/publication/write"
-        in={{
-            ...$in.types,
-            delta: $ctx.load.delta,
-            origins: $ctx.load.origins
-        }}
+        in={{ ...$in.types, delta: $ctx.load.delta, origins: $ctx.load.origins }}
     />
 
     <Call
         fn="exports"
-        in={{
-            source: $ctx.load.exports
-        }}
+        in={{ source: $ctx.load.exports }}
     />
 
     <Call
@@ -65,10 +53,7 @@
 
     <Call
         fn="../publication/namespace"
-        in={{
-            published: $ctx.members.namespace,
-            original: $in.owner.namespace
-        }}
+        in={{ published: $ctx.members.namespace, original: $in.owner.namespace }}
     />
 
     <If on={$ctx.load.intrinsics.is_not_empty || $ctx.load.hooks.is_not_empty}>
@@ -83,10 +68,7 @@
 
         <Call
             fn="../publication/hooks"
-            in={{
-                hooks: $ctx.load.hooks,
-                existing: $ctx.intrinsics
-            }}
+            in={{ hooks: $ctx.load.hooks, existing: $ctx.intrinsics }}
         />
 
         <Return

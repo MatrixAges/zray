@@ -12,35 +12,23 @@
 
             <Call
                 fn="files/entry_path"
-                in={{
-                    path: $in.entry,
-                    kind: $ctx.kind
-                }}
+                in={{ path: $in.entry, kind: $ctx.kind }}
             />
 
             <If on={$ctx.entry_path.is_not_null}>
                 <Call
                     fn="ops.resolvePathParts"
-                    in={[
-                        $in.root,
-                        $ctx.entry_path
-                    ]}
+                    in={[$in.root, $ctx.entry_path]}
                 />
 
                 <Call
                     fn="start_paths"
-                    in={{
-                        entry: $ctx.resolvePathParts,
-                        listeners: $in.listener_paths
-                    }}
+                    in={{ entry: $ctx.resolvePathParts, listeners: $in.listener_paths }}
                 />
 
                 <Call
                     fn="enqueue"
-                    in={{
-                        work: $state.work,
-                        paths: $ctx.start_paths
-                    }}
+                    in={{ work: $state.work, paths: $ctx.start_paths }}
                 />
 
                 <Return
@@ -56,10 +44,7 @@
                 value={{
                     ...$in,
                     phase: Collection.Phase.Done,
-                    issue: {
-                        path: $in.entry,
-                        message: "invalid RX entry path"
-                    }
+                    issue: { path: $in.entry, message: "invalid RX entry path" }
                 }}
             />
         </Case>
@@ -74,10 +59,7 @@
             <If on={$in.chosen.is_not_null}>
                 <Call
                     fn="ops.relativeFrom"
-                    in={[
-                        $in.root,
-                        $in.chosen
-                    ]}
+                    in={[$in.root, $in.chosen]}
                 />
 
                 <Call fn="kind" />
@@ -85,10 +67,7 @@
                 <Return
                     value={{
                         ...$in,
-                        selected: {
-                            absolute: $in.chosen,
-                            relative: $ctx.relativeFrom
-                        },
+                        selected: { absolute: $in.chosen, relative: $ctx.relativeFrom },
                         kind: $ctx.kind,
                         retained: $ctx.kind == IO.Kind.Module || $ctx.kind == IO.Kind.Zx,
                         phase: Collection.Phase.ResolvePhysical,
@@ -160,9 +139,6 @@
     </Switch>
 
     <Return
-        value={{
-            ...$in,
-            phase: Collection.Phase.Done
-        }}
+        value={{ ...$in, phase: Collection.Phase.Done }}
     />
 </Module>

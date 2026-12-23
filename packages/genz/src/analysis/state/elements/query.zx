@@ -24,11 +24,7 @@ export default function (in: Input): Output {
     const capture = in.operation == Operation.Capture
 
     if (capture && !in.used) {
-        return {
-            ...initial,
-            discard: true,
-            discard_name: discard_name.bytes
-        }
+        return { ...initial, discard: true, discard_name: discard_name.bytes }
     }
 
     if (!in.active && in.operation != Operation.Type) {
@@ -46,11 +42,7 @@ export default function (in: Input): Output {
     const { child, selected, table } = element
 
     if (in.operation == Operation.Type) {
-        return {
-            ...initial,
-            type_id: child,
-            table
-        }
+        return { ...initial, type_id: child, table }
     }
 
     if (capture && !selected) {

@@ -20,10 +20,7 @@ export default function (in: Input): Output {
 
     const columns = groups[index].columns
 
-    const copied = loop({
-        column: 0,
-        valid: true
-    }, {
+    const copied = loop({ column: 0, valid: true }, {
         while: state => state.valid && state.column < columns.length,
         next: state => {
             const column = columns[state.column]
@@ -36,17 +33,9 @@ export default function (in: Input): Output {
                     count
                 )
             } else if (column.layout == ColumnLayout.Retained) {
-                state.valid = retain({
-                    column,
-                    first,
-                    count
-                })
+                state.valid = retain({ column, first, count })
             } else {
-                state.valid = copyProjected({
-                    column,
-                    first,
-                    count
-                }) == count
+                state.valid = copyProjected({ column, first, count }) == count
             }
 
             if (state.valid) {
@@ -63,11 +52,7 @@ export default function (in: Input): Output {
     const released = loop(copied, {
         while: cursor => cursor.is_not_zero,
         next: cursor => {
-            cursor = discard({
-                columns,
-                cursor,
-                count
-            })
+            cursor = discard({ columns, cursor, count })
         }
     })
 

@@ -2,10 +2,7 @@
     <Type from="model" as="Envelope" />
 
     <Args
-        in={{
-            source: string,
-            ir_version: u32
-        }}
+        in={{ source: string, ir_version: u32 }}
         out={Envelope.Admission?}
     />
 
@@ -30,18 +27,12 @@
 
     <Call
         fn="payload/borrow"
-        in={{
-            source: $in.source,
-            start: $ctx.inspect.start
-        }}
+        in={{ source: $in.source, start: $ctx.inspect.start }}
     />
 
     <Call
         fn="payload/current"
-        in={{
-            payload: $ctx.borrow,
-            expected: $in.ir_version
-        }}
+        in={{ payload: $ctx.borrow, expected: $in.ir_version }}
     />
 
     <Return

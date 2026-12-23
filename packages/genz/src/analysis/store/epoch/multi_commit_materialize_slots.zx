@@ -120,22 +120,19 @@ export default function (in: Input): Output {
                     c.stmts = step.stmts
                 } else {
                     const idx_l = integer({ state: c.ctx, value: c.i })
-                    const root_l = integer(
-                        {
-                            state: idx_l.state,
-                            value: in.objects.roots[c.i]
-                        }
-                    )
-                    const d_deref = dereference(
-                        { state: root_l.state, value: in.dirty_id }
-                    )
-                    const is_d = subscript(
-                        {
-                            state: d_deref.state,
-                            target: d_deref.id,
-                            index: idx_l.id
-                        }
-                    )
+                    const root_l = integer({
+                        state: idx_l.state,
+                        value: in.objects.roots[c.i]
+                    })
+                    const d_deref = dereference({
+                        state: root_l.state,
+                        value: in.dirty_id
+                    })
+                    const is_d = subscript({
+                        state: d_deref.state,
+                        target: d_deref.id,
+                        index: idx_l.id
+                    })
                     const is_r = binary({
                         state: is_d.state,
                         operator: Op.Equal,
@@ -152,21 +149,18 @@ export default function (in: Input): Output {
                     const vn = name({ prefix: version_prefix.bytes, index: c.i })
                     const init_m = identifier({
                         state: cond.state,
-                        name: name({
-                            prefix: initial_prefix.bytes,
-                            index: c.i
-                        })
+                        name: name({ prefix: initial_prefix.bytes, index: c.i })
                     })
-                    const out_t = field(
-                        {
-                            state: init_m.state,
-                            target: init_m.id,
-                            name: output_name.bytes
-                        }
-                    )
-                    const stg_p = field(
-                        { state: out_t.state, target: in.stg_id, name: sn }
-                    )
+                    const out_t = field({
+                        state: init_m.state,
+                        target: init_m.id,
+                        name: output_name.bytes
+                    })
+                    const stg_p = field({
+                        state: out_t.state,
+                        target: in.stg_id,
+                        name: sn
+                    })
                     const stg_v = dereference({ state: stg_p.state, value: stg_p.id })
                     const prom_c = checked(call({
                         state: stg_v.state,
@@ -192,15 +186,13 @@ export default function (in: Input): Output {
                     const prom_id = identifier({ state: box_c.state, name: "promoted" })
                     const box_id = identifier({ state: prom_id.state, name: "created" })
                     const box_d = dereference({ state: box_id.state, value: box_id.id })
-                    const nr_s = field(
-                        { state: box_d.state, target: in.nr_id, name: sn }
-                    )
-                    const nr_v = field(
-                        { state: nr_s.state, target: in.nr_id, name: vn }
-                    )
-                    const pr_v = field(
-                        { state: nr_v.state, target: in.prev_id, name: vn }
-                    )
+                    const nr_s = field({ state: box_d.state, target: in.nr_id, name: sn })
+                    const nr_v = field({ state: nr_s.state, target: in.nr_id, name: vn })
+                    const pr_v = field({
+                        state: nr_v.state,
+                        target: in.prev_id,
+                        name: vn
+                    })
                     const inc_v = binary({
                         state: pr_v.state,
                         operator: Op.Add,
@@ -222,34 +214,19 @@ export default function (in: Input): Output {
                         value: box_c.id,
                         mutable: false
                     })
-                    const s3 = assignment(
-                        {
-                            state: s2,
-                            target: box_d.id,
-                            value: prom_id.id
-                        }
-                    )
-                    const s4 = assignment(
-                        {
-                            state: s3,
-                            target: nr_s.id,
-                            value: box_id.id
-                        }
-                    )
-                    const s5 = assignment(
-                        {
-                            state: s4,
-                            target: nr_v.id,
-                            value: inc_v.id
-                        }
-                    )
+                    const s3 = assignment({
+                        state: s2,
+                        target: box_d.id,
+                        value: prom_id.id
+                    })
+                    const s4 = assignment({
+                        state: s3,
+                        target: nr_s.id,
+                        value: box_id.id
+                    })
+                    const s5 = assignment({ state: s4, target: nr_v.id, value: inc_v.id })
                     c.ctx = inc_v.state
-                    c.stmts = branch(
-                        {
-                            scope: { ...sc, state: s5 },
-                            condition: cond.id
-                        }
-                    )
+                    c.stmts = branch({ scope: { ...sc, state: s5 }, condition: cond.id })
                 }
             }
             c.i += 1

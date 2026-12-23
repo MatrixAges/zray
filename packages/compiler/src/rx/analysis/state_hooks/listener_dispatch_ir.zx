@@ -50,11 +50,7 @@ export default function (in: Input): Output {
         ownership: Ownership.Copy
     })
 
-    const built = loop({
-        pos: 0,
-        exprs: emptyExpressions(),
-        ctrl: emptyControl()
-    }, {
+    const built = loop({ pos: 0, exprs: emptyExpressions(), ctrl: emptyControl() }, {
         while: st => st.pos < in.callee_fn_ids.length,
         next: st => {
             const arg = match {
@@ -107,10 +103,7 @@ function sliceSlots(all: u32[], first: u32, count: u32): u32[] {
     const f_u64: u64 = first
     const end_u64: u64 = f_u64 + count
 
-    return loop({
-        pos: f_u64,
-        out: empty_u
-    }, {
+    return loop({ pos: f_u64, out: empty_u }, {
         while: st => st.pos < end_u64,
         next: st => {
             st.out = st.out.push(all[st.pos]).value

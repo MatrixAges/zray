@@ -24,16 +24,10 @@ export default function (in: Input): Output {
 
     const base = resolvePath({
         root: in.root,
-        path: strings.join("", [
-            in.name,
-            module_extension
-        ])
+        path: strings.join("", [in.name, module_extension])
     })
 
-    const selected = selectAlias({
-        path: base,
-        index: in.index
-    })
+    const selected = selectAlias({ path: base, index: in.index })
 
     if (selected.row.is_null) {
         return null

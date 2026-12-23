@@ -61,10 +61,7 @@ export default function (in: Input): Output {
     })
 
     const end_bound = match {
-        in.name.text == "tail" => {
-            state: cond.state,
-            value: length.value
-        },
+        in.name.text == "tail" => { state: cond.state, value: length.value },
         _ => binary({
             state: cond.state,
             operator: BinaryOperator.Subtract,
@@ -85,16 +82,10 @@ export default function (in: Input): Output {
         },
         kind: CollectionKind.Slice,
         target: source,
-        arguments: [
-            start_bound,
-            end_bound.value
-        ]
+        arguments: [start_bound, end_bound.value]
     })
 
-    const sliced_state = {
-        ...end_bound.state,
-        local.expressions: sliced.table
-    }
+    const sliced_state = { ...end_bound.state, local.expressions: sliced.table }
 
     const empty = match {
         in.type_id == type_id_string => appendString({
@@ -118,10 +109,7 @@ export default function (in: Input): Output {
         })
     }
 
-    const empty_state = {
-        ...sliced_state,
-        local.expressions: empty.table
-    }
+    const empty_state = { ...sliced_state, local.expressions: empty.table }
 
     const chosen = choice({
         state: empty_state,
@@ -133,10 +121,6 @@ export default function (in: Input): Output {
 
     return {
         handled: true,
-        result: finish({
-            result: chosen,
-            bindings: bound.bindings,
-            span: in.span
-        })
+        result: finish({ result: chosen, bindings: bound.bindings, span: in.span })
     }
 }

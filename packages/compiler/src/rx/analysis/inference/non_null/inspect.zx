@@ -17,26 +17,14 @@ export default function (in: Input): Output {
     const { remaining } = step
 
     if (step.route == Route.Declared) {
-        const node = find({
-            known: in.known,
-            type_id: step.value
-        })
+        const node = find({ known: in.known, type_id: step.value })
 
         if (node.is_not_null) {
-            return {
-                value: node
-            }
+            return { value: node }
         }
 
-        return {
-            registration: {
-                type_id: step.value,
-                remaining
-            }
-        }
+        return { registration: { type_id: step.value, remaining } }
     }
 
-    return {
-        value: step.route == Route.Open ? null : step.value
-    }
+    return { value: step.route == Route.Open ? null : step.value }
 }

@@ -12,10 +12,7 @@ export type Input = {
 export type Output = Expressions
 
 export default function (in: Input): Output {
-    const with_arms = loop({
-        table: in.expressions,
-        index: 0
-    }, {
+    const with_arms = loop({ table: in.expressions, index: 0 }, {
         while: state => state.index < in.results.length,
         next: state => {
             state.table = retypeDiverging({

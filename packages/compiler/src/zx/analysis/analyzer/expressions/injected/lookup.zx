@@ -8,22 +8,12 @@ import { NameKind } from "../../source/state/model"
 import type { Local } from "../../local"
 import type { Source } from "../request"
 
-export type Input = {
-    local: Local,
-    source: Source,
-    node: u64
-}
+export type Input = { local: Local, source: Source, node: u64 }
 
-export type Output = {
-    unit: bool,
-    symbol?: u32
-}
+export type Output = { unit: bool, symbol?: u32 }
 
 export default function (in: Input): Output {
-    const root = loop({
-        tree: in.source.tree,
-        node: in.node
-    }, {
+    const root = loop({ tree: in.source.tree, node: in.node }, {
         while: current => current.tree.nodes[current.node].kind == ExprKind.Field,
         next: current => { current.node =
             current.tree.nodes[current.node].first },
@@ -33,17 +23,10 @@ export default function (in: Input): Output {
     const node = in.source.tree.nodes[root]
 
     if (node.kind != ExprKind.Identifier) {
-        return {
-            unit: false,
-            symbol: null
-        }
+        return { unit: false, symbol: null }
     }
 
-    const name = readName({
-        source: in.source,
-        kind: NameKind.Expression,
-        index: root
-    })
+    const name = readName({ source: in.source, kind: NameKind.Expression, index: root })
 
     const local = lookup({
         active: in.local.active,
@@ -90,16 +73,10 @@ export default function (in: Input): Output {
     })
 
     if (result.unit) {
-        return {
-            unit: true,
-            symbol: null
-        }
+        return { unit: true, symbol: null }
     }
 
-    const found = loop({
-        ...result,
-        index: 0
-    }, {
+    const found = loop({ ...result, index: 0 }, {
         while: current =>
             current.index < current.bindings.length && current.symbol.is_null,
         next: current => {
@@ -130,8 +107,5 @@ export default function (in: Input): Output {
         }
     })
 
-    return {
-        unit: false,
-        symbol: found.symbol
-    }
+    return { unit: false, symbol: found.symbol }
 }

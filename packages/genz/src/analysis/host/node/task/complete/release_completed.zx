@@ -9,48 +9,27 @@ import { Target } from "./target"
 
 import type { ModelState as State, ModelState as Output } from "@/analysis/host/tree"
 
-export type Input = {
-    state: State,
-    target: Target
-}
+export type Input = { state: State, target: Target }
 
 export default function (in: Input): Output {
     const target_name = in.target == Target.Current ? self_name : next_capture
 
-    const target = path({
-        state: in.state.ast.context,
-        path: [target_name]
-    })
+    const target = path({ state: in.state.ast.context, path: [target_name] })
 
-    const env = path({
-        state: target.state,
-        path: [env_name]
-    })
+    const env = path({ state: target.state, path: [env_name] })
 
     const settled = invoke({
-        state: {
-            ...in.state,
-            ast.context: env.state
-        },
+        state: { ...in.state, ast.context: env.state },
         path: [settle_name],
-        arguments: [
-            target.id,
-            env.id
-        ],
+        arguments: [target.id, env.id],
         fallible: false
     })
 
     const scope = open(settled.state.ast.statements)
 
     const closed = evaluate(invoke({
-        state: {
-            ...settled.state,
-            ast.statements: scope.state
-        },
-        path: [
-            context_name,
-            close_name
-        ],
+        state: { ...settled.state, ast.statements: scope.state },
+        path: [context_name, close_name],
         arguments: [],
         fallible: false
     }))
@@ -64,10 +43,7 @@ export default function (in: Input): Output {
 
     return evaluate(invoke({
         state: recovered,
-        path: [
-            target_name,
-            destroy_name
-        ],
+        path: [target_name, destroy_name],
         arguments: [],
         fallible: false
     }))

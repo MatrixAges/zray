@@ -21,21 +21,13 @@ export type Input = {
     body: ActiveBody
 }
 
-export type Output = {
-    lower: LowerState,
-    frames: FrameStack,
-    next: NextAction
-}
+export type Output = { lower: LowerState, frames: FrameStack, next: NextAction }
 
 export default function (in: Input): Output {
     const { lower, frames, output, body } = in
 
     if (frames.entries.is_empty) {
-        return {
-            lower,
-            frames,
-            next: NextAction.ReturnValue(0)
-        }
+        return { lower, frames, next: NextAction.ReturnValue(0) }
     }
 
     const popped = popBufferedFrame(frames)
@@ -43,11 +35,7 @@ export default function (in: Input): Output {
     const buf = popped.frame
 
     if (buf.is_null) {
-        return {
-            lower,
-            frames: popTagFrame(rest),
-            next: NextAction.ReturnValue(0)
-        }
+        return { lower, frames: popTagFrame(rest), next: NextAction.ReturnValue(0) }
     }
 
     const w = output.work
@@ -105,10 +93,7 @@ export default function (in: Input): Output {
         }
 
         return {
-            lower: {
-                ...lower,
-                flags.allow_borrowed_pointer: w.allow_pointer.or_false
-            },
+            lower: { ...lower, flags.allow_borrowed_pointer: w.allow_pointer.or_false },
             frames: pushBufferedFrame({ frames: rest, buf: next_buf }),
             next: NextAction.StartEvalExpr({
                 id: w.child,

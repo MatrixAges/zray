@@ -38,10 +38,7 @@ export type Input = {
     ctx_type_node: u32
 }
 
-export type Output = {
-    emit: EmitState,
-    value: u32
-}
+export type Output = { emit: EmitState, value: u32 }
 
 export default function (in: Input): Output {
     const {
@@ -66,15 +63,9 @@ export default function (in: Input): Output {
         name: "parallelMap".bytes
     })
 
-    const alloc_ref = identifier({
-        state: pm_fn.state,
-        name: "allocator".bytes
-    })
+    const alloc_ref = identifier({ state: pm_fn.state, name: "allocator".bytes })
 
-    const work_ref = identifier({
-        state: alloc_ref.state,
-        name: worker_name
-    })
+    const work_ref = identifier({ state: alloc_ref.state, name: worker_name })
 
     const call_node = call({
         state: work_ref.state,
@@ -91,10 +82,7 @@ export default function (in: Input): Output {
         fallible: false
     })
 
-    const try_node = tryValue({
-        state: call_node.state,
-        value: call_node.id
-    })
+    const try_node = tryValue({ state: call_node.state, value: call_node.id })
 
     requireAllocation(try_node.state.valid)
 
@@ -116,30 +104,16 @@ export default function (in: Input): Output {
 
     const out = match {
         state_active => convertOutput(e1, cursor.out_list_type, try_node.id),
-        _ => {
-            emit: e1,
-            root: try_node.id,
-            span: empty_span
-        }
+        _ => { emit: e1, root: try_node.id, span: empty_span }
     }
 
-    const parts = collectPrefixSpans(
-        cursor.target_span,
-        cursor.ctx_span,
-        out.span
-    )
+    const parts = collectPrefixSpans(cursor.target_span, cursor.ctx_span, out.span)
 
     if (parts.is_empty) {
-        return {
-            emit: out.emit,
-            value: out.root
-        }
+        return { emit: out.emit, value: out.root }
     }
 
-    const label = integer({
-        output: copy("zx_pm_".bytes),
-        value: next_serial
-    })
+    const label = integer({ output: copy("zx_pm_".bytes), value: next_serial })
 
     const stmt_origin = emitOrigin(out.emit)
 
@@ -191,30 +165,17 @@ export default function (in: Input): Output {
         }
     }).state
 
-    return {
-        emit: final_emit,
-        value: block_expr.id
-    }
+    return { emit: final_emit, value: block_expr.id }
 }
 
 function emitZxRef(origin: AstOrigin, shared: bool): ContextNode {
     if (shared) {
-        const abi = identifier({
-            state: initialize(origin),
-            name: "zx_abi".bytes
-        })
+        const abi = identifier({ state: initialize(origin), name: "zx_abi".bytes })
 
-        return field({
-            state: abi.state,
-            target: abi.id,
-            name: "zx".bytes
-        })
+        return field({ state: abi.state, target: abi.id, name: "zx".bytes })
     }
 
-    return identifier({
-        state: initialize(origin),
-        name: "zx".bytes
-    })
+    return identifier({ state: initialize(origin), name: "zx".bytes })
 }
 
 function convertOutput(
@@ -248,11 +209,7 @@ function convertOutput(
     }
 }
 
-function collectPrefixSpans(
-    target_span: u64?,
-    ctx_span: u64?,
-    out_span: u64?
-): u64[] {
+function collectPrefixSpans(target_span: u64?, ctx_span: u64?, out_span: u64?): u64[] {
     const spans_init: u64[] = []
 
     const with_target = match {

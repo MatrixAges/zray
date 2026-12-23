@@ -15,10 +15,7 @@ import trace from "./trace_demand"
 import type { Stage as Input, Working as Output } from "./model"
 
 export default function (in: Input): Output {
-    const readonly_loop_initial = {
-        working: in.working,
-        index: 0
-    }
+    const readonly_loop_initial = { working: in.working, index: 0 }
 
     const readonly_source = in.source
     const exchange = readonly_source.exchange
@@ -40,10 +37,7 @@ export default function (in: Input): Output {
                     function_index
                 )
 
-                const loop_initial = {
-                    working: state.working,
-                    slot: 0
-                }
+                const loop_initial = { working: state.working, slot: 0 }
 
                 const loop_scope = {
                     source: readonly_source,
@@ -130,10 +124,10 @@ export default function (in: Input): Output {
 
                 if (append || write) {
                     const lhs: u64 = expressions.lhs[node]
-                    const target = match {
-                        kind == ExpressionKind.ListUpdate =>
+                    const target = match kind {
+                        ExpressionKind.ListUpdate =>
                             expressions.rhs[node],
-                        kind == ExpressionKind.SystemOp =>
+                        ExpressionKind.SystemOp =>
                             expressions.extra[lhs + 2],
                         _ => expressions.extra[lhs + 1]
                     }

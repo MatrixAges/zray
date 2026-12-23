@@ -32,9 +32,10 @@ export default function (in: Input): Output {
     const one = integer({ state: zero.state, value: 1 })
     const rc_id = identifier({ state: one.state, name: root_count_const_name.bytes })
 
-    const opt_u = optionalType(
-        { state: { ...in, context: rc_id.state }, value: usize_t.id }
-    )
+    const opt_u = optionalType({
+        state: { ...in, context: rc_id.state },
+        value: usize_t.id
+    })
 
     const slots_arr_t = fixedArray({
         state: opt_u.state.context,
@@ -114,9 +115,7 @@ export default function (in: Input): Output {
         root: true
     })
 
-    const slots_r = subscript(
-        { state: st1.context, target: slots_id.id, index: r_id.id }
-    )
+    const slots_r = subscript({ state: st1.context, target: slots_id.id, index: r_id.id })
 
     const unpin_c = invoke({
         state: slots_r.state,

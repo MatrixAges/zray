@@ -6,11 +6,7 @@ import objectMember from "./object_member"
 
 import type { Body, Request } from "./model"
 
-export type Input = {
-    body: Body,
-    node: u32,
-    slot: u32
-}
+export type Input = { body: Body, node: u32, slot: u32 }
 
 export type Output = Request?
 
@@ -40,16 +36,9 @@ export default function (in: Input): Output {
         return null
     }
 
-    const index = locate({
-        offsets,
-        slot: in.slot
-    })
+    const index = locate({ offsets, slot: in.slot })
 
-    const selected = member({
-        body: in.body,
-        type_id,
-        index
-    })
+    const selected = member({ body: in.body, type_id, index })
 
     if (
         in.slot < selected.offset || in.slot >= selected.offset +
@@ -74,10 +63,6 @@ export default function (in: Input): Output {
 
     return match {
         target.is_null => null,
-        _ => {
-            node: target,
-            slot: in.slot - selected.offset,
-            raw: false
-        }
+        _ => { node: target, slot: in.slot - selected.offset, raw: false }
     }
 }

@@ -26,10 +26,7 @@ export default function (in: Input): Output {
 
     const empty_units: Unit[] = []
 
-    const units = loop({
-        index: in.start,
-        out: empty_units
-    }, {
+    const units = loop({ index: in.start, out: empty_units }, {
         while: state => state.index < in.stop,
         next: state => {
             const item = in.imports[state.index]
@@ -45,10 +42,7 @@ export default function (in: Input): Output {
                 limit: next_limit
             })
 
-            state.out = state.out.push({
-                item,
-                end
-            }).value
+            state.out = state.out.push({ item, end }).value
             state.index += 1
         },
         return: state => state.out
@@ -59,10 +53,7 @@ export default function (in: Input): Output {
     const blank = in.crlf ? "\r\n\r\n" : "\n\n"
     const empty_parts: u8[][] = []
 
-    const parts = loop({
-        index: 0,
-        out: empty_parts
-    }, {
+    const parts = loop({ index: 0, out: empty_parts }, {
         while: state => state.index < sorted.length,
         next: state => {
             const unit = sorted[state.index]
@@ -113,9 +104,5 @@ export default function (in: Input): Output {
         return null
     }
 
-    return {
-        start: span_start,
-        end: span_end,
-        replacement
-    }
+    return { start: span_start, end: span_end, replacement }
 }

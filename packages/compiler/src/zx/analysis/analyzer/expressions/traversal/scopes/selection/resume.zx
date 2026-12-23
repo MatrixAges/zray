@@ -18,10 +18,7 @@ import rangeStep from "./range_step"
 
 import type { Work } from "../../model"
 
-export type Input = {
-    work: Work,
-    action: Action
-}
+export type Input = { work: Work, action: Action }
 
 export type Output = Work
 
@@ -42,13 +39,15 @@ export default function (in: Input): Output {
             id: type_id
         })
 
-        if (isCapability({
-            tables: {
-                base: work.state.types.context.base,
-                delta: work.state.types.delta
-            },
-            id: type_id
-        })) {
+        if (
+            isCapability({
+                tables: {
+                    base: work.state.types.context.base,
+                    delta: work.state.types.delta
+                },
+                id: type_id
+            })
+        ) {
             const statement = work.source.blocks.statements[frame.statement]
             const span = work.source.tree.nodes[statement.first].span
 
@@ -65,9 +64,7 @@ export default function (in: Input): Output {
 
         const not_enumeration = target.kind != Kind.Enumeration
 
-        const type_id_2 = !(
-            type_id >= scalar_u8 && type_id <= scalar_i64
-        )
+        const type_id_2 = !(type_id >= scalar_u8 && type_id <= scalar_i64)
 
         const condition = (
             - not_enumeration
@@ -96,18 +93,15 @@ export default function (in: Input): Output {
 
         return next({
             ...work,
-            frames.switches: work.frames.switches.with(position, {
-                ...frame,
-                subject: work.value
-            })
+            frames.switches: work.frames.switches.with(
+                position,
+                { ...frame, subject: work.value }
+            )
         })
     }
 
     if (in.action == Action.StateRangeLo || in.action == Action.StateRangeHi) {
-        return rangeStep({
-            work,
-            action: in.action
-        })
+        return rangeStep({ work, action: in.action })
     }
 
     const source = work.source.blocks.cases[frame.cases[frame.index]]
@@ -122,10 +116,7 @@ export default function (in: Input): Output {
         })
 
         if (checked.state.diagnostic.message.is_not_empty) {
-            return {
-                ...work,
-                state: checked.state
-            }
+            return { ...work, state: checked.state }
         }
 
         const scopes = enter({

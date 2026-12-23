@@ -12,10 +12,7 @@ export default function (in: Input): Output {
         request: {
             context: {
                 base: in.base,
-                base_index: readyIndex([
-                    in.base,
-                    in.base_index
-                ]),
+                base_index: readyIndex([in.base, in.base_index]),
                 resolved: in.resolved,
                 visiting: in.visiting,
                 native_interface: in.native_interface,
@@ -23,11 +20,7 @@ export default function (in: Input): Output {
                     native: in.native,
                     indexed: in.indexed ?? {
                         bytes: [],
-                        types: {
-                            nodes: [],
-                            fields: [],
-                            extra_data: []
-                        },
+                        types: { nodes: [], fields: [], extra_data: [] },
                         declarations: [],
                         members: [],
                         member_types: []
@@ -50,25 +43,14 @@ export default function (in: Input): Output {
                 field_names: [],
                 names: []
             },
-            cache: {
-                names: [],
-                ids: []
-            },
+            cache: { names: [], ids: [] },
             initialize: in.initialize,
             named: in.name.is_not_null,
-            name: in.name ?? {
-                text: "",
-                start: 0,
-                end: 0
-            },
+            name: in.name ?? { text: "", start: 0, end: 0 },
             reference: in.reference
         },
         shared: in.origin.is_not_null,
         origins: in.origins,
-        origin: in.origin ?? {
-            kind: 0,
-            owner: "",
-            member: ""
-        }
+        origin: in.origin ?? { kind: 0, owner: "", member: "" }
     }
 }

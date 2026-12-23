@@ -38,14 +38,9 @@ export default function (in: Input): Output {
         value: value.id
     })
 
-    const type_value = primitive({
-        state: body,
-        value: ExpressionsPrimitive.Type
-    })
+    const type_value = primitive({ state: body, value: ExpressionsPrimitive.Type })
 
-    const first = integers.narrow(
-        in.source.bases.field_base + in.fields.name.length
-    )
+    const first = integers.narrow(in.source.bases.field_base + in.fields.name.length)
 
     const fields = appendField({
         table: in.fields,
@@ -78,10 +73,7 @@ export default function (in: Input): Output {
             ...type_value.state,
             valid: type_value.state.valid && declaration.valid
         },
-        extra: {
-            ...in.extra,
-            ...value.table.omit("tags", "offsets")
-        },
+        extra: { ...in.extra, ...value.table.omit("tags", "offsets") },
         fields,
         declarations: declaration.table,
         ordering: in.source.declaration_base + 1

@@ -3,23 +3,15 @@ import type { Input, Work as Output } from "./model"
 export default function (in: Input): Output {
     const targets = in.targets
 
-    return {
-        source: in,
-        unique_targets: targets.is_null ? 0 : distinctCount(targets)
-    }
+    return { source: in, unique_targets: targets.is_null ? 0 : distinctCount(targets) }
 }
 
 function distinctCount(targets: u32[]): u64 {
-    return loop({
-        index: 0,
-        count: 0
-    }, {
+    return loop({ index: 0, count: 0 }, {
         while: state => state.index < targets.length,
         next: state => {
             const index = state.index
-            const first = loop({
-                j: 0
-            }, {
+            const first = loop({ j: 0 }, {
                 while: s => s.j < index && targets[s.j] != targets[index],
                 next: s => {
                     s.j += 1

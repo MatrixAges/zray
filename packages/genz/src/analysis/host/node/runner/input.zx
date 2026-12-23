@@ -32,18 +32,12 @@ import { expected_name } from "./const"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const storage_path = match in.tree.ast.stateful { true => [
-        request_name,
-        arena_name
-    ], _ => [
-        context_name,
-        sync_arena_name
-    ] }
+    const storage_path = match in.tree.ast.stateful {
+        true => [request_name, arena_name],
+        _ => [context_name, sync_arena_name]
+    }
 
-    const arena = path({
-        state: in.tree.ast.context,
-        path: storage_path
-    })
+    const arena = path({ state: in.tree.ast.context, path: storage_path })
 
     const allocator = field({
         state: arena.state,
@@ -58,20 +52,10 @@ export default function (in: Input): Output {
         fallible: false
     })
 
-    const env = path({
-        state: memory.state,
-        path: [env_name]
-    })
+    const env = path({ state: memory.state, path: [env_name] })
+    const expected = path({ state: env.state, path: [expected_name] })
 
-    const expected = path({
-        state: env.state,
-        path: [expected_name]
-    })
-
-    const zero = integer({
-        state: expected.state,
-        value: 0
-    })
+    const zero = integer({ state: expected.state, value: 0 })
 
     const empty = binary({
         state: zero.state,
@@ -82,10 +66,7 @@ export default function (in: Input): Output {
 
     const nil = nullValue(empty.state)
 
-    const arguments = path({
-        state: nil.state,
-        path: [arguments_name]
-    })
+    const arguments = path({ state: nil.state, path: [arguments_name] })
 
     const argument = index({
         state: arguments.state,
@@ -100,18 +81,9 @@ export default function (in: Input): Output {
         no: argument.id
     })
 
-    const cache = path({
-        state: selected.state,
-        path: [
-            context_name,
-            cache_name
-        ]
-    })
+    const cache = path({ state: selected.state, path: [context_name, cache_name] })
 
-    const cache_ptr = address({
-        state: cache.state,
-        value: cache.id
-    })
+    const cache_ptr = address({ state: cache.state, value: cache.id })
 
     const bridge_start = integers.narrow(in.tree.ast.fields.name.length)
 
@@ -122,22 +94,11 @@ export default function (in: Input): Output {
         comptime_parameter: false
     })
 
-    const bridge = object({
-        state: cache_ptr.state,
-        first: bridge_start,
-        count: 1
-    })
+    const bridge = object({ state: cache_ptr.state, first: bridge_start, count: 1 })
 
     const read = invoke({
-        state: {
-            ...in.tree,
-            ast.context: bridge.state,
-            ast.fields: with_cache
-        },
-        path: [
-            napi_name,
-            read_name
-        ],
+        state: { ...in.tree, ast.context: bridge.state, ast.fields: with_cache },
+        path: [napi_name, read_name],
         arguments: [
             memory.id,
             env.id,

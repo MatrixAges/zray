@@ -5,16 +5,9 @@ import flush from "../pending/flush"
 import type { Local } from "../../local"
 import type { Blocks } from "./model"
 
-export type Input = {
-    blocks: Blocks,
-    local: Local
-}
+export type Input = { blocks: Blocks, local: Local }
 
-export type Output = {
-    blocks: Blocks,
-    local: Local,
-    id: u32
-}
+export type Output = { blocks: Blocks, local: Local, id: u32 }
 
 export default function (in: Input): Output {
     const frame = in.blocks.frames[in.blocks.frames.length - 1]
@@ -26,10 +19,7 @@ export default function (in: Input): Output {
         returns: in.blocks.returns
     })
 
-    const facts = restore({
-        facts: in.local.refinement.facts,
-        mark: frame.facts_mark
-    })
+    const facts = restore({ facts: in.local.refinement.facts, mark: frame.facts_mark })
 
     return {
         blocks: {

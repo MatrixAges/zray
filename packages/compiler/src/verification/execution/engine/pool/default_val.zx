@@ -9,16 +9,9 @@ import scalarWidth from "./scalar_width"
 import type { Table as Types } from "core/type_table/model"
 import type { ValuePool } from "../model"
 
-export type Input = {
-    pool: ValuePool,
-    types: Types,
-    tid: u32
-}
+export type Input = { pool: ValuePool, types: Types, tid: u32 }
 
-export type Output = {
-    pool: ValuePool,
-    id: u32
-}
+export type Output = { pool: ValuePool, id: u32 }
 
 export type Frame = {
     tid: u32,
@@ -35,23 +28,17 @@ export default function (in: Input): Output {
 
     const empty_u32: u32[] = []
 
-    const init_stack: Frame[] = [
-        {
-            tid: in.tid,
-            entered: false,
-            kind: 0,
-            base: 0,
-            count: 0,
-            next: 0,
-            elems: empty_u32
-        }
-    ]
+    const init_stack: Frame[] = [{
+        tid: in.tid,
+        entered: false,
+        kind: 0,
+        base: 0,
+        count: 0,
+        next: 0,
+        elems: empty_u32
+    }]
 
-    return loop({
-        pool: copy(in.pool),
-        stack: init_stack,
-        results: empty_u32
-    }, {
+    return loop({ pool: copy(in.pool), stack: init_stack, results: empty_u32 }, {
         while: s => s.stack.is_not_empty,
         next: s => {
             const top = s.stack.length - 1
@@ -69,10 +56,7 @@ export default function (in: Input): Output {
                     const res = match {
                         w.is_not_null => pushScalar({
                             pool: s.pool,
-                            text: bvLit({
-                                val: 0,
-                                width: w
-                            })
+                            text: bvLit({ val: 0, width: w })
                         }),
                         _ => pushUnit(s.pool)
                     }
@@ -84,19 +68,13 @@ export default function (in: Input): Output {
                     const w = enumWidth(types.second[row])
                     const res = pushScalar({
                         pool: s.pool,
-                        text: bvLit({
-                            val: 0,
-                            width: w
-                        })
+                        text: bvLit({ val: 0, width: w })
                     })
 
                     s.pool = res.pool
                     s.results = s.results.push(res.id).value
                 } else if (k == 2) {
-                    const f0 = pushScalar({
-                        pool: s.pool,
-                        text: smt_false
-                    })
+                    const f0 = pushScalar({ pool: s.pool, text: smt_false })
 
                     s.pool = f0.pool
                     s.stack[top] = {
@@ -106,9 +84,7 @@ export default function (in: Input): Output {
                         base: 0,
                         count: 1,
                         next: 1,
-                        elems: [
-                            f0.id
-                        ]
+                        elems: [f0.id]
                     }
                     s.stack = s.stack.push({
                         tid: types.first[row],
@@ -125,32 +101,21 @@ export default function (in: Input): Output {
                     const tagged: Output = match k {
                         9 => pushScalar({
                             pool: s.pool,
-                            text: bvLit({
-                                val: 0,
-                                width: enumWidth(n)
-                            })
+                            text: bvLit({ val: 0, width: enumWidth(n) })
                         }),
-                        _ => ({
-                            pool: s.pool,
-                            id: 0
-                        })
+                        _ => ({ pool: s.pool, id: 0 })
                     }
 
                     s.pool = tagged.pool
 
                     const init_elems: u32[] = match k {
-                        9 => [
-                            tagged.id
-                        ],
+                        9 => [tagged.id],
                         _ => empty_u32
                     }
 
                     if (n.is_zero) {
                         s.stack = s.stack.pop().value
-                        const res = pushAggregate({
-                            pool: s.pool,
-                            items: init_elems
-                        })
+                        const res = pushAggregate({ pool: s.pool, items: init_elems })
 
                         s.pool = res.pool
                         s.results = s.results.push(res.id).value
@@ -196,11 +161,7 @@ export default function (in: Input): Output {
                         _ => types.field_types[f.base + f.next]
                     }
 
-                    s.stack[top] = {
-                        ...f,
-                        elems,
-                        next: f.next + 1
-                    }
+                    s.stack[top] = { ...f, elems, next: f.next + 1 }
                     s.stack = s.stack.push({
                         tid: child_tid,
                         entered: false,
@@ -212,10 +173,7 @@ export default function (in: Input): Output {
                     }).value
                 } else {
                     s.stack = s.stack.pop().value
-                    const res = pushAggregate({
-                        pool: s.pool,
-                        items: elems
-                    })
+                    const res = pushAggregate({ pool: s.pool, items: elems })
 
                     s.pool = res.pool
                     s.results = s.results.push(res.id).value

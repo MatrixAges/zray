@@ -11,11 +11,7 @@ export type Input = {
     slot: u32
 }
 
-export type Output = {
-    state: State,
-    start: u32,
-    count: u32
-}
+export type Output = { state: State, start: u32, count: u32 }
 
 export default function (in: Input): Output {
     const s0 = in.state
@@ -23,24 +19,13 @@ export default function (in: Input): Output {
 
     const eql_yes_start = stmtPos(s0)
 
-    const eql_yes_ctx = result({
-        state: s0.context,
-        value: in.idx
-    })
+    const eql_yes_ctx = result({ state: s0.context, value: in.idx })
 
-    const s1 = {
-        ...s0,
-        context: eql_yes_ctx,
-        valid: s0.valid && eql_yes_ctx.valid
-    }
+    const s1 = { ...s0, context: eql_yes_ctx, valid: s0.valid && eql_yes_ctx.valid }
 
     const eql_yes_count = stmtPos(s1) - eql_yes_start
 
-    const entries_fld = field({
-        state: s1.context,
-        target: self_id,
-        name: "entries"
-    })
+    const entries_fld = field({ state: s1.context, target: self_id, name: "entries" })
 
     const entry_at = subscript({
         state: entries_fld.state,
@@ -48,11 +33,7 @@ export default function (in: Input): Output {
         index: in.slot
     })
 
-    const entry_key = field({
-        state: entry_at.state,
-        target: entry_at.id,
-        name: "key"
-    })
+    const entry_key = field({ state: entry_at.state, target: entry_at.id, name: "key" })
 
     const s2 = {
         ...s1,
@@ -63,10 +44,7 @@ export default function (in: Input): Output {
     const key_match = callId({
         state: s2,
         name: "eqlKey",
-        arguments: [
-            entry_key.id,
-            in.key
-        ]
+        arguments: [entry_key.id, in.key]
     })
 
     const slots_fld = field({
@@ -89,18 +67,10 @@ export default function (in: Input): Output {
 
     const c_tag_start = stmtPos(s3)
 
-    const slot_bind = binding({
-        state: s3.context,
-        name: "slot",
-        value: slot_at.id
-    })
+    const slot_bind = binding({ state: s3.context, name: "slot", value: slot_at.id })
 
     const s4 = branchStmt({
-        state: {
-            ...s3,
-            context: slot_bind,
-            valid: s3.valid && slot_bind.valid
-        },
+        state: { ...s3, context: slot_bind, valid: s3.valid && slot_bind.valid },
         condition: key_match.id,
         yes_start: eql_yes_start,
         yes_count: eql_yes_count,
@@ -108,9 +78,5 @@ export default function (in: Input): Output {
         no_count: 0
     })
 
-    return {
-        state: s4,
-        start: c_tag_start,
-        count: stmtPos(s4) - c_tag_start
-    }
+    return { state: s4, start: c_tag_start, count: stmtPos(s4) - c_tag_start }
 }

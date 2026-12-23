@@ -6,11 +6,7 @@ import { Definition, Role } from "./model"
 
 import type { Input as Placement } from "./placement_model"
 
-export type Input = {
-    plan: Placement,
-    expression: u32,
-    references: u32[]
-}
+export type Input = { plan: Placement, expression: u32, references: u32[] }
 
 export type Output = u32?
 
@@ -28,10 +24,7 @@ export default function (in: Input): Output {
         reference: 0
     }, {
         while: state => state.count < 2 &&
-            (
-                state.edge < edges.child.length ||
-                    state.reference < in.references.length
-            ),
+            (state.edge < edges.child.length || state.reference < in.references.length),
         next: state => {
             if (state.edge < edges.child.length) {
                 const edge = state.edge

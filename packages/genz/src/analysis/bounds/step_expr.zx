@@ -51,19 +51,10 @@ export default function (in: Input): Output {
         }
 
         if (count.is_zero) {
-            return [
-                checkpoint,
-                body_frame
-            ]
+            return [checkpoint, body_frame]
         }
 
-        return loop({
-            frames: [
-                checkpoint,
-                body_frame
-            ],
-            pos: count
-        }, {
+        return loop({ frames: [checkpoint, body_frame], pos: count }, {
             while: s => s.pos.is_positive,
             next: s => {
                 s.pos -= 1
@@ -81,10 +72,7 @@ export default function (in: Input): Output {
                     }).value
                 }
 
-                s.frames = s.frames.push({
-                    ...zero,
-                    a: val
-                }).value
+                s.frames = s.frames.push({ ...zero, a: val }).value
             },
             return: s => s.frames
         })
@@ -99,26 +87,11 @@ export default function (in: Input): Output {
         const body = expressions.extra[first + 5]
         const postcondition = expressions.rhs[id].is_not_zero
 
-        const body_frame: Frame = {
-            ...zero,
-            a: body
-        }
+        const body_frame: Frame = { ...zero, a: body }
+        const cond_frame: Frame = { ...zero, a: cond }
+        const init_frame: Frame = { ...zero, a: initial }
 
-        const cond_frame: Frame = {
-            ...zero,
-            a: cond
-        }
-
-        const init_frame: Frame = {
-            ...zero,
-            a: initial
-        }
-
-        const captures: Frame = {
-            ...zero,
-            kind: FrameKind.Captures,
-            a: id
-        }
+        const captures: Frame = { ...zero, kind: FrameKind.Captures, a: id }
 
         if (postcondition) {
             return [
@@ -155,10 +128,7 @@ export default function (in: Input): Output {
 
         return [
             checkpoint,
-            {
-                ...zero,
-                a: no
-            },
+            { ...zero, a: no },
             {
                 ...zero,
                 kind: FrameKind.AddCondFacts,
@@ -166,28 +136,16 @@ export default function (in: Input): Output {
                 b: 1
             },
             checkpoint,
-            {
-                ...zero,
-                a: yes
-            },
-            {
-                ...zero,
-                kind: FrameKind.AddCondFacts,
-                a: cond
-            },
-            {
-                ...zero,
-                a: cond
-            }
+            { ...zero, a: yes },
+            { ...zero, kind: FrameKind.AddCondFacts, a: cond },
+            { ...zero, a: cond }
         ]
     }
 
     if (kind == ExpressionKind.Binary) {
         const op = decodeBinaryOperator(expressions.rhs[id])
 
-        if (
-            op == BinaryOperator.LogicalAnd || op == BinaryOperator.LogicalOr
-        ) {
+        if (op == BinaryOperator.LogicalAnd || op == BinaryOperator.LogicalOr) {
             const first: u64 = expressions.lhs[id]
             const lhs = expressions.extra[first]
             const rhs = expressions.extra[first + 1]
@@ -195,20 +153,14 @@ export default function (in: Input): Output {
 
             return [
                 checkpoint,
-                {
-                    ...zero,
-                    a: rhs
-                },
+                { ...zero, a: rhs },
                 {
                     ...zero,
                     kind: FrameKind.AddCondFacts,
                     a: lhs,
                     b: neg
                 },
-                {
-                    ...zero,
-                    a: lhs
-                }
+                { ...zero, a: lhs }
             ]
         }
     }

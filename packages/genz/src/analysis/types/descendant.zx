@@ -11,11 +11,7 @@ import {
 
 import type { Table } from "core/type_table/model"
 
-export type Input = {
-    types: Table,
-    parent: u32,
-    root: u32
-}
+export type Input = { types: Table, parent: u32, root: u32 }
 
 export type Output = bool
 
@@ -39,11 +35,7 @@ export default function (in: Input): Output {
             }
 
             if (count == 1) {
-                const range = children({
-                    types: in.types,
-                    row,
-                    form
-                })
+                const range = children({ types: in.types, row, form })
                 const child = range.items[range.first]
 
                 state.parent = child

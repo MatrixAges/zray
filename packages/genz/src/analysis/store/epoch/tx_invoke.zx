@@ -17,71 +17,25 @@ import finishInvoke from "./tx_invoke_fn"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const type_t = primitive({
-        state: in.context,
-        value: P.Type
-    })
+    const type_t = primitive({ state: in.context, value: P.Type })
+    const any_t = primitive({ state: type_t.state, value: P.Anytype })
+    const bool_t = primitive({ state: any_t.state, value: P.Bool })
 
-    const any_t = primitive({
-        state: type_t.state,
-        value: P.Anytype
-    })
+    const alloc_t = standardField({ state: bool_t.state, path: ["mem", "Allocator"] })
 
-    const bool_t = primitive({
-        state: any_t.state,
-        value: P.Bool
-    })
-
-    const alloc_t = standardField({
-        state: bool_t.state,
-        path: [
-            "mem",
-            "Allocator"
-        ]
-    })
-
-    const zero = integer({
-        state: alloc_t.state,
-        value: 0
-    })
-
-    const one = integer({
-        state: zero.state,
-        value: 1
-    })
+    const zero = integer({ state: alloc_t.state, value: 0 })
+    const one = integer({ state: zero.state, value: 1 })
 
     const undef = undefinedValue(one.state)
 
-    const arg_t = identifier({
-        state: undef.state,
-        name: "ArgT"
-    })
-
-    const cur_id = identifier({
-        state: arg_t.state,
-        name: "cur"
-    })
-
-    const has_p = identifier({
-        state: cur_id.state,
-        name: "has_payload"
-    })
-
-    const pay_id = identifier({
-        state: has_p.state,
-        name: "payload"
-    })
-
-    const av_id = identifier({
-        state: pay_id.state,
-        name: "arg_val"
-    })
+    const arg_t = identifier({ state: undef.state, name: "ArgT" })
+    const cur_id = identifier({ state: arg_t.state, name: "cur" })
+    const has_p = identifier({ state: cur_id.state, name: "has_payload" })
+    const pay_id = identifier({ state: has_p.state, name: "payload" })
+    const av_id = identifier({ state: pay_id.state, name: "arg_val" })
 
     const bia = buildInvokeArg({
-        state: {
-            ...in,
-            context: av_id.state
-        },
+        state: { ...in, context: av_id.state },
         type_t: type_t.id,
         any_t: any_t.id,
         bool_t: bool_t.id,
@@ -97,61 +51,32 @@ export default function (in: Input): Output {
 
     const st1 = bia.state
 
-    const out_t_id = identifier({
-        state: st1.context,
-        name: "OutT"
-    })
+    const out_t_id = identifier({ state: st1.context, name: "OutT" })
 
     const s_err_out = fallibleType({
-        state: {
-            ...st1,
-            context: out_t_id.state
-        },
+        state: { ...st1, context: out_t_id.state },
         payload: out_t_id.id
     })
 
-    const f_id = identifier({
-        state: s_err_out.state.context,
-        name: "f"
-    })
+    const f_id = identifier({ state: s_err_out.state.context, name: "f" })
 
-    const alloc_arg = identifier({
-        state: f_id.state,
-        name: "alloc_arg"
-    })
+    const alloc_arg = identifier({ state: f_id.state, name: "alloc_arg" })
+    const carg_id = identifier({ state: alloc_arg.state, name: "call_arg" })
+    const is_err_id = identifier({ state: carg_id.state, name: "is_err" })
 
-    const carg_id = identifier({
-        state: alloc_arg.state,
-        name: "call_arg"
-    })
-
-    const is_err_id = identifier({
-        state: carg_id.state,
-        name: "is_err"
-    })
-
-    const ct_is_err = comptime({
-        state: is_err_id.state,
-        value: is_err_id.id
-    })
+    const ct_is_err = comptime({ state: is_err_id.state, value: is_err_id.id })
 
     const call_f_plain = call({
         state: ct_is_err.state,
         callee: f_id.id,
-        arguments: [
-            alloc_arg.id,
-            carg_id.id
-        ],
+        arguments: [alloc_arg.id, carg_id.id],
         fallible: false
     })
 
     const call_f_try = call({
         state: call_f_plain.state,
         callee: f_id.id,
-        arguments: [
-            alloc_arg.id,
-            carg_id.id
-        ],
+        arguments: [alloc_arg.id, carg_id.id],
         fallible: true
     })
 
@@ -160,10 +85,7 @@ export default function (in: Input): Output {
     const b_err = branch({
         scope: {
             ...sc_err,
-            state: result({
-                state: sc_err.state,
-                value: call_f_try.id
-            })
+            state: result({ state: sc_err.state, value: call_f_try.id })
         },
         condition: ct_is_err.id
     })
@@ -172,10 +94,7 @@ export default function (in: Input): Output {
         state: {
             ...s_err_out.state,
             context: call_f_try.state,
-            statements: result({
-                state: b_err,
-                value: call_f_plain.id
-            })
+            statements: result({ state: b_err, value: call_f_plain.id })
         },
         name: "callReducerFn",
         names: [

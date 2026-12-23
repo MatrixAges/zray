@@ -7,15 +7,10 @@ import observe from "./observe"
 import type { Expressions } from "core/expression_table/model"
 import type { State, Output } from "./model"
 
-export type Input = {
-    expressions: Expressions,
-    state: State
-}
+export type Input = { expressions: Expressions, state: State }
 
 export default function (in: Input): Output {
-    const loop_initial = {
-        state: in.state
-    }
+    const loop_initial = { state: in.state }
 
     const readonly_expressions = in.expressions
 
@@ -34,10 +29,7 @@ export default function (in: Input): Output {
                 current.state.projected[symbol] = false
 
                 if (value != max_u32) {
-                    current.state = observe({
-                        state: current.state,
-                        id: value
-                    })
+                    current.state = observe({ state: current.state, id: value })
                 }
             } else if (kind == ExpressionKind.Conditional) {
                 const lhs_base: u64 = readonly_expressions.lhs[id]
@@ -81,17 +73,10 @@ export default function (in: Input): Output {
                     decodeOptional(readonly_expressions.extra[lhs_base + 1])
                 const base = match {
                     fallback.is_null => current.state,
-                    _ => observe({
-                        state: current.state,
-                        id: fallback
-                    })
+                    _ => observe({ state: current.state, id: fallback })
                 }
 
-                current.state = loop({
-                    state: base,
-                    position: first,
-                    end: first + count
-                }, {
+                current.state = loop({ state: base, position: first, end: first + count }, {
                     while: row => row.position < row.end,
                     next: row => {
                         row.state = observe({

@@ -15,9 +15,7 @@
                 in={{
                     parse: $ctx.retirement.status,
                     plan: Retirement.Status.InvalidInventory,
-                    kept: {
-                        paths: []
-                    }
+                    kept: { paths: [] }
                 }}
             />
 
@@ -26,27 +24,18 @@
 
         <Call
             module="plan"
-            in={{
-                ...$in.omit("bytes"),
-                ...$ctx.retirement.omit("status")
-            }}
+            in={{ ...$in.omit("bytes"), ...$ctx.retirement.omit("status") }}
         />
 
         <Call
             fn="result"
-            in={{
-                parse: Parse.Status.Ready,
-                plan: $ctx.plan,
-                kept: $state.kept
-            }}
+            in={{ parse: Parse.Status.Ready, plan: $ctx.plan, kept: $state.kept }}
         />
 
         <Return value={$ctx.result} />
     </If>
 
     <Return
-        value={{
-            paths: []
-        }}
+        value={{ paths: [] }}
     />
 </Module>

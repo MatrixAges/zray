@@ -10,9 +10,7 @@ export default function (in: Input): Output {
     const [request, selected, action] = in
 
     if (action.is_null) {
-        return {
-            prepared_next: request.prepared_cursor
-        }
+        return { prepared_next: request.prepared_cursor }
     }
 
     const prepared = match action {
@@ -27,10 +25,7 @@ export default function (in: Input): Output {
             cursor: request.prepared_cursor,
             position: selected.position
         }),
-        _ => {
-            cursor: request.prepared_cursor,
-            row: null
-        }
+        _ => { cursor: request.prepared_cursor, row: null }
     }
 
     return {

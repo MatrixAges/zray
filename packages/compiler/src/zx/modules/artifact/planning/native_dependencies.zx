@@ -18,39 +18,25 @@ export type Input = {
     dependencies: Dependencies
 }
 
-export type Output = {
-    state: State,
-    natives: NativePlan
-}
+export type Output = { state: State, natives: NativePlan }
 
 export default function (in: Input): Output {
     const { request, modules, dependencies } = in
 
-    const result = loop({
-        plan: in.state,
-        natives: in.natives,
-        index: 0
-    }, {
+    const result = loop({ plan: in.state, natives: in.natives, index: 0 }, {
         while: current =>
             current.plan.status == Status.Ready &&
             current.index < dependencies.count,
         next: current => {
             const row = current.index
-            const target = readByte({
-                column: dependencies.target_kind,
-                row
-            })
+            const target = readByte({ column: dependencies.target_kind, row })
 
             if (target == dependencies.native_kind) {
                 const identity =
                     memory.readTextColumn(dependencies.identity, row, true)
                 const name =
                     identity ??
-                    (memory.readTextColumn(
-                        dependencies.specifier,
-                        row,
-                        false
-                    ).or_empty)
+                    (memory.readTextColumn(dependencies.specifier, row, false).or_empty)
 
                 const matched = loop({
                     plan: current.plan,
@@ -62,10 +48,7 @@ export default function (in: Input): Output {
                         registry.plan.status == Status.Ready &&
                         registry.index < modules.specifiers.length,
                     next: registry => {
-                        if (key({
-                            modules,
-                            index: registry.index
-                        }) == name) {
+                        if (key({ modules, index: registry.index }) == name) {
                             const included = includeNative({
                                 request,
                                 state: registry.plan,
@@ -95,8 +78,5 @@ export default function (in: Input): Output {
         }
     })
 
-    return {
-        state: result.plan,
-        natives: result.natives
-    }
+    return { state: result.plan, natives: result.natives }
 }

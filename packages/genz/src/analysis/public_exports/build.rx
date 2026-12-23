@@ -5,11 +5,7 @@
 
     <Call
         fn="initialize"
-        in={[
-            $in,
-            $in.emit.log.expr_count,
-            $in.emit.log.decl_count
-        ]}
+        in={[$in, $in.emit.log.expr_count, $in.emit.log.decl_count]}
     />
 
     <Call fn="members" />
@@ -22,10 +18,7 @@
     <Task name="after_expr" out={$ctx.emitPublish}>
         <Call
             fn="model.emitPublish"
-            in={{
-                state: $in.emit,
-                publication: $ctx.publication
-            }}
+            in={{ state: $in.emit, publication: $ctx.publication }}
         />
     </Task>
 
@@ -52,16 +45,10 @@
 
     <Call
         fn="../node_headers/block/span"
-        in={[
-            $in.emit.log.decl_count,
-            $ctx.publish.declarations.tags.length
-        ]}
+        in={[$in.emit.log.decl_count, $ctx.publish.declarations.tags.length]}
     />
 
     <Return
-        value={{
-            emit: $ctx.task.after_decl.state,
-            span: $ctx.span
-        }}
+        value={{ emit: $ctx.task.after_decl.state, span: $ctx.span }}
     />
 </Module>

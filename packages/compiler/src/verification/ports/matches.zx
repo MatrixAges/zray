@@ -5,9 +5,7 @@ import { input_prefix, output_prefix } from "./const"
 
 import type { Input as Name } from "./name"
 
-export type Input = Name & {
-    text: string
-}
+export type Input = Name & { text: string }
 
 export type Output = bool
 
@@ -22,11 +20,7 @@ export default function (in: Input): Output {
 
     const zero: u64 = ascii_digit_first
 
-    return loop({
-        end: text.length,
-        remaining: in.index,
-        valid: true
-    }, {
+    return loop({ end: text.length, remaining: in.index, valid: true }, {
         while: state => state.valid && state.end > start,
         next: state => {
             state.end -= 1

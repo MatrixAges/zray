@@ -12,10 +12,7 @@ export type Output = string[][]
 export default function (in: Input): Output {
     const commands: Output = []
 
-    return loop({
-        row: 0,
-        commands
-    }, {
+    return loop({ row: 0, commands }, {
         while: state => state.row < in.pending.length,
         next: state => {
             const index = in.pending[state.row]

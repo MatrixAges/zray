@@ -8,35 +8,24 @@
     <If on={$in.check == true}>
         <Call
             module="document_check"
-            in={{
-                source: $ctx.document_source.source,
-                program: $in.program
-            }}
+            in={{ source: $ctx.document_source.source, program: $in.program }}
         />
 
         <Call fn="document_finding" />
 
         <Return
-            value={{
-                finding: $ctx.document_finding
-            }}
+            value={{ finding: $ctx.document_finding }}
         />
     </If>
 
     <Call
         module="document_syntax"
-        in={{
-            program: $in.program,
-            source: $ctx.document_source.source
-        }}
+        in={{ program: $in.program, source: $ctx.document_source.source }}
     />
 
     <Call
         module="document_layout"
-        in={{
-            ...$ctx.document_source,
-            program: $ctx.document_syntax
-        }}
+        in={{ ...$ctx.document_source, program: $ctx.document_syntax }}
     />
 
     <Call
@@ -50,8 +39,6 @@
     />
 
     <Return
-        value={{
-            formatted: $ctx.document_spacing
-        }}
+        value={{ formatted: $ctx.document_spacing }}
     />
 </Module>

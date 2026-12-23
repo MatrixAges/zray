@@ -26,10 +26,7 @@ export default function (in: Input): Output {
 
     if (kind == UnaryKind.Extend) {
         if (extra.is_zero) {
-            return {
-                builder,
-                id: operand
-            }
+            return { builder, id: operand }
         }
 
         const width = entry.node.width + extra
@@ -39,11 +36,7 @@ export default function (in: Input): Output {
                 builder,
                 width,
                 boolean: false,
-                value: extendWide({
-                    value: entry.wide,
-                    extra,
-                    signed
-                })
+                value: extendWide({ value: entry.wide, extra, signed })
             })
         }
 
@@ -53,10 +46,7 @@ export default function (in: Input): Output {
         const existing = builder.table.get(key)
 
         if (existing.is_not_null) {
-            return {
-                builder,
-                id: existing
-            }
+            return { builder, id: existing }
         }
 
         const [nodes, id] = builder.nodes.append({
@@ -76,11 +66,7 @@ export default function (in: Input): Output {
         })
 
         return {
-            builder: {
-                ...builder,
-                nodes,
-                table: builder.table.set(key, id).value
-            },
+            builder: { ...builder, nodes, table: builder.table.set(key, id).value },
             id
         }
     }
@@ -102,10 +88,7 @@ export default function (in: Input): Output {
         }
 
         if (entry.node.kind == Kind.Invert) {
-            return {
-                builder,
-                id: integers.narrow(entry.node.first)
-            }
+            return { builder, id: integers.narrow(entry.node.first) }
         }
 
         const key = `i:${operand}`
@@ -113,10 +96,7 @@ export default function (in: Input): Output {
         const existing = builder.table.get(key)
 
         if (existing.is_not_null) {
-            return {
-                builder,
-                id: existing
-            }
+            return { builder, id: existing }
         }
 
         const [nodes, id] = builder.nodes.append({
@@ -136,11 +116,7 @@ export default function (in: Input): Output {
         })
 
         return {
-            builder: {
-                ...builder,
-                nodes,
-                table: builder.table.set(key, id).value
-            },
+            builder: { ...builder, nodes, table: builder.table.set(key, id).value },
             id
         }
     }
@@ -152,19 +128,12 @@ export default function (in: Input): Output {
             builder,
             width,
             boolean: false,
-            value: addOp({
-                op: ArithOp.Neg,
-                left: entry.wide,
-                right: entry.wide
-            })
+            value: addOp({ op: ArithOp.Neg, left: entry.wide, right: entry.wide })
         })
     }
 
     if (entry.node.kind == Kind.Negate) {
-        return {
-            builder,
-            id: integers.narrow(entry.node.first)
-        }
+        return { builder, id: integers.narrow(entry.node.first) }
     }
 
     const key = `n:${operand}`
@@ -172,10 +141,7 @@ export default function (in: Input): Output {
     const existing = builder.table.get(key)
 
     if (existing.is_not_null) {
-        return {
-            builder,
-            id: existing
-        }
+        return { builder, id: existing }
     }
 
     const [nodes, id] = builder.nodes.append({
@@ -194,12 +160,5 @@ export default function (in: Input): Output {
         wide: null
     })
 
-    return {
-        builder: {
-            ...builder,
-            nodes,
-            table: builder.table.set(key, id).value
-        },
-        id
-    }
+    return { builder: { ...builder, nodes, table: builder.table.set(key, id).value }, id }
 }

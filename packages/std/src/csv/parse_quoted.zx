@@ -9,11 +9,7 @@ export type Input = ParseStageInput
 
 export type Output = CsvDocument
 
-export type FieldSpan = {
-    start: u32,
-    end: u32,
-    options: Options
-}
+export type FieldSpan = { start: u32, end: u32, options: Options }
 
 export type UnescapeSpan = {
     start: u64,
@@ -22,10 +18,7 @@ export type UnescapeSpan = {
     options: Options
 }
 
-export type UnescapeResult = {
-    field: FieldRef,
-    unescape_buf: u8[]
-}
+export type UnescapeResult = { field: FieldRef, unescape_buf: u8[] }
 
 export default function parseQuoted(in: Input): Output {
     if (in.source.is_empty) {
@@ -114,14 +107,13 @@ export default function parseQuoted(in: Input): Output {
                     }
                 } else {
                     if (strict && f_end <= in.source.length) {
-                        if (bytes.indexOfScalar(
-                            in.source.slice(
-                                f_start,
-                                f_end
-                            ),
-                            0,
-                            quote
-                        ).is_not_null) {
+                        if (
+                            bytes.indexOfScalar(
+                                in.source.slice(f_start, f_end),
+                                0,
+                                quote
+                            ).is_not_null
+                        ) {
                             s.invalid = true
                         }
                     }
@@ -232,19 +224,18 @@ function emitTrailingField(
     const strict_nonempty = opts.strict_quotes && f_start < f_end
 
     if (strict_nonempty && f_end <= source.length) {
-        if (bytes.indexOfScalar(
-            source.slice(f_start, f_end),
-            0,
-            opts.quote
-        ).is_not_null) {
+        if (
+            bytes.indexOfScalar(
+                source.slice(f_start, f_end),
+                0,
+                opts.quote
+            ).is_not_null
+        ) {
             throw error.InvalidQuote
         }
     }
 
-    return {
-        field: { start: f_start, len_and_flag: f_end -% f_start },
-        unescape_buf
-    }
+    return { field: { start: f_start, len_and_flag: f_end -% f_start }, unescape_buf }
 }
 
 function unescapeField(
@@ -262,11 +253,7 @@ function unescapeField(
     const after_prefix =
         buf0.appendSliceAssumeCapacity(source.slice(span.start, span.first_q))
 
-    const result = loop({
-        p: span.first_q,
-        buf: after_prefix,
-        invalid: false
-    }, {
+    const result = loop({ p: span.first_q, buf: after_prefix, invalid: false }, {
         while: s => s.p < span.end && !s.invalid,
         next: s => {
             if (source[s.p] == span.options.quote) {

@@ -8,20 +8,8 @@ export type Output = Identity.Omit("path")
 
 export default function (in: Input): Output {
     return {
-        size: readU64({
-            source: in,
-            offset: 0,
-            little_endian: true
-        }),
-        mtime_low: readU64({
-            source: in,
-            offset: 8,
-            little_endian: true
-        }),
-        mtime_high: readU64({
-            source: in,
-            offset: 16,
-            little_endian: true
-        })
+        size: readU64({ source: in, offset: 0, little_endian: true }),
+        mtime_low: readU64({ source: in, offset: 8, little_endian: true }),
+        mtime_high: readU64({ source: in, offset: 16, little_endian: true })
     }
 }

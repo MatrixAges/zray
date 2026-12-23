@@ -7,10 +7,7 @@
 
     <Call
         fn="../../package/project/ops.projectMemberColumns"
-        in={[
-            $ctx.members.paths,
-            $ctx.members.manifests
-        ]}
+        in={[$ctx.members.paths, $ctx.members.manifests]}
     />
 
     <Call
@@ -26,17 +23,12 @@
 
     <Call
         fn="../../package/project/graph_diagnostic"
-        in={{
-            path: $in.path,
-            result: $ctx.load.result
-        }}
+        in={{ path: $in.path, result: $ctx.load.result }}
     />
 
     <If on={$ctx.graph_diagnostic.is_not_null}>
         <Return
-            value={{
-                diagnostic: $ctx.graph_diagnostic
-            }}
+            value={{ diagnostic: $ctx.graph_diagnostic }}
         />
     </If>
 
@@ -47,16 +39,10 @@
 
     <Call
         fn="plan"
-        in={{
-            ...$ctx.members,
-            root: $in.snapshot.root,
-            root_manifest: $ctx.realpath
-        }}
+        in={{ ...$ctx.members, root: $in.snapshot.root, root_manifest: $ctx.realpath }}
     />
 
     <Return
-        value={{
-            plan: $ctx.plan
-        }}
+        value={{ plan: $ctx.plan }}
     />
 </Module>

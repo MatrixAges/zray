@@ -6,11 +6,7 @@ import traits from "./traits"
 
 import type { WideInt } from "./model"
 
-export type Input = {
-    value: WideInt,
-    extra: u16,
-    signed: bool
-}
+export type Input = { value: WideInt, extra: u16, signed: bool }
 
 export type Output = WideInt
 
@@ -54,9 +50,6 @@ export default function (in: Input): Output {
         l0: integers.orBits(wide.l0, integers.xorBits(full_mask.l0, old_mask.l0)),
         l1: integers.orBits(wide.l1, integers.xorBits(full_mask.l1, old_mask.l1)),
         l2: integers.orBits(wide.l2, integers.xorBits(full_mask.l2, old_mask.l2)),
-        l3: integers.orBits(
-            wide.l3,
-            integers.xorBits(full_mask.l3, old_mask.l3)
-        )
+        l3: integers.orBits(wide.l3, integers.xorBits(full_mask.l3, old_mask.l3))
     })
 }

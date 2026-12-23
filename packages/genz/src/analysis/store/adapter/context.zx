@@ -9,10 +9,7 @@ import { parent_name } from "./const"
 import type { State as Input, Readable as Output } from "./model"
 
 export default function (in: Input): Output {
-    const context = identifier({
-        state: in.context,
-        name: context_name.bytes
-    })
+    const context = identifier({ state: in.context, name: context_name.bytes })
 
     const parent = builtin({
         state: context.state,
@@ -25,10 +22,7 @@ export default function (in: Input): Output {
     const values: u32[] = [context.id]
 
     return loop({
-        state: {
-            ...in,
-            context: parent.state
-        },
+        state: { ...in, context: parent.state },
         names,
         types,
         values,
@@ -51,10 +45,7 @@ export default function (in: Input): Output {
                     arguments: [pointer.id]
                 })
 
-                current.state = {
-                    ...current.state,
-                    context: type_node.state
-                }
+                current.state = { ...current.state, context: type_node.state }
 
                 current.names = current.names.push(slotName(index)).value
                 current.types = current.types.push(type_node.id).value

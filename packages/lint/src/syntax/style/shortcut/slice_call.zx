@@ -42,9 +42,10 @@ export default function (in: Input): Output {
 
     const recv_bytes = sliceSpan({ source: in.source, span: in.recv })
 
-    const target_bytes = sliceSpan(
-        { source: in.source, span: nodes[callee.first].span }
-    )
+    const target_bytes = sliceSpan({
+        source: in.source,
+        span: nodes[callee.first].span
+    })
 
     if (!bytes.equals(target_bytes, recv_bytes)) {
         return null
@@ -80,22 +81,15 @@ function isLenOf(req: Input, row: u64, recv: u8[]): bool {
         return false
     }
 
-    if (
-        !bytes.equals(
-            sliceSpan({ source: req.source, span: node.name }),
-            "length"
-        )
-    ) {
+    if (!bytes.equals(sliceSpan({ source: req.source, span: node.name }), "length")) {
         return false
     }
 
     return bytes.equals(
-        sliceSpan(
-            {
-                source: req.source,
-                span: nodes[node.first].span
-            }
-        ),
+        sliceSpan({
+            source: req.source,
+            span: nodes[node.first].span
+        }),
         recv
     )
 }
@@ -107,9 +101,5 @@ function isLenSubOne(req: Input, row: u64, recv: u8[]): bool {
         return false
     }
 
-    return isLit(req, node.second, "1") && isLenOf(
-        req,
-        node.first,
-        recv
-    )
+    return isLit(req, node.second, "1") && isLenOf(req, node.first, recv)
 }

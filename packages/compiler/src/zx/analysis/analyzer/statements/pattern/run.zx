@@ -11,10 +11,7 @@ export default function (in: Input): Output {
         source: in.source,
         scope_start: in.scope_start,
         reserved_name: in.reserved_name,
-        bindings: {
-            symbols: [],
-            values: []
-        },
+        bindings: { symbols: [], values: [] },
         frames: [{
             node: in.root,
             value: in.value,
@@ -37,16 +34,13 @@ export default function (in: Input): Output {
             } else {
                 const child = frame.order[frame.next]
 
-                work.frames = work.frames.with(position, {
-                    ...frame,
-                    next: frame.next + 1
-                })
+                work.frames = work.frames.with(
+                    position,
+                    { ...frame, next: frame.next + 1 }
+                )
 
                 if (work.source.blocks.names[child].kind != PatternKind.Hole) {
-                    const { work: selected_work, value } = project({
-                        work,
-                        child
-                    })
+                    const { work: selected_work, value } = project({ work, child })
                     work = {
                         ...selected_work,
                         frames: selected_work.frames.push({
@@ -60,9 +54,6 @@ export default function (in: Input): Output {
                 }
             }
         },
-        return: work => ({
-            state: work.state,
-            bindings: work.bindings
-        })
+        return: work => ({ state: work.state, bindings: work.bindings })
     })
 }

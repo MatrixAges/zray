@@ -44,19 +44,11 @@ export default function (in: Input): Output {
     })
 
     if (ranges.count.is_zero) {
-        return {
-            start: in.at_tail ? in.end : 0,
-            count: 0,
-            append: false
-        }
+        return { start: in.at_tail ? in.end : 0, count: 0, append: false }
     }
 
     const at_end = ranges.start + ranges.count == in.end
     const borrow = ranges.contiguous && (at_end || !in.at_tail)
 
-    return {
-        start: borrow ? ranges.start : in.end,
-        count: ranges.count,
-        append: !borrow
-    }
+    return { start: borrow ? ranges.start : in.end, count: ranges.count, append: !borrow }
 }

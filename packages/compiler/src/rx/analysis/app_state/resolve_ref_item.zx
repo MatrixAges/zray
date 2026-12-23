@@ -20,10 +20,7 @@ export type Input = {
     name: string
 }
 
-export type Output = {
-    state: State,
-    item?: PreparedRef
-}
+export type Output = { state: State, item?: PreparedRef }
 
 export default function (in: Input): Output {
     const { owner, source, parsed, decl, export_name, name } = in
@@ -158,10 +155,7 @@ function resolveNode(state: State, node_index: u64): State {
         reference: { enumeration: false, index: node_index }
     })
 
-    return run({
-        ...state,
-        frames: copy(state.frames).push(entry).value
-    })
+    return run({ ...state, frames: copy(state.frames).push(entry).value })
 }
 
 function errState(state: State, diag: {

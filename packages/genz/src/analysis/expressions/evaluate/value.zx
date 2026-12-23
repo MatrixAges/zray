@@ -27,10 +27,7 @@ import type { Input, Output, Resume } from "./value_model"
 
 export type { Input, Output } from "./value_model"
 
-export type ThrowType = {
-    emit: EmitState,
-    type_expr: u32
-}
+export type ThrowType = { emit: EmitState, type_expr: u32 }
 
 export default function (in: Input): Output {
     const { expressions, id } = in
@@ -66,10 +63,7 @@ function lowerThrow(req: Input, row: u64): Output {
             value: req.resume.receipt.expression
         })
 
-        return {
-            emit: thrown.emit,
-            expression: thrown.value
-        }
+        return { emit: thrown.emit, expression: thrown.value }
     }
 
     return {
@@ -88,21 +82,13 @@ function resumeValue(emit: EmitState, resumed: Resume): Output {
 
     if (state.tuple.is_not_null && receipt.expression.is_not_null) {
         return emitTuple(
-            layoutTuple({
-                emit,
-                cursor: state.tuple,
-                value: receipt.expression
-            })
+            layoutTuple({ emit, cursor: state.tuple, value: receipt.expression })
         )
     }
 
     if (state.conditional.is_not_null && receipt.expression.is_not_null) {
         return emitConditional(
-            conditional({
-                emit,
-                pending: state.conditional,
-                value: receipt.expression
-            })
+            conditional({ emit, pending: state.conditional, value: receipt.expression })
         )
     }
 
@@ -113,34 +99,20 @@ function resumeValue(emit: EmitState, resumed: Resume): Output {
             value: receipt.expression
         })
 
-        return {
-            emit: captured.emit,
-            expression: captured.value
-        }
+        return { emit: captured.emit, expression: captured.value }
     }
 
     if (state.dereference.is_not_null && receipt.expression.is_not_null) {
         if (state.dereference) {
-            const deref = emitDereference({
-                emit,
-                value: receipt.expression
-            })
+            const deref = emitDereference({ emit, value: receipt.expression })
 
-            return {
-                emit: deref.emit,
-                expression: deref.value
-            }
+            return { emit: deref.emit, expression: deref.value }
         }
 
-        return {
-            emit,
-            expression: receipt.expression
-        }
+        return { emit, expression: receipt.expression }
     }
 
-    return {
-        emit
-    }
+    return { emit }
 }
 
 function startValue(req: Input, row: u64): Output {
@@ -155,10 +127,7 @@ function startValue(req: Input, row: u64): Output {
     const folded = resolveEndianness(req, kind)
 
     if (folded.value.is_not_null) {
-        return {
-            emit: folded.emit,
-            expression: folded.value
-        }
+        return { emit: folded.emit, expression: folded.value }
     }
 
     const next_emit = folded.emit
@@ -175,10 +144,7 @@ function startValue(req: Input, row: u64): Output {
 
     const routed = dispatch({
         active: req.active,
-        cache: {
-            state: req.cache,
-            key: id
-        },
+        cache: { state: req.cache, key: id },
         normalize: integers.andBits(flags, normalize_flag).is_not_zero,
         renew: integers.andBits(flags, renew_flag).is_not_zero,
         kind,
@@ -200,10 +166,7 @@ function startValue(req: Input, row: u64): Output {
             by_value: true
         })
 
-        return dispatchResult({
-            emit: capture.emit,
-            capture: capture.plan
-        })
+        return dispatchResult({ emit: capture.emit, capture: capture.plan })
     }
 
     if (route == Expression.Tuple) {
@@ -260,10 +223,7 @@ function runTuple(emit: EmitState, req: Input): Output {
 function emitTuple(tuple: TupleOutput): Output {
     return dispatchResult({
         emit: tuple.emit,
-        tuple: {
-            work: tuple.work,
-            expression: tuple.expression
-        }
+        tuple: { work: tuple.work, expression: tuple.expression }
     })
 }
 
@@ -283,10 +243,7 @@ function resolveEndianness(
     kind: ExpressionKind
 ): { emit: EmitState, value?: u32 } {
     if (kind != ExpressionKind.Binary) {
-        return {
-            emit: req.emit,
-            value: null
-        }
+        return { emit: req.emit, value: null }
     }
 
     return endianness({
@@ -306,10 +263,7 @@ function resolveEndianness(
 
 function materializeThrowType(emit: EmitState, type_id: u32): ThrowType {
     if (type_id == scalar_void) {
-        return {
-            emit,
-            type_expr: 0
-        }
+        return { emit, type_expr: 0 }
     }
 
     const mat = emitMaterialize({
@@ -318,8 +272,5 @@ function materializeThrowType(emit: EmitState, type_id: u32): ThrowType {
         representation: Representation.Layout
     })
 
-    return {
-        emit: mat.state,
-        type_expr: mat.id
-    }
+    return { emit: mat.state, type_expr: mat.id }
 }

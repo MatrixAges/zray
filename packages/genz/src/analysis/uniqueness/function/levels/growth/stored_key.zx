@@ -4,11 +4,7 @@ import readWide from "../../../../../../core/column_view/u64"
 
 import type { ReadColumn } from "memory"
 
-export type Input = {
-    keys: ReadColumn,
-    wide: bool,
-    index: u64
-}
+export type Input = { keys: ReadColumn, wide: bool, index: u64 }
 
 export type Output = u64
 
@@ -16,13 +12,7 @@ export default function (in: Input): Output {
     const { keys, wide, index } = in
 
     return match {
-        wide => readWide({
-            ...keys,
-            row: index
-        }),
-        _ => readU32({
-            ...keys,
-            row: index
-        })
+        wide => readWide({ ...keys, row: index }),
+        _ => readU32({ ...keys, row: index })
     }
 }

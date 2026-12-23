@@ -16,32 +16,16 @@ export type Input = {
 }
 
 export default function (in: Input): Output {
-    const env = path({
-        state: in.state.ast.context,
-        path: [env_name]
-    })
+    const env = path({ state: in.state.ast.context, path: [env_name] })
 
-    const result = path({
-        state: env.state,
-        path: [result_name]
-    })
-
-    const item = path({
-        state: result.state,
-        path: [item_name]
-    })
+    const result = path({ state: env.state, path: [result_name] })
+    const item = path({ state: result.state, path: [item_name] })
 
     if (in.tuple) {
-        const index = integer({
-            state: item.state,
-            value: in.position
-        })
+        const index = integer({ state: item.state, value: in.position })
 
         return check({
-            state: {
-                ...in.state,
-                ast.context: index.state
-            },
+            state: { ...in.state, ast.context: index.state },
             name: set_element,
             arguments: [
                 env.id,
@@ -52,22 +36,12 @@ export default function (in: Input): Output {
         })
     }
 
-    const cache = path({
-        state: item.state,
-        path: [cache_name]
-    })
+    const cache = path({ state: item.state, path: [cache_name] })
 
-    const key = text({
-        state: cache.state,
-        kind: K.String,
-        value: in.key
-    })
+    const key = text({ state: cache.state, kind: K.String, value: in.key })
 
     return check({
-        state: {
-            ...in.state,
-            ast.context: key.state
-        },
+        state: { ...in.state, ast.context: key.state },
         name: define_cached_property,
         arguments: [
             cache.id,

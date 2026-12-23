@@ -1,10 +1,7 @@
 import type { BodyColumns } from "../../link/signature/publication"
 import type { Body, Complete, Program } from "./body"
 
-export type Input = {
-    program: Program,
-    empty: BodyColumns
-}
+export type Input = { program: Program, empty: BodyColumns }
 
 export type Output = Complete
 
@@ -23,9 +20,6 @@ export default function (in: Input): Output {
         ports: program.ports,
         stores: program.stores,
         type_only: program.body.is_null,
-        body: {
-            ...body,
-            control: body.control ?? empty.control
-        }
+        body: { ...body, control: body.control ?? empty.control }
     }
 }

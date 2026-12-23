@@ -14,10 +14,7 @@ export default function (in: Input): Output {
 
     const refs: CollectorReference[] = []
 
-    const referenced = loop({
-        i: 0,
-        refs
-    }, {
+    const referenced = loop({ i: 0, refs }, {
         while: s => s.i < module.nodes.length,
         next: s => {
             const node = module.nodes[s.i]
@@ -31,10 +28,7 @@ export default function (in: Input): Output {
             }
 
             if (aliases.size.is_not_zero) {
-                s.refs = loop({
-                    j: 0,
-                    rows: s.refs
-                }, {
+                s.refs = loop({ j: 0, rows: s.refs }, {
                     while: a => a.j < node.attributes.length,
                     next: a => {
                         const attr = node.attributes[a.j]
@@ -56,10 +50,7 @@ export default function (in: Input): Output {
         return: s => s.refs
     })
 
-    return {
-        wildcards: [],
-        referenced
-    }
+    return { wildcards: [], referenced }
 }
 
 function callReference(node: Node, module: RxModule): CollectorReference? {
@@ -69,8 +60,9 @@ function callReference(node: Node, module: RxModule): CollectorReference? {
         return null
     }
 
-    const edge = module.edges.find(row =>
-        row.offset == attr.offset && row.target < module.paths.length
+    const edge = module.edges.find(
+        row =>
+            row.offset == attr.offset && row.target < module.paths.length
     )
 
     if (edge.is_null || !edge.named) {
@@ -96,17 +88,10 @@ function scan(
 ): CollectorReference[] {
     const empty: CollectorReference[] = []
 
-    return loop({
-        i: 0,
-        refs: empty
-    }, {
+    return loop({ i: 0, refs: empty }, {
         while: s => s.i < expr.length,
         next: s => {
-            const token = lexeme({
-                source: expr,
-                start: s.i,
-                zx: false
-            })
+            const token = lexeme({ source: expr, start: s.i, zx: false })
 
             s.i = token.end
 
@@ -118,11 +103,7 @@ function scan(
                     const start = skipSpace(expr, dot + 1)
 
                     if (alias.is_not_null && start < expr.length) {
-                        const member = lexeme({
-                            source: expr,
-                            start,
-                            zx: false
-                        })
+                        const member = lexeme({ source: expr, start, zx: false })
 
                         if (member.name.is_not_empty) {
                             s.refs = s.refs.push({

@@ -8,10 +8,7 @@ import { environment_name } from "./const"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const context = identifier({
-        state: in.context,
-        name: context_name.bytes
-    })
+    const context = identifier({ state: in.context, name: context_name.bytes })
 
     const names = [
         allocator_name,
@@ -27,19 +24,12 @@ export default function (in: Input): Output {
         in.source.uses_environment
     ]
 
-    const unpacked = loop({
-        context: context.state,
-        index: 0
-    }, {
+    const unpacked = loop({ context: context.state, index: 0 }, {
         while: current => current.index < names.length,
         next: current => {
             if (used[current.index]) {
                 const name = names[current.index].bytes
-                const value = field({
-                    state: current.context,
-                    target: context.id,
-                    name
-                })
+                const value = field({ state: current.context, target: context.id, name })
 
                 current.context = binding({
                     state: value.state,
@@ -64,27 +54,15 @@ export default function (in: Input): Output {
         return {
             ...in,
             discard: [],
-            context: {
-                ...selected.state,
-                statements: empty({})
-            },
-            prefix: {
-                ...selected.state.statements,
-                discard: selected.values
-            }
+            context: { ...selected.state, statements: empty({}) },
+            prefix: { ...selected.state.statements, discard: selected.values }
         }
     }
 
     return {
         ...in,
         discard: [],
-        context: {
-            ...unpacked,
-            statements: empty({})
-        },
-        prefix: {
-            ...unpacked.statements,
-            discard: in.discard
-        }
+        context: { ...unpacked, statements: empty({}) },
+        prefix: { ...unpacked.statements, discard: in.discard }
     }
 }

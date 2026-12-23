@@ -3,10 +3,7 @@ import walk from "./walk"
 import type { Prepared as Input, Prepared as Output } from "./model"
 
 export default function (in: Input): Output {
-    const functions = loop({
-        state: in.state,
-        position: 0
-    }, {
+    const functions = loop({ state: in.state, position: 0 }, {
         while: current => in.source.seed &&
             current.position < in.source.owners.length,
         next: current => {
@@ -22,10 +19,7 @@ export default function (in: Input): Output {
         return: current => current.state
     })
 
-    const state = loop({
-        state: functions,
-        position: 0
-    }, {
+    const state = loop({ state: functions, position: 0 }, {
         while: current => current.position < in.source.top_callees.length,
         next: current => {
             current.state = walk({
@@ -40,8 +34,5 @@ export default function (in: Input): Output {
         return: current => current.state
     })
 
-    return {
-        source: in.source,
-        state
-    }
+    return { source: in.source, state }
 }

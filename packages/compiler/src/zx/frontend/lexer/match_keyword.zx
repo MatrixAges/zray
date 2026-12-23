@@ -3,11 +3,7 @@ import bytes from "std:bytes"
 import { Keyword } from "./keyword_model"
 import matchKeywordWord from "./match_keyword_word"
 
-export type Input = {
-    source: u8[],
-    start: u64,
-    end: u64
-}
+export type Input = { source: u8[], start: u64, end: u64 }
 
 export type Output = Keyword
 
@@ -36,31 +32,19 @@ export default function (in: Input): Output {
             _ => packShort(in.source, in.start, in.end)
         }
 
-        return matchKeywordWord({
-            word,
-            tail: 0,
-            len
-        })
+        return matchKeywordWord({ word, tail: 0, len })
     }
 
     const lo = bytes.readU64LeOrZero(in.source, in.start)
     const tail = bytes.readU64LeOrZero(in.source, in.end - 8) >> ((16 - len) << 3)
 
-    return matchKeywordWord({
-        word: lo,
-        tail,
-        len
-    })
+    return matchKeywordWord({ word: lo, tail, len })
 }
 
 function packShort(source: u8[], start: u64, end: u64): u64 {
     const zero: u64 = 0
 
-    const packed = loop({
-        pos: start,
-        shift: zero,
-        word: zero
-    }, {
+    const packed = loop({ pos: start, shift: zero, word: zero }, {
         while: current => current.pos < end && current.pos < source.length,
         next: current => {
             const byte64: u64 = source[current.pos]

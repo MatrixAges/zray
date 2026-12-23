@@ -16,47 +16,31 @@ import {
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const u64_t = primitive({
-        state: in.context,
-        value: P.U64
-    })
+    const u64_t = primitive({ state: in.context, value: P.U64 })
 
     const pr_fields_start =
         in.source.bases.field_base + integers.narrow(in.fields.name.length)
 
     const count = in.source.objects.count
 
-    const pr_loop = loop({
-        context: u64_t.state,
-        fields: in.fields,
-        index: 0
-    }, {
+    const pr_loop = loop({ context: u64_t.state, fields: in.fields, index: 0 }, {
         while: cur => cur.index < count,
         next: cur => {
             const init_mod = identifier({
                 state: cur.context,
-                name: name({
-                    prefix: initial_prefix.bytes,
-                    index: cur.index
-                })
+                name: name({ prefix: initial_prefix.bytes, index: cur.index })
             })
             const out_t = field({
                 state: init_mod.state,
                 target: init_mod.id,
                 name: output_name.bytes
             })
-            const out_ptr = pointer({
-                state: out_t.state,
-                value: out_t.id
-            })
+            const out_ptr = pointer({ state: out_t.state, value: out_t.id })
 
             cur.context = out_ptr.state
             cur.fields = appendField({
                 table: cur.fields,
-                name: name({
-                    prefix: store_prefix.bytes,
-                    index: cur.index
-                }),
+                name: name({ prefix: store_prefix.bytes, index: cur.index }),
                 value: out_ptr.id,
                 default_value: null,
                 comptime_parameter: false
@@ -65,19 +49,12 @@ export default function (in: Input): Output {
         }
     })
 
-    const ver_loop = loop({
-        context: pr_loop.context,
-        fields: pr_loop.fields,
-        index: 0
-    }, {
+    const ver_loop = loop({ context: pr_loop.context, fields: pr_loop.fields, index: 0 }, {
         while: cur => cur.index < count,
         next: cur => {
             cur.fields = appendField({
                 table: cur.fields,
-                name: name({
-                    prefix: version_prefix.bytes,
-                    index: cur.index
-                }),
+                name: name({ prefix: version_prefix.bytes, index: cur.index }),
                 value: u64_t.id,
                 default_value: null,
                 comptime_parameter: false

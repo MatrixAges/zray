@@ -44,10 +44,7 @@ export default function (in: Input): Output {
     const empty_u32: u32[] = []
     const empty_str: string[] = []
 
-    const order = loop({
-        items: empty_u32,
-        index: 0
-    }, {
+    const order = loop({ items: empty_u32, index: 0 }, {
         while: it => it.index < scalars,
         next: it => {
             it.items = it.items.push(integers.narrow(it.index)).value
@@ -56,10 +53,7 @@ export default function (in: Input): Output {
         return: it => it.items
     })
 
-    const order_ext = loop({
-        items: order,
-        index: 0
-    }, {
+    const order_ext = loop({ items: order, index: 0 }, {
         while: it => it.index < ext_types.length,
         next: it => {
             it.items = it.items.push(ext_types[it.index]).value
@@ -70,10 +64,7 @@ export default function (in: Input): Output {
 
     const own_start = order_ext.length
 
-    const full_order = loop({
-        items: order_ext,
-        index: type_start
-    }, {
+    const full_order = loop({ items: order_ext, index: type_start }, {
         while: it => it.index < type_end,
         next: it => {
             it.items = it.items.push(integers.narrow(it.index)).value
@@ -84,10 +75,7 @@ export default function (in: Input): Output {
 
     const own_end = full_order.length
 
-    const type_map = loop({
-        map: source.kinds.map(value => zero).value,
-        index: 0
-    }, {
+    const type_map = loop({ map: source.kinds.map(value => zero).value, index: 0 }, {
         while: it => it.index < full_order.length,
         next: it => {
             const gid: u64 = full_order[it.index]
@@ -162,10 +150,7 @@ export default function (in: Input): Output {
                 it.first = it.first.push(integers.narrow(it.children.length)).value
                 it.second = it.second.push(src_second).value
                 it.labels = it.labels.push("").value
-                it.children = loop({
-                    items: it.children,
-                    offset: 0
-                }, {
+                it.children = loop({ items: it.children, offset: 0 }, {
                     while: inner => inner.offset < len,
                     next: inner => {
                         const child: u64 = source.children[start + inner.offset]
@@ -200,10 +185,7 @@ export default function (in: Input): Output {
                             ).value
                         inner.offset += 1
                     },
-                    return: inner => ({
-                        ftypes: inner.ftypes,
-                        fnames: inner.fnames
-                    })
+                    return: inner => ({ ftypes: inner.ftypes, fnames: inner.fnames })
                 })
 
                 it.field_types = fields.ftypes
@@ -216,10 +198,7 @@ export default function (in: Input): Output {
                 it.first = it.first.push(integers.narrow(it.names.length)).value
                 it.second = it.second.push(src_second).value
                 it.labels = it.labels.push(label).value
-                it.names = loop({
-                    items: it.names,
-                    offset: 0
-                }, {
+                it.names = loop({ items: it.names, offset: 0 }, {
                     while: inner => inner.offset < len,
                     next: inner => {
                         inner.items =

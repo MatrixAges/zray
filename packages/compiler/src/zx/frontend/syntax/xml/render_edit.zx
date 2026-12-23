@@ -16,9 +16,7 @@ export default function (in: Input): Output {
 
     const replacement: u8[]? = match {
         edit.remove => [],
-        formatted.is_not_null => loop({
-            index: 0
-        }, {
+        formatted.is_not_null => loop({ index: 0 }, {
             while: state => state.index < formatted.length &&
                 formatted[state.index] == ascii_space,
             next: state => {
@@ -33,10 +31,7 @@ export default function (in: Input): Output {
         _ => null
     }
 
-    const unchanged = replacement.is_not_null && bytes.equals(
-        replacement,
-        edit.raw.bytes
-    )
+    const unchanged = replacement.is_not_null && bytes.equals(replacement, edit.raw.bytes)
 
     const changed = edit.remove || !unchanged
 
@@ -52,8 +47,5 @@ export default function (in: Input): Output {
         }
     }
 
-    return {
-        ...render,
-        row
-    }
+    return { ...render, row }
 }

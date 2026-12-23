@@ -12,19 +12,13 @@ import flags from "./memo_flag_bytes"
 import type { Summary } from "../body"
 import type { Body as Input } from "./model"
 
-export type Output = {
-    key: u8[],
-    cached?: Summary,
-    row?: u32
-}
+export type Output = { key: u8[], cached?: Summary, row?: u32 }
 
 export default function (in: Input): Output {
     const memo = in.memo
 
     if (memo.is_null) {
-        return {
-            key: []
-        }
+        return { key: [] }
     }
 
     const expressions = in.source.expressions
@@ -34,17 +28,10 @@ export default function (in: Input): Output {
     const parts: u8[][] = [
         identity_domain.bytes,
         memo.types,
-        memory.borrowU8Range(
-            memo.contents,
-            offset,
-            sha256_digest_width
-        )
+        memory.borrowU8Range(memo.contents, offset, sha256_digest_width)
     ]
 
-    const encoded = loop({
-        cursor: 0,
-        parts
-    }, {
+    const encoded = loop({ cursor: 0, parts }, {
         while: state => state.cursor < expressions.kinds.length,
         next: state => {
             if (expressions.kinds[state.cursor] == ExpressionKind.Call) {
@@ -71,17 +58,9 @@ export default function (in: Input): Output {
 
                 state.parts = state.parts
                     .push(held_size).value
-                    .push(flags(
-                        held
-                    )).value
-                    .push(
-                        text_size
-                    ).value
-                    .push(
-                        flags(
-                            text
-                        )
-                    ).value
+                    .push(flags(held)).value
+                    .push(text_size).value
+                    .push(flags(text)).value
                     .push(
                         flags(
                             in.rows.written[callee]
@@ -92,14 +71,8 @@ export default function (in: Input): Output {
                             in.rows.read[callee]
                         )
                     ).value
-                    .push(
-                        out_size
-                    ).value
-                    .push(
-                        bytes.encodeU32sLe(
-                            out_held
-                        )
-                    ).value
+                    .push(out_size).value
+                    .push(bytes.encodeU32sLe(out_held)).value
             }
 
             state.cursor += 1
@@ -109,20 +82,12 @@ export default function (in: Input): Output {
 
     const key = crypto.sha256Parts(encoded)
 
-    const row = touch({
-        keys: memo.keys,
-        buckets: memo.buckets,
-        key
-    })
+    const row = touch({ keys: memo.keys, buckets: memo.buckets, key })
 
     const cached: Summary? = match {
         row.is_not_null => memo.rows[row].omit("used"),
         _ => null
     }
 
-    return {
-        key,
-        cached,
-        row
-    }
+    return { key, cached, row }
 }

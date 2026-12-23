@@ -15,20 +15,13 @@ export type Input = {
 export type Output = State
 
 export default function (in: Input): Output {
-    return loop({
-        request: in.request,
-        plan: in.state,
-        index: 0
-    }, {
+    return loop({ request: in.request, plan: in.state, index: 0 }, {
         while: current =>
             current.plan.status == Status.Ready && current.index < in.aliases.length,
         next: current => {
             const id = match {
                 in.override.is_not_null => in.override[current.index],
-                _ => readRowId({
-                    rows: in.aliases.rows,
-                    index: current.index
-                })
+                _ => readRowId({ rows: in.aliases.rows, index: current.index })
             }
 
             current.plan = visit({

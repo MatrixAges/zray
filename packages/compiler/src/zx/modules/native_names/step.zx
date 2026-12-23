@@ -23,20 +23,12 @@ export default function (in: Input): Output {
         index: in.work.nodes[index]
     }
 
-    const selected = node({
-        source: in.source,
-        reference: ref
-    })
+    const selected = node({ source: in.source, reference: ref })
 
     const alias = in.work.aliases[index]
 
-    if (
-        selected.kind == NodeKind.Selection || selected.kind == NodeKind.Intersection
-    ) {
-        return {
-            ...in,
-            valid: false
-        }
+    if (selected.kind == NodeKind.Selection || selected.kind == NodeKind.Intersection) {
+        return { ...in, valid: false }
     }
 
     if (selected.kind == NodeKind.Named) {
@@ -47,10 +39,7 @@ export default function (in: Input): Output {
         })
 
         if (found.found) {
-            const target = declaration({
-                source: in.source,
-                index: found.index
-            })
+            const target = declaration({ source: in.source, index: found.index })
 
             return {
                 ...in,
@@ -73,18 +62,12 @@ export default function (in: Input): Output {
         selected.kind == NodeKind.Application
 
     const condition = match {
-        structural => !addressable({
-            source: in.source,
-            reference: ref
-        }),
+        structural => !addressable({ source: in.source, reference: ref }),
         _ => false
     }
 
     if (condition) {
-        return {
-            ...in,
-            valid: false
-        }
+        return { ...in, valid: false }
     }
 
     const state = {
@@ -140,10 +123,7 @@ export default function (in: Input): Output {
                 }
             })
 
-            const updated_work = loop({
-                work: state.work,
-                rem: collected.nodes.length
-            }, {
+            const updated_work = loop({ work: state.work, rem: collected.nodes.length }, {
                 while: s => s.rem.is_positive,
                 next: s => {
                     s.rem -= 1
@@ -159,10 +139,7 @@ export default function (in: Input): Output {
                 return: s => s.work
             })
 
-            return {
-                ...state,
-                work: updated_work
-            }
+            return { ...state, work: updated_work }
         }
 
         const arg = match {
@@ -180,9 +157,7 @@ export default function (in: Input): Output {
             work: {
                 nodes: state.work.nodes.push(arg.index).value,
                 enumerations:
-                    state.work.enumerations.push(
-                        arg.enumeration
-                    ).value,
+                    state.work.enumerations.push(arg.enumeration).value,
                 aliases: state.work.aliases.push(null).value
             }
         }

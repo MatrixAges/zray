@@ -5,11 +5,7 @@ import growth from "./growth"
 
 import type { Working } from "./model"
 
-export type Input = {
-    working: Working,
-    leaf?: u32,
-    wanted: Knowledge
-}
+export type Input = { working: Working, leaf?: u32, wanted: Knowledge }
 
 export type Output = Working
 
@@ -25,10 +21,7 @@ export default function (in: Input): Output {
         ...desired,
         unique: desired.unique && usage({
             body: context.body,
-            root: integers.narrow(
-                context.body.symbols +
-                    in.leaf
-            ),
+            root: integers.narrow(context.body.symbols + in.leaf),
             slot: 0,
             observe: false
         })
@@ -38,18 +31,11 @@ export default function (in: Input): Output {
         return in.working
     }
 
-    const result = growth({
-        entries: context.normalized,
-        key: in.leaf,
-        want
-    })
+    const result = growth({ entries: context.normalized, key: in.leaf, want })
 
     return {
         ...in.working,
-        context: {
-            ...context,
-            normalized: result.entries
-        },
+        context: { ...context, normalized: result.entries },
         grew: in.working.grew || result.grew
     }
 }

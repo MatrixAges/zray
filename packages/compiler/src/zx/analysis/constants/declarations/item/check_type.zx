@@ -8,11 +8,7 @@ import type { Types } from "@/zx/analysis/analyzer/types/state/model"
 import type { Diagnostic } from "@/zx/analysis/semantic/resolving"
 import type { Span } from "@/zx/frontend/lexer"
 
-export type Input = {
-    types: Types,
-    id: u32,
-    span: Span
-}
+export type Input = { types: Types, id: u32, span: Span }
 
 export type Output = Diagnostic
 
@@ -24,15 +20,9 @@ export default function (in: Input): Output {
         end: 0
     }
 
-    const tables = {
-        base: in.types.context.base,
-        delta: in.types.delta
-    }
+    const tables = { base: in.types.context.base, delta: in.types.delta }
 
-    const type_row = row({
-        tables,
-        id: in.id
-    })
+    const type_row = row({ tables, id: in.id })
 
     if (type_row.kind != Kind.List) {
         return empty
@@ -40,10 +30,7 @@ export default function (in: Input): Output {
 
     const elem_id = type_row.first
 
-    const elem_row = row({
-        tables,
-        id: elem_id
-    })
+    const elem_row = row({ tables, id: elem_id })
 
     const valid_elem =
         (elem_row.kind == Kind.Scalar && elem_id != type_id_void) ||

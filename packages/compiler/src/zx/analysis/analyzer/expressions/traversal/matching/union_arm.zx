@@ -23,10 +23,7 @@ export default function (in: Input): Output {
     const resolved = unionPattern(in)
 
     if (resolved.diagnostic.message.is_not_empty) {
-        return {
-            ...in,
-            state.diagnostic: resolved.diagnostic
-        }
+        return { ...in, state.diagnostic: resolved.diagnostic }
     }
 
     const variant_id = resolved.variant_id
@@ -142,11 +139,7 @@ export default function (in: Input): Output {
     })
 
     if (added.diagnostic.message.is_not_empty) {
-        return {
-            ...in,
-            state.local: added.local,
-            state.diagnostic: added.diagnostic
-        }
+        return { ...in, state.local: added.local, state.diagnostic: added.diagnostic }
     }
 
     const symbol_id: u32? = added.id

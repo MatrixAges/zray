@@ -6,45 +6,29 @@
 
     <Call
         fn="../graph/locate"
-        in={[
-            $in.registry,
-            $in.key
-        ]}
+        in={[$in.registry, $in.key]}
     />
 
     <If on={$ctx.locate.is_null}>
         <Return
-            value={{
-                status: Link.Status.Invalid,
-                row: 0
-            }}
+            value={{ status: Link.Status.Invalid, row: 0 }}
         />
     </If>
 
     <Call
         fn="visible"
-        in={{
-            edges: $in.edges,
-            providers: $in.providers,
-            path: $in.path
-        }}
+        in={{ edges: $in.edges, providers: $in.providers, path: $in.path }}
     />
 
     <If on={!$ctx.visible}>
         <Return
-            value={{
-                status: Link.Status.Invalid,
-                row: 0
-            }}
+            value={{ status: Link.Status.Invalid, row: 0 }}
         />
     </If>
 
     <If on={$in.functions[$ctx.locate.or_zero].is_null}>
         <Return
-            value={{
-                status: Link.Status.Invalid,
-                row: 0
-            }}
+            value={{ status: Link.Status.Invalid, row: 0 }}
         />
     </If>
 

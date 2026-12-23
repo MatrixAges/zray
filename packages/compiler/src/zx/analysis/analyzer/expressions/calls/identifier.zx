@@ -65,17 +65,10 @@ export default function (in: Input): Output {
         }
     }
 
-    const capture = captured({
-        state: in.state,
-        name: in.name
-    })
+    const capture = captured({ state: in.state, name: in.name })
 
     if (capture.state.diagnostic.message.is_not_empty) {
-        return {
-            state: capture.state,
-            route: Route.Failed,
-            index: 0
-        }
+        return { state: capture.state, route: Route.Failed, index: 0 }
     }
 
     if (capture.found) {
@@ -94,34 +87,18 @@ export default function (in: Input): Output {
         }
     }
 
-    const imported = find({
-        imports: in.imports,
-        namespace: null,
-        name: in.name.text
-    })
+    const imported = find({ imports: in.imports, namespace: null, name: in.name.text })
 
     if (imported.found) {
-        return {
-            state: capture.state,
-            route: Route.Imported,
-            index: imported.index
-        }
+        return { state: capture.state, route: Route.Imported, index: imported.index }
     }
 
     if (in.name.text == "copy") {
-        return {
-            state: capture.state,
-            route: Route.Copy,
-            index: 0
-        }
+        return { state: capture.state, route: Route.Copy, index: 0 }
     }
 
     if (in.name.text == "spinLoopHint") {
-        return {
-            state: capture.state,
-            route: Route.SpinLoopHint,
-            index: 0
-        }
+        return { state: capture.state, route: Route.SpinLoopHint, index: 0 }
     }
 
     if (in.name.text == "loop" || in.name.text == "parallel") {
@@ -133,19 +110,11 @@ export default function (in: Input): Output {
     }
 
     if (in.name.text == "walk") {
-        return {
-            state: capture.state,
-            route: Route.Walk,
-            index: 0
-        }
+        return { state: capture.state, route: Route.Walk, index: 0 }
     }
 
     if (in.name.text == "__zx_draft") {
-        return {
-            state: capture.state,
-            route: Route.Draft,
-            index: 0
-        }
+        return { state: capture.state, route: Route.Draft, index: 0 }
     }
 
     if (hasGenerator(in.generators, in.name.text)) {
@@ -181,10 +150,7 @@ export default function (in: Input): Output {
 }
 
 function hasGenerator(list: GeneratorInfo[], name: string): bool {
-    return loop({
-        pos: 0,
-        found: false
-    }, {
+    return loop({ pos: 0, found: false }, {
         while: cur => !cur.found && cur.pos < list.length,
         next: cur => {
             if (list[cur.pos].name == name) {

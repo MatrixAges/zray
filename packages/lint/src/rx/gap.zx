@@ -34,10 +34,7 @@ export default function (in: Input): Output {
                 bytes.startsWithText(in.source, state.offset, "<!--")
 
             if (has_comment) {
-                const end = commentEnd({
-                    source: in.source,
-                    start: state.offset
-                })
+                const end = commentEnd({ source: in.source, start: state.offset })
 
                 const indent_edit = indent({
                     source: in.source,
@@ -49,10 +46,7 @@ export default function (in: Input): Output {
                     state.edits = state.edits.push(indent_edit).value
                 }
 
-                state.comments = state.comments.push({
-                    start: state.offset,
-                    end
-                }).value
+                state.comments = state.comments.push({ start: state.offset, end }).value
                 state.offset = end
             } else {
                 const byte = in.source[state.offset]
@@ -100,20 +94,13 @@ export default function (in: Input): Output {
 
     const gap = memory.borrowU8Range(in.source, bounds.start, bounds.end - bounds.start)
 
-    const gap_scan = boundaryScan({
-        gap,
-        start: 0,
-        separate: in.separate
-    })
+    const gap_scan = boundaryScan({ gap, start: 0, separate: in.separate })
 
     if (!gap_scan.has_newline) {
         return scanned.edits
     }
 
-    const checked = boundaryCheck({
-        gap,
-        scanned: gap_scan
-    })
+    const checked = boundaryCheck({ gap, scanned: gap_scan })
 
     if (!checked.needs_edit) {
         return scanned.edits

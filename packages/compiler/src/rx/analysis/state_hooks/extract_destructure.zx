@@ -240,11 +240,7 @@ function recordStateHookResult(
     }
 ): ExtractCursor {
     if (res.hook.is_null) {
-        return {
-            ...cur,
-            used: res.used,
-            diagnostic: res.diagnostic
-        }
+        return { ...cur, used: res.used, diagnostic: res.diagnostic }
     }
 
     const hook = res.hook
@@ -282,8 +278,5 @@ function pushShadows(req: Input, cur: ExtractCursor): ExtractCursor {
         stmt: req.program.blocks.statements[req.stmt_idx]
     })
 
-    return {
-        ...cur,
-        shadows: copy(cur.shadows).concat(names).value
-    }
+    return { ...cur, shadows: copy(cur.shadows).concat(names).value }
 }

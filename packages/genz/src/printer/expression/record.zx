@@ -28,25 +28,12 @@ export default function (in: Input): Output {
     const type_expr = object ? tree.object_type_expr[row] : null
 
     const object_type: Frame = match {
-        type_expr.is_null => {
-            ...frame,
-            token: Token.Dot
-        },
-        _ => {
-            ...frame,
-            action: Action.Expression,
-            id: type_expr
-        }
+        type_expr.is_null => { ...frame, token: Token.Dot },
+        _ => { ...frame, action: Action.Expression, id: type_expr }
     }
 
     const opening: Frame[] = match {
-        object => [
-            object_type,
-            {
-                ...frame,
-                token: Token.BraceOpen
-            }
-        ],
+        object => [object_type, { ...frame, token: Token.BraceOpen }],
         _ => [
             {
                 ...frame,
@@ -56,10 +43,7 @@ export default function (in: Input): Output {
                     _ => Token.StructOpen
                 }
             },
-            {
-                ...frame,
-                action: Action.Enter
-            }
+            { ...frame, action: Action.Enter }
         ]
     }
 
@@ -147,23 +131,11 @@ export default function (in: Input): Output {
     })
 
     return match {
-        object => declarations.frames.push({
-            ...frame,
-            token: Token.ObjectClose
-        }).value,
+        object => declarations.frames.push({ ...frame, token: Token.ObjectClose }).value,
         _ => declarations.frames.concat([
-            {
-                ...frame,
-                action: Action.Leave
-            },
-            {
-                ...frame,
-                action: Action.Indent
-            },
-            {
-                ...frame,
-                token: Token.BraceClose
-            }
+            { ...frame, action: Action.Leave },
+            { ...frame, action: Action.Indent },
+            { ...frame, token: Token.BraceClose }
         ]).value
     }
 }

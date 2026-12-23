@@ -9,10 +9,7 @@
 
     <If on={$ctx.task.candidate}>
         <Return
-            value={{
-                path: $in.path,
-                exists: true
-            }}
+            value={{ path: $in.path, exists: true }}
         />
     </If>
 
@@ -21,26 +18,17 @@
     <If on={$ctx.indexedFile.is_not_null}>
         <Call
             module="exists"
-            in={{
-                registration: $in.registration,
-                path: $ctx.indexedFile
-            }}
+            in={{ registration: $in.registration, path: $ctx.indexedFile }}
         />
 
         <If on={$ctx.exists}>
             <Return
-                value={{
-                    path: $ctx.indexedFile,
-                    exists: true
-                }}
+                value={{ path: $ctx.indexedFile, exists: true }}
             />
         </If>
     </If>
 
     <Return
-        value={{
-            path: $in.path,
-            exists: false
-        }}
+        value={{ path: $in.path, exists: false }}
     />
 </Module>

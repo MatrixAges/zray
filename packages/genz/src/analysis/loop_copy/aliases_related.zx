@@ -15,11 +15,7 @@ export type Output = bool
 export default function (in: Input): Output {
     const start_cur: u64 = in.expr_id
 
-    const base = loop({
-        cur: start_cur,
-        steps: 0,
-        done: false
-    }, {
+    const base = loop({ cur: start_cur, steps: 0, done: false }, {
         while: u => !u.done && u.steps < 64,
         next: u => {
             const k = in.expressions.kinds[u.cur]
@@ -34,9 +30,7 @@ export default function (in: Input): Output {
                 } else {
                     u.done = true
                 }
-            } else if (
-                k == ExpressionKind.OptionalValue || k == ExpressionKind.Some
-            ) {
+            } else if (k == ExpressionKind.OptionalValue || k == ExpressionKind.Some) {
                 u.cur = in.expressions.lhs[u.cur]
                 u.steps += 1
             } else if (k == ExpressionKind.Call) {
@@ -61,9 +55,7 @@ export default function (in: Input): Output {
     if (b_kind == ExpressionKind.Reference) {
         const sym = in.expressions.lhs[base_idx]
 
-        return (in.root_field.is_null || sym != in.related[0]) && in.related.includes(
-            sym
-        )
+        return (in.root_field.is_null || sym != in.related[0]) && in.related.includes(sym)
     }
 
     const is_field = b_kind == ExpressionKind.Field

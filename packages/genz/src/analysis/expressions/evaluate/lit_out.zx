@@ -4,16 +4,9 @@ import type {
 } from "../../iteration/literals/evaluate_model"
 import type { LiteralCursor, Ready, Work } from "./buffered_model"
 
-export type Input = {
-    prepare: Prepared,
-    output: LiteralOutput.Omit("emit")
-}
+export type Input = { prepare: Prepared, output: LiteralOutput.Omit("emit") }
 
-export type Output = {
-    work?: Work,
-    ready?: Ready,
-    publication: bool
-}
+export type Output = { work?: Work, ready?: Ready, publication: bool }
 
 export default function (in: Input): Output {
     const { prepare, output } = in
@@ -21,18 +14,11 @@ export default function (in: Input): Output {
     if (output.operands.is_not_null) {
         const op = output.operands
 
-        const cursor: LiteralCursor = {
-            prepare,
-            operands: op
-        }
+        const cursor: LiteralCursor = { prepare, operands: op }
 
         if (op.prepared.is_not_null) {
             return {
-                work: {
-                    child: op.prepared.key,
-                    layout: false,
-                    literal: cursor
-                },
+                work: { child: op.prepared.key, layout: false, literal: cursor },
                 publication: false
             }
         }
@@ -42,10 +28,7 @@ export default function (in: Input): Output {
                 work: {
                     child: 0,
                     layout: false,
-                    observe: {
-                        key: op.operand.key,
-                        reference: op.operand.reference
-                    },
+                    observe: { key: op.operand.key, reference: op.operand.reference },
                     literal: cursor
                 },
                 publication: false
@@ -58,26 +41,15 @@ export default function (in: Input): Output {
             work: {
                 child: output.work.child,
                 layout: false,
-                literal: {
-                    prepare,
-                    field_work: output.work
-                }
+                literal: { prepare, field_work: output.work }
             },
             publication: false
         }
     }
 
     if (output.root.is_not_null) {
-        return {
-            ready: {
-                expression: output.root,
-                reused: false
-            },
-            publication: false
-        }
+        return { ready: { expression: output.root, reused: false }, publication: false }
     }
 
-    return {
-        publication: output.publication.is_not_null
-    }
+    return { publication: output.publication.is_not_null }
 }

@@ -29,15 +29,9 @@ export default function (in: Input): Output {
         return: state => state.table
     })
 
-    const returned = result({
-        table: constants,
-        value: in.value
-    })
+    const returned = result({ table: constants, value: in.value })
 
-    const body = block({
-        table: returned,
-        first
-    })
+    const body = block({ table: returned, first })
 
     const local = {
         ...in.state.local,
@@ -45,9 +39,5 @@ export default function (in: Input): Output {
         output_type: in.state.local.expressions.types[in.value]
     }
 
-    return {
-        ...in,
-        state.local: local,
-        root: body.id
-    }
+    return { ...in, state.local: local, root: body.id }
 }

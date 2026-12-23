@@ -26,20 +26,10 @@ import type { Parameter } from "@/analysis/host/tree"
 import type { Selection as Input, State as Output } from "../codec"
 
 export default function (in: Input): Output {
-    const env = path({
-        state: in.state.tree.ast.context,
-        path: [env_name]
-    })
+    const env = path({ state: in.state.tree.ast.context, path: [env_name] })
 
-    const value = path({
-        state: env.state,
-        path: [value_name]
-    })
-
-    const allocator = path({
-        state: value.state,
-        path: [allocator_name]
-    })
+    const value = path({ state: env.state, path: [value_name] })
+    const allocator = path({ state: value.state, path: [allocator_name] })
 
     const extra_arg = path({
         state: allocator.state,
@@ -48,10 +38,7 @@ export default function (in: Input): Output {
 
     const fn_name = identifier({
         state: extra_arg.state,
-        name: name({
-            prefix: in.reading ? read_prefix : write_prefix,
-            id: in.id
-        })
+        name: name({ prefix: in.reading ? read_prefix : write_prefix, id: in.id })
     })
 
     const called = call({
@@ -64,51 +51,31 @@ export default function (in: Input): Output {
                 extra_arg.id,
                 value.id
             ],
-            _ => [
-                env.id,
-                extra_arg.id,
-                value.id
-            ]
+            _ => [env.id, extra_arg.id, value.id]
         },
         fallible: false
     })
 
-    const returned = result({
-        state: in.state.tree.ast.statements,
-        value: called.id
-    })
+    const returned = result({ state: in.state.tree.ast.statements, value: called.id })
 
     const allocator_type_node = path({
         state: called.state,
-        path: [
-            std_name,
-            mem_name,
-            allocator_type
-        ]
+        path: [std_name, mem_name, allocator_type]
     })
 
     const env_type_node = path({
         state: allocator_type_node.state,
-        path: [
-            api_name,
-            env_type
-        ]
+        path: [api_name, env_type]
     })
 
     const bridge_type_node = path({
         state: env_type_node.state,
-        path: [
-            api_name,
-            read_bridge_type
-        ]
+        path: [api_name, read_bridge_type]
     })
 
     const cache_type_base = path({
         state: bridge_type_node.state,
-        path: [
-            api_name,
-            cache_type
-        ]
+        path: [api_name, cache_type]
     })
 
     const cache_type_node = pointer({
@@ -118,62 +85,31 @@ export default function (in: Input): Output {
 
     const value_type_node = path({
         state: cache_type_node.state,
-        path: [
-            api_name,
-            value_type
-        ]
+        path: [api_name, value_type]
     })
 
     const target = identifier({
         state: value_type_node.state,
-        name: name({
-            prefix: type_prefix,
-            id: in.id
-        })
+        name: name({ prefix: type_prefix, id: in.id })
     })
 
     const returned_type = errorUnion({
-        state: {
-            ...in.state.tree,
-            ast.context: target.state,
-            ast.statements: returned
-        },
+        state: { ...in.state.tree, ast.context: target.state, ast.statements: returned },
         payload: in.reading ? target.id : value_type_node.id,
         inferred: false
     })
 
     const parameters: Parameter[] = match in.reading {
         true => [
-            {
-                name: allocator_name,
-                value: allocator_type_node.id
-            },
-            {
-                name: env_name,
-                value: env_type_node.id
-            },
-            {
-                name: bridge_name,
-                value: bridge_type_node.id
-            },
-            {
-                name: value_name,
-                value: value_type_node.id
-            }
+            { name: allocator_name, value: allocator_type_node.id },
+            { name: env_name, value: env_type_node.id },
+            { name: bridge_name, value: bridge_type_node.id },
+            { name: value_name, value: value_type_node.id }
         ],
         _ => [
-            {
-                name: env_name,
-                value: env_type_node.id
-            },
-            {
-                name: cache_name,
-                value: cache_type_node.id
-            },
-            {
-                name: value_name,
-                value: target.id
-            }
+            { name: env_name, value: env_type_node.id },
+            { name: cache_name, value: cache_type_node.id },
+            { name: value_name, value: target.id }
         ]
     }
 

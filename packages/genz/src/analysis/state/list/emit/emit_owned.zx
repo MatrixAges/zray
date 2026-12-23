@@ -17,20 +17,14 @@ export type Input = {
     selected: bool,
     value: u32,
     owned?: bool,
-    reuse?: {
-        source: u32,
-        allowed: u32
-    }
+    reuse?: { source: u32, allowed: u32 }
 }
 
 export type Output = Published
 
 export default function (in: Input): Output {
     if (!in.selected) {
-        return {
-            state: in.state,
-            root: in.value
-        }
+        return { state: in.state, root: in.value }
     }
 
     const materialized = emitMaterialize({
@@ -56,10 +50,7 @@ export default function (in: Input): Output {
             target: in.reuse.source,
             name: cap_field.bytes
         }),
-        _ => ({
-            state: context,
-            id: 0
-        })
+        _ => ({ state: context, id: 0 })
     }
 
     const cap_id = capacity.id

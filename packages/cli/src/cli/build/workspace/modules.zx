@@ -6,30 +6,17 @@ import file from "./file"
 
 import type { Artifact, ModuleWrite as Input } from "./model"
 
-export type Output = {
-    artifact: Artifact,
-    next: Input
-}
+export type Output = { artifact: Artifact, next: Input }
 
 export default function (in: Input): Output {
-    const { path: name, source } = file({
-        files: in.files,
-        index: in.index
-    })
+    const { path: name, source } = file({ files: in.files, index: in.index })
 
     const digest = encoding.encodeHex(crypto.sha256(source.bytes))
 
     const path = `${modules_root}/${name}/${digest}${zig_extension}`
 
     return {
-        artifact: {
-            path,
-            source
-        },
-        next: {
-            ...in,
-            index: in.index + 1,
-            paths: in.paths.push(path).value
-        }
+        artifact: { path, source },
+        next: { ...in, index: in.index + 1, paths: in.paths.push(path).value }
     }
 }

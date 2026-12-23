@@ -15,15 +15,8 @@ export default function (in: Input): Output {
     const capacity = in.map.states.length
 
     const initial_probe = match {
-        capacity.is_zero => {
-            slot: 0,
-            found: false
-        },
-        _ => probe({
-            states: in.map.states,
-            keys: in.map.keys,
-            key: in.key
-        })
+        capacity.is_zero => { slot: 0, found: false },
+        _ => probe({ states: in.map.states, keys: in.map.keys, key: in.key })
     }
 
     if (initial_probe.found) {

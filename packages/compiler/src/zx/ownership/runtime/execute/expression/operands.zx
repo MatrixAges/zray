@@ -28,17 +28,11 @@ export default function (in: Input): Output {
     )
 
     if (condition) {
-        return {
-            ...in.machine,
-            value: uniform(State.Copy)
-        }
+        return { ...in.machine, value: uniform(State.Copy) }
     }
 
     if (in.kind == ExpressionKind.StoreGet) {
-        return {
-            ...in.machine,
-            value: uniform(State.Borrowed)
-        }
+        return { ...in.machine, value: uniform(State.Borrowed) }
     }
 
     if (in.kind == ExpressionKind.UnionValue) {
@@ -49,10 +43,7 @@ export default function (in: Input): Output {
         )
 
         if (payload_expr.is_null) {
-            return {
-                ...in.machine,
-                value: uniform(State.Copy)
-            }
+            return { ...in.machine, value: uniform(State.Copy) }
         }
 
         const work = push({
@@ -226,8 +217,5 @@ export default function (in: Input): Output {
         }
     }
 
-    return {
-        ...in.machine,
-        complete: false
-    }
+    return { ...in.machine, complete: false }
 }

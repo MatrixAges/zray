@@ -2,22 +2,14 @@ import integers from "std:integer"
 
 import type { Output } from "./model"
 
-export type Input = {
-    owners: u32[],
-    items?: u32[],
-    ends: u32[]
-}
+export type Input = { owners: u32[], items?: u32[], ends: u32[] }
 
 export default function (in: Input): Output {
     const zero: u32 = 0
     const items: u32[] = in.owners.map(owner => zero).value
     const supplied = in.items
 
-    return loop({
-        first: in.ends,
-        items,
-        index: in.owners.length
-    }, {
+    return loop({ first: in.ends, items, index: in.owners.length }, {
         while: state => state.index.is_not_zero,
         next: state => {
             state.index -= 1

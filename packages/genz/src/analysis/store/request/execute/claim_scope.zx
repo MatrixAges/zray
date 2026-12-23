@@ -29,10 +29,7 @@ import type { State as Context } from "@/ast/context"
 import type { State as Statements } from "@/ast/statements/builder"
 import type { State as Output } from "../model"
 
-export type Input = {
-    state: Output,
-    invoked: u32
-}
+export type Input = { state: Output, invoked: u32 }
 
 export default function (in: Input): Output {
     const { state, invoked } = in
@@ -94,11 +91,7 @@ export default function (in: Input): Output {
         discard: false
     })
 
-    const type_node = claimType({
-        state: slots_call.state,
-        types: [],
-        address: false
-    })
+    const type_node = claimType({ state: slots_call.state, types: [], address: false })
 
     const empty = text({
         state: type_node.state,
@@ -108,15 +101,9 @@ export default function (in: Input): Output {
 
     const local_name = claim_local.bytes
 
-    const local = identifier({
-        state: empty.state,
-        name: local_name
-    })
+    const local = identifier({ state: empty.state, name: local_name })
 
-    const location = address({
-        state: local.state,
-        value: local.id
-    })
+    const location = address({ state: local.state, value: local.id })
 
     const claim = field({
         state: location.state,
@@ -132,11 +119,7 @@ export default function (in: Input): Output {
         mutable: true
     })
 
-    const scoped = assignment({
-        state: declared,
-        target: claim.id,
-        value: location.id
-    })
+    const scoped = assignment({ state: declared, target: claim.id, value: location.id })
 
     const acq = text({
         state: claim.state,
@@ -161,10 +144,7 @@ export default function (in: Input): Output {
 
     const answer_name = "zx_execute_result"
 
-    const answer = identifier({
-        state: refreshed.context,
-        name: answer_name
-    })
+    const answer = identifier({ state: refreshed.context, name: answer_name })
 
     const saved = binding({
         state: refreshed.statements,
@@ -180,11 +160,7 @@ export default function (in: Input): Output {
         arguments: []
     })
 
-    const aborted = evaluate({
-        state: saved,
-        value: abort.id,
-        discard: false
-    })
+    const aborted = evaluate({ state: saved, value: abort.id, discard: false })
 
     const after_ref = releaseUnsync({
         context: abort.state,
@@ -201,11 +177,7 @@ export default function (in: Input): Output {
         value: nil.id
     })
 
-    const arena = field({
-        state: nil.state,
-        target: state.self,
-        name: arena_name.bytes
-    })
+    const arena = field({ state: nil.state, target: state.self, name: arena_name.bytes })
 
     const allocator = field({
         state: arena.state,
@@ -224,11 +196,7 @@ export default function (in: Input): Output {
         ...state,
         context: released.state,
         statements: result({
-            state: evaluate({
-                state: cleared,
-                value: released.id,
-                discard: false
-            }),
+            state: evaluate({ state: cleared, value: released.id, discard: false }),
             value: answer.id
         })
     }
@@ -240,10 +208,7 @@ function saveCapabilities(req: {
     self: u32,
     has_io: bool,
     has_proc: bool
-}): {
-    context: Context,
-    statements: Statements
-} {
+}): { context: Context, statements: Statements } {
     const after_io = saveOne({
         context: req.context,
         statements: req.statements,
@@ -270,35 +235,18 @@ function saveOne(req: {
     enabled: bool,
     field_name: u8[],
     param_name: u8[]
-}): {
-    context: Context,
-    statements: Statements
-} {
+}): { context: Context, statements: Statements } {
     if (!req.enabled) {
-        return {
-            context: req.context,
-            statements: req.statements
-        }
+        return { context: req.context, statements: req.statements }
     }
 
-    const dst = field({
-        state: req.context,
-        target: req.self,
-        name: req.field_name
-    })
+    const dst = field({ state: req.context, target: req.self, name: req.field_name })
 
-    const src = identifier({
-        state: dst.state,
-        name: req.param_name
-    })
+    const src = identifier({ state: dst.state, name: req.param_name })
 
     return {
         context: src.state,
-        statements: assignment({
-            state: req.statements,
-            target: dst.id,
-            value: src.id
-        })
+        statements: assignment({ state: req.statements, target: dst.id, value: src.id })
     }
 }
 
@@ -307,15 +255,9 @@ function releaseUnsync(req: {
     statements: Statements,
     self: u32,
     enabled: bool
-}): {
-    context: Context,
-    statements: Statements
-} {
+}): { context: Context, statements: Statements } {
     if (!req.enabled) {
-        return {
-            context: req.context,
-            statements: req.statements
-        }
+        return { context: req.context, statements: req.statements }
     }
 
     const rel_call = invoke({

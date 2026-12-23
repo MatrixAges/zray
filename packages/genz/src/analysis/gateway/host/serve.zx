@@ -31,10 +31,7 @@ import path from "./path"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const state_ref = address({
-        state: in.context,
-        value: in.symbols.state
-    })
+    const state_ref = address({ state: in.context, value: in.symbols.state })
 
     const ctx_first =
         state_ref.state.source.field_base + integers.narrow(in.fields.name.length)
@@ -62,24 +59,14 @@ export default function (in: Input): Output {
 
     const bound_ctx = binding({
         node: {
-            state: {
-                ...in,
-                context: ctx_obj.state,
-                fields: ctx_f2
-            },
+            state: { ...in, context: ctx_obj.state, fields: ctx_f2 },
             id: ctx_obj.id
         },
         name: host_ctx_name,
         mutable: true
     })
 
-    const listen_val = path({
-        state: bound_ctx,
-        path: [
-            application_name,
-            listen_name
-        ]
-    })
+    const listen_val = path({ state: bound_ctx, path: [application_name, listen_name] })
 
     const listen_cfg = object({
         state: listen_val.state,
@@ -89,40 +76,25 @@ export default function (in: Input): Output {
 
     const hdr_limit = path({
         state: listen_cfg.state,
-        path: [
-            application_name,
-            max_header_bytes_name
-        ]
+        path: [application_name, max_header_bytes_name]
     })
 
     const body_limit = path({
         state: hdr_limit.state,
-        path: [
-            application_name,
-            max_body_bytes_name
-        ]
+        path: [application_name, max_body_bytes_name]
     })
 
     const protocol_val = path({
         state: body_limit.state,
-        path: [
-            application_name,
-            protocol_name
-        ]
+        path: [application_name, protocol_name]
     })
 
     const security_val = path({
         state: protocol_val.state,
-        path: [
-            application_name,
-            security_name
-        ]
+        path: [application_name, security_name]
     })
 
-    const dispatch_fn = path({
-        state: security_val.state,
-        path: [dispatch_request_name]
-    })
+    const dispatch_fn = path({ state: security_val.state, path: [dispatch_request_name] })
 
     const ctx_ref = address({
         state: dispatch_fn.state.context,
@@ -161,18 +133,10 @@ export default function (in: Input): Output {
         comptime_parameter: false
     })
 
-    const http_cfg = objectNode({
-        state: ctx_ref.state,
-        first: cfg_first,
-        count: 4
-    })
+    const http_cfg = objectNode({ state: ctx_ref.state, first: cfg_first, count: 4 })
 
     const served = evaluate(call({
-        state: {
-            ...dispatch_fn.state,
-            context: http_cfg.state,
-            fields: cfg_f4
-        },
+        state: { ...dispatch_fn.state, context: http_cfg.state, fields: cfg_f4 },
         path: [
             application_name,
             zxc_standard_name,

@@ -20,10 +20,7 @@ export default function (in: Input): Output {
         next: state => {
             const path = (memory.readTextColumn(in.paths, state.row, false).or_empty)
 
-            const store = ends({
-                source: path.bytes,
-                pattern: store_suffix
-            })
+            const store = ends({ source: path.bytes, pattern: store_suffix })
 
             state.is_store = state.is_store.push(store).value
 

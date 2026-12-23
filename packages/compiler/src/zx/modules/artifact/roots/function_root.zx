@@ -21,29 +21,18 @@ export default function (in: Input): Output {
         return null
     }
 
-    return loop({
-        row: 0,
-        valid: true,
-        roots
-    }, {
+    return loop({ row: 0, valid: true, roots }, {
         while: state => state.valid && state.row < bindings.count,
         next: state => {
             const ports = match {
                 override.is_not_null => override[state.row],
-                _ => readPorts({
-                    source: bindings,
-                    row: state.row
-                })
+                _ => readPorts({ source: bindings, row: state.row })
             }
 
             if (!shape(ports)) {
                 state.valid = false
             } else if (ports.intrinsic.is_null) {
-                const updated = markFunction({
-                    request,
-                    roots: state.roots,
-                    ports
-                })
+                const updated = markFunction({ request, roots: state.roots, ports })
 
                 if (updated.is_null) {
                     state.valid = false
@@ -52,10 +41,7 @@ export default function (in: Input): Output {
                     state.roots = updated
                 }
             } else if (ports.output_type.is_not_null) {
-                const updated = mark({
-                    roots: state.roots,
-                    values: [ports.output_type]
-                })
+                const updated = mark({ roots: state.roots, values: [ports.output_type] })
 
                 if (updated.is_null) {
                     state.valid = false

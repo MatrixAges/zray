@@ -14,11 +14,7 @@ import fillHuffmanTable from "./huffman_fill"
 import { TreeKind } from "./model"
 import { dist_base, dist_extra, len_base, len_extra } from "./tables.const"
 
-export type Input = {
-    kind: TreeKind,
-    lens: u8[],
-    table: u32[]
-}
+export type Input = { kind: TreeKind, lens: u8[], table: u32[] }
 
 export type Output = u32[]
 
@@ -49,11 +45,7 @@ export default function buildHuffmanTable(in: Input): Output {
     const zero64: u64 = 0
     const zero32: u32 = 0
 
-    const counted = loop({
-        idx: 0,
-        max_len: 0,
-        counts: Array.filled(16, zero64)
-    }, {
+    const counted = loop({ idx: 0, max_len: 0, counts: Array.filled(16, zero64) }, {
         while: s => s.idx < lens.length,
         next: s => {
             const len: u64 = lens[s.idx]
@@ -96,10 +88,7 @@ export default function buildHuffmanTable(in: Input): Output {
         })
     }
 
-    const kraft = loop({
-        len: 1,
-        left: 1
-    }, {
+    const kraft = loop({ len: 1, left: 1 }, {
         while: s => s.len <= max_code_bits,
         next: s => {
             const doubled = s.left << 1
@@ -150,10 +139,7 @@ export default function buildHuffmanTable(in: Input): Output {
         })
     }
 
-    const init_offsets = loop({
-        len: 1,
-        offsets: Array.filled(16, zero64)
-    }, {
+    const init_offsets = loop({ len: 1, offsets: Array.filled(16, zero64) }, {
         while: s => s.len < max_code_bits,
         next: s => {
             s.offsets[s.len + 1] = s.offsets[s.len] + counted.counts[s.len]

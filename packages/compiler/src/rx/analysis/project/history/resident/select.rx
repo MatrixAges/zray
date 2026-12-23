@@ -5,20 +5,12 @@
 
     <Call
         fn="../inputs"
-        in={[
-            $in.shape,
-            $in.sources.earlier.paths.count,
-            $in.sources.current.paths.count
-        ]}
+        in={[$in.shape, $in.sources.earlier.paths.count, $in.sources.current.paths.count]}
     />
 
     <If on={!$ctx.inputs}>
         <Return
-            value={{
-                parent_count: $in.epochs.count,
-                rx_only: false,
-                same_input: false
-            }}
+            value={{ parent_count: $in.epochs.count, rx_only: false, same_input: false }}
         />
     </If>
 
@@ -26,29 +18,18 @@
 
     <If on={!$ctx.paths}>
         <Return
-            value={{
-                parent_count: $in.epochs.count,
-                rx_only: false,
-                same_input: false
-            }}
+            value={{ parent_count: $in.epochs.count, rx_only: false, same_input: false }}
         />
     </If>
 
     <Call
         fn="../source"
-        in={[
-            $in.sources,
-            0
-        ]}
+        in={[$in.sources, 0]}
     />
 
     <If on={$ctx.source != $in.sources.current.paths.count}>
         <Return
-            value={{
-                parent_count: $in.epochs.count,
-                rx_only: false,
-                same_input: false
-            }}
+            value={{ parent_count: $in.epochs.count, rx_only: false, same_input: false }}
         />
     </If>
 

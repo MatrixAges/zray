@@ -18,19 +18,12 @@ export default function (in: Input): Output {
 
     const symbol = `${function_name}${symbol_separator}${variant}`
 
-    const text = named({
-        state: target.state,
-        name: symbol.bytes,
-        text: true
-    })
+    const text = named({ state: target.state, name: symbol.bytes, text: true })
 
     const value = call({
         state: text.state,
         callee: in.state.importer,
-        arguments: [
-            target.id,
-            text.id
-        ]
+        arguments: [target.id, text.id]
     })
 
     const declarations = constant({
@@ -41,9 +34,5 @@ export default function (in: Input): Output {
         exported: true
     })
 
-    return {
-        ...in.state,
-        expressions: value.state,
-        declarations
-    }
+    return { ...in.state, expressions: value.state, declarations }
 }

@@ -23,18 +23,7 @@ export default function (in: Input): Output {
         len: in.len
     })
 
-    const cast = builtin({
-        state: chunk.state,
-        name: Fn.BitCast,
-        arguments: [chunk.id]
-    })
+    const cast = builtin({ state: chunk.state, name: Fn.BitCast, arguments: [chunk.id] })
 
-    return builtin({
-        state: cast.state,
-        name: Fn.As,
-        arguments: [
-            in.type_expr,
-            cast.id
-        ]
-    })
+    return builtin({ state: cast.state, name: Fn.As, arguments: [in.type_expr, cast.id] })
 }

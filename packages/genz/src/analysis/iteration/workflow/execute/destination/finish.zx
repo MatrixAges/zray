@@ -7,10 +7,7 @@ import type { Finish } from "../emission_model"
 import type { Snapshot } from "../spans"
 
 export type Input = [
-    {
-        source: Finish.Omit("result"),
-        spans: Snapshot
-    },
+    { source: Finish.Omit("result"), spans: Snapshot },
     FinishPlan,
     Cache
 ]
@@ -21,10 +18,7 @@ export default function (in: Input): Output {
     const [assembly, plan, cached] = in
 
     return ProjectionDestination.Finish({
-        assembly: {
-            source: packFinish(assembly.source),
-            spans: assembly.spans
-        },
+        assembly: { source: packFinish(assembly.source), spans: assembly.spans },
         plan,
         cached
     })

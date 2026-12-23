@@ -7,16 +7,9 @@ import type { Errors, Names } from "core/signature_table/model"
 import type { Flags, Signature } from "../../artifact/materializing/publication"
 import type { Owner, Row } from "./model"
 
-export type Input = {
-    source: Row,
-    owner: Owner
-}
+export type Input = { source: Row, owner: Owner }
 
-export type Output = {
-    name: string,
-    signature: Signature,
-    flags: Flags
-}
+export type Output = { name: string, signature: Signature, flags: Flags }
 
 export default function (in: Input): Output {
     const { source, owner } = in
@@ -24,10 +17,7 @@ export default function (in: Input): Output {
     const name = strings.copy(source.name)
     const empty: string[] = []
 
-    const parts = loop({
-        index: 0,
-        items: empty
-    }, {
+    const parts = loop({ index: 0, items: empty }, {
         while: state => state.index < owner.namespace.length,
         next: state => {
             state.items = state.items.push(owner.namespace[state.index]).value

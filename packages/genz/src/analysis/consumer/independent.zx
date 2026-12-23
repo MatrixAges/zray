@@ -26,26 +26,15 @@ export default function independent(in: Input): Output {
         return false
     }
 
-    return loop({
-        index: 0,
-        valid: true,
-        done: false
-    }, {
+    return loop({ index: 0, valid: true, done: false }, {
         while: state => state.valid && !state.done,
         next: state => {
-            const selected = child({
-                table: in.table,
-                id: in.id,
-                index: state.index
-            })
+            const selected = child({ table: in.table, id: in.id, index: state.index })
 
             if (selected.is_null) {
                 state.done = true
             } else {
-                state.valid = independent({
-                    ...in,
-                    id: selected
-                })
+                state.valid = independent({ ...in, id: selected })
                 state.index += 1
             }
         },

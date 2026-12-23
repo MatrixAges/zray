@@ -16,11 +16,7 @@ export default function (in: Input): Output {
     const name = template_function.bytes
     const references: Reference[] = []
 
-    return loop({
-        index: 0,
-        references,
-        diagnostic
-    }, {
+    return loop({ index: 0, references, diagnostic }, {
         while: current => current.diagnostic.message.is_empty &&
             current.index < tokens.length,
         next: current => {
@@ -90,10 +86,7 @@ export default function (in: Input): Output {
 }
 
 function decodePath(literal: u8[]): u8[]? {
-    const decoded = decodedBytes({
-        source: literal,
-        template: false
-    })
+    const decoded = decodedBytes({ source: literal, template: false })
 
     if (decoded.is_null) {
         const [err, text] = try encoding.decodeUtf8(literal)

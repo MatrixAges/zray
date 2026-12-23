@@ -3,16 +3,9 @@ import { Capture } from "./state/model"
 import type { Memory } from "../model"
 import type { Stack } from "./state/model"
 
-export type Input = {
-    memory: Memory,
-    stack: Stack,
-    capture: Capture
-}
+export type Input = { memory: Memory, stack: Stack, capture: Capture }
 
-export type Output = {
-    stack: Stack,
-    frame: u64
-}
+export type Output = { stack: Stack, frame: u64 }
 
 export default function (in: Input): Output {
     const states = in.capture != Capture.Memo
@@ -23,12 +16,8 @@ export default function (in: Input): Output {
             facts: states ? in.stack.facts.concat(in.memory.facts).value : in.stack.facts,
             state_first: in.stack.state_first.push(in.stack.facts.length).value,
             state_count:
-                in.stack.state_count.push(
-                    states ? in.memory.facts.length : 0
-                ).value,
-            memo_first: in.stack.memo_first.push(
-                in.memory.memo_history.length
-            ).value
+                in.stack.state_count.push(states ? in.memory.facts.length : 0).value,
+            memo_first: in.stack.memo_first.push(in.memory.memo_history.length).value
         }
     }
 }

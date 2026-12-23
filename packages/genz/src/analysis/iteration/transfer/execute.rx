@@ -8,21 +8,14 @@
 
     <Call
         fn="build_input"
-        in={[
-            $in,
-            $ctx.resolve,
-            $ctx.emitOrigin
-        ]}
+        in={[$in, $ctx.resolve, $ctx.emitOrigin]}
     />
 
     <Call module="build" />
 
     <Call
         fn="publish_ast"
-        in={[
-            $ctx.resolve.emit,
-            $ctx.build
-        ]}
+        in={[$ctx.resolve.emit, $ctx.build]}
     />
 
     <Call
@@ -30,18 +23,12 @@
         in={{
             state: $ctx.publish_ast.emit,
             publication: {
-                iteration_spans: {
-                    parts: [$ctx.publish_ast.span],
-                    last: 0
-                }
+                iteration_spans: { parts: [$ctx.publish_ast.span], last: 0 }
             }
         }}
     />
 
     <Return
-        value={{
-            ...$ctx.publish_ast,
-            emit: $ctx.emitPublish.state
-        }}
+        value={{ ...$ctx.publish_ast, emit: $ctx.emitPublish.state }}
     />
 </Module>

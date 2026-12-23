@@ -11,31 +11,19 @@ export type Output = Planned?
 export default function (in: Input): Output {
     const { source, start, trusted } = in
 
-    const flags = vector({
-        source,
-        start,
-        width: byte_width
-    })
+    const flags = vector({ source, start, width: byte_width })
 
     if (flags.end.is_zero) {
         return null
     }
 
-    const keys = vector({
-        source,
-        start: flags.end,
-        width: wide_width
-    })
+    const keys = vector({ source, start: flags.end, width: wide_width })
 
     if (keys.end.is_zero) {
         return null
     }
 
-    const paths = vector({
-        source,
-        start: keys.end,
-        width: word_width
-    })
+    const paths = vector({ source, start: keys.end, width: word_width })
 
     if (paths.end.is_zero || paths.count != keys.count) {
         return null
@@ -50,11 +38,7 @@ export default function (in: Input): Output {
         next: state => {
             const group: u64 = match trusted {
                 true => state.previous,
-                _ => bytes.readU32(
-                    source,
-                    state.key_offset + word_width,
-                    true
-                )
+                _ => bytes.readU32(source, state.key_offset + word_width, true)
             }
 
             if (group < state.previous) {
@@ -76,26 +60,15 @@ export default function (in: Input): Output {
         return null
     }
 
-    const transfers = vector({
-        source,
-        start: transfers_start,
-        width: wide_width
-    })
+    const transfers = vector({ source, start: transfers_start, width: wide_width })
 
     if (transfers.end.is_zero) {
         return null
     }
 
-    const slot_first = vector({
-        source,
-        start: transfers.end,
-        width: word_width
-    })
+    const slot_first = vector({ source, start: transfers.end, width: word_width })
 
-    const end = boolean({
-        source,
-        start: slot_first.end
-    })
+    const end = boolean({ source, start: slot_first.end })
 
     if (end.is_zero) {
         return null

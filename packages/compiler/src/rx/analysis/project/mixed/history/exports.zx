@@ -20,27 +20,15 @@ export default function (in: Input): Output {
         return true
     }
 
-    return loop({
-        row: 0,
-        same: true
-    }, {
+    return loop({ row: 0, same: true }, {
         while: state => state.same && state.row < left.count,
         next: state => {
             const row = state.row
-            const left_type = readRowId({
-                rows: left,
-                index: row
-            })
-            const right_type = readRowId({
-                rows: right,
-                index: row
-            })
+            const left_type = readRowId({ rows: left, index: row })
+            const right_type = readRowId({ rows: right, index: row })
 
             state.same = left_type == right_type &&
-                readRowName({
-                    rows: left,
-                    index: row
-                }) == readRowName({
+                readRowName({ rows: left, index: row }) == readRowName({
                     rows: right,
                     index: row
                 })

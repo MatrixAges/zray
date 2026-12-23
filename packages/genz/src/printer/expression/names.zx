@@ -25,17 +25,11 @@ export default function (in: Input): Output {
     if (kind == ExpressionsKind.ErrorUnion && tree.error_union_errors[row].is_null) {
         const prefix: Frame[] = match {
             tree.error_union_inferred[row] => [],
-            _ => [{
-                ...frame,
-                token: Token.Anyerror
-            }]
+            _ => [{ ...frame, token: Token.Anyerror }]
         }
 
         return prefix.concat([
-            {
-                ...frame,
-                token: Token.ErrorUnion
-            },
+            { ...frame, token: Token.ErrorUnion },
             {
                 ...frame,
                 action: Action.Expression,
@@ -64,19 +58,9 @@ export default function (in: Input): Output {
 
     const opening: Frame[] = match {
         base.is_not_null => [
-            {
-                ...frame,
-                token: Token.EnumBaseOpen
-            },
-            {
-                ...frame,
-                action: Action.Expression,
-                id: base
-            },
-            {
-                ...frame,
-                token: Token.EnumBaseClose
-            }
+            { ...frame, token: Token.EnumBaseOpen },
+            { ...frame, action: Action.Expression, id: base },
+            { ...frame, token: Token.EnumBaseClose }
         ],
         _ => [{
             ...frame,
@@ -107,17 +91,11 @@ export default function (in: Input): Output {
         }
     })
 
-    const closed = expanded.frames.push({
-        ...frame,
-        token: Token.BraceClose
-    }).value
+    const closed = expanded.frames.push({ ...frame, token: Token.BraceClose }).value
 
     return match {
         kind == ExpressionsKind.ErrorUnion => closed.concat([
-            {
-                ...frame,
-                token: Token.ErrorUnion
-            },
+            { ...frame, token: Token.ErrorUnion },
             {
                 ...frame,
                 action: Action.Expression,

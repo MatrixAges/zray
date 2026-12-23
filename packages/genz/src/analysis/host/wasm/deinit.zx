@@ -21,15 +21,9 @@ import stateDeinit from "./state_deinit"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const return_type = primitive({
-        state: in.tree.ast.context,
-        value: P.Void
-    })
+    const return_type = primitive({ state: in.tree.ast.context, value: P.Void })
 
-    const running = path({
-        state: return_type.state,
-        path: [executing_name]
-    })
+    const running = path({ state: return_type.state, path: [executing_name] })
 
     const busy_guard = guard({
         state: in.tree.ast.statements,
@@ -49,11 +43,7 @@ export default function (in: Input): Output {
         fallible: false
     })
 
-    const cleared = evaluate({
-        state: busy_guard,
-        value: reset.id,
-        discard: false
-    })
+    const cleared = evaluate({ state: busy_guard, value: reset.id, discard: false })
 
     const released = match in.source.stateful { true => stateDeinit({
         ...in,
@@ -70,15 +60,10 @@ export default function (in: Input): Output {
     const deinit = invoke({
         state: {
             ...released.tree,
-            ast: {
-                ...released.tree.ast,
-            },
+            ast: { ...released.tree.ast },
             extra: released.tree.extra
         },
-        path: [
-            state_arena,
-            deinit_name
-        ],
+        path: [state_arena, deinit_name],
         arguments: [],
         fallible: false
     })
@@ -91,11 +76,7 @@ export default function (in: Input): Output {
 
     const arena_allocator = path({
         state: deinit.state.ast.context,
-        path: [
-            std_name,
-            heap_name,
-            wasm_allocator
-        ]
+        path: [std_name, heap_name, wasm_allocator]
     })
 
     const arena = invoke({
@@ -115,10 +96,7 @@ export default function (in: Input): Output {
         fallible: false
     })
 
-    const target = path({
-        state: arena.state.ast.context,
-        path: [state_arena]
-    })
+    const target = path({ state: arena.state.ast.context, path: [state_arena] })
 
     const arena_reset = assignment({
         state: deinitialized,
@@ -126,15 +104,9 @@ export default function (in: Input): Output {
         value: arena.id
     })
 
-    const no = boolean({
-        state: target.state,
-        value: false
-    })
+    const no = boolean({ state: target.state, value: false })
 
-    const initialized = path({
-        state: no.state,
-        path: [initialized_name]
-    })
+    const initialized = path({ state: no.state, path: [initialized_name] })
 
     const initialization_cleared = assignment({
         state: arena_reset,
@@ -156,8 +128,5 @@ export default function (in: Input): Output {
         abi_export: true
     })
 
-    return {
-        ...released,
-        tree: declared
-    }
+    return { ...released, tree: declared }
 }

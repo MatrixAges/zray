@@ -99,14 +99,9 @@ export default function (in: Input): Output {
 
     const t_lit = array({ state: pslots_id.state, element: p.bool_t, values: t_zeros })
     const dirty_lit = array({ state: t_lit.state, element: p.bool_t, values: d_zeros })
+    const ps_lit = array({ state: dirty_lit.state, element: p.usize_t, values: u_zeros })
 
-    const ps_lit = array(
-        { state: dirty_lit.state, element: p.usize_t, values: u_zeros }
-    )
-
-    const not_any = unary(
-        { state: ps_lit.state, operator: UOp.Not, operand: any_id.id }
-    )
+    const not_any = unary({ state: ps_lit.state, operator: UOp.Not, operand: any_id.id })
 
     const map_deinit = invoke({
         state: not_any.state,

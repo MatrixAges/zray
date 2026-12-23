@@ -5,11 +5,7 @@ import { DeclarationsKind } from "../../../../../genz/printer/model"
 import type { Ast } from "../../../../../genz/printer/model"
 import type { Work } from "./model"
 
-export type Input = {
-    ast: Ast,
-    decl_row: u32,
-    work: Work
-}
+export type Input = { ast: Ast, decl_row: u32, work: Work }
 
 export type Output = Work
 
@@ -26,16 +22,10 @@ export default function (in: Input): Output {
         const value_expr = decls.constant_value[slot]
 
         if (type_expr.is_null) {
-            return {
-                ...work,
-                exprs: work.exprs.push(value_expr).value
-            }
+            return { ...work, exprs: work.exprs.push(value_expr).value }
         }
 
-        return {
-            ...work,
-            exprs: work.exprs.push(type_expr).value.push(value_expr).value
-        }
+        return { ...work, exprs: work.exprs.push(type_expr).value.push(value_expr).value }
     }
 
     if (tag == DeclarationsKind.Variable) {
@@ -43,26 +33,17 @@ export default function (in: Input): Output {
         const value_expr = decls.variable_value[slot]
 
         if (type_expr.is_null) {
-            return {
-                ...work,
-                exprs: work.exprs.push(value_expr).value
-            }
+            return { ...work, exprs: work.exprs.push(value_expr).value }
         }
 
-        return {
-            ...work,
-            exprs: work.exprs.push(type_expr).value.push(value_expr).value
-        }
+        return { ...work, exprs: work.exprs.push(type_expr).value.push(value_expr).value }
     }
 
     if (tag == DeclarationsKind.Function) {
         const start: u64 = decls.function_parameters_start[slot]
         const end = start + decls.function_parameters_len[slot]
 
-        const with_params = loop({
-            row: start,
-            exprs: work.exprs
-        }, {
+        const with_params = loop({ row: start, exprs: work.exprs }, {
             while: state => state.row < end,
             next: state => {
                 state.exprs = state.exprs.push(ast.fields.value[state.row]).value
@@ -74,10 +55,7 @@ export default function (in: Input): Output {
         const body_start: u64 = decls.function_body_start[slot]
         const body_end = body_start + decls.function_body_len[slot]
 
-        const with_body = loop({
-            row: body_start,
-            stmts: work.stmts
-        }, {
+        const with_body = loop({ row: body_start, stmts: work.stmts }, {
             while: state => state.row < body_end,
             next: state => {
                 state.stmts = state.stmts.push(integers.narrow(state.row)).value
@@ -90,11 +68,7 @@ export default function (in: Input): Output {
         const ret_type = decls.function_return_type[slot]
 
         if (cc.is_null) {
-            return {
-                ...work,
-                exprs: with_params.push(ret_type).value,
-                stmts: with_body
-            }
+            return { ...work, exprs: with_params.push(ret_type).value, stmts: with_body }
         }
 
         return {
@@ -110,10 +84,7 @@ export default function (in: Input): Output {
 
         return {
             ...work,
-            stmts: loop({
-                row: start,
-                stmts: work.stmts
-            }, {
+            stmts: loop({ row: start, stmts: work.stmts }, {
                 while: state => state.row < end,
                 next: state => {
                     state.stmts = state.stmts.push(integers.narrow(state.row)).value

@@ -10,18 +10,9 @@ export type Output = Annotation
 export default function (in: Input): Output {
     const tokens = in.request.prepared.lexical.lexed.tokens
 
-    const start = initial({
-        start: in.index,
-        depth: 0
-    })
+    const start = initial({ start: in.index, depth: 0 })
 
-    const parsed = loop({
-        tokens,
-        state: {
-            ...start,
-            control.index: in.index
-        }
-    }, {
+    const parsed = loop({ tokens, state: { ...start, control.index: in.index } }, {
         while: current =>
             !done(current.state.control.phase) &&
             current.state.control.index < current.tokens.length,

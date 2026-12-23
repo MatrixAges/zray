@@ -33,26 +33,12 @@ export default function (in: Input): Output {
         return in
     }
 
-    const self = identifier({
-        state: state.context,
-        name: self_name.bytes
-    })
+    const self = identifier({ state: state.context, name: self_name.bytes })
 
-    const parent = field({
-        state: self.state,
-        target: self.id,
-        name: parent_name.bytes
-    })
+    const parent = field({ state: self.state, target: self.id, name: parent_name.bytes })
 
-    const slot = identifier({
-        state: parent.state,
-        name: slot_parameter.bytes
-    })
-
-    const word = primitive({
-        state: slot.state,
-        value: ExpressionsPrimitive.Usize
-    })
+    const slot = identifier({ state: parent.state, name: slot_parameter.bytes })
+    const word = primitive({ state: slot.state, value: ExpressionsPrimitive.Usize })
 
     const empty_slots: u32[] = []
 
@@ -81,10 +67,7 @@ export default function (in: Input): Output {
                 current.self_slots = current.self_slots.push(self_f.id).value
                 current.parent_slots = current.parent_slots.push(parent_f.id).value
             } else {
-                const placeholder = boolean({
-                    state: current.context,
-                    value: false
-                })
+                const placeholder = boolean({ state: current.context, value: false })
 
                 current.context = placeholder.state
                 current.self_slots = current.self_slots.push(placeholder.id).value
@@ -96,10 +79,7 @@ export default function (in: Input): Output {
         return: current => current.omit("index")
     })
 
-    const self_tuple = tuple({
-        state: collected.context,
-        values: collected.self_slots
-    })
+    const self_tuple = tuple({ state: collected.context, values: collected.self_slots })
 
     const parent_tuple = tuple({
         state: self_tuple.state,
@@ -118,16 +98,9 @@ export default function (in: Input): Output {
         arguments: [selected.id]
     })
 
-    const mapping = slots({
-        state: return_type.state,
-        slots: state.source.mapping
-    })
+    const mapping = slots({ state: return_type.state, slots: state.source.mapping })
 
-    const mapped = index({
-        state: mapping.state,
-        target: mapping.id,
-        index: slot.id
-    })
+    const mapped = index({ state: mapping.state, target: mapping.id, index: slot.id })
 
     const forwarded = invokeZx({
         state: mapped.state,
@@ -161,10 +134,7 @@ export default function (in: Input): Output {
         value: ExpressionsPrimitive.Anytype
     })
 
-    const context = result({
-        state: self_type.state,
-        value: resolved.id
-    })
+    const context = result({ state: self_type.state, value: resolved.id })
 
     const declared = declaration({
         table: state.declarations,
@@ -190,21 +160,12 @@ export default function (in: Input): Output {
         ...in,
         state: {
             ...state,
-            context: {
-                ...context,
-                valid: context.valid && declared.valid
-            },
+            context: { ...context, valid: context.valid && declared.valid },
             declarations: declared.table,
             fields: appendFields({
                 table: state.fields,
-                names: [
-                    self_name.bytes,
-                    slot_parameter.bytes
-                ],
-                values: [
-                    self_type.id,
-                    word.id
-                ],
+                names: [self_name.bytes, slot_parameter.bytes],
+                values: [self_type.id, word.id],
                 comptime_parameter: 1
             })
         }

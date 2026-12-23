@@ -12,25 +12,19 @@ export default function (in: Input): Output {
     const [text, maximum] = in
 
     if (floats.parse64(text.bytes).is_null) {
-        return {
-            error_name: "InvalidCharacter"
-        }
+        return { error_name: "InvalidCharacter" }
     }
 
     const number = readDigits(text)
 
     if (number.significant.is_zero) {
-        return {
-            value: 0
-        }
+        return { value: 0 }
     }
 
     const whole = readWhole(number)
 
     if (whole.width >= 113) {
-        return {
-            error_name: "Overflow"
-        }
+        return { error_name: "Overflow" }
     }
 
     const has_fraction = number.significant > number.whole
@@ -42,43 +36,25 @@ export default function (in: Input): Output {
 
     const rounds_down = match {
         !has_fraction => true,
-        !zero => within({
-            number,
-            places,
-            upper: false
-        }),
+        !zero => within({ number, places, upper: false }),
         number.leading_fraction != half_minimum =>
             number.leading_fraction > half_minimum,
         number.radix == 2 => number.significant == 1,
-        _ => within({
-            number,
-            places: 16495,
-            upper: false
-        })
+        _ => within({ number, places: 16495, upper: false })
     }
 
-    const rounds_up = !rounds_down && within({
-        number,
-        places,
-        upper: true
-    })
+    const rounds_up = !rounds_down && within({ number, places, upper: true })
 
     if (!rounds_down && !rounds_up) {
-        return {
-            error_name: "InvalidNumber"
-        }
+        return { error_name: "InvalidNumber" }
     }
 
     const negative = number.negative && (!zero || rounds_up)
     const outside = above || (rounds_up && whole.value == maximum)
 
     if (negative || outside) {
-        return {
-            error_name: "Overflow"
-        }
+        return { error_name: "Overflow" }
     }
 
-    return {
-        value: whole.value + (rounds_up ? 1 : 0)
-    }
+    return { value: whole.value + (rounds_up ? 1 : 0) }
 }

@@ -23,11 +23,7 @@ import type {
     Targets
 } from "./model"
 
-export type Cursor = {
-    position: u64,
-    required_functions: u64,
-    ids: u32[]
-}
+export type Cursor = { position: u64, required_functions: u64, ids: u32[] }
 
 export type Input = {
     calls: Targets,
@@ -41,35 +37,21 @@ export type Input = {
     post?: PostInput
 }
 
-export type Output = {
-    cursor: Cursor,
-    effect: Request,
-    post?: PostOutput
-}
+export type Output = { cursor: Cursor, effect: Request, post?: PostOutput }
 
 export default function (in: Input): Output {
     const { calls, published, zx_count, rx_end, reply } = in
 
-    const empty: Cursor = {
-        position: 0,
-        required_functions: 0,
-        ids: []
-    }
+    const empty: Cursor = { position: 0, required_functions: 0, ids: [] }
 
     const cursor = in.cursor ?? empty
 
     const initial: Output = {
         cursor,
-        effect: {
-            kind: EffectKind.Done,
-            position: cursor.position
-        }
+        effect: { kind: EffectKind.Done, position: cursor.position }
     }
 
-    const resumed = resume([
-        reply,
-        in.functions
-    ])
+    const resumed = resume([reply, in.functions])
 
     if (resumed.message.is_not_null) {
         return {
@@ -133,17 +115,9 @@ export default function (in: Input): Output {
             const id = selected.id
 
             if (action == Action.LoadLibrary) {
-                state.output.effect = {
-                    kind: EffectKind.ImportLibrary,
-                    position,
-                    target
-                }
+                state.output.effect = { kind: EffectKind.ImportLibrary, position, target }
             } else if (action == Action.CompileSetter) {
-                state.output.effect = {
-                    kind: EffectKind.CompileSetter,
-                    position,
-                    target
-                }
+                state.output.effect = { kind: EffectKind.CompileSetter, position, target }
             } else if (action == Action.CompileDispatch) {
                 state.output.effect = {
                     kind: EffectKind.CompileDispatch,
@@ -181,10 +155,7 @@ export default function (in: Input): Output {
         return: state => state.output
     })
 
-    const final = {
-        ...bound,
-        cursor.position: bound.effect.position
-    }
+    const final = { ...bound, cursor.position: bound.effect.position }
 
     if (
         bound.effect.kind == EffectKind.Done &&

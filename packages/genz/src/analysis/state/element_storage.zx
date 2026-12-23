@@ -21,18 +21,12 @@ export default function (in: Input): Output {
     const tables = [program.expressions].concat(program.functions.expressions).value
     const initial_values: bool[] = program.types.kinds.map(item => false).value
 
-    const values = loop({
-        index: 0,
-        values: initial_values
-    }, {
+    const values = loop({ index: 0, values: initial_values }, {
         while: state => state.index < tables.length,
         next: state => {
             const expressions = tables[state.index]
 
-            state.values = loop({
-                node: 0,
-                values: state.values
-            }, {
+            state.values = loop({ node: 0, values: state.values }, {
                 while: row => row.node < expressions.kinds.length,
                 next: row => {
                     if (
@@ -62,10 +56,7 @@ export default function (in: Input): Output {
 
     const readonly_types = program.types
 
-    return loop({
-        index: 0,
-        values
-    }, {
+    return loop({ index: 0, values }, {
         while: state => state.index < readonly_types.kinds.length,
         next: state => {
             if (kind(readonly_types.kinds[state.index]) == Kind.List) {

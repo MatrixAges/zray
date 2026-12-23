@@ -5,11 +5,7 @@ import bounded from "./bounded_store_read"
 
 import type { Source } from "../uniqueness/order"
 
-export type Input = {
-    source: Source,
-    payload: u64,
-    slot: u32
-}
+export type Input = { source: Source, payload: u64, slot: u32 }
 
 export type Output = bool
 
@@ -37,10 +33,7 @@ export default function (in: Input): Output {
     const first: u64 = expressions.lhs[payload] + 2
     const end = first + expressions.rhs[payload]
 
-    return loop({
-        index: first,
-        same: false
-    }, {
+    return loop({ index: first, same: false }, {
         while: state => state.index < end && !state.same,
         next: state => {
             state.same = expressions.extra[state.index] == slot

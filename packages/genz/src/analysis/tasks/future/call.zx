@@ -7,11 +7,7 @@ import target from "./target"
 import type { Called as Output, Input } from "./model"
 
 export default function (in: Input): Output {
-    const future = target({
-        state: initialize(in.bases),
-        value: in.value,
-        name: in.name
-    })
+    const future = target({ state: initialize(in.bases), value: in.value, name: in.name })
 
     const result = invoke({
         state: future.state,
@@ -20,8 +16,5 @@ export default function (in: Input): Output {
         fallible: !in.cancel
     })
 
-    return {
-        result,
-        needs_block: in.name.is_not_null
-    }
+    return { result, needs_block: in.name.is_not_null }
 }

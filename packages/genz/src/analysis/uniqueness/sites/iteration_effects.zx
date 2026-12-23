@@ -12,10 +12,7 @@ import type {
     Plan
 } from "./model"
 
-export type Input = {
-    source: Source,
-    plan: Plan
-}
+export type Input = { source: Source, plan: Plan }
 
 export type Output = IterationEffects
 
@@ -31,10 +28,7 @@ export default function (in: Input): Output {
         total
     }
 
-    const collected = loop({
-        entries: empty_entries,
-        index: 0
-    }, {
+    const collected = loop({ entries: empty_entries, index: 0 }, {
         while: state => state.index < collect_scope.total,
         next: state => {
             const i = state.index
@@ -54,11 +48,7 @@ export default function (in: Input): Output {
     })
 
     if (collected.is_empty) {
-        return {
-            offset: [],
-            length: [],
-            readonly: []
-        }
+        return { offset: [], length: [], readonly: [] }
     }
 
     const sorted = collected.sort(

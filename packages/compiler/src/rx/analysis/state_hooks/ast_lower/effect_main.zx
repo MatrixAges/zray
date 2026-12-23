@@ -46,10 +46,7 @@ export default function (in: Input): Output {
     if (!env.has_env || program.body.is_null) {
         return {
             pool: in.buf.pool,
-            program: {
-                ...program,
-                private_functions: filtered_privs
-            },
+            program: { ...program, private_functions: filtered_privs },
             effects_probe_body: no_u,
             has_env: false
         }
@@ -58,10 +55,11 @@ export default function (in: Input): Output {
     const root_blk = program.blocks.blocks[program.body]
     const split_pos = findFirstReturnPos(program.blocks, program.body)
 
-    const env_stmt = buildEnvConst(in.buf, env, {
-        has_contexts: analyzed.used_contexts.is_not_empty,
-        span: root_blk.span
-    })
+    const env_stmt = buildEnvConst(
+        in.buf,
+        env,
+        { has_contexts: analyzed.used_contexts.is_not_empty, span: root_blk.span }
+    )
 
     const probe_stmts = collectProbePrefix({
         blocks: env_stmt.buf.blocks,
@@ -90,10 +88,7 @@ export default function (in: Input): Output {
 
     const hdr = rewriteOutputHeader({
         pool_in: rewritten.buf.pool,
-        program: {
-            ...program,
-            private_functions: filtered_privs
-        },
+        program: { ...program, private_functions: filtered_privs },
         source: hooks.source,
         orig_output_void: hooks.orig_output_void,
         span: root_blk.span
@@ -121,16 +116,10 @@ export default function (in: Input): Output {
     }
 }
 
-function findFirstReturnPos(
-    blocks: BlockTree,
-    blk_idx: u64
-): u64 {
+function findFirstReturnPos(blocks: BlockTree, blk_idx: u64): u64 {
     const root_blk = blocks.blocks[blk_idx]
 
-    return loop({
-        pos: 0,
-        hit: root_blk.count
-    }, {
+    return loop({ pos: 0, hit: root_blk.count }, {
         while: c => c.pos < root_blk.count && c.hit == root_blk.count,
         next: c => {
             const si: u64 = blocks.extra_data[root_blk.head + c.pos]
@@ -148,23 +137,13 @@ function findFirstReturnPos(
 function buildEnvConst(
     buf: AstBuf,
     env: EffectEnvSpec,
-    spec: {
-        has_contexts: bool,
-        span: Span
-    }
-): {
-    buf: AstBuf,
-    id: u64
-} {
+    spec: { has_contexts: bool, span: Span }
+): { buf: AstBuf, id: u64 } {
     const empty_f: ObjectFieldArg[] = []
     const empty_s: string[] = []
     const empty_u: u64[] = []
 
-    const cap_res = loop({
-        pos: 0,
-        buf,
-        fields: empty_f
-    }, {
+    const cap_res = loop({ pos: 0, buf, fields: empty_f }, {
         while: st => st.pos < env.captures.length,
         next: st => {
             const rf = exprRef({
@@ -176,27 +155,17 @@ function buildEnvConst(
             })
 
             st.buf = rf.buf
-            st.fields = st.fields.push({
-                name: `c${st.pos}`,
-                value: rf.id
-            }).value
+            st.fields = st.fields.push({ name: `c${st.pos}`, value: rf.id }).value
             st.pos += 1
         }
     })
 
     const with_in = match {
         env.captures_in => appendInCaptureField(cap_res.buf, cap_res.fields, spec),
-        _ => {
-            buf: cap_res.buf,
-            fields: cap_res.fields
-        }
+        _ => { buf: cap_res.buf, fields: cap_res.fields }
     }
 
-    const with_ctx = loop({
-        pos: 0,
-        buf: with_in.buf,
-        fields: with_in.fields
-    }, {
+    const with_ctx = loop({ pos: 0, buf: with_in.buf, fields: with_in.fields }, {
         while: st => st.pos < env.ctx_slots.length,
         next: st => {
             const rf = exprRef({
@@ -208,19 +177,12 @@ function buildEnvConst(
             })
 
             st.buf = rf.buf
-            st.fields = st.fields.push({
-                name: `__ctx_${st.pos}`,
-                value: rf.id
-            }).value
+            st.fields = st.fields.push({ name: `__ctx_${st.pos}`, value: rf.id }).value
             st.pos += 1
         }
     })
 
-    const obj = exprObj({
-        buf: with_ctx.buf,
-        fields: with_ctx.fields,
-        span: spec.span
-    })
+    const obj = exprObj({ buf: with_ctx.buf, fields: with_ctx.fields, span: spec.span })
 
     return stmtEmit({
         buf: obj.buf,
@@ -235,14 +197,8 @@ function buildEnvConst(
 function appendInCaptureField(
     buf: AstBuf,
     fields: ObjectFieldArg[],
-    spec: {
-        has_contexts: bool,
-        span: Span
-    }
-): {
-    buf: AstBuf,
-    fields: ObjectFieldArg[]
-} {
+    spec: { has_contexts: bool, span: Span }
+): { buf: AstBuf, fields: ObjectFieldArg[] } {
     const empty_s: string[] = []
 
     const in_name = match {
@@ -260,10 +216,7 @@ function appendInCaptureField(
 
     return {
         buf: rf.buf,
-        fields: copy(fields).push({
-            name: "c_in",
-            value: rf.id
-        }).value
+        fields: copy(fields).push({ name: "c_in", value: rf.id }).value
     }
 }
 
@@ -279,10 +232,7 @@ function collectProbePrefix(req: {
 
     const empty_u: u64[] = []
 
-    return loop({
-        pos: 0,
-        out: empty_u
-    }, {
+    return loop({ pos: 0, out: empty_u }, {
         while: c => c.pos < split_pos,
         next: c => {
             const si: u64 = blocks.extra_data[root_blk.head + c.pos]

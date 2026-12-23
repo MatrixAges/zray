@@ -225,7 +225,7 @@ test "style: E5 wraps 4+ items, overlong 2-3 items, nested multiline, comments, 
     try expectFormatted(commented, "commented.zx", expected_commented);
 }
 
-test "style: E5 hugs single multiline arg and preserves existing multiline short objects" {
+test "style: E5 hugs single multiline arg and collapses existing multiline short objects" {
     const hugged =
         "export type Input = { a: u64, b: u64, c: u64, d: u64 }\n\n" ++
         "export type Output = u64\n\n" ++
@@ -241,7 +241,7 @@ test "style: E5 hugs single multiline arg and preserves existing multiline short
         "export type Input = {\n    a: u64,\n    b: u64,\n    c: u64,\n    d: u64\n}\n\n" ++
         "export type Output = u64\n\n" ++
         "export default function (in: Input): Output {\n" ++
-        "    const manual = {\n        value: in.a,\n        flag: true\n    }\n\n" ++
+        "    const manual = { value: in.a, flag: true }\n" ++
         "    const items = [in.a, 2]\n\n" ++
         "    const mapped = items.map(x => {\n        const widened_intermediate_sum = x + 1000000\n\n        return widened_intermediate_sum + 1\n    })[0]\n\n" ++
         "    const total = in.consume({\n        a: in.a,\n        b: 2,\n        c: 3,\n        d: 4\n    })\n\n" ++

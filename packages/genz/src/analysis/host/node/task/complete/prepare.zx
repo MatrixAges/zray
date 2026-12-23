@@ -10,13 +10,7 @@ import evaluate from "../evaluate"
 import type { ModelState as Input, ModelState as Output } from "@/analysis/host/tree"
 
 export default function (in: Input): Output {
-    const context = path({
-        state: in.ast.context,
-        path: [
-            self_name,
-            context_name
-        ]
-    })
+    const context = path({ state: in.ast.context, path: [self_name, context_name] })
 
     const bound = binding({
         state: in.ast.statements,
@@ -26,25 +20,15 @@ export default function (in: Input): Output {
     })
 
     const retained = evaluate(invoke({
-        state: {
-            ...in,
-            ast.context: context.state,
-            ast.statements: bound
-        },
-        path: [
-            context_name,
-            retain_name
-        ],
+        state: { ...in, ast.context: context.state, ast.statements: bound },
+        path: [context_name, retain_name],
         arguments: [],
         fallible: false
     }))
 
     const release = invoke({
         state: retained,
-        path: [
-            context_name,
-            release_name
-        ],
+        path: [context_name, release_name],
         arguments: [],
         fallible: false
     })
@@ -57,35 +41,18 @@ export default function (in: Input): Output {
 
     const busy = path({
         state: release.state.ast.context,
-        path: [
-            context_name,
-            busy_name
-        ]
+        path: [context_name, busy_name]
     })
 
-    const yes = boolean({
-        state: busy.state,
-        value: true
-    })
+    const yes = boolean({ state: busy.state, value: true })
 
-    const marked = assignment({
-        state: deferred,
-        target: busy.id,
-        value: yes.id
-    })
+    const marked = assignment({ state: deferred, target: busy.id, value: yes.id })
 
-    const no = boolean({
-        state: yes.state,
-        value: false
-    })
+    const no = boolean({ state: yes.state, value: false })
 
     const scope = open(marked)
 
-    const cleared = assignment({
-        state: scope.state,
-        target: busy.id,
-        value: no.id
-    })
+    const cleared = assignment({ state: scope.state, target: busy.id, value: no.id })
 
     return deferScope({
         state: {

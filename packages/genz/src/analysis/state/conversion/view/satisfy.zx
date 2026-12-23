@@ -15,10 +15,7 @@ export type Input = {
     mode: Mode
 }
 
-export type Output = {
-    state: EmitState,
-    decision: Decision
-}
+export type Output = { state: EmitState, decision: Decision }
 
 export default function (in: Input): Output {
     const initial_decision = query({
@@ -32,10 +29,7 @@ export default function (in: Input): Output {
         mode: in.mode
     })
 
-    return loop({
-        state: in.state,
-        decision: initial_decision
-    }, {
+    return loop({ state: in.state, decision: initial_decision }, {
         while: current => current.decision.resource != Resource.None,
         next: current => {
             const representation = match current.decision.resource {
@@ -63,9 +57,6 @@ export default function (in: Input): Output {
             current.state = materialized.state
             current.decision = next_decision
         },
-        return: current => ({
-            state: current.state,
-            decision: current.decision
-        })
+        return: current => ({ state: current.state, decision: current.decision })
     })
 }

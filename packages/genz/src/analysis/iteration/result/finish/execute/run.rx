@@ -7,19 +7,14 @@
 
     <Call
         fn="project_input"
-        in={[
-            $in,
-            $ctx.plan
-        ]}
+        in={[$in, $ctx.plan]}
     />
 
     <If on={$ctx.project_input.is_not_null}>
         <Return
             value={{
                 emit: $in.emit,
-                pending: {
-                    plan: $ctx.plan
-                },
+                pending: { plan: $ctx.plan },
                 projection: $ctx.project_input
             }}
         />
@@ -27,11 +22,7 @@
         <Else>
             <Call
                 module="finish_plan"
-                in={{
-                    emit: $in.emit,
-                    source: $in.omit("emit"),
-                    plan: $ctx.plan
-                }}
+                in={{ emit: $in.emit, source: $in.omit("emit"), plan: $ctx.plan }}
             />
 
             <Return

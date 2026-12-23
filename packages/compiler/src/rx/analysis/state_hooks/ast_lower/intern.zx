@@ -1,15 +1,9 @@
 import type { Span } from "@/zx/frontend/lexer"
 import type { AtomPool } from "./model"
 
-export type Input = {
-    pool: AtomPool,
-    text: string
-}
+export type Input = { pool: AtomPool, text: string }
 
-export type Output = {
-    pool: AtomPool,
-    span: Span
-}
+export type Output = { pool: AtomPool, span: Span }
 
 export default function (in: Input): Output {
     const found = in.pool.atoms.findIndex(item => item == in.text)
@@ -17,13 +11,7 @@ export default function (in: Input): Output {
     if (found.is_not_null) {
         const start = in.pool.orig_len + in.pool.atom_starts[found]
 
-        return {
-            pool: in.pool,
-            span: {
-                start,
-                end: start + in.text.length
-            }
-        }
+        return { pool: in.pool, span: { start, end: start + in.text.length } }
     }
 
     const off = in.pool.atom_total
@@ -36,11 +24,5 @@ export default function (in: Input): Output {
         atom_total: off + in.text.length
     }
 
-    return {
-        pool: next_pool,
-        span: {
-            start,
-            end: start + in.text.length
-        }
-    }
+    return { pool: next_pool, span: { start, end: start + in.text.length } }
 }

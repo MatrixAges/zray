@@ -6,19 +6,13 @@ import { word_width } from "../encoding"
 import type { Span as Output } from "../disk"
 import type { Input as Cursor } from "../disk/rows/model"
 
-export type Input = Cursor & {
-    wide: bool
-}
+export type Input = Cursor & { wide: bool }
 
 export default function (in: Input): Output {
     const { source, start, wide } = in
 
     if (start > source.length || source.length - start < word_width) {
-        return {
-            start: 0,
-            end: 0,
-            count: 0
-        }
+        return { start: 0, end: 0, count: 0 }
     }
 
     return checked({

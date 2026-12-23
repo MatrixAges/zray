@@ -29,20 +29,14 @@ export default function (in: Input): Output {
     }, {
         while: state => state.ok && !state.done,
         next: state => {
-            const ws = skipWs({
-                src,
-                start: state.end
-            })
+            const ws = skipWs({ src, start: state.end })
 
             if (ws >= src.length || src[ws] != '.') {
                 state.done = true
             } else if (state.depth >= 200) {
                 state.ok = false
             } else {
-                const fs = skipWs({
-                    src,
-                    start: ws + 1
-                })
+                const fs = skipWs({ src, start: ws + 1 })
 
                 if (fs >= src.length) {
                     state.ok = false
@@ -50,10 +44,7 @@ export default function (in: Input): Output {
                     if (!isIdentStart(src[fs])) {
                         state.ok = false
                     } else {
-                        const fe = scanIdent({
-                            src,
-                            start: fs
-                        })
+                        const fe = scanIdent({ src, start: fs })
 
                         const next_depth = state.depth + 1
                         const next_idx = state.nodes.length
@@ -66,10 +57,7 @@ export default function (in: Input): Output {
                                 depth: next_depth
                             }),
                             first: state.root,
-                            name: {
-                                start: fs,
-                                end: fe
-                            }
+                            name: { start: fs, end: fe }
                         }
 
                         state.nodes = state.nodes.push(field_node).value

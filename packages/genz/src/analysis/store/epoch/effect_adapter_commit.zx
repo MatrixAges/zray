@@ -32,10 +32,7 @@ import addForwards from "./effect_adapter_specs"
 
 import type { State as Output } from "./model"
 
-export type Input = {
-    state: Output,
-    prepared: bool
-}
+export type Input = { state: Output, prepared: bool }
 
 export default function (in: Input): Output {
     if (in.prepared) {
@@ -55,9 +52,11 @@ function emitCommitMethod(state: Output, prepared: bool): Output {
     const map_id = identifier({ state: parent.state, name: "mapping" })
     const app_id = identifier({ state: map_id.state, name: application_name.bytes })
 
-    const pending_t = field(
-        { state: app_id.state, target: app_id.id, name: pending_name.bytes }
-    )
+    const pending_t = field({
+        state: app_id.state,
+        target: app_id.id,
+        name: pending_name.bytes
+    })
 
     const empty_obj = emptyObject(pending_t.state)
     const zero = integer({ state: empty_obj.state, value: 0 })
@@ -73,9 +72,10 @@ function emitCommitMethod(state: Output, prepared: bool): Output {
     const p_var = identifier({ state: z_call.state, name: "pending" })
     const p_addr = address({ state: p_var.state, value: p_var.id })
 
-    const fill_fn = identifier(
-        { state: p_addr.state, name: fill_effect_pending_name.bytes }
-    )
+    const fill_fn = identifier({
+        state: p_addr.state,
+        name: fill_effect_pending_name.bytes
+    })
 
     const fill_call = call({
         state: fill_fn.state,
@@ -190,9 +190,11 @@ function emitTxMethods(state: Output): Output {
         root: false
     })
 
-    const err_void = fallibleType(
-        { state: with_bt, payload: with_bt.unit, inferred: false }
-    )
+    const err_void = fallibleType({
+        state: with_bt,
+        payload: with_bt.unit,
+        inferred: false
+    })
 
     const ct_call = invoke({
         state: err_void.state.context,
@@ -205,9 +207,7 @@ function emitTxMethods(state: Output): Output {
         state: {
             ...err_void.state,
             context: ct_call.state,
-            statements: result(
-                { state: err_void.state.statements, value: ct_call.id }
-            )
+            statements: result({ state: err_void.state.statements, value: ct_call.id })
         },
         name: commit_tx_name.bytes,
         names: [self_name.bytes],

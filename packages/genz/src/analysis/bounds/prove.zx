@@ -19,11 +19,7 @@ import type { Control } from "core/control_table/model"
 import type { Expressions } from "core/expression_table/model"
 import type { Alias, Fact, Frame } from "./model"
 
-export type Input = {
-    expressions: Expressions,
-    control: Control,
-    root?: u32
-}
+export type Input = { expressions: Expressions, control: Control, root?: u32 }
 
 export type Output = bool[]
 
@@ -100,11 +96,7 @@ export default function (in: Input): Output {
                         }).value
                     }
 
-                    const info = simpleStmt({
-                        control,
-                        expressions,
-                        row: top.a
-                    })
+                    const info = simpleStmt({ control, expressions, row: top.a })
 
                     if (info.complex) {
                         s.delta = stepBlock({
@@ -127,16 +119,10 @@ export default function (in: Input): Output {
                     }
 
                     if (info.has_expr) {
-                        s.frames = s.frames.push({
-                            ...zero,
-                            a: info.expr_id
-                        }).value
+                        s.frames = s.frames.push({ ...zero, a: info.expr_id }).value
                     }
                 } else if (top.kind == FrameKind.Expr) {
-                    const ex = simpleExpr({
-                        expressions,
-                        id: top.a
-                    })
+                    const ex = simpleExpr({ expressions, id: top.a })
 
                     const ek = expressions.kinds[top.a]
                     const is_call = ek == ExpressionKind.Call
@@ -163,14 +149,8 @@ export default function (in: Input): Output {
                     }
 
                     if (ex.is_index) {
-                        s.frames = s.frames.push({
-                            ...zero,
-                            a: ex.first
-                        }).value
-                        s.frames = s.frames.push({
-                            ...zero,
-                            a: ex.second
-                        }).value
+                        s.frames = s.frames.push({ ...zero, a: ex.first }).value
+                        s.frames = s.frames.push({ ...zero, a: ex.second }).value
                     } else if (ex.special) {
                         const branched = stepExpr({
                             expressions,
@@ -190,10 +170,7 @@ export default function (in: Input): Output {
                             a: top.a,
                             b: 1
                         }).value
-                        s.frames = s.frames.push({
-                            ...zero,
-                            a: ex.first
-                        }).value
+                        s.frames = s.frames.push({ ...zero, a: ex.first }).value
                     }
                 } else if (top.kind == FrameKind.ChildStep) {
                     const next_child = child({
@@ -205,14 +182,8 @@ export default function (in: Input): Output {
                     if (next_child.is_not_null) {
                         const cid: u64 = next_child
 
-                        s.frames = s.frames.push({
-                            ...top,
-                            b: top.b + 1
-                        }).value
-                        s.frames = s.frames.push({
-                            ...zero,
-                            a: cid
-                        }).value
+                        s.frames = s.frames.push({ ...top, b: top.b + 1 }).value
+                        s.frames = s.frames.push({ ...zero, a: cid }).value
                     }
                 } else if (top.kind == FrameKind.Captures) {
                     const captured = captures({

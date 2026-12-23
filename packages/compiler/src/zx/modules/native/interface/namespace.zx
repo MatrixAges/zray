@@ -5,19 +5,13 @@ export type Input = u8[][]
 export type Output = bool
 
 export default function (in: Input): Output {
-    return loop({
-        parts: in,
-        index: 0,
-        valid: true
-    }, {
+    return loop({ parts: in, index: 0, valid: true }, {
         while: current => current.index < current.parts.length && current.valid,
         next: current => {
             const part = current.parts[current.index]
 
             current.valid =
-                part.is_not_empty && !part.some(byte => byte.is_zero) && validate(
-                    part
-                )
+                part.is_not_empty && !part.some(byte => byte.is_zero) && validate(part)
             current.index += 1
         },
         return: state => state.valid

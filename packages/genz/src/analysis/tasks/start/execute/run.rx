@@ -7,19 +7,13 @@
         <Case value={Start.Request.Complete}>
             <Call
                 module="../../worker/execute/complete"
-                in={{
-                    ...$in.request.Complete.body,
-                    emit: $in.emit
-                }}
+                in={{ ...$in.request.Complete.body, emit: $in.emit }}
             />
 
             <Call
                 fn="emit_request"
                 in={[
-                    {
-                        ...$in.request.Complete.start.source,
-                        emit: $ctx.complete.emit
-                    },
+                    { ...$in.request.Complete.start.source, emit: $ctx.complete.emit },
                     {
                         worker: $ctx.complete.worker,
                         process: $in.request.Complete.start.process,
@@ -51,19 +45,13 @@
             <Call
                 module="../../worker/execute/prepare"
                 in={{
-                    source: {
-                        ...$in.request.Open.source,
-                        emit: $in.emit
-                    },
+                    source: { ...$in.request.Open.source, emit: $in.emit },
                     names: $in.request.Open.names
                 }}
             />
 
             <Return
-                value={{
-                    emit: $ctx.prepare.emit,
-                    prepared: $ctx.prepare.prepared
-                }}
+                value={{ emit: $ctx.prepare.emit, prepared: $ctx.prepare.prepared }}
             />
         </Case>
     </Switch>

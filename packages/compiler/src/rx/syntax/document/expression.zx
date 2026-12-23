@@ -23,10 +23,7 @@ export default function (in: Input): Output {
         count: 1
     })
 
-    const result = scan({
-        source: in.source,
-        start
-    })
+    const result = scan({ source: in.source, start })
 
     const state = {
         source: result.source,
@@ -41,27 +38,14 @@ export default function (in: Input): Output {
 
     if (result.message != no_diagnostic) {
         return fail({
-            state: advance({
-                state,
-                count: result.offset - offset
-            }),
+            state: advance({ state, count: result.offset - offset }),
             message: result.message
         })
     }
 
     return publish({
-        state: advance({
-            state,
-            count: result.end + 1 - offset
-        }),
-        value: {
-            span: {
-                start,
-                end: result.end
-            },
-            decoded_start: 0,
-            decoded_end: 0
-        },
+        state: advance({ state, count: result.end + 1 - offset }),
+        value: { span: { start, end: result.end }, decoded_start: 0, decoded_end: 0 },
         expression: true
     })
 }

@@ -1,9 +1,6 @@
 export type Input = [string, u64]
 
-export type Output = {
-    value: u64,
-    after: u64
-}
+export type Output = { value: u64, after: u64 }
 
 export default function (in: Input): Output {
     const [text, start] = in
@@ -20,10 +17,7 @@ export default function (in: Input): Output {
     }
 
     if (start + width > data.length) {
-        return {
-            value: first,
-            after: start + 1
-        }
+        return { value: first, after: start + 1 }
     }
 
     const radix = match width {
@@ -33,10 +27,7 @@ export default function (in: Input): Output {
         _ => 8
     }
 
-    return loop({
-        value: first % radix,
-        after: start + 1
-    }, {
+    return loop({ value: first % radix, after: start + 1 }, {
         while: state => state.after < start + width,
         next: state => {
             const byte: u64 = data[state.after]

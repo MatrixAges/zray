@@ -11,10 +11,7 @@ export default function (in: Input): Output {
     const [source, pending, stored] = in
 
     if (pending.is_empty) {
-        return {
-            route: Route.Empty,
-            position: 0
-        }
+        return { route: Route.Empty, position: 0 }
     }
 
     const index = {
@@ -23,11 +20,7 @@ export default function (in: Input): Output {
         buckets: stored.buckets
     }
 
-    return loop({
-        next: 0,
-        position: 0,
-        route: Route.Recursive
-    }, {
+    return loop({ next: 0, position: 0, route: Route.Recursive }, {
         while: state => state.next < pending.length && state.route == Route.Recursive,
         next: state => {
             state.position = pending[state.next]
@@ -37,10 +30,7 @@ export default function (in: Input): Output {
                 classes: source.classes,
                 value: source.sequences.values[state.position]
             })
-            const previous = get({
-                index,
-                key
-            })
+            const previous = get({ index, key })
 
             if (previous.is_null) {
                 state.route = Route.Select
@@ -48,9 +38,6 @@ export default function (in: Input): Output {
 
             state.next += 1
         },
-        return: state => ({
-            route: state.route,
-            position: state.position
-        })
+        return: state => ({ route: state.route, position: state.position })
     })
 }

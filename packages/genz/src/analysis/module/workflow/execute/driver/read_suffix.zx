@@ -2,16 +2,9 @@ import type { ProgramContext } from "@/analysis/lower_state"
 import type { EmitState } from "@/analysis/lower_state/emit"
 import type { State as Operation } from "../kind/operation"
 
-export type Input = {
-    emit: EmitState,
-    program: ProgramContext,
-    op: Operation
-}
+export type Input = { emit: EmitState, program: ProgramContext, op: Operation }
 
-export type Output = {
-    emit: EmitState,
-    reply: Operation
-}
+export type Output = { emit: EmitState, reply: Operation }
 
 export default function (in: Input): Output {
     const lower = in.emit.lower
@@ -21,10 +14,7 @@ export default function (in: Input): Output {
         emit: {
             log: in.emit.log,
             cache: in.emit.cache,
-            lower: {
-                ...lower,
-                comparisons: empty_u32s
-            }
+            lower: { ...lower, comparisons: empty_u32s }
         },
         reply: {
             ...in.op,

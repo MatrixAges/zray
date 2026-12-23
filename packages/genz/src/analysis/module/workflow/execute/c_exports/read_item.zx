@@ -3,10 +3,7 @@ import memory from "memory"
 
 import type { CExports, CExportItem as Output } from "./model"
 
-export type Input = {
-    c_exports?: CExports,
-    index: u64
-}
+export type Input = { c_exports?: CExports, index: u64 }
 
 export default function (in: Input): Output {
     if (in.c_exports.is_null) {
@@ -24,20 +21,14 @@ export default function (in: Input): Output {
     const symbol_name =
         memory.readTextColumn(exports.symbol_names, in.index, false).or_empty
 
-    const function_id = readU32({
-        ...exports.function_ids,
-        row: in.index
-    })
+    const function_id = readU32({ ...exports.function_ids, row: in.index })
 
     const param_names =
         memory.readTextListColumn(exports.param_names, in.index, false).or_empty
 
     const param_types = memory.readColumnU32List(exports.param_types, in.index)
 
-    const return_type = readU32({
-        ...exports.return_types,
-        row: in.index
-    })
+    const return_type = readU32({ ...exports.return_types, row: in.index })
 
     return {
         symbol_name: symbol_name.bytes,

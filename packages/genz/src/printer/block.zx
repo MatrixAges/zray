@@ -18,18 +18,9 @@ export default function (in: Input): Output {
     }
 
     const opening: Frame[] = [
-        {
-            ...frame,
-            token: Token.BraceOpen
-        },
-        {
-            ...frame,
-            token: Token.Newline
-        },
-        {
-            ...frame,
-            action: Action.Enter
-        }
+        { ...frame, token: Token.BraceOpen },
+        { ...frame, token: Token.Newline },
+        { ...frame, action: Action.Enter }
     ]
 
     const zero: u32 = 0
@@ -70,18 +61,9 @@ export default function (in: Input): Output {
             current.index += 1
         },
         return: state => state.frames.concat([
-            {
-                ...state.frame,
-                action: Action.Leave
-            },
-            {
-                ...state.frame,
-                action: Action.Indent
-            },
-            {
-                ...state.frame,
-                token: Token.BraceClose
-            }
+            { ...state.frame, action: Action.Leave },
+            { ...state.frame, action: Action.Indent },
+            { ...state.frame, token: Token.BraceClose }
         ]).value
     })
 }

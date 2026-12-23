@@ -16,21 +16,12 @@ export type Input = {
 export type Output = Result
 
 export default function (in: Input): Output {
-    const closed = expectByte({
-        state: in.state,
-        byte: byte_close_bracket
-    })
+    const closed = expectByte({ state: in.state, byte: byte_close_bracket })
 
-    const tup = tuple({
-        state: closed.context,
-        values: in.values
-    })
+    const tup = tuple({ state: closed.context, values: in.values })
 
     return wrapPointerValue({
-        state: {
-            ...closed,
-            context: tup.state
-        },
+        state: { ...closed, context: tup.state },
         target_type: in.type_expr,
         value_type: in.value_type,
         value: tup.id

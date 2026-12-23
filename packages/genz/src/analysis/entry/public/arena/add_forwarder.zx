@@ -31,14 +31,8 @@ export default function (in: Input): Output {
     })
 
     const next_context = match in.is_void {
-        true => expressionStatement({
-            state: bound,
-            value: in.value
-        }),
-        _ => result({
-            state: bound,
-            value: in.value
-        }),
+        true => expressionStatement({ state: bound, value: in.value }),
+        _ => result({ state: bound, value: in.value }),
     }
 
     const added = appendFunction({
@@ -59,11 +53,7 @@ export default function (in: Input): Output {
     })
 
     return {
-        state: {
-            ...state,
-            context: next_context,
-            parameters: fields
-        },
+        state: { ...state, context: next_context, parameters: fields },
         declarations: added.table,
         valid: in.prepared.valid && next_context.valid && added.valid
     }

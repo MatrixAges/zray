@@ -20,10 +20,7 @@ export default function (in: Input): Output {
     const fallible = entry.fallible ? "true" : "false"
     const concurrent = entry.concurrent ? "true" : "false"
 
-    const errors = textArray([
-        entry.errors,
-        child
-    ])
+    const errors = textArray([entry.errors, child])
 
     const fields = [
         `"module": ${text([entry.module, child])}`,
@@ -37,8 +34,5 @@ export default function (in: Input): Output {
         `"concurrent": ${concurrent}`
     ]
 
-    return object([
-        fields,
-        indent
-    ])
+    return object([fields, indent])
 }

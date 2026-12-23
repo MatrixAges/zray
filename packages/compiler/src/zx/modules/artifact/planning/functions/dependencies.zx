@@ -18,10 +18,7 @@ export type Output = Plan
 
 export default function (in: Input): Output {
     if (in.index >= in.signatures.inputs.length) {
-        return {
-            ...in.plan,
-            state.status: Status.Invalid
-        }
+        return { ...in.plan, state.status: Status.Invalid }
     }
 
     if (in.plan.functions.mapping[in.index].is_not_zero) {
@@ -31,15 +28,9 @@ export default function (in: Input): Output {
     const external_slot = in.signatures.externals[in.index]
 
     const native = match {
-        external_slot.is_null => {
-            state: in.plan.state,
-            natives: in.plan.natives
-        },
+        external_slot.is_null => { state: in.plan.state, natives: in.plan.natives },
         external_slot >= in.signatures.external_modules.length => {
-            state: {
-                ...in.plan.state,
-                status: Status.Invalid
-            },
+            state: { ...in.plan.state, status: Status.Invalid },
             natives: in.plan.natives
         },
         _ => nativeInclude({
@@ -63,10 +54,7 @@ export default function (in: Input): Output {
 
     if (input_id >= in.request.table.kinds.length) {
         return {
-            state: {
-                ...native.state,
-                status: Status.Invalid
-            },
+            state: { ...native.state, status: Status.Invalid },
             natives: native.natives,
             functions: in.plan.functions
         }
@@ -90,10 +78,7 @@ export default function (in: Input): Output {
 
     if (output_id >= in.request.table.kinds.length) {
         return {
-            state: {
-                ...input_state,
-                status: Status.Invalid
-            },
+            state: { ...input_state, status: Status.Invalid },
             natives: native.natives,
             functions: in.plan.functions
         }
@@ -105,9 +90,5 @@ export default function (in: Input): Output {
         index: output_id
     })
 
-    return {
-        state: output_state,
-        natives: native.natives,
-        functions: in.plan.functions
-    }
+    return { state: output_state, natives: native.natives, functions: in.plan.functions }
 }

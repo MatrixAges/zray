@@ -18,11 +18,7 @@ export default function (in: Input): Output {
                 Kind.Optional => 1,
                 Kind.Known => match {
                     in.types.kinds[expected] == kind_optional =>
-                        known({
-                            types: in.types,
-                            expected,
-                            actual: null
-                        }).depth,
+                        known({ types: in.types, expected, actual: null }).depth,
                     _ => 0
                 },
                 _ => 0

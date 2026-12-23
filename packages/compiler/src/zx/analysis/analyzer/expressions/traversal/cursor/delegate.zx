@@ -74,10 +74,7 @@ export default function (in: Input): Output {
                 info: delegate,
                 span,
                 function_id: start,
-                argument: {
-                    state: work.state,
-                    value: work.value
-                },
+                argument: { state: work.state, value: work.value },
                 rest: inputs
             })
         }
@@ -148,7 +145,12 @@ export default function (in: Input): Output {
     }
 
     const offset = inputs.length - (info.sub_has_reply ? 2 : 1)
-    const cur = reference({state: work.state, symbol: inputs[offset], span})
+
+    const cur = reference({
+        state: work.state,
+        symbol: inputs[offset],
+        span
+    })
 
     const argument = match {
         info.sub_has_reply => withReply({
@@ -188,10 +190,7 @@ function withReply(arg: {
         values: [cur.value, reply.value]
     })
 
-    return {
-        state: {...reply.state, local.expressions: pair.table},
-        value: pair.id
-    }
+    return { state: { ...reply.state, local.expressions: pair.table }, value: pair.id }
 }
 
 function invoke(arg: {
@@ -296,9 +295,11 @@ function branch(pending: Pending, point: Point, info: Delegate): Plan {
     const inputs = point.env
     const rest = inputs.slice(0, inputs.length - 2)
 
-    const step = reference(
-        {state: work.state, symbol: inputs[inputs.length - 1], span}
-    )
+    const step = reference({
+        state: work.state,
+        symbol: inputs[inputs.length - 1],
+        span
+    })
 
     const replies = sig.cursor_arity == 3 && sig.cursor_next_type != scalar_void
 

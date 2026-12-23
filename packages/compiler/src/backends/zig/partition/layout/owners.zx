@@ -7,19 +7,13 @@ export type Input = {
     count: u32
 }
 
-export type Output = {
-    owners: u32[],
-    members: u32[][]
-}
+export type Output = { owners: u32[], members: u32[][] }
 
 export default function (in: Input): Output {
     const node_count = in.sizes.length
     const limit: u64 = in.count
 
-    const total = loop({
-        node: 0,
-        bytes: 0
-    }, {
+    const total = loop({ node: 0, bytes: 0 }, {
         while: state => state.node < node_count,
         next: state => {
             state.bytes += in.sizes[state.node]
@@ -32,11 +26,7 @@ export default function (in: Input): Output {
     const empty_u32: u32[] = []
     const empty_members: u32[][] = []
 
-    const top_seeds = loop({
-        row: 0,
-        col: 0,
-        values: empty_u32
-    }, {
+    const top_seeds = loop({ row: 0, col: 0, values: empty_u32 }, {
         while: state => state.row < in.top_callees.length,
         next: state => {
             const items = in.top_callees[state.row]
@@ -52,10 +42,7 @@ export default function (in: Input): Output {
         return: state => state.values
     })
 
-    const seeds = loop({
-        node: 0,
-        values: top_seeds
-    }, {
+    const seeds = loop({ node: 0, values: top_seeds }, {
         while: state => state.node < node_count,
         next: state => {
             state.values = state.values.push(integers.narrow(state.node)).value
@@ -69,21 +56,9 @@ export default function (in: Input): Output {
     const zero: u32 = 0
     const owners_init = in.sizes.map(size => zero).value
 
-    const assigned = dfsOrder({
-        callees: in.callees,
-        seeds,
-        visited_init
-    }).reduce(
-        (state, node) => assignOwner(state, node, {
-            target,
-            limit,
-            sizes: in.sizes
-        }),
-        {
-            bucket: 0,
-            acc: 0,
-            owners: owners_init
-        }
+    const assigned = dfsOrder({ callees: in.callees, seeds, visited_init }).reduce(
+        (state, node) => assignOwner(state, node, { target, limit, sizes: in.sizes }),
+        { bucket: 0, acc: 0, owners: owners_init }
     )
 
     const owners = assigned.owners
@@ -98,9 +73,7 @@ export default function (in: Input): Output {
         next: state => {
             if (state.node < node_count) {
                 if (owners[state.node] == state.bucket) {
-                    state.current = state.current.push(
-                        integers.narrow(state.node)
-                    ).value
+                    state.current = state.current.push(integers.narrow(state.node)).value
                 }
 
                 state.node += 1
@@ -114,17 +87,12 @@ export default function (in: Input): Output {
         return: state => state.rows
     })
 
-    return {
-        owners,
-        members
-    }
+    return { owners, members }
 }
 
-function dfsOrder(arg: {
-    callees: u32[][],
-    seeds: u32[],
-    visited_init: bool[]
-}): Seq<u32> {
+function dfsOrder(
+    arg: { callees: u32[][], seeds: u32[], visited_init: bool[] }
+): Seq<u32> {
     const empty_u32: u32[] = []
 
     loop({
@@ -185,22 +153,14 @@ function dfsOrder(arg: {
 }
 
 function assignOwner(
-    state: {
-        bucket: u64,
-        acc: u64,
-        owners: u32[]
-    },
+    state: { bucket: u64, acc: u64, owners: u32[] },
     node: u32,
     ctx: {
         target: u64,
         limit: u64,
         sizes: u64[]
     }
-): {
-    bucket: u64,
-    acc: u64,
-    owners: u32[]
-} {
+): { bucket: u64, acc: u64, owners: u32[] } {
     const should_advance = state.acc >= ctx.target && state.bucket + 1 < ctx.limit
     const bucket = should_advance ? state.bucket + 1 : state.bucket
     const base_acc = should_advance ? 0 : state.acc

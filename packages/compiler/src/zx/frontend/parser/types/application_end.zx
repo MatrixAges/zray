@@ -15,21 +15,14 @@ export type Output = State
 
 export default function (in: Input): Output {
     if (in.control.token.symbol == Symbol.Comma) {
-        return consume({
-            state: addItem(in),
-            phase: Phase.Start
-        })
+        return consume({ state: addItem(in), phase: Phase.Start })
     }
 
     if (
         in.control.token.symbol != Symbol.Greater &&
             in.control.token.symbol != Symbol.ShiftRight
     ) {
-        return fail({
-            state: in,
-            code: "syntax",
-            message: "expected >"
-        })
+        return fail({ state: in, code: "syntax", message: "expected >" })
     }
 
     const frame = copyFrame(in.frames[in.frames.length - 1])
@@ -38,11 +31,7 @@ export default function (in: Input): Output {
         const child = in.control.result
         const frames = in.frames.pop().value
 
-        const state = {
-            tree: in.tree,
-            frames: frames,
-            control: in.control
-        }
+        const state = { tree: in.tree, frames: frames, control: in.control }
 
         const completed = addNode({
             state: state,
@@ -76,10 +65,7 @@ export default function (in: Input): Output {
             extra_data: flushed.extra_data
         },
         frames: frames,
-        control: {
-            ...updated.control,
-            scratch: flushed.scratch
-        }
+        control: { ...updated.control, scratch: flushed.scratch }
     }
 
     const completed = addNode({
@@ -103,8 +89,5 @@ function finishApplication(completed: State): State {
         }
     }
 
-    return consume({
-        state: completed,
-        phase: Phase.Suffix
-    })
+    return consume({ state: completed, phase: Phase.Suffix })
 }

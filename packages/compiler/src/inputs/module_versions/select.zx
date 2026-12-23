@@ -38,11 +38,7 @@ export default function (in: Input): Output {
                 state.best = state.slot_index
                 state.done = true
             } else {
-                const score = loop({
-                    i: 0,
-                    j: 0,
-                    total: same_pkg ? 1 : 0
-                }, {
+                const score = loop({ i: 0, j: 0, total: same_pkg ? 1 : 0 }, {
                     while: scan => scan.i < slot.prior.count && scan.j < in.current.count,
                     next: scan => {
                         const old_path = readIndirectText({
@@ -82,9 +78,5 @@ export default function (in: Input): Output {
 
     const selected = in.slots[chosen]
 
-    return {
-        matched: chosen,
-        prior: selected.prior,
-        before: selected.packages
-    }
+    return { matched: chosen, prior: selected.prior, before: selected.packages }
 }

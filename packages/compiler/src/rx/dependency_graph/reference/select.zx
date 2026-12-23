@@ -19,10 +19,7 @@ export default function (in: Input): Output {
     const source = in.source
     const node = in.node
 
-    const rule = target({
-        tag: in.tag,
-        graph_only: false
-    })
+    const rule = target({ tag: in.tag, graph_only: false })
 
     if (rule.primary.is_empty) {
         return null
@@ -31,11 +28,7 @@ export default function (in: Input): Output {
     const absent: u64? = null
     const end = node.attribute_start + node.attribute_count
 
-    const found = loop({
-        index: node.attribute_start,
-        primary: absent,
-        fallback: absent
-    }, {
+    const found = loop({ index: node.attribute_start, primary: absent, fallback: absent }, {
         while: state => state.index < end && state.primary.is_null,
         next: state => {
             const span = in.attributes[state.index].name

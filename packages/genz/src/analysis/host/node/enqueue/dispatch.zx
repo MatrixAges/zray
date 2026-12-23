@@ -11,10 +11,7 @@ import type { State as Input, State as Output } from "./model"
 export default function (in: Input): Output {
     const running = path({
         state: in.tree.ast.context,
-        path: [
-            context_name,
-            running_name
-        ]
+        path: [context_name, running_name]
     })
 
     const scope = open(in.tree.ast.statements)
@@ -27,15 +24,9 @@ export default function (in: Input): Output {
 
     const yes = close(linked.tree.ast.statements)
 
-    const started = start({
-        ...linked,
-        tree.ast.statements: yes.state
-    })
+    const started = start({ ...linked, tree.ast.statements: yes.state })
 
-    const value = boolean({
-        state: started.tree.ast.context,
-        value: true
-    })
+    const value = boolean({ state: started.tree.ast.context, value: true })
 
     const marked = assignment({
         state: started.tree.ast.statements,
@@ -47,10 +38,7 @@ export default function (in: Input): Output {
         ...started,
         tree.ast.context: value.state,
         tree.ast.statements: elseBranch({
-            scope: {
-                ...scope,
-                state: marked
-            },
+            scope: { ...scope, state: marked },
             condition: running.id,
             yes_first: yes.first,
             yes_count: yes.count

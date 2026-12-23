@@ -210,9 +210,10 @@ function emitForward(state: Output, spec: ForwardSpec): Output {
     const map_id = identifier({ state: parent.state, name: "mapping" })
     const sub_id = identifier({ state: map_id.state, name: "sub_map" })
 
-    const cmp_fn = identifier(
-        { state: sub_id.state, name: compose_effect_map_name.bytes }
-    )
+    const cmp_fn = identifier({
+        state: sub_id.state,
+        name: compose_effect_map_name.bytes
+    })
 
     const composed = call({
         state: cmp_fn.state,

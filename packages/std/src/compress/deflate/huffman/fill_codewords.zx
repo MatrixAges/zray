@@ -7,11 +7,7 @@ export type Input = {
     next_code: u16[]
 }
 
-export type Output = {
-    cw: u16[],
-    bl_count: u16[],
-    next_code: u16[]
-}
+export type Output = { cw: u16[], bl_count: u16[], next_code: u16[] }
 
 export default function fillCanonicalCodewords(in: Input): Output {
     const zero_bl = loop({ idx: 0, bl_count: in.bl_count }, {
@@ -39,11 +35,7 @@ export default function fillCanonicalCodewords(in: Input): Output {
 
     const zero32: u32 = 0
 
-    const built_next = loop({
-        bits: 1,
-        code: zero32,
-        next_code: in.next_code
-    }, {
+    const built_next = loop({ bits: 1, code: zero32, next_code: in.next_code }, {
         while: s => s.bits <= in.max_bits,
         next: s => {
             const prev_cnt: u32 = counted_bl[s.bits - 1]
@@ -56,11 +48,7 @@ export default function fillCanonicalCodewords(in: Input): Output {
         return: s => s.next_code
     })
 
-    return loop({
-        sym: 0,
-        cw: in.cw,
-        next_code: built_next
-    }, {
+    return loop({ sym: 0, cw: in.cw, next_code: built_next }, {
         while: s => s.sym < in.cw.length,
         next: s => {
             if (s.sym < in.num_syms) {
@@ -80,10 +68,6 @@ export default function fillCanonicalCodewords(in: Input): Output {
 
             s.sym += 1
         },
-        return: s => ({
-            cw: s.cw,
-            bl_count: counted_bl,
-            next_code: s.next_code
-        })
+        return: s => ({ cw: s.cw, bl_count: counted_bl, next_code: s.next_code })
     })
 }

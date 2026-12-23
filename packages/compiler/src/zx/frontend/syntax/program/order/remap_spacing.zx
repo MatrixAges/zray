@@ -11,20 +11,11 @@ export type Input = {
     boundaries: BoundaryItem[]
 }
 
-export type Output = {
-    header: HeaderInput,
-    boundaries: BoundaryItem[]
-}
+export type Output = { header: HeaderInput, boundaries: BoundaryItem[] }
 
 export default function (in: Input): Output {
     if (in.edits.is_empty) {
-        return {
-            header: {
-                ...in.header,
-                source: in.source
-            },
-            boundaries: in.boundaries
-        }
+        return { header: { ...in.header, source: in.source }, boundaries: in.boundaries }
     }
 
     const prefix = loop({
@@ -92,10 +83,7 @@ export default function (in: Input): Output {
 
     const empty_imports: ImportItem[] = []
 
-    const imports = loop({
-        index: 0,
-        out: empty_imports
-    }, {
+    const imports = loop({ index: 0, out: empty_imports }, {
         while: state => state.index < in.header.imports.length,
         next: state => {
             const item = in.header.imports[state.index]
@@ -132,10 +120,7 @@ export default function (in: Input): Output {
 
     const empty_boundaries: BoundaryItem[] = []
 
-    const boundaries = loop({
-        index: 0,
-        out: empty_boundaries
-    }, {
+    const boundaries = loop({ index: 0, out: empty_boundaries }, {
         while: state => state.index < in.boundaries.length,
         next: state => {
             const b = in.boundaries[state.index]

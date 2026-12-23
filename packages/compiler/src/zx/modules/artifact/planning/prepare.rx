@@ -9,28 +9,19 @@
 
         <If on={!$ctx.pair}>
             <Return
-                value={{
-                    status: Planning.Status.Invalid,
-                    prepared: null
-                }}
+                value={{ status: Planning.Status.Invalid, prepared: null }}
             />
         </If>
     </If>
 
     <Call
         fn="@/zx/analysis/semantic/types/nominal/shape"
-        in={{
-            origins: $in.origins,
-            names: $in.origin_names
-        }}
+        in={{ origins: $in.origins, names: $in.origin_names }}
     />
 
     <If on={!$ctx.shape}>
         <Return
-            value={{
-                status: Planning.Status.Invalid,
-                prepared: null
-            }}
+            value={{ status: Planning.Status.Invalid, prepared: null }}
         />
     </If>
 
@@ -38,29 +29,20 @@
 
     <If on={$ctx.roots.is_null}>
         <Return
-            value={{
-                status: Planning.Status.Invalid,
-                prepared: null
-            }}
+            value={{ status: Planning.Status.Invalid, prepared: null }}
         />
     </If>
 
     <Call
         fn="prepare_request"
-        in={[
-            $in,
-            $ctx.roots.or_empty
-        ]}
+        in={[$in, $ctx.roots.or_empty]}
     />
 
     <Call module="plan" />
 
     <If on={$ctx.plan.state.status != Planning.Status.Ready}>
         <Return
-            value={{
-                status: $ctx.plan.state.status,
-                prepared: null
-            }}
+            value={{ status: $ctx.plan.state.status, prepared: null }}
         />
     </If>
 
@@ -69,10 +51,7 @@
     <Return
         value={{
             status: Planning.Status.Ready,
-            prepared: {
-                plan: $ctx.plan,
-                body: $ctx.body
-            }
+            prepared: { plan: $ctx.plan, body: $ctx.body }
         }}
     />
 </Module>

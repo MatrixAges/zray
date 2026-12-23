@@ -107,10 +107,7 @@ export default function (in: Input): Output {
     const empty_m: Member[] = []
     const empty_items: ScalarLiteral[] = []
 
-    const types_res = loop({
-        index: 0,
-        items: empty_t
-    }, {
+    const types_res = loop({ index: 0, items: empty_t }, {
         while: state => ok_lens && state.index < t_len,
         next: state => {
             const row: TypeRow = {
@@ -146,11 +143,7 @@ export default function (in: Input): Output {
             } else if (valid_list && item_count > ci_len - state.item_pos) {
                 state.ok = false
             } else if (valid_list) {
-                const decoded_items = loop({
-                    idx: 0,
-                    ok: true,
-                    list: empty_items
-                }, {
+                const decoded_items = loop({ idx: 0, ok: true, list: empty_items }, {
                     while: s => s.ok && s.idx < item_count,
                     next: s => {
                         const pos = state.item_pos + s.idx
@@ -247,10 +240,7 @@ export default function (in: Input): Output {
     })
 
     return {
-        stream: {
-            ...m_out_t.stream,
-            valid: members_res.ok
-        },
+        stream: { ...m_out_t.stream, valid: members_res.ok },
         types: types_res,
         constants: consts_res.items,
         members: members_res.items

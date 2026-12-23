@@ -8,16 +8,11 @@ export type Input = {
     copy_tag: u8
 }
 
-export type Output = {
-    builder: BuilderState,
-    symbol_id?: u32
-}
+export type Output = { builder: BuilderState, symbol_id?: u32 }
 
 export default function (in: Input): Output {
     if (!in.define_task) {
-        return {
-            builder: in.builder
-        }
+        return { builder: in.builder }
     }
 
     const { builder, expr_id } = in

@@ -7,44 +7,28 @@
 
     <If on={!$ctx.name.valid}>
         <Return
-            value={{
-                index: $in.index,
-                status: Admission.Status.InvalidName
-            }}
+            value={{ index: $in.index, status: Admission.Status.InvalidName }}
         />
     </If>
 
     <Call
         module="core/bytes/index/claim"
-        in={{
-            index: $in.index,
-            key: $ctx.name.key,
-            value: $in.row
-        }}
+        in={{ index: $in.index, key: $ctx.name.key, value: $in.row }}
     />
 
     <If on={$ctx.claim.previous.is_not_null}>
         <Return
-            value={{
-                index: $ctx.claim.index,
-                status: Admission.Status.Duplicate
-            }}
+            value={{ index: $ctx.claim.index, status: Admission.Status.Duplicate }}
         />
     </If>
 
     <If on={!$in.analyzed}>
         <Return
-            value={{
-                index: $ctx.claim.index,
-                status: Admission.Status.InvalidAnalysis
-            }}
+            value={{ index: $ctx.claim.index, status: Admission.Status.InvalidAnalysis }}
         />
     </If>
 
     <Return
-        value={{
-            index: $ctx.claim.index,
-            status: Admission.Status.Accepted
-        }}
+        value={{ index: $ctx.claim.index, status: Admission.Status.Accepted }}
     />
 </Module>

@@ -60,10 +60,7 @@ export default function (in: Input): Output {
         facts: in.facts
     })
 
-    const skipped = integers.andBits(
-        projected.flags,
-        declaration
-    )
+    const skipped = integers.andBits(projected.flags, declaration)
 
     const module_step = parents.is_single && skipped.is_zero
 
@@ -74,10 +71,7 @@ export default function (in: Input): Output {
 
     const placed = unit({
         geometry: {
-            children: {
-                view,
-                head: node.children
-            },
+            children: { view, head: node.children },
             facts: projected.facts,
             child_count: node.child_count,
             tag,

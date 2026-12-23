@@ -34,11 +34,7 @@ export default function (in: Input): Output {
     })
 
     if (!valid) {
-        return {
-            state: in.state,
-            local: in.local,
-            next: StepNext.Done(false)
-        }
+        return { state: in.state, local: in.local, next: StepNext.Done(false) }
     }
 
     const local: Local = {
@@ -70,10 +66,7 @@ export default function (in: Input): Output {
         return: state => state.activity
     })
 
-    const captured: State = {
-        activity,
-        refinement: in.state.refinement
-    }
+    const captured: State = { activity, refinement: in.state.refinement }
 
     const flags = in.walk_context.flags
 

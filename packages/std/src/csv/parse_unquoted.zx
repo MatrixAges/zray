@@ -67,18 +67,10 @@ export default function parseUnquoted(in: Input): Output {
         const trailing_count = result.field_count +% 1
         const trailing_rows = result.row_starts.appendAssumeCapacity(trailing_count)
 
-        return {
-            fields: trailing_fields,
-            row_starts: trailing_rows,
-            unescape_buf: []
-        }
+        return { fields: trailing_fields, row_starts: trailing_rows, unescape_buf: [] }
     }
 
-    return {
-        fields: result.fields,
-        row_starts: result.row_starts,
-        unescape_buf: []
-    }
+    return { fields: result.fields, row_starts: result.row_starts, unescape_buf: [] }
 }
 
 function endedWithRowEnd(indices: u32[], source_len: u64): bool {

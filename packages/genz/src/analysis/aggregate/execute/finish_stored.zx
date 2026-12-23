@@ -17,10 +17,7 @@ export type Input = [
     Guard?
 ]
 
-export type Output = {
-    emit: EmitState,
-    value: u32
-}
+export type Output = { emit: EmitState, value: u32 }
 
 export default function (in: Input): Output {
     const emit = in[0]
@@ -31,10 +28,7 @@ export default function (in: Input): Output {
     const unpacked = unpackSpan(span)
 
     if (unpacked.count.is_zero && guard.is_null) {
-        return {
-            emit,
-            value
-        }
+        return { emit, value }
     }
 
     const current = emitOrigin(emit)
@@ -57,16 +51,9 @@ export default function (in: Input): Output {
 
     const name = planned.name
 
-    const break_statements = breakRows({
-        name,
-        value: planned.value
-    })
+    const break_statements = breakRows({ name, value: planned.value })
 
-    const block_expressions = blockRows({
-        plan: planned,
-        name,
-        guard
-    })
+    const block_expressions = blockRows({ plan: planned, name, guard })
 
     const published_break_statements = emitPublish({
         state: emit,
@@ -81,10 +68,7 @@ export default function (in: Input): Output {
     const published_block = emitPublish({
         state: published_break_statements.state,
         publication: {
-            effects: effects([
-                planned.serial,
-                false
-            ]),
+            effects: effects([planned.serial, false]),
             expression: {
                 source: block_expressions.block,
                 forms: block_expressions.conditionals,
@@ -93,8 +77,5 @@ export default function (in: Input): Output {
         }
     })
 
-    return {
-        emit: published_block.state,
-        value: planned.root
-    }
+    return { emit: published_block.state, value: planned.root }
 }

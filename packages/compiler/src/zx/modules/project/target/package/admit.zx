@@ -20,62 +20,38 @@ import type {
 
 export default function (in: Input): Output {
     if (in.missing_owner) {
-        return {
-            issue: missing_owner,
-            path: ""
-        }
+        return { issue: missing_owner, path: "" }
     }
 
     if (in.lookup.is_not_null) {
         const found = select(in.lookup)
 
         if (found.duplicate) {
-            return {
-                issue: duplicate_package,
-                path: ""
-            }
+            return { issue: duplicate_package, path: "" }
         }
 
         if (found.first.is_null) {
-            return {
-                issue: undeclared_package,
-                path: ""
-            }
+            return { issue: undeclared_package, path: "" }
         }
 
-        return {
-            path: "",
-            selected: found.first
-        }
+        return { path: "", selected: found.first }
     }
 
     if (!in.present) {
-        return {
-            issue: undeclared_package,
-            path: ""
-        }
+        return { issue: undeclared_package, path: "" }
     }
 
     if (in.duplicate) {
-        return {
-            issue: duplicate_package,
-            path: ""
-        }
+        return { issue: duplicate_package, path: "" }
     }
 
     const { entry, members } = in
 
     if (members.is_null) {
-        const issue = direction({
-            path: entry,
-            allow_rx: in.allow_rx
-        })
+        const issue = direction({ path: entry, allow_rx: in.allow_rx })
 
         if (issue.is_not_null) {
-            return {
-                issue,
-                path: ""
-            }
+            return { issue, path: "" }
         }
     }
 
@@ -88,17 +64,11 @@ export default function (in: Input): Output {
     })
 
     if (kind == PackageShape.InvalidSource) {
-        return {
-            issue: invalid_package_source,
-            path: ""
-        }
+        return { issue: invalid_package_source, path: "" }
     }
 
     if (kind == PackageShape.InvalidCompiled) {
-        return {
-            issue: invalid_package_library,
-            path: ""
-        }
+        return { issue: invalid_package_library, path: "" }
     }
 
     const target = match {
@@ -106,21 +76,12 @@ export default function (in: Input): Output {
         _ => members.artifact
     }
 
-    const path = resolve({
-        root: in.root,
-        path: target
-    })
+    const path = resolve({ root: in.root, path: target })
 
     const compiled: CompiledPackage? = match {
-        members.is_not_null => {
-            ...members,
-            artifact: path
-        },
+        members.is_not_null => { ...members, artifact: path },
         _ => null
     }
 
-    return {
-        path,
-        compiled
-    }
+    return { path, compiled }
 }

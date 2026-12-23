@@ -8,10 +8,7 @@
             <Task name="unresolved" out={$ctx.reject}>
                 <Call
                     module="reject"
-                    in={{
-                        walk: $in,
-                        message: $in.reference_target.diagnostic
-                    }}
+                    in={{ walk: $in, message: $in.reference_target.diagnostic }}
                 />
             </Task>
 
@@ -35,10 +32,7 @@
             <If on={$ctx.compiled_reference_issue.is_not_null}>
                 <Call
                     module="reject"
-                    in={{
-                        walk: $in,
-                        message: $ctx.compiled_reference_issue
-                    }}
+                    in={{ walk: $in, message: $ctx.compiled_reference_issue }}
                 />
 
                 <Return value={$ctx.reject} />
@@ -47,19 +41,13 @@
 
         <Call
             module="commit"
-            in={{
-                ...$in,
-                selected_reference: $in.reference_target.path
-            }}
+            in={{ ...$in, selected_reference: $in.reference_target.path }}
         />
 
         <Return value={$ctx.commit} />
     </If>
 
     <Return
-        value={{
-            ...$in,
-            phase: Collection.Phase.Done
-        }}
+        value={{ ...$in, phase: Collection.Phase.Done }}
     />
 </Module>

@@ -12,10 +12,7 @@ export default function (in: Input): Output {
 
     const empty_roots: bool[] = table.kinds.map(item => false).value
 
-    const own = loop({
-        index: record.start,
-        roots: empty_roots
-    }, {
+    const own = loop({ index: record.start, roots: empty_roots }, {
         while: state => state.index < record.end,
         next: state => {
             state.roots[state.index] = true

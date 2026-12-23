@@ -16,10 +16,7 @@ import { ParseStatus } from "../model"
 
 import type { Text } from "../model"
 
-export type Input = Text & {
-    limit: u64,
-    separators: bool
-}
+export type Input = Text & { limit: u64, separators: bool }
 
 export type Output = {
     stop: u64,
@@ -43,11 +40,7 @@ export default function (in: Input): Output {
     const cutoff = limit / decimal_radix
     const remainder = limit % decimal_radix
 
-    return loop({
-        stop: start,
-        value: 0,
-        status: ParseStatus.Valid
-    }, {
+    return loop({ stop: start, value: 0, status: ParseStatus.Valid }, {
         while: s => {
             const byte = s.stop < end ? text[s.stop] : ascii_dot
             return match byte {

@@ -43,8 +43,10 @@ export default function (in: Input): Output {
     const empty = node.kind == ExprKind.List && node.count.is_zero
 
     const pending = in.frames.iterations.is_not_empty &&
-        in.frames.iterations[in.frames.iterations.length - 1].pending.some(item =>
-            item.collection == target && (hint == target || hint == item.element))
+        in.frames.iterations[in.frames.iterations.length - 1].pending.some(
+            item =>
+                item.collection == target && (hint == target || hint == item.element)
+        )
 
     const unknown = pending && !empty
 

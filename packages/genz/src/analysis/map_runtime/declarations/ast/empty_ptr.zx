@@ -5,10 +5,7 @@ import wrapper from "./wrapper"
 
 import type { State, Node as Output } from "../model"
 
-export type Input = {
-    state: State,
-    element: u32
-}
+export type Input = { state: State, element: u32 }
 
 export default function (in: Input): Output {
     const slice_ty = wrapper({
@@ -19,25 +16,15 @@ export default function (in: Input): Output {
 
     const empty = emptyObject(slice_ty.state.context)
 
-    const empty_addr = address({
-        state: empty.state,
-        value: empty.id
-    })
+    const empty_addr = address({ state: empty.state, value: empty.id })
 
     const sliced = builtin({
         state: empty_addr.state,
         name: ExpressionsBuiltinName.As,
-        arguments: [
-            slice_ty.id,
-            empty_addr.id
-        ]
+        arguments: [slice_ty.id, empty_addr.id]
     })
 
-    const ptr_fld = field({
-        state: sliced.state,
-        target: sliced.id,
-        name: "ptr"
-    })
+    const ptr_fld = field({ state: sliced.state, target: sliced.id, name: "ptr" })
 
     return {
         id: ptr_fld.id,

@@ -16,10 +16,7 @@ export type Output = State
 export default function (in: Input): Output {
     if (in.control.phase == Phase.Name && in.control.token.symbol == Symbol.Dot) {
         return consume({
-            state: {
-                ...in,
-                control.qualifier_end: in.control.name.end
-            },
+            state: { ...in, control.qualifier_end: in.control.name.end },
             phase: Phase.NamePart
         })
     }
@@ -29,10 +26,7 @@ export default function (in: Input): Output {
             const base = addNode({
                 state: in,
                 kind: TypeKind.Named,
-                name: {
-                    start: in.control.name.start,
-                    end: in.control.qualifier_end
-                },
+                name: { start: in.control.name.start, end: in.control.qualifier_end },
                 child: 0,
                 head: 0,
                 count: 0
@@ -44,11 +38,7 @@ export default function (in: Input): Output {
 
     if (in.control.phase == Phase.ListEnd) {
         if (in.control.token.symbol != Symbol.CloseBracket) {
-            return fail({
-                state: in,
-                code: "syntax",
-                message: "expected ]"
-            })
+            return fail({ state: in, code: "syntax", message: "expected ]" })
         }
 
         const child = in.control.result
@@ -56,26 +46,17 @@ export default function (in: Input): Output {
         const state = addNode({
             state: in,
             kind: TypeKind.List,
-            name: {
-                start: 0,
-                end: 0
-            },
+            name: { start: 0, end: 0 },
             child: child,
             head: 0,
             count: 0
         })
 
-        return consume({
-            state: state,
-            phase: Phase.Suffix
-        })
+        return consume({ state: state, phase: Phase.Suffix })
     }
 
     if (in.control.phase == Phase.Name && in.control.token.symbol == Symbol.Less) {
-        const name = {
-            start: in.control.name.start,
-            end: in.control.name.end
-        }
+        const name = { start: in.control.name.start, end: in.control.name.end }
 
         return open({
             state: in,
@@ -87,10 +68,7 @@ export default function (in: Input): Output {
 
     const named = in.control.phase == Phase.Name
 
-    const name = {
-        start: in.control.name.start,
-        end: in.control.name.end
-    }
+    const name = { start: in.control.name.start, end: in.control.name.end }
 
     const state = match {
         named => addNode({
@@ -110,33 +88,21 @@ export default function (in: Input): Output {
         const completed = addNode({
             state,
             kind: TypeKind.Optional,
-            name: {
-                start: 0,
-                end: 0
-            },
+            name: { start: 0, end: 0 },
             child: child,
             head: 0,
             count: 0
         })
 
-        return consume({
-            state: completed,
-            phase: Phase.Suffix
-        })
+        return consume({ state: completed, phase: Phase.Suffix })
     }
 
     if (state.control.token.symbol == Symbol.OpenBracket) {
-        return consume({
-            state,
-            phase: Phase.ListEnd
-        })
+        return consume({ state, phase: Phase.ListEnd })
     }
 
     if (state.control.token.symbol == Symbol.Dot) {
-        return consume({
-            state,
-            phase: Phase.SelectName
-        })
+        return consume({ state, phase: Phase.SelectName })
     }
 
     if (state.control.token.symbol == Symbol.Ampersand) {

@@ -17,10 +17,7 @@ export type Input = {
     func_map_len: u64
 }
 
-export type Output = {
-    type_pairs: IdPair[],
-    func_pairs: IdPair[]
-}
+export type Output = { type_pairs: IdPair[], func_pairs: IdPair[] }
 
 export default function (in: Input): Output {
     const { old_members, new_members, old_types, new_types, func_map_len } = in
@@ -29,11 +26,7 @@ export default function (in: Input): Output {
     const mem_b = new_members.count
     const member_count = mem_a < mem_b ? mem_a : mem_b
 
-    return loop({
-        row: 0,
-        state: in.state,
-        funcs: in.funcs
-    }, {
+    return loop({ row: 0, state: in.state, funcs: in.funcs }, {
         while: cur => cur.row < member_count,
         next: cur => {
             const row = cur.row
@@ -45,20 +38,11 @@ export default function (in: Input): Output {
             )
 
             if (pair_fn && old_fn < func_map_len) {
-                cur.funcs = cur.funcs.push({
-                    old_id: old_fn,
-                    new_id: new_fn
-                }).value
+                cur.funcs = cur.funcs.push({ old_id: old_fn, new_id: new_fn }).value
             }
 
-            const old_in = memory.readColumnOptionalU32(
-                old_members.input_type,
-                row
-            )
-            const new_in = memory.readColumnOptionalU32(
-                new_members.input_type,
-                row
-            )
+            const old_in = memory.readColumnOptionalU32(old_members.input_type, row)
+            const new_in = memory.readColumnOptionalU32(new_members.input_type, row)
 
             if (old_in.is_not_null && new_in.is_not_null) {
                 cur.state = pairType({
@@ -70,14 +54,8 @@ export default function (in: Input): Output {
                 })
             }
 
-            const old_out = memory.readColumnOptionalU32(
-                old_members.output_type,
-                row
-            )
-            const new_out = memory.readColumnOptionalU32(
-                new_members.output_type,
-                row
-            )
+            const old_out = memory.readColumnOptionalU32(old_members.output_type, row)
+            const new_out = memory.readColumnOptionalU32(new_members.output_type, row)
 
             if (old_out.is_not_null && new_out.is_not_null) {
                 cur.state = pairType({
@@ -91,9 +69,6 @@ export default function (in: Input): Output {
 
             cur.row += 1
         },
-        return: cur => ({
-            type_pairs: cur.state.pairs,
-            func_pairs: cur.funcs
-        })
+        return: cur => ({ type_pairs: cur.state.pairs, func_pairs: cur.funcs })
     })
 }

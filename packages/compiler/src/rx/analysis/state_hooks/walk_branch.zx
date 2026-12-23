@@ -41,16 +41,10 @@ export default function (in: Input): Output {
             mark: state.shadows.length
         })
 
-        return {
-            ...state,
-            work: pushExpr(w2, stmt.first, in_lambda)
-        }
+        return { ...state, work: pushExpr(w2, stmt.first, in_lambda) }
     }
 
-    const next_work = loop({
-        rem: stmt.count,
-        work: copy(state.work)
-    }, {
+    const next_work = loop({ rem: stmt.count, work: copy(state.work) }, {
         while: cur => cur.rem.is_positive,
         next: cur => {
             const pos = cur.rem - 1
@@ -75,10 +69,7 @@ export default function (in: Input): Output {
         return: cur => cur.work
     })
 
-    return {
-        ...state,
-        work: pushExpr(next_work, stmt.first, in_lambda)
-    }
+    return { ...state, work: pushExpr(next_work, stmt.first, in_lambda) }
 }
 
 function pushExpr(work: WorkItem[], index: u64, in_lambda: bool): WorkItem[] {

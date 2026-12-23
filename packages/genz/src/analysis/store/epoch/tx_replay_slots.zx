@@ -42,46 +42,25 @@ export type Input = {
     yes_id: u32
 }
 
-export type Output = {
-    ctx: Context,
-    stmts: Statements
-}
+export type Output = { ctx: Context, stmts: Statements }
 
 export default function (in: Input): Output {
     const objects = in.objects
     const count = objects.count
 
-    const res = loop({
-        ctx: in.ctx,
-        stmts: in.stmts,
-        i: 0
-    }, {
+    const res = loop({ ctx: in.ctx, stmts: in.stmts, i: 0 }, {
         while: c => c.i < count,
         next: c => {
             if (objects.writable[c.i]) {
-                const slot_n = name({
-                    prefix: store_prefix.bytes,
-                    index: c.i
-                })
-                const ver_n = name({
-                    prefix: version_prefix.bytes,
-                    index: c.i
-                })
-                const ch_slot = field({
-                    state: c.ctx,
-                    target: in.chg_id,
-                    name: slot_n
-                })
+                const slot_n = name({ prefix: store_prefix.bytes, index: c.i })
+                const ver_n = name({ prefix: version_prefix.bytes, index: c.i })
+                const ch_slot = field({ state: c.ctx, target: in.chg_id, name: slot_n })
                 const pv = field({
                     state: ch_slot.state,
                     target: in.prev_root_id,
                     name: ver_n
                 })
-                const rv = field({
-                    state: pv.state,
-                    target: in.req_ver_id,
-                    name: ver_n
-                })
+                const rv = field({ state: pv.state, target: in.req_ver_id, name: ver_n })
                 const mismatch = binary({
                     state: rv.state,
                     operator: Op.NotEqual,
@@ -90,20 +69,14 @@ export default function (in: Input): Output {
                 })
                 const init_m = identifier({
                     state: mismatch.state,
-                    name: name({
-                        prefix: initial_prefix.bytes,
-                        index: c.i
-                    })
+                    name: name({ prefix: initial_prefix.bytes, index: c.i })
                 })
                 const out_t = field({
                     state: init_m.state,
                     target: init_m.id,
                     name: output_name.bytes
                 })
-                const cand_id = identifier({
-                    state: out_t.state,
-                    name: "cand"
-                })
+                const cand_id = identifier({ state: out_t.state, name: "cand" })
                 const prom_call = checked(call({
                     state: cand_id.state,
                     callee: in.promote_fn,
@@ -125,27 +98,15 @@ export default function (in: Input): Output {
                     path: ["create"],
                     arguments: [out_t.id]
                 }))
-                const box_id = identifier({
-                    state: box_create.state,
-                    name: "created"
-                })
-                const box_deref = dereference({
-                    state: box_id.state,
-                    value: box_id.id
-                })
-                const prom_id = identifier({
-                    state: box_deref.state,
-                    name: "promoted"
-                })
+                const box_id = identifier({ state: box_create.state, name: "created" })
+                const box_deref = dereference({ state: box_id.state, value: box_id.id })
+                const prom_id = identifier({ state: box_deref.state, name: "promoted" })
                 const nr_slot = field({
                     state: prom_id.state,
                     target: in.next_root_id,
                     name: slot_n
                 })
-                const idx_lit = integer({
-                    state: nr_slot.state,
-                    value: c.i
-                })
+                const idx_lit = integer({ state: nr_slot.state, value: c.i })
                 const dirty_at = subscript({
                     state: idx_lit.state,
                     target: in.dirty_id,
@@ -191,10 +152,7 @@ export default function (in: Input): Output {
 
                 c.ctx = rej.context
                 c.stmts = branch({
-                    scope: {
-                        ...sc,
-                        state: s_d
-                    },
+                    scope: { ...sc, state: s_d },
                     condition: ch_slot.id,
                     capture: "cand"
                 })
@@ -204,8 +162,5 @@ export default function (in: Input): Output {
         }
     })
 
-    return {
-        ctx: res.ctx,
-        stmts: res.stmts
-    }
+    return { ctx: res.ctx, stmts: res.stmts }
 }

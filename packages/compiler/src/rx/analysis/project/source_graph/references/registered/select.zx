@@ -8,11 +8,7 @@ import type { Source } from "./model"
 
 export type Input = Source
 
-export type Output = {
-    path: string,
-    matched?: u64,
-    named: bool
-}
+export type Output = { path: string, matched?: u64, named: bool }
 
 export default function (in: Input): Output {
     const source = in
@@ -20,17 +16,10 @@ export default function (in: Input): Output {
     const { root, member_width, selection_index } = source
 
     if (root.is_null) {
-        return {
-            path: source.path,
-            matched: source.matched,
-            named: false
-        }
+        return { path: source.path, matched: source.matched, named: false }
     }
 
-    const absolute = resolve({
-        root,
-        path: source.path
-    })
+    const absolute = resolve({ root, path: source.path })
 
     const suffix = match {
         absolute.length < module_extension.length => absolute.length,
@@ -41,10 +30,7 @@ export default function (in: Input): Output {
         bytes.startsWithText(absolute.bytes, suffix, module_extension)
 
     if (member_width.is_null && !indexed) {
-        return {
-            path: absolute,
-            named: false
-        }
+        return { path: absolute, named: false }
     }
 
     const selected = selectSource({

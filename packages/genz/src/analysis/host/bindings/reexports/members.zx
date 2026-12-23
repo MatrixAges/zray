@@ -4,18 +4,11 @@ import { field, publish as expressions } from "@/ast/expressions/builder"
 import type { State as Input, Output } from "./model"
 
 export default function (in: Input): Output {
-    const ast = loop({
-        ...in.pick("expressions", "declarations"),
-        index: 0
-    }, {
+    const ast = loop({ ...in.pick("expressions", "declarations"), index: 0 }, {
         while: current => current.index < in.names.length,
         next: current => {
             const name = in.names[current.index].bytes
-            const value = field({
-                state: current.expressions,
-                target: in.binding,
-                name
-            })
+            const value = field({ state: current.expressions, target: in.binding, name })
 
             current.expressions = value.state
             current.declarations = constant({

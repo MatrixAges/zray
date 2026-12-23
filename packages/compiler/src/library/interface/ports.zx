@@ -40,18 +40,12 @@ export default function (in: Input): Output {
     }, {
         while: state => state.row < rows.count && state.status != Status.InvalidModule,
         next: state => {
-            const id: u64 = readId({
-                rows,
-                index: state.row
-            })
+            const id: u64 = readId({ rows, index: state.row })
 
             if (id >= mapping.length) {
                 state.status = Status.InvalidModule
             } else if (executable) {
-                const name = readName({
-                    rows,
-                    index: state.row
-                })
+                const name = readName({ rows, index: state.row })
                 const mapped = mapping[id]
 
                 if (name == input_type_name) {

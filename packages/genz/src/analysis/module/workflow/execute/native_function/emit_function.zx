@@ -27,10 +27,7 @@ export default function (in: Input): Output {
     const count = in.parameters.name.length
 
     if (origin.field_base + count > max_u32) {
-        return {
-            ast: in.ast,
-            valid: false
-        }
+        return { ast: in.ast, valid: false }
     }
 
     const inlined = (
@@ -55,10 +52,7 @@ export default function (in: Input): Output {
     })
 
     if (!fn_rows.valid) {
-        return {
-            ast: in.ast,
-            valid: false
-        }
+        return { ast: in.ast, valid: false }
     }
 
     const next = commitFunctionDeclaration({
@@ -67,8 +61,5 @@ export default function (in: Input): Output {
         functions: fn_rows.table
     })
 
-    return {
-        ast: next,
-        valid: true
-    }
+    return { ast: next, valid: true }
 }

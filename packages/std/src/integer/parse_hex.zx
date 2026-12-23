@@ -26,11 +26,7 @@ export default function parseHex(in: Input): Output {
     const status_overflow: u8 = 2
     const max_before_shift: u64 = 0x0fffffffffffffff
 
-    const parsed = loop({
-        pos: start,
-        acc: zero,
-        status: status_ok
-    }, {
+    const parsed = loop({ pos: start, acc: zero, status: status_ok }, {
         while: s => s.status.is_zero && s.pos < raw.length,
         next: s => {
             const ch = raw[s.pos]

@@ -18,10 +18,7 @@ export default function (in: Input): Output {
 
     if (phase == Phase.SelectName && token.kind == Kind.Identifier) {
         return consume({
-            state: {
-                ...in,
-                control.member: token.span
-            },
+            state: { ...in, control.member: token.span },
             phase: Phase.SelectOpen
         })
     }
@@ -36,29 +33,20 @@ export default function (in: Input): Output {
         }
 
         if (phase == Phase.SelectSeparator && token.symbol == Symbol.Comma) {
-            return consume({
-                state: in,
-                phase: Phase.SelectKey
-            })
+            return consume({ state: in, phase: Phase.SelectKey })
         }
 
         if (phase == Phase.SelectKey && token.kind == Kind.String) {
             const key = addNode({
                 state: in,
                 kind: TypeKind.Named,
-                name: {
-                    start: token.span.start + 1,
-                    end: token.span.end - 1
-                },
+                name: { start: token.span.start + 1, end: token.span.end - 1 },
                 child: 0,
                 head: 0,
                 count: 0
             })
 
-            return consume({
-                state: addItem(key),
-                phase: Phase.SelectSeparator
-            })
+            return consume({ state: addItem(key), phase: Phase.SelectSeparator })
         }
     }
 

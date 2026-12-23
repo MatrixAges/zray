@@ -41,11 +41,7 @@ export default function (in: Input): Output {
     return finishSimple(in, kind, payload)
 }
 
-function startSimple(
-    in_step: StepInput,
-    kind: StatementKind,
-    payload: u64
-): StepOutput {
+function startSimple(in_step: StepInput, kind: StatementKind, payload: u64): StepOutput {
     const program = in_step.context.program
     const control = program.body.control
 
@@ -97,11 +93,7 @@ function startSimple(
     return visitExpr(in_step, 1, expr_id)
 }
 
-function finishSimple(
-    in_step: StepInput,
-    kind: StatementKind,
-    payload: u64
-): StepOutput {
+function finishSimple(in_step: StepInput, kind: StatementKind, payload: u64): StepOutput {
     const program = in_step.context.program
     const control = program.body.control
 
@@ -115,23 +107,17 @@ function finishSimple(
             mode: Declaration.Ordinary
         })
 
-        return {
-            state: res.state,
-            local: in_step.local,
-            next: StepNext.Done(res.valid)
-        }
+        return { state: res.state, local: in_step.local, next: StepNext.Done(res.valid) }
     }
 
     if (kind == StatementKind.Destructure) {
-        const res = destructure(
-            { context: in_step.context, state: in_step.state, payload }
-        )
+        const res = destructure({
+            context: in_step.context,
+            state: in_step.state,
+            payload
+        })
 
-        return {
-            state: res.state,
-            local: in_step.local,
-            next: StepNext.Done(res.valid)
-        }
+        return { state: res.state, local: in_step.local, next: StepNext.Done(res.valid) }
     }
 
     return doneStep(in_step, true)
@@ -185,11 +171,7 @@ function stepParallel(in_step: StepInput, payload: u64): StepOutput {
         return: cur => cur
     })
 
-    return {
-        state: res.state,
-        local: in_step.local,
-        next: StepNext.Done(res.valid)
-    }
+    return { state: res.state, local: in_step.local, next: StepNext.Done(res.valid) }
 }
 
 function allPureCalls(context: Context, first: u64, count: u64): bool {
@@ -226,9 +208,5 @@ function visitExpr(in_step: StepInput, next_step: u64, expr_id: u64): StepOutput
 }
 
 function doneStep(in_step: StepInput, valid: bool): StepOutput {
-    return {
-        state: in_step.state,
-        local: in_step.local,
-        next: StepNext.Done(valid)
-    }
+    return { state: in_step.state, local: in_step.local, next: StepNext.Done(valid) }
 }

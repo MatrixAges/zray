@@ -62,10 +62,7 @@ export default function (in: Input): Output {
     const expanded_log = match {
         skip_record => in.state.expanded_log,
         in.state.expanded_count < in.state.expanded_log.length =>
-            in.state.expanded_log.with(
-                in.state.expanded_count,
-                integers.narrow(payload)
-            ),
+            in.state.expanded_log.with(in.state.expanded_count, integers.narrow(payload)),
         _ => in.state.expanded_log.push(integers.narrow(payload)).value
     }
 
@@ -112,10 +109,7 @@ export default function (in: Input): Output {
         expanded,
         expanded_log,
         expanded_count,
-        queue: loop({
-            queue: in.state.queue,
-            slot: has_slice ? row_start : 0
-        }, {
+        queue: loop({ queue: in.state.queue, slot: has_slice ? row_start : 0 }, {
             while: state => state.slot < loop_end,
             next: state => {
                 const relevant = has_slice || values[state.slot]
@@ -149,10 +143,7 @@ export default function (in: Input): Output {
                         state.queue = push({
                             queue: state.queue,
                             first,
-                            point: {
-                                node: argument,
-                                slot: arg_slot
-                            }
+                            point: { node: argument, slot: arg_slot }
                         })
                     }
                 }

@@ -32,13 +32,11 @@ export default function (in: Input): Output {
         table: in.table,
         metadata: in.metadata,
         indices,
-        values: split({
-            items: in.mapped,
-            from: 0
-        }).splice(in.count, in.mapped.length - in.count, []).value,
-        evaluation: split({
-            items: in.mapped,
-            from: in.count
-        })
+        values: split({ items: in.mapped, from: 0 }).splice(
+            in.count,
+            in.mapped.length - in.count,
+            []
+        ).value,
+        evaluation: split({ items: in.mapped, from: in.count })
     })
 }

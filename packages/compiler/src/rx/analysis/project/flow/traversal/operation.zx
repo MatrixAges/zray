@@ -20,11 +20,7 @@ export enum FlowPublish {
     Constant
 }
 
-export type Coverage = {
-    truth?: bool,
-    stopped?: bool,
-    remaining?: bool
-}
+export type Coverage = { truth?: bool, stopped?: bool, remaining?: bool }
 
 export type WriteStep = {
     index: u64,
@@ -35,22 +31,11 @@ export type WriteStep = {
     output: FlowPublish
 }
 
-export type RejectSelection = {
-    row?: u64,
-    name_error: bool,
-    message: string
-}
+export type RejectSelection = { row?: u64, name_error: bool, message: string }
 
-export type OpenRegion = {
-    action: Action,
-    destination: u64,
-    item: u32
-}
+export type OpenRegion = { action: Action, destination: u64, item: u32 }
 
-export type EvaluateReturn = {
-    item: u32,
-    returned: bool
-}
+export type EvaluateReturn = { item: u32, returned: bool }
 
 export type CaseRefineInput = {
     label: LabelView,
@@ -65,21 +50,11 @@ export type PushCase = {
     union_fact?: string
 }
 
-export type FinishCase = {
-    row?: u64,
-    facts: u64,
-    bindings: u64
-}
+export type FinishCase = { row?: u64, facts: u64, bindings: u64 }
 
-export type TaskOutputRequest = {
-    parallel: bool,
-    default_type?: u32
-}
+export type TaskOutputRequest = { parallel: bool, default_type?: u32 }
 
-export type RequestTaskOutput = {
-    value: u32,
-    returned: bool
-}
+export type RequestTaskOutput = { value: u32, returned: bool }
 
 export type BindTaskOutput = {
     parallel: bool,
@@ -102,17 +77,10 @@ export type CommitCall = {
 
 export type FinishTask = {
     bindings: u64,
-    evaluate?: {
-        row: u64,
-        visible: bool,
-        next?: u64
-    }
+    evaluate?: { row: u64, visible: bool, next?: u64 }
 }
 
-export type CallPrepared = {
-    flag: bool,
-    loop_predicate?: LoopPredicate
-}
+export type CallPrepared = { flag: bool, loop_predicate?: LoopPredicate }
 
 export type ParallelWriteCheck = {
     item: u32,
@@ -121,30 +89,15 @@ export type ParallelWriteCheck = {
     purity: Purity
 }
 
-export type RejectCall = {
-    item: u32,
-    message: string
-}
+export type RejectCall = { item: u32, message: string }
 
-export type OptionalId = {
-    id?: u32,
-    parallel_check?: ParallelWriteCheck
-}
+export type OptionalId = { id?: u32, parallel_check?: ParallelWriteCheck }
 
-export type OptionalTruth = {
-    truth?: bool,
-    union_case?: CaseRefineInput
-}
+export type OptionalTruth = { truth?: bool, union_case?: CaseRefineInput }
 
-export type TaskFinished = {
-    truth?: bool,
-    body: u32
-}
+export type TaskFinished = { truth?: bool, body: u32 }
 
-export type SelectionReply = {
-    subject: Subject,
-    labels: (LabelView?)[]
-}
+export type SelectionReply = { subject: Subject, labels: (LabelView?)[] }
 
 export type Reply = {
     call_prepared?: CallPrepared,

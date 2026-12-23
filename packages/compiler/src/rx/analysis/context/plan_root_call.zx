@@ -10,11 +10,7 @@ import type {
     RootScanState
 } from "./root_rewrite_model"
 
-export type Input = {
-    src: PlanInput,
-    st: RootScanState,
-    item: u32
-}
+export type Input = { src: PlanInput, st: RootScanState, item: u32 }
 
 export type Output = RootScanState
 
@@ -168,10 +164,7 @@ function scanCallGetters(req: Input): RootScanState {
     const g_start = src.call_getter_starts[idx]
     const g_count = src.call_getter_counts[idx]
 
-    return loop({
-        pos: 0,
-        cur: st
-    }, {
+    return loop({ pos: 0, cur: st }, {
         while: c => c.cur.ok && c.pos < g_count,
         next: c => {
             const path = src.call_getter_paths[g_start + c.pos]
@@ -214,16 +207,10 @@ function scanCallGetters(req: Input): RootScanState {
     })
 }
 
-function findDecl(
-    decls: RootProviderDecl[],
-    call_idx: u32
-): RootProviderDecl? {
+function findDecl(decls: RootProviderDecl[], call_idx: u32): RootProviderDecl? {
     const empty_decl: RootProviderDecl? = null
 
-    return loop({
-        pos: 0,
-        found: empty_decl
-    }, {
+    return loop({ pos: 0, found: empty_decl }, {
         while: c => c.pos < decls.length && c.found.is_null,
         next: c => {
             if (decls[c.pos].call_idx == call_idx) {

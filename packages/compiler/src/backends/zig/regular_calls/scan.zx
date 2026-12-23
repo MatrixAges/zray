@@ -10,10 +10,7 @@ export type Output = ScanOutput
 export default function (in: Input): Output {
     const empty_map: Map<string, u64> = Map.empty()
 
-    const name_to_group = loop({
-        idx: 0,
-        map: empty_map
-    }, {
+    const name_to_group = loop({ idx: 0, map: empty_map }, {
         while: s => s.idx < in.group_names.length,
         next: s => {
             if (!in.group_has_call[s.idx]) {
@@ -26,10 +23,7 @@ export default function (in: Input): Output {
     })
 
     if (name_to_group.is_empty) {
-        return {
-            group_has_call: in.group_has_call,
-            ready_positions: []
-        }
+        return { group_has_call: in.group_has_call, ready_positions: [] }
     }
 
     const after_roots = scanSlice({
@@ -54,18 +48,12 @@ export default function (in: Input): Output {
     })
 
     if (after_sources.pending_groups.is_empty) {
-        return {
-            group_has_call: after_sources.group_has_call,
-            ready_positions: []
-        }
+        return { group_has_call: after_sources.group_has_call, ready_positions: [] }
     }
 
     const empty_set: Set<u64> = Set.empty()
 
-    const pending_set = loop({
-        idx: 0,
-        set: empty_set
-    }, {
+    const pending_set = loop({ idx: 0, set: empty_set }, {
         while: s => s.idx < after_sources.pending_groups.length,
         next: s => {
             s.set = s.set.add(after_sources.pending_groups[s.idx]).value
@@ -76,10 +64,7 @@ export default function (in: Input): Output {
 
     const empty_positions: u64[] = []
 
-    const ready_positions = loop({
-        row: 0,
-        positions: empty_positions
-    }, {
+    const ready_positions = loop({ row: 0, positions: empty_positions }, {
         while: s => s.row < in.unit_group.length,
         next: s => {
             if (
@@ -93,8 +78,5 @@ export default function (in: Input): Output {
         return: s => s.positions
     })
 
-    return {
-        group_has_call: after_sources.group_has_call,
-        ready_positions
-    }
+    return { group_has_call: after_sources.group_has_call, ready_positions }
 }

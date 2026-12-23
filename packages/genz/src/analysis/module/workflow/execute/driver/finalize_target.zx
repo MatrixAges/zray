@@ -16,11 +16,7 @@ export type Input = {
     return_adapter_flags: bool
 }
 
-export type Output = {
-    emit: EmitState,
-    body: ActiveBody,
-    adapter_flags?: AdapterFlags
-}
+export type Output = { emit: EmitState, body: ActiveBody, adapter_flags?: AdapterFlags }
 
 export default function (in: Input): Output {
     const idx: u64 = in.id
@@ -49,10 +45,7 @@ export default function (in: Input): Output {
         name_source: Names.Own
     })
 
-    const next_body: ActiveBody = {
-        ...body,
-        entry_flags: in.flags
-    }
+    const next_body: ActiveBody = { ...body, entry_flags: in.flags }
 
     const adapter_flags: AdapterFlags? = match {
         in.return_adapter_flags => {
@@ -64,11 +57,7 @@ export default function (in: Input): Output {
     }
 
     return {
-        emit: {
-            log: in.emit.log,
-            cache: in.emit.cache,
-            lower: reserved
-        },
+        emit: { log: in.emit.log, cache: in.emit.cache, lower: reserved },
         body: next_body,
         adapter_flags
     }

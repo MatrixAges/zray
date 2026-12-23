@@ -4,9 +4,7 @@ import markIds from "./mark_ids"
 
 import type { Body, State } from "./model"
 
-export type Input = State & {
-    body: Body
-}
+export type Input = State & { body: Body }
 
 export type Output = State
 
@@ -19,11 +17,7 @@ export default function (in: Input): Output {
         count: in.count
     })
 
-    return loop({
-        row: 0,
-        needed: direct.needed,
-        count: direct.count
-    }, {
+    return loop({ row: 0, needed: direct.needed, count: direct.count }, {
         while: state => state.row < body.contracts.expressions.length,
         next: state => {
             const contract = body.contracts.expressions[state.row]
@@ -38,9 +32,6 @@ export default function (in: Input): Output {
             state.count = next.count
             state.row += 1
         },
-        return: state => ({
-            needed: state.needed,
-            count: state.count
-        })
+        return: state => ({ needed: state.needed, count: state.count })
     })
 }

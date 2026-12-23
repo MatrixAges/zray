@@ -5,25 +5,16 @@ import type { Stream } from "./model"
 
 export type Input = Stream
 
-export type Output = {
-    stream: Stream,
-    value?: u32
-}
+export type Output = { stream: Stream, value?: u32 }
 
 export default function (in: Input): Output {
     const present = readBool(in)
 
     if (!present.stream.valid || !present.value) {
-        return {
-            stream: present.stream,
-            value: null
-        }
+        return { stream: present.stream, value: null }
     }
 
     const item = readU32(present.stream)
 
-    return {
-        stream: item.stream,
-        value: item.stream.valid ? item.value : null
-    }
+    return { stream: item.stream, value: item.stream.valid ? item.value : null }
 }

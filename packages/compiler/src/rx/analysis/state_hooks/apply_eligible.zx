@@ -18,11 +18,7 @@ export type Input = {
     facts: ControlFacts
 }
 
-export type Output = {
-    eligible: bool,
-    last_write_pos: u64,
-    written_slices: u64[]
-}
+export type Output = { eligible: bool, last_write_pos: u64, written_slices: u64[] }
 
 export default function (in: Input): Output {
     const { hooks, program, analyzed, facts } = in
@@ -51,19 +47,11 @@ export default function (in: Input): Output {
         analyzed.write_calls.is_empty || blocked_env || program.body.is_null
 
     if (blocked) {
-        return {
-            eligible: false,
-            last_write_pos: 0,
-            written_slices: empty_u64
-        }
+        return { eligible: false, last_write_pos: 0, written_slices: empty_u64 }
     }
 
     if (!checkNamesSafe(hooks, program)) {
-        return {
-            eligible: false,
-            last_write_pos: 0,
-            written_slices: empty_u64
-        }
+        return { eligible: false, last_write_pos: 0, written_slices: empty_u64 }
     }
 
     const blk = program.blocks.blocks[program.body]
@@ -107,17 +95,10 @@ export default function (in: Input): Output {
         !analyzed.write_calls.some(w => !top_scan.top_write_stmts.includes(w.stmt_idx))
 
     if (!all_top) {
-        return {
-            eligible: false,
-            last_write_pos: 0,
-            written_slices: empty_u64
-        }
+        return { eligible: false, last_write_pos: 0, written_slices: empty_u64 }
     }
 
-    const ret_before_write = loop({
-        pos: 0,
-        found: false
-    }, {
+    const ret_before_write = loop({ pos: 0, found: false }, {
         while: c => !c.found && c.pos <= top_scan.last_w,
         next: c => {
             const si: u64 = program.blocks.extra_data[blk.head + c.pos]
@@ -129,41 +110,22 @@ export default function (in: Input): Output {
     })
 
     if (ret_before_write || !hasEligibleWrite(hooks, program, analyzed)) {
-        return {
-            eligible: false,
-            last_write_pos: 0,
-            written_slices: empty_u64
-        }
+        return { eligible: false, last_write_pos: 0, written_slices: empty_u64 }
     }
 
     const written = collectWritten(analyzed)
 
     if (written.is_empty || written.length >= 100) {
-        return {
-            eligible: false,
-            last_write_pos: 0,
-            written_slices: empty_u64
-        }
+        return { eligible: false, last_write_pos: 0, written_slices: empty_u64 }
     }
 
-    return {
-        eligible: true,
-        last_write_pos: top_scan.last_w,
-        written_slices: written
-    }
+    return { eligible: true, last_write_pos: top_scan.last_w, written_slices: written }
 }
 
-function hasEligibleWrite(
-    hooks: HooksInput,
-    program: Program,
-    analyzed: Analyzed
-): bool {
+function hasEligibleWrite(hooks: HooksInput, program: Program, analyzed: Analyzed): bool {
     const empty_b: bool[] = []
 
-    const init_b = loop({
-        pos: 0,
-        arr: empty_b
-    }, {
+    const init_b = loop({ pos: 0, arr: empty_b }, {
         while: c => c.pos < analyzed.used.length,
         next: c => {
             c.arr = c.arr.push(false).value
@@ -172,11 +134,7 @@ function hasEligibleWrite(
         return: c => c.arr
     })
 
-    return loop({
-        pos: 0,
-        prior: init_b,
-        found: false
-    }, {
+    return loop({ pos: 0, prior: init_b, found: false }, {
         while: c => !c.found && c.pos < analyzed.write_calls.length,
         next: c => {
             const wc = analyzed.write_calls[c.pos]
@@ -196,11 +154,7 @@ function hasEligibleWrite(
 function isWriteEligible(
     hooks: HooksInput,
     wc: WriteCall,
-    req: {
-        program: Program,
-        analyzed: Analyzed,
-        has_prior: bool
-    }
+    req: { program: Program, analyzed: Analyzed, has_prior: bool }
 ): bool {
     if (wc.is_dispatch) {
         return true
@@ -228,10 +182,7 @@ function isWriteEligible(
 function collectWritten(analyzed: Analyzed): u64[] {
     const empty: u64[] = []
 
-    return loop({
-        pos: 0,
-        out: empty
-    }, {
+    return loop({ pos: 0, out: empty }, {
         while: c => c.pos < analyzed.used.length,
         next: c => {
             const next_out = match {
@@ -247,10 +198,7 @@ function collectWritten(analyzed: Analyzed): u64[] {
 }
 
 function checkNamesSafe(hooks: HooksInput, program: Program): bool {
-    const imp_ok = loop({
-        pos: 0,
-        ok: true
-    }, {
+    const imp_ok = loop({ pos: 0, ok: true }, {
         while: c => c.ok && c.pos < program.imports.length,
         next: c => {
             const imp = program.imports[c.pos]
@@ -278,10 +226,7 @@ function checkNamesSafe(hooks: HooksInput, program: Program): bool {
 }
 
 function checkImportNames(src: string, prog: Program, imp: Import): bool {
-    return loop({
-        k: 0,
-        ok: true
-    }, {
+    return loop({ k: 0, ok: true }, {
         while: c => c.ok && c.k < imp.count,
         next: c => {
             const sp = prog.import_names[imp.first + c.k]

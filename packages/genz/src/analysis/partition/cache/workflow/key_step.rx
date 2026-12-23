@@ -16,20 +16,14 @@
 
     <Call
         fn="effects.blake3Update"
-        in={{
-            state: $in.prefix,
-            data: $ctx.members
-        }}
+        in={{ state: $in.prefix, data: $ctx.members }}
     />
 
     <Call fn="effects.blake3FinalHex" />
 
     <Call
         fn="keys"
-        in={{
-            keys: $in,
-            digest: $ctx.blake3FinalHex
-        }}
+        in={{ keys: $in, digest: $ctx.blake3FinalHex }}
     />
 
     <Return value={$ctx.keys} />

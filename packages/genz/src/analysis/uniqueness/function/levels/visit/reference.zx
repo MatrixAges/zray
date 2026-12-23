@@ -36,11 +36,7 @@ export default function (in: Input): Output {
             _ => false
         }
 
-    const reference = {
-        ...in.base,
-        linear_root: symbol,
-        empty: empty_collection
-    }
+    const reference = { ...in.base, linear_root: symbol, empty: empty_collection }
 
     if (definition == Definition.Part) {
         const selected = projection({
@@ -54,19 +50,11 @@ export default function (in: Input): Output {
             return reference
         }
 
-        return {
-            ...reference,
-            child_node: selected.node,
-            child_slot: selected.slot
-        }
+        return { ...reference, child_node: selected.node, child_slot: selected.slot }
     }
 
     if (definition == Definition.Value) {
-        return {
-            ...reference,
-            child_node: target,
-            child_slot: request.slot
-        }
+        return { ...reference, child_node: target, child_slot: request.slot }
     }
 
     switch (definition) {
@@ -84,17 +72,10 @@ export default function (in: Input): Output {
                 return reference
             }
 
-            return {
-                ...reference,
-                read_table: Table.Input,
-                read_function: fn_index
-            }
+            return { ...reference, read_table: Table.Input, read_function: fn_index }
 
         case Definition.Carried:
-            return {
-                ...reference,
-                carried_node: target
-            }
+            return { ...reference, carried_node: target }
 
         case Definition.Condition:
             return {

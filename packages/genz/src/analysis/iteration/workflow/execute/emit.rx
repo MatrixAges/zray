@@ -28,10 +28,7 @@
                 emit: $ctx.growth.emit,
                 type_id: $in.type_id,
                 fields: $in.fields,
-                spans: {
-                    parts: [],
-                    last: 0
-                },
+                spans: { parts: [], last: 0 },
                 facts: $in.ownership_facts,
                 body: $in.body,
                 initial: $in.initial,
@@ -50,11 +47,7 @@
                 value: $ctx.bind_field_value.value,
                 layout: $in.fields.layout,
                 mode: Projection.Mode.Initial,
-                fields_update: {
-                    values: [],
-                    changed: [],
-                    replacements: []
-                }
+                fields_update: { values: [], changed: [], replacements: [] }
             }}
         />
 
@@ -75,21 +68,13 @@
 
         <Call
             fn="append_spans"
-            in={[
-                $ctx.bind_field_value.spans,
-                {
-                    spans: $ctx.build.spans
-                }
-            ]}
+            in={[$ctx.bind_field_value.spans, { spans: $ctx.build.spans }]}
         />
 
         <Call
             module="emit_assembly"
             in={[
-                {
-                    ...$in.omit("emit"),
-                    emit: $ctx.build.emit
-                },
+                { ...$in.omit("emit"), emit: $ctx.build.emit },
                 $ctx.growth.span,
                 $ctx.append_spans
             ]}

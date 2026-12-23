@@ -58,20 +58,16 @@ export default function (in: Input): Output {
     const prom_fn = identifier({ state: yes.state, name: "promote" })
     const ssrc_fn = identifier({ state: prom_fn.state, name: "buildSliceSrc" })
 
-    const ca_fn = identifier(
-        { state: ssrc_fn.state, name: counting_alloc_fn_name.bytes }
-    )
+    const ca_fn = identifier({ state: ssrc_fn.state, name: counting_alloc_fn_name.bytes })
 
     const nil = nullValue(ca_fn.state)
     const slot_added_id = identifier({ state: nil.state, name: "slot_added" })
 
-    const sa_arr = field(
-        {
-            state: slot_added_id.state,
-            target: self_id,
-            name: slice_arenas_field_name.bytes
-        }
-    )
+    const sa_arr = field({
+        state: slot_added_id.state,
+        target: self_id,
+        name: slice_arenas_field_name.bytes
+    })
 
     const ssrc_id = identifier({ state: sa_arr.state, name: "slice_src" })
     const ssrc_addr = address({ state: ssrc_id.state, value: ssrc_id.id })
@@ -176,32 +172,32 @@ function emitSlot(req: {
     const ch_f = field({ state: req.ctx, target: req.changes_id, name: sn })
     const cand_id = identifier({ state: ch_f.state, name: cand_n })
 
-    const init_m = identifier(
-        {
-            state: cand_id.state,
-            name: name({ prefix: initial_prefix.bytes, index: req.i })
-        }
-    )
+    const init_m = identifier({
+        state: cand_id.state,
+        name: name({ prefix: initial_prefix.bytes, index: req.i })
+    })
 
-    const out_t = field(
-        { state: init_m.state, target: init_m.id, name: output_name.bytes }
-    )
+    const out_t = field({
+        state: init_m.state,
+        target: init_m.id,
+        name: output_name.bytes
+    })
 
     const req_s = field({ state: out_t.state, target: req.req_id, name: sn })
 
-    const req_ptr = builtin(
-        {
-            state: req_s.state,
-            name: Builtin.IntFromPtr,
-            arguments: [req_s.id]
-        }
-    )
+    const req_ptr = builtin({
+        state: req_s.state,
+        name: Builtin.IntFromPtr,
+        arguments: [req_s.id]
+    })
 
     const idx_l = integer({ state: req_ptr.state, value: req.i })
 
-    const ps_at = subscript(
-        { state: idx_l.state, target: req.prev_slots_id, index: idx_l.id }
-    )
+    const ps_at = subscript({
+        state: idx_l.state,
+        target: req.prev_slots_id,
+        index: idx_l.id
+    })
 
     if (req.is_val) {
         return emitSliceSlot({
@@ -267,9 +263,11 @@ function emitSlot(req: {
     const box_deref = dereference({ state: box_id.state, value: box_id.id })
     const nr_s = field({ state: box_deref.state, target: req.next_id, name: sn })
 
-    const dirty_at = subscript(
-        { state: nr_s.state, target: req.dirty_id, index: idx_l.id }
-    )
+    const dirty_at = subscript({
+        state: nr_s.state,
+        target: req.dirty_id,
+        index: idx_l.id
+    })
 
     const sc = open(req.stmts)
     const s0 = assignment({ state: sc.state, target: ps_at.id, value: req_ptr.id })
@@ -298,12 +296,10 @@ function emitSlot(req: {
         ctx: dirty_at.state,
         fields: req.fields,
         errdefs: req.errdefs,
-        stmts: branch(
-            {
-                scope: { ...sc, state: s5 },
-                condition: ch_f.id,
-                capture: cand_n
-            }
-        )
+        stmts: branch({
+            scope: { ...sc, state: s5 },
+            condition: ch_f.id,
+            capture: cand_n
+        })
     }
 }

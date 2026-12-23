@@ -13,21 +13,14 @@ import resultPublish from "./result_publish"
 import type { EmitState } from "@/analysis/lower_state/emit"
 import type { BodyEmit, Input as Emit } from "./model"
 
-export type Input = Emit.Pick("context") & {
-    emit: EmitState,
-    value?: u32,
-    object: bool
-}
+export type Input = Emit.Pick("context") & { emit: EmitState, value?: u32, object: bool }
 
 export type Output = BodyEmit
 
 export default function (in: Input): Output {
     const { emit, context, value } = in
 
-    const transaction = transactionMode([
-        context.store_mode,
-        context.store_count
-    ])
+    const transaction = transactionMode([context.store_mode, context.store_count])
 
     if (value.is_null) {
         const res = resultPublish({
@@ -38,11 +31,7 @@ export default function (in: Input): Output {
             value: null
         })
 
-        return {
-            emit: res.emit,
-            span: res.span,
-            consumed_previous: false
-        }
+        return { emit: res.emit, span: res.span, consumed_previous: false }
     }
 
     if (in.object) {
@@ -66,11 +55,7 @@ export default function (in: Input): Output {
             value: null
         })
 
-        return {
-            emit: res.emit,
-            span: res.span,
-            consumed_previous: false
-        }
+        return { emit: res.emit, span: res.span, consumed_previous: false }
     }
 
     const bases = emitOrigin(emit)
@@ -83,21 +68,11 @@ export default function (in: Input): Output {
         serial: 0
     })
 
-    const target_id = identifier({
-        state: base_state,
-        name: "in"
-    })
+    const target_id = identifier({ state: base_state, name: "in" })
 
-    const target = dereference({
-        state: target_id.state,
-        value: target_id.id
-    })
+    const target = dereference({ state: target_id.state, value: target_id.id })
 
-    const written = assignment({
-        state: target.state,
-        target: target.id,
-        value
-    })
+    const written = assignment({ state: target.state, target: target.id, value })
 
     requireAllocation(written.valid)
 
@@ -127,9 +102,5 @@ export default function (in: Input): Output {
         value: null
     })
 
-    return {
-        emit: res.emit,
-        span: res.span,
-        consumed_previous: false
-    }
+    return { emit: res.emit, span: res.span, consumed_previous: false }
 }

@@ -27,18 +27,12 @@
             </If>
 
             <Return
-                value={{
-                    status: Source.Status.Ready,
-                    rows: $ctx.root.rows
-                }}
+                value={{ status: Source.Status.Ready, rows: $ctx.root.rows }}
             />
         </If>
 
         <Return
-            value={{
-                status: Source.Status.Invalid,
-                rows: []
-            }}
+            value={{ status: Source.Status.Invalid, rows: [] }}
         />
     </If>
 
@@ -50,18 +44,12 @@
 
         <If on={$ctx.source.status == Rows.PublicationStatus.Complete}>
             <Return
-                value={{
-                    status: Source.Status.Ready,
-                    rows: $ctx.source.rows
-                }}
+                value={{ status: Source.Status.Ready, rows: $ctx.source.rows }}
             />
         </If>
     </If>
 
     <Return
-        value={{
-            status: Source.Status.Invalid,
-            rows: []
-        }}
+        value={{ status: Source.Status.Invalid, rows: [] }}
     />
 </Module>

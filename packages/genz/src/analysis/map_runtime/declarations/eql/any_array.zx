@@ -22,30 +22,15 @@ export type Input = {
     ti: u32
 }
 
-export type Output = {
-    state: State,
-    branch: HashCase
-}
+export type Output = { state: State, branch: HashCase }
 
 export default function (in: Input): Output {
     const syms = in.state.symbols
 
-    const arr_idx = identifier({
-        state: in.state.context,
-        name: "arr_i"
-    })
+    const arr_idx = identifier({ state: in.state.context, name: "arr_i" })
 
-    const a_elem = subscript({
-        state: arr_idx.state,
-        target: in.a_id,
-        index: arr_idx.id
-    })
-
-    const b_elem = subscript({
-        state: a_elem.state,
-        target: in.b_id,
-        index: arr_idx.id
-    })
+    const a_elem = subscript({ state: arr_idx.state, target: in.a_id, index: arr_idx.id })
+    const b_elem = subscript({ state: a_elem.state, target: in.b_id, index: arr_idx.id })
 
     const call_elem = callId({
         state: {
@@ -54,10 +39,7 @@ export default function (in: Input): Output {
             valid: in.state.valid && b_elem.state.valid
         },
         name: "eqlAny",
-        arguments: [
-            a_elem.id,
-            b_elem.id
-        ]
+        arguments: [a_elem.id, b_elem.id]
     })
 
     const arr_neq = unary({
@@ -74,10 +56,7 @@ export default function (in: Input): Output {
 
     const arr_false_start = stmtPos(s_af_pre)
 
-    const af_ctx = result({
-        state: s_af_pre.context,
-        value: syms.no
-    })
+    const af_ctx = result({ state: s_af_pre.context, value: syms.no })
 
     const s_af: State = {
         ...s_af_pre,
@@ -117,19 +96,11 @@ export default function (in: Input): Output {
         value: next_arr_i.id
     })
 
-    const s_al: State = {
-        ...s_al1,
-        context: al2,
-        valid: s_al1.valid && al2.valid
-    }
+    const s_al: State = { ...s_al1, context: al2, valid: s_al1.valid && al2.valid }
 
     const arr_loop_count = stmtPos(s_al) - arr_loop_start
 
-    const a_len = field({
-        state: s_al.context,
-        target: in.a_id,
-        name: "len"
-    })
+    const a_len = field({ state: s_al.context, target: in.a_id, name: "len" })
 
     const arr_cond = binary({
         state: a_len.state,
@@ -153,11 +124,7 @@ export default function (in: Input): Output {
         value: syms.zero
     })
 
-    const s_ay1: State = {
-        ...s_ay_pre,
-        context: ay1,
-        valid: s_ay_pre.valid && ay1.valid
-    }
+    const s_ay1: State = { ...s_ay_pre, context: ay1, valid: s_ay_pre.valid && ay1.valid }
 
     const s_ay2 = whileLoop({
         state: s_ay1,
@@ -166,31 +133,16 @@ export default function (in: Input): Output {
         body_count: arr_loop_count
     })
 
-    const ay3 = result({
-        state: s_ay2.context,
-        value: syms.yes
-    })
+    const ay3 = result({ state: s_ay2.context, value: syms.yes })
 
-    const s_ay: State = {
-        ...s_ay2,
-        context: ay3,
-        valid: s_ay2.valid && ay3.valid
-    }
+    const s_ay: State = { ...s_ay2, context: ay3, valid: s_ay2.valid && ay3.valid }
 
     const arr_yes_count = stmtPos(s_ay) - arr_yes_start
 
-    const is_arr = tiTag({
-        state: s_ay,
-        ti: in.ti,
-        tag: "array"
-    })
+    const is_arr = tiTag({ state: s_ay, ti: in.ti, tag: "array" })
 
     return {
         state: is_arr.state,
-        branch: {
-            cond: is_arr.id,
-            yes_start: arr_yes_start,
-            yes_count: arr_yes_count
-        }
+        branch: { cond: is_arr.id, yes_start: arr_yes_start, yes_count: arr_yes_count }
     }
 }

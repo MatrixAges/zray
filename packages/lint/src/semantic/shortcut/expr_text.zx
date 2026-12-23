@@ -1,15 +1,9 @@
 import type { Span } from "@/source"
 import type { Input as LintInput } from "./model"
 
-export type Input = {
-    req: LintInput,
-    row: u64
-}
+export type Input = { req: LintInput, row: u64 }
 
-export type Output = {
-    span?: Span,
-    text: u8[]
-}
+export type Output = { span?: Span, text: u8[] }
 
 export default function (in: Input): Output {
     const { req, row } = in
@@ -29,10 +23,7 @@ export default function (in: Input): Output {
 
     const empty: u8[] = []
 
-    const text = loop({
-        pos: start,
-        out: empty
-    }, {
+    const text = loop({ pos: start, out: empty }, {
         while: state => state.pos < end,
         next: state => {
             const b = req.source[state.pos]
@@ -48,8 +39,5 @@ export default function (in: Input): Output {
         return: state => state.out
     })
 
-    return {
-        span: { start, end },
-        text
-    }
+    return { span: { start, end }, text }
 }

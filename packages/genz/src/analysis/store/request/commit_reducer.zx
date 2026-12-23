@@ -37,45 +37,17 @@ export default function (in: Input): Output {
         return in
     }
 
-    const ret_t = fallible({
-        state: in,
-        payload: in.unit
-    })
+    const ret_t = fallible({ state: in, payload: in.unit })
 
-    const any_t = primitive({
-        state: ret_t.state.context,
-        value: P.Anytype
-    })
+    const any_t = primitive({ state: ret_t.state.context, value: P.Anytype })
 
-    const bool_t = primitive({
-        state: any_t.state,
-        value: P.Bool
-    })
+    const bool_t = primitive({ state: any_t.state, value: P.Bool })
 
-    const no = boolean({
-        state: bool_t.state,
-        value: false
-    })
-
-    const map_id = identifier({
-        state: no.state,
-        name: "mapping"
-    })
-
-    const red_id = identifier({
-        state: map_id.state,
-        name: "reducer_fn"
-    })
-
-    const has_p = identifier({
-        state: red_id.state,
-        name: "has_payload"
-    })
-
-    const pay_id = identifier({
-        state: has_p.state,
-        name: "payload"
-    })
+    const no = boolean({ state: bool_t.state, value: false })
+    const map_id = identifier({ state: no.state, name: "mapping" })
+    const red_id = identifier({ state: map_id.state, name: "reducer_fn" })
+    const has_p = identifier({ state: red_id.state, name: "has_payload" })
+    const pay_id = identifier({ state: has_p.state, name: "payload" })
 
     const pay_t = builtin({
         state: pay_id.state,
@@ -89,17 +61,8 @@ export default function (in: Input): Output {
         arguments: [pay_t.id]
     })
 
-    const l_ptr_e = text({
-        state: ti_pay.state,
-        kind: K.EnumLiteral,
-        value: "pointer"
-    })
-
-    const l_one_e = text({
-        state: l_ptr_e.state,
-        kind: K.EnumLiteral,
-        value: "one"
-    })
+    const l_ptr_e = text({ state: ti_pay.state, kind: K.EnumLiteral, value: "pointer" })
+    const l_one_e = text({ state: l_ptr_e.state, kind: K.EnumLiteral, value: "one" })
 
     const is_ptr = binary({
         state: l_one_e.state,
@@ -108,17 +71,8 @@ export default function (in: Input): Output {
         right: l_ptr_e.id
     })
 
-    const ptr_f = field({
-        state: is_ptr.state,
-        target: ti_pay.id,
-        name: "pointer"
-    })
-
-    const ptr_sz = field({
-        state: ptr_f.state,
-        target: ptr_f.id,
-        name: "size"
-    })
+    const ptr_f = field({ state: is_ptr.state, target: ti_pay.id, name: "pointer" })
+    const ptr_sz = field({ state: ptr_f.state, target: ptr_f.id, name: "size" })
 
     const is_one = binary({
         state: ptr_sz.state,
@@ -141,15 +95,8 @@ export default function (in: Input): Output {
         right: is_one.id
     })
 
-    const ct_deref = comptime({
-        state: c1.state,
-        value: c1.id
-    })
-
-    const pay_deref = dereference({
-        state: ct_deref.state,
-        value: pay_id.id
-    })
+    const ct_deref = comptime({ state: c1.state, value: c1.id })
+    const pay_deref = dereference({ state: ct_deref.state, value: pay_id.id })
 
     const raw_pay = conditional({
         state: pay_deref.state,
@@ -172,18 +119,11 @@ export default function (in: Input): Output {
     const tra_call = call({
         state: tra_fn.state,
         callee: tra_fn.id,
-        arguments: [
-            red_id.id,
-            has_p.id
-        ],
+        arguments: [red_id.id, has_p.id],
         fallible: false
     })
 
-    const tra_apply = field({
-        state: tra_call.state,
-        target: tra_call.id,
-        name: "apply"
-    })
+    const tra_apply = field({ state: tra_call.state, target: tra_call.id, name: "apply" })
 
     const cam_call = invoke({
         state: tra_apply.state,
@@ -201,10 +141,7 @@ export default function (in: Input): Output {
         state: {
             ...ret_t.state,
             context: cam_call.state,
-            statements: result({
-                state: ret_t.state.statements,
-                value: cam_call.id
-            })
+            statements: result({ state: ret_t.state.statements, value: cam_call.id })
         },
         name: commit_reducer_mapped_name.bytes,
         names: [

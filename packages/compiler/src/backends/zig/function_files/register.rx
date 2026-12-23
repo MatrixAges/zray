@@ -7,27 +7,18 @@
 
     <If on={!$ctx.collect.valid}>
         <Return
-            value={{
-                valid: false,
-                files: []
-            }}
+            value={{ valid: false, files: [] }}
         />
     </If>
 
     <Call
         module="publication"
-        in={{
-            ...$in,
-            selected: $ctx.collect.selected
-        }}
+        in={{ ...$in, selected: $ctx.collect.selected }}
     />
 
     <Call
         fn="initializers"
-        in={{
-            source: $in.initializers,
-            files: $ctx.publication
-        }}
+        in={{ source: $in.initializers, files: $ctx.publication }}
     />
 
     <If on={$in.meta.is_not_null}>
@@ -48,10 +39,7 @@
 
         <Call
             fn="attach_meta"
-            in={[
-                $ctx.initializers,
-                $ctx.entry
-            ]}
+            in={[$ctx.initializers, $ctx.entry]}
         />
 
         <Return
@@ -65,9 +53,6 @@
     </If>
 
     <Return
-        value={{
-            valid: true,
-            files: $ctx.initializers
-        }}
+        value={{ valid: true, files: $ctx.initializers }}
     />
 </Module>

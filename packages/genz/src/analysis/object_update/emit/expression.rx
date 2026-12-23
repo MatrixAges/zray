@@ -29,10 +29,7 @@
             fn="../../expressions/aggregate/execute/object/fields"
             in={{
                 source: $in.receipt.work.fields.field_source,
-                prior: {
-                    ...$in.receipt.work.fields.fields,
-                    emit: $in.emit
-                },
+                prior: { ...$in.receipt.work.fields.fields, emit: $in.emit },
                 value: $in.receipt.value
             }}
         />
@@ -70,11 +67,7 @@
             <Return
                 value={{
                     emit: $in.emit,
-                    observed: {
-                        references: [],
-                        prior: [],
-                        span: 0
-                    }
+                    observed: { references: [], prior: [], span: 0 }
                 }}
             />
         </If>
@@ -84,11 +77,7 @@
         module="../../aggregate/operands/evaluate"
         in={{
             emit: $in.emit,
-            source: {
-                operands: $in.source.evaluation,
-                buffered: false,
-                observe: true
-            },
+            source: { operands: $in.source.evaluation, buffered: false, observe: true },
             progress: $in.operands
         }}
     />
@@ -96,10 +85,7 @@
     <If on={$ctx.evaluate.complete.is_not_null}>
         <Call
             fn="../../expressions/aggregate/execute/object/operands"
-            in={{
-                emit: $ctx.evaluate.emit,
-                evaluated: $ctx.evaluate.complete
-            }}
+            in={{ emit: $ctx.evaluate.emit, evaluated: $ctx.evaluate.complete }}
         />
 
         <Return
@@ -111,9 +97,6 @@
     </If>
 
     <Return
-        value={{
-            emit: $ctx.evaluate.emit,
-            operands: $ctx.evaluate.omit("emit")
-        }}
+        value={{ emit: $ctx.evaluate.emit, operands: $ctx.evaluate.omit("emit") }}
     />
 </Module>

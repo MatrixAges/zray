@@ -2,11 +2,7 @@ import integers from "std:integer"
 
 import type { Tarjan } from "./model"
 
-export type Input = {
-    active: bool[],
-    callees: u32[][],
-    tarjan: Tarjan
-}
+export type Input = { active: bool[], callees: u32[][], tarjan: Tarjan }
 
 export type Output = {
     bu_depth: u32[],
@@ -30,10 +26,7 @@ export default function (in: Input): Output {
 
     const empty_zeros: u32[] = []
 
-    const zeros: u32[] = loop({
-        out: empty_zeros,
-        i: 0
-    }, {
+    const zeros: u32[] = loop({ out: empty_zeros, i: 0 }, {
         while: s => s.i < count,
         next: s => {
             s.out = s.out.push(zero).value

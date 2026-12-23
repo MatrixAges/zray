@@ -9,11 +9,7 @@ import outputAliased from "../transfer/output_aliased"
 
 import type { Body } from "../levels"
 
-export type Input = {
-    body: Body,
-    results: u32[],
-    count: u64
-}
+export type Input = { body: Body, results: u32[], count: u64 }
 
 export type Output = Alias[]
 
@@ -31,7 +27,10 @@ export default function (in: Input): Output {
     const scan = loop({ index: 0, calls: false, complex: false }, {
         while: s => !s.complex && s.index < results.length,
         next: s => {
-            const node = peelResult({ ...source, expr_id: results[s.index] })
+            const node = peelResult({
+                ...source,
+                expr_id: results[s.index]
+            })
 
             if (expressions.kinds[node] == ExpressionKind.Call) {
                 s.calls = true
@@ -75,7 +74,10 @@ export default function (in: Input): Output {
     const flags = loop({ index: 0, flags: initial }, {
         while: s => s.index < results.length,
         next: s => {
-            const node = peelResult({ ...source, expr_id: results[s.index] })
+            const node = peelResult({
+                ...source,
+                expr_id: results[s.index]
+            })
             const kind = expressions.kinds[node]
             const lhs: u64 = expressions.lhs[node]
 

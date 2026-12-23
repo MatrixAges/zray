@@ -3,28 +3,15 @@ import selectColumn from "../../../core/list_column/select"
 import type { Rows as Output } from "core/constant/rows"
 import type { Constants } from "./model"
 
-export type Input = {
-    source: Constants,
-    row: u64,
-    count: u64
-}
+export type Input = { source: Constants, row: u64, count: u64 }
 
 export default function (in: Input): Output {
     const { source, row, count } = in
 
     return {
-        names: selectColumn({
-            source: source.names,
-            row
-        }),
-        types: selectColumn({
-            source: source.types,
-            row
-        }),
-        values: selectColumn({
-            source: source.values,
-            row
-        }),
+        names: selectColumn({ source: source.names, row }),
+        types: selectColumn({ source: source.types, row }),
+        values: selectColumn({ source: source.values, row }),
         count
     }
 }

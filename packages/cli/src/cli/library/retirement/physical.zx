@@ -2,27 +2,13 @@ import within from "../../native_sources/path/within"
 import { resolvePublicationPath } from "../../publication/file_metadata"
 import { absolute as isAbsolute, relativeFrom } from "../../standard/path"
 
-export type Input = {
-    root: string,
-    path: string,
-    separator: u8
-}
+export type Input = { root: string, path: string, separator: u8 }
 
-export type Output = {
-    path: string,
-    inside: bool
-}
+export type Output = { path: string, inside: bool }
 
 export default function (in: Input): Output {
-    const path = resolvePublicationPath([
-        in.path,
-        false
-    ])
-
-    const relative = relativeFrom([
-        in.root,
-        path
-    ])
+    const path = resolvePublicationPath([in.path, false])
+    const relative = relativeFrom([in.root, path])
 
     const inside = within({
         path: relative,
@@ -30,8 +16,5 @@ export default function (in: Input): Output {
         separator: in.separator
     })
 
-    return {
-        path,
-        inside
-    }
+    return { path, inside }
 }

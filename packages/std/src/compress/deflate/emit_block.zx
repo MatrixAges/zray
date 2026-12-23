@@ -24,20 +24,14 @@ export type Input = {
     is_final: bool
 }
 
-export type Output = {
-    bw: BitWriter,
-    scratch: EmitScratch
-}
+export type Output = { bw: BitWriter, scratch: EmitScratch }
 
 export default function emitBlock(in: Input): Output {
     const bad_freqs =
         in.scratch.litlen_freqs.length < 286 || in.scratch.dist_freqs.length < 30
 
     if (bad_freqs) {
-        return {
-            bw: in.bw,
-            scratch: in.scratch
-        }
+        return { bw: in.bw, scratch: in.scratch }
     }
 
     const clean_lit_freqs = loop({ idx: 0, arr: in.scratch.litlen_freqs }, {
@@ -122,14 +116,7 @@ export default function emitBlock(in: Input): Output {
             _ => emitStatic(in.bw, in.seqs, final_bit)
         }
 
-        return {
-            bw: next_bw,
-            scratch: {
-                ...in.scratch,
-                litlen_freqs,
-                dist_freqs
-            }
-        }
+        return { bw: next_bw, scratch: { ...in.scratch, litlen_freqs, dist_freqs } }
     }
 
     const hlit = buildHuffmanCode({
@@ -253,10 +240,7 @@ export default function emitBlock(in: Input): Output {
     }
 
     if (static_bits <= dynamic_bits) {
-        return {
-            bw: emitStatic(in.bw, in.seqs, final_bit),
-            scratch: next_scratch
-        }
+        return { bw: emitStatic(in.bw, in.seqs, final_bit), scratch: next_scratch }
     }
 
     const bw0 = putBits({ bw: in.bw, val: final_bit | 4, nbits: 3 })
@@ -310,10 +294,7 @@ export default function emitBlock(in: Input): Output {
         dist_lens: hdist.lens
     })
 
-    return {
-        bw: bw_done,
-        scratch: next_scratch
-    }
+    return { bw: bw_done, scratch: next_scratch }
 }
 
 function sumCost(freqs: u32[], lens: u8[], count: u64): u64 {

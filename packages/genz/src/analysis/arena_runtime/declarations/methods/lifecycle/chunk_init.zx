@@ -12,14 +12,8 @@ export default function (in: Input): Output {
     const chunk_struct = structType({
         state: in,
         fields: [
-            {
-                name: "next",
-                value: in.symbols.opt_chunk_ptr
-            },
-            {
-                name: "size",
-                value: in.symbols.usize_prim
-            }
+            { name: "next", value: in.symbols.opt_chunk_ptr },
+            { name: "size", value: in.symbols.usize_prim }
         ]
     })
 
@@ -30,18 +24,9 @@ export default function (in: Input): Output {
         exported: false
     })
 
-    const alloc_type = stdPath({
-        state: s1,
-        parts: [
-            "mem",
-            "Allocator"
-        ]
-    })
+    const alloc_type = stdPath({ state: s1, parts: ["mem", "Allocator"] })
 
-    const child_id = identifier({
-        state: alloc_type.state.context,
-        name: "child"
-    })
+    const child_id = identifier({ state: alloc_type.state.context, name: "child" })
 
     const s_init_pre: State = {
         ...alloc_type.state,
@@ -57,10 +42,7 @@ export default function (in: Input): Output {
         values: [child_id.id]
     })
 
-    const init_ret = result({
-        state: init_obj.state.context,
-        value: init_obj.id
-    })
+    const init_ret = result({ state: init_obj.state.context, value: init_obj.id })
 
     const s_init_post: State = {
         ...init_obj.state,
@@ -71,12 +53,7 @@ export default function (in: Input): Output {
     return addFn({
         state: s_init_post,
         name: "init",
-        params: [
-            {
-                name: "child",
-                value: alloc_type.id
-            }
-        ],
+        params: [{ name: "child", value: alloc_type.id }],
         return_type: in.symbols.this_type,
         body_start: init_start,
         body_count: stmtPos(s_init_post) - init_start,

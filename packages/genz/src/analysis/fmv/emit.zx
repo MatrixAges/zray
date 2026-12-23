@@ -41,10 +41,7 @@ export type Input = {
     fmv: Plan
 }
 
-export type Output = {
-    emit: EmitState,
-    block: Block
-}
+export type Output = { emit: EmitState, block: Block }
 
 export default function (in: Input): Output {
     const { signature, prelude_span, fmv } = in
@@ -72,10 +69,7 @@ export default function (in: Input): Output {
         name: arms_out.arm_names[0]
     })
 
-    const arm0_addr = address({
-        state: arm0_ref.state,
-        value: arm0_ref.id
-    })
+    const arm0_addr = address({ state: arm0_ref.state, value: arm0_ref.id })
 
     const fn_ptr_type = builtin({
         state: arm0_addr.state,
@@ -83,10 +77,7 @@ export default function (in: Input): Output {
         arguments: [arm0_addr.id]
     })
 
-    const sel_ref = identifier({
-        state: fn_ptr_type.state,
-        name: "_select".bytes
-    })
+    const sel_ref = identifier({ state: fn_ptr_type.state, name: "_select".bytes })
 
     const disp_fn = importPath({
         state: sel_ref.state,
@@ -118,11 +109,7 @@ export default function (in: Input): Output {
 
     const e2 = emitPublish({
         state: e1,
-        publication: {
-            declaration: {
-                functions: sel_out.functions
-            }
-        }
+        publication: { declaration: { functions: sel_out.functions } }
     }).state
 
     const e3 = emitPublish({
@@ -182,19 +169,11 @@ export default function (in: Input): Output {
         }
     }).state
 
-    const generated = fresh({
-        serial: emitOrigin(e4).serial,
-        prefix: "_fmv_"
-    })
+    const generated = fresh({ serial: emitOrigin(e4).serial, prefix: "_fmv_" })
 
     const fmv_pub = emitPublish({
         state: e4,
-        publication: {
-            fresh_name: {
-                text: generated.name,
-                serial: generated.serial
-            }
-        }
+        publication: { fresh_name: { text: generated.name, serial: generated.serial } }
     })
 
     const decl_pub = emitPublish({
@@ -214,10 +193,7 @@ export default function (in: Input): Output {
 
     const b0 = initialize(emitOrigin(decl_pub.state))
 
-    const fmv_ref = identifier({
-        state: b0,
-        name: decl_pub.name
-    })
+    const fmv_ref = identifier({ state: b0, name: decl_pub.name })
 
     const get_call = method({
         state: fmv_ref.state,
@@ -228,11 +204,7 @@ export default function (in: Input): Output {
 
     const args_init: u32[] = []
 
-    const arg_build = loop({
-        idx: 0,
-        state: get_call.state,
-        args: args_init
-    }, {
+    const arg_build = loop({ idx: 0, state: get_call.state, args: args_init }, {
         while: s => s.idx < arms_out.param_names.length,
         next: s => {
             const arg_id = identifier({
@@ -254,10 +226,7 @@ export default function (in: Input): Output {
         fallible: false
     })
 
-    const ret_stmt = result({
-        state: dispatch_call.state,
-        value: dispatch_call.id
-    })
+    const ret_stmt = result({ state: dispatch_call.state, value: dispatch_call.id })
 
     requireAllocation(ret_stmt.valid)
 
@@ -289,10 +258,7 @@ export default function (in: Input): Output {
         declarations: false
     })
 
-    return {
-        emit: total.emit,
-        block: unpackSpan(total.span)
-    }
+    return { emit: total.emit, block: unpackSpan(total.span) }
 }
 
 function findInputType(signature: Signature): u32 {
@@ -300,10 +266,7 @@ function findInputType(signature: Signature): u32 {
     const values = signature.parameters.value
     const fallback: u32 = values.length > 1 ? values[1] : 0
 
-    return loop({
-        idx: 0,
-        found: fallback
-    }, {
+    return loop({ idx: 0, found: fallback }, {
         while: s => s.idx < names.length,
         next: s => {
             if (bytes.equals(names[s.idx], "in".bytes)) {

@@ -6,24 +6,12 @@ import { standard_name, application_name, state_type, state_module } from "./con
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const names = [
-        standard_name,
-        application_name,
-        state_type
-    ]
-
-    const modules = [
-        standard_name,
-        application_name,
-        state_module
-    ]
+    const names = [standard_name, application_name, state_type]
+    const modules = [standard_name, application_name, state_module]
 
     const count = in.stateful ? names.length : names.length - 1
 
-    return loop({
-        state: in,
-        index: 0
-    }, {
+    return loop({ state: in, index: 0 }, {
         while: current => current.index < count,
         next: current => {
             const value = imported({

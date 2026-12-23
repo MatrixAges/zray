@@ -2,10 +2,7 @@ import row from "./row"
 
 import type { Input as Source, Chain, Plan as Output } from "../model"
 
-export type Input = {
-    source: Source,
-    chain: Chain
-}
+export type Input = { source: Source, chain: Chain }
 
 export default function (in: Input): Output {
     const plan: Output = {
@@ -19,10 +16,7 @@ export default function (in: Input): Output {
         valid: in.chain.valid
     }
 
-    return loop({
-        plan,
-        remaining: in.chain.nodes.length
-    }, {
+    return loop({ plan, remaining: in.chain.nodes.length }, {
         while: state => state.plan.valid && state.remaining.is_not_zero,
         next: state => {
             state.remaining -= 1

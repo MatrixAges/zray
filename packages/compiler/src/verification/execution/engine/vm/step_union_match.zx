@@ -7,11 +7,7 @@ import pushUnionArm from "./push_union_arm"
 
 import type { Frame, Vm } from "../model"
 
-export type Input = {
-    vm: Vm,
-    top: u64,
-    frame: Frame
-}
+export type Input = { vm: Vm, top: u64, frame: Frame }
 
 export type Output = Vm
 
@@ -28,10 +24,7 @@ export default function (in: Input): Output {
         return {
             ...vm,
             stack: vm.stack
-                .with(top, {
-                    ...f,
-                    stage: 1
-                })
+                .with(top, { ...f, stage: 1 })
                 .push(exprFrame({
                     active: f.active,
                     env: f.env,
@@ -44,10 +37,7 @@ export default function (in: Input): Output {
 
     const got = vm.evals[vm.evals.length - 1]
 
-    const vm1: Vm = {
-        ...vm,
-        evals: vm.evals.pop().value
-    }
+    const vm1: Vm = { ...vm, evals: vm.evals.pop().value }
 
     if (f.stage == 1) {
         const fb_id = exprs.extra[first + 1]
@@ -127,10 +117,7 @@ export default function (in: Input): Output {
 
     const arm_safe = conjoin({
         left: f.safe_a,
-        right: implies({
-            cond: f.text_a,
-            body: got.safe
-        })
+        right: implies({ cond: f.text_a, body: got.safe })
     })
 
     const merged = match f.has_val {
@@ -140,25 +127,16 @@ export default function (in: Input): Output {
             yes: got.value,
             no: f.val_b
         }),
-        _ => {
-            pool: vm1.state.pool,
-            id: got.value
-        }
+        _ => { pool: vm1.state.pool, id: got.value }
     }
 
-    const vm2: Vm = {
-        ...vm1,
-        state.pool: merged.pool
-    }
+    const vm2: Vm = { ...vm1, state.pool: merged.pool }
 
     if (f.index.is_zero) {
         const final_safe = match f.flag {
             true => conjoin({
                 left: arm_safe,
-                right: implies({
-                    cond: negate(f.text_b),
-                    body: f.safe_b
-                })
+                right: implies({ cond: negate(f.text_b), body: f.safe_b })
             }),
             _ => arm_safe
         }
@@ -166,10 +144,7 @@ export default function (in: Input): Output {
         return {
             ...vm2,
             stack: vm2.stack.pop().value,
-            evals: vm2.evals.push({
-                value: merged.id,
-                safe: final_safe
-            }).value
+            evals: vm2.evals.push({ value: merged.id, safe: final_safe }).value
         }
     }
 

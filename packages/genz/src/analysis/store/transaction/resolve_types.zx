@@ -6,19 +6,12 @@ import { Representation } from "@/ast/builder/types"
 import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Types as Input } from "./declare"
 
-export type Output = {
-    emit: EmitState,
-    values: u32[]
-}
+export type Output = { emit: EmitState, values: u32[] }
 
 export default function (in: Input): Output {
     const values_init: u32[] = []
 
-    return loop({
-        emit: in.emit,
-        index: 0,
-        values: values_init
-    }, {
+    return loop({ emit: in.emit, index: 0, values: values_init }, {
         while: state => state.index < in.ids.length,
         next: state => {
             const mat = emitMaterialize({

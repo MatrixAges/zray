@@ -20,10 +20,7 @@ export type Output = Point[]
 export default function (in: Input): Output {
     const roots: Point[] = []
 
-    return loop({
-        roots,
-        index: 0
-    }, {
+    return loop({ roots, index: 0 }, {
         while: state => state.index < in.body.expressions.kinds.length,
         next: state => {
             const expressions = in.body.expressions
@@ -112,10 +109,7 @@ export default function (in: Input): Output {
 
                     const values = in.written[callee]
 
-                    const loop_initial = {
-                        roots: state.roots,
-                        slot: 0
-                    }
+                    const loop_initial = { roots: state.roots, slot: 0 }
 
                     const loop_scope = {
                         values,

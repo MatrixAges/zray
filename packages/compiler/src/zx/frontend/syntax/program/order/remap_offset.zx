@@ -11,10 +11,7 @@ export type Input = {
 export type Output = u64
 
 export default function (in: Input): Output {
-    const idx = loop({
-        low: 0,
-        high: in.edits.length
-    }, {
+    const idx = loop({ low: 0, high: in.edits.length }, {
         while: state => state.low < state.high,
         next: state => {
             const mid = state.low + (state.high - state.low) / 2

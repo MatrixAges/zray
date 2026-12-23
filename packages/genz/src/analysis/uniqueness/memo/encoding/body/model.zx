@@ -8,29 +8,14 @@ export type Growth = {
     renewed_wants: ListColumn
 }
 
-export type Rows = Growth & {
-    identities: u8[],
-    empty_identity: u8[],
-    callees: u32[][],
-}
+export type Rows = Growth & { identities: u8[], empty_identity: u8[], callees: u32[][] }
 
-export type Summaries = Key.Pick(
-    "called_outputs",
-    "called_input_wants",
-    "output_wants"
-) & {
-    inputs: u8[][]
-}
+export type Summaries = Key.Pick("called_outputs", "called_input_wants", "output_wants") &
+    { inputs: u8[][] }
 
-export type Body = {
-    rows: Rows,
-    summaries: Summaries,
-    index: u64
-}
+export type Body = { rows: Rows, summaries: Summaries, index: u64 }
 
-export type Probe = Body & Target & Key.Pick("kind") & {
-    persistent: bool
-}
+export type Probe = Body & Target & Key.Pick("kind") & { persistent: bool }
 
 export type Fields = Key.Pick(
     "identity",

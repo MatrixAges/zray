@@ -4,15 +4,9 @@ import type { Span } from "@/zx/frontend/lexer"
 import type { Tree } from "../../body"
 import type { Output as StatementRow } from "./statement"
 
-export type Input = {
-    source: string,
-    blocks: Tree
-}
+export type Input = { source: string, blocks: Tree }
 
-export type Row = {
-    span: Span,
-    statements: StatementRow[]
-}
+export type Row = { span: Span, statements: StatementRow[] }
 
 export type Output = Row[]
 
@@ -21,28 +15,18 @@ export default function (in: Input): Output {
 
     const rows: Row[] = []
 
-    return loop({
-        block_index: 0,
-        rows
-    }, {
+    return loop({ block_index: 0, rows }, {
         while: outer => outer.block_index < blocks.blocks.length,
         next: outer => {
             const block = blocks.blocks[outer.block_index]
             const items: StatementRow[] = []
 
-            const statements = loop({
-                index: 0,
-                items
-            }, {
+            const statements = loop({ index: 0, items }, {
                 while: state => state.index < block.count,
                 next: state => {
                     const id: u64 = blocks.extra_data[block.head + state.index]
 
-                    const statement = readStatement({
-                        source,
-                        blocks,
-                        index: id
-                    })
+                    const statement = readStatement({ source, blocks, index: id })
 
                     state.items = state.items.push(statement).value
                     state.index += 1
@@ -50,10 +34,7 @@ export default function (in: Input): Output {
                 return: state => state.items
             })
 
-            outer.rows = outer.rows.push({
-                span: block.span,
-                statements
-            }).value
+            outer.rows = outer.rows.push({ span: block.span, statements }).value
             outer.block_index += 1
         },
         return: outer => outer.rows

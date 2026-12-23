@@ -1,9 +1,6 @@
 import { unset_binding } from "../model"
 
-export type Input = {
-    count: u64,
-    arg: u32
-}
+export type Input = { count: u64, arg: u32 }
 
 export type Output = u32[]
 
@@ -14,10 +11,7 @@ export default function (in: Input): Output {
         return empty
     }
 
-    return loop({
-        i: 0,
-        arr: empty
-    }, {
+    return loop({ i: 0, arr: empty }, {
         while: s => s.i < in.count,
         next: s => {
             s.arr = s.arr.push(s.i.is_zero ? in.arg : unset_binding).value

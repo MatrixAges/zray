@@ -119,14 +119,11 @@ export default function (in: Input): Output {
         return {
             buf: init_ref.buf,
             ver: ver + 1,
-            next_curs: copy(task.cur_exprs).with(u0, {
-                base_name: cur_name,
-                field_name: ""
-            }),
-            child_drafts: copy(empty_drafts).with(u0, {
-                base_name: dp,
-                field_name: ""
-            }),
+            next_curs: copy(task.cur_exprs).with(
+                u0,
+                { base_name: cur_name, field_name: "" }
+            ),
+            child_drafts: copy(empty_drafts).with(u0, { base_name: dp, field_name: "" }),
             child_curs: empty_curs,
             child_later: empty_later,
             draft_wrap: {
@@ -175,10 +172,7 @@ export default function (in: Input): Output {
 function mapDraftNames(refs: ExprRef[]): string[] {
     const empty_s: string[] = []
 
-    return loop({
-        pos: 0,
-        out: empty_s
-    }, {
+    return loop({ pos: 0, out: empty_s }, {
         while: c => c.pos < refs.length,
         next: c => {
             c.out = c.out.push(refs[c.pos].base_name).value
@@ -191,16 +185,10 @@ function mapDraftNames(refs: ExprRef[]): string[] {
 function initEmptyRefs(len: u64): ExprRef[] {
     const empty: ExprRef[] = []
 
-    return loop({
-        pos: 0,
-        out: empty
-    }, {
+    return loop({ pos: 0, out: empty }, {
         while: c => c.pos < len,
         next: c => {
-            c.out = c.out.push({
-                base_name: "",
-                field_name: ""
-            }).value
+            c.out = c.out.push({ base_name: "", field_name: "" }).value
             c.pos += 1
         },
         return: c => c.out
@@ -210,10 +198,7 @@ function initEmptyRefs(len: u64): ExprRef[] {
 function initBools(len: u64): bool[] {
     const empty: bool[] = []
 
-    return loop({
-        pos: 0,
-        out: empty
-    }, {
+    return loop({ pos: 0, out: empty }, {
         while: c => c.pos < len,
         next: c => {
             c.out = c.out.push(false).value
@@ -275,18 +260,9 @@ function buildMultiInit(req: {
             })
 
             st.buf = cp.buf
-            st.fields = st.fields.push({
-                name: `__s_${u}`,
-                value: cp.id
-            }).value
-            st.child_drafts[u] = {
-                base_name: req.dp,
-                field_name: `__s_${u}`
-            }
-            st.next_curs[u] = {
-                base_name: req.cur_name,
-                field_name: `__s_${u}`
-            }
+            st.fields = st.fields.push({ name: `__s_${u}`, value: cp.id }).value
+            st.child_drafts[u] = { base_name: req.dp, field_name: `__s_${u}` }
+            st.next_curs[u] = { base_name: req.cur_name, field_name: `__s_${u}` }
 
             const uncond = nextUncondSetter({
                 blocks: req.blocks,
@@ -301,11 +277,7 @@ function buildMultiInit(req: {
         }
     })
 
-    const obj = exprObj({
-        buf: agg.buf,
-        fields: agg.fields,
-        span: req.span
-    })
+    const obj = exprObj({ buf: agg.buf, fields: agg.fields, span: req.span })
 
     return {
         buf: obj.buf,

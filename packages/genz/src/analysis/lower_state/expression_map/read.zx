@@ -5,17 +5,11 @@ import type { ReadInput as Input, ReadResult as Output } from "./model"
 export default function (in: Input): Output {
     const value = match {
         in.probe.checked => in.probe.value,
-        _ => get({
-            map: in.map,
-            key: in.key
-        })
+        _ => get({ map: in.map, key: in.key })
     }
 
     if (value.is_null) {
-        return {
-            value: null,
-            reads: in.reads
-        }
+        return { value: null, reads: in.reads }
     }
 
     const index: u64 = in.key
@@ -25,8 +19,5 @@ export default function (in: Input): Output {
         _ => in.reads
     }
 
-    return {
-        value,
-        reads: next_reads
-    }
+    return { value, reads: next_reads }
 }

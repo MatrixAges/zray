@@ -11,17 +11,9 @@ import {
 import type { Span } from "@/zx/frontend/lexer"
 import type { Prepared } from "../../model"
 
-export type Input = {
-    state: Prepared,
-    value: u32,
-    span: Span
-}
+export type Input = { state: Prepared, value: u32, span: Span }
 
-export type Output = {
-    state: Prepared,
-    value: u32,
-    folded: bool
-}
+export type Output = { state: Prepared, value: u32, folded: bool }
 
 export default function (in: Input): Output {
     const kind = in.state.local.expressions.kinds[in.value]
@@ -39,52 +31,27 @@ export default function (in: Input): Output {
     )
 
     if (atom) {
-        return {
-            state: in.state,
-            value: in.value,
-            folded: true
-        }
+        return { state: in.state, value: in.value, folded: true }
     }
 
-    const request = {
-        expressions: in.state.local.expressions,
-        root: in.value
-    }
+    const request = { expressions: in.state.local.expressions, root: in.value }
 
     const closed = closure(request)
 
     if (closed.message.is_not_empty) {
-        return {
-            state: in.state,
-            value: in.value,
-            folded: false
-        }
+        return { state: in.state, value: in.value, folded: false }
     }
 
-    const walked = walk({
-        input: request,
-        cursor: initial(request)
-    })
+    const walked = walk({ input: request, cursor: initial(request) })
 
-    const published = publish({
-        input: request,
-        cursor: walked
-    })
+    const published = publish({ input: request, cursor: walked })
 
     if (published.diagnostic.message.is_not_empty || published.value.is_null) {
-        return {
-            state: in.state,
-            value: in.value,
-            folded: false
-        }
+        return { state: in.state, value: in.value, folded: false }
     }
 
     if (published.value.kind == ExpressionKind.List) {
-        return {
-            state: in.state,
-            value: in.value,
-            folded: false
-        }
+        return { state: in.state, value: in.value, folded: false }
     }
 
     const materialized = materialize({
@@ -93,9 +60,5 @@ export default function (in: Input): Output {
         span: in.span
     })
 
-    return {
-        state: materialized.state,
-        value: materialized.value,
-        folded: true
-    }
+    return { state: materialized.state, value: materialized.value, folded: true }
 }

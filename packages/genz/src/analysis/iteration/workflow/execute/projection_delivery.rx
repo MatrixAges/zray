@@ -10,10 +10,7 @@
                 fn="await_projection_outcome"
                 in={[
                     $in.destination,
-                    {
-                        emit: $in.result.emit,
-                        work: $in.result.state.Work
-                    }
+                    { emit: $in.result.emit, work: $in.result.state.Work }
                 ]}
             />
 
@@ -25,20 +22,14 @@
                 <Case value={Flow.ProjectionDestination.Guard}>
                     <Call
                         fn="destination/unwrap_guard"
-                        in={[
-                            $in.source,
-                            $in.destination.Guard
-                        ]}
+                        in={[$in.source, $in.destination.Guard]}
                     />
 
                     <Call
                         module="guard_projected"
                         in={[
                             $ctx.unwrap_guard,
-                            {
-                                emit: $in.result.emit,
-                                ...$in.result.state.Applied
-                            }
+                            { emit: $in.result.emit, ...$in.result.state.Applied }
                         ]}
                     />
 
@@ -48,10 +39,7 @@
                 <Case value={Flow.ProjectionDestination.Finish}>
                     <Call
                         fn="destination/unwrap_finish"
-                        in={[
-                            $in.source,
-                            $in.destination.Finish
-                        ]}
+                        in={[$in.source, $in.destination.Finish]}
                     />
 
                     <Call fn="../../transfer/history/empty" in={{}} />
@@ -96,10 +84,7 @@
                 <Case value={Flow.ProjectionDestination.Skipped}>
                     <Call
                         fn="destination/unwrap_skipped"
-                        in={[
-                            $in.source,
-                            $in.destination.Skipped
-                        ]}
+                        in={[$in.source, $in.destination.Skipped]}
                     />
 
                     <Call
@@ -142,9 +127,7 @@
 
         <Case value={Result.DispatchState.Empty}>
             <Return
-                value={{
-                    emit: $in.result.emit
-                }}
+                value={{ emit: $in.result.emit }}
             />
         </Case>
     </Switch>

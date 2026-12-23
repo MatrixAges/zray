@@ -13,19 +13,13 @@ export type Input = {
     unboxed: bool
 }
 
-export type Output = {
-    emit: EmitState,
-    value: u32
-}
+export type Output = { emit: EmitState, value: u32 }
 
 export default function (in: Input): Output {
     const value = requireRow(in.value)
 
     if (in.unboxed) {
-        return {
-            emit: in.emit,
-            value
-        }
+        return { emit: in.emit, value }
     }
 
     const converted = convertStateValue({
@@ -37,8 +31,5 @@ export default function (in: Input): Output {
         ownership: null
     })
 
-    return {
-        emit: converted.state,
-        value: converted.conversion.root
-    }
+    return { emit: converted.state, value: converted.conversion.root }
 }

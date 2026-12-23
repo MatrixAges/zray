@@ -4,10 +4,7 @@ import subset from "./subset"
 
 import type { DenseDfa, Nfa } from "../model"
 
-export type Input = {
-    fwd_nfa: Nfa,
-    rev_nfa?: Nfa
-}
+export type Input = { fwd_nfa: Nfa, rev_nfa?: Nfa }
 
 export type Output = DenseDfa?
 
@@ -24,10 +21,7 @@ export default function compile(in: Input): Output {
         }
     }
 
-    const eq = equivClasses({
-        fwd_nfa: fwd,
-        rev_nfa: in.rev_nfa
-    })
+    const eq = equivClasses({ fwd_nfa: fwd, rev_nfa: in.rev_nfa })
 
     const unanchored_tbl = subset({
         nfa: fwd,
@@ -95,11 +89,7 @@ export default function compile(in: Input): Output {
     }
 }
 
-function computeResetClasses(
-    trans: u16[],
-    accept: bool[],
-    num_classes: u64
-): bool[] {
+function computeResetClasses(trans: u16[], accept: bool[], num_classes: u64): bool[] {
     const init = Array.filled(num_classes, false)
 
     if (accept[0]) {

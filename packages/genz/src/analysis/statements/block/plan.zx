@@ -25,11 +25,7 @@ export default function (in: Input): Output {
     const stores = in.mode == StoreMode.orchestration && in.store_count.is_not_zero
     const empty: u8[] = []
 
-    return loop({
-        index: 0,
-        previous_store: false,
-        routes: empty
-    }, {
+    return loop({ index: 0, previous_store: false, routes: empty }, {
         while: state => state.index < in.count,
         next: state => {
             const row = in.first + state.index

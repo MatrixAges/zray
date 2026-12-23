@@ -110,13 +110,11 @@ export default function (in: Input): Output {
         "valid"
     )
 
-    const cmp8 = byteSwapCmp(
-        {
-            state: { ...work0, statements: w8.state },
-            type_expr: syms.u64_prim,
-            len: syms.eight
-        }
-    )
+    const cmp8 = byteSwapCmp({
+        state: { ...work0, statements: w8.state },
+        type_expr: syms.u64_prim,
+        len: syms.eight
+    })
 
     const step8 = stepAdd({ state: cmp8, step: syms.eight })
 
@@ -128,35 +126,27 @@ export default function (in: Input): Output {
 
     const sc4 = open(loop8.state)
 
-    const cmp4 = byteSwapCmp(
-        {
-            state: { ...step8, statements: sc4.state },
-            type_expr: syms.u32_prim,
-            len: syms.four
-        }
-    )
+    const cmp4 = byteSwapCmp({
+        state: { ...step8, statements: sc4.state },
+        type_expr: syms.u32_prim,
+        len: syms.four
+    })
 
     const step4 = stepAdd({ state: cmp4, step: syms.four })
 
-    const br4 = branch(
-        { scope: { ...sc4, state: step4.statements }, condition: ge_4.id }
-    )
+    const br4 = branch({ scope: { ...sc4, state: step4.statements }, condition: ge_4.id })
 
     const sc2 = open(br4)
 
-    const cmp2 = byteSwapCmp(
-        {
-            state: { ...step4, statements: sc2.state },
-            type_expr: syms.u16_prim,
-            len: syms.two
-        }
-    )
+    const cmp2 = byteSwapCmp({
+        state: { ...step4, statements: sc2.state },
+        type_expr: syms.u16_prim,
+        len: syms.two
+    })
 
     const step2 = stepAdd({ state: cmp2, step: syms.two })
 
-    const br2 = branch(
-        { scope: { ...sc2, state: step2.statements }, condition: ge_2.id }
-    )
+    const br2 = branch({ scope: { ...sc2, state: step2.statements }, condition: ge_2.id })
 
     const sc1 = open(br2)
 
@@ -168,15 +158,17 @@ export default function (in: Input): Output {
         byte_lt: byte_lt.id
     })
 
-    const br1 = branch(
-        { scope: { ...sc1, state: tail1.statements }, condition: i_lt_n.id }
-    )
+    const br1 = branch({
+        scope: { ...sc1, state: tail1.statements },
+        condition: i_lt_n.id
+    })
 
     const ret_simd = result({ state: br1, value: syms.len_lt })
 
-    const br_simd = branch(
-        { scope: { ...sc_simd, state: ret_simd }, condition: simd_ct.id }
-    )
+    const br_simd = branch({
+        scope: { ...sc_simd, state: ret_simd },
+        condition: simd_ct.id
+    })
 
     const w_byte = open(br_simd)
 
@@ -222,10 +214,7 @@ export default function (in: Input): Output {
     })
 }
 
-function stepAdd(req: {
-    state: Work,
-    step: u32
-}): Work {
+function stepAdd(req: { state: Work, step: u32 }): Work {
     const syms = req.state.symbols
 
     const added = binary({
@@ -272,9 +261,5 @@ function cmpByteTail(req: {
 
     const g = guard({ state: b_bc, condition: req.byte_neq, value: req.byte_lt })
 
-    return {
-        ...req.state,
-        statements: g,
-        valid: req.state.valid && g.valid
-    }
+    return { ...req.state, statements: g, valid: req.state.valid && g.valid }
 }

@@ -9,16 +9,8 @@
         fn="../rows.collectSpans"
         in={{
             emit: $in.emit,
-            starts: [
-                $in.comparator,
-                $in.ordering,
-                $in.sort
-            ],
-            counts: [
-                1,
-                1,
-                1
-            ],
+            starts: [$in.comparator, $in.ordering, $in.sort],
+            counts: [1, 1, 1],
             parts: [],
             last: 0,
             at_tail: false,
@@ -28,11 +20,7 @@
 
     <Call
         fn="../publish"
-        in={[
-            $in.name,
-            $ctx.collectSpans.emit.log.expr_count,
-            $ctx.collectSpans.span
-        ]}
+        in={[$in.name, $ctx.collectSpans.emit.log.expr_count, $ctx.collectSpans.span]}
     />
 
     <Call fn="../rows.requireAllocation" in={$ctx.publish.valid} />
@@ -45,9 +33,7 @@
                 expression: {
                     source: $ctx.publish.expressions,
                     ownership: AST.AstPayloadOwnership.BorrowingText,
-                    details: {
-                        extensions: $ctx.publish.extensions
-                    }
+                    details: { extensions: $ctx.publish.extensions }
                 },
                 declaration: {
                     constants: $ctx.publish.declarations.omit("tags"),

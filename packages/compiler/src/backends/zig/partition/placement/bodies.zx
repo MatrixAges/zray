@@ -2,21 +2,14 @@ import bodyGroup from "./body_group"
 
 import type { File, State } from "./model"
 
-export type Input = {
-    files: State,
-    prefixes: string[],
-    members: u32[][]
-}
+export type Input = { files: State, prefixes: string[], members: u32[][] }
 
 export type Output = File[]
 
 export default function (in: Input): Output {
     const empty: File[] = []
 
-    return loop({
-        scope: 0,
-        files: empty
-    }, {
+    return loop({ scope: 0, files: empty }, {
         while: state => state.scope < in.members.length,
         next: state => {
             state.files = bodyGroup({

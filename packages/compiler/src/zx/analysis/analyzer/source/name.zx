@@ -6,11 +6,7 @@ import { NameKind } from "./state/model"
 import type { Name } from "../../semantic/resolving/source"
 import type { Source } from "../expressions"
 
-export type Input = {
-    source: Source,
-    kind: NameKind,
-    index: u64
-}
+export type Input = { source: Source, kind: NameKind, index: u64 }
 
 export type Output = Name
 
@@ -28,20 +24,13 @@ export default function (in: Input): Output {
         in.kind == NameKind.Destructure &&
             in.source.blocks.names[in.index].kind == PatternKind.Hole
     ) {
-        return {
-            text: "_",
-            start: span.start,
-            end: span.end
-        }
+        return { text: "_", start: span.start, end: span.end }
     }
 
     const native = in.source.native
 
     if (native.is_null) {
-        return text({
-            source: in.source.bytes,
-            span
-        })
+        return text({ source: in.source.bytes, span })
     }
 
     const value = match (in.kind) {
@@ -53,9 +42,5 @@ export default function (in: Input): Output {
         _ => native.text.destructure_names[in.index],
     }
 
-    return {
-        text: value,
-        start: span.start,
-        end: span.end
-    }
+    return { text: value, start: span.start, end: span.end }
 }

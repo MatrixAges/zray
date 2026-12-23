@@ -20,11 +20,7 @@ export default function (in: Input): Output {
     const token = current(in)
 
     if (token.kind == Kind.Eof) {
-        return fail({
-            state: in,
-            code: "syntax",
-            message: "expected }"
-        })
+        return fail({ state: in, code: "syntax", message: "expected }" })
     }
 
     if (token.symbol == Symbol.CloseBrace) {
@@ -35,11 +31,7 @@ export default function (in: Input): Output {
     const valid_span = sp.start < sp.end && sp.end <= in.source.length
 
     if (token.kind != Kind.Identifier || !valid_span) {
-        return fail({
-            state: in,
-            code: "syntax",
-            message: "expected ref property or }"
-        })
+        return fail({ state: in, code: "syntax", message: "expected ref property or }" })
     }
 
     const word = in.source.slice(sp.start, sp.end)
@@ -55,10 +47,7 @@ export default function (in: Input): Output {
         }
 
         return advance({
-            state: {
-                ...in,
-                control.current_ref_field: 1
-            },
+            state: { ...in, control.current_ref_field: 1 },
             phase: Phase.RefColon,
             count: 1
         })
@@ -74,10 +63,7 @@ export default function (in: Input): Output {
         }
 
         return advance({
-            state: {
-                ...in,
-                control.current_ref_field: 2
-            },
+            state: { ...in, control.current_ref_field: 2 },
             phase: Phase.RefColon,
             count: 1
         })
@@ -93,10 +79,7 @@ export default function (in: Input): Output {
         }
 
         return advance({
-            state: {
-                ...in,
-                control.current_ref_field: 3
-            },
+            state: { ...in, control.current_ref_field: 3 },
             phase: Phase.RefColon,
             count: 1
         })
@@ -149,10 +132,7 @@ function closeRef(state: NativeState, close_end: u64): NativeState {
 
     const declaration: Declaration = {
         name: current_ref.name,
-        span: {
-            start: current_ref.name.start,
-            end: close_end
-        },
+        span: { start: current_ref.name.start, end: close_end },
         enumeration: false,
         capability: false,
         hook: false,

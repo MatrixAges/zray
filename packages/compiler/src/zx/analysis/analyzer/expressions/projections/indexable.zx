@@ -5,11 +5,7 @@ import row from "core/type_table/row"
 import type { Span } from "@/zx/frontend/lexer"
 import type { Prepared } from "../../model"
 
-export type Input = {
-    state: Prepared,
-    target: u32,
-    span: Span
-}
+export type Input = { state: Prepared, target: u32, span: Span }
 
 export type Output = Prepared
 
@@ -17,10 +13,7 @@ export default function (in: Input): Output {
     const type_id = in.state.local.expressions.types[in.target]
 
     const target = row({
-        tables: {
-            base: in.state.types.context.base,
-            delta: in.state.types.delta
-        },
+        tables: { base: in.state.types.context.base, delta: in.state.types.delta },
         id: type_id
     })
 

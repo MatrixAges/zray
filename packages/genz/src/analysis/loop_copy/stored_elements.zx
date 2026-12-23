@@ -8,16 +8,9 @@ import {
 
 import type { Expressions } from "core/expression_table/model"
 
-export type Input = {
-    expressions: Expressions,
-    node: u32,
-    slot: u32
-}
+export type Input = { expressions: Expressions, node: u32, slot: u32 }
 
-export type Output = {
-    elements: u32[],
-    sources: u32[]
-}
+export type Output = { elements: u32[], sources: u32[] }
 
 export default function (in: Input): Output {
     const { expressions, node } = in
@@ -47,9 +40,18 @@ export default function (in: Input): Output {
 
     if (kind == ExpressionKind.Transform) {
         return match decodeTransformKind(extra[off]) {
-            TransformKind.Map => { ...empty, elements: [extra[off + 2]] },
-            TransformKind.Filter => { ...empty, sources: [extra[off + 1]] },
-            TransformKind.Sort => { ...empty, sources: [extra[off + 1]] },
+            TransformKind.Map => {
+                ...empty,
+                elements: [extra[off + 2]]
+            },
+            TransformKind.Filter => {
+                ...empty,
+                sources: [extra[off + 1]]
+            },
+            TransformKind.Sort => {
+                ...empty,
+                sources: [extra[off + 1]]
+            },
             _ => empty
         }
     }
@@ -87,7 +89,13 @@ export default function (in: Input): Output {
     if (combines || operation == CollectionKind.Splice) {
         const index: u64 = operation == CollectionKind.Splice ? 2 : 0
 
-        return { ...empty, sources: [target, args[index]] }
+        return {
+            ...empty,
+            sources: [
+                target,
+                args[index]
+            ]
+        }
     }
 
     return original

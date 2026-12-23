@@ -1,15 +1,9 @@
 import type { MarkColumns, ReadColumns } from "./columns"
 import type { SettlementRecord } from "./model"
 
-export type NormalizedGrowth = {
-    keys: u32[],
-    wants: u8[]
-}
+export type NormalizedGrowth = { keys: u32[], wants: u8[] }
 
-export type RenewedGrowth = {
-    keys: u64[],
-    wants: u8[]
-}
+export type RenewedGrowth = { keys: u64[], wants: u8[] }
 
 export type Input = {
     settlement?: SettlementRecord,
@@ -57,17 +51,11 @@ export default function (in: Input): Output {
         },
         normalized: match {
             normalized.is_null => null,
-            _ => {
-                keys: copy(normalized.keys),
-                wants: copy(normalized.wants)
-            }
+            _ => { keys: copy(normalized.keys), wants: copy(normalized.wants) }
         },
         renewed: match {
             renewed.is_null => null,
-            _ => {
-                keys: copy(renewed.keys),
-                wants: copy(renewed.wants)
-            }
+            _ => { keys: copy(renewed.keys), wants: copy(renewed.wants) }
         }
     }
 }

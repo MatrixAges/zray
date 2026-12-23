@@ -10,36 +10,19 @@ export default function (in: Input): Output {
     const source_count: u64 = in.source.count
     const count = source_count + 1
 
-    const stubs = group({
-        keys: in.state.stubs_keys,
-        scopes: count
-    })
-
-    const copies = group({
-        keys: in.state.copies_keys,
-        scopes: count
-    })
-
-    const all_exports = group({
-        keys: in.state.exports_keys,
-        scopes: 1
-    })
+    const stubs = group({ keys: in.state.stubs_keys, scopes: count })
+    const copies = group({ keys: in.state.copies_keys, scopes: count })
+    const all_exports = group({ keys: in.state.exports_keys, scopes: 1 })
 
     const empty: Scope[] = []
 
-    const scopes = loop({
-        result: empty,
-        scope: 0
-    }, {
+    const scopes = loop({ result: empty, scope: 0 }, {
         while: current => current.scope < count,
         next: current => {
             const start = copies.starts[current.scope]
             const end = copies.starts[current.scope + 1]
             const values: u32[] = []
-            const selected = loop({
-                values,
-                position: start
-            }, {
+            const selected = loop({ values, position: start }, {
                 while: item => item.position < end,
                 next: item => {
                     const index = copies.order[item.position]

@@ -4,11 +4,7 @@ import row from "core/type_table/row"
 
 import type { Types } from "@/zx/analysis/analyzer/types/state/model"
 
-export type Input = {
-    tables: Types,
-    expected?: u32,
-    name: string
-}
+export type Input = { tables: Types, expected?: u32, name: string }
 
 export type Output = u32?
 
@@ -17,15 +13,9 @@ export default function (in: Input): Output {
         return null
     }
 
-    const tables = {
-        base: in.tables.context.base,
-        delta: in.tables.delta
-    }
+    const tables = { base: in.tables.context.base, delta: in.tables.delta }
 
-    const expected_row = row({
-        tables,
-        id: in.expected
-    })
+    const expected_row = row({ tables, id: in.expected })
 
     if (expected_row.kind != Kind.Object) {
         return null

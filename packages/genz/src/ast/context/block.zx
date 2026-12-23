@@ -16,10 +16,7 @@ export type Output = Node
 
 export default function (in: Input): Output {
     if (in.state.statements.tags.length == in.first) {
-        return {
-            id: in.value,
-            state: in.state
-        }
+        return { id: in.value, state: in.state }
     }
 
     const statements = breakValue({
@@ -34,9 +31,7 @@ export default function (in: Input): Output {
         base: in.state.source.expression_base,
         label: in.label,
         start:
-            integers.narrow(
-                in.state.source.statement_base + in.first
-            ),
+            integers.narrow(in.state.source.statement_base + in.first),
         count: integers.narrow(statements.table.tags.length - in.first)
     })
 

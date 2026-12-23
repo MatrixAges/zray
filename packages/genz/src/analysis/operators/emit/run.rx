@@ -11,10 +11,7 @@
     >
         <Call
             fn="equality_input"
-            in={[
-                $in,
-                $ctx.classify
-            ]}
+            in={[$in, $ctx.classify]}
         />
 
         <Call module="../../comparison/equality/build" />
@@ -22,10 +19,7 @@
         <If on={$ctx.classify.mode == Operator.Mode.NotEqual}>
             <Call
                 fn="../negate"
-                in={{
-                    output: $ctx.build,
-                    base: $in.expression_base
-                }}
+                in={{ output: $ctx.build, base: $in.expression_base }}
             />
 
             <Return value={$ctx.negate} />
@@ -36,10 +30,7 @@
 
     <Call
         fn="direct"
-        in={[
-            $in,
-            $ctx.classify
-        ]}
+        in={[$in, $ctx.classify]}
     />
 
     <Return value={$ctx.direct} />

@@ -23,9 +23,7 @@ export type Output = {
     spans: StatementSpan[]
 }
 
-export type Input = Evaluation.Pick("source", "values", "spans") & {
-    emit: EmitState
-}
+export type Input = Evaluation.Pick("source", "values", "spans") & { emit: EmitState }
 
 export default function (in: Input): Output {
     const { emit, source } = in
@@ -40,10 +38,7 @@ export default function (in: Input): Output {
 
     const expressions = in.values
 
-    const evaluated = {
-        expressions,
-        spans: in.spans
-    }
+    const evaluated = { expressions, spans: in.spans }
 
     if (source.fixed_array) {
         const target = lowerType({
@@ -63,10 +58,7 @@ export default function (in: Input): Output {
             arguments: [target.id, literal.id]
         })
 
-        const published = publish({
-            emit: target.state,
-            node: cast
-        })
+        const published = publish({ emit: target.state, node: cast })
 
         return {
             emit: published.emit,
@@ -95,10 +87,7 @@ export default function (in: Input): Output {
                 arguments: [target.id, literal.id]
             })
 
-            const published = publish({
-                emit: target.state,
-                node: cast
-            })
+            const published = publish({ emit: target.state, node: cast })
 
             return {
                 emit: published.emit,

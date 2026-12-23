@@ -27,16 +27,10 @@ export default function (in: Input): Output {
 function scanTable(table: Table): u32? {
     const none: u32? = null
 
-    return loop({
-        pos: 0,
-        found: none
-    }, {
+    return loop({ pos: 0, found: none }, {
         while: cur => cur.found.is_null && cur.pos < table.kinds.length,
         next: cur => {
-            if (isRow({
-                table,
-                index: cur.pos
-            })) {
+            if (isRow({ table, index: cur.pos })) {
                 cur.found = integers.narrow(cur.pos)
             }
 

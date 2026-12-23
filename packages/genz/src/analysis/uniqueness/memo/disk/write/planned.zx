@@ -28,18 +28,18 @@ export default function (in: Input): Output {
         bytes.encodeU32Le(integers.narrow(paths.length))
     ]
 
-    const collected = loop({
-        index: 0,
-        parts: initial
-    }, {
+    const collected = loop({ index: 0, parts: initial }, {
         while: state => state.index < paths.length,
         next: state => {
             const path = paths[state.index]
 
-            const entry = bytes.join("", [
-                bytes.encodeU32Le(integers.narrow(path.length)),
-                bytes.encodeU32sLe(path)
-            ])
+            const entry = bytes.join(
+                "",
+                [
+                    bytes.encodeU32Le(integers.narrow(path.length)),
+                    bytes.encodeU32sLe(path)
+                ]
+            )
 
             state.parts = state.parts.push(entry).value
             state.index += 1

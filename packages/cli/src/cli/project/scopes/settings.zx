@@ -5,10 +5,7 @@ export type Output = PublishedSetting[]
 export default function (in: Input): Output {
     const empty: PublishedSetting[] = []
 
-    return loop({
-        row: 0,
-        items: empty
-    }, {
+    return loop({ row: 0, items: empty }, {
         while: state => state.row < in.names.length,
         next: state => {
             const name = in.names[state.row]

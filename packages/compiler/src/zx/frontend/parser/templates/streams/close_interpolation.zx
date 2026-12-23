@@ -10,10 +10,7 @@ export type Output = State
 
 export default function (in: Input): Output {
     const completed = result({
-        session: finishPrefix({
-            session: in.active,
-            end: in.offset
-        }),
+        session: finishPrefix({ session: in.active, end: in.offset }),
         end: in.offset
     })
 
@@ -21,11 +18,7 @@ export default function (in: Input): Output {
 
     return {
         ...in,
-        active: session({
-            start: 0,
-            end: in.length,
-            present: false
-        }),
+        active: session({ start: 0, end: in.length, present: false }),
         interpolations,
         skip: true
     }

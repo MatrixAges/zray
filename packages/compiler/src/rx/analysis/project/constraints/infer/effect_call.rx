@@ -19,10 +19,7 @@
     <If on={$in.prepare_call.is_not_null}>
         <Call
             fn="flow/call_spec"
-            in={[
-                $in.mod,
-                $in.prepare_call
-            ]}
+            in={[$in.mod, $in.prepare_call]}
         />
 
         <If on={$ctx.call_spec.callee_module.is_not_null}>
@@ -55,10 +52,7 @@
                 types: [
                     $in.mod.calls[$in.prepare_call].sig_input
                 ],
-                site: {
-                    source: Site.SpanSource.Node,
-                    row: 0
-                }
+                site: { source: Site.SpanSource.Node, row: 0 }
             }}
         />
 
@@ -108,13 +102,8 @@
                 module="@/rx/analysis/inference/graph/known"
                 in={{
                     state: $in.collect.state,
-                    types: [
-                        $in.void_type
-                    ],
-                    site: {
-                        source: Site.SpanSource.Node,
-                        row: 0
-                    }
+                    types: [$in.void_type],
+                    site: { source: Site.SpanSource.Node, row: 0 }
                 }}
             />
 
@@ -162,10 +151,7 @@
 
         <Call
             fn="flow/call_spec"
-            in={[
-                $in.mod,
-                $in.flow.call_row
-            ]}
+            in={[$in.mod, $in.flow.call_row]}
         />
 
         <If on={$ctx.call_spec.input_attr.is_not_null}>
@@ -178,10 +164,7 @@
                         bindings: $in.flow.bindings,
                         getters: $ctx.call_spec.getters,
                         idx: 0,
-                        span: {
-                            start: 0,
-                            end: 0
-                        }
+                        span: { start: 0, end: 0 }
                     }}
                 />
 
@@ -230,9 +213,6 @@
     </If>
 
     <Return
-        value={{
-            collect: $in.collect,
-            flow: $in.flow
-        }}
+        value={{ collect: $in.collect, flow: $in.flow }}
     />
 </Module>

@@ -3,19 +3,14 @@ import strings from "std:string"
 
 import type { Input as Rows } from "./model"
 
-export type Input = Rows & {
-    lengths: u64[]
-}
+export type Input = Rows & { lengths: u64[] }
 
 export type Output = string[]
 
 export default function (in: Input): Output {
     const empty: string[] = []
 
-    return loop({
-        row: 0,
-        paths: empty
-    }, {
+    return loop({ row: 0, paths: empty }, {
         while: state => state.row < in.lengths.length,
         next: state => {
             const row = state.row
@@ -25,11 +20,7 @@ export default function (in: Input): Output {
             } else {
                 const initial: string[] = []
 
-                const reversed = loop({
-                    current: row,
-                    parts: initial,
-                    active: true
-                }, {
+                const reversed = loop({ current: row, parts: initial, active: true }, {
                     while: cursor => cursor.active,
                     next: cursor => {
                         const current = cursor.current
@@ -52,10 +43,7 @@ export default function (in: Input): Output {
                     return: cursor => cursor.parts
                 })
 
-                const ordered = loop({
-                    index: reversed.length,
-                    parts: initial
-                }, {
+                const ordered = loop({ index: reversed.length, parts: initial }, {
                     while: cursor => cursor.index.is_not_zero,
                     next: cursor => {
                         cursor.index -= 1

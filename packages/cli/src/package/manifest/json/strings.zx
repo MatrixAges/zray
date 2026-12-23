@@ -5,34 +5,19 @@ import token from "./token"
 
 import type { Cursor as Input } from "./model"
 
-export type Output = {
-    after: u64,
-    values: string[],
-    error_name?: string
-}
+export type Output = { after: u64, values: string[], error_name?: string }
 
 export default function (in: Input): Output {
     const start = token(in)
     const values: string[] = []
 
     if (start.kind != Kind.OpenArray) {
-        return {
-            after: start.after,
-            values,
-            error_name: "UnexpectedToken"
-        }
+        return { after: start.after, values, error_name: "UnexpectedToken" }
     }
 
-    const result: Output = {
-        after: start.after,
-        values
-    }
+    const result: Output = { after: start.after, values }
 
-    return loop({
-        result,
-        first: true,
-        done: false
-    }, {
+    return loop({ result, first: true, done: false }, {
         while: state => !state.done,
         next: state => {
             const next = member({
@@ -48,10 +33,7 @@ export default function (in: Input): Output {
             state.result.error_name = next.error_name
 
             if (!next.done) {
-                const item = stringValue({
-                    source: in.source,
-                    offset: next.offset
-                })
+                const item = stringValue({ source: in.source, offset: next.offset })
 
                 state.result.after = item.after
                 state.result.error_name = item.error_name

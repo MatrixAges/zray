@@ -18,10 +18,7 @@ import check from "../value/check_call"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const value = path({
-        state: in.tree.ast.context,
-        path: [value_name]
-    })
+    const value = path({ state: in.tree.ast.context, path: [value_name] })
 
     const name = builtin({
         state: value.state,
@@ -36,43 +33,17 @@ export default function (in: Input): Output {
         mutable: false
     })
 
-    const env = path({
-        state: name.state,
-        path: [env_name]
-    })
+    const env = path({ state: name.state, path: [env_name] })
 
-    const pointer = path({
-        state: env.state,
-        path: [
-            name_name,
-            ptr_name
-        ]
-    })
+    const pointer = path({ state: env.state, path: [name_name, ptr_name] })
+    const length = path({ state: pointer.state, path: [name_name, len_name] })
 
-    const length = path({
-        state: pointer.state,
-        path: [
-            name_name,
-            len_name
-        ]
-    })
+    const result_value = path({ state: length.state, path: [result_name] })
 
-    const result_value = path({
-        state: length.state,
-        path: [result_name]
-    })
-
-    const address = address({
-        state: result_value.state,
-        value: result_value.id
-    })
+    const address = address({ state: result_value.state, value: result_value.id })
 
     const written = check({
-        state: {
-            ...in.tree,
-            ast.context: address.state,
-            ast.statements: declared
-        },
+        state: { ...in.tree, ast.context: address.state, ast.statements: declared },
         name: create_string,
         arguments: [
             env.id,

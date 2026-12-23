@@ -3,10 +3,7 @@ import { ExpressionsBuiltinName } from "../../printer/model"
 
 import type { State } from "./model"
 
-export type Input = {
-    state: State,
-    target: u32
-}
+export type Input = { state: State, target: u32 }
 
 export type Output = State
 
@@ -14,15 +11,8 @@ export default function (in: Input): Output {
     const result = builtin({
         state: in.state.context,
         name: ExpressionsBuiltinName.As,
-        arguments: [
-            in.target,
-            in.state.root
-        ]
+        arguments: [in.target, in.state.root]
     })
 
-    return {
-        ...in.state,
-        context: result.state,
-        root: result.id
-    }
+    return { ...in.state, context: result.state, root: result.id }
 }

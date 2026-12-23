@@ -3,11 +3,7 @@ import simd from "std:simd"
 
 import type { ByteSet } from "std:bytes/scan"
 
-export type Input = {
-    haystack: u8[],
-    start: u64,
-    set: ByteSet
-}
+export type Input = { haystack: u8[], start: u64, set: ByteSet }
 
 export type Output = u64?
 
@@ -82,7 +78,10 @@ export default function findTruffle(in: Input): Output {
     return loop(tail, {
         while: st => st.pos < haystack.length && st.found.is_null,
         next: st => {
-            if (contains({ set: in.set, byte: haystack[st.pos] })) {
+            if (contains({
+                set: in.set,
+                byte: haystack[st.pos]
+            })) {
                 st.found = st.pos
             }
 

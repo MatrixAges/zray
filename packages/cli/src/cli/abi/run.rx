@@ -8,11 +8,7 @@
 
     <If on={!$ctx.scoped}>
         <Return
-            value={{
-                status: Plan.Status.Valid,
-                source: $in.source,
-                views: []
-            }}
+            value={{ status: Plan.Status.Valid, source: $in.source, views: [] }}
         />
     </If>
 
@@ -23,44 +19,26 @@
 
     <If on={$ctx.build.status != Plan.Status.Valid}>
         <Return
-            value={{
-                status: $ctx.build.status,
-                source: $in.source,
-                views: []
-            }}
+            value={{ status: $ctx.build.status, source: $in.source, views: [] }}
         />
     </If>
 
     <Call
         module="render_files"
-        in={{
-            names: $in.names,
-            views: $ctx.build.views
-        }}
+        in={{ names: $in.names, views: $ctx.build.views }}
     />
 
     <Call
         module="print"
-        in={{
-            names: [],
-            aliases: $ctx.build.aliases,
-            imported: false
-        }}
+        in={{ names: [], aliases: $ctx.build.aliases, imported: false }}
     />
 
     <Call
         fn="root"
-        in={[
-            $in.source,
-            $ctx.print
-        ]}
+        in={[$in.source, $ctx.print]}
     />
 
     <Return
-        value={{
-            status: Plan.Status.Valid,
-            source: $ctx.root,
-            views: $ctx.render_files
-        }}
+        value={{ status: Plan.Status.Valid, source: $ctx.root, views: $ctx.render_files }}
     />
 </Module>

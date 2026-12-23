@@ -11,23 +11,11 @@ export type Input = [string, u64]
 export default function (in: Input): Output {
     const [source, pos] = in
 
-    const parsed = readU64({
-        source,
-        pos,
-        limit: max_u32
-    })
+    const parsed = readU64({ source, pos, limit: max_u32 })
 
     if (parsed.status != Status.Valid) {
-        return {
-            status: parsed.status,
-            pos: parsed.pos,
-            value: 0
-        }
+        return { status: parsed.status, pos: parsed.pos, value: 0 }
     }
 
-    return {
-        status: Status.Valid,
-        pos: parsed.pos,
-        value: integer.narrow(parsed.value)
-    }
+    return { status: Status.Valid, pos: parsed.pos, value: integer.narrow(parsed.value) }
 }

@@ -123,11 +123,7 @@ function prepareKeyedValue(
     req: Input,
     slice_src: ExprRef,
     key_name: string
-): {
-    buf: AstBuf,
-    stmts: u64[],
-    next_val: u64
-} {
+): { buf: AstBuf, stmts: u64[], next_val: u64 } {
     const empty_u: u64[] = []
     const empty_s: string[] = []
 
@@ -191,11 +187,7 @@ function prepareKeyedValue(
         refs.is_not_null
 
     if (!is_lam) {
-        return {
-            buf: req.buf,
-            stmts: empty_u,
-            next_val: req.arg_idx
-        }
+        return { buf: req.buf, stmts: empty_u, next_val: req.arg_idx }
     }
 
     const cur_lv = readKeyedCurrent(req.buf, {
@@ -215,10 +207,7 @@ function prepareKeyedValue(
             body: req.arg_idx,
             span: req.orig_expressions.nodes[req.arg_idx].span
         }),
-        _ => {
-            buf: cur_lv.buf,
-            id: req.arg_idx
-        }
+        _ => { buf: cur_lv.buf, id: req.arg_idx }
     }
 
     const lv_ref = exprRef({
@@ -237,11 +226,7 @@ function prepareKeyedValue(
         span: req.span
     })
 
-    return {
-        buf: dr.buf,
-        stmts: cur_lv.stmts,
-        next_val: dr.id
-    }
+    return { buf: dr.buf, stmts: cur_lv.stmts, next_val: dr.id }
 }
 
 function readKeyedCurrent(
@@ -254,11 +239,7 @@ function readKeyedCurrent(
         ver: u64,
         span: Span
     }
-): {
-    buf: AstBuf,
-    stmts: u64[],
-    lv_name: string
-} {
+): { buf: AstBuf, stmts: u64[], lv_name: string } {
     const empty_u: u64[] = []
     const lh_name = `__lh_${req.ver}`
     const lv_name = `__lv_${req.ver}`
@@ -305,11 +286,7 @@ function readKeyedCurrent(
         _ => lv_stmt.buf
     }
 
-    return {
-        buf: lv_buf,
-        stmts: [lh_stmt.id, lv_stmt.id],
-        lv_name
-    }
+    return { buf: lv_buf, stmts: [lh_stmt.id, lv_stmt.id], lv_name }
 }
 
 function withStmtAnnotation(buf: AstBuf, id: u64, ann: u64): AstBuf {
@@ -317,9 +294,9 @@ function withStmtAnnotation(buf: AstBuf, id: u64, ann: u64): AstBuf {
 
     return {
         ...buf,
-        blocks.statements: copy(buf.blocks.statements).with(id, {
-            ...prev,
-            annotation: ann
-        })
+        blocks.statements: copy(buf.blocks.statements).with(
+            id,
+            { ...prev, annotation: ann }
+        )
     }
 }

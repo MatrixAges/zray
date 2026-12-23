@@ -15,10 +15,7 @@ export type Input = {
     chosen: bool
 }
 
-export type Output = {
-    bytes: u8[],
-    has_forward: bool
-}
+export type Output = { bytes: u8[], has_forward: bool }
 
 export default function (in: Input): Output {
     const target = kind(in.types.kinds[in.index])
@@ -77,10 +74,7 @@ export default function (in: Input): Output {
     }
 
     if (!in.chosen) {
-        return {
-            bytes: in.bytes,
-            has_forward: false
-        }
+        return { bytes: in.bytes, has_forward: false }
     }
 
     const count: u64 = in.types.second[in.index]

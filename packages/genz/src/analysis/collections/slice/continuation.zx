@@ -20,21 +20,10 @@ export default function (in: Input): Output {
         right: in.length
     })
 
-    const byte = subscript({
-        state: bounded.state,
-        target: in.items,
-        index: in.index
-    })
+    const byte = subscript({ state: bounded.state, target: in.items, index: in.index })
 
-    const low = integer({
-        state: byte.state,
-        value: 128
-    })
-
-    const high = integer({
-        state: low.state,
-        value: 192
-    })
+    const low = integer({ state: byte.state, value: 128 })
+    const high = integer({ state: low.state, value: 192 })
 
     const above = binary({
         state: high.state,

@@ -6,17 +6,9 @@ import { ExpressionsKind } from "@/printer/model"
 import type { FieldRows } from "ast_rows"
 import type { EmitState } from "@/analysis/lower_state/emit"
 
-export type Input = {
-    emit: EmitState,
-    parameters: FieldRows,
-    return_type: u32
-}
+export type Input = { emit: EmitState, parameters: FieldRows, return_type: u32 }
 
-export type Output = {
-    takes_ptr: bool,
-    returns_error: bool,
-    param_count: u32
-}
+export type Output = { takes_ptr: bool, returns_error: bool, param_count: u32 }
 
 export default function (in: Input): Output {
     const rows = emitReadProjections(in.emit)

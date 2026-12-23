@@ -1,17 +1,11 @@
 import type { YamlNativeModule } from "package_workspace_host"
 import type { Addition, Status } from "../standard/model"
 
-export type Input = {
-    configured: YamlNativeModule[],
-    additions: Addition[]
-}
+export type Input = { configured: YamlNativeModule[], additions: Addition[] }
 
 export type Output = YamlNativeModule[]
 
-export type Plan = {
-    status: Status,
-    modules: Output
-}
+export type Plan = { status: Status, modules: Output }
 
 export default function (in: Input): Output {
     if (in.additions.is_empty) {
@@ -19,10 +13,7 @@ export default function (in: Input): Output {
     }
 
     const additions: YamlNativeModule[] = in.additions.map(addition => {
-        const module: YamlNativeModule = {
-            ...addition,
-            bundle_files: []
-        }
+        const module: YamlNativeModule = { ...addition, bundle_files: [] }
 
         return module
     }).value

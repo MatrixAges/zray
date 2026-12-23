@@ -25,11 +25,7 @@ export type Input = {
 export type Output = Result
 
 export default function (in: Input): Output {
-    const current = reference({
-        state: in.state,
-        symbol: in.parameter,
-        span: in.span
-    })
+    const current = reference({ state: in.state, symbol: in.parameter, span: in.span })
 
     const source = field({
         expressions: current.state.local.expressions,
@@ -40,11 +36,7 @@ export default function (in: Input): Output {
         facts: current.state.local.refinement.facts,
         diagnostic: current.state.diagnostic,
         target: current.value,
-        name: {
-            text: "source",
-            start: in.span.start,
-            end: in.span.end
-        },
+        name: { text: "source", start: in.span.start, end: in.span.end },
         span: in.span
     })
 
@@ -70,20 +62,13 @@ export default function (in: Input): Output {
         facts: current.state.local.refinement.facts,
         diagnostic: source.diagnostic,
         target: current.value,
-        name: {
-            text: "index",
-            start: in.span.start,
-            end: in.span.end
-        },
+        name: { text: "index", start: in.span.start, end: in.span.end },
         span: in.span
     })
 
     const bound = appendBinary({
         table: index.expressions,
-        metadata: {
-            ...metadata,
-            type_id: scalar_bool
-        },
+        metadata: { ...metadata, type_id: scalar_bool },
         operator: BinaryOperator.Less,
         left: index.value,
         right: length.id
@@ -104,26 +89,16 @@ export default function (in: Input): Output {
     }
 
     if (!early_stop) {
-        return {
-            state,
-            value: bound.id
-        }
+        return { state, value: bound.id }
     }
 
     const previous = field({
         expressions: state.local.expressions,
-        tables: {
-            base: state.types.context.base,
-            delta: state.types.delta
-        },
+        tables: { base: state.types.context.base, delta: state.types.delta },
         facts: state.local.refinement.facts,
         diagnostic: state.diagnostic,
         target: current.value,
-        name: {
-            text: "result",
-            start: in.span.start,
-            end: in.span.end
-        },
+        name: { text: "result", start: in.span.start, end: in.span.end },
         span: in.span
     })
 
@@ -140,10 +115,7 @@ export default function (in: Input): Output {
 
         const is_null = appendBinary({
             table: none.table,
-            metadata: {
-                ...metadata,
-                type_id: scalar_bool
-            },
+            metadata: { ...metadata, type_id: scalar_bool },
             operator: BinaryOperator.Equal,
             left: previous.value,
             right: none.id
@@ -151,10 +123,7 @@ export default function (in: Input): Output {
 
         const found_cond = appendBinary({
             table: is_null.table,
-            metadata: {
-                ...metadata,
-                type_id: scalar_bool
-            },
+            metadata: { ...metadata, type_id: scalar_bool },
             operator: BinaryOperator.LogicalAnd,
             left: bound.id,
             right: is_null.id
@@ -177,10 +146,7 @@ export default function (in: Input): Output {
         },
         _ => appendUnary({
             table: previous.expressions,
-            metadata: {
-                ...metadata,
-                type_id: scalar_bool
-            },
+            metadata: { ...metadata, type_id: scalar_bool },
             operator: UnaryOperator.Not,
             operand: previous.value
         })
@@ -188,10 +154,7 @@ export default function (in: Input): Output {
 
     const result = appendBinary({
         table: continuing.table,
-        metadata: {
-            ...metadata,
-            type_id: scalar_bool
-        },
+        metadata: { ...metadata, type_id: scalar_bool },
         operator: BinaryOperator.LogicalAnd,
         left: bound.id,
         right: continuing.id

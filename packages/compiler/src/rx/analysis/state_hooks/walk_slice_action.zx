@@ -124,11 +124,10 @@ export default function (in: Input): Output {
         _ => prev_u.first_write_offset
     }
 
-    const next_used = copy(ensured.used).with(ensured.used_idx, {
-        ...prev_u,
-        has_write: true,
-        first_write_offset: write_off
-    })
+    const next_used = copy(ensured.used).with(
+        ensured.used_idx,
+        { ...prev_u, has_write: true, first_write_offset: write_off }
+    )
 
     const reg = registerHelper({
         helpers: in.helpers,
@@ -168,10 +167,7 @@ export default function (in: Input): Output {
 function findReducer(hooks: HooksInput, slice: SliceMeta, name: string): u64? {
     const empty_idx: u64? = null
 
-    return loop({
-        pos: 0,
-        found: empty_idx
-    }, {
+    return loop({ pos: 0, found: empty_idx }, {
         while: cur => cur.pos < slice.reducer_count && cur.found.is_null,
         next: cur => {
             const idx = slice.first_reducer + cur.pos
@@ -197,10 +193,6 @@ function fail(input: Input, offset: u64, message: string): Output {
         used_listeners: copy(input.used_listeners),
         emit_calls: copy(input.emit_calls),
         arg_to_walk: no_arg,
-        diagnostic: {
-            code: "contract",
-            offset,
-            message
-        }
+        diagnostic: { code: "contract", offset, message }
     }
 }

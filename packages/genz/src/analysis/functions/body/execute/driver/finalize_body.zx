@@ -19,11 +19,7 @@ export default function (in: Input): Output {
         _ => in.emit.lower
     }
 
-    const emit_after_sym = {
-        log: in.emit.log,
-        cache: in.emit.cache,
-        lower: with_sym
-    }
+    const emit_after_sym = { log: in.emit.log, cache: in.emit.cache, lower: with_sym }
 
     const emit_after_scope = closeValueScope({
         emit: emit_after_sym,
@@ -45,9 +41,5 @@ export default function (in: Input): Output {
         }
     }
 
-    return {
-        emit: final_emit,
-        body: in.body,
-        result: in.result ?? emptyResult({})
-    }
+    return { emit: final_emit, body: in.body, result: in.result ?? emptyResult({}) }
 }

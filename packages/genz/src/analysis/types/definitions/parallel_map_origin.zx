@@ -10,15 +10,9 @@ export type Input = RuntimeOutputs.Pick(
     "vectors",
     "mem",
     "page_region"
-) & {
-    layout: ArenaLayout,
-    kinds: u8[],
-    first: u32[]
-}
+) & { layout: ArenaLayout, kinds: u8[], first: u32[] }
 
-export type ParallelMapInput = Input & {
-    needs_parallel_map: bool
-}
+export type ParallelMapInput = Input & { needs_parallel_map: bool }
 
 export default function (in: Input): Output {
     const base = pageRegionOrigin({

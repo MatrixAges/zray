@@ -39,10 +39,7 @@ export default function (in: Input): Output {
     }
 
     if (in.declarations.control.phase == Phase.Done) {
-        return {
-            ...in,
-            pending_constant: true
-        }
+        return { ...in, pending_constant: true }
     }
 
     const token = current({
@@ -72,10 +69,7 @@ export default function (in: Input): Output {
     const imported = match {
         !done => false,
         constant => true,
-        _ => reference({
-            tokens,
-            index
-        })
+        _ => reference({ tokens, index })
     }
 
     const diagnostic = declarations.control.diagnostic.message.is_not_empty
@@ -83,9 +77,5 @@ export default function (in: Input): Output {
     const invalid = diagnostic || invalid_type
     const finished = done && (!imported || invalid)
 
-    return {
-        ...in,
-        declarations,
-        finished
-    }
+    return { ...in, declarations, finished }
 }

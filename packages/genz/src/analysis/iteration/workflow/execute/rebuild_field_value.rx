@@ -40,22 +40,13 @@
 
         <Call
             fn="append_spans"
-            in={[
-                $in.spans,
-                {
-                    spans: $ctx.execute.spans
-                }
-            ]}
+            in={[$in.spans, { spans: $ctx.execute.spans }]}
         />
 
         <Call
             module="project_fields"
             in={{
-                ...$in.pick(
-                    "type_id",
-                    "fields",
-                    "value"
-                ),
+                ...$in.pick("type_id", "fields", "value"),
                 emit: $ctx.execute.emit,
                 facts: $in.facts.pick("types", "selected"),
                 layout: $ctx.execute.layout,
@@ -78,10 +69,6 @@
     </If>
 
     <Return
-        value={{
-            emit: $in.emit,
-            value: $in.value,
-            spans: $in.spans
-        }}
+        value={{ emit: $in.emit, value: $in.value, spans: $in.spans }}
     />
 </Module>

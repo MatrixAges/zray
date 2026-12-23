@@ -15,9 +15,7 @@
         />
 
         <Return
-            value={{
-                diagnostic: $ctx.diagnostic
-            }}
+            value={{ diagnostic: $ctx.diagnostic }}
         />
     </If>
 
@@ -41,25 +39,18 @@
         >
             <Call
                 fn="same_manifest/same_manifest"
-                in={[
-                    $ctx.parsePackageManifest.data,
-                    $ctx.parseFormattedManifest.data
-                ]}
+                in={[$ctx.parsePackageManifest.data, $ctx.parseFormattedManifest.data]}
             />
 
             <If on={$ctx.same_manifest}>
                 <Return
-                    value={{
-                        bytes: $ctx.collect
-                    }}
+                    value={{ bytes: $ctx.collect }}
                 />
             </If>
         </If>
 
         <Return
-            value={{
-                error_name: "ConfigurationSemanticsChanged"
-            }}
+            value={{ error_name: "ConfigurationSemanticsChanged" }}
         />
     </If>
 

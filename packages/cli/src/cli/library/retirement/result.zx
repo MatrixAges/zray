@@ -3,11 +3,7 @@ import { Failure, Status as PlanStatus } from "./model"
 
 import type { Kept, Result as Output } from "./model"
 
-export type Input = {
-    parse: Status,
-    plan: PlanStatus,
-    kept: Kept
-}
+export type Input = { parse: Status, plan: PlanStatus, kept: Kept }
 
 export default function (in: Input): Output {
     const parse_failure: Failure? = match in.parse {
@@ -22,10 +18,7 @@ export default function (in: Input): Output {
     }
 
     if (parse_failure.is_not_null) {
-        return {
-            failure: parse_failure,
-            paths: in.kept.paths
-        }
+        return { failure: parse_failure, paths: in.kept.paths }
     }
 
     const failure: Failure? = match in.plan {
@@ -37,8 +30,5 @@ export default function (in: Input): Output {
         _ => null
     }
 
-    return {
-        failure,
-        paths: in.kept.paths
-    }
+    return { failure, paths: in.kept.paths }
 }

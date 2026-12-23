@@ -66,11 +66,7 @@ export default function (in: Input): Output {
 
         const is_single = wrap.written_indices.is_single
 
-        return loop({
-            pos: 0,
-            buf: cs.buf,
-            stmts: [cs.id]
-        }, {
+        return loop({ pos: 0, buf: cs.buf, stmts: [cs.id] }, {
             while: st => st.pos < wrap.written_indices.length,
             next: st => {
                 const r = match {
@@ -80,10 +76,7 @@ export default function (in: Input): Output {
                         is_single,
                         span: in.span
                     }),
-                    _ => {
-                        buf: st.buf,
-                        stmts: st.stmts
-                    }
+                    _ => { buf: st.buf, stmts: st.stmts }
                 }
 
                 st.buf = r.buf
@@ -162,10 +155,7 @@ function stepWrapCommit(
         is_single: bool,
         span: Span
     }
-): {
-    buf: AstBuf,
-    stmts: u64[]
-} {
+): { buf: AstBuf, stmts: u64[] } {
     const u = spec.wrap.written_indices[spec.pos]
 
     const field = match {
@@ -180,10 +170,7 @@ function stepWrapCommit(
         span: spec.span
     })
 
-    return {
-        buf: ss.buf,
-        stmts: copy(stmts).push(ss.id).value
-    }
+    return { buf: ss.buf, stmts: copy(stmts).push(ss.id).value }
 }
 
 function emitSliceCommit(
@@ -194,10 +181,7 @@ function emitSliceCommit(
         u: u64,
         span: Span
     }
-): {
-    buf: AstBuf,
-    id: u64
-} {
+): { buf: AstBuf, id: u64 } {
     const empty_s: string[] = []
     const empty_u: u64[] = []
 

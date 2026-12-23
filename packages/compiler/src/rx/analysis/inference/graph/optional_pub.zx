@@ -25,19 +25,13 @@ export default function (in: Input): Output {
     const { buf, pending, watch, meta, result, site } = in
 
     const base_state: State = {
-        buf: {
-            ...buf,
-            known: result.table
-        },
+        buf: { ...buf, known: result.table },
         pending,
         watch,
         meta
     }
 
-    const updated = loop({
-        idx: 0,
-        state: base_state
-    }, {
+    const updated = loop({ idx: 0, state: base_state }, {
         while: s => s.idx < result.published.length,
         next: s => {
             const batch = result.published[s.idx]
@@ -47,11 +41,7 @@ export default function (in: Input): Output {
                 row: batch.root
             }
 
-            s.state = appendMany([
-                s.state,
-                batch.types,
-                batch_site
-            ])
+            s.state = appendMany([s.state, batch.types, batch_site])
             s.idx += 1
         },
         return: s => s.state
@@ -67,10 +57,7 @@ export default function (in: Input): Output {
     if (failure.is_not_null) {
         const fail_site = resolveSite([
             updated.meta.sites,
-            site ?? {
-                source: SpanSource.Node,
-                row: failure.root
-            }
+            site ?? { source: SpanSource.Node, row: failure.root }
         ])
 
         const message = match failure.action {
@@ -85,11 +72,7 @@ export default function (in: Input): Output {
             site: fail_site
         }
 
-        return {
-            state: updated,
-            hint_root,
-            reject
-        }
+        return { state: updated, hint_root, reject }
     }
 
     const diagnostic = result.diagnostic
@@ -97,10 +80,7 @@ export default function (in: Input): Output {
     if (diagnostic.is_not_null) {
         const issue_site = resolveSite([
             updated.meta.sites,
-            {
-                source: SpanSource.Node,
-                row: diagnostic.root
-            }
+            { source: SpanSource.Node, row: diagnostic.root }
         ])
 
         const reject: Reject = {
@@ -110,16 +90,8 @@ export default function (in: Input): Output {
             site: issue_site
         }
 
-        return {
-            state: updated,
-            hint_root,
-            reject
-        }
+        return { state: updated, hint_root, reject }
     }
 
-    return {
-        state: updated,
-        value: result.value,
-        hint_root
-    }
+    return { state: updated, value: result.value, hint_root }
 }

@@ -5,17 +5,9 @@ import { stmtPos } from "../ast"
 
 import type { State } from "../model"
 
-export type Input = {
-    state: State,
-    idx_id: u32,
-    mask_id: u32
-}
+export type Input = { state: State, idx_id: u32, mask_id: u32 }
 
-export type Output = {
-    state: State,
-    start: u32,
-    count: u32
-}
+export type Output = { state: State, start: u32, count: u32 }
 
 export default function (in: Input): Output {
     const { symbols } = in.state
@@ -41,10 +33,7 @@ export default function (in: Input): Output {
         no: inc.id
     })
 
-    const start = stmtPos({
-        ...in.state,
-        context: next_idx.state
-    })
+    const start = stmtPos({ ...in.state, context: next_idx.state })
 
     const stmt = assignment({
         state: next_idx.state,
@@ -58,9 +47,5 @@ export default function (in: Input): Output {
         valid: in.state.valid && stmt.valid
     }
 
-    return {
-        state: done,
-        start,
-        count: stmtPos(done) - start
-    }
+    return { state: done, start, count: stmtPos(done) - start }
 }

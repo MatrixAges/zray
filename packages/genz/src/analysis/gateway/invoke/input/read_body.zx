@@ -8,20 +8,12 @@ import type { State as Input, State as Output } from "../model"
 export default function (in: Input): Output {
     const discarded_io = match in.source.requires_io {
         true => in.statements,
-        _ => evaluate({
-            state: in.statements,
-            value: in.symbols.io,
-            discard: true
-        })
+        _ => evaluate({ state: in.statements, value: in.symbols.io, discard: true })
     }
 
     const discarded_process = match in.source.requires_process {
         true => discarded_io,
-        _ => evaluate({
-            state: discarded_io,
-            value: in.symbols.process,
-            discard: true
-        })
+        _ => evaluate({ state: discarded_io, value: in.symbols.process, discard: true })
     }
 
     const allocator = method({

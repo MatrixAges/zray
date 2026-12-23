@@ -5,10 +5,7 @@ import choose from "./choose"
 import type { State, Node as Output } from "@/ast/context"
 import type { ExpressionsBinaryOperator } from "@/printer/model"
 
-export type Operation = {
-    name: string,
-    operator: ExpressionsBinaryOperator
-}
+export type Operation = { name: string, operator: ExpressionsBinaryOperator }
 
 export type Input = {
     state: State,
@@ -20,10 +17,7 @@ export type Input = {
 }
 
 export default function (in: Input): Output {
-    return loop({
-        node: { state: in.state, id: in.fallback },
-        index: 0
-    }, {
+    return loop({ node: { state: in.state, id: in.fallback }, index: 0 }, {
         while: current => current.index < in.operations.length,
         next: current => {
             const operation = in.operations[current.index]

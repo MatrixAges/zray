@@ -91,10 +91,7 @@ export default function (in: Input): Output {
                 const body = s.expressions.extra[first]
                 const expressions = s.expressions
 
-                s.aliases = loop({
-                    aliases: s.aliases,
-                    pos: 0
-                }, {
+                s.aliases = loop({ aliases: s.aliases, pos: 0 }, {
                     while: scope => scope.pos < count,
                     next: scope => {
                         const pos = scope.pos
@@ -159,18 +156,10 @@ function comparison(
     const lower = source({ expressions, aliases, id: left })
     const upper = source({ expressions, aliases, id: right })
 
-    const add = offset({
-        subtract: false,
-        expressions,
-        id: lower.value
-    })
+    const add = offset({ subtract: false, expressions, id: lower.value })
 
     const idx = match {
-        add.is_not_null => resolveKey({
-            expressions,
-            aliases,
-            id: add.base
-        }),
+        add.is_not_null => resolveKey({ expressions, aliases, id: add.base }),
         _ => lower.key
     }
 
@@ -229,18 +218,10 @@ function comparison(
         }
     }
 
-    const sub = offset({
-        subtract: true,
-        expressions,
-        id: end
-    })
+    const sub = offset({ subtract: true, expressions, id: end })
 
     const bound = match {
-        sub.is_not_null => source({
-            expressions,
-            aliases,
-            id: sub.base
-        }),
+        sub.is_not_null => source({ expressions, aliases, id: sub.base }),
         _ => upper
     }
 
@@ -269,10 +250,7 @@ function comparison(
                 amount: margin
             }
 
-            if (!minimum(request) && !minimum({
-                ...request,
-                facts: condition.local
-            })) {
+            if (!minimum(request) && !minimum({ ...request, facts: condition.local })) {
                 return null
             }
         }
@@ -297,11 +275,7 @@ function comparison(
     }
 }
 
-function lowerBound(
-    expressions: Expressions,
-    aliases: Alias[],
-    pair: LowerBound
-): Fact? {
+function lowerBound(expressions: Expressions, aliases: Alias[], pair: LowerBound): Fact? {
     const constant = literal({ expressions, id: pair.value })
 
     if (constant.is_null || !isUnsigned(expressions.types[pair.length])) {

@@ -6,17 +6,9 @@ import unquote from "./unquote"
 
 import type { Output as Parsed } from "@/zx/frontend/parser/app_state/model"
 
-export type Input = {
-    source: u8[],
-    parsed: Parsed,
-    local_name: string
-}
+export type Input = { source: u8[], parsed: Parsed, local_name: string }
 
-export type Output = {
-    found: bool,
-    source: string,
-    export_name: string
-}
+export type Output = { found: bool, source: string, export_name: string }
 
 export default function (in: Input): Output {
     const { source, parsed, local_name } = in
@@ -34,11 +26,7 @@ export default function (in: Input): Output {
 
             if (imp.kind == ImportKind.Enumeration && !imp.wildcard) {
                 if (spec != state_specifier) {
-                    const hit = loop({
-                        idx: 0,
-                        found: false,
-                        export_name: ""
-                    }, {
+                    const hit = loop({ idx: 0, found: false, export_name: "" }, {
                         while: inner => inner.idx < imp.count && !inner.found,
                         next: inner => {
                             const slot = imp.first + inner.idx

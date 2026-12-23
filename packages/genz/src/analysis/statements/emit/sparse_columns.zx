@@ -9,11 +9,7 @@ import type { Expressions } from "core/expression_table/model"
 import type { Table } from "core/type_table/model"
 import type { Column } from "../../store/transaction"
 
-export type Input = {
-    table: Expressions,
-    types: Table,
-    candidate: u32
-}
+export type Input = { table: Expressions, types: Table, candidate: u32 }
 
 export type Output = Column[]?
 
@@ -65,10 +61,7 @@ export default function (in: Input): Output {
             if (base.is_null) {
                 state.valid = false
             } else {
-                const path = inputPath({
-                    table,
-                    value: base
-                })
+                const path = inputPath({ table, value: base })
 
                 if (path.is_null) {
                     state.valid = false
@@ -77,10 +70,7 @@ export default function (in: Input): Output {
 
                     state.valid = match {
                         previous.is_null => true,
-                        _ => samePath([
-                            previous,
-                            path
-                        ])
+                        _ => samePath([previous, path])
                     }
                     state.path = path
 
@@ -106,11 +96,7 @@ export default function (in: Input): Output {
     const limit =
         evaluation + table.extra[table.lhs[row]]
 
-    const ordered = loop({
-        row: evaluation,
-        columns: empty,
-        valid: true
-    }, {
+    const ordered = loop({ row: evaluation, columns: empty, valid: true }, {
         while: state => state.valid && state.row < limit,
         next: state => {
             const value = table.extra[state.row]
@@ -120,17 +106,11 @@ export default function (in: Input): Output {
                 state.valid = !state.columns.some(item => item.value == value)
                 state.columns = state.columns.push(changed[0]).value
             } else {
-                const inherited = inputPath({
-                    table,
-                    value
-                })
+                const inherited = inputPath({ table, value })
 
                 state.valid = match {
                     inherited.is_null => false,
-                    _ => samePath([
-                        path,
-                        inherited
-                    ])
+                    _ => samePath([path, inherited])
                 }
             }
 

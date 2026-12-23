@@ -2,20 +2,14 @@ import { text } from "@/zx/analysis/semantic/resolving/source"
 
 import type { Span } from "@/zx/frontend/lexer"
 
-export type Input = {
-    source: u8[],
-    spans: Span[]
-}
+export type Input = { source: u8[], spans: Span[] }
 
 export type Output = string[]
 
 export default function (in: Input): Output {
     const names: string[] = []
 
-    return loop({
-        names,
-        index: 0
-    }, {
+    return loop({ names, index: 0 }, {
         while: current => current.index < in.spans.length,
         next: current => {
             const name = text({

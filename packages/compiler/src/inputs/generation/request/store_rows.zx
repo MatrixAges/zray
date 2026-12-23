@@ -10,18 +10,12 @@ export type Output = u64[]
 export default function (in: Input): Output {
     const rows: u64[] = []
 
-    return loop({
-        row: 0,
-        rows
-    }, {
+    return loop({ row: 0, rows }, {
         while: state => state.row < in.length,
         next: state => {
             const path = in[state.row].path
 
-            if (ends({
-                source: path.bytes,
-                pattern: store_suffix
-            })) {
+            if (ends({ source: path.bytes, pattern: store_suffix })) {
                 state.rows = state.rows.push(state.row).value
             }
 

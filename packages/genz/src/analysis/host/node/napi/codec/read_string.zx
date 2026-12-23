@@ -9,39 +9,19 @@ import { string_name } from "./const"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const allocator = path({
-        state: in.tree.ast.context,
-        path: [allocator_name]
-    })
+    const allocator = path({ state: in.tree.ast.context, path: [allocator_name] })
 
-    const env = path({
-        state: allocator.state,
-        path: [env_name]
-    })
-
-    const value = path({
-        state: env.state,
-        path: [value_name]
-    })
+    const env = path({ state: allocator.state, path: [env_name] })
+    const value = path({ state: env.state, path: [value_name] })
 
     const called = invoke({
-        state: {
-            ...in.tree,
-            ast.context: value.state
-        },
+        state: { ...in.tree, ast.context: value.state },
         path: [string_name],
-        arguments: [
-            allocator.id,
-            env.id,
-            value.id
-        ],
+        arguments: [allocator.id, env.id, value.id],
         fallible: false
     })
 
-    const returned = result({
-        state: in.tree.ast.statements,
-        value: called.id
-    })
+    const returned = result({ state: in.tree.ast.statements, value: called.id })
 
     return {
         ...in,

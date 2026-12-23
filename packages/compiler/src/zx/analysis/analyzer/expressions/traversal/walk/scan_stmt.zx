@@ -16,11 +16,7 @@ export type Input = {
     scope_start: u64
 }
 
-export type Output = {
-    probe: Prepared,
-    work_exprs: u64[],
-    work_blocks: u64[]
-}
+export type Output = { probe: Prepared, work_exprs: u64[], work_blocks: u64[] }
 
 export default function (in: Input): Output {
     const blocks = in.source.blocks
@@ -72,10 +68,7 @@ export default function (in: Input): Output {
 
                 const c_end = stmt.count
 
-                b.work_blocks = loop({
-                    pos: 0,
-                    wb: b.work_blocks
-                }, {
+                b.work_blocks = loop({ pos: 0, wb: b.work_blocks }, {
                     while: sc => sc.pos < c_end,
                     next: sc => {
                         const cid: u64 = blocks.extra_data[stmt.head + sc.pos]

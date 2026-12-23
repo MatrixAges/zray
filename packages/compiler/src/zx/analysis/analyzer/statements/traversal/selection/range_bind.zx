@@ -15,19 +15,11 @@ export type Input = {
     span: Span
 }
 
-export type Output = {
-    state: Prepared,
-    blocks: Blocks,
-    symbol: u32
-}
+export type Output = { state: Prepared, blocks: Blocks, symbol: u32 }
 
 export default function (in: Input): Output {
     if (in.can_reuse) {
-        return {
-            state: in.state,
-            blocks: in.blocks,
-            symbol: 0
-        }
+        return { state: in.state, blocks: in.blocks, symbol: 0 }
     }
 
     const bound = bindSubject({

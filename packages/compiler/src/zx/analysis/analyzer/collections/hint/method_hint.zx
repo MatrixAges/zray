@@ -20,11 +20,7 @@ export type Input = {
     kind: TransformOp
 }
 
-export type Output = {
-    expected?: u32,
-    projection?: u64,
-    from_field: bool
-}
+export type Output = { expected?: u32, projection?: u64, from_field: bool }
 
 export default function (in: Input): Output {
     const transformed = (
@@ -38,11 +34,7 @@ export default function (in: Input): Output {
     )
 
     if (!transformed) {
-        return {
-            expected: in.expected,
-            projection: null,
-            from_field: false
-        }
+        return { expected: in.expected, projection: null, from_field: false }
     }
 
     const slot: u64 = in.kind == TransformOp.Reduce ? 1 : 0
@@ -99,34 +91,19 @@ export default function (in: Input): Output {
             })
 
             if (field_name.text == "value") {
-                return {
-                    expected: null,
-                    projection: 0,
-                    from_field: true
-                }
+                return { expected: null, projection: 0, from_field: true }
             }
 
             if (field_name.text == "part") {
-                return {
-                    expected: null,
-                    projection: 1,
-                    from_field: true
-                }
+                return { expected: null, projection: 1, from_field: true }
             }
         }
     }
 
-    const hint = payload({
-        types: in.work.state.types,
-        expected: in.expected
-    })
+    const hint = payload({ types: in.work.state.types, expected: in.expected })
 
     if (hint.is_null) {
-        return {
-            expected: null,
-            projection: null,
-            from_field: false
-        }
+        return { expected: null, projection: null, from_field: false }
     }
 
     const tables = {
@@ -134,17 +111,10 @@ export default function (in: Input): Output {
         delta: in.work.state.types.delta
     }
 
-    const target = row({
-        tables,
-        id: hint
-    })
+    const target = row({ tables, id: hint })
 
     if (target.kind != Kind.Tuple || target.second != 2) {
-        return {
-            expected: null,
-            projection: null,
-            from_field: false
-        }
+        return { expected: null, projection: null, from_field: false }
     }
 
     const table = target.delta ? tables.delta : tables.base

@@ -11,10 +11,7 @@ export type Input = State
 export type Output = Node
 
 export default function (in: Input): Output {
-    const text_type = makeConstSlice({
-        state: in.context,
-        value: in.symbols.byte_type,
-    })
+    const text_type = makeConstSlice({ state: in.context, value: in.symbols.byte_type })
 
     const pair = makeFixedArray({
         state: text_type.state,
@@ -22,16 +19,7 @@ export default function (in: Input): Output {
         element: text_type.id,
     })
 
-    const path = makeConstSlice({
-        state: pair.state,
-        value: pair.id,
-    })
+    const path = makeConstSlice({ state: pair.state, value: pair.id })
 
-    return {
-        state: {
-            ...in,
-            context: path.state,
-        },
-        id: path.id
-    }
+    return { state: { ...in, context: path.state }, id: path.id }
 }

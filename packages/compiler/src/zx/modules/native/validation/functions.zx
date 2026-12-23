@@ -23,15 +23,9 @@ export default function (in: Input): Output {
             current.message.is_empty && current.index < current.input.functions.length,
         next: current => {
             const declaration = current.input.functions[current.index]
-            const name = text({
-                source: current.input.source,
-                span: declaration.name
-            })
+            const name = text({ source: current.input.source, span: declaration.name })
 
-            if (!checkName({
-                name: name.text,
-                kind: NameKind.Callable
-            })) {
+            if (!checkName({ name: name.text, kind: NameKind.Callable })) {
                 current.code = "naming"
                 current.message = "function names must use camelCase"
                 current.start = name.start
@@ -48,10 +42,7 @@ export default function (in: Input): Output {
                     _ => name.text
                 }
 
-                const selected = slot({
-                    slots: current.slots,
-                    name: slot_key
-                })
+                const selected = slot({ slots: current.slots, name: slot_key })
 
                 if (selected.found) {
                     current.code = "name"
@@ -111,24 +102,15 @@ export default function (in: Input): Output {
             current.message.is_empty && current.index < current.input.intrinsics.length,
         next: current => {
             const span = current.input.intrinsics[current.index]
-            const name = text({
-                source: current.input.source,
-                span
-            })
+            const name = text({ source: current.input.source, span })
 
-            if (!checkName({
-                name: name.text,
-                kind: NameKind.Callable
-            })) {
+            if (!checkName({ name: name.text, kind: NameKind.Callable })) {
                 current.code = "naming"
                 current.message = "intrinsic names must use camelCase"
                 current.start = name.start
                 current.end = name.end
             } else {
-                const selected = slot({
-                    slots: current.slots,
-                    name: name.text
-                })
+                const selected = slot({ slots: current.slots, name: name.text })
 
                 if (selected.found) {
                     current.code = "name"
@@ -153,8 +135,5 @@ export default function (in: Input): Output {
         }
     }
 
-    return hooks({
-        native: in,
-        slots: intr_check.slots
-    })
+    return hooks({ native: in, slots: intr_check.slots })
 }

@@ -4,19 +4,14 @@ import { index_marker } from "./const"
 
 import type { Prepared } from "./model"
 
-export type Input = Prepared & {
-    index: u32
-}
+export type Input = Prepared & { index: u32 }
 
 export type Output = string[]
 
 export default function (in: Input): Output {
     const number = `${in.index}`
 
-    return loop({
-        row: 0,
-        values: in.values
-    }, {
+    return loop({ row: 0, values: in.values }, {
         while: state => state.row < in.indexed.length,
         next: state => {
             const position: u64 = in.indexed[state.row]

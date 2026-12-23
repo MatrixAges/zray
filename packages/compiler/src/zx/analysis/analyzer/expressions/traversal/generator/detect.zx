@@ -14,11 +14,7 @@ import type { GeneratorFrame } from "./state/model"
 
 export type Input = Work
 
-export type Output = {
-    handled: bool,
-    needs_flush: bool,
-    work: Work
-}
+export type Output = { handled: bool, needs_flush: bool, work: Work }
 
 export default function (in: Input): Output {
     const node = in.source.tree.nodes[in.node]
@@ -42,10 +38,7 @@ export default function (in: Input): Output {
 
     const empty_u64: u64[] = []
 
-    const peeled = loop({
-        cur: callee.first,
-        stages: empty_u64
-    }, {
+    const peeled = loop({ cur: callee.first, stages: empty_u64 }, {
         while: state => isMethodCallNode(in.source, state.cur),
         next: state => {
             const n = in.source.tree.nodes[state.cur]
@@ -90,10 +83,7 @@ export default function (in: Input): Output {
 
     const chain = parseChain({
         source: in.source,
-        raw: {
-            stage_nodes: peeled.stages,
-            root_node: peeled.cur
-        },
+        raw: { stage_nodes: peeled.stages, root_node: peeled.cur },
         term_node: in.node,
         term_kind,
         gen
@@ -103,10 +93,7 @@ export default function (in: Input): Output {
         return {
             handled: true,
             needs_flush: false,
-            work: {
-                ...in,
-                state.diagnostic: chain.diagnostic
-            }
+            work: { ...in, state.diagnostic: chain.diagnostic }
         }
     }
 
@@ -117,11 +104,7 @@ export default function (in: Input): Output {
         )
 
     if (needs_flush) {
-        return {
-            handled: false,
-            needs_flush: true,
-            work: in
-        }
+        return { handled: false, needs_flush: true, work: in }
     }
 
     const empty_u32: u32[] = []
@@ -162,11 +145,7 @@ export default function (in: Input): Output {
     }
 
     if (chain.pending.is_empty) {
-        return {
-            handled: true,
-            needs_flush: false,
-            work: probeStages(work)
-        }
+        return { handled: true, needs_flush: false, work: probeStages(work) }
     }
 
     const first = chain.pending[0]

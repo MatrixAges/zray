@@ -41,76 +41,36 @@ export default function (in: Input): Output {
         return in
     }
 
-    const type_t = primitive({
-        state: in.context,
-        value: P.Type
-    })
+    const type_t = primitive({ state: in.context, value: P.Type })
+    const void_t = primitive({ state: type_t.state, value: P.Void })
+    const u32_t = primitive({ state: void_t.state, value: P.U32 })
 
-    const void_t = primitive({
-        state: type_t.state,
-        value: P.Void
-    })
+    const t_id = identifier({ state: u32_t.state, name: "T" })
+    const v_id = identifier({ state: t_id.state, name: "v" })
 
-    const u32_t = primitive({
-        state: void_t.state,
-        value: P.U32
-    })
+    const self_id = identifier({ state: v_id.state, name: self_name.bytes })
 
-    const t_id = identifier({
-        state: u32_t.state,
-        name: "T"
-    })
-
-    const v_id = identifier({
-        state: t_id.state,
-        name: "v"
-    })
-
-    const self_id = identifier({
-        state: v_id.state,
-        name: self_name.bytes
-    })
-
-    const order_id = identifier({
-        state: self_id.state,
-        name: "order"
-    })
+    const order_id = identifier({ state: self_id.state, name: "order" })
 
     const order_t = standardField({
         state: order_id.state,
-        path: [
-            "builtin",
-            "AtomicOrder"
-        ]
+        path: ["builtin", "AtomicOrder"]
     })
 
-    const this_t = builtin({
-        state: order_t.state,
-        name: Builtin.This,
-        arguments: []
-    })
+    const this_t = builtin({ state: order_t.state, name: Builtin.This, arguments: [] })
 
-    const self_ptr = pointer({
-        state: this_t.state,
-        value: this_t.id
-    })
+    const self_ptr = pointer({ state: this_t.state, value: this_t.id })
 
     const atomic_u32 = standard({
         state: self_ptr.state,
-        path: [
-            atomic_name,
-            atomic_value_name
-        ],
+        path: [atomic_name, atomic_value_name],
         arguments: [u32_t.id],
         fallible: false
     })
 
     const atomic_t = standard({
         state: atomic_u32.state,
-        path: [
-            atomic_name,
-            atomic_value_name
-        ],
+        path: [atomic_name, atomic_value_name],
         arguments: [t_id.id],
         fallible: false
     })
@@ -121,11 +81,7 @@ export default function (in: Input): Output {
         arguments: [t_id.id]
     })
 
-    const enum_lit = text({
-        state: t_info.state,
-        kind: K.EnumLiteral,
-        value: "enum"
-    })
+    const enum_lit = text({ state: t_info.state, kind: K.EnumLiteral, value: "enum" })
 
     const is_enum = binary({
         state: enum_lit.state,
@@ -134,11 +90,7 @@ export default function (in: Input): Output {
         right: enum_lit.id
     })
 
-    const raw_field = field({
-        state: is_enum.state,
-        target: self_id.id,
-        name: "raw"
-    })
+    const raw_field = field({ state: is_enum.state, target: self_id.id, name: "raw" })
 
     const v_int = builtin({
         state: raw_field.state,
@@ -170,10 +122,7 @@ export default function (in: Input): Output {
         state: load_enum.state,
         target: raw_field.id,
         path: ["store"],
-        arguments: [
-            v_int.id,
-            order_id.id
-        ]
+        arguments: [v_int.id, order_id.id]
     })
 
     const obj_field_start =
@@ -187,11 +136,7 @@ export default function (in: Input): Output {
         comptime_parameter: false
     })
 
-    const init_obj = object({
-        state: store_call.state,
-        first: obj_field_start,
-        count: 1
-    })
+    const init_obj = object({ state: store_call.state, first: obj_field_start, count: 1 })
 
     const methods_first =
         in.source.declaration_base + integers.narrow(in.declarations.tags.length)
@@ -201,10 +146,7 @@ export default function (in: Input): Output {
             ...in,
             context: init_obj.state,
             fields: fields_with_init,
-            statements: result({
-                state: in.statements,
-                value: init_obj.id
-            })
+            statements: result({ state: in.statements, value: init_obj.id })
         },
         name: init_name.bytes,
         names: ["v"],
@@ -217,24 +159,12 @@ export default function (in: Input): Output {
     const s2 = addFunction({
         state: {
             ...s1,
-            statements: result({
-                state: s1.statements,
-                value: load_enum.id
-            })
+            statements: result({ state: s1.statements, value: load_enum.id })
         },
         name: "load",
-        names: [
-            self_name.bytes,
-            "order"
-        ],
-        types: [
-            self_ptr.id,
-            order_t.id
-        ],
-        comptime_flags: [
-            false,
-            true
-        ],
+        names: [self_name.bytes, "order"],
+        types: [self_ptr.id, order_t.id],
+        comptime_flags: [false, true],
         return_type: t_id.id,
         exported: true,
         root: false
@@ -250,21 +180,9 @@ export default function (in: Input): Output {
             })
         },
         name: "store",
-        names: [
-            self_name.bytes,
-            "v",
-            "order"
-        ],
-        types: [
-            self_ptr.id,
-            t_id.id,
-            order_t.id
-        ],
-        comptime_flags: [
-            false,
-            false,
-            true
-        ],
+        names: [self_name.bytes, "v", "order"],
+        types: [self_ptr.id, t_id.id, order_t.id],
+        comptime_flags: [false, false, true],
         return_type: void_t.id,
         exported: true,
         root: false
@@ -317,14 +235,8 @@ export default function (in: Input): Output {
             ...s3,
             context: body_expr.state,
             fields: fields_with_raw,
-            statements: result({
-                state: s3.statements,
-                value: body_expr.id
-            }),
-            extra: {
-                ...s3.extra,
-                ...enum_container.table.omit("tags", "offsets")
-            }
+            statements: result({ state: s3.statements, value: body_expr.id }),
+            extra: { ...s3.extra, ...enum_container.table.omit("tags", "offsets") }
         },
         name: atomic_slot_type_name.bytes,
         names: ["T"],

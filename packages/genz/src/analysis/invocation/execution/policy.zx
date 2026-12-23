@@ -16,12 +16,7 @@ export type Input =
         "borrowed_types",
         "caller_borrow_input",
         "caller_borrowed_symbols"
-    ) & {
-        function: u32,
-        expressions: Header.Omit("id") & {
-            lhs: u32[]
-        }
-    }
+    ) & { function: u32, expressions: Header.Omit("id") & { lhs: u32[] } }
 
 export type Output = {
     policy: Policy,
@@ -51,20 +46,11 @@ export default function (in: Input): Output {
 
     const has_atomic_input =
         !external &&
-        hasAtomic({
-            types: in.types,
-            id: input
-        })
+        hasAtomic({ types: in.types, id: input })
 
     const eligible_input =
         has_atomic_input ||
-        (
-            !external &&
-                eligibleNonAtomic({
-                    types: in.types,
-                    id: input
-                })
-        )
+        (!external && eligibleNonAtomic({ types: in.types, id: input }))
 
     const borrowed_input =
         input_index < in.borrowed_types.length && in.borrowed_types[input_index]
@@ -90,10 +76,7 @@ export default function (in: Input): Output {
     const clip_needed =
         in.active &&
         needed({
-            facts: {
-                types: in.types,
-                ...in.ownership
-            },
+            facts: { types: in.types, ...in.ownership },
             node: in.operand,
             type_id: expression.type_id,
             slot: 0
@@ -115,10 +98,7 @@ export default function (in: Input): Output {
                 "caller_borrowed_symbols"
             ),
             function: index,
-            cache: {
-                ...in.cache.pick("count", "current_gen", "gens"),
-                key: in.operand
-            },
+            cache: { ...in.cache.pick("count", "current_gen", "gens"), key: in.operand },
             input,
             output,
             input_query: in.queries[input_index],

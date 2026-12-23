@@ -12,23 +12,12 @@ export default function (in: Input): Output {
     const owner = in.pick("entry", "stores", "first")
 
     if (source.is_null) {
-        return {
-            ...owner,
-            body: null,
-            control: null
-        }
+        return { ...owner, body: null, control: null }
     }
 
     return {
         ...owner,
-        body: {
-            path,
-            file_name: source.file,
-            external: source.external
-        },
-        control: {
-            control: source.control,
-            root: source.root
-        }
+        body: { path, file_name: source.file, external: source.external },
+        control: { control: source.control, root: source.root }
     }
 }

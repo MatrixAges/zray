@@ -7,19 +7,13 @@ export type Output = File[]
 export default function (in: Input): Output {
     const [files, patches] = in
 
-    return loop({
-        row: 0,
-        files
-    }, {
+    return loop({ row: 0, files }, {
         while: state => state.row < patches.length,
         next: state => {
             const patch = patches[state.row]
             const file = state.files[patch.row]
 
-            state.files[patch.row] = {
-                path: file.path,
-                source: patch.source
-            }
+            state.files[patch.row] = { path: file.path, source: patch.source }
             state.row += 1
         },
         return: state => state.files

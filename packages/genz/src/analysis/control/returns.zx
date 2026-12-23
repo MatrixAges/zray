@@ -2,21 +2,14 @@ import { StatementKind } from "core/control_table/model"
 
 import type { Control } from "core/control_table/model"
 
-export type Input = {
-    control: Control,
-    block: u32
-}
+export type Input = { control: Control, block: u32 }
 
 export type Output = bool
 
 export default function (in: Input): Output {
     const blocks: u32[] = [in.block]
 
-    return loop({
-        control: in.control,
-        blocks,
-        found: false
-    }, {
+    return loop({ control: in.control, blocks, found: false }, {
         while: current => !current.found && current.blocks.is_not_empty,
         next: current => {
             const block: u64 = current.blocks[current.blocks.length - 1]
@@ -45,12 +38,10 @@ export default function (in: Input): Output {
                         statements.found = true
                     } else if (kind == StatementKind.Branch) {
                         statements.blocks =
-                            statements.blocks.concat(
-                                [
-                                    statements.control.branch_yes[payload],
-                                    statements.control.branch_no[payload]
-                                ]
-                            ).value
+                            statements.blocks.concat([
+                                statements.control.branch_yes[payload],
+                                statements.control.branch_no[payload]
+                            ]).value
                     } else if (kind == StatementKind.Switch) {
                         const selection_first: u64 =
                             statements.control.selection_first[payload]

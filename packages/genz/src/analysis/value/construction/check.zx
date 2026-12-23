@@ -5,11 +5,7 @@ import result from "./result"
 import type { Control } from "core/control_table/model"
 import type { Expressions } from "core/expression_table/model"
 
-export type Input = {
-    control: Control,
-    expressions: Expressions,
-    root?: u32
-}
+export type Input = { control: Control, expressions: Expressions, root?: u32 }
 
 export type Output = bool
 
@@ -24,10 +20,7 @@ export default function check(in: Input): Output {
     const first: u64 = in.control.block_first[block]
     const end = first + in.control.block_count[block]
 
-    return loop({
-        position: first,
-        valid: true
-    }, {
+    return loop({ position: first, valid: true }, {
         while: current => current.valid && current.position < end,
         next: current => {
             const kind = in.control.statement_kinds[current.position]
@@ -51,10 +44,7 @@ export default function check(in: Input): Output {
                 const selection_count: u64 = in.control.selection_count[payload]
                 const selection_end = start_index + selection_count
 
-                current.valid = loop({
-                    index: start_index,
-                    valid: true
-                }, {
+                current.valid = loop({ index: start_index, valid: true }, {
                     while: branch => branch.valid && branch.index < selection_end,
                     next: branch => {
                         branch.valid = check({

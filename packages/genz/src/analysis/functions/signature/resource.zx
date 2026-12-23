@@ -9,34 +9,22 @@ import parameter from "./parameter"
 import type { Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const state = {
-        context: initialize(in.bases),
-        fields: emptyFields({})
-    }
+    const state = { context: initialize(in.bases), fields: emptyFields({}) }
 
     if (!in.exported) {
         return parameter({
             state,
             name: allocator_name.bytes,
-            path: [
-                memory_name,
-                allocator_type_name
-            ]
+            path: [memory_name, allocator_type_name]
         })
     }
 
     const arena = standardField({
         state: state.context,
-        path: [
-            heap_name,
-            arena_type_name
-        ]
+        path: [heap_name, arena_type_name]
     })
 
-    const type_node = pointer({
-        state: arena.state,
-        value: arena.id
-    })
+    const type_node = pointer({ state: arena.state, value: arena.id })
 
     return {
         context: type_node.state,

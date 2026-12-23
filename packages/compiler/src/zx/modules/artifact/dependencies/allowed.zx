@@ -15,16 +15,10 @@ export default function (in: Input): Output {
 
     const { target_kind, compiled_kind, count } = header
 
-    return loop({
-        index: 0,
-        valid: true
-    }, {
+    return loop({ index: 0, valid: true }, {
         while: current => current.valid && current.index < count,
         next: current => {
-            current.valid = readByte({
-                column: target_kind,
-                row: current.index
-            }) !=
+            current.valid = readByte({ column: target_kind, row: current.index }) !=
                 compiled_kind
             current.index += 1
         },

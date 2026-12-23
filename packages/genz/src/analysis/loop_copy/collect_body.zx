@@ -46,10 +46,7 @@ export default function (in: Input): Output {
     const empty_bools: bool[] = []
     const visited: bool[] = Array.filled(count, false)
 
-    const seed = seedFrames({
-        control: in.control,
-        root_block: in.root_block
-    })
+    const seed = seedFrames({ control: in.control, root_block: in.root_block })
 
     const empty_u32: u32[] = []
     const check_ret_alias = in.include_non_loop && in.has_return_aliases
@@ -91,10 +88,7 @@ export default function (in: Input): Output {
 
             st.pos += 1
         },
-        return: st => ({
-            ret_alias: st.ret_alias,
-            empty_check: st.empty_check
-        })
+        return: st => ({ ret_alias: st.ret_alias, empty_check: st.empty_check })
     })
 
     const bindings: BindingsState = match {
@@ -114,11 +108,7 @@ export default function (in: Input): Output {
         }
     }
 
-    return loop({
-        stack: seed,
-        visited,
-        warnings: in.warnings
-    }, {
+    return loop({ stack: seed, visited, warnings: in.warnings }, {
         while: state => state.stack.is_not_empty,
         next: state => {
             const popped = state.stack.pop()
@@ -192,15 +182,9 @@ export default function (in: Input): Output {
                             loop_body: iter_body
                         }).value
                     } else {
-                        const kids = children({
-                            table: in.expressions,
-                            id: idx
-                        })
+                        const kids = children({ table: in.expressions, id: idx })
 
-                        state.stack = loop({
-                            pos: 0,
-                            items: state.stack
-                        }, {
+                        state.stack = loop({ pos: 0, items: state.stack }, {
                             while: k => k.pos < kids.length,
                             next: k => {
                                 k.items = k.items.push({

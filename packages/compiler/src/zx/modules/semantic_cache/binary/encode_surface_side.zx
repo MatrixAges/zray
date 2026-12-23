@@ -99,11 +99,7 @@ export default function (in: Input): Output {
             strings: in.into.strings,
             cols:
                 in.into.cols.push(
-                    bytes.encodeU32sLe(
-                        in.types.map(
-                            t => t.type_id
-                        ).value
-                    )
+                    bytes.encodeU32sLe(in.types.map(t => t.type_id).value)
                 ).value
         },
         values: in.types.map(t => t.name).value
@@ -115,38 +111,17 @@ export default function (in: Input): Output {
             strings: c1.strings,
             cols: c1.cols
                 .push(bytes.encodeU32sLe(c_types)).value
-                .push(
-                    c_kinds
-                ).value
-                .push(
-                    c_neg
-                ).value
-                .push(
-                    bytes.encodeU64sLe(
-                        c_ints
-                    )
-                ).value
-                .push(
-                    bytes.encodeU64sLe(
-                        c_floats
-                    )
-                ).value
-                .push(
-                    c_bools
-                ).value
-                .push(
-                    bytes.encodeU32sLe(
-                        c_enums
-                    )
-                ).value
+                .push(c_kinds).value
+                .push(c_neg).value
+                .push(bytes.encodeU64sLe(c_ints)).value
+                .push(bytes.encodeU64sLe(c_floats)).value
+                .push(c_bools).value
+                .push(bytes.encodeU32sLe(c_enums)).value
         },
         values: c_names
     })
 
-    const c3 = writeStrings({
-        into: c2,
-        values: c_texts
-    })
+    const c3 = writeStrings({ into: c2, values: c_texts })
 
     const c3_items = writeStrings({
         into: {
@@ -154,37 +129,17 @@ export default function (in: Input): Output {
             strings: c3.strings,
             cols: c3.cols
                 .push(bytes.encodeU32sLe(c_item_counts)).value
-                .push(
-                    flat_items.kinds
-                ).value
-                .push(
-                    flat_items.neg
-                ).value
-                .push(
-                    bytes.encodeU64sLe(
-                        flat_items.ints
-                    )
-                ).value
-                .push(
-                    bytes.encodeU64sLe(
-                        flat_items.floats
-                    )
-                ).value
-                .push(
-                    flat_items.bools
-                ).value
-                .push(
-                    bytes.encodeU32sLe(
-                        flat_items.enums
-                    )
-                ).value
+                .push(flat_items.kinds).value
+                .push(flat_items.neg).value
+                .push(bytes.encodeU64sLe(flat_items.ints)).value
+                .push(bytes.encodeU64sLe(flat_items.floats)).value
+                .push(flat_items.bools).value
+                .push(bytes.encodeU32sLe(flat_items.enums)).value
         },
         values: flat_items.texts
     })
 
-    const m_intrinsics: u8[] = in.members.map(
-        m => m.intrinsic.is_null ? zero : one
-    ).value
+    const m_intrinsics: u8[] = in.members.map(m => m.intrinsic.is_null ? zero : one).value
 
     const m_intr_vals: u8[] = in.members.map(m => m.intrinsic ?? zero).value
 
@@ -202,18 +157,8 @@ export default function (in: Input): Output {
         values: in.members.map(m => m.namespace).value
     })
 
-    const c6 = writeOptU32s({
-        into: c5,
-        values: in.members.map(m => m.id).value
-    })
+    const c6 = writeOptU32s({ into: c5, values: in.members.map(m => m.id).value })
+    const c7 = writeOptU32s({ into: c6, values: in.members.map(m => m.input_type).value })
 
-    const c7 = writeOptU32s({
-        into: c6,
-        values: in.members.map(m => m.input_type).value
-    })
-
-    return writeOptU32s({
-        into: c7,
-        values: in.members.map(m => m.output_type).value
-    })
+    return writeOptU32s({ into: c7, values: in.members.map(m => m.output_type).value })
 }

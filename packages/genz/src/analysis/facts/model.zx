@@ -27,11 +27,7 @@ export type Rows = {
     opaque_types: bool[]
 }
 
-export type Value = {
-    local: bool[],
-    pure: bool[],
-    values: bool[]
-}
+export type Value = { local: bool[], pure: bool[], values: bool[] }
 
 export type Selections = {
     selected: bool[],
@@ -47,16 +43,8 @@ export type Collected = Rows & Value & Selections & {
     state_queries: Query[]
 }
 
-export type State = Selections.Omit("keys") & {
-    queries: Query[]
-}
+export type State = Selections.Omit("keys") & { queries: Query[] }
 
-export type RetainedValue = Value & {
-    state: State
-}
+export type RetainedValue = Value & { state: State }
 
-export type Retained = Rows & {
-    errors: string[]?[],
-    value: RetainedValue,
-    keys: u8[]
-}
+export type Retained = Rows & { errors: string[]?[], value: RetainedValue, keys: u8[] }

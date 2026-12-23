@@ -14,21 +14,12 @@ export default function (in: Input): Output {
         name: allocator_name.bytes
     })
 
-    const io = identifier({
-        state: allocator.state,
-        name: io_name.bytes
-    })
+    const io = identifier({ state: allocator.state, name: io_name.bytes })
 
-    const arguments = [
-        allocator.id,
-        io.id
-    ]
+    const arguments = [allocator.id, io.id]
 
     const initial = match {
-        in.process => identifier({
-            state: io.state,
-            name: process_name.bytes
-        }),
+        in.process => identifier({ state: io.state, name: process_name.bytes }),
         _ => io
     }
 
@@ -37,11 +28,7 @@ export default function (in: Input): Output {
         _ => arguments
     }
 
-    const captures = loop({
-        context: initial.state,
-        arguments: injected,
-        index: 0
-    }, {
+    const captures = loop({ context: initial.state, arguments: injected, index: 0 }, {
         while: current => current.index < in.symbols.length,
         next: current => {
             const symbol = in.symbols[current.index]
@@ -52,10 +39,7 @@ export default function (in: Input): Output {
                 name: in.names[index]
             })
 
-            const stored = get({
-                index: in.stack,
-                key: symbol
-            }).is_not_null
+            const stored = get({ index: in.stack, key: symbol }).is_not_null
 
             const borrow_self = in.borrow_input && symbol.is_zero
             const borrow_len = in.borrowed_symbols.length
@@ -65,14 +49,8 @@ export default function (in: Input): Output {
             const borrowed = !stored && is_borrowed
 
             const value: Node = match {
-                stored => address({
-                    state: reference.state,
-                    value: reference.id
-                }),
-                borrowed => dereference({
-                    state: reference.state,
-                    value: reference.id
-                }),
+                stored => address({ state: reference.state, value: reference.id }),
+                borrowed => dereference({ state: reference.state, value: reference.id }),
                 _ => reference
             }
 
@@ -83,9 +61,5 @@ export default function (in: Input): Output {
         return: current => current
     })
 
-    return {
-        source: in,
-        context: captures.context,
-        arguments: captures.arguments
-    }
+    return { source: in, context: captures.context, arguments: captures.arguments }
 }

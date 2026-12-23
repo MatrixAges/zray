@@ -4,10 +4,7 @@ import translate from "./translate_id"
 
 import type { Origin } from "../model"
 
-export type Input = {
-    origin: Origin,
-    base: u32
-}
+export type Input = { origin: Origin, base: u32 }
 
 export type Output = Origin
 
@@ -19,10 +16,7 @@ export default function (in: Input): Output {
     const fits = base + count <= max_u32
 
     if (!origin.valid || !fits) {
-        return {
-            ...origin,
-            valid: false
-        }
+        return { ...origin, valid: false }
     }
 
     if (first == base || count.is_zero) {
@@ -44,26 +38,14 @@ export default function (in: Input): Output {
     return {
         ...origin,
         base,
-        root: translate([
-            origin.root,
-            first,
-            base
-        ]),
+        root: translate([origin.root, first, base]),
         forms: {
             ...forms,
             tuple: tuples,
             conditional_yes:
-                forms.conditional_yes.map(id => translate([
-                    id,
-                    first,
-                    base
-                ])).value,
+                forms.conditional_yes.map(id => translate([id, first, base])).value,
             conditional_no:
-                forms.conditional_no.map(id => translate([
-                    id,
-                    first,
-                    base
-                ])).value
+                forms.conditional_no.map(id => translate([id, first, base])).value
         }
     }
 }

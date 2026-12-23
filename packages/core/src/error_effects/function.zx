@@ -8,19 +8,13 @@ import source from "./source"
 
 import type { State } from "./model"
 
-export type Input = {
-    state: State,
-    index: u64
-}
+export type Input = { state: State, index: u64 }
 
 export type Output = State
 
 export default function (in: Input): Output {
     if (in.index >= in.state.context.functions.input_types.length) {
-        return {
-            ...in.state,
-            unknown: true
-        }
+        return { ...in.state, unknown: true }
     }
 
     const called = mark({
@@ -29,11 +23,7 @@ export default function (in: Input): Output {
         id: in.index
     })
 
-    const state = {
-        ...in.state,
-        called: called.slots,
-        called_count: called.count
-    }
+    const state = { ...in.state, called: called.slots, called_count: called.count }
 
     if (!called.fresh) {
         return state
@@ -52,42 +42,21 @@ export default function (in: Input): Output {
         const names = functions.external.errors[ext_row]
 
         return match {
-            names.is_null => {
-                ...state,
-                unknown: true
-            },
-            _ => {
-                ...state,
-                names: merge({
-                    names: state.names,
-                    added: names
-                })
-            }
+            names.is_null => { ...state, unknown: true },
+            _ => { ...state, names: merge({ names: state.names, added: names }) }
         }
     }
 
     if (state.collect) {
-        return {
-            ...state,
-            callees: state.callees.push(integers.narrow(in.index)).value
-        }
+        return { ...state, callees: state.callees.push(integers.narrow(in.index)).value }
     }
 
     if (state.known.is_not_null) {
         const names = state.known[in.index]
 
         return match {
-            names.is_null => {
-                ...state,
-                unknown: true
-            },
-            _ => {
-                ...state,
-                names: merge({
-                    names: state.names,
-                    added: names
-                })
-            }
+            names.is_null => { ...state, unknown: true },
+            _ => { ...state, names: merge({ names: state.names, added: names }) }
         }
     }
 
@@ -111,10 +80,7 @@ export default function (in: Input): Output {
     }
 
     return contracts({
-        state: {
-            ...registered.state,
-            frames: frames
-        },
+        state: { ...registered.state, frames: frames },
         contracts: functions.contracts[in.index]
     })
 }

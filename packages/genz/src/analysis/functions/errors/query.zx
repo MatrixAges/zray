@@ -6,9 +6,7 @@ import type { Request } from "core/error_effects/model"
 import type { Table } from "core/function_table/model"
 import type { Table as Types } from "core/type_table/model"
 
-export type Source = Request.Pick("contracts", "known") & {
-    functions: Table
-}
+export type Source = Request.Pick("contracts", "known") & { functions: Table }
 
 export type Input = Request.Omit("context") & {
     types: Types,
@@ -41,10 +39,7 @@ export default function (in: Input): Output {
                     root: in.root
                 }),
             context: {
-                types: {
-                    base: in.types,
-                    delta: empty({})
-                },
+                types: { base: in.types, delta: empty({}) },
                 functions: in.functions
             }
         })

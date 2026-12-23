@@ -10,10 +10,7 @@ export default function (in: Input): Output {
     const name = out_of_memory_name.bytes
     const index: u64 = 0
 
-    return loop({
-        index,
-        found: false
-    }, {
+    return loop({ index, found: false }, {
         while: state => state.index < in.length && !state.found,
         next: state => {
             state.found = bytes.equals(in[state.index].bytes, name)

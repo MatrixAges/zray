@@ -5,16 +5,9 @@ import { emptyMode } from "./modes"
 
 import type { EmitState } from "@/analysis/lower_state/emit"
 
-export type Input = {
-    emit: EmitState,
-    id: u32,
-    expression_types: u32[]
-}
+export type Input = { emit: EmitState, id: u32, expression_types: u32[] }
 
-export type Output = {
-    emit: EmitState,
-    next: NextAction
-}
+export type Output = { emit: EmitState, next: NextAction }
 
 export default function (in: Input): Output {
     const idx: u64 = in.id
@@ -29,10 +22,7 @@ export default function (in: Input): Output {
         emit: lowered.state,
         next: NextAction.StartRegular({
             id: in.id,
-            mode: {
-                ...emptyMode({}),
-                collection_layout: lowered.id
-            },
+            mode: { ...emptyMode({}), collection_layout: lowered.id },
             has_transform: false
         })
     }

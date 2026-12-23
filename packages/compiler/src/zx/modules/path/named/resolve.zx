@@ -6,9 +6,7 @@ import { module_extension } from "../const"
 
 import type { Input as Lookup, SourceSelection as Output } from "../alias"
 
-export type Input = Lookup & {
-    member_width: u64
-}
+export type Input = Lookup & { member_width: u64 }
 
 export default function (in: Input): Output {
     const { path, index } = in
@@ -16,30 +14,16 @@ export default function (in: Input): Output {
     const full = select(in.pick("path", "index"))
 
     if (full.row.is_not_null) {
-        return {
-            row: full.row,
-            named: false,
-            owned: full.fallback
-        }
+        return { row: full.row, named: false, owned: full.fallback }
     }
 
     const end = path.length - module_extension.length - in.member_width - 1
 
-    const owner = strings.join("", [
-        encoding.sliceBytes(path, 0, end),
-        module_extension
-    ])
+    const owner = strings.join("", [encoding.sliceBytes(path, 0, end), module_extension])
 
-    const selected = select({
-        path: owner,
-        index
-    })
+    const selected = select({ path: owner, index })
 
     const indexed = selected.fallback
 
-    return {
-        row: selected.row,
-        named: true,
-        owned: indexed ?? owner
-    }
+    return { row: selected.row, named: true, owned: indexed ?? owner }
 }

@@ -13,47 +13,23 @@ export type Members = {
     callable: u8
 }
 
-export type Input = {
-    members: Members,
-    module: u64,
-    reference: string
-}
+export type Input = { members: Members, module: u64, reference: string }
 
 export default function (in: Input): Output {
     const { members, module } = in
 
-    const name = select({
-        reference: in.reference,
-        function_target: true
-    })
+    const name = select({ reference: in.reference, function_target: true })
 
-    const row = position({
-        names: members.names,
-        module,
-        name
-    })
+    const row = position({ names: members.names, module, name })
 
     if (row.is_null) {
-        return {
-            row,
-            has_store: false
-        }
+        return { row, has_store: false }
     }
 
-    const has_store = readListBool({
-        column: members.stores,
-        row: module,
-        member: row
-    })
+    const has_store = readListBool({ column: members.stores, row: module, member: row })
 
-    const callable = readListByte({
-        column: members.kinds,
-        row: module,
-        member: row
-    }) == members.callable
+    const callable = readListByte({ column: members.kinds, row: module, member: row }) ==
+        members.callable
 
-    return {
-        row: callable ? row : null,
-        has_store
-    }
+    return { row: callable ? row : null, has_store }
 }

@@ -52,18 +52,12 @@
                 <If on={$ctx.function_source}>
                     <Call
                         fn="function_body"
-                        in={{
-                            functions: $in.functions,
-                            index: $ctx.body_function
-                        }}
+                        in={{ functions: $in.functions, index: $ctx.body_function }}
                     />
 
                     <Call
                         module="reachable"
-                        in={{
-                            request: $in,
-                            body: $ctx.function_body
-                        }}
+                        in={{ request: $in, body: $ctx.function_body }}
                     />
 
                     <Return value={$ctx.reachable} />
@@ -78,10 +72,7 @@
         <Else>
             <Call
                 module="reachable"
-                in={{
-                    request: $in,
-                    body: null
-                }}
+                in={{ request: $in, body: null }}
             />
 
             <Return value={$ctx.reachable} />

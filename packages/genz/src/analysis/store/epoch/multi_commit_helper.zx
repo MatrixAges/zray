@@ -51,21 +51,17 @@ export default function (in: Input): Output {
 
     const sc0 = open(col.stmts)
 
-    const b2 = branch(
-        {
-            scope: { ...sc0, state: result({ state: sc0.state, value: null }) },
-            condition: p.not_any
-        }
-    )
+    const b2 = branch({
+        scope: { ...sc0, state: result({ state: sc0.state, value: null }) },
+        condition: p.not_any
+    })
 
     const b3 = evaluate({ state: b2, value: p.lock_c, discard: false })
 
-    const d0 = deferExpr(
-        {
-            state: { ...st, context: col.ctx, statements: b3 },
-            value: p.unlk_c
-        }
-    )
+    const d0 = deferExpr({
+        state: { ...st, context: col.ctx, statements: b3 },
+        value: p.unlk_c
+    })
 
     const b4 = binding({
         state: d0.statements,

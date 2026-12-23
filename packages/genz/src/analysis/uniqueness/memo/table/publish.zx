@@ -12,20 +12,10 @@ export default function (in: Input): Output {
 
     const row = integers.narrow(current)
 
-    const located = position({
-        keys,
-        buckets,
-        key: digest
-    })
+    const located = position({ keys, buckets, key: digest })
 
     return match {
-        located.found.is_not_null => {
-            row: located.found,
-            bucket: null
-        },
-        _ => {
-            row: row,
-            bucket: located.slot
-        }
+        located.found.is_not_null => { row: located.found, bucket: null },
+        _ => { row: row, bucket: located.slot }
     }
 }

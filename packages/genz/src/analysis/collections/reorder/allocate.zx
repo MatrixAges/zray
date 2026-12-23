@@ -21,24 +21,14 @@ export default function (in: Input): Output {
     const allocated = call({
         state: target.state,
         callee: target.id,
-        arguments: [
-            in.source.element,
-            in.source.length
-        ],
+        arguments: [in.source.element, in.source.length],
         fallible: true
     })
 
     const buffer = bind({
-        state: {
-            context: allocated.state,
-            body: in.body
-        },
+        state: { context: allocated.state, body: in.body },
         value: allocated.id
     })
 
-    return {
-        ...in,
-        ...buffer.state,
-        root: buffer.id
-    }
+    return { ...in, ...buffer.state, root: buffer.id }
 }

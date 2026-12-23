@@ -11,10 +11,7 @@
 
     <Call
         fn="stage_report"
-        in={{
-            previous: $in,
-            step: $ctx.step
-        }}
+        in={{ previous: $in, step: $ctx.step }}
     />
 
     <If on={$ctx.step.stage == Semantic.Stage.Done}>
@@ -22,10 +19,7 @@
 
         <Call
             fn="diagnostic"
-            in={{
-                path: $in.configuration.path,
-                failure: $ctx.step.failure
-            }}
+            in={{ path: $in.configuration.path, failure: $ctx.step.failure }}
         />
 
         <Return
@@ -38,9 +32,6 @@
     </If>
 
     <Return
-        value={{
-            ...$ctx.stage_report,
-            diagnostic: null
-        }}
+        value={{ ...$ctx.stage_report, diagnostic: null }}
     />
 </Module>

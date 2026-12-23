@@ -7,10 +7,7 @@
 
     <If on={$in.prepared.plan.operations.is_empty}>
         <Return
-            value={{
-                emit: $in.emit,
-                value: $in.value
-            }}
+            value={{ emit: $in.emit, value: $in.value }}
         />
     </If>
 
@@ -18,20 +15,14 @@
 
     <Call
         fn="emission_input"
-        in={[
-            $in,
-            $ctx.emitOrigin
-        ]}
+        in={[$in, $ctx.emitOrigin]}
     />
 
     <Call module="../emit" />
 
     <Call
         fn="publish_ast"
-        in={[
-            $in.emit,
-            $ctx.emit
-        ]}
+        in={[$in.emit, $ctx.emit]}
     />
 
     <Return value={$ctx.publish_ast} />

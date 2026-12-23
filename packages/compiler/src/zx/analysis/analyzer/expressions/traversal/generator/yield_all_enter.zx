@@ -119,10 +119,7 @@ export default function (in: Input): Output {
     const empty_u64: u64[] = []
     const empty_u32: u32[] = []
 
-    const arg_nodes = loop({
-        idx: 0,
-        nodes: empty_u64
-    }, {
+    const arg_nodes = loop({ idx: 0, nodes: empty_u64 }, {
         while: cur => cur.idx < expr.count,
         next: cur => {
             cur.nodes = cur.nodes.push(
@@ -138,10 +135,7 @@ export default function (in: Input): Output {
         arg_nodes,
         arg_vals: empty_u32,
         arg_idx: 0,
-        span: {
-            start: in.start,
-            end: in.end
-        },
+        span: { start: in.start, end: in.end },
         prev_scope_floor: work.state.local.scope_floor,
         prev_lambda_depth: work.state.local.lambda_depth,
         prev_captures: work.state.local.captures.current,
@@ -172,10 +166,7 @@ function isActiveGenerator(
     target: string,
     target_mod: u32?
 ): bool {
-    return loop({
-        idx: 0,
-        found: false
-    }, {
+    return loop({ idx: 0, found: false }, {
         while: cur => cur.idx < gens.length && !cur.found,
         next: cur => {
             const g = gens[cur.idx]

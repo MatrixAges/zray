@@ -11,10 +11,7 @@ export default function (in: Input): Output {
     const empty_bs: u32[] = []
     const bs = eff.bindings ?? empty_bs
 
-    const with_bs = loop({
-        idx: 0,
-        bindings: in.bindings
-    }, {
+    const with_bs = loop({ idx: 0, bindings: in.bindings }, {
         while: s => s.idx < bs.length,
         next: s => {
             s.bindings = s.bindings.push(bs[s.idx]).value
@@ -25,9 +22,7 @@ export default function (in: Input): Output {
 
     const target_restore = eff.restore ?? with_bs.length
 
-    const after_restore = loop({
-        bindings: with_bs
-    }, {
+    const after_restore = loop({ bindings: with_bs }, {
         while: s => s.bindings.length > target_restore,
         next: s => {
             s.bindings = s.bindings.pop().value
@@ -41,22 +36,14 @@ export default function (in: Input): Output {
     }
 
     if (emit.is_null) {
-        return {
-            builder: in.builder,
-            bindings
-        }
+        return { builder: in.builder, bindings }
     }
 
     const seed_extra = in.builder.tail.extra
         .push(emit.operands.function_id).value
-        .push(
-            emit.operands.argument
-        ).value
+        .push(emit.operands.argument).value
 
-    const map_extra = loop({
-        idx: 0,
-        extra: seed_extra
-    }, {
+    const map_extra = loop({ idx: 0, extra: seed_extra }, {
         while: s => s.idx < in.mapping.length,
         next: s => {
             s.extra = s.extra.push(in.mapping[s.idx]).value
@@ -65,10 +52,7 @@ export default function (in: Input): Output {
         return: s => s.extra
     })
 
-    const full_extra = loop({
-        idx: 0,
-        extra: map_extra
-    }, {
+    const full_extra = loop({ idx: 0, extra: map_extra }, {
         while: s => s.idx < emit.tail_extra.length,
         next: s => {
             s.extra = s.extra.push(emit.tail_extra[s.idx]).value
@@ -77,10 +61,7 @@ export default function (in: Input): Output {
         return: s => s.extra
     })
 
-    const next_exprs = loop({
-        idx: 0,
-        exprs: in.builder.exprs
-    }, {
+    const next_exprs = loop({ idx: 0, exprs: in.builder.exprs }, {
         while: s => s.idx < emit.rows.length,
         next: s => {
             const r = emit.rows[s.idx]
@@ -94,10 +75,7 @@ export default function (in: Input): Output {
         return: s => s.exprs
     })
 
-    const next_syms: {
-        sym_text: SymbolText,
-        sym_loc: SymbolLoc
-    } = loop({
+    const next_syms: { sym_text: SymbolText, sym_loc: SymbolLoc } = loop({
         idx: 0,
         sym_text: in.builder.sym_text,
         sym_loc: in.builder.sym_loc
@@ -115,10 +93,7 @@ export default function (in: Input): Output {
             s.sym_loc.span_end = s.sym_loc.span_end.push(row.end).value
             s.idx += 1
         },
-        return: s => ({
-            sym_text: s.sym_text,
-            sym_loc: s.sym_loc
-        })
+        return: s => ({ sym_text: s.sym_text, sym_loc: s.sym_loc })
     })
 
     return {

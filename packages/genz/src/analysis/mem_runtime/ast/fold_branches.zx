@@ -2,11 +2,7 @@ import { close, open, selection } from "@/ast/statements/builder"
 
 import type { State } from "../model"
 
-export type BranchArm = {
-    cond: u32,
-    first: u32,
-    count: u32
-}
+export type BranchArm = { cond: u32, first: u32, count: u32 }
 
 export type Input = {
     state: State,
@@ -67,11 +63,7 @@ export default function (in: Input): Output {
                 no_count: cur.no_count
             })
 
-            return {
-                ...in.state,
-                statements: done,
-                valid: in.state.valid && done.valid
-            }
+            return { ...in.state, statements: done, valid: in.state.valid && done.valid }
         }
     })
 }

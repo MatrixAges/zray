@@ -65,9 +65,7 @@ export default function (in: Input): Output {
 
             s.lower = checked.lower
 
-            const is_outer = (
-                e.kind == CapacityKind.OuterLength && checked.needs_minimum
-            )
+            const is_outer = (e.kind == CapacityKind.OuterLength && checked.needs_minimum)
             const cached = s.state.has_last && s.state.last_source == e.source
 
             if (is_outer && !cached) {
@@ -127,15 +125,9 @@ function checkNeedsMinimum(
         return { lower: req.lower, needs_minimum: false }
     }
 
-    const scratch = recordScratchSite({
-        state: req.lower,
-        expr_id: req.operation
-    })
+    const scratch = recordScratchSite({ state: req.lower, expr_id: req.operation })
 
-    return {
-        lower: scratch.state,
-        needs_minimum: scratch.iteration.is_null
-    }
+    return { lower: scratch.state, needs_minimum: scratch.iteration.is_null }
 }
 
 function resolveOpType(operation: u32, expressions: CapExpressions): u32? {

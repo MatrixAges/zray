@@ -44,10 +44,7 @@ export default function (in: Input): Output {
                 ownership: AstPayloadOwnership.Owned
             },
             field: match {
-                fields.is_not_null => {
-                    source: fields,
-                    borrow_text: false
-                },
+                fields.is_not_null => { source: fields, borrow_text: false },
                 _ => null
             }
         }
@@ -60,11 +57,7 @@ export default function (in: Input): Output {
 
     return {
         emit: published.state,
-        conversion: {
-            root: output.root,
-            parts: prefix.concat(spans).value,
-            last: 0
-        },
+        conversion: { root: output.root, parts: prefix.concat(spans).value, last: 0 },
         in_place
     }
 }

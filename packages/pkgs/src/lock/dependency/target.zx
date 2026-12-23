@@ -25,26 +25,17 @@ export default function (in: Input): Output {
     const { packages, row, target, name, requirement } = in
     const { flags, names, paths, versions, limit } = packages
 
-    const spec = parse({
-        name,
-        requirement
-    })
+    const spec = parse({ name, requirement })
 
     const local = flags[target] == workspace_root
 
     if (spec.kind == Kind.External) {
-        if (local || name != readText([
-            names,
-            target
-        ])) {
+        if (local || name != readText([names, target])) {
             return Status.InvalidLockArchiveTarget
         }
 
         return checkVersion({
-            version: readText([
-                versions,
-                target
-            ]),
+            version: readText([versions, target]),
             range: requirement,
             limit
         })
@@ -61,49 +52,25 @@ export default function (in: Input): Output {
     const { path, range } = spec
 
     if (path.is_not_null) {
-        const owner = readText([
-            paths,
-            row
-        ])
+        const owner = readText([paths, row])
 
-        const valid = validPath({
-            owner,
-            path,
-            kind: Path.Dependency
-        })
+        const valid = validPath({ owner, path, kind: Path.Dependency })
 
         if (!valid) {
             return Status.InvalidLockWorkspacePath
         }
 
-        const same = equalPath({
-            owner,
-            path,
-            target: readText([
-                paths,
-                target
-            ])
-        })
+        const same = equalPath({ owner, path, target: readText([paths, target]) })
 
         return same ? Status.Valid : Status.InvalidLockWorkspaceTarget
     }
 
-    if (spec.name != readText([
-        names,
-        target
-    ])) {
+    if (spec.name != readText([names, target])) {
         return Status.InvalidLockWorkspaceTarget
     }
 
     if (range.is_not_null) {
-        return checkVersion({
-            version: readText([
-                versions,
-                target
-            ]),
-            range,
-            limit
-        })
+        return checkVersion({ version: readText([versions, target]), range, limit })
     }
 
     return Status.Valid

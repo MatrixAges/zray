@@ -12,9 +12,7 @@ export default function (in: Input): Output {
     const outcome = in.outcome
 
     if (outcome.action != Action.Done) {
-        return {
-            outcome
-        }
+        return { outcome }
     }
 
     const { core: raw_core, meta: raw_meta } = in.state.buf
@@ -45,15 +43,9 @@ export default function (in: Input): Output {
                 s.arguments = s.arguments.with(slot, item.type_id)
                 s.idx += 1
             },
-            return: s => ({
-                kinds: s.kinds,
-                arguments: s.arguments
-            })
+            return: s => ({ kinds: s.kinds, arguments: s.arguments })
         }),
-        _ => {
-            kinds: core_kinds,
-            arguments: core_arguments
-        }
+        _ => { kinds: core_kinds, arguments: core_arguments }
     }
 
     const nodes: NodeColumns? = {

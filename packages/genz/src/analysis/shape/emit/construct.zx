@@ -11,10 +11,7 @@ export type Input = State
 export type Output = State
 
 export default function (in: Input): Output {
-    return loop({
-        state: in,
-        index: 0
-    }, {
+    return loop({ state: in, index: 0 }, {
         while: current =>
             current.state.valid && current.index < in.plan.type_ids.length,
         next: current => {
@@ -22,10 +19,7 @@ export default function (in: Input): Output {
             const index: u64 = type_id
 
             if (typeKind(in.source.types.kinds[index]) != Kind.Task) {
-                const value = typeShape({
-                    state: current.state,
-                    type_id
-                })
+                const value = typeShape({ state: current.state, type_id })
 
                 current.state = {
                     ...value.state,

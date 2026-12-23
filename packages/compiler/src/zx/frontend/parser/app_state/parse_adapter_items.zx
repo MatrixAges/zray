@@ -7,10 +7,7 @@ import isDuplicateExport from "./is_duplicate_export"
 import type { Diagnostic, Span, Token } from "@/zx/frontend/lexer"
 import type { Cursor } from "./model"
 
-export type Input = {
-    cursor: Cursor,
-    start: u64
-}
+export type Input = { cursor: Cursor, start: u64 }
 
 export type Output = {
     exports: Span[],
@@ -94,11 +91,7 @@ export default function (in: Input): Output {
                             s.pos = after_pos
                         } else {
                             s.diagnostic =
-                                makeDiag(
-                                    "syntax",
-                                    sep.span,
-                                    "expected , or }"
-                                )
+                                makeDiag("syntax", sep.span, "expected , or }")
                         }
                     }
                 }

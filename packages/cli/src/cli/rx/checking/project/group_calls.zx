@@ -1,11 +1,7 @@
 import type { MatchedCall } from "rx_checking_host"
 import type { CallBucket } from "./model"
 
-export type Input = {
-    owner: string,
-    calls: MatchedCall[],
-    buckets: CallBucket[]
-}
+export type Input = { owner: string, calls: MatchedCall[], buckets: CallBucket[] }
 
 export type Output = CallBucket[]
 
@@ -16,10 +12,7 @@ export default function (in: Input): Output {
         return in.buckets
     }
 
-    return loop({
-        index: 0,
-        buckets: copy(in.buckets)
-    }, {
+    return loop({ index: 0, buckets: copy(in.buckets) }, {
         while: state => state.index < calls.length,
         next: state => {
             const { target_source, line, column, member } = calls[state.index]

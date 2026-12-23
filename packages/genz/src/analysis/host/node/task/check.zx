@@ -5,29 +5,19 @@ import evaluate from "./evaluate"
 
 import type { ModelState as State, ModelState as Output } from "../../tree"
 
-export type Input = {
-    state: State,
-    name: string,
-    arguments: u32[]
-}
+export type Input = { state: State, name: string, arguments: u32[] }
 
 export default function (in: Input): Output {
     const result = invoke({
         state: in.state,
-        path: [
-            api_name,
-            in.name
-        ],
+        path: [api_name, in.name],
         arguments: in.arguments,
         fallible: false
     })
 
     return evaluate(invoke({
         state: result.state,
-        path: [
-            napi_name,
-            check_name
-        ],
+        path: [napi_name, check_name],
         arguments: [result.id],
         fallible: true
     }))

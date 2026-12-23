@@ -2,21 +2,11 @@ export type Input = [u64, u8[]]
 
 export type Output = u64
 
-export type Wide128 = {
-    lo: u64,
-    hi: u64
-}
+export type Wide128 = { lo: u64, hi: u64 }
 
-export type Prepared = {
-    a: u64,
-    b: u64,
-    state: u64
-}
+export type Prepared = { a: u64, b: u64, state: u64 }
 
-export type WideCursor = {
-    index: u64,
-    state: u64
-}
+export type WideCursor = { index: u64, state: u64 }
 
 // Exact port of packages/std/src/bytes/fast.zig Wyhash.hash.
 export default function wyhash(in: Input): Output {
@@ -41,10 +31,7 @@ function prepare(bytes: u8[], len: u64, init_state: u64): Prepared {
     if (len > 16) {
         const wide = match len >= 48 {
             true => foldWide(bytes, len, init_state),
-            _ => ({
-                index: 0,
-                state: init_state
-            })
+            _ => ({ index: 0, state: init_state })
         }
 
         const tail = loop(wide, {
@@ -73,11 +60,7 @@ function prepare(bytes: u8[], len: u64, init_state: u64): Prepared {
         const b0: u64 = readU32Le(bytes, end)
         const b1: u64 = readU32Le(bytes, end - quarter)
 
-        return {
-            a: (a0 << 32) | a1,
-            b: (b0 << 32) | b1,
-            state: init_state
-        }
+        return { a: (a0 << 32) | a1, b: (b0 << 32) | b1, state: init_state }
     }
 
     if (len.is_not_zero) {
@@ -85,18 +68,10 @@ function prepare(bytes: u8[], len: u64, init_state: u64): Prepared {
         const cm: u64 = bytes[len >> 1]
         const cl: u64 = bytes[len - 1]
 
-        return {
-            a: (c0 << 16) | (cm << 8) | cl,
-            b: 0,
-            state: init_state
-        }
+        return { a: (c0 << 16) | (cm << 8) | cl, b: 0, state: init_state }
     }
 
-    return {
-        a: 0,
-        b: 0,
-        state: init_state
-    }
+    return { a: 0, b: 0, state: init_state }
 }
 
 function foldWide(bytes: u8[], len: u64, init_state: u64): WideCursor {
@@ -128,10 +103,7 @@ function foldWide(bytes: u8[], len: u64, init_state: u64): WideCursor {
         }
     })
 
-    return {
-        index: folded.index,
-        state: folded.lane0 ^ folded.lane1 ^ folded.lane2
-    }
+    return { index: folded.index, state: folded.lane0 ^ folded.lane1 ^ folded.lane2 }
 }
 
 function mix(a: u64, b: u64): u64 {

@@ -61,17 +61,18 @@ export default function (in: Input): Output {
     const sa_id = identifier({ state: sa_i.state, name: "sa" })
     const s_add_id = identifier({ state: sa_id.state, name: "s_add" })
 
-    const dirty_at = subscript(
-        { state: s_add_id.state, target: in.dirty_id, index: sa_i.id }
-    )
+    const dirty_at = subscript({
+        state: s_add_id.state,
+        target: in.dirty_id,
+        index: sa_i.id
+    })
 
-    const sroots = identifier(
-        { state: dirty_at.state, name: slot_roots_const_name.bytes }
-    )
+    const sroots = identifier({
+        state: dirty_at.state,
+        name: slot_roots_const_name.bytes
+    })
 
-    const sroot_at = subscript(
-        { state: sroots.state, target: sroots.id, index: sa_i.id }
-    )
+    const sroot_at = subscript({ state: sroots.state, target: sroots.id, index: sa_i.id })
 
     const match_r = binary({
         state: sroot_at.state,
@@ -87,24 +88,20 @@ export default function (in: Input): Output {
         right: match_r.id
     })
 
-    const sa_arr = field(
-        {
-            state: d_match.state,
-            target: s.self,
-            name: slice_arenas_field_name.bytes
-        }
-    )
+    const sa_arr = field({
+        state: d_match.state,
+        target: s.self,
+        name: slice_arenas_field_name.bytes
+    })
 
     const sa_at = subscript({ state: sa_arr.state, target: sa_arr.id, index: sa_i.id })
     const sa_addr = address({ state: sa_at.state, value: sa_at.id })
 
-    const sa_init = field(
-        {
-            state: sa_addr.state,
-            target: sa_at.id,
-            name: regions_initialized_name.bytes
-        }
-    )
+    const sa_init = field({
+        state: sa_addr.state,
+        target: sa_at.id,
+        name: regions_initialized_name.bytes
+    })
 
     const slice_active = binary({
         state: sa_init.state,
@@ -113,21 +110,17 @@ export default function (in: Input): Output {
         right: sa_init.id
     })
 
-    const sa_add_at = subscript(
-        {
-            state: slice_active.state,
-            target: in.slot_added_id,
-            index: sa_i.id
-        }
-    )
+    const sa_add_at = subscript({
+        state: slice_active.state,
+        target: in.slot_added_id,
+        index: sa_i.id
+    })
 
-    const sa_live = field(
-        {
-            state: sa_add_at.state,
-            target: sa_id.id,
-            name: live_bytes_name.bytes
-        }
-    )
+    const sa_live = field({
+        state: sa_add_at.state,
+        target: sa_id.id,
+        name: live_bytes_name.bytes
+    })
 
     const sa_live_zero = binary({
         state: sa_live.state,
@@ -136,13 +129,11 @@ export default function (in: Input): Output {
         right: in.zero
     })
 
-    const sa_dead = field(
-        {
-            state: sa_live_zero.state,
-            target: sa_id.id,
-            name: dead_bytes_name.bytes
-        }
-    )
+    const sa_dead = field({
+        state: sa_live_zero.state,
+        target: sa_id.id,
+        name: dead_bytes_name.bytes
+    })
 
     const sa_dead_sum = binary({
         state: sa_dead.state,
@@ -151,13 +142,11 @@ export default function (in: Input): Output {
         right: s_add_id.id
     })
 
-    const sa_pend = field(
-        {
-            state: sa_dead_sum.state,
-            target: sa_id.id,
-            name: pending_reset_epoch_name.bytes
-        }
-    )
+    const sa_pend = field({
+        state: sa_dead_sum.state,
+        target: sa_id.id,
+        name: pending_reset_epoch_name.bytes
+    })
 
     const sa_pend_nil = binary({
         state: sa_pend.state,
@@ -259,22 +248,14 @@ export default function (in: Input): Output {
     const sc_slv = open(b_add)
 
     const slv_yes = close(
-        assignment(
-            {
-                state: sc_slv.state,
-                target: sa_live.id,
-                value: s_add_id.id
-            }
-        )
+        assignment({ state: sc_slv.state, target: sa_live.id, value: s_add_id.id })
     )
 
-    const slv_no = assignment(
-        {
-            state: slv_yes.state,
-            target: sa_dead.id,
-            value: sa_dead_sum.id
-        }
-    )
+    const slv_no = assignment({
+        state: slv_yes.state,
+        target: sa_dead.id,
+        value: sa_dead_sum.id
+    })
 
     const b_sdd = elseBranch({
         scope: { ...sc_slv, state: slv_no },
@@ -288,9 +269,10 @@ export default function (in: Input): Output {
     const sev1 = assignment({ state: sev0, target: in.did_evac_id, value: in.yes_id })
     const b_sev = branch({ scope: { ...sc_sev, state: sev1 }, condition: se2.id })
 
-    const b_slice = branch(
-        { scope: { ...sc_sl, state: b_sev }, condition: slice_active.id }
-    )
+    const b_slice = branch({
+        scope: { ...sc_sl, state: b_sev },
+        condition: slice_active.id
+    })
 
     const w_inc = assignment({ state: b_slice, target: sa_i.id, value: i_inc.id })
 

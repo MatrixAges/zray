@@ -16,28 +16,19 @@ export type Input = {
     compound: bool
 }
 
-export type Output = {
-    slots: u32[],
-    inserted: bool
-}
+export type Output = { slots: u32[], inserted: bool }
 
 export default function (in: Input): Output {
     const { keys, versions, flags, row, capacity, offset, compound } = in
 
     const kind = flags[row]
 
-    const key = readText([
-        keys,
-        row
-    ])
+    const key = readText([keys, row])
 
     const hash = bytes.hash(key.bytes)
 
     const version = match {
-        compound => readText([
-            versions,
-            row
-        ]),
+        compound => readText([versions, row]),
         _ => ""
     }
 
@@ -67,18 +58,10 @@ export default function (in: Input): Output {
                 const entry_index: u64 = entry
                 const previous = entry_index - 1
                 if (flags[previous] == kind) {
-                    if (
-                        readText([
-                            keys,
-                            previous
-                        ]) == key
-                    ) {
+                    if (readText([keys, previous]) == key) {
                         s.done =
                             !compound ||
-                            readText([
-                                versions,
-                                previous
-                            ]) == version
+                            readText([versions, previous]) == version
                     }
                 }
 

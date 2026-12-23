@@ -45,11 +45,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const children = loop({
-        fields: emptyFields({}),
-        values,
-        index: 0
-    }, {
+    const children = loop({ fields: emptyFields({}), values, index: 0 }, {
         while: current => current.index < in.source.plan.count[in.node],
         next: current => {
             const position = in.source.plan.first[in.node] + current.index
@@ -106,10 +102,7 @@ export default function (in: Input): Output {
             first: in.source.field_base + integers.narrow(in.state.fields.name.length),
             count: integers.narrow(members.name.length)
         }),
-        _ => tuple({
-            state: provenance.state,
-            values: items
-        })
+        _ => tuple({ state: provenance.state, values: items })
     }
 
     const result = match category {
@@ -128,10 +121,7 @@ export default function (in: Input): Output {
         ...in.state,
         context: result.state,
         fields: match category {
-            Operation.Object => concatFields({
-                left: in.state.fields,
-                right: members
-            }),
+            Operation.Object => concatFields({ left: in.state.fields, right: members }),
             _ => in.state.fields
         },
         body: in.state.body,
@@ -145,30 +135,18 @@ export default function (in: Input): Output {
         const joined = borrow({ ...in, state })
 
         return match mode {
-            Mode.ViewValue => reference({
-                ...in,
-                state: joined
-            }),
+            Mode.ViewValue => reference({ ...in, state: joined }),
             _ => joined
         }
     }
 
     if (in.source.plan.modes[in.node] == Mode.Borrow) {
-        return borrow({
-            ...in,
-            state
-        })
+        return borrow({ ...in, state })
     }
 
     if (!input) {
-        return outbound({
-            ...in,
-            state
-        })
+        return outbound({ ...in, state })
     }
 
-    return reference({
-        ...in,
-        state: borrow({ ...in, state })
-    })
+    return reference({ ...in, state: borrow({ ...in, state }) })
 }

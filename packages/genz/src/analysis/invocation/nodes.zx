@@ -13,11 +13,7 @@ export type Input = {
     capture?: Capture
 }
 
-export type Output = {
-    nodes: Nodes,
-    root: u32,
-    valid: bool
-}
+export type Output = { nodes: Nodes, root: u32, valid: bool }
 
 export default function (in: Input): Output {
     const nodes: Nodes = {
@@ -46,14 +42,8 @@ export default function (in: Input): Output {
         return {
             nodes: {
                 ...nodes,
-                tags: [
-                    ExpressionsKind.Call,
-                    ExpressionsKind.TryValue
-                ],
-                offsets: [
-                    0,
-                    0
-                ],
+                tags: [ExpressionsKind.Call, ExpressionsKind.TryValue],
+                offsets: [0, 0],
                 try_value: [in.expression_base]
             },
             root: in.expression_base + 1,
@@ -64,14 +54,8 @@ export default function (in: Input): Output {
     return {
         nodes: {
             ...nodes,
-            tags: [
-                ExpressionsKind.Call,
-                ExpressionsKind.CatchValue
-            ],
-            offsets: [
-                0,
-                0
-            ],
+            tags: [ExpressionsKind.Call, ExpressionsKind.CatchValue],
+            offsets: [0, 0],
             catch_value_value: [in.expression_base],
             catch_value_capture: [capture.name],
             catch_value_label: [capture.label],

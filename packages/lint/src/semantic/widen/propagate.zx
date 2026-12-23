@@ -17,10 +17,7 @@ import seedExpected from "./seed"
 
 import type { Input as Source } from "./model"
 
-export type Input = {
-    input: Source,
-    widen_tags: u8[]
-}
+export type Input = { input: Source, widen_tags: u8[] }
 
 export type Output = bool[]
 
@@ -31,10 +28,7 @@ export default function (in: Input): Output {
     const extra_len = input.expr_extra.length
     const seeded = seedExpected(input)
 
-    return loop({
-        remaining: n,
-        expected: seeded
-    }, {
+    return loop({ remaining: n, expected: seeded }, {
         while: state => state.remaining.is_positive,
         next: state => {
             state.remaining -= 1
@@ -102,10 +96,7 @@ export default function (in: Input): Output {
                         }
                     }
 
-                    state.expected = loop({
-                        k: 0,
-                        expected: state.expected
-                    }, {
+                    state.expected = loop({ k: 0, expected: state.expected }, {
                         while: sub => sub.k < count,
                         next: sub => {
                             const sym = input.expr_extra[first + 1 + sub.k]
@@ -190,10 +181,7 @@ export default function (in: Input): Output {
                                 target_type: input.expr_types[right],
                                 other: left
                             })) {
-                                state.expected = state.expected.with(
-                                    right,
-                                    true
-                                )
+                                state.expected = state.expected.with(right, true)
                             }
                         }
                     }
@@ -216,10 +204,7 @@ export default function (in: Input): Output {
                         }
                     }
 
-                    state.expected = loop({
-                        k: 0,
-                        expected: state.expected
-                    }, {
+                    state.expected = loop({ k: 0, expected: state.expected }, {
                         while: sub => sub.k < bounds.length,
                         next: sub => {
                             const val = input.expr_extra[bounds.start + sub.k]

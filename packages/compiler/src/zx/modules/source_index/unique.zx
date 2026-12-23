@@ -4,17 +4,9 @@ import probe from "./probe"
 
 import type { TextColumn } from "memory"
 
-export type Input = {
-    count: u64,
-    capacity: u64,
-    source: TextColumn
-}
+export type Input = { count: u64, capacity: u64, source: TextColumn }
 
-export type Output = {
-    duplicate?: u64,
-    keys: u8[][],
-    buckets: u64[]
-}
+export type Output = { duplicate?: u64, keys: u8[][], buckets: u64[] }
 
 export default function (in: Input): Output {
     const { capacity, count, source } = in
@@ -30,25 +22,13 @@ export default function (in: Input): Output {
 
     const keys: u8[][] = []
 
-    return loop({
-        keys,
-        buckets,
-        duplicate: false
-    }, {
+    return loop({ keys, buckets, duplicate: false }, {
         while: state => !state.duplicate && state.keys.length < count,
         next: state => {
             const row = state.keys.length
             const key =
-                memory.readTextColumn(
-                    source,
-                    row,
-                    false
-                ).or_empty.bytes
-            const slot = probe({
-                keys: state.keys,
-                buckets: state.buckets,
-                key
-            })
+                memory.readTextColumn(source, row, false).or_empty.bytes
+            const slot = probe({ keys: state.keys, buckets: state.buckets, key })
 
             if (state.buckets[slot].is_zero) {
                 state.keys = state.keys.push(key).value

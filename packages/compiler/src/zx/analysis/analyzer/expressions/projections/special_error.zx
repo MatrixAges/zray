@@ -18,21 +18,15 @@ export type Input = {
     span: Span
 }
 
-export type Output = {
-    handled: bool,
-    result: Result
-}
+export type Output = { handled: bool, result: Result }
 
 export default function (in: Input): Output {
-    const expected = payload({
-        types: in.state.types,
-        expected: in.expected
-    })
+    const expected = payload({ types: in.state.types, expected: in.expected })
 
-    if (expected.is_null || row({
-        tables: in.tables,
-        id: expected
-    }).kind != Kind.ErrorSet) {
+    if (
+        expected.is_null || row({ tables: in.tables, id: expected }).kind !=
+            Kind.ErrorSet
+    ) {
         return {
             handled: true,
             result: {

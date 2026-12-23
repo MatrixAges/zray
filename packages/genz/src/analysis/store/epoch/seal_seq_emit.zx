@@ -43,11 +43,7 @@ export type Input = {
     ssf_fn: u32
 }
 
-export type Output = {
-    context: Context,
-    statements: Statements,
-    loops: Loops
-}
+export type Output = { context: Context, statements: Statements, loops: Loops }
 
 export default function (in: Input): Output {
     const cap_nz = binary({
@@ -67,11 +63,7 @@ export default function (in: Input): Output {
     const ssf_call = call({
         state: si_lt_len.state,
         callee: in.ssf_fn,
-        arguments: [
-            in.t_id,
-            in.zero,
-            in.val_id
-        ],
+        arguments: [in.t_id, in.zero, in.val_id],
         fallible: false
     })
 
@@ -103,41 +95,24 @@ export default function (in: Input): Output {
 
     const sc_sl_w = open(sl_idx)
 
-    const sl_w1 = evaluate({
-        state: sc_sl_w.state,
-        value: in.seal_elem,
-        discard: false
-    })
+    const sl_w1 = evaluate({ state: sc_sl_w.state, value: in.seal_elem, discard: false })
 
     const sl_lp = whileLoop({
         scope: {
             ...sc_sl_w,
-            state: assignment({
-                state: sl_w1,
-                target: in.idx_id,
-                value: in.si_next
-            })
+            state: assignment({ state: sl_w1, target: in.idx_id, value: in.si_next })
         },
         columns: in.loops,
         condition: si_lt_len.id
     })
 
     const sl_done = branch({
-        scope: {
-            ...sc_sl_el,
-            state: sl_lp.state
-        },
+        scope: { ...sc_sl_el, state: sl_lp.state },
         condition: in.ct_elem_comp
     })
 
     const after_slice = branch({
-        scope: {
-            ...sc_sl,
-            state: result({
-                state: sl_done,
-                value: null
-            })
-        },
+        scope: { ...sc_sl, state: result({ state: sl_done, value: null }) },
         condition: in.ct_slice
     })
 
@@ -171,10 +146,7 @@ export default function (in: Input): Output {
     return {
         context: ssf_call.state,
         statements: branch({
-            scope: {
-                ...sc_outer,
-                state: s_fallback
-            },
+            scope: { ...sc_outer, state: s_fallback },
             condition: in.ct_str
         }),
         loops: map_res.loops

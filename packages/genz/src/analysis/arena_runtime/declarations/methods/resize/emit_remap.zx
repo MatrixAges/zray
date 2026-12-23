@@ -6,11 +6,7 @@ import type { State } from "../../model"
 import type { Output as BaseExprs } from "./base_exprs"
 import type { Output as CheckExprs } from "./check_exprs"
 
-export type Input = {
-    state: State,
-    base: BaseExprs,
-    check: CheckExprs
-}
+export type Input = { state: State, base: BaseExprs, check: CheckExprs }
 
 export type Output = State
 
@@ -22,10 +18,7 @@ export default function (in: Input): Output {
 
     const rm_yes = stmtPos(s0)
 
-    const resize_fn = identifier({
-        state: s0.context,
-        name: "resize"
-    })
+    const resize_fn = identifier({ state: s0.context, name: "resize" })
 
     const call_resize = call({
         state: resize_fn.state,
@@ -46,10 +39,7 @@ export default function (in: Input): Output {
         valid: s0.valid && call_resize.state.valid
     }
 
-    const rm_y_ctx = result({
-        state: s_rm0.context,
-        value: c.mem_ptr
-    })
+    const rm_y_ctx = result({ state: s_rm0.context, value: c.mem_ptr })
 
     const s_rm_y: State = {
         ...s_rm0,
@@ -69,10 +59,7 @@ export default function (in: Input): Output {
         no_count: 0
     })
 
-    const rm_ret = result({
-        state: s_rm_if.context,
-        value: sym.null_val
-    })
+    const rm_ret = result({ state: s_rm_if.context, value: sym.null_val })
 
     const s_remap: State = {
         ...s_rm_if,
@@ -84,26 +71,11 @@ export default function (in: Input): Output {
         state: s_remap,
         name: "remap",
         params: [
-            {
-                name: "context",
-                value: sym.anyopaque_ptr
-            },
-            {
-                name: "memory",
-                value: sym.u8_mut_slice
-            },
-            {
-                name: "alignment",
-                value: b.align_type
-            },
-            {
-                name: "new_len",
-                value: sym.usize_prim
-            },
-            {
-                name: "ret_addr",
-                value: sym.usize_prim
-            }
+            { name: "context", value: sym.anyopaque_ptr },
+            { name: "memory", value: sym.u8_mut_slice },
+            { name: "alignment", value: b.align_type },
+            { name: "new_len", value: sym.usize_prim },
+            { name: "ret_addr", value: sym.usize_prim }
         ],
         return_type: sym.opt_u8_many_ptr,
         body_start: rm_start,

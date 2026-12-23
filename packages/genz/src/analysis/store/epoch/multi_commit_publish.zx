@@ -61,40 +61,28 @@ export default function (in: Input): Output {
     const nil = nullValue(no.state)
     const count_lit = integer({ state: nil.state, value: objects.count })
 
-    const rel = text(
-        { state: count_lit.state, kind: K.EnumLiteral, value: "release" }
-    )
-
+    const rel = text({ state: count_lit.state, kind: K.EnumLiteral, value: "release" })
     const mono = text({ state: rel.state, kind: K.EnumLiteral, value: "monotonic" })
 
-    const root_t = identifier(
-        { state: mono.state, name: published_root_type_name.bytes }
-    )
-
+    const root_t = identifier({ state: mono.state, name: published_root_type_name.bytes })
     const root_ptr = pointer({ state: root_t.state, value: root_t.id })
 
-    const dirty_arr_t = fixedArray(
-        {
-            state: root_ptr.state,
-            length: count_lit.id,
-            element: bool_t.id
-        }
-    )
+    const dirty_arr_t = fixedArray({
+        state: root_ptr.state,
+        length: count_lit.id,
+        element: bool_t.id
+    })
 
-    const sa_arr_t = fixedArray(
-        {
-            state: dirty_arr_t.state,
-            length: count_lit.id,
-            element: usize_t.id
-        }
-    )
+    const sa_arr_t = fixedArray({
+        state: dirty_arr_t.state,
+        length: count_lit.id,
+        element: usize_t.id
+    })
 
-    const s_dirty = constPointer(
-        {
-            state: { ...in, context: sa_arr_t.state },
-            value: dirty_arr_t.id
-        }
-    )
+    const s_dirty = constPointer({
+        state: { ...in, context: sa_arr_t.state },
+        value: dirty_arr_t.id
+    })
 
     const s_sa_added = constPointer({ state: s_dirty.state, value: sa_arr_t.id })
     const st_p = s_sa_added.state
@@ -107,13 +95,11 @@ export default function (in: Input): Output {
     const slot_added_id = identifier({ state: cnt_id.state, name: "slot_added" })
     const did_evac_id = identifier({ state: slot_added_id.state, name: "did_evac" })
 
-    const cells = field(
-        {
-            state: did_evac_id.state,
-            target: in.self,
-            name: root_cells_field_name.bytes
-        }
-    )
+    const cells = field({
+        state: did_evac_id.state,
+        target: in.self,
+        name: root_cells_field_name.bytes
+    })
 
     const cell_r = subscript({ state: cells.state, target: cells.id, index: r_id.id })
 
@@ -124,13 +110,11 @@ export default function (in: Input): Output {
         arguments: [next_id.id, rel.id]
     })
 
-    const s_pub = evaluate(
-        {
-            state: st_p.statements,
-            value: pub_store.id,
-            discard: false
-        }
-    )
+    const s_pub = evaluate({
+        state: st_p.statements,
+        value: pub_store.id,
+        discard: false
+    })
 
     const mirror = emitMirrorMulti({
         state: { ...st_p, context: pub_store.state, statements: s_pub },
@@ -140,13 +124,11 @@ export default function (in: Input): Output {
         dirty_id: dirty_id.id
     })
 
-    const live_f = field(
-        {
-            state: mirror.context,
-            target: cell_r.id,
-            name: live_bytes_name.bytes
-        }
-    )
+    const live_f = field({
+        state: mirror.context,
+        target: cell_r.id,
+        name: live_bytes_name.bytes
+    })
 
     const live_z = binary({
         state: live_f.state,
@@ -155,9 +137,11 @@ export default function (in: Input): Output {
         right: zero.id
     })
 
-    const dead_f = field(
-        { state: live_z.state, target: cell_r.id, name: dead_bytes_name.bytes }
-    )
+    const dead_f = field({
+        state: live_z.state,
+        target: cell_r.id,
+        name: dead_bytes_name.bytes
+    })
 
     const dead_sum = binary({
         state: dead_f.state,
@@ -166,23 +150,19 @@ export default function (in: Input): Output {
         right: cnt_id.id
     })
 
-    const dis_f = field(
-        {
-            state: dead_sum.state,
-            target: in.self,
-            name: release_disabled_name.bytes
-        }
-    )
+    const dis_f = field({
+        state: dead_sum.state,
+        target: in.self,
+        name: release_disabled_name.bytes
+    })
 
     const not_dis = unary({ state: dis_f.state, operator: UOp.Not, operand: dis_f.id })
 
-    const pend_f = field(
-        {
-            state: not_dis.state,
-            target: cell_r.id,
-            name: pending_reset_epoch_name.bytes
-        }
-    )
+    const pend_f = field({
+        state: not_dis.state,
+        target: cell_r.id,
+        name: pending_reset_epoch_name.bytes
+    })
 
     const no_pend = binary({
         state: pend_f.state,
@@ -243,18 +223,14 @@ export default function (in: Input): Output {
     const sc_live = open(mirror.statements)
 
     const rl_yes = close(
-        assignment(
-            {
-                state: sc_live.state,
-                target: live_f.id,
-                value: cnt_id.id
-            }
-        )
+        assignment({ state: sc_live.state, target: live_f.id, value: cnt_id.id })
     )
 
-    const rl_no = assignment(
-        { state: rl_yes.state, target: dead_f.id, value: dead_sum.id }
-    )
+    const rl_no = assignment({
+        state: rl_yes.state,
+        target: dead_f.id,
+        value: dead_sum.id
+    })
 
     const e1 = elseBranch({
         scope: { ...sc_live, state: rl_no },
@@ -275,9 +251,7 @@ export default function (in: Input): Output {
     const rev0 = evaluate({ state: sc_ev.state, value: evac_c.id, discard: false })
     const rev1 = assignment({ state: rev0, target: did_evac_id.id, value: yes.id })
 
-    const after_rev = branch(
-        { scope: { ...sc_ev, state: rev1 }, condition: r_cond.id }
-    )
+    const after_rev = branch({ scope: { ...sc_ev, state: rev1 }, condition: r_cond.id })
 
     const slice_st = emitSliceLoop({
         state: { ...st_p, context: evac_c.state, statements: after_rev },

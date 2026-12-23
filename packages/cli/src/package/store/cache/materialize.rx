@@ -2,10 +2,7 @@
     <Type from="model" as="Cache" />
 
     <Args
-        in={{
-            acquired: Cache.Result,
-            package?: string
-        }}
+        in={{ acquired: Cache.Result, package?: string }}
         out={Cache.Result}
     />
 
@@ -15,17 +12,11 @@
         <Call module="publish" in={$in.acquired.extract} />
 
         <Return
-            value={{
-                status: $ctx.publish.status,
-                package: $in.package
-            }}
+            value={{ status: $ctx.publish.status, package: $in.package }}
         />
     </If>
 
     <Return
-        value={{
-            status: $in.acquired.status,
-            package: $in.package
-        }}
+        value={{ status: $in.acquired.status, package: $in.package }}
     />
 </Module>

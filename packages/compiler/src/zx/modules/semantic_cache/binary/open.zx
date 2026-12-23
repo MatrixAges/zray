@@ -14,15 +14,11 @@ export default function (in: Input): Output {
     const source = in.bytes
 
     if (source.length < header_bytes || source.length > in.maximum_file_size) {
-        return {
-            layout: null
-        }
+        return { layout: null }
     }
 
     if (!bytes.startsWithText(source, 0, marker)) {
-        return {
-            layout: null
-        }
+        return { layout: null }
     }
 
     const ir_version = bytes.readU32Le(source, 4)
@@ -49,18 +45,13 @@ export default function (in: Input): Output {
     const valid_header = header_matches && digests_match && sections_valid
 
     if (!valid_header) {
-        return {
-            layout: null
-        }
+        return { layout: null }
     }
 
     const directory_end = header_bytes + section_count * section_entry_bytes
     const directory = bytes.readU64sLe(source, header_bytes, directory_end)
 
-    const empty_range: Range = {
-        start: 0,
-        end: 0
-    }
+    const empty_range: Range = { start: 0, end: 0 }
 
     const empty_starts: u64[] = []
     const empty_ends: u64[] = []
@@ -92,10 +83,7 @@ export default function (in: Input): Output {
             } else {
                 const section_end = entry_offset + entry_len
 
-                const section_range: Range = {
-                    start: entry_offset,
-                    end: section_end
-                }
+                const section_range: Range = { start: entry_offset, end: section_end }
 
                 if (state.index.is_zero) {
                     state.metadata = section_range
@@ -116,38 +104,27 @@ export default function (in: Input): Output {
     })
 
     if (!scanned.valid || scanned.end != source.length) {
-        return {
-            layout: null
-        }
+        return { layout: null }
     }
 
     const offsets_len = scanned.offsets.end - scanned.offsets.start
     const blob_len = scanned.blob.end - scanned.blob.start
 
     if (offsets_len.is_zero || (offsets_len % 4).is_not_zero) {
-        return {
-            layout: null
-        }
+        return { layout: null }
     }
 
     const offsets = bytes.readU32sLe(source, scanned.offsets.start, scanned.offsets.end)
 
     if (offsets.is_empty || offsets[0].is_not_zero) {
-        return {
-            layout: null
-        }
+        return { layout: null }
     }
 
     if (offsets[offsets.length - 1] != blob_len) {
-        return {
-            layout: null
-        }
+        return { layout: null }
     }
 
-    const ordered = loop({
-        index: 0,
-        ok: true
-    }, {
+    const ordered = loop({ index: 0, ok: true }, {
         while: state => state.ok && state.index + 1 < offsets.length,
         next: state => {
             if (offsets[state.index] > offsets[state.index + 1]) {
@@ -160,9 +137,7 @@ export default function (in: Input): Output {
     })
 
     if (!ordered) {
-        return {
-            layout: null
-        }
+        return { layout: null }
     }
 
     return {

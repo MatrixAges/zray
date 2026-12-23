@@ -23,18 +23,12 @@
 
     <Call
         module="execute"
-        in={{
-            emit: $ctx.prepare_input.emit,
-            update: $ctx.prepare_input.update
-        }}
+        in={{ emit: $ctx.prepare_input.emit, update: $ctx.prepare_input.update }}
     />
 
     <Call
         fn="../workflow/append_spans"
-        in={[
-            $in.evaluated.spans,
-            [$ctx.execute.span]
-        ]}
+        in={[$in.evaluated.spans, [$ctx.execute.span]]}
     />
 
     <Call
@@ -47,9 +41,6 @@
     />
 
     <Return
-        value={{
-            emit: $ctx.finish_block.emit,
-            expression: $ctx.finish_block.value
-        }}
+        value={{ emit: $ctx.finish_block.emit, expression: $ctx.finish_block.value }}
     />
 </Module>

@@ -6,11 +6,7 @@ import { Visibility } from "./model"
 import type { Edges } from "../dependencies/traversal/model"
 import type { Providers } from "./model"
 
-export type Input = {
-    edges: Edges,
-    providers: Providers,
-    path: string
-}
+export type Input = { edges: Edges, providers: Providers, path: string }
 
 export type Output = bool
 
@@ -18,24 +14,14 @@ export default function (in: Input): Output {
     const { edges, providers, path } = in
     const { codes } = edges
 
-    return loop({
-        row: 0,
-        source: 0,
-        status: Visibility.Missing
-    }, {
+    return loop({ row: 0, source: 0, status: Visibility.Missing }, {
         while: state => state.status == Visibility.Missing && state.row < edges.count,
         next: state => {
             if (
-                readByte({
-                    column: edges.target_kinds,
-                    row: state.row
-                }) == codes.source
+                readByte({ column: edges.target_kinds, row: state.row }) == codes.source
             ) {
                 const target = edges.targets[state.source]
-                const kind = readByte({
-                    column: edges.kinds,
-                    row: state.row
-                })
+                const kind = readByte({ column: edges.kinds, row: state.row })
 
                 if (kind != codes.type_only) {
                     state.status = inspect({

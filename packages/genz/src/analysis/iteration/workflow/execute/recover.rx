@@ -25,42 +25,25 @@
                 value: $in.state,
                 layout: $ctx.emitMaterialize.id,
                 mode: Projection.Mode.Restore,
-                fields_update: {
-                    values: [],
-                    changed: [],
-                    replacements: []
-                }
+                fields_update: { values: [], changed: [], replacements: [] }
             }}
         />
 
         <Call
             module="@/analysis/aggregate/binding/operand"
-            in={{
-                emit: $ctx.project_fields.emit,
-                value: $ctx.project_fields.value
-            }}
+            in={{ emit: $ctx.project_fields.emit, value: $ctx.project_fields.value }}
         />
 
         <Return
             value={{
                 emit: $ctx.operand.emit,
                 value: $ctx.operand.root,
-                spans: {
-                    parts: [],
-                    last: $ctx.operand.span
-                }
+                spans: { parts: [], last: $ctx.operand.span }
             }}
         />
     </If>
 
     <Return
-        value={{
-            emit: $in.emit,
-            value: $in.state,
-            spans: {
-                parts: [],
-                last: 0
-            }
-        }}
+        value={{ emit: $in.emit, value: $in.state, spans: { parts: [], last: 0 } }}
     />
 </Module>

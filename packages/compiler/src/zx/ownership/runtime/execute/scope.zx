@@ -130,10 +130,7 @@ export default function (in: Input): Output {
                         action: RewriteAction.Freeze
                     })
 
-                    current.memory = {
-                        ...current.memory,
-                        forest: frozen.forest
-                    }
+                    current.memory = { ...current.memory, forest: frozen.forest }
                     current.value = frozen.fact
                 }
 
@@ -173,10 +170,7 @@ export default function (in: Input): Output {
                     }
                 })
             } else if (frame.action == WorkAction.ScopeFinish) {
-                current.snapshots = drop({
-                    stack: current.snapshots,
-                    frame: frame.index
-                })
+                current.snapshots = drop({ stack: current.snapshots, frame: frame.index })
             }
         }
     })

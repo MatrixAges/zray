@@ -6,11 +6,7 @@ import windowEnd from "./window"
 import type { Complete } from "core/function_table/complete"
 import type { Column } from "./model"
 
-export type Tables = {
-    current: Complete,
-    verified: Complete,
-    maximum_count: u64
-}
+export type Tables = { current: Complete, verified: Complete, maximum_count: u64 }
 
 export type Input = {
     columns: Column[],
@@ -36,50 +32,41 @@ export default function (in: Input): Output {
     }
 
     if (tables.is_not_null) {
-        if (!validFunctions({
-            functions: tables.current,
-            maximum_count: tables.maximum_count,
-            verified: 0
-        })) {
+        if (
+            !validFunctions({
+                functions: tables.current,
+                maximum_count: tables.maximum_count,
+                verified: 0
+            })
+        ) {
             return 0
         }
 
-        if (!validFunctions({
-            functions: tables.verified,
-            maximum_count: tables.maximum_count,
-            verified: 0
-        })) {
+        if (
+            !validFunctions({
+                functions: tables.verified,
+                maximum_count: tables.maximum_count,
+                verified: 0
+            })
+        ) {
             return 0
         }
     }
 
-    const shared = sharedColumns({
-        columns,
-        limit
-    })
+    const shared = sharedColumns({ columns, limit })
 
     if (shared) {
         return limit
     }
 
-    return loop({
-        first: 0,
-        equal: true
-    }, {
+    return loop({ first: 0, equal: true }, {
         while: bounds => bounds.equal && bounds.first < limit,
         next: bounds => {
             const first = bounds.first
 
-            const end = windowEnd({
-                first,
-                limit,
-                strict
-            })
+            const end = windowEnd({ first, limit, strict })
 
-            const matched = loop({
-                end,
-                column: 0
-            }, {
+            const matched = loop({ end, column: 0 }, {
                 while: current => {
                     const has_columns = current.column < columns.length
                     const has_rows = current.end > first
@@ -90,10 +77,7 @@ export default function (in: Input): Output {
                 next: current => {
                     current.end = compare({
                         column: columns[current.column],
-                        window: {
-                            first,
-                            end: current.end
-                        }
+                        window: { first, end: current.end }
                     })
 
                     current.column += 1

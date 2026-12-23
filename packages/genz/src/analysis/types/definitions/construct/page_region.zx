@@ -5,10 +5,7 @@ import { page_region_name } from "../../abi"
 
 import type { Build } from "../model"
 
-export type Input = {
-    state: Build,
-    start: u32
-}
+export type Input = { state: Build, start: u32 }
 
 export type Output = Build
 
@@ -22,10 +19,7 @@ export default function (in: Input): Output {
         ExpressionsKind.Field
     ]).value
 
-    const offsets = state.offsets.concat([
-        ident_off,
-        field_off
-    ]).value
+    const offsets = state.offsets.concat([ident_off, field_off]).value
 
     return {
         ...state,

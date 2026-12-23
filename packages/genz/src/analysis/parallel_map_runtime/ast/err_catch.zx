@@ -4,24 +4,14 @@ import { ExpressionsBuiltinName as B, StatementsKind } from "@/printer/model"
 
 import type { Node, State } from "../../map_runtime/declarations/model"
 
-export type Input = {
-    state: State,
-    value: u32,
-    fallback: u32
-}
+export type Input = { state: State, value: u32, fallback: u32 }
 
 export type Output = Node
 
 export default function (in: Input): Output {
-    const val_id = identifier({
-        state: in.state.context,
-        name: "v".bytes
-    })
+    const val_id = identifier({ state: in.state.context, name: "v".bytes })
 
-    const err_id = identifier({
-        state: val_id.state,
-        name: "err_unused".bytes
-    })
+    const err_id = identifier({ state: val_id.state, name: "err_unused".bytes })
 
     const err_name = builtin({
         state: err_id.state,

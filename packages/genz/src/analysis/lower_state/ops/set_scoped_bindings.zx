@@ -3,16 +3,10 @@ import type { ScopedBindingsInput as Input } from "./model"
 
 export default function (in: Input): Output {
     if (in.state.scoped_bindings.is_empty) {
-        return {
-            ...in.state,
-            scoped_bindings: [in.keys]
-        }
+        return { ...in.state, scoped_bindings: [in.keys] }
     }
 
     const top = in.state.scoped_bindings.length - 1
 
-    return {
-        ...in.state,
-        scoped_bindings: in.state.scoped_bindings.with(top, in.keys)
-    }
+    return { ...in.state, scoped_bindings: in.state.scoped_bindings.with(top, in.keys) }
 }

@@ -3,26 +3,13 @@ import { textFields as readTextFields } from "../../manifest/json"
 import type { Archive as Row } from "../../../package_rules/lock/rows"
 import type { Cursor as Input } from "../../manifest/json"
 
-export type Output = {
-    value?: Row,
-    after: u64,
-    error_name?: string
-}
+export type Output = { value?: Row, after: u64, error_name?: string }
 
 export default function (in: Input): Output {
-    const row = readTextFields({
-        ...in,
-        names: [
-            "archive",
-            "sha256"
-        ]
-    })
+    const row = readTextFields({ ...in, names: ["archive", "sha256"] })
 
     if (row.error_name.is_not_null) {
-        return {
-            after: row.after,
-            error_name: row.error_name
-        }
+        return { after: row.after, error_name: row.error_name }
     }
 
     return {

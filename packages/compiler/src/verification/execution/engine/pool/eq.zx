@@ -4,33 +4,18 @@ import { conjunction as conjoin, smt_true } from "@/verification/scalar"
 
 import type { ValuePool } from "../model"
 
-export type Input = {
-    pool: ValuePool,
-    lhs: u32,
-    rhs: u32
-}
+export type Input = { pool: ValuePool, lhs: u32, rhs: u32 }
 
 export type Output = string
 
-export type Pair = {
-    lhs: u32,
-    rhs: u32
-}
+export type Pair = { lhs: u32, rhs: u32 }
 
 export default function (in: Input): Output {
     const { pool } = in
 
-    const init_stack: Pair[] = [
-        {
-            lhs: in.lhs,
-            rhs: in.rhs
-        }
-    ]
+    const init_stack: Pair[] = [{ lhs: in.lhs, rhs: in.rhs }]
 
-    return loop({
-        stack: init_stack,
-        acc: smt_true
-    }, {
+    return loop({ stack: init_stack, acc: smt_true }, {
         while: s => s.stack.is_not_empty,
         next: s => {
             const p = s.stack[s.stack.length - 1]
@@ -48,19 +33,13 @@ export default function (in: Input): Output {
                     ")"
                 ])
 
-                s.acc = conjoin({
-                    left: s.acc,
-                    right: eq
-                })
+                s.acc = conjoin({ left: s.acc, right: eq })
             } else {
                 const count: u64 = ln.count
                 const lf: u64 = ln.first
                 const rf: u64 = rn.first
 
-                s.stack = loop({
-                    i: count,
-                    arr: s.stack
-                }, {
+                s.stack = loop({ i: count, arr: s.stack }, {
                     while: q => q.i.is_positive,
                     next: q => {
                         q.i -= 1

@@ -2,10 +2,7 @@ import { StatementKind } from "@/zx/frontend/parser/body"
 
 import type { BlockTree } from "@/zx/frontend/parser/body"
 
-export type Input = {
-    blocks: BlockTree,
-    stmts: u64[]
-}
+export type Input = { blocks: BlockTree, stmts: u64[] }
 
 export type Output = bool
 
@@ -28,10 +25,7 @@ export default function (in: Input): Output {
 
     const init_work: u64[] = [last.second, last.third - 1]
 
-    return loop({
-        work: init_work,
-        all_ret: true
-    }, {
+    return loop({ work: init_work, all_ret: true }, {
         while: st => st.work.is_not_empty && st.all_ret,
         next: st => {
             const [rest, idx_opt] = copy(st.work).pop()

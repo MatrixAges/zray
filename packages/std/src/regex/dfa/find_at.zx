@@ -33,10 +33,7 @@ export type DfaCore = {
     byte_class: u8[]
 }
 
-export type ScanInput = {
-    text: u8[],
-    start: u64
-}
+export type ScanInput = { text: u8[], start: u64 }
 
 export type ScanState = {
     pos: u64,
@@ -95,11 +92,11 @@ export default function findAt(in: Input): Output {
 function findAtStartOnly(core: DfaCore, pf: Prefilter, input: ScanInput): ScanState {
     const kind = pf.kind
 
-    return match {
-        kind == pf_single_byte => scanByte(core, input, pf.single_byte),
-        kind == pf_single_literal => scanLit(core, input, pf.literal),
-        kind == pf_truffle => scanTruffle(core, input, pf.truffle),
-        kind == pf_teddy => scanTeddy(core, input, pf.teddy),
+    return match kind {
+        pf_single_byte => scanByte(core, input, pf.single_byte),
+        pf_single_literal => scanLit(core, input, pf.literal),
+        pf_truffle => scanTruffle(core, input, pf.truffle),
+        pf_teddy => scanTeddy(core, input, pf.teddy),
         _ => {
             pos: input.start,
             failed: 0,

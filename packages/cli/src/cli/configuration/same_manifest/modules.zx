@@ -13,22 +13,10 @@ export default function (in: Input): Output {
 
     return left.length == right.length && left.every((item, index) => {
         const other = right[index]
-        const same_dependencies = strings([
-            item.dependencies,
-            other.dependencies
-        ])
-        const same_files = strings([
-            item.bundle_files,
-            other.bundle_files
-        ])
-        const same_includes = optionalStrings([
-            item.include_paths,
-            other.include_paths
-        ])
-        const same_aliases = aliases([
-            item.abi_aliases,
-            other.abi_aliases
-        ])
+        const same_dependencies = strings([item.dependencies, other.dependencies])
+        const same_files = strings([item.bundle_files, other.bundle_files])
+        const same_includes = optionalStrings([item.include_paths, other.include_paths])
+        const same_aliases = aliases([item.abi_aliases, other.abi_aliases])
 
         return (
             - item.name == other.name

@@ -1,9 +1,6 @@
 import bytes from "std:bytes"
 
-export type Input = {
-    path: string,
-    size?: u64
-}
+export type Input = { path: string, size?: u64 }
 
 export type Output = u8[]
 
@@ -12,9 +9,5 @@ export default function (in: Input): Output {
     const size = in.size
     const encoded_size: u8[] = size.is_null ? "" : bytes.encodeU64Le(size)
 
-    return bytes.join("", [
-        bytes.encodeU64Le(path.length),
-        path,
-        encoded_size
-    ])
+    return bytes.join("", [bytes.encodeU64Le(path.length), path, encoded_size])
 }

@@ -3,11 +3,7 @@
     <Type from="model" as="Loop" />
 
     <Args
-        in={{
-            source: Loop.BaseInput,
-            step: Flow.StepContinuation,
-            receipt: Flow.Reply
-        }}
+        in={{ source: Loop.BaseInput, step: Flow.StepContinuation, receipt: Flow.Reply }}
         out={Flow.Outcome}
     />
 
@@ -16,27 +12,19 @@
             <If on={$in.receipt.expression.is_not_null}>
                 <Call
                     fn="continuation/unwrap_step"
-                    in={[
-                        $in.source,
-                        $in.step
-                    ]}
+                    in={[$in.source, $in.step]}
                 />
 
                 <Call
                     module="condition_request"
-                    in={{
-                        ...$ctx.unwrap_step.step,
-                        first: $in.receipt.expression
-                    }}
+                    in={{ ...$ctx.unwrap_step.step, first: $in.receipt.expression }}
                 />
 
                 <Return value={$ctx.condition_request} />
 
                 <Else>
                     <Return
-                        value={{
-                            emit: $in.source.emit
-                        }}
+                        value={{ emit: $in.source.emit }}
                     />
                 </Else>
             </If>
@@ -46,27 +34,19 @@
             <If on={$in.receipt.expression.is_not_null}>
                 <Call
                     fn="continuation/unwrap_step"
-                    in={[
-                        $in.source,
-                        $in.step
-                    ]}
+                    in={[$in.source, $in.step]}
                 />
 
                 <Call
                     module="evaluate_step"
-                    in={[
-                        $ctx.unwrap_step.step,
-                        $in.receipt.expression
-                    ]}
+                    in={[$ctx.unwrap_step.step, $in.receipt.expression]}
                 />
 
                 <Return value={$ctx.evaluate_step} />
 
                 <Else>
                     <Return
-                        value={{
-                            emit: $in.source.emit
-                        }}
+                        value={{ emit: $in.source.emit }}
                     />
                 </Else>
             </If>
@@ -76,10 +56,7 @@
             <If on={$in.receipt.expression.is_not_null}>
                 <Call
                     fn="continuation/unwrap_step"
-                    in={[
-                        $in.source,
-                        $in.step
-                    ]}
+                    in={[$in.source, $in.step]}
                 />
 
                 <Call
@@ -102,9 +79,7 @@
                     value={{
                         emit: $ctx.unwrap_step.step.prepared.body.emit,
                         next: {
-                            update: {
-                                delayed: false
-                            },
+                            update: { delayed: false },
                             continuation: $ctx.make_step
                         }
                     }}
@@ -112,9 +87,7 @@
 
                 <Else>
                     <Return
-                        value={{
-                            emit: $in.source.emit
-                        }}
+                        value={{ emit: $in.source.emit }}
                     />
                 </Else>
             </If>
@@ -123,10 +96,7 @@
         <Case value={Flow.StepPhase.EmitValue}>
             <Call
                 fn="continuation/unwrap_step"
-                in={[
-                    $in.source,
-                    $in.step
-                ]}
+                in={[$in.source, $in.step]}
             />
 
             <Call module="step_result" in={$ctx.unwrap_step.step} />

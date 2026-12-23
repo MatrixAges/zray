@@ -34,10 +34,7 @@ export default function hkdfSha256(in: Input): Output {
         return []
     }
 
-    const prk = hmac256Raw({
-        key: hmac256Init(in.salt),
-        data: in.key
-    })
+    const prk = hmac256Raw({ key: hmac256Init(in.salt), data: in.key })
 
     const exp_key = keyFromDigest(prk)
     const init_out: u8[] = Array.withCapacity(total_len)
@@ -53,11 +50,7 @@ export default function hkdfSha256(in: Input): Output {
         h7: 0
     }
 
-    return loop({
-        out: init_out,
-        prev: zero_d,
-        counter: 1
-    }, {
+    return loop({ out: init_out, prev: zero_d, counter: 1 }, {
         while: s => s.out.length < total_len,
         next: s => {
             const c_u8 = s.counter.try_u8.or_zero

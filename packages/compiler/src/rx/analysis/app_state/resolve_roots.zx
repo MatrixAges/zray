@@ -8,11 +8,7 @@ import type { Span } from "@/zx/frontend/lexer"
 import type { Output as Parsed } from "@/zx/frontend/parser/app_state/model"
 import type { PreparedRoot, PreparedRootSliceRef } from "./model"
 
-export type Input = {
-    owner: string,
-    source: u8[],
-    parsed: Parsed
-}
+export type Input = { owner: string, source: u8[], parsed: Parsed }
 
 export type Output = PreparedRoot[]
 
@@ -56,11 +52,9 @@ export default function (in: Input): Output {
     }).value
 }
 
-function resolveRef(args: {
-    source: u8[],
-    parsed: Parsed,
-    ref_span: Span
-}): PreparedRootSliceRef {
+function resolveRef(
+    args: { source: u8[], parsed: Parsed, ref_span: Span }
+): PreparedRootSliceRef {
     const { source, parsed, ref_span } = args
 
     const local_name = text({ source, span: ref_span }).text
@@ -89,11 +83,7 @@ function resolveRef(args: {
                     c.done = true
                 }
             } else if (imp.kind == ImportKind.Enumeration && !imp.wildcard) {
-                const inner = loop({
-                    i: 0,
-                    matched: false,
-                    exp: empty_str
-                }, {
+                const inner = loop({ i: 0, matched: false, exp: empty_str }, {
                     while: x => x.i < imp.count && !x.matched,
                     next: x => {
                         const slot = imp.first + x.i

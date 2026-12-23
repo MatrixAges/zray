@@ -18,10 +18,7 @@
             <Call
                 module="entry_after_public"
                 in={[
-                    {
-                        ...$in.source.omit("emit"),
-                        emit: $ctx.publish_body.emit
-                    },
+                    { ...$in.source.omit("emit"), emit: $ctx.publish_body.emit },
                     $in.resume.state.aliases
                 ]}
             />
@@ -41,10 +38,7 @@
 
             <Call
                 fn="public_entry"
-                in={{
-                    ...$in.source.omit("emit"),
-                    emit: $ctx.publish_body.emit
-                }}
+                in={{ ...$in.source.omit("emit"), emit: $ctx.publish_body.emit }}
             />
 
             <Call
@@ -69,10 +63,7 @@
             <Call
                 module="entry_after_public"
                 in={[
-                    {
-                        ...$in.source.omit("emit"),
-                        emit: $ctx.public_after_base.emit
-                    },
+                    { ...$in.source.omit("emit"), emit: $ctx.public_after_base.emit },
                     $in.resume.state.aliases
                 ]}
             />
@@ -95,9 +86,7 @@
                 in={{
                     state: $ctx.publish_prepared_view.state,
                     publication: {
-                        module_span: {
-                            span: $ctx.publish_prepared_view.span
-                        }
+                        module_span: { span: $ctx.publish_prepared_view.span }
                     }
                 }}
             />
@@ -105,10 +94,7 @@
             <Call
                 module="entry_after_public"
                 in={[
-                    {
-                        ...$in.source.omit("emit"),
-                        emit: $ctx.publish.state
-                    },
+                    { ...$in.source.omit("emit"), emit: $ctx.publish.state },
                     $in.resume.state.aliases
                 ]}
             />
@@ -119,10 +105,7 @@
         <Case value={Program.Stage.OpenView}>
             <Call
                 fn="view_wrapper"
-                in={[
-                    $in.resume.state.stage.OpenView,
-                    $in.resume.reply.view
-                ]}
+                in={[$in.resume.state.stage.OpenView, $in.resume.reply.view]}
             />
 
             <Call
@@ -185,10 +168,7 @@
             <Call
                 module="entry_after_public"
                 in={[
-                    {
-                        ...$in.source.omit("emit"),
-                        emit: $ctx.publish_body.emit
-                    },
+                    { ...$in.source.omit("emit"), emit: $ctx.publish_body.emit },
                     $in.resume.state.aliases
                 ]}
             />
@@ -199,10 +179,7 @@
         <Default>
             <Call
                 module="entry_after_public"
-                in={[
-                    $in.source,
-                    $in.resume.state.aliases
-                ]}
+                in={[$in.source, $in.resume.state.aliases]}
             />
 
             <Return value={$ctx.entry_after_public} />

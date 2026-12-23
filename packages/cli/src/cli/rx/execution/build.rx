@@ -7,9 +7,7 @@
     <Switch on={$in.phase}>
         <Case value={Execution.Phase.Cache}>
             <Return
-                value={{
-                    phase: Execution.Phase.Modules
-                }}
+                value={{ phase: Execution.Phase.Modules }}
             />
         </Case>
 
@@ -18,43 +16,30 @@
                 <Return
                     value={{
                         phase: Execution.Phase.Done,
-                        outcome: {
-                            status: IO.Status.failed
-                        }
+                        outcome: { status: IO.Status.failed }
                     }}
                 />
             </If>
 
             <If on={$in.stores.is_not_null && $in.stores.is_positive}>
                 <Return
-                    value={{
-                        phase: Execution.Phase.StoreModules
-                    }}
+                    value={{ phase: Execution.Phase.StoreModules }}
                 />
             </If>
 
             <Return
-                value={{
-                    phase: Execution.Phase.ReportCache
-                }}
+                value={{ phase: Execution.Phase.ReportCache }}
             />
         </Case>
 
         <Case value={Execution.Phase.StoreModules}>
             <Return
-                value={{
-                    phase: Execution.Phase.ReportCache
-                }}
+                value={{ phase: Execution.Phase.ReportCache }}
             />
         </Case>
     </Switch>
 
     <Return
-        value={{
-            phase: Execution.Phase.Done,
-            outcome: {
-                status: IO.Status.failed
-            }
-        }}
+        value={{ phase: Execution.Phase.Done, outcome: { status: IO.Status.failed } }}
     />
 </Module>

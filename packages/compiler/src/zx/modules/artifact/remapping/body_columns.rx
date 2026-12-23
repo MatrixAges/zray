@@ -5,30 +5,20 @@
 
     <Call
         fn="ports"
-        in={{
-            ports: $in.ports,
-            types: $in.types,
-            natives: $in.natives
-        }}
+        in={{ ports: $in.ports, types: $in.types, natives: $in.natives }}
     />
 
     <Task name="symbols" out={$ctx.ids}>
         <Call
             fn="ids"
-            in={{
-                values: $in.symbols.types,
-                mapping: $in.types
-            }}
+            in={{ values: $in.symbols.types, mapping: $in.types }}
         />
     </Task>
 
     <Task name="types" out={$ctx.ids}>
         <Call
             fn="ids"
-            in={{
-                values: $in.expressions.types,
-                mapping: $in.types
-            }}
+            in={{ values: $in.expressions.types, mapping: $in.types }}
         />
     </Task>
 
@@ -43,20 +33,13 @@
     <Task name="stores" out={$ctx.ids}>
         <Call
             fn="ids"
-            in={{
-                values: $in.stores,
-                mapping: $in.types
-            }}
+            in={{ values: $in.stores, mapping: $in.types }}
         />
     </Task>
 
     <Call
         fn="contracts"
-        in={{
-            source: $in.contracts,
-            types: $in.types,
-            functions: $in.functions
-        }}
+        in={{ source: $in.contracts, types: $in.types, functions: $in.functions }}
     />
 
     <Call
@@ -81,11 +64,7 @@
 
     <Call
         fn="../materializing/columns.symbols"
-        in={{
-            source: $in.symbols,
-            types: $ctx.task.symbols,
-            names: $ctx.task.names
-        }}
+        in={{ source: $in.symbols, types: $ctx.task.symbols, names: $ctx.task.names }}
     />
 
     <Call

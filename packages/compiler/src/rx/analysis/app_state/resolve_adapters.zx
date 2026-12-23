@@ -8,11 +8,7 @@ import type { Diagnostic } from "@/zx/frontend/lexer"
 import type { AdapterDecl } from "@/zx/frontend/parser/app_state/model"
 import type { ResolvedAdapter } from "./model"
 
-export type Input = {
-    source: u8[],
-    raw_adapters: AdapterDecl[],
-    state: State
-}
+export type Input = { source: u8[], raw_adapters: AdapterDecl[], state: State }
 
 export type Output = {
     state: State,
@@ -84,8 +80,5 @@ function resolveNode(state: State, node_index: u64): State {
         reference: { enumeration: false, index: node_index }
     })
 
-    return run({
-        ...state,
-        frames: copy(state.frames).push(entry).value
-    })
+    return run({ ...state, frames: copy(state.frames).push(entry).value })
 }

@@ -10,20 +10,13 @@ export type Output = Settled?
 export default function (in: Input): Output {
     const { source, start, trusted } = in
 
-    const passed = vector({
-        source,
-        start,
-        width: wide_width
-    })
+    const passed = vector({ source, start, width: wide_width })
 
     if (passed.end.is_zero) {
         return null
     }
 
-    const output_start = loop({
-        offset: passed.start,
-        remaining: passed.count
-    }, {
+    const output_start = loop({ offset: passed.start, remaining: passed.count }, {
         while: state => state.offset.is_not_zero && state.remaining.is_not_zero,
         next: state => {
             state.offset = checked({
@@ -48,10 +41,7 @@ export default function (in: Input): Output {
         trusted
     })
 
-    const end = boolean({
-        source,
-        start: output.end
-    })
+    const end = boolean({ source, start: output.end })
 
     if (end.is_zero) {
         return null

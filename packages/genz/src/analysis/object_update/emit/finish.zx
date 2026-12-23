@@ -4,11 +4,7 @@ import publish from "./publish"
 
 import type { State, Output } from "./model"
 
-export type Input = {
-    state: State,
-    label: u8[],
-    in_place: bool
-}
+export type Input = { state: State, label: u8[], in_place: bool }
 
 export default function (in: Input): Output {
     const context = in.state.context
@@ -23,11 +19,7 @@ export default function (in: Input): Output {
             value: done.id
         })
 
-        return publish({
-            ...in.state,
-            context: result.state,
-            target: result.id
-        })
+        return publish({ ...in.state, context: result.state, target: result.id })
     }
 
     const result = block({
@@ -37,9 +29,5 @@ export default function (in: Input): Output {
         value: in.state.target
     })
 
-    return publish({
-        ...in.state,
-        context: result.state,
-        target: result.id
-    })
+    return publish({ ...in.state, context: result.state, target: result.id })
 }

@@ -179,15 +179,15 @@ export default function compileAst(in: Input): Output {
                         s.err = err_pattern_too_large
                     } else {
                         const sid = s.op_kind.length.try_u32.or_zero
-                        const st_kind = match {
-                            kind == ast_byte => nfa_byte,
-                            kind == ast_class => nfa_class,
+                        const st_kind = match kind {
+                            ast_byte => nfa_byte,
+                            ast_class => nfa_class,
                             _ => nfa_anchor
                         }
                         const ak = mapAnchor(ast.node_a[top.nid], in.reverse)
-                        const st_a = match {
-                            kind == ast_byte => ast.node_a[top.nid],
-                            kind == ast_class => in.class_offset + ast.node_a[top.nid],
+                        const st_a = match kind {
+                            ast_byte => ast.node_a[top.nid],
+                            ast_class => in.class_offset + ast.node_a[top.nid],
                             _ => ak
                         }
 

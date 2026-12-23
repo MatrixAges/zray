@@ -77,10 +77,7 @@ export default function (in: Input): Output {
         }
     })
 
-    const sizes = loop({
-        row: 0,
-        counts
-    }, {
+    const sizes = loop({ row: 0, counts }, {
         while: state => state.row < row_buckets.length,
         next: state => {
             const bucket = row_buckets[state.row]
@@ -129,9 +126,7 @@ export default function (in: Input): Output {
     const live_count = layout.ends.is_empty ? zero : layout.ends[layout.ends.length - 1]
     const empty_members: u64[] = []
 
-    const initial_members = loop({
-        rows: empty_members
-    }, {
+    const initial_members = loop({ rows: empty_members }, {
         while: state => state.rows.length < live_count,
         next: state => {
             state.rows = state.rows.push(zero).value
@@ -139,11 +134,7 @@ export default function (in: Input): Output {
         return: state => state.rows
     })
 
-    const members = loop({
-        row: 0,
-        cursors: layout.starts,
-        rows: initial_members
-    }, {
+    const members = loop({ row: 0, cursors: layout.starts, rows: initial_members }, {
         while: state => state.row < dense.length,
         next: state => {
             const bucket = dense[state.row]

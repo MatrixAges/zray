@@ -34,13 +34,7 @@ import type { ModelState as Input, ModelState as Output } from "../../tree"
 export default function (in: Input): Output {
     const self = parameter(in.ast)
 
-    const context = path({
-        state: self.state.context,
-        path: [
-            self_name,
-            context_name
-        ]
-    })
+    const context = path({ state: self.state.context, path: [self_name, context_name] })
 
     const bound = binding({
         state: in.ast.statements,
@@ -49,30 +43,12 @@ export default function (in: Input): Output {
         mutable: false
     })
 
-    const env = path({
-        state: context.state,
-        path: [
-            context_name,
-            env_name
-        ]
-    })
+    const env = path({ state: context.state, path: [context_name, env_name] })
 
-    const environment = path({
-        state: env.state,
-        path: [env_name]
-    })
+    const environment = path({ state: env.state, path: [env_name] })
 
-    const names = [
-        work_name,
-        resolve_name,
-        reject_name
-    ]
-
-    const releases = [
-        delete_async,
-        delete_ref,
-        delete_ref
-    ]
+    const names = [work_name, resolve_name, reject_name]
+    const releases = [delete_async, delete_ref, delete_ref]
 
     const released = loop({
         ast: {
@@ -116,20 +92,14 @@ export default function (in: Input): Output {
                     api_name,
                     releases[current.index]
                 ],
-                arguments: [
-                    environment.id,
-                    field.id
-                ],
+                arguments: [environment.id, field.id],
                 discard: true
             })
 
             current.ast = {
                 ...invoked,
                 statements: branch({
-                    scope: {
-                        ...scope,
-                        state: invoked.statements
-                    },
+                    scope: { ...scope, state: invoked.statements },
                     condition: condition.id
                 })
             }
@@ -140,78 +110,42 @@ export default function (in: Input): Output {
 
     const unpinned = invokeStatement({
         state: released,
-        path: [
-            self_name,
-            pins_name,
-            deinit_name
-        ],
+        path: [self_name, pins_name, deinit_name],
         arguments: [environment.id],
         discard: false
     })
 
-    const requested = destroyRequest({
-        ...in,
-        ast: unpinned
-    })
+    const requested = destroyRequest({ ...in, ast: unpinned })
 
     const freed = invokeStatement({
         state: requested.ast,
-        path: [
-            self_name,
-            arena_name,
-            deinit_name
-        ],
+        path: [self_name, arena_name, deinit_name],
         arguments: [],
         discard: false
     })
 
-    const receiver = path({
-        state: freed.context,
-        path: [self_name]
-    })
+    const receiver = path({ state: freed.context, path: [self_name] })
 
     const destroyed = invokeStatement({
-        state: {
-            ...freed,
-            context: receiver.state
-        },
-        path: [
-            api_name,
-            host_allocator_name,
-            destroy_name
-        ],
+        state: { ...freed, context: receiver.state },
+        path: [api_name, host_allocator_name, destroy_name],
         arguments: [receiver.id],
         discard: false
     })
 
     const retained = invokeStatement({
         state: destroyed,
-        path: [
-            context_name,
-            release_name
-        ],
+        path: [context_name, release_name],
         arguments: [],
         discard: false
     })
 
-    const payload = primitive({
-        state: retained.context,
-        value: P.Void
-    })
+    const payload = primitive({ state: retained.context, value: P.Void })
 
     return method({
-        state: {
-            ...requested,
-            ast: {
-                ...retained,
-                context: payload.state
-            }
-        },
+        state: { ...requested, ast: { ...retained, context: payload.state } },
         name: destroy_name,
-        parameters: [{
-            name: self_name,
-            value: self.id
-        }],
+        parameters: [{ name: self_name, value: self.id }],
         return_type: payload.id,
         exported: true
     })

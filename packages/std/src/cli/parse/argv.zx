@@ -7,10 +7,7 @@ import { RouteAction } from "./model"
 import type { CliSpec, CommandSpec, ParseError } from "../model"
 import type { RouteOutcome } from "./model"
 
-export type Input = {
-    spec: CliSpec,
-    argv: string[]
-}
+export type Input = { spec: CliSpec, argv: string[] }
 
 export type Output = RouteOutcome
 
@@ -77,11 +74,7 @@ export default function (in: Input): Output {
                     s.done = true
                 }
             } else {
-                const sub_id = findSubcommand({
-                    spec,
-                    command_id: s.command_id,
-                    token
-                })
+                const sub_id = findSubcommand({ spec, command_id: s.command_id, token })
 
                 if (sub_id.is_not_null) {
                     s.command_id = sub_id
@@ -98,13 +91,11 @@ export default function (in: Input): Output {
                             command_id: s.command_id,
                             option: null,
                             argument: token,
-                            message: strings.concatAll(
-                                [
-                                    "unknown command '",
-                                    token,
-                                    "'"
-                                ]
-                            )
+                            message: strings.concatAll([
+                                "unknown command '",
+                                token,
+                                "'"
+                            ])
                         }
                     }
                     s.done = true
@@ -170,17 +161,11 @@ function isVersionFlag(token: string, cmd: CommandSpec): bool {
     const opts = cmd.options.or_empty
 
     if (token == "--version") {
-        return findOptionIndex({
-            opts,
-            name: "version"
-        }).is_null
+        return findOptionIndex({ opts, name: "version" }).is_null
     }
 
     if (token == "-v") {
-        return findShortOption({
-            opts,
-            ch: 'v'
-        }).is_null
+        return findShortOption({ opts, ch: 'v' }).is_null
     }
 
     return false
@@ -197,11 +182,7 @@ function scanSpecialFlags(req: {
     const none_out: RouteOutcome? = null
     const none_err: ParseError? = null
 
-    return loop({
-        index: start,
-        done: false,
-        outcome: none_out
-    }, {
+    return loop({ index: start, done: false, outcome: none_out }, {
         while: s => !s.done && s.index < argv.length,
         next: s => {
             const token = argv[s.index]

@@ -2,11 +2,7 @@ import { word_radix } from "../const"
 
 import type { LayoutRequest, Layout as Output } from "../model"
 
-export type Input = LayoutRequest.Pick(
-    "parts",
-    "end",
-    "at_tail"
-)
+export type Input = LayoutRequest.Pick("parts", "end", "at_tail")
 
 export default function (in: Input): Output {
     const range = loop({
@@ -37,19 +33,11 @@ export default function (in: Input): Output {
     })
 
     if (range.count.is_zero) {
-        return {
-            start: in.at_tail ? in.end : 0,
-            count: 0,
-            append: false
-        }
+        return { start: in.at_tail ? in.end : 0, count: 0, append: false }
     }
 
     const at_end = range.start + range.count == in.end
     const borrow = range.contiguous && (at_end || !in.at_tail)
 
-    return {
-        start: borrow ? range.start : in.end,
-        count: range.count,
-        append: !borrow
-    }
+    return { start: borrow ? range.start : in.end, count: range.count, append: !borrow }
 }

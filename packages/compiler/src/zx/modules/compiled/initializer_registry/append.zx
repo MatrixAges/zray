@@ -6,11 +6,7 @@ import rebuild from "./rebuild"
 
 import type { Entry, Pending as Output, Storage } from "./model"
 
-export type Input = {
-    registry: Storage,
-    pending: Output,
-    entry: Entry
-}
+export type Input = { registry: Storage, pending: Output, entry: Entry }
 
 export default function (in: Input): Output {
     const { registry, pending, entry } = in
@@ -24,13 +20,7 @@ export default function (in: Input): Output {
         return {
             ...pending,
             rows,
-            buckets: rebuild({
-                registry,
-                pending: {
-                    ...pending,
-                    rows
-                }
-            })
+            buckets: rebuild({ registry, pending: { ...pending, rows } })
         }
     }
 
@@ -42,14 +32,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const slots = insert({
-        index: pending.slots,
-        key: entry.slot
-    })
+    const slots = insert({ index: pending.slots, key: entry.slot })
 
-    return {
-        ...pending,
-        rows,
-        slots: slots.index
-    }
+    return { ...pending, rows, slots: slots.index }
 }

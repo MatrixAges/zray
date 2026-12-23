@@ -7,10 +7,7 @@ import mapObject from "./map_object"
 import type { State } from "../model"
 import type { Env } from "./env"
 
-export type Input = {
-    env: Env,
-    state: State
-}
+export type Input = { env: Env, state: State }
 
 export type Output = {
     state: State,
@@ -24,25 +21,12 @@ export default function (in: Input): Output {
     const { env } = in
     const { symbols } = env.state
 
-    const new_entries_id = identifier({
-        state: in.state.context,
-        name: "new_entries"
-    })
+    const new_entries_id = identifier({ state: in.state.context, name: "new_entries" })
 
-    const new_ctrl_id = identifier({
-        state: new_entries_id.state,
-        name: "new_ctrl"
-    })
+    const new_ctrl_id = identifier({ state: new_entries_id.state, name: "new_ctrl" })
+    const new_slots_id = identifier({ state: new_ctrl_id.state, name: "new_slots" })
 
-    const new_slots_id = identifier({
-        state: new_ctrl_id.state,
-        name: "new_slots"
-    })
-
-    const excl_yes_start = stmtPos({
-        ...in.state,
-        context: new_slots_id.state
-    })
+    const excl_yes_start = stmtPos({ ...in.state, context: new_slots_id.state })
 
     const yes_stmt = assignment({
         state: new_slots_id.state,
@@ -51,16 +35,10 @@ export default function (in: Input): Output {
     })
 
     const excl_yes_count =
-        stmtPos({
-            ...in.state,
-            context: yes_stmt
-        }) - excl_yes_start
+        stmtPos({ ...in.state, context: yes_stmt }) - excl_yes_start
 
     const cow_res_obj = mapObject({
-        state: {
-            ...in.state,
-            context: yes_stmt
-        },
+        state: { ...in.state, context: yes_stmt },
         entries_buf: new_entries_id.id,
         len: env.self_len,
         cap: env.self_len,

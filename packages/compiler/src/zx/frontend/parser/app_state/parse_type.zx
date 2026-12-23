@@ -7,11 +7,7 @@ import {
 import type { Diagnostic, Token } from "@/zx/frontend/lexer"
 import type { TypeTree } from "@/zx/frontend/parser/types"
 
-export type Input = {
-    tokens: Token[],
-    types: TypeTree,
-    index: u64
-}
+export type Input = { tokens: Token[], types: TypeTree, index: u64 }
 
 export type Output = {
     types: TypeTree,
@@ -22,21 +18,11 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const start = typeInitial({
-        start: in.index,
-        depth: 0
-    })
+    const start = typeInitial({ start: in.index, depth: 0 })
 
-    const initial_state = {
-        ...start,
-        tree: copy(in.types),
-        control.index: in.index
-    }
+    const initial_state = { ...start, tree: copy(in.types), control.index: in.index }
 
-    const parsed = loop({
-        tokens: in.tokens,
-        state: initial_state
-    }, {
+    const parsed = loop({ tokens: in.tokens, state: initial_state }, {
         while: current =>
             !done(current.state.control.phase) &&
             current.state.control.index < current.tokens.length,

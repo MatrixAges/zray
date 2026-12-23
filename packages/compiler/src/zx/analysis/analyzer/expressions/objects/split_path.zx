@@ -27,11 +27,7 @@ export default function (in: Input): Output {
             const dot = bytes.indexOfScalar(state.raw, state.pos, ascii_dot)
             const stop = dot ?? state.raw.length
 
-            const left = loop({
-                raw: state.raw,
-                index: state.pos,
-                limit: stop
-            }, {
+            const left = loop({ raw: state.raw, index: state.pos, limit: stop }, {
                 while: cur => match {
                     cur.index >= cur.limit => false,
                     cur.raw[cur.index] == ascii_space => true,
@@ -43,11 +39,7 @@ export default function (in: Input): Output {
                 next: cur => { cur.index += 1 }
             })
 
-            const right = loop({
-                raw: state.raw,
-                index: stop,
-                floor: left.index
-            }, {
+            const right = loop({ raw: state.raw, index: stop, floor: left.index }, {
                 while: cur => match {
                     cur.index <= cur.floor => false,
                     cur.raw[cur.index - 1] == ascii_space => true,

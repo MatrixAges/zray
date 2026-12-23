@@ -96,3 +96,218 @@ import type { LocalType } from "./zeta"
 ].map(entry => ({ ...entry, source: entry.source + body, expected: entry.expected + body }))
 
 export default cases
+
+function expression(name: string, source: string, expected = source) {
+    const module = (value: string) => body.replace('return in', `return ${value}`)
+
+    return { name, source: module(source), expected: module(expected) }
+}
+
+function widthCase(columns: number) {
+    const text = 'x'.repeat(columns - '    return ["", "b"]'.length)
+    const source = `[
+        "${text}",
+        "b"
+    ]`
+
+    return expression(`${columns} columns`, source, columns <= 90 ? `["${text}", "b"]` : source)
+}
+
+function objectType(name: string, fields: string, expected = fields) {
+    const declaration = (value: string) => body.replace('Input = u64', `Input = ${value}`)
+
+    return { name, source: declaration(fields), expected: declaration(expected) }
+}
+
+function signature(name: string, source: string, expected = source) {
+    const module = (header: string) => `${body}
+${header}
+    const unequal = negated ? op == BinaryOperator.Equal : op == BinaryOperator.NotEqual
+
+    return unequal ? fact : null
+}
+`
+
+    return { name, source: module(source), expected: module(expected) }
+}
+
+const comparison = `function comparison(
+    expressions: Expressions,
+    aliases: Alias[],
+    condition: Comparison
+): Fact? {`
+
+const lowerBound = `function lowerBound(
+    expressions: Expressions,
+    aliases: Alias[],
+    pair: LowerBound
+): Fact? {`
+
+const recordType = `{
+    x: u32,
+    y: u32,
+    width: u32,
+    height: u32
+}`
+
+const frameArray = `match {
+        ready => [],
+        _ => [{
+            ...frame,
+            token: kind == ExpressionsKind.EnumType ? Token.EnumOpen : Token.ErrorSetOpen
+        }]
+    }`
+
+const stateCall = `stateName({
+        names: current.source.names,
+        index,
+        key: stateKey({ keys: current.source.keys, index })
+    })`
+
+export const containers = [
+    signature('95 column header keeps parameters multiline', comparison),
+    signature(
+        'restore a return type split after the colon',
+        'function comparison(expressions: Expressions, aliases: Alias[], condition: Comparison):\n    Fact? {',
+        comparison
+    ),
+    signature(
+        '90 column header includes the return type and opening brace',
+        lowerBound,
+        'function lowerBound(expressions: Expressions, aliases: Alias[], pair: LowerBound): Fact? {'
+    ),
+    signature('inline object result counts through the block', lowerBound.replace('Fact?', '{ x: u32 }')),
+    signature('generic result counts past its comma', lowerBound.replace('Fact?', 'Map<K, Value>')),
+    signature(
+        'multiline result only counts its opening brace',
+        lowerBound.replace('Fact?', recordType),
+        `function lowerBound(expressions: Expressions, aliases: Alias[], pair: LowerBound): ${recordType} {`
+    ),
+    expression('wide object stays attached to array', frameArray),
+    expression(
+        'reattach a wide object to its array',
+        `match {
+        ready => [],
+        _ => [
+            {
+                ...frame,
+                token: kind == ExpressionsKind.EnumType ? Token.EnumOpen : Token.ErrorSetOpen
+            }
+        ]
+    }`,
+        frameArray
+    ),
+    expression(
+        'short object array collapses before attachment',
+        '[\n        {\n            a: 1,\n            b: 2\n        }\n    ]',
+        '[{ a: 1, b: 2 }]'
+    ),
+    expression(
+        'nested call and array attach to a wide object',
+        `foo(
+        [
+            {
+                ...frame,
+                token: kind == ExpressionsKind.EnumType ? Token.EnumOpen : Token.ErrorSetOpen
+            }
+        ]
+    )`,
+        `foo([{
+        ...frame,
+        token: kind == ExpressionsKind.EnumType ? Token.EnumOpen : Token.ErrorSetOpen
+    }])`
+    ),
+    expression('partial array', '[a,\n        b]', '[a, b]'),
+    expression('three items and trailing comma', '[\n        a,\n        b,\n        c,\n    ]', '[a, b, c]'),
+    expression('object', '{\n        a: 1,\n        b: 2\n    }', '{ a: 1, b: 2 }'),
+    expression('empty object', '{\n    }', '{}'),
+    expression(
+        'unary minus in a spread object',
+        '{\n        ...value,\n        floating: -value.floating\n    }',
+        '{ ...value, floating: -value.floating }'
+    ),
+    expression('signed arguments', 'foo(\n        -1,\n        -x\n    )', 'foo(-1, -x)'),
+    expression('ternary branches', 'foo(\n        ok ? left : right\n    )', 'foo(ok ? left : right)'),
+    expression('member continuation', 'foo(\n        value\n            .name\n    )', 'foo(value.name)'),
+    expression('call', 'foo(\n        a,\n        b\n    )', 'foo(a, b)'),
+    expression(
+        'nested call and array',
+        `strings.join(
+        "",
+        [
+            view_prefix,
+            state
+        ]
+    )`,
+        'strings.join("", [view_prefix, state])'
+    ),
+    expression('nested trailing commas', 'foo(\n        { a: 1, },\n    )', 'foo({ a: 1 })'),
+    widthCase(90),
+    widthCase(91),
+    expression('four items', '[\n        a,\n        b,\n        c,\n        d\n    ]'),
+    expression('numeric table', '[\n        1, 2, 3, 4\n    ]'),
+    expression('comment', '[\n        a, // keep\n        b\n    ]'),
+    expression('nested comment', 'foo([\n        a, // keep\n        b\n    ])'),
+    expression('single multiline argument', 'foo({\n        a: 1,\n        b: 2,\n        c: 3,\n        d: 4\n    })'),
+    expression('operator continuation', 'foo(\n        a +\n            b,\n        c\n    )', 'foo(a + b, c)'),
+    expression(
+        'wide single object keeps call attached',
+        `stateName({
+        names: current.source.names,
+        index,
+        key: stateKey({
+            keys: current.source.keys,
+            index
+        })
+    })`,
+        stateCall
+    ),
+    expression(
+        'reattach an already split wide object',
+        `stateName(
+        {
+            names: current.source.names,
+            index,
+            key: stateKey({ keys: current.source.keys, index })
+        }
+    )`,
+        stateCall
+    ),
+    objectType('object type', '{\n    a: u64,\n    b: u64\n}', '{ a: u64, b: u64 }'),
+    objectType(
+        'map comma belongs to the type arguments',
+        '{\n    nodes: BuilderNode[],\n    inputs: Port[],\n    table: Map<string, u32>\n}',
+        '{ nodes: BuilderNode[], inputs: Port[], table: Map<string, u32> }'
+    ),
+    objectType(
+        'set and vector fields',
+        '{\n    keys: Set<string>,\n    ids: Vec<u64, 4>,\n    mask: Vec<bool, 16>,\n}',
+        '{ keys: Set<string>, ids: Vec<u64, 4>, mask: Vec<bool, 16> }'
+    ),
+    objectType(
+        'nested generic array',
+        '{\n    items: Map<string, Set<string>>[],\n    count: u32\n}',
+        '{ items: Map<string, Set<string>>[], count: u32 }'
+    ),
+    objectType(
+        'arrays of optional values',
+        '{\n    values: u32?[],\n    lengths: u64?[][]\n}',
+        '{ values: u32?[], lengths: u64?[][] }'
+    ),
+    objectType(
+        'optional values before commas',
+        '{\n    explicit_pt: u32?,\n    target_pt: u32?,\n    has_param: bool\n}',
+        '{ explicit_pt: u32?, target_pt: u32?, has_param: bool }'
+    ),
+    objectType('optional field after a nested type', '{\n    data: { id: u64 }\n    name?: string\n}'),
+    objectType('newline-separated fields', '{\n    key: string\n    value: string\n}'),
+    objectType(
+        'newline-separated array fields',
+        '{\n    ids: u32[]\n    kinds: u8[]\n    owners: string[]\n    members: string[]\n}'
+    ),
+    objectType(
+        'comma-separated fields',
+        '{\n    kind: u8,\n    owner: string,\n    member: string\n}',
+        '{ kind: u8, owner: string, member: string }'
+    )
+]

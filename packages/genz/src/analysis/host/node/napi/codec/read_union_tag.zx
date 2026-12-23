@@ -23,21 +23,12 @@ import recordGuard from "./record_guard"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const env = path({
-        state: in.tree.ast.context,
-        path: [env_name]
-    })
+    const env = path({ state: in.tree.ast.context, path: [env_name] })
 
-    const value = path({
-        state: env.state,
-        path: [value_name]
-    })
+    const value = path({ state: env.state, path: [value_name] })
 
     const guarded = recordGuard({
-        state: {
-            ...in.tree,
-            ast.context: value.state
-        },
+        state: { ...in.tree, ast.context: value.state },
         tuple: false,
         count: 0,
         env: env.id,
@@ -46,13 +37,7 @@ export default function (in: Input): Output {
 
     const nil = nullValue(guarded.ast.context)
 
-    const value_type_node = path({
-        state: nil.state,
-        path: [
-            api_name,
-            value_type
-        ]
-    })
+    const value_type_node = path({ state: nil.state, path: [api_name, value_type] })
 
     const declared_tag = binding({
         state: guarded.ast.statements,
@@ -62,23 +47,11 @@ export default function (in: Input): Output {
         type_expr: value_type_node.id
     })
 
-    const tag_var = path({
-        state: value_type_node.state,
-        path: [tag_value_name]
-    })
+    const tag_var = path({ state: value_type_node.state, path: [tag_value_name] })
 
-    const pointer = address({
-        state: tag_var.state,
-        value: tag_var.id
-    })
+    const pointer = address({ state: tag_var.state, value: tag_var.id })
 
-    const cache = path({
-        state: pointer.state,
-        path: [
-            bridge_name,
-            cache_name
-        ]
-    })
+    const cache = path({ state: pointer.state, path: [bridge_name, cache_name] })
 
     const read_tag = check({
         state: {
@@ -96,22 +69,12 @@ export default function (in: Input): Output {
         ]
     })
 
-    const allocator = path({
-        state: read_tag.ast.context,
-        path: [allocator_name]
-    })
+    const allocator = path({ state: read_tag.ast.context, path: [allocator_name] })
 
     const name = invoke({
-        state: {
-            ...read_tag,
-            ast.context: allocator.state
-        },
+        state: { ...read_tag, ast.context: allocator.state },
         path: [string_name],
-        arguments: [
-            allocator.id,
-            env.id,
-            tag_var.id
-        ],
+        arguments: [allocator.id, env.id, tag_var.id],
         fallible: true
     })
 
@@ -122,10 +85,7 @@ export default function (in: Input): Output {
         mutable: false
     })
 
-    const name_value = path({
-        state: name.state.ast.context,
-        path: [name_name]
-    })
+    const name_value = path({ state: name.state.ast.context, path: [name_name] })
 
     const free = invoke({
         state: {
@@ -133,10 +93,7 @@ export default function (in: Input): Output {
             ast.context: name_value.state,
             ast.statements: declared_name
         },
-        path: [
-            allocator_name,
-            free_name
-        ],
+        path: [allocator_name, free_name],
         arguments: [name_value.id],
         fallible: false
     })

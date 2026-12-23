@@ -7,10 +7,7 @@ import record from "./record"
 import type { Walk as Input, State as Output } from "./model"
 
 export default function walk(in: Input): Output {
-    return loop({
-        ...in.state,
-        position: 0
-    }, {
+    return loop({ ...in.state, position: 0 }, {
         while: current => current.position < in.callees.length,
         next: current => {
             const callee = in.callees[current.position]
@@ -23,10 +20,7 @@ export default function walk(in: Input): Output {
                     names: in.source.inline_names[index],
                     value: variant
                 })
-                const encoded = key({
-                    scope: in.scope,
-                    callee
-                })
+                const encoded = key({ scope: in.scope, callee })
 
                 if (inline) {
                     const inserted = insert({

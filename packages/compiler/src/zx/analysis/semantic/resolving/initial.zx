@@ -44,11 +44,7 @@ export default function (in: Input): Output {
 
     const frames: Frame[] = match {
         in.initialize => [],
-        _ => [frame({
-            operation: operation,
-            name: in.name,
-            reference: in.reference
-        })]
+        _ => [frame({ operation: operation, name: in.name, reference: in.reference })]
     }
 
     return {
@@ -62,10 +58,7 @@ export default function (in: Input): Output {
                 _ => in.delta
             },
         cache: in.cache,
-        shells: {
-            names: [],
-            ids: []
-        },
+        shells: { names: [], ids: [] },
         cache_index: indexNames(in.cache),
         resolved_index: match {
             in.initialize && in.context.resolved.names.length >= 16 =>
@@ -73,11 +66,7 @@ export default function (in: Input): Output {
             _ => null
         },
         frames,
-        scratch: {
-            types: [],
-            names: [],
-            alignments: []
-        },
+        scratch: { types: [], names: [], alignments: [] },
         active: [],
         result: 0,
         diagnostic: {

@@ -57,7 +57,11 @@ export default function (in: Input): Output {
 
     if (compact.is_null) {
         return {
-            frames: { ...in, entries: ep[0], regulars: rp[0] },
+            frames: {
+                ...in,
+                entries: ep[0],
+                regulars: rp[0]
+            },
             frame: null,
             pending: null,
             transform: null
@@ -123,92 +127,113 @@ export default function (in: Input): Output {
     }
 }
 
-function popPending(items: PendingState[], flags: u32): {
+function popPending(
     items: PendingState[],
-    value: PendingState?
-} {
+    flags: u32
+): { items: PendingState[], value: PendingState? } {
     if ((flags & flag_pending).is_not_zero && items.is_not_empty) {
         const p = items.pop()
 
-        return { items: p[0], value: p[1] }
+        return {
+            items: p[0],
+            value: p[1]
+        }
     }
 
     return { items, value: null }
 }
 
-function popReply(items: HostReply[], flags: u32): {
+function popReply(
     items: HostReply[],
-    value: HostReply?
-} {
+    flags: u32
+): { items: HostReply[], value: HostReply? } {
     if ((flags & flag_reply).is_not_zero && items.is_not_empty) {
         const p = items.pop()
 
-        return { items: p[0], value: p[1] }
+        return {
+            items: p[0],
+            value: p[1]
+        }
     }
 
     return { items, value: null }
 }
 
-function popLoopGuard(items: LoopGuardFull[], flags: u32): {
+function popLoopGuard(
     items: LoopGuardFull[],
-    value: LoopGuardFull?
-} {
+    flags: u32
+): { items: LoopGuardFull[], value: LoopGuardFull? } {
     if ((flags & flag_loop_guard).is_not_zero && items.is_not_empty) {
         const p = items.pop()
 
-        return { items: p[0], value: p[1] }
+        return {
+            items: p[0],
+            value: p[1]
+        }
     }
 
     return { items, value: null }
 }
 
-function popLoopCap(items: LoopCapProgress[], flags: u32): {
+function popLoopCap(
     items: LoopCapProgress[],
-    value: LoopCapProgress?
-} {
+    flags: u32
+): { items: LoopCapProgress[], value: LoopCapProgress? } {
     if ((flags & flag_loop_cap).is_not_zero && items.is_not_empty) {
         const p = items.pop()
 
-        return { items: p[0], value: p[1] }
+        return {
+            items: p[0],
+            value: p[1]
+        }
     }
 
     return { items, value: null }
 }
 
-function popLoopOp(items: LoopHostOp[], flags: u32): {
+function popLoopOp(
     items: LoopHostOp[],
-    value: LoopHostOp?
-} {
+    flags: u32
+): { items: LoopHostOp[], value: LoopHostOp? } {
     if ((flags & flag_loop_op).is_not_zero && items.is_not_empty) {
         const p = items.pop()
 
-        return { items: p[0], value: p[1] }
+        return {
+            items: p[0],
+            value: p[1]
+        }
     }
 
     return { items, value: null }
 }
 
-function popTransform(items: TransformInput[], flags: u32): {
+function popTransform(
     items: TransformInput[],
-    value: TransformInput?
-} {
+    flags: u32
+): { items: TransformInput[], value: TransformInput? } {
     if ((flags & flag_transform).is_not_zero && items.is_not_empty) {
         const p = items.pop()
 
-        return { items: p[0], value: p[1] }
+        return {
+            items: p[0],
+            value: p[1]
+        }
     }
 
     return { items, value: null }
 }
 
-function popGuard(items: GuardRestore[], flags: u32): {
+function popGuard(
     items: GuardRestore[],
-    value: GuardRestore
-} {
+    flags: u32
+): { items: GuardRestore[], value: GuardRestore } {
     if ((flags & flag_guard).is_not_zero && items.is_not_empty) {
         const p = items.pop()
 
-        return { items: p[0], value: p[1] ?? emptyGuard({}) }
+        return {
+            items: p[0],
+            value: p[1] ?? emptyGuard({})
+        }
     }
 
     return { items, value: emptyGuard({}) }

@@ -37,18 +37,13 @@
 
     <If on={$ctx.advance.expression.state.diagnostic.message.is_not_empty}>
         <Return
-            value={{
-                state: $ctx.advance.expression.state
-            }}
+            value={{ state: $ctx.advance.expression.state }}
         />
     </If>
 
     <Call
         fn="statements/traversal/finish"
-        in={{
-            body: $ctx.advance,
-            span: $in.span
-        }}
+        in={{ body: $ctx.advance, span: $in.span }}
     />
 
     <Return value={$ctx.finish} />

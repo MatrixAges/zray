@@ -49,11 +49,7 @@ export default function (in: Input): Output {
         const label_idx = c.attr
 
         if (label_idx.is_null) {
-            return {
-                ...flow,
-                case_truths: next_truths,
-                opened: next_opened
-            }
+            return { ...flow, case_truths: next_truths, opened: next_opened }
         }
 
         const label_attr = mod.attrs[label_idx]
@@ -62,29 +58,17 @@ export default function (in: Input): Output {
         const subject_tree = subject_attr.tree
 
         if (label_tree.is_null || subject_tree.is_null) {
-            return {
-                ...flow,
-                case_truths: next_truths,
-                opened: next_opened
-            }
+            return { ...flow, case_truths: next_truths, opened: next_opened }
         }
 
         if (!label_attr.is_expression || !subject_attr.is_expression) {
-            return {
-                ...flow,
-                case_truths: next_truths,
-                opened: next_opened
-            }
+            return { ...flow, case_truths: next_truths, opened: next_opened }
         }
 
         const label_node = label_tree.nodes[label_attr.root]
 
         if (label_node.kind != ExprKind.Field) {
-            return {
-                ...flow,
-                case_truths: next_truths,
-                opened: next_opened
-            }
+            return { ...flow, case_truths: next_truths, opened: next_opened }
         }
 
         const admitted = admitCondition({
@@ -96,11 +80,7 @@ export default function (in: Input): Output {
         })
 
         if (admitted.action != Action.Borrow && admitted.action != Action.Render) {
-            return {
-                ...flow,
-                case_truths: next_truths,
-                opened: next_opened
-            }
+            return { ...flow, case_truths: next_truths, opened: next_opened }
         }
 
         const variant_name = encoding.sliceBytes(
@@ -124,11 +104,7 @@ export default function (in: Input): Output {
     const tree = attr.tree
 
     if (tree.is_null || !attr.is_expression) {
-        return {
-            ...flow,
-            case_truths: next_truths,
-            opened: next_opened
-        }
+        return { ...flow, case_truths: next_truths, opened: next_opened }
     }
 
     const walked = walkCondition({
@@ -140,10 +116,7 @@ export default function (in: Input): Output {
         truth: active_truth
     })
 
-    const after_b = loop({
-        idx: 0,
-        items: flow.nonnull
-    }, {
+    const after_b = loop({ idx: 0, items: flow.nonnull }, {
         while: s => s.idx < walked.borrowed.length,
         next: s => {
             s.items = s.items.push(encoding.decodeUtf8(walked.borrowed[s.idx])).value
@@ -152,10 +125,7 @@ export default function (in: Input): Output {
         return: s => s.items
     })
 
-    const after_r = loop({
-        idx: 0,
-        items: after_b
-    }, {
+    const after_r = loop({ idx: 0, items: after_b }, {
         while: s => s.idx < walked.rendered.length,
         next: s => {
             s.items = s.items.push(encoding.decodeUtf8(walked.rendered[s.idx])).value

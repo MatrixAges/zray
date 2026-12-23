@@ -10,16 +10,10 @@ export type Input = {
     cursor: u64
 }
 
-export type Output = {
-    marked: bool[],
-    remaining: u64
-}
+export type Output = { marked: bool[], remaining: u64 }
 
 export default function (in: Input): Output {
-    return loop({
-        ...in,
-        marked: copy(in.marked)
-    }, {
+    return loop({ ...in, marked: copy(in.marked) }, {
         while: state => state.remaining.is_not_zero &&
             state.cursor < state.kinds.length,
         next: state => {
@@ -43,9 +37,6 @@ export default function (in: Input): Output {
 
             state.cursor += 1
         },
-        return: state => ({
-            marked: state.marked,
-            remaining: state.remaining
-        })
+        return: state => ({ marked: state.marked, remaining: state.remaining })
     })
 }

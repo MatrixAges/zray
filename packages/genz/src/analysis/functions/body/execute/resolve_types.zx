@@ -28,11 +28,7 @@ export type Input = Function.Pick(
     has_atomic?: bool
 }
 
-export type Output = {
-    emit: EmitState,
-    input_type: u32,
-    output_type: u32
-}
+export type Output = { emit: EmitState, input_type: u32, output_type: u32 }
 
 export default function (in: Input): Output {
     const active = in.state_active == true
@@ -52,14 +48,8 @@ export default function (in: Input): Output {
                 expression: {
                     source: {
                         ...emptyExpressions({}),
-                        tags: [
-                            ExpressionsKind.Pointer,
-                            ExpressionsKind.Primitive
-                        ],
-                        offsets: [
-                            0,
-                            0
-                        ]
+                        tags: [ExpressionsKind.Pointer, ExpressionsKind.Primitive],
+                        offsets: [0, 0]
                     },
                     forms: {
                         ...emptyForms({}),
@@ -71,11 +61,7 @@ export default function (in: Input): Output {
             }
         })
 
-        return {
-            emit: published.state,
-            input_type: base,
-            output_type: base + 1
-        }
+        return { emit: published.state, input_type: base, output_type: base + 1 }
     }
 
     if (in.abi_state) {
@@ -98,17 +84,10 @@ export default function (in: Input): Output {
             representation: StoredType.AbiType
         })
 
-        return {
-            emit: out_type.state,
-            input_type: wrapped.id,
-            output_type: out_type.id
-        }
+        return { emit: out_type.state, input_type: wrapped.id, output_type: out_type.id }
     }
 
-    const mode = plan({
-        value: in.value,
-        public_value: in.public_value
-    })
+    const mode = plan({ value: in.value, public_value: in.public_value })
 
     const base_in = resolveType({
         emit: in.emit,
@@ -131,11 +110,7 @@ export default function (in: Input): Output {
         active
     })
 
-    return {
-        emit: out_type.emit,
-        input_type: wrapped.id,
-        output_type: out_type.id
-    }
+    return { emit: out_type.emit, input_type: wrapped.id, output_type: out_type.id }
 }
 
 function resolveType(spec: {
@@ -151,10 +126,7 @@ function resolveType(spec: {
             representation: StoredType.ViewType
         })
 
-        return {
-            emit: res.state,
-            id: res.id
-        }
+        return { emit: res.state, id: res.id }
     }
 
     if (spec.representation == Representation.Layout) {
@@ -164,10 +136,7 @@ function resolveType(spec: {
             representation: spec.active ? StoredType.StateLayout : StoredType.Layout
         })
 
-        return {
-            emit: res.state,
-            id: res.id
-        }
+        return { emit: res.state, id: res.id }
     }
 
     if (spec.active) {
@@ -177,10 +146,7 @@ function resolveType(spec: {
             representation: StoredType.StateType
         })
 
-        return {
-            emit: res.state,
-            id: res.id
-        }
+        return { emit: res.state, id: res.id }
     }
 
     const lowered = lowerType({
@@ -189,10 +155,7 @@ function resolveType(spec: {
         iteration: false
     })
 
-    return {
-        emit: lowered.state,
-        id: lowered.id
-    }
+    return { emit: lowered.state, id: lowered.id }
 }
 
 function wrapInput(spec: {
@@ -202,21 +165,12 @@ function wrapInput(spec: {
     borrow_input: bool
 }): { emit: EmitState, id: u32 } {
     if (spec.has_atomic) {
-        return wrapPointer({
-            emit: spec.emit,
-            value: spec.value
-        })
+        return wrapPointer({ emit: spec.emit, value: spec.value })
     }
 
     if (spec.borrow_input) {
-        return wrapConstPointer({
-            emit: spec.emit,
-            value: spec.value
-        })
+        return wrapConstPointer({ emit: spec.emit, value: spec.value })
     }
 
-    return {
-        emit: spec.emit,
-        id: spec.value
-    }
+    return { emit: spec.emit, id: spec.value }
 }

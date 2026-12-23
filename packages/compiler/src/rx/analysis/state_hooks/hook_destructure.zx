@@ -5,11 +5,7 @@ import { PatternKind } from "@/zx/frontend/parser/body"
 import type { Statement, Tree } from "@/zx/frontend/parser/body"
 import type { DiagnosticOut } from "./model"
 
-export type Input = {
-    source: string,
-    blocks: Tree,
-    stmt: Statement
-}
+export type Input = { source: string, blocks: Tree, stmt: Statement }
 
 export type Output = {
     value_name?: string,
@@ -73,11 +69,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const res = loop({
-        pos: 0,
-        first_name: no_str,
-        second_name: no_str
-    }, {
+    const res = loop({ pos: 0, first_name: no_str, second_name: no_str }, {
         while: cur => cur.pos < stmt.count,
         next: cur => {
             const child = blocks.names[blocks.extra_data[stmt.head + cur.pos]]
@@ -162,11 +154,7 @@ function collectSeqBindings(req: {
     })
 
     if (res.diagnostic.is_not_null) {
-        return {
-            value_name: no_str,
-            setter_name: no_str,
-            diagnostic: res.diagnostic
-        }
+        return { value_name: no_str, setter_name: no_str, diagnostic: res.diagnostic }
     }
 
     const dup_bindings =

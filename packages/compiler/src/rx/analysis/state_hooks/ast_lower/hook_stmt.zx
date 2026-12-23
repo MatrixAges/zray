@@ -13,17 +13,9 @@ import type { LocalStateHook } from "../local_state_model"
 import type { Analyzed } from "../model"
 import type { AstBuf } from "./model"
 
-export type Input = {
-    buf: AstBuf,
-    analyzed: Analyzed,
-    stmt_idx: u64
-}
+export type Input = { buf: AstBuf, analyzed: Analyzed, stmt_idx: u64 }
 
-export type Output = {
-    buf: AstBuf,
-    handled: bool,
-    stmts: u64[]
-}
+export type Output = { buf: AstBuf, handled: bool, stmts: u64[] }
 
 export default function (in: Input): Output {
     const { analyzed, stmt_idx } = in
@@ -33,10 +25,7 @@ export default function (in: Input): Output {
     const empty_u: u64[] = []
     const orig_stmt = in.buf.blocks.statements[stmt_idx]
 
-    const hook_idx = loop({
-        pos: 0,
-        idx: no_idx
-    }, {
+    const hook_idx = loop({ pos: 0, idx: no_idx }, {
         while: c => c.pos < analyzed.hooks.length && c.idx.is_null,
         next: c => {
             if (analyzed.hooks[c.pos].stmt_idx == stmt_idx) {
@@ -64,11 +53,7 @@ export default function (in: Input): Output {
         }
 
         if (hook.value_name.is_null) {
-            return {
-                buf: in.buf,
-                handled: true,
-                stmts: empty_u
-            }
+            return { buf: in.buf, handled: true, stmts: empty_u }
         }
 
         const val = exprRef({
@@ -88,17 +73,10 @@ export default function (in: Input): Output {
             span: orig_stmt.span
         })
 
-        return {
-            buf: cs.buf,
-            handled: true,
-            stmts: [cs.id]
-        }
+        return { buf: cs.buf, handled: true, stmts: [cs.id] }
     }
 
-    const sel_idx = loop({
-        pos: 0,
-        idx: no_idx
-    }, {
+    const sel_idx = loop({ pos: 0, idx: no_idx }, {
         while: c => c.pos < analyzed.selector_hooks.length && c.idx.is_null,
         next: c => {
             if (analyzed.selector_hooks[c.pos].stmt_idx == stmt_idx) {
@@ -137,10 +115,7 @@ export default function (in: Input): Output {
         return appendClonedStmt(call.buf, orig_stmt, call.id)
     }
 
-    const ch_idx = loop({
-        pos: 0,
-        idx: no_idx
-    }, {
+    const ch_idx = loop({ pos: 0, idx: no_idx }, {
         while: c => c.pos < analyzed.context_hooks.length && c.idx.is_null,
         next: c => {
             if (analyzed.context_hooks[c.pos].stmt_idx == stmt_idx) {
@@ -166,10 +141,7 @@ export default function (in: Input): Output {
         return appendClonedStmt(val.buf, orig_stmt, val.id)
     }
 
-    const rh_idx = loop({
-        pos: 0,
-        idx: no_idx
-    }, {
+    const rh_idx = loop({ pos: 0, idx: no_idx }, {
         while: c => c.pos < analyzed.ref_hooks.length && c.idx.is_null,
         next: c => {
             if (analyzed.ref_hooks[c.pos].stmt_idx == stmt_idx) {
@@ -202,27 +174,15 @@ export default function (in: Input): Output {
     }
 
     if (analyzed.omitted_stmts.includes(stmt_idx)) {
-        return {
-            buf: in.buf,
-            handled: true,
-            stmts: empty_u
-        }
+        return { buf: in.buf, handled: true, stmts: empty_u }
     }
 
-    return {
-        buf: in.buf,
-        handled: false,
-        stmts: empty_u
-    }
+    return { buf: in.buf, handled: false, stmts: empty_u }
 }
 
 function emitKeyedHook(
     buf: AstBuf,
-    req: {
-        analyzed: Analyzed,
-        ls: LocalStateHook,
-        orig_stmt: Statement
-    }
+    req: { analyzed: Analyzed, ls: LocalStateHook, orig_stmt: Statement }
 ): Output {
     const empty_u: u64[] = []
 
@@ -240,11 +200,7 @@ function emitKeyedHook(
     })
 
     if (ls.value_name.is_null) {
-        return {
-            buf: key_stmt.buf,
-            handled: true,
-            stmts: [key_stmt.id]
-        }
+        return { buf: key_stmt.buf, handled: true, stmts: [key_stmt.id] }
     }
 
     const snap_name = `__snap_${ls.used_idx}`
@@ -295,11 +251,7 @@ function emitKeyedHook(
     const base_stmts: u64[] = [key_stmt.id, hit_stmt.id, val_stmt.id]
 
     if (!req.analyzed.used[ls.used_idx].has_write) {
-        return {
-            buf: val_buf,
-            handled: true,
-            stmts: base_stmts
-        }
+        return { buf: val_buf, handled: true, stmts: base_stmts }
     }
 
     const touch = mruTouch({
@@ -312,24 +264,13 @@ function emitKeyedHook(
         span: orig_stmt.span
     })
 
-    return {
-        buf: touch.buf,
-        handled: true,
-        stmts: base_stmts.push(touch.id).value
-    }
+    return { buf: touch.buf, handled: true, stmts: base_stmts.push(touch.id).value }
 }
 
-function appendClonedStmt(
-    buf: AstBuf,
-    orig_stmt: Statement,
-    first_id: u64
-): Output {
+function appendClonedStmt(buf: AstBuf, orig_stmt: Statement, first_id: u64): Output {
     const next_id = buf.blocks.statements.length
 
-    const cloned = {
-        ...orig_stmt,
-        first: first_id
-    }
+    const cloned = { ...orig_stmt, first: first_id }
 
     return {
         buf: {
@@ -346,9 +287,9 @@ function withStmtAnnotation(buf: AstBuf, id: u64, ann: u64): AstBuf {
 
     return {
         ...buf,
-        blocks.statements: copy(buf.blocks.statements).with(id, {
-            ...prev,
-            annotation: ann
-        })
+        blocks.statements: copy(buf.blocks.statements).with(
+            id,
+            { ...prev, annotation: ann }
+        )
     }
 }

@@ -15,10 +15,7 @@ export default function (in: Input): Output {
     const { definitions, edges } = order.graph
 
     const reachable = expressions.types.map((type_id, row) =>
-        order.nodes.time[row] != max_u32 && !storageFree([
-            types,
-            type_id
-        ])
+        order.nodes.time[row] != max_u32 && !storageFree([types, type_id])
     ).value
 
     const reference = expressions.kinds.map(
@@ -49,10 +46,7 @@ export default function (in: Input): Output {
         }
     }).value
 
-    return loop({
-        values: initial,
-        changed: true
-    }, {
+    return loop({ values: initial, changed: true }, {
         while: state => state.changed,
         next: state => {
             const propagated = loop({

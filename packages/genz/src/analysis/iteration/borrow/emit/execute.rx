@@ -13,35 +13,22 @@
 
         <Call
             fn="build_input"
-            in={[
-                $ctx.borrow.value,
-                $in.value,
-                $ctx.emitOrigin
-            ]}
+            in={[$ctx.borrow.value, $in.value, $ctx.emitOrigin]}
         />
 
         <Call module="build" />
 
         <Call
             fn="publish_ast"
-            in={{
-                emit: $ctx.borrow.emit,
-                output: $ctx.build
-            }}
+            in={{ emit: $ctx.borrow.emit, output: $ctx.build }}
         />
 
         <Return
-            value={{
-                emit: $ctx.publish_ast.emit,
-                value: $ctx.publish_ast.value
-            }}
+            value={{ emit: $ctx.publish_ast.emit, value: $ctx.publish_ast.value }}
         />
     </If>
 
     <Return
-        value={{
-            emit: $ctx.borrow.emit,
-            value: null
-        }}
+        value={{ emit: $ctx.borrow.emit, value: null }}
     />
 </Module>

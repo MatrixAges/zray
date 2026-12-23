@@ -37,37 +37,15 @@ export type Input = {
 export default function (in: Input): Output {
     const req = in
 
-    const ret_t = fallibleType({
-        state: req.state,
-        payload: req.t_id,
-        inferred: false
-    })
+    const ret_t = fallibleType({ state: req.state, payload: req.t_id, inferred: false })
 
-    const ti_uni = field({
-        state: ret_t.state.context,
-        target: req.ti,
-        name: "union"
-    })
+    const ti_uni = field({ state: ret_t.state.context, target: req.ti, name: "union" })
 
-    const ct_uni = comptime({
-        state: ti_uni.state,
-        value: ti_uni.id
-    })
+    const ct_uni = comptime({ state: ti_uni.state, value: ti_uni.id })
 
-    const info_id = identifier({
-        state: ct_uni.state,
-        name: "uinfo"
-    })
-
-    const names_id = identifier({
-        state: info_id.state,
-        name: "unames"
-    })
-
-    const types_id = identifier({
-        state: names_id.state,
-        name: "utypes"
-    })
+    const info_id = identifier({ state: ct_uni.state, name: "uinfo" })
+    const names_id = identifier({ state: info_id.state, name: "unames" })
+    const types_id = identifier({ state: names_id.state, name: "utypes" })
 
     const uni_names = field({
         state: types_id.state,
@@ -81,11 +59,7 @@ export default function (in: Input): Output {
         name: "field_types"
     })
 
-    const uni_len = field({
-        state: uni_types.state,
-        target: names_id.id,
-        name: "len"
-    })
+    const uni_len = field({ state: uni_types.state, target: names_id.id, name: "len" })
 
     const lt_uni = binary({
         state: uni_len.state,
@@ -94,10 +68,7 @@ export default function (in: Input): Output {
         right: uni_len.id
     })
 
-    const ct_lt_uni = comptime({
-        state: lt_uni.state,
-        value: lt_uni.id
-    })
+    const ct_lt_uni = comptime({ state: lt_uni.state, value: lt_uni.id })
 
     const name_elem = subscript({
         state: ct_lt_uni.state,
@@ -105,10 +76,7 @@ export default function (in: Input): Output {
         index: req.idx_id
     })
 
-    const ct_name = comptime({
-        state: name_elem.state,
-        value: name_elem.id
-    })
+    const ct_name = comptime({ state: name_elem.state, value: name_elem.id })
 
     const type_elem = subscript({
         state: ct_name.state,
@@ -116,20 +84,10 @@ export default function (in: Input): Output {
         index: req.idx_id
     })
 
-    const ct_type = comptime({
-        state: type_elem.state,
-        value: type_elem.id
-    })
+    const ct_type = comptime({ state: type_elem.state, value: type_elem.id })
 
-    const tag_name = identifier({
-        state: ct_type.state,
-        name: "utag"
-    })
-
-    const payload_t = identifier({
-        state: tag_name.state,
-        name: "utype"
-    })
+    const tag_name = identifier({ state: ct_type.state, name: "utag" })
+    const payload_t = identifier({ state: tag_name.state, name: "utype" })
 
     const raw_tag_t = field({
         state: payload_t.state,
@@ -137,15 +95,9 @@ export default function (in: Input): Output {
         name: "tag_type"
     })
 
-    const tag_t = optionalUnwrap({
-        state: raw_tag_t.state,
-        value: raw_tag_t.id
-    })
+    const tag_t = optionalUnwrap({ state: raw_tag_t.state, value: raw_tag_t.id })
 
-    const active = standardField({
-        state: tag_t.state,
-        path: ["meta", "activeTag"]
-    })
+    const active = standardField({ state: tag_t.state, path: ["meta", "activeTag"] })
 
     const cur_tag = call({
         state: active.state,
@@ -176,28 +128,17 @@ export default function (in: Input): Output {
     const copied = checked(call({
         state: val_pay.state,
         callee: req.clone_fn,
-        arguments: [
-            req.alloc_id,
-            payload_t.id,
-            val_pay.id
-        ],
+        arguments: [req.alloc_id, payload_t.id, val_pay.id],
         fallible: false
     }))
 
     const uinit = builtin({
         state: copied.state,
         name: Builtin.UnionInit,
-        arguments: [
-            req.t_id,
-            tag_name.id,
-            copied.id
-        ]
+        arguments: [req.t_id, tag_name.id, copied.id]
     })
 
-    const cu_fn = identifier({
-        state: uinit.state,
-        name: "cloneEffectUnion"
-    })
+    const cu_fn = identifier({ state: uinit.state, name: "cloneEffectUnion" })
 
     const rec_cu = checked(call({
         state: cu_fn.state,
@@ -250,43 +191,24 @@ export default function (in: Input): Output {
 
     const match_scope = open(u_b2b)
 
-    const u_ret_hit = result({
-        state: match_scope.state,
-        value: uinit.id
-    })
+    const u_ret_hit = result({ state: match_scope.state, value: uinit.id })
 
     const u_b3 = branch({
-        scope: {
-            ...match_scope,
-            state: u_ret_hit
-        },
+        scope: { ...match_scope, state: u_ret_hit },
         condition: tag_eq.id
     })
 
-    const u_ret_rec = result({
-        state: u_b3,
-        value: rec_cu.id
-    })
+    const u_ret_rec = result({ state: u_b3, value: rec_cu.id })
 
     const u_done = branch({
-        scope: {
-            ...u_scope,
-            state: u_ret_rec
-        },
+        scope: { ...u_scope, state: u_ret_rec },
         condition: ct_lt_uni.id
     })
 
-    const u_end = result({
-        state: u_done,
-        value: req.val_id
-    })
+    const u_end = result({ state: u_done, value: req.val_id })
 
     return addFunction({
-        state: {
-            ...ret_t.state,
-            context: rec_cu.state,
-            statements: u_end
-        },
+        state: { ...ret_t.state, context: rec_cu.state, statements: u_end },
         name: "cloneEffectUnion",
         names: [
             "alloc",

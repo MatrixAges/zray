@@ -18,21 +18,14 @@ export default function (in: Input): Output {
     const offsets: u64[] = [0]
     const empty: u64[] = []
 
-    const built = loop({
-        owner: 0,
-        offsets,
-        targets: empty
-    }, {
+    const built = loop({ owner: 0, offsets, targets: empty }, {
         while: state => state.owner < count,
         next: state => {
             const owner = state.owner
             const size = memory.listLength(dependencies.kinds, owner)
             const kinds = memory.borrowListBytes(dependencies.kinds, owner)
 
-            state.targets = loop({
-                offset: 0,
-                targets: state.targets
-            }, {
+            state.targets = loop({ offset: 0, targets: state.targets }, {
                 while: member => member.offset < size,
                 next: member => {
                     const offset = member.offset
@@ -41,10 +34,7 @@ export default function (in: Input): Output {
                     if (kind == dependencies.source_kind) {
                         const path =
                             memory.readListText(dependencies.paths, owner, offset)
-                        const target = locate([
-                            index,
-                            path.bytes
-                        ])
+                        const target = locate([index, path.bytes])
 
                         member.targets = member.targets.push(target ?? count).value
                     }
@@ -57,10 +47,7 @@ export default function (in: Input): Output {
             state.owner += 1
             state.offsets = state.offsets.push(state.targets.length).value
         },
-        return: state => ({
-            offsets: state.offsets,
-            targets: state.targets
-        })
+        return: state => ({ offsets: state.offsets, targets: state.targets })
     })
 
     return {

@@ -17,10 +17,7 @@ export default function utf8ToUtf16Le(in: Input): Output {
     const cont_tag8: Vec<u8, 8> = Vec.splat(128)
     const surr_base8: Vec<u16, 8> = Vec.splat(55296)
 
-    return loop({
-        pos: 0,
-        out
-    }, {
+    return loop({ pos: 0, out }, {
         while: s => s.pos < in.length,
         next: s => {
             const start = s.pos
@@ -34,37 +31,21 @@ export default function utf8ToUtf16Le(in: Input): Output {
 
                     if ((v0 | v1).reduce_max < 128) {
                         const first =
-                            s.out.appendSliceAssumeCapacity(
-                                simd.widenU8ToU16Vec16(
-                                    v0
-                                )
-                            )
+                            s.out.appendSliceAssumeCapacity(simd.widenU8ToU16Vec16(v0))
 
                         s.out =
-                            first.appendSliceAssumeCapacity(
-                                simd.widenU8ToU16Vec16(
-                                    v1
-                                )
-                            )
+                            first.appendSliceAssumeCapacity(simd.widenU8ToU16Vec16(v1))
                         s.pos += 32
                     } else if (v0.reduce_max < 128) {
                         s.out =
-                            s.out.appendSliceAssumeCapacity(
-                                simd.widenU8ToU16Vec16(
-                                    v0
-                                )
-                            )
+                            s.out.appendSliceAssumeCapacity(simd.widenU8ToU16Vec16(v0))
                         s.pos += 16
                     } else {
                         const lo = simd.low8(v0)
 
                         if (lo.reduce_max < 128) {
                             s.out =
-                                s.out.appendSliceAssumeCapacity(
-                                    simd.widenU8ToU16Vec8(
-                                        lo
-                                    )
-                                )
+                                s.out.appendSliceAssumeCapacity(simd.widenU8ToU16Vec8(lo))
                             s.pos += 8
                         }
                     }
@@ -72,20 +53,14 @@ export default function utf8ToUtf16Le(in: Input): Output {
                     const v = simd.loadVec16(in, start)
 
                     if (v.reduce_max < 128) {
-                        s.out = s.out.appendSliceAssumeCapacity(simd.widenU8ToU16Vec16(
-                            v
-                        ))
+                        s.out = s.out.appendSliceAssumeCapacity(simd.widenU8ToU16Vec16(v))
                         s.pos += 16
                     } else {
                         const lo = simd.low8(v)
 
                         if (lo.reduce_max < 128) {
                             s.out =
-                                s.out.appendSliceAssumeCapacity(
-                                    simd.widenU8ToU16Vec8(
-                                        lo
-                                    )
-                                )
+                                s.out.appendSliceAssumeCapacity(simd.widenU8ToU16Vec8(lo))
                             s.pos += 8
                         }
                     }

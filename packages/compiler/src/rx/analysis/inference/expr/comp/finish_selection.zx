@@ -13,11 +13,7 @@ export type Input = [
     Span
 ]
 
-export type Output = {
-    state: State,
-    spans: CollectSpans,
-    id: u32
-}
+export type Output = { state: State, spans: CollectSpans, id: u32 }
 
 export default function (in: Input): Output {
     const [
@@ -34,15 +30,8 @@ export default function (in: Input): Output {
 
     const added = appendNode([
         state,
-        {
-            kind: Kind.Object,
-            argument: 0,
-            members: empty_u32
-        },
-        {
-            source: SpanSource.Node,
-            row: node_row
-        }
+        { kind: Kind.Object, argument: 0, members: empty_u32 },
+        { source: SpanSource.Node, row: node_row }
     ])
 
     const prev_obj = added.state.pending.objects

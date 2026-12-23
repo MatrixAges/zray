@@ -10,10 +10,7 @@ export enum PublicationError {
     OutputOverlapsInput
 }
 
-export type Input = {
-    result: Publication,
-    versioned: bool
-}
+export type Input = { result: Publication, versioned: bool }
 
 export type Output = {
     published: bool,
@@ -26,10 +23,7 @@ export default function (in: Input): Output {
     const { scan, status } = in.result
 
     if (scan.is_not_null && scan.failure.is_not_null) {
-        return {
-            published: false,
-            failure: scan.failure
-        }
+        return { published: false, failure: scan.failure }
     }
 
     const publication_error: PublicationError? = match status {
@@ -47,9 +41,5 @@ export default function (in: Input): Output {
         _ => null
     }
 
-    return {
-        published,
-        publication_error,
-        retain_updates
-    }
+    return { published, publication_error, retain_updates }
 }

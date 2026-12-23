@@ -5,11 +5,7 @@ import mark from "./mark"
 import type { Expressions } from "core/expression_table/model"
 import type { Body, Request } from "./model"
 
-export type Input = {
-    request: Request,
-    body?: Body,
-    roots?: bool[]
-}
+export type Input = { request: Request, body?: Body, roots?: bool[] }
 
 export type Output = bool[]?
 
@@ -24,31 +20,19 @@ export default function (in: Input): Output {
         return roots
     }
 
-    const with_ports = mark({
-        roots,
-        values: [
-            body.input_type,
-            body.output_type
-        ]
-    })
+    const with_ports = mark({ roots, values: [body.input_type, body.output_type] })
 
     if (with_ports.is_null) {
         return null
     }
 
-    const with_symbols = mark({
-        roots: with_ports,
-        values: body.symbols.types
-    })
+    const with_symbols = mark({ roots: with_ports, values: body.symbols.types })
 
     if (with_symbols.is_null) {
         return null
     }
 
-    const with_expressions = mark({
-        roots: with_symbols,
-        values: body.expressions.types
-    })
+    const with_expressions = mark({ roots: with_symbols, values: body.expressions.types })
 
     if (with_expressions.is_null) {
         return null
@@ -66,11 +50,7 @@ export default function (in: Input): Output {
 
     const contracts = body.contracts
 
-    const checked = loop({
-        index: 0,
-        valid: true,
-        roots: with_calls
-    }, {
+    const checked = loop({ index: 0, valid: true, roots: with_calls }, {
         while: state => state.valid && state.index < contracts.kinds.length,
         next: state => {
             const symbols = mark({
@@ -84,10 +64,7 @@ export default function (in: Input): Output {
             } else {
                 const contract_exprs = contracts.expressions[state.index]
 
-                const expressions = mark({
-                    roots: symbols,
-                    values: contract_exprs.types
-                })
+                const expressions = mark({ roots: symbols, values: contract_exprs.types })
 
                 if (expressions.is_null) {
                     state.valid = false
@@ -110,34 +87,22 @@ export default function (in: Input): Output {
 
             state.index += 1
         },
-        return: state => ({
-            valid: state.valid,
-            roots: state.roots
-        })
+        return: state => ({ valid: state.valid, roots: state.roots })
     })
 
     if (!checked.valid) {
         return null
     }
 
-    return mark({
-        roots: checked.roots,
-        values: body.stores.types
-    })
+    return mark({ roots: checked.roots, values: body.stores.types })
 }
 
-function markCallExprs(req: {
-    request: Request,
-    roots: bool[],
-    expressions: Expressions
-}): bool[]? {
+function markCallExprs(
+    req: { request: Request, roots: bool[], expressions: Expressions }
+): bool[]? {
     const { kinds, lhs, extra } = req.expressions
 
-    return loop({
-        row: 0,
-        valid: true,
-        roots: req.roots
-    }, {
+    return loop({ row: 0, valid: true, roots: req.roots }, {
         while: state => state.valid && state.row < kinds.length,
         next: state => {
             if (kinds[state.row] == ExpressionKind.Call) {

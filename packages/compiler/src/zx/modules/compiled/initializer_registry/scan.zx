@@ -13,25 +13,15 @@ import type { Input, Output, Pending } from "./model"
 export default function (in: Input): Output {
     const { source, registry, range } = in
 
-    const pending: Pending = {
-        rows: [],
-        slots: empty({})
-    }
+    const pending: Pending = { rows: [], slots: empty({}) }
 
-    return loop({
-        pending,
-        next: 0,
-        status: Status.Done
-    }, {
+    return loop({ pending, next: 0, status: Status.Done }, {
         while: state => state.status == Status.Done && state.next < in.end,
         next: state => {
             const row = state.next
             const identity =
                 (memory.readTextColumn(source.identity, row, false).or_empty)
-            const version = readU32({
-                ...source.schema_version,
-                row
-            })
+            const version = readU32({ ...source.schema_version, row })
 
             const selected = select({
                 registry,
@@ -39,10 +29,7 @@ export default function (in: Input): Output {
                 range,
                 identity,
                 version,
-                id: readU32({
-                    ...source.function,
-                    row
-                })
+                id: readU32({ ...source.function, row })
             })
 
             if (selected.action == Action.Append) {

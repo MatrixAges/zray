@@ -8,30 +8,17 @@
 
     <Call
         fn="../labels"
-        in={[
-            {
-                ...$in.source,
-                emit: $in.emit
-            },
-            $ctx.readAstOrigin
-        ]}
+        in={[{ ...$in.source, emit: $in.emit }, $ctx.readAstOrigin]}
     />
 
     <Call
         fn="../../rows.effects"
-        in={[
-            $ctx.labels.bases.serial,
-            false
-        ]}
+        in={[$ctx.labels.bases.serial, false]}
     />
 
     <Call
         fn="build_input"
-        in={[
-            $in.source,
-            $in.branches.futures,
-            $ctx.labels
-        ]}
+        in={[$in.source, $in.branches.futures, $ctx.labels]}
     />
 
     <Call module="../build" />
@@ -49,10 +36,7 @@
                     forms: $ctx.build.forms,
                     ownership: AST.AstPayloadOwnership.BorrowingText
                 },
-                field: {
-                    source: $ctx.build.fields,
-                    borrow_text: true
-                },
+                field: { source: $ctx.build.fields, borrow_text: true },
                 statement: {
                     source: $ctx.build.statements,
                     ownership: AST.AstPayloadOwnership.Borrowed
@@ -73,19 +57,12 @@
 
     <Call
         fn="@/analysis/node_headers/block/span"
-        in={[
-            $ctx.readAstOrigin.statement_base,
-            $ctx.build.statements.tags.length
-        ]}
+        in={[$ctx.readAstOrigin.statement_base, $ctx.build.statements.tags.length]}
     />
 
     <Call
         fn="@/analysis/node_headers/block/sequence/record"
-        in={[
-            $in.branches.sequence.parts,
-            $in.branches.sequence.last,
-            $ctx.span
-        ]}
+        in={[$in.branches.sequence.parts, $in.branches.sequence.last, $ctx.span]}
     />
 
     <Call

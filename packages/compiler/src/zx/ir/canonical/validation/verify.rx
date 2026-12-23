@@ -11,10 +11,7 @@
         />
 
         <Return
-            value={{
-                valid: true,
-                effects: $ctx.infer_program
-            }}
+            value={{ valid: true, effects: $ctx.infer_program }}
         />
     </If>
 
@@ -22,9 +19,7 @@
         <Call module="../program_pure_check" in={$in.purity} />
 
         <Return
-            value={{
-                valid: $ctx.program_pure_check
-            }}
+            value={{ valid: $ctx.program_pure_check }}
         />
     </If>
 
@@ -32,9 +27,7 @@
         <Call module="@/zx/analysis/semantic/validate_types" in={$in.types} />
 
         <Return
-            value={{
-                valid: $ctx.validate_types
-            }}
+            value={{ valid: $ctx.validate_types }}
         />
     </If>
 
@@ -47,10 +40,7 @@
                 in={{
                     program: {
                         ...$in.program,
-                        context: {
-                            ...$in.program.context,
-                            verified: $ctx.scan
-                        }
+                        context: { ...$in.program.context, verified: $ctx.scan }
                     },
                     details: $in.details
                 }}
@@ -61,18 +51,13 @@
 
         <Call
             module="verify_program"
-            in={{
-                program: $in.program,
-                details: $in.details
-            }}
+            in={{ program: $in.program, details: $in.details }}
         />
 
         <Return value={$ctx.verify_program} />
     </If>
 
     <Return
-        value={{
-            valid: false
-        }}
+        value={{ valid: false }}
     />
 </Module>

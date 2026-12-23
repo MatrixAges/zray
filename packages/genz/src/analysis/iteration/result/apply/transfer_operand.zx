@@ -1,9 +1,6 @@
 import type { TransferCursorMeta as Input } from "./model"
 
-export type Output = {
-    id: u32,
-    cached?: u32
-}
+export type Output = { id: u32, cached?: u32 }
 
 export default function (in: Input): Output {
     const { plan, row } = in
@@ -11,8 +8,5 @@ export default function (in: Input): Output {
     const id = plan.transfers[row]
     const cached: u32? = plan.reuse[row] ? in.slots[plan.slots[row]] : null
 
-    return {
-        id,
-        cached
-    }
+    return { id, cached }
 }

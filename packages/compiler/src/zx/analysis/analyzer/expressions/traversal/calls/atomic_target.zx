@@ -105,17 +105,11 @@ export default function (in: Input): Output {
     const mo = ensureMemoryOrder(work.state, span)
 
     if (mo.state.diagnostic.message.is_not_empty) {
-        return {
-            ...work,
-            state: mo.state
-        }
+        return { ...work, state: mo.state }
     }
 
     const result_info = match {
-        op == SystemOpKind.AtomicStore => {
-            state: mo.state,
-            id: scalar_void
-        },
+        op == SystemOpKind.AtomicStore => { state: mo.state, id: scalar_void },
         is_cmpxchg => construct({
             state: mo.state,
             candidate: {
@@ -124,25 +118,16 @@ export default function (in: Input): Output {
                 second: 0,
                 label: "",
                 children: [],
-                fields: {
-                    names: [],
-                    types: []
-                },
+                fields: { names: [], types: [] },
                 names: []
             },
             span
         }),
-        _ => {
-            state: mo.state,
-            id: elem
-        }
+        _ => { state: mo.state, id: elem }
     }
 
     if (result_info.state.diagnostic.message.is_not_empty) {
-        return {
-            ...work,
-            state: result_info.state
-        }
+        return { ...work, state: result_info.state }
     }
 
     const expected_args: u32[] = match {
@@ -182,27 +167,17 @@ export default function (in: Input): Output {
     }
 }
 
-function ensureMemoryOrder(state: Prepared, span: Span): {
-    state: Prepared,
-    id: u32
-} {
+function ensureMemoryOrder(state: Prepared, span: Span): { state: Prepared, id: u32 } {
     const existing = findMemoryOrder({
         base: state.types.context.base,
         delta: state.types.delta
     })
 
     if (existing.is_not_null) {
-        return {
-            state,
-            id: existing
-        }
+        return { state, id: existing }
     }
 
-    return construct({
-        state,
-        candidate: memoryOrderCandidate({}),
-        span
-    })
+    return construct({ state, candidate: memoryOrderCandidate({}), span })
 }
 
 function fail(req: {

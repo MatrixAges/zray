@@ -37,10 +37,7 @@ export default function (in: Input): Output {
     const sym = s_prep.symbols
     const oom_start = stmtPos(s_prep)
 
-    const oom_ret = result({
-        state: s_prep.context,
-        value: sym.null_val
-    })
+    const oom_ret = result({ state: s_prep.context, value: sym.null_val })
 
     const s_oom: State = {
         ...s_prep,
@@ -57,11 +54,7 @@ export default function (in: Input): Output {
         value: in.grow.chunk_id
     })
 
-    const s_ly: State = {
-        ...s_oom,
-        context: ly_ctx,
-        valid: s_oom.valid && ly_ctx.valid
-    }
+    const s_ly: State = { ...s_oom, context: ly_ctx, valid: s_oom.valid && ly_ctx.valid }
 
     const link_yes_count = stmtPos(s_ly) - link_yes
     const link_no = stmtPos(s_ly)
@@ -72,19 +65,11 @@ export default function (in: Input): Output {
         value: in.grow.chunk_id
     })
 
-    const s_ln: State = {
-        ...s_ly,
-        context: ln_ctx,
-        valid: s_ly.valid && ln_ctx.valid
-    }
+    const s_ln: State = { ...s_ly, context: ln_ctx, valid: s_ly.valid && ln_ctx.valid }
 
     const link_no_count = stmtPos(s_ln) - link_no
 
-    const inl = inlineFast({
-        state: s_ln,
-        align_id: in.align_id,
-        len_id: in.len_id
-    })
+    const inl = inlineFast({ state: s_ln, align_id: in.align_id, len_id: in.len_id })
 
     const body_start = stmtPos(inl.state)
 
@@ -174,11 +159,7 @@ export default function (in: Input): Output {
     })
 
     const s_loop = whileLoop({
-        state: {
-            ...s_after_inl,
-            context: p5,
-            valid: s_after_inl.valid && p5.valid
-        },
+        state: { ...s_after_inl, context: p5, valid: s_after_inl.valid && p5.valid },
         condition: in.search.condition,
         body_start: in.search.loop_start,
         body_count: in.search.loop_count

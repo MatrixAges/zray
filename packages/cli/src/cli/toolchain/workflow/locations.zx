@@ -23,16 +23,9 @@ export default function (in: Input): Output {
         _ => in.digest
     }
 
-    const parent = joinNativeParts([
-        in.base,
-        toolchains,
-        zig_directory
-    ])
+    const parent = joinNativeParts([in.base, toolchains, zig_directory])
 
-    const root = joinNativeParts([
-        parent,
-        name
-    ])
+    const root = joinNativeParts([parent, name])
 
     const staging = `${root}${staging_suffix}`
 
@@ -41,17 +34,8 @@ export default function (in: Input): Output {
         root,
         lock: `${root}${lock_suffix}`,
         staging,
-        marker: joinNativeParts([
-            staging,
-            ready_file
-        ]),
-        zig_source: joinNativeParts([
-            staging,
-            in.zig_source_directory
-        ]),
-        zig_destination: joinNativeParts([
-            staging,
-            zig_directory
-        ])
+        marker: joinNativeParts([staging, ready_file]),
+        zig_source: joinNativeParts([staging, in.zig_source_directory]),
+        zig_destination: joinNativeParts([staging, zig_directory])
     }
 }

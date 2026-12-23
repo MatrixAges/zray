@@ -61,10 +61,7 @@ export default function (in: Input): Output {
 
     const routes: Route[] = []
 
-    const published = loop({
-        row: 0,
-        routes
-    }, {
+    const published = loop({ row: 0, routes }, {
         while: state => state.row < count,
         next: state => {
             const row = state.row
@@ -102,8 +99,5 @@ export default function (in: Input): Output {
         return: state => state.routes
     })
 
-    return {
-        routes: published,
-        service_routes: conflicts.service_routes
-    }
+    return { routes: published, service_routes: conflicts.service_routes }
 }

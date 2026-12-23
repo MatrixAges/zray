@@ -5,19 +5,13 @@ import booleanVector from "./boolean_vector"
 import type { Input as Source, Flowed as Shape } from "../model"
 import type { FlowFields as Output } from "./model"
 
-export type Input = Source.Pick("source") & {
-    shape: Shape
-}
+export type Input = Source.Pick("source") & { shape: Shape }
 
 export default function (in: Input): Output {
     const { source, shape } = in
 
     return {
-        held: booleanVector({
-            source,
-            start: shape.held_start,
-            end: shape.held_end
-        }),
+        held: booleanVector({ source, start: shape.held_start, end: shape.held_end }),
         text_held: booleanVector({
             source,
             start: shape.text_held_start,
@@ -28,11 +22,7 @@ export default function (in: Input): Output {
             start: shape.written_start,
             end: shape.written_end
         }),
-        read: booleanVector({
-            source,
-            start: shape.read_start,
-            end: shape.read_end
-        }),
+        read: booleanVector({ source, start: shape.read_start, end: shape.read_end }),
         out_held: bytes.readU32sLe(source, shape.out_held_start, shape.out_held_end)
     }
 }

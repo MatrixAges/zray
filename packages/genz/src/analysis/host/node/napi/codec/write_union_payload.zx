@@ -25,10 +25,7 @@ export type Input = {
     env_id: u32
 }
 
-export type Output = {
-    tree: Tree,
-    scopes: Scopes
-}
+export type Output = { tree: Tree, scopes: Scopes }
 
 export default function (in: Input): Output {
     const child_index: u64 = in.child
@@ -38,10 +35,7 @@ export default function (in: Input): Output {
         in.state.source.types.first[child_index] == scalar_void
 
     if (is_void) {
-        return {
-            tree: in.tree,
-            scopes: in.scopes
-        }
+        return { tree: in.tree, scopes: in.scopes }
     }
 
     const inner = open(in.tree.ast.statements)
@@ -52,27 +46,17 @@ export default function (in: Input): Output {
         name: in.variant_name.bytes
     })
 
-    const cache = path({
-        state: payload_field.state,
-        path: [cache_name]
-    })
+    const cache = path({ state: payload_field.state, path: [cache_name] })
 
     const callee = identifier({
         state: cache.state,
-        name: typeName({
-            prefix: write_prefix,
-            id: in.child
-        })
+        name: typeName({ prefix: write_prefix, id: in.child })
     })
 
     const converted = call({
         state: callee.state,
         callee: callee.id,
-        arguments: [
-            in.env_id,
-            cache.id,
-            payload_field.id
-        ],
+        arguments: [in.env_id, cache.id, payload_field.id],
         fallible: true
     })
 
@@ -83,22 +67,11 @@ export default function (in: Input): Output {
         mutable: false
     })
 
-    const result_var = path({
-        state: converted.state,
-        path: [result_name]
-    })
-
-    const item = path({
-        state: result_var.state,
-        path: [item_name]
-    })
+    const result_var = path({ state: converted.state, path: [result_name] })
+    const item = path({ state: result_var.state, path: [item_name] })
 
     const written = check({
-        state: {
-            ...in.tree,
-            ast.context: item.state,
-            ast.statements: declared_payload
-        },
+        state: { ...in.tree, ast.context: item.state, ast.statements: declared_payload },
         name: define_value_property,
         arguments: [
             cache.id,
@@ -109,18 +82,9 @@ export default function (in: Input): Output {
     })
 
     const closed = closeScope({
-        scope: {
-            ...inner,
-            state: written.ast.statements
-        },
+        scope: { ...inner, state: written.ast.statements },
         columns: in.scopes
     })
 
-    return {
-        tree: {
-            ...written,
-            ast.statements: closed.state
-        },
-        scopes: closed.columns
-    }
+    return { tree: { ...written, ast.statements: closed.state }, scopes: closed.columns }
 }

@@ -43,16 +43,10 @@ export default function (in: Input): Output {
 }
 
 function containsFunctionId(exports: CExports, target: u32): bool {
-    return loop({
-        index: 0,
-        found: false
-    }, {
+    return loop({ index: 0, found: false }, {
         while: state => !state.found && state.index < exports.count,
         next: state => {
-            const id = readU32({
-                ...exports.function_ids,
-                row: state.index
-            })
+            const id = readU32({ ...exports.function_ids, row: state.index })
 
             state.found = id == target
             state.index += 1

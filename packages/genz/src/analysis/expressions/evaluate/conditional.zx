@@ -14,11 +14,7 @@ export type Pending = {
     yes?: u32
 }
 
-export type Input = {
-    emit: EmitState,
-    pending: Pending,
-    value?: u32
-}
+export type Input = { emit: EmitState, pending: Pending, value?: u32 }
 
 export type Output = {
     emit: EmitState,
@@ -32,14 +28,7 @@ export default function (in: Input): Output {
     const { branches, layout, condition, yes } = pending
 
     if (value.is_null) {
-        return {
-            emit: in.emit,
-            pending,
-            operand: {
-                id: branches.test,
-                layout: false
-            }
-        }
+        return { emit: in.emit, pending, operand: { id: branches.test, layout: false } }
     }
 
     if (condition.is_null) {
@@ -50,10 +39,7 @@ export default function (in: Input): Output {
                 reference_base: in.emit.lower.reference_storage.length,
                 condition: value
             },
-            operand: {
-                id: branches.yes,
-                layout
-            }
+            operand: { id: branches.yes, layout }
         }
     }
 
@@ -72,10 +58,7 @@ export default function (in: Input): Output {
                 reference_base: scoped.emit.lower.reference_storage.length,
                 yes: scoped.value
             },
-            operand: {
-                id: branches.no,
-                layout
-            }
+            operand: { id: branches.no, layout }
         }
     }
 
@@ -90,8 +73,5 @@ export default function (in: Input): Output {
         }
     ])
 
-    return {
-        emit: res.emit,
-        expression: res.value
-    }
+    return { emit: res.emit, expression: res.value }
 }

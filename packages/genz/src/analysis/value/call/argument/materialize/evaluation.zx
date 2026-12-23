@@ -9,16 +9,9 @@ import type { EmitState } from "@/analysis/lower_state/emit"
 import type { BorrowedOperand } from "../borrow/model"
 import type { ObservationCursor, Operand } from "./model"
 
-export type Input = {
-    emit: EmitState,
-    cursor: ObservationCursor,
-    value: BorrowedOperand
-}
+export type Input = { emit: EmitState, cursor: ObservationCursor, value: BorrowedOperand }
 
-export type Output = {
-    emit: EmitState,
-    operand: Operand
-}
+export type Output = { emit: EmitState, operand: Operand }
 
 export default function (in: Input): Output {
     const { cursor, value } = in
@@ -27,15 +20,9 @@ export default function (in: Input): Output {
     const id = source.evaluation[cursor.index]
     const row: u64 = id
 
-    const bound = publishOperand({
-        emit: in.emit,
-        value: value.root
-    })
+    const bound = publishOperand({ emit: in.emit, value: value.root })
 
-    const tail: StatementSpan[] = [
-        value.last,
-        bound.span
-    ]
+    const tail: StatementSpan[] = [value.last, bound.span]
 
     const parts = match {
         value.parts.is_empty => tail,
@@ -50,14 +37,7 @@ export default function (in: Input): Output {
             source.expression_types[row],
             bound.root
         ),
-        _ => {
-            emit: bound.emit,
-            conversion: {
-                root: bound.root,
-                parts: [],
-                last: 0
-            }
-        }
+        _ => { emit: bound.emit, conversion: { root: bound.root, parts: [], last: 0 } }
     }
 
     return {
@@ -86,8 +66,5 @@ function convertEvaluationValue(
         ownership: null
     })
 
-    return {
-        emit: res.state,
-        conversion: res.conversion
-    }
+    return { emit: res.state, conversion: res.conversion }
 }

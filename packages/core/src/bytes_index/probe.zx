@@ -15,11 +15,7 @@ export default function (in: Input): Output {
 
     const hash = bytes.hash(in.key)
 
-    return loop({
-        slot: hash % capacity,
-        remaining: capacity,
-        done: false
-    }, {
+    return loop({ slot: hash % capacity, remaining: capacity, done: false }, {
         while: state => !state.done,
         next: state => {
             const entry = in.buckets[state.slot]

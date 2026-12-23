@@ -11,10 +11,7 @@ export default function (in: Input): Output {
     const [body, row] = in
     const { table, pointer_size, right, groups } = body
 
-    return loop({
-        index: 0,
-        equal: true
-    }, {
+    return loop({ index: 0, equal: true }, {
         while: state => state.equal && state.index < groups.length,
         next: state => {
             const { index } = state
@@ -41,11 +38,7 @@ export default function (in: Input): Output {
             }
 
             if (state.equal) {
-                state.equal = rows({
-                    left,
-                    right: rhs,
-                    columns: group.columns
-                })
+                state.equal = rows({ left, right: rhs, columns: group.columns })
             }
             state.index += 1
         },

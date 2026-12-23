@@ -40,9 +40,11 @@ export default function (in: Input): Output {
     const tx_op_t = identifier({ state: rc_id.state, name: tx_op_name.bytes })
     const ops_slice = constSlice({ state: tx_op_t.state, value: tx_op_t.id })
 
-    const bool_arr_t = fixedArray(
-        { state: ops_slice.state, length: rc_id.id, element: bool_t.id }
-    )
+    const bool_arr_t = fixedArray({
+        state: ops_slice.state,
+        length: rc_id.id,
+        element: bool_t.id
+    })
 
     const bool_arr_ptr = pointer({ state: bool_arr_t.state, value: bool_arr_t.id })
 
@@ -81,9 +83,7 @@ export default function (in: Input): Output {
         right: one.id
     })
 
-    const op_at = subscript(
-        { state: ri_next.state, target: ops_id.id, index: oi_id.id }
-    )
+    const op_at = subscript({ state: ri_next.state, target: ops_id.id, index: oi_id.id })
 
     const op_t = field({ state: op_at.state, target: op_at.id, name: "touched" })
     const op_tr = subscript({ state: op_t.state, target: op_t.id, index: ri_id.id })
@@ -134,13 +134,11 @@ export default function (in: Input): Output {
     const lp1 = whileLoop({
         scope: {
             ...sc1,
-            state: assignment(
-                {
-                    state: lp2.state,
-                    target: oi_id.id,
-                    value: oi_next.id
-                }
-            )
+            state: assignment({
+                state: lp2.state,
+                target: oi_id.id,
+                value: oi_next.id
+            })
         },
         columns: lp2.columns,
         condition: oi_lt.id

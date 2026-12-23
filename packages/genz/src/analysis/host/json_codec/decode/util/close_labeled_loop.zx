@@ -50,16 +50,8 @@ export default function (in: Input): Output {
 
     return {
         source: in.state.source,
-        context: {
-            ...ctx0,
-            expressions: blk.table,
-            valid: ctx0.valid && blk.valid
-        },
-        statements: evaluate({
-            state: restored,
-            value: blk.id,
-            discard: false
-        }),
+        context: { ...ctx0, expressions: blk.table, valid: ctx0.valid && blk.valid },
+        statements: evaluate({ state: restored, value: blk.id, discard: false }),
         loops: looped.columns,
         breaks: in.state.breaks,
         fields: in.state.fields,

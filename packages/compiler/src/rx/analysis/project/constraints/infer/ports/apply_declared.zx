@@ -40,14 +40,8 @@ export default function (in: Input): Output {
     const ports = cur.collect.ports
 
     const next_ports: PortsState = match {
-        item.is_output => {
-            ...ports,
-            outputs: ports.outputs.with(item.row, value)
-        },
-        _ => {
-            ...ports,
-            inputs: ports.inputs.with(item.row, value)
-        }
+        item.is_output => { ...ports, outputs: ports.outputs.with(item.row, value) },
+        _ => { ...ports, inputs: ports.inputs.with(item.row, value) }
     }
 
     return {

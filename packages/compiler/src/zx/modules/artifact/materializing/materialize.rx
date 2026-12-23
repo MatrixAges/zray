@@ -5,11 +5,7 @@
 
     <Call
         module="@/zx/analysis/semantic/extracting/materializing/materialize"
-        in={{
-            table: $in.table,
-            origins: $in.origins,
-            plan: $in.prepared.plan.state
-        }}
+        in={{ table: $in.table, origins: $in.origins, plan: $in.prepared.plan.state }}
     />
 
     <Call
@@ -44,10 +40,7 @@
 
             <Call
                 fn="body_selection"
-                in={[
-                    $in,
-                    $ctx.mappings
-                ]}
+                in={[$in, $ctx.mappings]}
             />
 
             <Call module="select_body" />
@@ -65,10 +58,7 @@
             <If on={$ctx.content.valid}>
                 <Call
                     fn="surface_request"
-                    in={[
-                        $in.views.surface,
-                        $ctx.mappings
-                    ]}
+                    in={[$in.views.surface, $ctx.mappings]}
                 />
 
                 <Call module="../surface/extract" />

@@ -11,10 +11,7 @@ export default function (in: Input): Output {
 
     const empty_chars: string[] = []
 
-    const rev = loop({
-        cur: in,
-        digits: empty_chars
-    }, {
+    const rev = loop({ cur: in, digits: empty_chars }, {
         while: s => s.cur.is_positive,
         next: s => {
             const d = match s.cur % 10 {
@@ -36,10 +33,7 @@ export default function (in: Input): Output {
         return: s => s.digits
     })
 
-    const ordered = loop({
-        index: rev.length,
-        items: empty_chars
-    }, {
+    const ordered = loop({ index: rev.length, items: empty_chars }, {
         while: s => s.index.is_positive,
         next: s => {
             const next_idx = s.index - 1

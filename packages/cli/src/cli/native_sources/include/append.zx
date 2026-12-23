@@ -2,11 +2,7 @@ import { join as joinNativeParts } from "../../standard/path"
 
 import type { Step } from "./model"
 
-export type Input = {
-    step: Step,
-    absolute: string,
-    relative?: string
-}
+export type Input = { step: Step, absolute: string, relative?: string }
 
 export type Output = Step
 
@@ -16,17 +12,10 @@ export default function (in: Input): Output {
     const index = step.index + 1
 
     if (relative.is_null) {
-        return {
-            ...step,
-            index,
-            paths: step.paths.push(absolute).value
-        }
+        return { ...step, index, paths: step.paths.push(absolute).value }
     }
 
-    const destination = joinNativeParts([
-        step.destination,
-        relative
-    ])
+    const destination = joinNativeParts([step.destination, relative])
 
     return {
         ...step,

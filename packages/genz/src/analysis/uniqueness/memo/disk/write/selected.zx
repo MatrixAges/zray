@@ -13,28 +13,19 @@ export default function (in: Input): Output {
 
     const records: Record[] = []
 
-    return loop({
-        index: 0,
-        records
-    }, {
+    return loop({ index: 0, records }, {
         while: state => state.index < count,
         next: state => {
             const index = state.index
 
-            if (readBool({
-                column: used,
-                row: index
-            })) {
+            if (readBool({ column: used, row: index })) {
                 const digest = memory.borrowU8Range(
                     keys,
                     index * sha256_digest_width,
                     sha256_digest_width
                 )
 
-                state.records = state.records.push({
-                    digest,
-                    index
-                }).value
+                state.records = state.records.push({ digest, index }).value
             }
 
             state.index += 1

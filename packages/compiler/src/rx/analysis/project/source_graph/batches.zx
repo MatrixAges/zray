@@ -14,19 +14,12 @@ export default function (in: Input): Output {
             order: [],
             count: 0,
             batch_ends: [],
-            cycle: {
-                owner: walk.owner,
-                edge: walk.edge
-            }
+            cycle: { owner: walk.owner, edge: walk.edge }
         }
     }
 
     if (count.is_zero) {
-        return {
-            order,
-            count,
-            batch_ends: []
-        }
+        return { order, count, batch_ends: [] }
     }
 
     const ends: u64[] = []
@@ -50,9 +43,5 @@ export default function (in: Input): Output {
         return: state => state.ends.push(count).value
     })
 
-    return {
-        order,
-        count,
-        batch_ends
-    }
+    return { order, count, batch_ends }
 }

@@ -40,36 +40,16 @@ export default function (in: Input): Output {
         fn_name: apply.fn_name
     })
 
-    const writes = buildWriteTuple({
-        state: callee.state,
-        slots: apply.write_slots
-    })
-
-    const has_txn = boolean({
-        state: writes.state,
-        value: apply.has_txn
-    })
+    const writes = buildWriteTuple({ state: callee.state, slots: apply.write_slots })
+    const has_txn = boolean({ state: writes.state, value: apply.has_txn })
 
     const txn_arg = match {
-        apply.has_txn => identifier({
-            state: has_txn.state,
-            name: apply.txn_name
-        }),
-        _ => tuple({
-            state: has_txn.state,
-            values: []
-        })
+        apply.has_txn => identifier({ state: has_txn.state, name: apply.txn_name }),
+        _ => tuple({ state: has_txn.state, values: [] })
     }
 
-    const conflicts = buildConflictTuple({
-        state: txn_arg.state,
-        flags: apply.conflicts
-    })
-
-    const context = identifier({
-        state: conflicts.state,
-        name: context_name.bytes
-    })
+    const conflicts = buildConflictTuple({ state: txn_arg.state, flags: apply.conflicts })
+    const context = identifier({ state: conflicts.state, name: context_name.bytes })
 
     const method = field({
         state: context.state,
@@ -91,23 +71,12 @@ export default function (in: Input): Output {
     })
 }
 
-function resolveCallee(req: {
-    base: State,
-    mod_bytes: u8[],
-    fn_name: u8[]
-}): Node {
+function resolveCallee(req: { base: State, mod_bytes: u8[], fn_name: u8[] }): Node {
     if (req.mod_bytes.is_empty) {
-        return identifier({
-            state: req.base,
-            name: req.fn_name
-        })
+        return identifier({ state: req.base, name: req.fn_name })
     }
 
-    const mod_str = text({
-        state: req.base,
-        kind: K.String,
-        value: req.mod_bytes
-    })
+    const mod_str = text({ state: req.base, kind: K.String, value: req.mod_bytes })
 
     const mod_imp = builtin({
         state: mod_str.state,
@@ -115,24 +84,13 @@ function resolveCallee(req: {
         arguments: [mod_str.id]
     })
 
-    return field({
-        state: mod_imp.state,
-        target: mod_imp.id,
-        name: req.fn_name
-    })
+    return field({ state: mod_imp.state, target: mod_imp.id, name: req.fn_name })
 }
 
-function buildWriteTuple(req: {
-    state: State,
-    slots: u64[]
-}): Node {
+function buildWriteTuple(req: { state: State, slots: u64[] }): Node {
     const empty_ids: u32[] = []
 
-    const built = loop({
-        state: req.state,
-        ids: empty_ids,
-        idx: 0
-    }, {
+    const built = loop({ state: req.state, ids: empty_ids, idx: 0 }, {
         while: c => c.idx < req.slots.length,
         next: c => {
             const lit = integer({
@@ -145,23 +103,13 @@ function buildWriteTuple(req: {
         }
     })
 
-    return tuple({
-        state: built.state,
-        values: built.ids
-    })
+    return tuple({ state: built.state, values: built.ids })
 }
 
-function buildConflictTuple(req: {
-    state: State,
-    flags: bool[]
-}): Node {
+function buildConflictTuple(req: { state: State, flags: bool[] }): Node {
     const empty_ids: u32[] = []
 
-    const built = loop({
-        state: req.state,
-        ids: empty_ids,
-        idx: 0
-    }, {
+    const built = loop({ state: req.state, ids: empty_ids, idx: 0 }, {
         while: c => c.idx < req.flags.length,
         next: c => {
             const lit = boolean({
@@ -174,8 +122,5 @@ function buildConflictTuple(req: {
         }
     })
 
-    return tuple({
-        state: built.state,
-        values: built.ids
-    })
+    return tuple({ state: built.state, values: built.ids })
 }

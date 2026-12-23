@@ -14,19 +14,12 @@ export default function (in: Input): Output {
         return true
     }
 
-    return loop({
-        row: 0,
-        equal: true
-    }, {
+    return loop({ row: 0, equal: true }, {
         while: state => state.equal && state.row < left.count,
         next: state => {
             const row = state.row
 
-            state.equal = equal({
-                left,
-                right,
-                row
-            })
+            state.equal = equal({ left, right, row })
             state.row += 1
         },
         return: state => state.equal

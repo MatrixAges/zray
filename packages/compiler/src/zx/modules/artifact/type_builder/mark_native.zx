@@ -20,10 +20,7 @@ export default function (in: Input): Output {
     const idx: u64 = in.id
 
     if (idx >= in.natives.specifiers.length) {
-        return {
-            ...in.state,
-            valid: false
-        }
+        return { ...in.state, valid: false }
     }
 
     if (in.state.native_seen[idx]) {
@@ -32,11 +29,7 @@ export default function (in: Input): Output {
 
     const tids = in.natives.type_ids[idx]
 
-    return loop({
-        cur: in.state,
-        marked: false,
-        index: 0
-    }, {
+    return loop({ cur: in.state, marked: false, index: 0 }, {
         while: it => it.cur.valid && (!it.marked || it.index < tids.length),
         next: it => {
             if (!it.marked) {

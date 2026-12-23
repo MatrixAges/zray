@@ -9,30 +9,18 @@ export default function (in: Input): Output {
 
     return {
         identities: identities(in.identities),
-        graph: {
-            starts: offsets(in.graph),
-            edges: edges(in.graph)
-        },
+        graph: { starts: offsets(in.graph), edges: edges(in.graph) },
         settled: arrange({
             owners: in.settled,
-            first: ends({
-                count,
-                owners: in.settled
-            })
+            first: ends({ count, owners: in.settled })
         }),
         demanded: arrange({
             owners: in.demanded,
-            first: ends({
-                count,
-                owners: in.demanded
-            })
+            first: ends({ count, owners: in.demanded })
         }),
         planned: arrange({
             owners: in.planned,
-            first: ends({
-                count,
-                owners: in.planned
-            })
+            first: ends({ count, owners: in.planned })
         })
     }
 }

@@ -9,10 +9,7 @@ import types from "./types"
 
 import type { Graph } from "../../model"
 
-export type Input = {
-    graph: Graph,
-    index: u64
-}
+export type Input = { graph: Graph, index: u64 }
 
 export type Output = bool
 
@@ -45,11 +42,7 @@ export default function (in: Input): Output {
 
     if (count.is_not_zero) {
         if (!validConstants({
-            constants: constantView({
-                source: constants,
-                row: in.index,
-                count
-            }),
+            constants: constantView({ source: constants, row: in.index, count }),
             types: {
                 base: in.graph.program.context.table,
                 delta: {

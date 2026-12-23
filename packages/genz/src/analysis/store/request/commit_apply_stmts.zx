@@ -35,10 +35,7 @@ export type Input = {
     app_call: u32
 }
 
-export type Output = {
-    context: Context,
-    statements: Statements
-}
+export type Output = { context: Context, statements: Statements }
 
 export default function (in: Input): Output {
     const sc = open(in.statements)
@@ -59,11 +56,7 @@ export default function (in: Input): Output {
         mutable: false
     })
 
-    const b2 = assignment({
-        state: b1,
-        target: in.bndl_deref,
-        value: in.bndl_obj
-    })
+    const b2 = assignment({ state: b1, target: in.bndl_deref, value: in.bndl_obj })
 
     const b3 = binding({
         state: b2,
@@ -81,38 +74,16 @@ export default function (in: Input): Output {
         mutable: true
     })
 
-    const b5 = evaluate({
-        state: b4,
-        value: in.ams_call,
-        discard: false
-    })
+    const b5 = evaluate({ state: b4, value: in.ams_call, discard: false })
 
-    const sync_loop = loop({
-        ctx: in.context,
-        stmts: b5,
-        i: 0
-    }, {
+    const sync_loop = loop({ ctx: in.context, stmts: b5, i: 0 }, {
         while: c => c.i < in.count,
         next: c => {
             if (in.writable[c.i]) {
-                const sn = name({
-                    prefix: store_prefix.bytes,
-                    index: c.i
-                })
-                const s_fld = field({
-                    state: c.ctx,
-                    target: in.self_id,
-                    name: sn
-                })
-                const lr_fld = field({
-                    state: s_fld.state,
-                    target: in.lr_id,
-                    name: sn
-                })
-                const idx_l = integer({
-                    state: lr_fld.state,
-                    value: c.i
-                })
+                const sn = name({ prefix: store_prefix.bytes, index: c.i })
+                const s_fld = field({ state: c.ctx, target: in.self_id, name: sn })
+                const lr_fld = field({ state: s_fld.state, target: in.lr_id, name: sn })
+                const idx_l = integer({ state: lr_fld.state, value: c.i })
                 const d_at = subscript({
                     state: idx_l.state,
                     target: in.ldirty_id,
@@ -137,20 +108,10 @@ export default function (in: Input): Output {
         }
     })
 
-    const b6 = evaluate({
-        state: sync_loop.stmts,
-        value: in.app_call,
-        discard: false
-    })
+    const b6 = evaluate({ state: sync_loop.stmts, value: in.app_call, discard: false })
 
     const tx_branch = branch({
-        scope: {
-            ...sc,
-            state: result({
-                state: b6,
-                value: null
-            })
-        },
+        scope: { ...sc, state: result({ state: b6, value: null }) },
         condition: in.in_tx
     })
 
@@ -160,8 +121,5 @@ export default function (in: Input): Output {
         claim: in.claim
     })
 
-    return {
-        context: cleared.context,
-        statements: cleared.statements
-    }
+    return { context: cleared.context, statements: cleared.statements }
 }

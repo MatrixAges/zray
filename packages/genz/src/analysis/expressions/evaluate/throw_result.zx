@@ -41,10 +41,7 @@ export type Input = {
     value: u32
 }
 
-export type Output = {
-    emit: EmitState,
-    value: u32
-}
+export type Output = { emit: EmitState, value: u32 }
 
 export default function (in: Input): Output {
     const { emit } = in
@@ -52,20 +49,10 @@ export default function (in: Input): Output {
     const origin = emitOrigin(emit)
     const start = initialize(origin)
 
-    const label = fresh({
-        serial: start.serial,
-        prefix: "zx_throw_"
-    })
+    const label = fresh({ serial: start.serial, prefix: "zx_throw_" })
+    const cond_name = fresh({ serial: label.serial, prefix: "zx_throw_cond_" })
 
-    const cond_name = fresh({
-        serial: label.serial,
-        prefix: "zx_throw_cond_"
-    })
-
-    const ctx0: Context = {
-        ...start,
-        serial: cond_name.serial
-    }
+    const ctx0: Context = { ...start, serial: cond_name.serial }
 
     const yes_start = origin.statement_base
 
@@ -81,24 +68,15 @@ export default function (in: Input): Output {
         arguments: [cold.id]
     })
 
-    const hinted = expressionStatement({
-        state: hint.state,
-        value: hint.id
-    })
+    const hinted = expressionStatement({ state: hint.state, value: hint.id })
 
     const body = emitThrowBody(hinted, in.value)
 
     const stmt_start = body.context.statements.tags.length
 
-    const bool_ty = primitive({
-        state: body.context,
-        value: ExpressionsPrimitive.Bool
-    })
+    const bool_ty = primitive({ state: body.context, value: ExpressionsPrimitive.Bool })
 
-    const true_lit = boolean({
-        state: bool_ty.state,
-        value: true
-    })
+    const true_lit = boolean({ state: bool_ty.state, value: true })
 
     const after_var = variable({
         state: true_lit.state,
@@ -107,15 +85,9 @@ export default function (in: Input): Output {
         value: true_lit.id
     })
 
-    const cond_ref = identifier({
-        state: after_var,
-        name: cond_name.name
-    })
+    const cond_ref = identifier({ state: after_var, name: cond_name.name })
 
-    const cond_addr = address({
-        state: cond_ref.state,
-        value: cond_ref.id
-    })
+    const cond_addr = address({ state: cond_ref.state, value: cond_ref.id })
 
     const discard_hdr = statementHeader({
         ...cond_addr.state.statements.pick("tags", "offsets"),
@@ -173,40 +145,21 @@ export default function (in: Input): Output {
                 variables: wrapped.state.variables,
                 ownership: AstPayloadOwnership.Owned
             },
-            effects: effects([
-                wrapped.state.serial,
-                false
-            ])
+            effects: effects([wrapped.state.serial, false])
         }
     })
 
-    return {
-        emit: published.state,
-        value: wrapped.id
-    }
+    return { emit: published.state, value: wrapped.id }
 }
 
-function emitThrowBody(hinted: Context, value: u32): {
-    context: Context,
-    count: u32
-} {
+function emitThrowBody(hinted: Context, value: u32): { context: Context, count: u32 } {
     const capture = hinted.source.capture
 
     if (capture.is_null) {
-        return {
-            context: result({
-                state: hinted,
-                value
-            }),
-            count: 2
-        }
+        return { context: result({ state: hinted, value }), count: 2 }
     }
 
-    const bound = binding({
-        state: hinted,
-        name: capture.name,
-        value
-    })
+    const bound = binding({ state: hinted, name: capture.name, value })
 
     const exited = breakValue({
         table: bound.statements,
@@ -235,9 +188,6 @@ function emitFallback(state: Context, type_id: u32, type_expr: u32): Node {
     return builtin({
         state: undef.state,
         name: ExpressionsBuiltinName.As,
-        arguments: [
-            type_expr,
-            undef.id
-        ]
+        arguments: [type_expr, undef.id]
     })
 }

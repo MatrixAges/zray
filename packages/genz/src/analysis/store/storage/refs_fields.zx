@@ -32,48 +32,28 @@ export default function (in: Input): Output {
     }
 
     const s1 = addOwned({
-        acc: {
-            context: in.context,
-            declarations: in.declarations
-        },
+        acc: { context: in.context, declarations: in.declarations },
         owned_count: info.owned_count
     })
 
-    const s2 = addUnsync({
-        acc: s1,
-        has_unsync: info.has_unsync
-    })
+    const s2 = addUnsync({ acc: s1, has_unsync: info.has_unsync })
 
-    const s3 = addBorrowed({
-        acc: s2,
-        has_borrowed: info.borrowed_count.is_positive
-    })
+    const s3 = addBorrowed({ acc: s2, has_borrowed: info.borrowed_count.is_positive })
 
-    return {
-        ...in,
-        context: s3.context,
-        declarations: s3.declarations
-    }
+    return { ...in, context: s3.context, declarations: s3.declarations }
 }
 
-function addOwned(req: {
-    acc: {
-        context: Context,
-        declarations: Builder
-    },
-    owned_count: u64
-}): {
-    context: Context,
-    declarations: Builder
-} {
+function addOwned(
+    req: {
+        acc: { context: Context, declarations: Builder },
+        owned_count: u64
+    }
+): { context: Context, declarations: Builder } {
     if (req.owned_count.is_zero) {
         return req.acc
     }
 
-    const lock_t = identifier({
-        state: req.acc.context,
-        name: ref_lock_type_name.bytes
-    })
+    const lock_t = identifier({ state: req.acc.context, name: ref_lock_type_name.bytes })
 
     const lock_def = emptyObject(lock_t.state)
 
@@ -82,10 +62,7 @@ function addOwned(req: {
         value: ExpressionsPrimitive.Usize
     })
 
-    const owned_lit = integer({
-        state: usize_t.state,
-        value: req.owned_count
-    })
+    const owned_lit = integer({ state: usize_t.state, value: req.owned_count })
 
     const order_t = fixedArray({
         state: owned_lit.state,
@@ -95,10 +72,7 @@ function addOwned(req: {
 
     const undef = undefinedValue(order_t.state)
 
-    const zero = integer({
-        state: undef.state,
-        value: 0
-    })
+    const zero = integer({ state: undef.state, value: 0 })
 
     const d1 = field({
         state: req.acc.declarations,
@@ -124,30 +98,20 @@ function addOwned(req: {
         comptime_parameter: false
     })
 
-    return {
-        context: zero.state,
-        declarations: d3
-    }
+    return { context: zero.state, declarations: d3 }
 }
 
-function addUnsync(req: {
-    acc: {
-        context: Context,
-        declarations: Builder
-    },
-    has_unsync: bool
-}): {
-    context: Context,
-    declarations: Builder
-} {
+function addUnsync(
+    req: {
+        acc: { context: Context, declarations: Builder },
+        has_unsync: bool
+    }
+): { context: Context, declarations: Builder } {
     if (!req.has_unsync) {
         return req.acc
     }
 
-    const lock_t = identifier({
-        state: req.acc.context,
-        name: ref_lock_type_name.bytes
-    })
+    const lock_t = identifier({ state: req.acc.context, name: ref_lock_type_name.bytes })
 
     const lock_def = emptyObject(lock_t.state)
 
@@ -163,24 +127,17 @@ function addUnsync(req: {
     }
 }
 
-function addBorrowed(req: {
-    acc: {
-        context: Context,
-        declarations: Builder
-    },
-    has_borrowed: bool
-}): {
-    context: Context,
-    declarations: Builder
-} {
+function addBorrowed(
+    req: {
+        acc: { context: Context, declarations: Builder },
+        has_borrowed: bool
+    }
+): { context: Context, declarations: Builder } {
     if (!req.has_borrowed) {
         return req.acc
     }
 
-    const refs_t = identifier({
-        state: req.acc.context,
-        name: refs_type_name.bytes
-    })
+    const refs_t = identifier({ state: req.acc.context, name: refs_type_name.bytes })
 
     return {
         context: refs_t.state,

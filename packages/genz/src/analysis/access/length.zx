@@ -20,11 +20,7 @@ export type Rows = {
     builtin_arguments: u32[][]
 }
 
-export type Output = {
-    rows: Rows,
-    root: u32,
-    valid: bool
-}
+export type Output = { rows: Rows, root: u32, valid: bool }
 
 export default function (in: Input): Output {
     const count: u32 = in.buffered ? 3 : 2
@@ -47,18 +43,12 @@ export default function (in: Input): Output {
     const length = in.base + count - 2
 
     const names = match {
-        in.buffered => [
-            items_field.bytes,
-            length_member.bytes
-        ],
+        in.buffered => [items_field.bytes, length_member.bytes],
         _ => [length_member.bytes]
     }
 
     const targets = match {
-        in.buffered => [
-            in.source,
-            in.base
-        ],
+        in.buffered => [in.source, in.base],
         _ => [in.source]
     }
 
@@ -68,22 +58,12 @@ export default function (in: Input): Output {
             ExpressionsKind.Field,
             ExpressionsKind.Builtin
         ],
-        _ => [
-            ExpressionsKind.Field,
-            ExpressionsKind.Builtin
-        ]
+        _ => [ExpressionsKind.Field, ExpressionsKind.Builtin]
     }
 
     const offsets: u32[] = match {
-        in.buffered => [
-            0,
-            1,
-            0
-        ],
-        _ => [
-            0,
-            0
-        ]
+        in.buffered => [0, 1, 0],
+        _ => [0, 0]
     }
 
     return {
@@ -93,10 +73,7 @@ export default function (in: Input): Output {
             field_target: targets,
             field_name: names,
             builtin_name: [ExpressionsBuiltinName.As],
-            builtin_arguments: [[
-                in.type_expr,
-                length
-            ]]
+            builtin_arguments: [[in.type_expr, length]]
         },
         root: length + 1,
         valid: true

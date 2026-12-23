@@ -51,17 +51,10 @@ export default function (in: Input): Output {
             (in.kind == Kind.Known && in.type_kind == kind_optional)
 
         if (is_opt) {
-            return {
-                route: Route.KnownMember,
-                value: scalar_bool
-            }
+            return { route: Route.KnownMember, value: scalar_bool }
         }
 
-        return {
-            route: Route.Reject,
-            value: 0,
-            message: optional_only_message
-        }
+        return { route: Route.Reject, value: 0, message: optional_only_message }
     }
 
     if (in.kind == Kind.Optional) {
@@ -74,10 +67,7 @@ export default function (in: Input): Output {
         }
 
         if (unwrap) {
-            return {
-                route: Route.Return,
-                value: in.argument
-            }
+            return { route: Route.Return, value: in.argument }
         }
 
         return null
@@ -88,47 +78,26 @@ export default function (in: Input): Output {
 
         if (in.name == "or_zero") {
             if (inner >= scalar_u8 && inner <= scalar_f64) {
-                return {
-                    route: Route.KnownMember,
-                    value: inner
-                }
+                return { route: Route.KnownMember, value: inner }
             }
 
-            return {
-                route: Route.Reject,
-                value: 0,
-                message: numeric_optional_message
-            }
+            return { route: Route.Reject, value: 0, message: numeric_optional_message }
         }
 
         if (in.name == "or_empty") {
             if (inner == scalar_string || in.inner_kind == kind_list) {
-                return {
-                    route: Route.KnownMember,
-                    value: inner
-                }
+                return { route: Route.KnownMember, value: inner }
             }
 
-            return {
-                route: Route.Reject,
-                value: 0,
-                message: empty_optional_message
-            }
+            return { route: Route.Reject, value: 0, message: empty_optional_message }
         }
 
         if (in.name == "or_false" || in.name == "or_true") {
             if (inner == scalar_bool) {
-                return {
-                    route: Route.KnownMember,
-                    value: scalar_bool
-                }
+                return { route: Route.KnownMember, value: scalar_bool }
             }
 
-            return {
-                route: Route.Reject,
-                value: 0,
-                message: bool_optional_message
-            }
+            return { route: Route.Reject, value: 0, message: bool_optional_message }
         }
 
         return null
@@ -142,19 +111,12 @@ export default function (in: Input): Output {
         const item_route = in.kind == Kind.Known ? Route.KnownMember : Route.Return
 
         if (in.name == "length") {
-            return {
-                route: Route.KnownMember,
-                value: scalar_u64
-            }
+            return { route: Route.KnownMember, value: scalar_u64 }
         }
 
         if (in.name == "value" || in.name == "part") {
             if (len != 2) {
-                return {
-                    route: Route.Reject,
-                    value: 0,
-                    message: pair_only_message
-                }
+                return { route: Route.Reject, value: 0, message: pair_only_message }
             }
 
             return {
@@ -165,11 +127,7 @@ export default function (in: Input): Output {
 
         if (in.name == "last") {
             if (len.is_zero) {
-                return {
-                    route: Route.Reject,
-                    value: 0,
-                    message: tuple_bounds_message
-                }
+                return { route: Route.Reject, value: 0, message: tuple_bounds_message }
             }
 
             return {
@@ -190,11 +148,7 @@ export default function (in: Input): Output {
 
         if (ordinal < 6) {
             if (ordinal >= len) {
-                return {
-                    route: Route.Reject,
-                    value: 0,
-                    message: tuple_bounds_message
-                }
+                return { route: Route.Reject, value: 0, message: tuple_bounds_message }
             }
 
             return {
@@ -208,17 +162,11 @@ export default function (in: Input): Output {
 
     if (in.kind == Kind.Known && in.type_kind == kind_enumeration) {
         if (in.name == "ordinal") {
-            return {
-                route: Route.KnownMember,
-                value: scalar_u32
-            }
+            return { route: Route.KnownMember, value: scalar_u32 }
         }
 
         if (in.name == "name") {
-            return {
-                route: Route.KnownMember,
-                value: scalar_string
-            }
+            return { route: Route.KnownMember, value: scalar_string }
         }
 
         return null
@@ -230,10 +178,7 @@ export default function (in: Input): Output {
         in.name == "tag_name"
 
     if (is_union_tag) {
-        return {
-            route: Route.KnownMember,
-            value: scalar_string
-        }
+        return { route: Route.KnownMember, value: scalar_string }
     }
 
     const is_error_name =
@@ -242,10 +187,7 @@ export default function (in: Input): Output {
         in.name == "name"
 
     if (is_error_name) {
-        return {
-            route: Route.KnownMember,
-            value: scalar_string
-        }
+        return { route: Route.KnownMember, value: scalar_string }
     }
 
     const seq = builtinSeq(in)

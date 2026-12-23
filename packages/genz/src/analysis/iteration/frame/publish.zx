@@ -44,11 +44,7 @@ export default function (in: Input): Output {
         guard.is_null ? null : guard.exit
     )
 
-    const scoped = maybeScratch(
-        after_guard,
-        loop_body,
-        use_scratch
-    )
+    const scoped = maybeScratch(after_guard, loop_body, use_scratch)
 
     const { emit: after_scratch, loop: body, reset } = scoped
 
@@ -92,29 +88,16 @@ export default function (in: Input): Output {
     )
 
     if (bare_loop) {
-        return {
-            emit: loop_res.emit,
-            span: loop_res.span
-        }
+        return { emit: loop_res.emit, span: loop_res.span }
     }
 
-    const after_entry = maybePublishEntry(
-        loop_res.emit,
-        entry,
-        integers.narrow(base)
-    )
+    const after_entry = maybePublishEntry(loop_res.emit, entry, integers.narrow(base))
 
     if (reset.is_not_null) {
         return collectAstSpans({
             emit: after_entry,
-            starts: [
-                integers.narrow(start),
-                reset
-            ],
-            counts: [
-                integers.narrow(count),
-                1
-            ],
+            starts: [integers.narrow(start), reset],
+            counts: [integers.narrow(count), 1],
             parts: [],
             last: 0,
             at_tail: true,
@@ -124,18 +107,11 @@ export default function (in: Input): Output {
 
     return {
         emit: after_entry,
-        span: packSpan({
-            start: integers.narrow(start),
-            len: integers.narrow(count)
-        })
+        span: packSpan({ start: integers.narrow(start), len: integers.narrow(count) })
     }
 }
 
-function maybePublishGuard(
-    emit: EmitState,
-    condition: u32,
-    exit: Branch?
-): EmitState {
+function maybePublishGuard(emit: EmitState, condition: u32, exit: Branch?): EmitState {
     if (exit.is_null) {
         return emit
     }
@@ -149,29 +125,15 @@ function maybeScratch(
     enabled: bool
 ): { emit: EmitState, loop: Loop, reset?: u32 } {
     if (!enabled) {
-        return {
-            emit,
-            loop: loop_body
-        }
+        return { emit, loop: loop_body }
     }
 
-    const res = scratch([
-        emit,
-        loop_body
-    ])
+    const res = scratch([emit, loop_body])
 
-    return {
-        emit: res.emit,
-        loop: res.loop,
-        reset: res.reset
-    }
+    return { emit: res.emit, loop: res.loop, reset: res.reset }
 }
 
-function maybePublishEntry(
-    emit: EmitState,
-    entry: Branch?,
-    base: u32
-): EmitState {
+function maybePublishEntry(emit: EmitState, entry: Branch?, base: u32): EmitState {
     if (entry.is_null) {
         return emit
     }
@@ -199,32 +161,19 @@ function maybePublishEntry(
     }).state
 }
 
-function publishGuard(
-    emit: EmitState,
-    condition: u32,
-    exit: Branch
-): EmitState {
+function publishGuard(emit: EmitState, condition: u32, exit: Branch): EmitState {
     const after_expr = emitPublish({
         state: emit,
         publication: {
             expression: {
                 source: {
                     ...emptyExpressions({}),
-                    tags: [
-                        ExpressionsKind.Unary,
-                        ExpressionsKind.Boolean
-                    ],
-                    offsets: [
-                        0,
-                        0
-                    ],
+                    tags: [ExpressionsKind.Unary, ExpressionsKind.Boolean],
+                    offsets: [0, 0],
                     unary_operator: [ExpressionsUnaryOperator.Not],
                     unary_operand: [condition]
                 },
-                forms: {
-                    ...emptyForms({}),
-                    boolean: [true]
-                },
+                forms: { ...emptyForms({}), boolean: [true] },
                 ownership: AstPayloadOwnership.Borrowed
             }
         }
@@ -236,14 +185,8 @@ function publishGuard(
             statement: {
                 source: {
                     ...emptyStatements({}),
-                    tags: [
-                        StatementsKind.Branch,
-                        StatementsKind.BreakLoop
-                    ],
-                    offsets: [
-                        0,
-                        0
-                    ],
+                    tags: [StatementsKind.Branch, StatementsKind.BreakLoop],
+                    offsets: [0, 0],
                     branch_condition: exit.branch_condition,
                     branch_yes_start: exit.branch_yes_start,
                     branch_yes_len: exit.branch_yes_len,

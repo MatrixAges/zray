@@ -15,16 +15,10 @@ import type { State as Input, State as Output } from "./model"
 export default function (in: Input): Output {
     const input_type_node = path({
         state: in.tree.ast.context,
-        path: [
-            application_name,
-            input_type
-        ]
+        path: [application_name, input_type]
     })
 
-    const void_type = primitive({
-        state: input_type_node.state,
-        value: P.Void
-    })
+    const void_type = primitive({ state: input_type_node.state, value: P.Void })
 
     const empty = binary({
         state: void_type.state,
@@ -33,15 +27,8 @@ export default function (in: Input): Output {
         right: void_type.id
     })
 
-    const zero = integer({
-        state: empty.state,
-        value: 0
-    })
-
-    const one = integer({
-        state: zero.state,
-        value: 1
-    })
+    const zero = integer({ state: empty.state, value: 0 })
+    const one = integer({ state: zero.state, value: 1 })
 
     const expected = conditional({
         state: one.state,
@@ -50,10 +37,7 @@ export default function (in: Input): Output {
         no: one.id
     })
 
-    const size = primitive({
-        state: expected.state,
-        value: P.Usize
-    })
+    const size = primitive({ state: expected.state, value: P.Usize })
 
     const bound = binding({
         state: in.tree.ast.statements,
@@ -63,15 +47,8 @@ export default function (in: Input): Output {
         type_expr: size.id
     })
 
-    const count = path({
-        state: size.state,
-        path: [count_name]
-    })
-
-    const expected_value = path({
-        state: count.state,
-        path: [expected_name]
-    })
+    const count = path({ state: size.state, path: [count_name] })
+    const expected_value = path({ state: count.state, path: [expected_name] })
 
     const wrong = binary({
         state: expected_value.state,
@@ -81,11 +58,7 @@ export default function (in: Input): Output {
     })
 
     const guarded = guard({
-        state: {
-            ...in,
-            tree.ast.context: wrong.state,
-            tree.ast.statements: bound
-        },
+        state: { ...in, tree.ast.context: wrong.state, tree.ast.statements: bound },
         condition: wrong.id,
         error: invalid_argc
     })

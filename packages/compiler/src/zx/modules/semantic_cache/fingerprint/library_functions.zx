@@ -13,10 +13,7 @@ import {
 import type { Complete } from "core/function_table/complete"
 import type { Chunk } from "../binary"
 
-export type Input = {
-    into: Chunk,
-    functions: Complete
-}
+export type Input = { into: Chunk, functions: Complete }
 
 export type Output = Chunk
 
@@ -42,18 +39,11 @@ export default function (in: Input): Output {
     ).value
 
     const c1 = writeOptU32s({
-        into: {
-            meta: c0.meta,
-            strings: c0.strings,
-            cols: c0.cols.push(modes).value
-        },
+        into: { meta: c0.meta, strings: c0.strings, cols: c0.cols.push(modes).value },
         values: f.roots
     })
 
-    return loop({
-        index: 0,
-        chunk: c1
-    }, {
+    return loop({ index: 0, chunk: c1 }, {
         while: state => state.index < f.files.length,
         next: state => {
             const idx = state.index

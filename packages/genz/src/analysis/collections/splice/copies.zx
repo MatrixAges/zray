@@ -20,10 +20,7 @@ export default function (in: Input): Output {
     })
 
     const prefix = copy({
-        state: {
-            context: source.state,
-            body: in.body
-        },
+        state: { context: source.state, body: in.body },
         target: destination.id,
         source: source.id,
         mem_shared: in.source.shared
@@ -37,10 +34,7 @@ export default function (in: Input): Output {
     })
 
     const middle = copy({
-        state: {
-            context: replacement.state,
-            body: prefix.body
-        },
+        state: { context: replacement.state, body: prefix.body },
         target: replacement.id,
         source: in.source.replacement,
         mem_shared: in.source.shared
@@ -68,17 +62,11 @@ export default function (in: Input): Output {
     })
 
     const suffix = copy({
-        state: {
-            context: rest.state,
-            body: middle.body
-        },
+        state: { context: rest.state, body: middle.body },
         target: target.id,
         source: rest.id,
         mem_shared: in.source.shared
     })
 
-    return {
-        ...in,
-        ...suffix
-    }
+    return { ...in, ...suffix }
 }

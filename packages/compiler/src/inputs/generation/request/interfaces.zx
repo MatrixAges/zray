@@ -20,10 +20,7 @@ export default function (in: Input): Output {
     const fields = in
     const empty: GenerationInterface[] = []
 
-    return loop({
-        row: 0,
-        items: empty
-    }, {
+    return loop({ row: 0, items: empty }, {
         while: state => state.row < fields.count,
         next: state => {
             const row = state.row
@@ -31,10 +28,7 @@ export default function (in: Input): Output {
             const path = (memory.readTextColumn(fields.paths, row, false).or_empty)
             const module = (memory.readTextColumn(fields.modules, row, false).or_empty)
 
-            const resolve_members = readBool({
-                column: fields.resolve_members,
-                row
-            })
+            const resolve_members = readBool({ column: fields.resolve_members, row })
 
             state.items = state.items.push({
                 specifier,

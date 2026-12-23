@@ -32,10 +32,7 @@ export type TableInfo = {
     unpadded_width: u64
 }
 
-export type TableLayout = {
-    columns: u64,
-    pad_width: u64
-}
+export type TableLayout = { columns: u64, pad_width: u64 }
 
 export type Graph = {
     input: Input,
@@ -45,6 +42,7 @@ export type Graph = {
     widths: u64[],
     prefixes: u64[],
     vertical_counts: u64[],
+    collapsible: bool[],
     gaps: u64[],
     trailers: u64[],
     flat_width_suffix: u64[],
@@ -54,17 +52,22 @@ export type Graph = {
     tables: TableInfo[]
 }
 
-export type Plan = {
-    graph: Graph,
-    wraps: bool[]
+export enum LayoutMode {
+    Keep,
+    Wrap,
+    Attach,
+    Collapse
 }
+
+export type Plan = { graph: Graph, wraps: LayoutMode[] }
 
 export type Break = {
     index: u64,
     level: u64,
     count: u64,
     newline: bool,
-    replace: bool
+    replace: bool,
+    remove?: bool
 }
 
 export type Edit = {
@@ -74,10 +77,7 @@ export type Edit = {
     count: u64
 }
 
-export type RawSpan = {
-    start: u64,
-    end: u64
-}
+export type RawSpan = { start: u64, end: u64 }
 
 export enum OpKind {
     ExcludeStart,
@@ -112,8 +112,4 @@ export type EntryInput = {
     projection: ProjectionInput
 }
 
-export type EntryOutput = {
-    required: bool,
-    formatted: u8[],
-    edits: TextEdit[]
-}
+export type EntryOutput = { required: bool, formatted: u8[], edits: TextEdit[] }

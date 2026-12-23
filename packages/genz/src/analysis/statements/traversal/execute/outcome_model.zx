@@ -10,9 +10,7 @@ import type {
     SelectionBinding
 } from "./model"
 
-export type Published = Effects & {
-    span?: u64
-}
+export type Published = Effects & { span?: u64 }
 
 export type FlatRowsRequest = {
     flat: Planned,
@@ -21,10 +19,7 @@ export type FlatRowsRequest = {
     receipt: Receipt
 }
 
-export type WalkReceipt = {
-    walk: ScheduleWalk,
-    receipt: Receipt
-}
+export type WalkReceipt = { walk: ScheduleWalk, receipt: Receipt }
 
 export enum Request {
     Start(Input),
@@ -33,14 +28,9 @@ export enum Request {
     WalkReceipt(WalkReceipt)
 }
 
-export type RequestEnvelope = {
-    emit: EmitState,
-    request: Request
-}
+export type RequestEnvelope = { emit: EmitState, request: Request }
 
-export type ResultOutcome = {
-    result: Published
-}
+export type ResultOutcome = { result: Published }
 
 export type FlatWorkOutcome = {
     flat: Planned,
@@ -54,10 +44,7 @@ export enum WalkPause {
     Binding(SelectionBinding)
 }
 
-export type WalkOutcome = {
-    walk: ScheduleWalk,
-    pause: WalkPause
-}
+export type WalkOutcome = { walk: ScheduleWalk, pause: WalkPause }
 
 export enum Outcome {
     Result(ResultOutcome),
@@ -65,7 +52,4 @@ export enum Outcome {
     Walk(WalkOutcome)
 }
 
-export type OutcomeEnvelope = {
-    emit: EmitState,
-    outcome: Outcome
-}
+export type OutcomeEnvelope = { emit: EmitState, outcome: Outcome }

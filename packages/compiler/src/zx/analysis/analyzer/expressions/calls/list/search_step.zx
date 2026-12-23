@@ -27,77 +27,45 @@ export type Input = {
 export type Output = Result
 
 export default function (in: Input): Output {
-    const cur = reference({
-        state: in.state,
-        symbol: in.parameter,
-        span: in.span
-    })
+    const cur = reference({ state: in.state, symbol: in.parameter, span: in.span })
 
     const source = field({
         expressions: cur.state.local.expressions,
-        tables: {
-            base: cur.state.types.context.base,
-            delta: cur.state.types.delta
-        },
+        tables: { base: cur.state.types.context.base, delta: cur.state.types.delta },
         facts: cur.state.local.refinement.facts,
         diagnostic: cur.state.diagnostic,
         target: cur.value,
-        name: {
-            text: "source",
-            start: in.span.start,
-            end: in.span.end
-        },
+        name: { text: "source", start: in.span.start, end: in.span.end },
         span: in.span
     })
 
     const needle = field({
         expressions: source.expressions,
-        tables: {
-            base: cur.state.types.context.base,
-            delta: cur.state.types.delta
-        },
+        tables: { base: cur.state.types.context.base, delta: cur.state.types.delta },
         facts: cur.state.local.refinement.facts,
         diagnostic: source.diagnostic,
         target: cur.value,
-        name: {
-            text: "needle",
-            start: in.span.start,
-            end: in.span.end
-        },
+        name: { text: "needle", start: in.span.start, end: in.span.end },
         span: in.span
     })
 
     const index = field({
         expressions: needle.expressions,
-        tables: {
-            base: cur.state.types.context.base,
-            delta: cur.state.types.delta
-        },
+        tables: { base: cur.state.types.context.base, delta: cur.state.types.delta },
         facts: cur.state.local.refinement.facts,
         diagnostic: needle.diagnostic,
         target: cur.value,
-        name: {
-            text: "index",
-            start: in.span.start,
-            end: in.span.end
-        },
+        name: { text: "index", start: in.span.start, end: in.span.end },
         span: in.span
     })
 
     const prev = field({
         expressions: index.expressions,
-        tables: {
-            base: cur.state.types.context.base,
-            delta: cur.state.types.delta
-        },
+        tables: { base: cur.state.types.context.base, delta: cur.state.types.delta },
         facts: cur.state.local.refinement.facts,
         diagnostic: index.diagnostic,
         target: cur.value,
-        name: {
-            text: "result",
-            start: in.span.start,
-            end: in.span.end
-        },
+        name: { text: "result", start: in.span.start, end: in.span.end },
         span: in.span
     })
 
@@ -153,10 +121,7 @@ export default function (in: Input): Output {
         })
 
         const one = integer({
-            state: {
-                ...cmp.state,
-                local.expressions: cond.table
-            },
+            state: { ...cmp.state, local.expressions: cond.table },
             value: 1,
             span: in.span
         })
@@ -174,10 +139,7 @@ export default function (in: Input): Output {
         })
 
         return object({
-            state: {
-                ...one.state,
-                local.expressions: next_idx.table
-            },
+            state: { ...one.state, local.expressions: next_idx.table },
             fields: {
                 names: [
                     "source",
@@ -196,11 +158,7 @@ export default function (in: Input): Output {
         })
     }
 
-    const one = integer({
-        state: cmp.state,
-        value: 1,
-        span: in.span
-    })
+    const one = integer({ state: cmp.state, value: 1, span: in.span })
 
     const next_idx = appendBinary({
         table: one.state.local.expressions,
@@ -215,10 +173,7 @@ export default function (in: Input): Output {
     })
 
     return object({
-        state: {
-            ...one.state,
-            local.expressions: next_idx.table
-        },
+        state: { ...one.state, local.expressions: next_idx.table },
         fields: {
             names: [
                 "source",

@@ -5,11 +5,7 @@ import eqlIgnoreAsciiCase from "./eql_ignore_case"
 
 import type { LiteralPiece, Teddy8 } from "../model"
 
-export type Input = {
-    teddy: Teddy8,
-    haystack: u8[],
-    start: u64
-}
+export type Input = { teddy: Teddy8, haystack: u8[], start: u64 }
 
 export type Output = u64?
 
@@ -120,11 +116,7 @@ export default function scanFirstFp3(in: Input): Output {
                                     while: r => r.k < end_idx && !r.hit,
                                     next: r => {
                                         const p = patterns[bucket_ids[r.k]]
-                                        const ok = matchPiece(
-                                            p,
-                                            haystack,
-                                            cand_start
-                                        )
+                                        const ok = matchPiece(p, haystack, cand_start)
 
                                         if (ok) {
                                             r.hit = true

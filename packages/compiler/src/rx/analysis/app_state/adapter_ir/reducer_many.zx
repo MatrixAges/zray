@@ -46,11 +46,14 @@ export default function (in: Input): Output {
             kind: SequenceKind.Map,
             values: empty_u
         }),
-        _ => fldCopy(st_r.table, {
-            target: st_r.id,
-            index: data.entities_field_idx,
-            type_id: adp.entities_map_type
-        }),
+        _ => fldCopy(
+            st_r.table,
+            {
+                target: st_r.id,
+                index: data.entities_field_idx,
+                type_id: adp.entities_map_type
+            }
+        ),
     }
 
     const init_ids = match {
@@ -60,11 +63,10 @@ export default function (in: Input): Output {
             kind: SequenceKind.List,
             values: empty_u
         }),
-        _ => fldCopy(init_ent.table, {
-            target: st_r.id,
-            index: data.ids_field_idx,
-            type_id: adp.ids_type
-        }),
+        _ => fldCopy(
+            init_ent.table,
+            { target: st_r.id, index: data.ids_field_idx, type_id: adp.ids_type }
+        ),
     }
 
     const zero = intNode(init_ids.table, 0)
@@ -180,10 +182,11 @@ function sym(table: Symbols, name: string, type_id: u32): { table: Symbols, id: 
     })
 }
 
-function refNode(table: Expressions, sym_id: u32, type_id: u32): {
+function refNode(
     table: Expressions,
-    id: u32
-} {
+    sym_id: u32,
+    type_id: u32
+): { table: Expressions, id: u32 } {
     return valueExpr({
         table,
         metadata: { type_id, span_start: 0, span_end: 0 },
@@ -216,10 +219,11 @@ function intNode(table: Expressions, value: u64): { table: Expressions, id: u32 
     })
 }
 
-function obj3(table: Expressions, type_id: u32, values: u32[]): {
+function obj3(
     table: Expressions,
-    id: u32
-} {
+    type_id: u32,
+    values: u32[]
+): { table: Expressions, id: u32 } {
     const empty_u: u32[] = []
 
     return objectExpr({

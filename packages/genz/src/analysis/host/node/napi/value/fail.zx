@@ -33,10 +33,7 @@ import { throw_error } from "./const"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const no = boolean({
-        state: in.tree.ast.context,
-        value: false
-    })
+    const no = boolean({ state: in.tree.ast.context, value: false })
 
     const declared = binding({
         state: in.tree.ast.statements,
@@ -45,20 +42,10 @@ export default function (in: Input): Output {
         mutable: true
     })
 
-    const env = path({
-        state: no.state,
-        path: [env_name]
-    })
+    const env = path({ state: no.state, path: [env_name] })
+    const pending = path({ state: env.state, path: [pending_name] })
 
-    const pending = path({
-        state: env.state,
-        path: [pending_name]
-    })
-
-    const pending_pointer = address({
-        state: pending.state,
-        value: pending.id
-    })
+    const pending_pointer = address({ state: pending.state, value: pending.id })
 
     const queried = invoke({
         state: {
@@ -66,14 +53,8 @@ export default function (in: Input): Output {
             ast.context: pending_pointer.state,
             ast.statements: declared
         },
-        path: [
-            api_name,
-            exception_pending
-        ],
-        arguments: [
-            env.id,
-            pending_pointer.id
-        ],
+        path: [api_name, exception_pending],
+        arguments: [env.id, pending_pointer.id],
         fallible: false
     })
 
@@ -90,11 +71,7 @@ export default function (in: Input): Output {
         right: ok.id
     })
 
-    const clear = unary({
-        state: success.state,
-        operator: U.Not,
-        operand: pending.id
-    })
+    const clear = unary({ state: success.state, operator: U.Not, operand: pending.id })
 
     const condition = binary({
         state: clear.state,
@@ -107,10 +84,7 @@ export default function (in: Input): Output {
 
     const nil = nullValue(condition.state)
 
-    const error = path({
-        state: nil.state,
-        path: [error_capture]
-    })
+    const error = path({ state: nil.state, path: [error_capture] })
 
     const message = builtin({
         state: error.state,
@@ -119,87 +93,41 @@ export default function (in: Input): Output {
     })
 
     const thrown = invoke({
-        state: {
-            ...in.tree,
-            ast.context: message.state,
-            ast.statements: scope.state
-        },
-        path: [
-            api_name,
-            throw_error
-        ],
-        arguments: [
-            env.id,
-            nil.id,
-            message.id
-        ],
+        state: { ...in.tree, ast.context: message.state, ast.statements: scope.state },
+        path: [api_name, throw_error],
+        arguments: [env.id, nil.id, message.id],
         fallible: false
     })
 
-    const discarded = evaluate({
-        state: scope.state,
-        value: thrown.id,
-        discard: true
-    })
+    const discarded = evaluate({ state: scope.state, value: thrown.id, discard: true })
 
     const branched = branch({
-        scope: {
-            ...scope,
-            state: discarded
-        },
+        scope: { ...scope, state: discarded },
         condition: condition.id
     })
 
-    const returned = result({
-        state: branched,
-        value: nil.id
-    })
+    const returned = result({ state: branched, value: nil.id })
 
     const env_type_node = path({
         state: thrown.state.ast.context,
-        path: [
-            api_name,
-            env_type
-        ]
+        path: [api_name, env_type]
     })
 
-    const error_type = primitive({
-        state: env_type_node.state,
-        value: P.Anyerror
-    })
+    const error_type = primitive({ state: env_type_node.state, value: P.Anyerror })
 
-    const return_type = path({
-        state: error_type.state,
-        path: [
-            api_name,
-            value_type
-        ]
-    })
+    const return_type = path({ state: error_type.state, path: [api_name, value_type] })
 
     const tree = method({
-        state: {
-            ...in.tree,
-            ast.context: return_type.state,
-            ast.statements: returned
-        },
+        state: { ...in.tree, ast.context: return_type.state, ast.statements: returned },
         name: fail_name,
         parameters: [
-            {
-                name: env_name,
-                value: env_type_node.id
-            },
-            {
-                name: error_capture,
-                value: error_type.id
-            }
+            { name: env_name, value: env_type_node.id },
+            { name: error_capture, value: error_type.id }
         ],
         return_type: return_type.id,
         exported: true,
         abi_export: false
     })
 
-    return {
-        ...in,
-        tree
-    }
+    return { ...in, tree }
 }

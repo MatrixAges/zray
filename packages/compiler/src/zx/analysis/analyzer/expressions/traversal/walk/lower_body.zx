@@ -22,20 +22,13 @@ export type Input = {
     captures: Captures
 }
 
-export type Output = {
-    state: Prepared,
-    value: u32
-}
+export type Output = { state: Prepared, value: u32 }
 
 export default function (in: Input): Output {
     const { frame, captures } = in
     const { span, types } = frame
 
-    const env = lowerEnv({
-        state: in.state,
-        frame,
-        captures
-    })
+    const env = lowerEnv({ state: in.state, frame, captures })
 
     const init = lowerInit({
         state: env.state,
@@ -68,11 +61,7 @@ export default function (in: Input): Output {
         cond_sym: sym_cond.symbol
     })
 
-    const pop = lowerPop({
-        state: loop_cond.state,
-        frame,
-        iter_sym: sym_iter.symbol
-    })
+    const pop = lowerPop({ state: loop_cond.state, frame, iter_sym: sym_iter.symbol })
 
     const then_built = lowerBranch({
         state: pop.state,
@@ -135,10 +124,7 @@ export default function (in: Input): Output {
     })
 
     return lowerFinal({
-        state: {
-            ...then_built.state,
-            local.expressions: iterated.table
-        },
+        state: { ...then_built.state, local.expressions: iterated.table },
         frame,
         iterated: iterated.id,
         env_symbols: env.symbols,

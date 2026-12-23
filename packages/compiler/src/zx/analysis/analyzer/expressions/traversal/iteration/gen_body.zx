@@ -8,10 +8,7 @@ import type { IterationFrame } from "@/zx/analysis/analyzer/iteration"
 import type { Prepared } from "@/zx/analysis/analyzer/model"
 import type { Span } from "@/zx/frontend/lexer"
 
-export type Projection = {
-    parameter: u32,
-    body: u32
-}
+export type Projection = { parameter: u32, body: u32 }
 
 export type Input = {
     state: Prepared,
@@ -52,13 +49,13 @@ export default function (in: Input): Output {
         span: in.span
     })
 
-    const sp_u = reference(
-        { state: step_pair.state, symbol: step_pair.symbol, span: in.span }
-    )
+    const sp_u = reference({
+        state: step_pair.state,
+        symbol: step_pair.symbol,
+        span: in.span
+    })
 
-    const sp_g = reference(
-        { state: sp_u.state, symbol: step_pair.symbol, span: in.span }
-    )
+    const sp_g = reference({ state: sp_u.state, symbol: step_pair.symbol, span: in.span })
 
     const u_proj = appendProjection({
         table: sp_g.state.local.expressions,
@@ -82,11 +79,7 @@ export default function (in: Input): Output {
 
     const wrapped_step = appendScope({
         table: g_proj.table,
-        metadata: {
-            type_id: pair_ty,
-            span_start: in.span.start,
-            span_end: in.span.end
-        },
+        metadata: { type_id: pair_ty, span_start: in.span.start, span_end: in.span.end },
         result: in.step_body,
         symbols: [in.frame.parameter, g_step],
         values: [u_proj.id, g_proj.id],
@@ -98,10 +91,7 @@ export default function (in: Input): Output {
         local.expressions: wrapped_step.table
     }
 
-    const next_frame: IterationFrame = {
-        ...in.frame,
-        parameter: step_pair.symbol
-    }
+    const next_frame: IterationFrame = { ...in.frame, parameter: step_pair.symbol }
 
     const proj = in.projection
 
@@ -122,17 +112,17 @@ export default function (in: Input): Output {
         span: in.span
     })
 
-    const rp_u = reference(
-        {
-            state: ret_pair_sym.state,
-            symbol: ret_pair_sym.symbol,
-            span: in.span
-        }
-    )
+    const rp_u = reference({
+        state: ret_pair_sym.state,
+        symbol: ret_pair_sym.symbol,
+        span: in.span
+    })
 
-    const rp_g = reference(
-        { state: rp_u.state, symbol: ret_pair_sym.symbol, span: in.span }
-    )
+    const rp_g = reference({
+        state: rp_u.state,
+        symbol: ret_pair_sym.symbol,
+        span: in.span
+    })
 
     const ru_proj = appendProjection({
         table: rp_g.state.local.expressions,
@@ -170,10 +160,7 @@ export default function (in: Input): Output {
     })
 
     const ret_tuple = tuple({
-        state: {
-            ...rp_g.state,
-            local.expressions: user_ret.table
-        },
+        state: { ...rp_g.state, local.expressions: user_ret.table },
         values: [user_ret.id, rg_proj.id],
         span: in.span
     })
@@ -182,9 +169,6 @@ export default function (in: Input): Output {
         state: ret_tuple.state,
         frame: next_frame,
         body: wrapped_step.id,
-        projection: {
-            parameter: ret_pair_sym.symbol,
-            body: ret_tuple.value
-        }
+        projection: { parameter: ret_pair_sym.symbol, body: ret_tuple.value }
     }
 }

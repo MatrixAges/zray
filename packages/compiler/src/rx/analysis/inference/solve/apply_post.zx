@@ -28,10 +28,7 @@ export default function (in: Input): Output {
     const ext_node = outcome.extent_node
 
     const after: Extent? = match {
-        ext_node.is_not_null => extent([
-            state,
-            ext_node
-        ]),
+        ext_node.is_not_null => extent([state, ext_node]),
         _ => null
     }
 
@@ -42,20 +39,13 @@ export default function (in: Input): Output {
     }
 
     const next_state: State = match {
-        changed => {
-            ...state,
-            meta.rev.revision: state.meta.rev.revision + 1
-        },
+        changed => { ...state, meta.rev.revision: state.meta.rev.revision + 1 },
         _ => state
     }
 
     return {
         state: next_state,
         reply,
-        outcome: {
-            running: true,
-            action: Action.Step,
-            cursor: outcome.cursor
-        }
+        outcome: { running: true, action: Action.Step, cursor: outcome.cursor }
     }
 }

@@ -4,16 +4,9 @@ import strings from "std:string"
 
 import resolvePosix from "@/zx/modules/path/posix/resolve"
 
-export type StateAlias = {
-    alias: string,
-    def_idx: u64
-}
+export type StateAlias = { alias: string, def_idx: u64 }
 
-export type StateDefInfo = {
-    name: string,
-    source_path: string,
-    non_empty: bool
-}
+export type StateDefInfo = { name: string, source_path: string, non_empty: bool }
 
 export type Input = {
     owner: string,
@@ -51,10 +44,7 @@ export default function (in: Input): Output {
             2,
             with_ext.length
         ),
-        _ => resolvePosix({
-            root: dir,
-            path: with_ext
-        })
+        _ => resolvePosix({ root: dir, path: with_ext })
     }
 
     const rel = stripLeadingSlashes(norm)
@@ -74,10 +64,7 @@ export default function (in: Input): Output {
 function findAliasDef(aliases: StateAlias[], mod_ref: string): u64? {
     const empty_hit: u64? = null
 
-    return loop({
-        pos: 0,
-        found: empty_hit
-    }, {
+    return loop({ pos: 0, found: empty_hit }, {
         while: c => c.pos < aliases.length && c.found.is_null,
         next: c => {
             if (aliases[c.pos].alias == mod_ref) {
@@ -93,10 +80,7 @@ function findAliasDef(aliases: StateAlias[], mod_ref: string): u64? {
 function findDefByPath(defs: StateDefInfo[], rel: string): u64? {
     const empty_hit: u64? = null
 
-    return loop({
-        pos: 0,
-        found: empty_hit
-    }, {
+    return loop({ pos: 0, found: empty_hit }, {
         while: c => c.pos < defs.length && c.found.is_null,
         next: c => {
             if (defs[c.pos].source_path == rel) {
@@ -112,11 +96,7 @@ function findDefByPath(defs: StateDefInfo[], rel: string): u64? {
 function findUniqueDefByName(defs: StateDefInfo[], mod_ref: string): u64? {
     const empty_hit: u64? = null
 
-    return loop({
-        pos: 0,
-        matched: empty_hit,
-        ambiguous: false
-    }, {
+    return loop({ pos: 0, matched: empty_hit, ambiguous: false }, {
         while: c => c.pos < defs.length && !c.ambiguous,
         next: c => {
             const def = defs[c.pos]
@@ -139,9 +119,7 @@ function findUniqueDefByName(defs: StateDefInfo[], mod_ref: string): u64? {
 function stripLeadingSlashes(text: string): string {
     const raw = text.bytes
 
-    const start = loop({
-        pos: 0
-    }, {
+    const start = loop({ pos: 0 }, {
         while: c => c.pos < raw.length && raw[c.pos] == 47,
         next: c => {
             c.pos += 1

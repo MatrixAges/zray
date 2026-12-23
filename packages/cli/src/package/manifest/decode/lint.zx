@@ -10,30 +10,19 @@ import type { Diagnostic, Input } from "./value"
 
 export type Output = [YamlLint?, Diagnostic?]
 
-export type State = {
-    index: u64,
-    no_comments?: bool,
-    problem?: Diagnostic
-}
+export type State = { index: u64, no_comments?: bool, problem?: Diagnostic }
 
 export default function (in: Input): Output {
     const { document } = in
     const { pairs, problem } = mapping(in)
 
     if (problem.is_not_null) {
-        return [
-            null,
-            problem
-        ]
+        return [null, problem]
     }
 
     const none_bool: bool? = null
 
-    const initial: State = {
-        index: 0,
-        no_comments: none_bool,
-        problem: null
-    }
+    const initial: State = { index: 0, no_comments: none_bool, problem: null }
 
     const done = loop(initial, {
         while: state => state.problem.is_null && state.index < pairs.length,
@@ -54,18 +43,12 @@ export default function (in: Input): Output {
 
             switch (selected) {
                 case Field.NoComments:
-                    const [parsed, failure] = boolean({
-                        document,
-                        node: item
-                    })
+                    const [parsed, failure] = boolean({ document, node: item })
 
                     state.no_comments = parsed
                     state.problem = failure
                 default:
-                    state.problem = issue([
-                        key,
-                        unknown_lint_field
-                    ])
+                    state.problem = issue([key, unknown_lint_field])
             }
 
             state.index += mapping_size
@@ -74,16 +57,8 @@ export default function (in: Input): Output {
     })
 
     if (done.problem.is_not_null) {
-        return [
-            null,
-            done.problem
-        ]
+        return [null, done.problem]
     }
 
-    return [
-        {
-            no_comments: done.no_comments
-        },
-        null
-    ]
+    return [{ no_comments: done.no_comments }, null]
 }

@@ -53,10 +53,7 @@ export default function (in: Input): Output {
             }
 
             if (is_nom && request.origin_indices[index].is_zero) {
-                cur.state = {
-                    ...cur.state,
-                    status: Status.MissingOrigin
-                }
+                cur.state = { ...cur.state, status: Status.MissingOrigin }
             } else {
                 const self_global = request.source_first + index
                 const is_fwd = rowHasForward({
@@ -65,10 +62,7 @@ export default function (in: Input): Output {
                     base_offset: request.source_first
                 })
 
-                const tables = {
-                    base: request.base,
-                    delta: cur.state.delta
-                }
+                const tables = { base: request.base, delta: cur.state.delta }
                 const origin_idx = is_nom ? request.origin_indices[index] - 1 : 0
                 const identity = match {
                     is_nom => {
@@ -76,11 +70,7 @@ export default function (in: Input): Output {
                         owner: request.origins.owners[origin_idx],
                         member: request.origins.members[origin_idx]
                     },
-                    _ => {
-                        kind: 0,
-                        owner: "",
-                        member: ""
-                    }
+                    _ => { kind: 0, owner: "", member: "" }
                 }
                 const label = request.source.labels[index]
                 const nom_hash = match {
@@ -123,19 +113,13 @@ export default function (in: Input): Output {
                             const nom_idx = cur.nominal_index
 
                             if (nom_idx.is_not_null) {
-                                cur.nominal_index = insert([
-                                    nom_idx,
-                                    nom_hash
-                                ])
+                                cur.nominal_index = insert([nom_idx, nom_hash])
                             }
 
                             const delta_idx = cur.delta_index
 
                             if (delta_idx.is_not_null) {
-                                cur.delta_index = insert([
-                                    delta_idx,
-                                    0
-                                ])
+                                cur.delta_index = insert([delta_idx, 0])
                             }
                         }
 
@@ -174,10 +158,7 @@ export default function (in: Input): Output {
                             const delta_idx = cur.delta_index
 
                             if (delta_idx.is_not_null) {
-                                cur.delta_index = insert([
-                                    delta_idx,
-                                    0
-                                ])
+                                cur.delta_index = insert([delta_idx, 0])
                             }
 
                             cur.deferred = cur.deferred.push({

@@ -2,22 +2,10 @@ import { identifier } from "@/ast/context"
 
 import type { Ast, Node as Output } from "./model"
 
-export type Input = {
-    ast: Ast,
-    name: string
-}
+export type Input = { ast: Ast, name: string }
 
 export default function (in: Input): Output {
-    const node = identifier({
-        state: in.ast.context,
-        name: in.name.bytes
-    })
+    const node = identifier({ state: in.ast.context, name: in.name.bytes })
 
-    return {
-        ast: {
-            ...in.ast,
-            context: node.state
-        },
-        id: node.id
-    }
+    return { ast: { ...in.ast, context: node.state }, id: node.id }
 }

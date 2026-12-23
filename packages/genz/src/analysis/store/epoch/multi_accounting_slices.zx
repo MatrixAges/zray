@@ -43,29 +43,31 @@ export default function (in: Input): Output {
     const s_idx = identifier({ state: s_slot.state, name: "index" })
     const s_add = identifier({ state: s_idx.state, name: "added" })
 
-    const free_all_lit = text(
-        { state: s_add.state, kind: K.EnumLiteral, value: "free_all" }
-    )
+    const free_all_lit = text({
+        state: s_add.state,
+        kind: K.EnumLiteral,
+        value: "free_all"
+    })
 
-    const sa_arr = field(
-        {
-            state: free_all_lit.state,
-            target: in.self,
-            name: slice_arenas_field_name.bytes
-        }
-    )
+    const sa_arr = field({
+        state: free_all_lit.state,
+        target: in.self,
+        name: slice_arenas_field_name.bytes
+    })
 
-    const sa_at = subscript(
-        { state: sa_arr.state, target: sa_arr.id, index: s_slot.id }
-    )
+    const sa_at = subscript({ state: sa_arr.state, target: sa_arr.id, index: s_slot.id })
 
-    const sa_regs = field(
-        { state: sa_at.state, target: sa_at.id, name: regions_name.bytes }
-    )
+    const sa_regs = field({
+        state: sa_at.state,
+        target: sa_at.id,
+        name: regions_name.bytes
+    })
 
-    const sa_reg = subscript(
-        { state: sa_regs.state, target: sa_regs.id, index: s_idx.id }
-    )
+    const sa_reg = subscript({
+        state: sa_regs.state,
+        target: sa_regs.id,
+        index: s_idx.id
+    })
 
     const sa_rst = invoke({
         state: sa_reg.state,
@@ -92,21 +94,23 @@ export default function (in: Input): Output {
         root: true
     })
 
-    const sa_arr2 = field(
-        {
-            state: st_rst.context,
-            target: st_rst.self,
-            name: slice_arenas_field_name.bytes
-        }
-    )
+    const sa_arr2 = field({
+        state: st_rst.context,
+        target: st_rst.self,
+        name: slice_arenas_field_name.bytes
+    })
 
-    const sa_at2 = subscript(
-        { state: sa_arr2.state, target: sa_arr2.id, index: s_slot.id }
-    )
+    const sa_at2 = subscript({
+        state: sa_arr2.state,
+        target: sa_arr2.id,
+        index: s_slot.id
+    })
 
-    const sa_dead = field(
-        { state: sa_at2.state, target: sa_at2.id, name: dead_bytes_name.bytes }
-    )
+    const sa_dead = field({
+        state: sa_at2.state,
+        target: sa_at2.id,
+        name: dead_bytes_name.bytes
+    })
 
     const dead_sum = binary({
         state: sa_dead.state,
@@ -133,20 +137,16 @@ export default function (in: Input): Output {
         root: true
     })
 
-    const slot_arr_t = fixedArray(
-        {
-            state: st_adb.context,
-            length: count_lit.id,
-            element: usize_t.id
-        }
-    )
+    const slot_arr_t = fixedArray({
+        state: st_adb.context,
+        length: count_lit.id,
+        element: usize_t.id
+    })
 
-    const sa_cptr = constPointer(
-        {
-            state: { ...st_adb, context: slot_arr_t.state },
-            value: slot_arr_t.id
-        }
-    )
+    const sa_cptr = constPointer({
+        state: { ...st_adb, context: slot_arr_t.state },
+        value: slot_arr_t.id
+    })
 
     const st_rb = sa_cptr.state
     const i_id = identifier({ state: st_rb.context, name: "i" })
@@ -196,11 +196,7 @@ export default function (in: Input): Output {
     const br = branch({
         scope: {
             ...sc_b,
-            state: evaluate({
-                state: sc_b.state,
-                value: add_sa.id,
-                discard: false
-            })
+            state: evaluate({ state: sc_b.state, value: add_sa.id, discard: false })
         },
         condition: sa_gt.id
     })

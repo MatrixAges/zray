@@ -5,11 +5,7 @@ import parseType from "./parse_type"
 import type { Diagnostic, Span, Token } from "@/zx/frontend/lexer"
 import type { TypeTree } from "@/zx/frontend/parser/types"
 
-export type Input = {
-    tokens: Token[],
-    types: TypeTree,
-    index: u64
-}
+export type Input = { tokens: Token[], types: TypeTree, index: u64 }
 
 export type Output = {
     types: TypeTree,
@@ -77,10 +73,7 @@ export default function (in: Input): Output {
     }
 
     if (sep.symbol != Symbol.Comma) {
-        return {
-            ...fail(in.types, sep, "expected , or )"),
-            index: after_state
-        }
+        return { ...fail(in.types, sep, "expected , or )"), index: after_state }
     }
 
     const payload_index = after_state + 1
@@ -113,11 +106,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const parsed_type = parseType({
-        tokens,
-        types: in.types,
-        index: payload_index + 2
-    })
+    const parsed_type = parseType({ tokens, types: in.types, index: payload_index + 2 })
 
     if (parsed_type.diagnostic.message.is_not_empty) {
         return {

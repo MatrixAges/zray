@@ -8,14 +8,9 @@ import type { Source } from "@/analysis/functions/requests/reference/model"
 import type { Input as Statement } from "./model"
 import type { Candidate } from "./result_source"
 
-export type Input = Statement.Pick("context") & {
-    source?: u32,
-    candidate?: Candidate
-}
+export type Input = Statement.Pick("context") & { source?: u32, candidate?: Candidate }
 
-export type Output = (Source & {
-    consumed_previous: bool
-})?
+export type Output = (Source & { consumed_previous: bool })?
 
 export default function (in: Input): Output {
     const { candidate, context, source } = in

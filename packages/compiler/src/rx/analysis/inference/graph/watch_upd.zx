@@ -23,10 +23,7 @@ export default function (in: Input): Output {
         next: head => { head = head.push(0).value }
     })
 
-    const cleared_head = loop({
-        idx: 0,
-        head: padded_head
-    }, {
+    const cleared_head = loop({ idx: 0, head: padded_head }, {
         while: s => s.idx < upd.cleared_heads.length,
         next: s => {
             s.head = s.head.with(upd.cleared_heads[s.idx], 0)
@@ -35,11 +32,7 @@ export default function (in: Input): Output {
         return: s => s.head
     })
 
-    const relinked = loop({
-        idx: 0,
-        head: cleared_head,
-        link: watch.link
-    }, {
+    const relinked = loop({ idx: 0, head: cleared_head, link: watch.link }, {
         while: s => s.idx < upd.relinks.length,
         next: s => {
             const relink = upd.relinks[s.idx]

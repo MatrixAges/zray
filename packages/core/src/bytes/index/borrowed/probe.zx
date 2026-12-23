@@ -4,50 +4,30 @@ import memory from "memory"
 
 import type { TextColumn } from "memory"
 
-export type Table = {
-    keys: TextColumn,
-    buckets: u32[]
-}
+export type Table = { keys: TextColumn, buckets: u32[] }
 
-export type Input = Table & {
-    text: string,
-    capacity: u64
-}
+export type Input = Table & { text: string, capacity: u64 }
 
-export type Output = {
-    slot: u64,
-    entry: u64
-}
+export type Output = { slot: u64, entry: u64 }
 
 export default function (in: Input): Output {
     const { keys, buckets, text, capacity } = in
 
     if (capacity.is_zero) {
-        return {
-            slot: 0,
-            entry: 0
-        }
+        return { slot: 0, entry: 0 }
     }
 
     const key = text.bytes
     const mask = capacity - 1
 
-    return loop({
-        slot: integers.andBits(bytes.hash(key), mask),
-        entry: 0,
-        done: false
-    }, {
+    return loop({ slot: integers.andBits(bytes.hash(key), mask), entry: 0, done: false }, {
         while: s => !s.done,
         next: s => {
             const entry: u64 = buckets[s.slot]
             const matches = match entry {
                 0 => true,
                 _ => bytes.equals(
-                    (memory.readTextColumn(
-                        keys,
-                        entry - 1,
-                        false
-                    ).or_empty).bytes,
+                    (memory.readTextColumn(keys, entry - 1, false).or_empty).bytes,
                     key
                 )
             }

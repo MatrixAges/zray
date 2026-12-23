@@ -15,11 +15,7 @@ export default function (in: Input): Output {
 
     const empty: Dependency[] = []
 
-    return loop({
-        offset: 0,
-        out: empty,
-        problem
-    }, {
+    return loop({ offset: 0, out: empty, problem }, {
         while: state => state.problem.is_null && state.offset < pairs.length,
         next: state => {
             const [dependency, name_issue] = name({
@@ -44,18 +40,12 @@ export default function (in: Input): Output {
                 if (text_issue.is_not_null) {
                     state.problem = text_issue
                 } else {
-                    state.out = state.out.push({
-                        name: dependency,
-                        requirement
-                    }).value
+                    state.out = state.out.push({ name: dependency, requirement }).value
                 }
             }
 
             state.offset += mapping_size
         },
-        return: state => [
-            state.out,
-            state.problem
-        ]
+        return: state => [state.out, state.problem]
     })
 }

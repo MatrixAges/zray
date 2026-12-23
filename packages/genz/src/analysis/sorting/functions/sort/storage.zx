@@ -29,20 +29,9 @@ export default function (in: Input): Output {
         name: allocator_name.bytes
     })
 
-    const items = identifier({
-        state: allocator.state,
-        name: items_name.bytes
-    })
-
-    const reuse = identifier({
-        state: items.state,
-        name: reuse_name.bytes
-    })
-
-    const source = identifier({
-        state: reuse.state,
-        name: source_name.bytes
-    })
+    const items = identifier({ state: allocator.state, name: items_name.bytes })
+    const reuse = identifier({ state: items.state, name: reuse_name.bytes })
+    const source = identifier({ state: reuse.state, name: source_name.bytes })
 
     const dupe = field({
         state: source.state,
@@ -53,10 +42,7 @@ export default function (in: Input): Output {
     const copied = call({
         state: dupe.state,
         callee: dupe.id,
-        arguments: [
-            in.source.child,
-            source.id
-        ],
+        arguments: [in.source.child, source.id],
         fallible: true
     })
 
@@ -75,20 +61,14 @@ export default function (in: Input): Output {
         error_capture: null
     })
 
-    const error = identifier({
-        state: selected.state,
-        name: error_name.bytes
-    })
+    const error = identifier({ state: selected.state, name: error_name.bytes })
 
     const error_start = integers.narrow(
         in.source.bases.statement_base +
             error.state.statements.tags.length
     )
 
-    const failed = result({
-        state: error.state,
-        value: error.id
-    })
+    const failed = result({ state: error.state, value: error.id })
 
     const start = integers.narrow(
         in.source.bases.statement_base +

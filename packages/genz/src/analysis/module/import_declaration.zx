@@ -5,11 +5,7 @@ import { ExpressionsBuiltinName, ExpressionsKind } from "../../printer/model"
 import type { Input as Origin } from "../../ast/context"
 import type { Output } from "./model"
 
-export type Input = {
-    origin: Origin,
-    name: u8[],
-    source: u8[]
-}
+export type Input = { origin: Origin, name: u8[], source: u8[] }
 
 export default function (in: Input): Output {
     const { origin, name, source } = in
@@ -28,11 +24,7 @@ export default function (in: Input): Output {
 
     const declaration = constant({
         table: empty({}),
-        value: {
-            name,
-            value: value.id,
-            exported: false
-        }
+        value: { name, value: value.id, exported: false }
     })
 
     return {

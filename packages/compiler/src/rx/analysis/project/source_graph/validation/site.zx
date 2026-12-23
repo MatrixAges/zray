@@ -34,11 +34,7 @@ export default function (in: Input): Output {
         _ => nextReference({
             cursor: {
                 pending:
-                    [memory.readFixedBytes(
-                        sources.nodes,
-                        owner,
-                        layout.node_width
-                    )],
+                    [memory.readFixedBytes(sources.nodes, owner, layout.node_width)],
                 layout
             },
             graph_only: true,
@@ -48,11 +44,7 @@ export default function (in: Input): Output {
 
     const node = match {
         entries.is_not_null => readReferencedBytes({
-            column: {
-                ...shared,
-                pointer_offset: refs.node,
-                size: layout.node_width
-            },
+            column: { ...shared, pointer_offset: refs.node, size: layout.node_width },
             index: reference
         }),
         raw.is_not_null => raw.node,

@@ -50,20 +50,9 @@ export type Output = State
 export default function (in: Input): Output {
     const label = in.state.source.label
 
-    const n_buf = fresh({
-        state: in.state,
-        prefix: var_prefix
-    })
-
-    const n_lp = fresh({
-        state: n_buf.state,
-        prefix: loop_prefix
-    })
-
-    const n_ch = fresh({
-        state: n_lp.state,
-        prefix: var_prefix
-    })
+    const n_buf = fresh({ state: in.state, prefix: var_prefix })
+    const n_lp = fresh({ state: n_buf.state, prefix: loop_prefix })
+    const n_ch = fresh({ state: n_lp.state, prefix: var_prefix })
 
     const init = stringEscapeInit({
         state: n_ch.state,
@@ -80,21 +69,11 @@ export default function (in: Input): Output {
         name: len_name.bytes
     })
 
-    const zero = integer({
-        state: len.state,
-        value: 0
-    })
+    const zero = integer({ state: len.state, value: 0 })
 
-    const iter = range({
-        state: zero.state,
-        start: zero.id,
-        end: len.id
-    })
+    const iter = range({ state: zero.state, start: zero.id, end: len.id })
 
-    const one = integer({
-        state: iter.state,
-        value: 1
-    })
+    const one = integer({ state: iter.state, value: 1 })
 
     const void_val = unit(one.state)
 
@@ -111,25 +90,12 @@ export default function (in: Input): Output {
         index: in.p
     })
 
-    const ch_id = identifier({
-        state: ch_expr.state,
-        name: n_ch.name
-    })
+    const ch_id = identifier({ state: ch_expr.state, name: n_ch.name })
 
-    const true_lit = boolean({
-        state: ch_id.state,
-        value: true
-    })
+    const true_lit = boolean({ state: ch_id.state, value: true })
+    const false_lit = boolean({ state: true_lit.state, value: false })
 
-    const false_lit = boolean({
-        state: true_lit.state,
-        value: false
-    })
-
-    const chks = stringByteChecks({
-        state: false_lit.state,
-        ch: ch_id.id
-    })
+    const chks = stringByteChecks({ state: false_lit.state, ch: ch_id.id })
 
     const p_plus1 = binary({
         state: chks.state,
@@ -148,11 +114,7 @@ export default function (in: Input): Output {
     const lp_sc = open(outer.state)
 
     const s_eof = failIf({
-        state: {
-            ...st0,
-            context: app_fn.state,
-            statements: lp_sc.state
-        },
+        state: { ...st0, context: app_fn.state, statements: lp_sc.state },
         condition: at_eof.id,
         error: err_eof
     })
@@ -166,11 +128,7 @@ export default function (in: Input): Output {
 
     const qt_sc = open(s_ch)
 
-    const qt_adv = assignment({
-        state: qt_sc.state,
-        target: in.p,
-        value: p_plus1.id
-    })
+    const qt_adv = assignment({ state: qt_sc.state, target: in.p, value: p_plus1.id })
 
     const qt_brk = breakValue({
         state: qt_adv,
@@ -182,11 +140,7 @@ export default function (in: Input): Output {
     const qt_cl = close(qt_brk.state)
 
     const seq_done = stringEscapeSequence({
-        state: {
-            ...s_eof,
-            statements: qt_cl.state,
-            breaks: qt_brk.columns
-        },
+        state: { ...s_eof, statements: qt_cl.state, breaks: qt_brk.columns },
         p: in.p,
         buf: init.buf,
         app_fn: app_fn.id,
@@ -212,21 +166,12 @@ export default function (in: Input): Output {
         value: true_lit.id
     })
 
-    const after_hi = branch({
-        scope: {
-            ...hi_sc,
-            state: hi_set
-        },
-        condition: chks.is_hi
-    })
+    const after_hi = branch({ scope: { ...hi_sc, state: hi_set }, condition: chks.is_hi })
 
     const app_ch_raw = call({
         state: s_ctrl.context,
         callee: app_fn.id,
-        arguments: [
-            st0.source.allocator,
-            ch_id.id
-        ],
+        arguments: [st0.source.allocator, ch_id.id],
         fallible: false
     })
 
@@ -237,52 +182,28 @@ export default function (in: Input): Output {
         error: err_oom
     })
 
-    const s_app_ch = evaluate({
-        state: after_hi,
-        value: app_ch.id,
-        discard: false
-    })
+    const s_app_ch = evaluate({ state: after_hi, value: app_ch.id, discard: false })
 
-    const s_adv_ch = assignment({
-        state: s_app_ch,
-        target: in.p,
-        value: p_plus1.id
-    })
+    const s_adv_ch = assignment({ state: s_app_ch, target: in.p, value: p_plus1.id })
 
     const bs_or_ord = elseBranch({
-        scope: {
-            ...seq_done.bs_sc,
-            state: s_adv_ch
-        },
+        scope: { ...seq_done.bs_sc, state: s_adv_ch },
         condition: chks.is_bs,
         yes_first: seq_done.bs_first,
         yes_count: seq_done.bs_count
     })
 
     const qt_or_rest = elseBranch({
-        scope: {
-            ...qt_sc,
-            state: bs_or_ord
-        },
+        scope: { ...qt_sc, state: bs_or_ord },
         condition: chks.is_qt,
         yes_first: qt_cl.first,
         yes_count: qt_cl.count
     })
 
     const after_lp = closeLabeledLoop({
-        state: {
-            ...s_ctrl,
-            context: app_ch.state,
-            statements: qt_or_rest
-        },
-        outer: {
-            parent_tags: outer.parent_tags,
-            parent_offsets: outer.parent_offsets
-        },
-        lp_sc: {
-            parent_tags: lp_sc.parent_tags,
-            parent_offsets: lp_sc.parent_offsets
-        },
+        state: { ...s_ctrl, context: app_ch.state, statements: qt_or_rest },
+        outer: { parent_tags: outer.parent_tags, parent_offsets: outer.parent_offsets },
+        lp_sc: { parent_tags: lp_sc.parent_tags, parent_offsets: lp_sc.parent_offsets },
         label: n_lp.name,
         iterable: iter.id
     })
@@ -294,10 +215,7 @@ export default function (in: Input): Output {
     })
 
     const after_u8 = validateUtf8({
-        state: {
-            ...after_lp,
-            context: items_expr.state
-        },
+        state: { ...after_lp, context: items_expr.state },
         non_ascii: in.non_ascii,
         value: items_expr.id
     })
@@ -314,8 +232,5 @@ export default function (in: Input): Output {
         value: items_expr.id
     })
 
-    return {
-        ...after_u8,
-        statements: set_res
-    }
+    return { ...after_u8, statements: set_res }
 }

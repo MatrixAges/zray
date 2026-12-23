@@ -15,16 +15,9 @@ import type { Cursor } from "../../manifest/json"
 
 export type Input = Cursor
 
-export type Output = {
-    value?: Row,
-    after: u64,
-    error_name?: string
-}
+export type Output = { value?: Row, after: u64, error_name?: string }
 
-export type Fields = {
-    name?: string,
-    versions?: Release[]
-}
+export type Fields = { name?: string, versions?: Release[] }
 
 export default function (in: Input): Output {
     const cursor = in
@@ -32,16 +25,10 @@ export default function (in: Input): Output {
     const open = readNext(cursor)
 
     if (open.kind != Kind.OpenObject) {
-        return {
-            after: open.after,
-            error_name: tokenProblem(open.kind)
-        }
+        return { after: open.after, error_name: tokenProblem(open.kind) }
     }
 
-    const names: string[] = [
-        "name",
-        "versions"
-    ]
+    const names: string[] = ["name", "versions"]
 
     const values: Fields = {}
     const error_name: string? = null
@@ -68,10 +55,7 @@ export default function (in: Input): Output {
             state.error_name = next.error_name
 
             if (!next.done) {
-                const value_cursor = {
-                    ...cursor,
-                    offset: next.offset
-                }
+                const value_cursor = { ...cursor, offset: next.offset }
 
                 switch (next.index ?? names.length) {
                     case 0:
@@ -98,10 +82,7 @@ export default function (in: Input): Output {
     }
 
     if (problem.is_not_null) {
-        return {
-            after: parsed.offset,
-            error_name: problem
-        }
+        return { after: parsed.offset, error_name: problem }
     }
 
     return {

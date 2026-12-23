@@ -6,11 +6,7 @@
 
     <Call
         fn="types.lowerInputType"
-        in={{
-            state: $in.emit,
-            type_id: $in.input_type,
-            iteration: false
-        }}
+        in={{ state: $in.emit, type_id: $in.input_type, iteration: false }}
     />
 
     <Call
@@ -37,10 +33,7 @@
             uses_io: $in.uses_io,
             borrow_input: $in.borrow_input,
             declaration_base: $ctx.lowerOutputType.state.log.decl_count,
-            bases: {
-                ...$ctx.emitOrigin,
-                capture: null
-            }
+            bases: { ...$ctx.emitOrigin, capture: null }
         }}
     />
 
@@ -56,29 +49,19 @@
                     source: $ctx.build.expressions,
                     forms: $ctx.build.forms,
                     ownership: AST.AstPayloadOwnership.BorrowingText,
-                    details: {
-                        extensions: $ctx.extensions
-                    }
+                    details: { extensions: $ctx.extensions }
                 },
                 statement: {
                     source: $ctx.build.statements,
                     ownership: AST.AstPayloadOwnership.BorrowingText
                 },
-                declaration: {
-                    functions: $ctx.build.declarations
-                },
-                field: {
-                    source: $ctx.build.fields,
-                    borrow_text: true
-                }
+                declaration: { functions: $ctx.build.declarations },
+                field: { source: $ctx.build.fields, borrow_text: true }
             }
         }}
     />
 
     <Return
-        value={{
-            emit: $ctx.emitPublish.state,
-            root: $ctx.build.root
-        }}
+        value={{ emit: $ctx.emitPublish.state, root: $ctx.build.root }}
     />
 </Module>

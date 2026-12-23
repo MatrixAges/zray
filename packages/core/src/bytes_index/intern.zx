@@ -29,11 +29,7 @@ export default function (in: Input): Output {
         const existing = in.index.buckets[existing_slot]
 
         if (existing != max_u32) {
-            return {
-                index: in.index,
-                id: existing,
-                inserted: false
-            }
+            return { index: in.index, id: existing, inserted: false }
         }
     }
 
@@ -61,11 +57,7 @@ export default function (in: Input): Output {
                 _ => capacity * growth_factor
             }
         }),
-        _ => {
-            arena: in.index.arena,
-            offsets: base_offsets,
-            buckets: in.index.buckets
-        }
+        _ => { arena: in.index.arena, offsets: base_offsets, buckets: in.index.buckets }
     }
 
     const slot = match {
@@ -83,13 +75,5 @@ export default function (in: Input): Output {
     const offsets = prepared.offsets.push(arena.length).value
     const buckets = prepared.buckets.with(slot, id)
 
-    return {
-        index: {
-            arena,
-            offsets,
-            buckets
-        },
-        id,
-        inserted: true
-    }
+    return { index: { arena, offsets, buckets }, id, inserted: true }
 }

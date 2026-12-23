@@ -90,14 +90,16 @@ export default function (in: Input): Output {
     }
 }
 
-function popTransform(frames: FrameStack): {
-    frames: FrameStack,
-    transform?: TransformInput
-} {
+function popTransform(
+    frames: FrameStack
+): { frames: FrameStack, transform?: TransformInput } {
     const p = frames.transforms.pop()
 
     return {
-        frames: { ...frames, transforms: p[0] },
+        frames: {
+            ...frames,
+            transforms: p[0]
+        },
         transform: p[1]
     }
 }

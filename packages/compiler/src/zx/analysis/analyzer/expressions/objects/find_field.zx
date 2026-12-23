@@ -4,35 +4,17 @@ import row from "core/type_table/row"
 
 import type { Types } from "../../types/state/model"
 
-export type Input = {
-    types: Types,
-    type_id: u32,
-    name: string
-}
+export type Input = { types: Types, type_id: u32, name: string }
 
-export type Output = {
-    found: bool,
-    index: u32,
-    type_id: u32
-}
+export type Output = { found: bool, index: u32, type_id: u32 }
 
 export default function (in: Input): Output {
-    const tables = {
-        base: in.types.context.base,
-        delta: in.types.delta
-    }
+    const tables = { base: in.types.context.base, delta: in.types.delta }
 
-    const target = row({
-        tables,
-        id: in.type_id
-    })
+    const target = row({ tables, id: in.type_id })
 
     if (target.kind != Kind.Object) {
-        return {
-            found: false,
-            index: 0,
-            type_id: 0
-        }
+        return { found: false, index: 0, type_id: 0 }
     }
 
     const table = target.delta ? tables.delta : tables.base
@@ -52,11 +34,7 @@ export default function (in: Input): Output {
     })
 
     if (match_field.index == count) {
-        return {
-            found: false,
-            index: 0,
-            type_id: 0
-        }
+        return { found: false, index: 0, type_id: 0 }
     }
 
     return {

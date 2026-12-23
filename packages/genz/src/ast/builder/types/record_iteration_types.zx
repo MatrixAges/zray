@@ -1,10 +1,6 @@
 import type { TypeCache } from "./model"
 
-export type Input = {
-    cache: TypeCache,
-    keys: u32[],
-    values: u32[]
-}
+export type Input = { cache: TypeCache, keys: u32[], values: u32[] }
 
 export type Output = TypeCache
 
@@ -33,25 +29,16 @@ export default function (in: Input): Output {
 
             s.index += 1
         },
-        return: s => ({
-            keys: s.keys,
-            values: s.values
-        })
+        return: s => ({ keys: s.keys, values: s.values })
     })
 
-    return {
-        ...in.cache,
-        iteration_types: updated
-    }
+    return { ...in.cache, iteration_types: updated }
 }
 
 function findIndex(ids: u32[], target: u32): u64? {
     const not_found: u64? = null
 
-    return loop({
-        index: 0,
-        found: not_found
-    }, {
+    return loop({ index: 0, found: not_found }, {
         while: s => s.found.is_null && s.index < ids.length,
         next: s => {
             if (ids[s.index] == target) {

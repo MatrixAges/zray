@@ -21,21 +21,12 @@ export default function (in: Input): Output {
     }, {
         while: current => current.index < current.source.modules.specifiers.length,
         next: current => {
-            const name = key({
-                modules: current.source.modules,
-                index: current.index
-            })
+            const name = key({ modules: current.source.modules, index: current.index })
 
-            const slot = position({
-                names: current.keys,
-                name
-            })
+            const slot = position({ names: current.keys, name })
 
             if (!current.claimed[slot]) {
-                const names = candidates({
-                    source: current.source,
-                    key: name
-                })
+                const names = candidates({ source: current.source, key: name })
 
                 const types: Binding[] = []
                 const functions: u64[] = []
@@ -54,9 +45,5 @@ export default function (in: Input): Output {
         }
     })
 
-    return {
-        source: result.source,
-        groups: result.groups,
-        scoped: in.index.scoped
-    }
+    return { source: result.source, groups: result.groups, scoped: in.index.scoped }
 }

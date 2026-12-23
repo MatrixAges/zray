@@ -12,16 +12,9 @@ import emitPayload from "./emit_payload"
 import type { EmitState } from "@/analysis/lower_state/emit"
 import type { ValueCursor } from "./model"
 
-export type Input = {
-    emit: EmitState,
-    cursor: ValueCursor,
-    payload?: u32
-}
+export type Input = { emit: EmitState, cursor: ValueCursor, payload?: u32 }
 
-export type Output = {
-    emit: EmitState,
-    value: u32
-}
+export type Output = { emit: EmitState, value: u32 }
 
 export default function (in: Input): Output {
     const { emit, cursor } = in
@@ -72,10 +65,7 @@ export default function (in: Input): Output {
     })
 
     if (cursor.layout) {
-        return {
-            emit: published.state,
-            value: obj_base
-        }
+        return { emit: published.state, value: obj_base }
     }
 
     const converted = convertStateValue({
@@ -87,8 +77,5 @@ export default function (in: Input): Output {
         ownership: null
     })
 
-    return {
-        emit: converted.state,
-        value: converted.conversion.root
-    }
+    return { emit: converted.state, value: converted.conversion.root }
 }

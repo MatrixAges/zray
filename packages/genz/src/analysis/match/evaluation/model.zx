@@ -11,38 +11,16 @@ export type Input = Plan.Pick("operations", "first", "second") & {
     shared: bool
 }
 
-export type Cursor = Input & {
-    reference_base: u64,
-    index: u64,
-    values: u32[]
-}
+export type Cursor = Input & { reference_base: u64, index: u64, values: u32[] }
 
-export type Step = {
-    emit: EmitState,
-    cursor: Cursor
-}
+export type Step = { emit: EmitState, cursor: Cursor }
 
 export { Operation } from "../model"
 
-export type Children = {
-    left: u32,
-    right?: u32,
-    layout: bool
-}
+export type Children = { left: u32, right?: u32, layout: bool }
 
-export type Resolved = {
-    left: u32,
-    right?: u32
-}
+export type Resolved = { left: u32, right?: u32 }
 
-export type Progress = {
-    emit: EmitState,
-    cursor: Cursor,
-    resolved: Resolved
-}
+export type Progress = { emit: EmitState, cursor: Cursor, resolved: Resolved }
 
-export type Outcome = {
-    emit: EmitState,
-    cursor: Cursor,
-    children?: Children
-}
+export type Outcome = { emit: EmitState, cursor: Cursor, children?: Children }

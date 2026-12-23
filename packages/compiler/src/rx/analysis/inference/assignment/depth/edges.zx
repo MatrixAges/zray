@@ -13,11 +13,7 @@ export default function (in: Input): Output {
     const left: u32[] = []
     const right: u32[] = []
 
-    return loop({
-        left,
-        right,
-        index: 0
-    }, {
+    return loop({ left, right, index: 0 }, {
         while: state => state.index < kinds.length,
         next: state => {
             const index = state.index
@@ -38,9 +34,6 @@ export default function (in: Input): Output {
 
             state.index += 1
         },
-        return: state => ({
-            left: state.left,
-            right: state.right
-        })
+        return: state => ({ left: state.left, right: state.right })
     })
 }

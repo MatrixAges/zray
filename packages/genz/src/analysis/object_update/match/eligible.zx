@@ -5,17 +5,11 @@ import type { Candidate as Input } from "./model"
 export type Output = bool
 
 export default function (in: Input): Output {
-    const member = get({
-        index: in.root.source.state_members,
-        key: in.previous
-    })
+    const member = get({ index: in.root.source.state_members, key: in.previous })
 
     if (member.is_null) {
         return false
     }
 
-    return get({
-        index: in.root.source.stack_members,
-        key: in.previous
-    }).is_null
+    return get({ index: in.root.source.stack_members, key: in.previous }).is_null
 }

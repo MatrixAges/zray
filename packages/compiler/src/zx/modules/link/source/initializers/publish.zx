@@ -12,35 +12,20 @@ export default function (in: Input): Output {
 
     const rows: Initializer[] = []
 
-    const remapped = loop({
-        row: first,
-        rows
-    }, {
+    const remapped = loop({ row: first, rows }, {
         while: state => state.row < in.end,
         next: state => {
             const row = state.row
-            const schema_version = readU32({
-                ...source.schema_version,
-                row
-            })
+            const schema_version = readU32({ ...source.schema_version, row })
 
             state.rows = state.rows.push({
                 identity:
-                    strings.copy(
-                        (
-                            memory.readTextColumn(
-                                source.identity,
-                                row,
-                                false
-                            ).or_empty
-                        )
-                    ),
+                    strings.copy((
+                        memory.readTextColumn(source.identity, row, false).or_empty
+                    )),
                 schema_version,
                 function: remap({
-                    id: readU32({
-                        ...source.function,
-                        row
-                    }),
+                    id: readU32({ ...source.function, row }),
                     mapping: functions
                 })
             }).value
@@ -49,8 +34,5 @@ export default function (in: Input): Output {
         return: state => state.rows
     })
 
-    return {
-        prefix: first,
-        rows: remapped
-    }
+    return { prefix: first, rows: remapped }
 }

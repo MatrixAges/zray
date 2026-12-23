@@ -8,11 +8,7 @@ import exprFrame from "./expr_frame"
 
 import type { Frame, Vm } from "../model"
 
-export type Input = {
-    vm: Vm,
-    top: u64,
-    frame: Frame
-}
+export type Input = { vm: Vm, top: u64, frame: Frame }
 
 export type Output = Vm
 
@@ -32,11 +28,7 @@ export default function (in: Input): Output {
             return {
                 ...vm,
                 stack: vm.stack
-                    .with(top, {
-                        ...f,
-                        stage: 1,
-                        flag: true
-                    })
+                    .with(top, { ...f, stage: 1, flag: true })
                     .push(exprFrame({
                         active: f.active,
                         env: f.env,
@@ -68,10 +60,7 @@ export default function (in: Input): Output {
 
     const got = vm.evals[vm.evals.length - 1]
 
-    const vm1: Vm = {
-        ...vm,
-        evals: vm.evals.pop().value
-    }
+    const vm1: Vm = { ...vm, evals: vm.evals.pop().value }
 
     if (f.stage == 1) {
         return {
@@ -100,10 +89,7 @@ export default function (in: Input): Output {
                 stack: vm1.stack.pop().value,
                 evals: vm1.evals.push({
                     value: got.value,
-                    safe: conjoin({
-                        left: f.safe_a,
-                        right: got.safe
-                    })
+                    safe: conjoin({ left: f.safe_a, right: got.safe })
                 }).value
             }
         }
@@ -180,21 +166,12 @@ export default function (in: Input): Output {
     const arm_safe = conjoin({
         left: f.text_b,
         right: conjoin({
-            left: implies({
-                cond: f.text_a,
-                body: got.safe
-            }),
-            right: implies({
-                cond: negate(f.text_a),
-                body: f.safe_b
-            })
+            left: implies({ cond: f.text_a, body: got.safe }),
+            right: implies({ cond: negate(f.text_a), body: f.safe_b })
         })
     })
 
-    const next_st = {
-        ...vm1.state,
-        pool: merged.pool
-    }
+    const next_st = { ...vm1.state, pool: merged.pool }
 
     if (f.index.is_zero) {
         return {
@@ -203,10 +180,7 @@ export default function (in: Input): Output {
             stack: vm1.stack.pop().value,
             evals: vm1.evals.push({
                 value: merged.id,
-                safe: conjoin({
-                    left: f.safe_a,
-                    right: arm_safe
-                })
+                safe: conjoin({ left: f.safe_a, right: arm_safe })
             }).value
         }
     }

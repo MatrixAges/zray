@@ -8,10 +8,7 @@ import type {
     TargetSliceInfo
 } from "./model"
 
-export type PayloadResult = {
-    error_message: string,
-    payload?: u32
-}
+export type PayloadResult = { error_message: string, payload?: u32 }
 
 export default function (in: Input): Output {
     const explicit_pt: u32? = match {
@@ -25,10 +22,7 @@ export default function (in: Input): Output {
             ok: true,
             error_code: "",
             error_message: "",
-            trigger_key: strings.concatAll([
-                "event::",
-                in.target_root
-            ]),
+            trigger_key: strings.concatAll(["event::", in.target_root]),
             event_name: in.target_root,
             payload_type: explicit_pt
         },
@@ -111,10 +105,10 @@ function resolveAction(req: Input, explicit_pt: u32?): Output {
         return fail("contract", unified.error_message)
     }
 
-    return resolvedAction(unified.payload, strings.concatAll([
-        "event::",
-        action.action_type
-    ]))
+    return resolvedAction(
+        unified.payload,
+        strings.concatAll(["event::", action.action_type])
+    )
 }
 
 function unifyPayload(

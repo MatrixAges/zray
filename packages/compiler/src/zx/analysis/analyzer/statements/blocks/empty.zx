@@ -3,16 +3,9 @@ import block from "core/control_table/append/block"
 import type { Local } from "../../local"
 import type { Blocks } from "./model"
 
-export type Input = {
-    blocks: Blocks,
-    local: Local
-}
+export type Input = { blocks: Blocks, local: Local }
 
-export type Output = {
-    blocks: Blocks,
-    local: Local,
-    id: u32
-}
+export type Output = { blocks: Blocks, local: Local, id: u32 }
 
 export default function (in: Input): Output {
     const result = block({
@@ -21,14 +14,8 @@ export default function (in: Input): Output {
     })
 
     return {
-        blocks: {
-            ...in.blocks,
-            returns: in.blocks.returns.push(false).value
-        },
-        local: {
-            ...in.local,
-            control: result.table
-        },
+        blocks: { ...in.blocks, returns: in.blocks.returns.push(false).value },
+        local: { ...in.local, control: result.table },
         id: result.id
     }
 }

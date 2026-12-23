@@ -35,31 +35,19 @@ export default function (in: Input): Output {
             _ => Status.InvalidVersion
         }
 
-        return {
-            ...scan.omit("pending"),
-            status
-        }
+        return { ...scan.omit("pending"), status }
     }
 
-    const unified: Release = {
-        ...value,
-        name
-    }
+    const unified: Release = { ...value, name }
 
     if (in.need_restart) {
         if (tracks.restarts >= in.maximum_restarts) {
-            return {
-                ...scan.omit("pending"),
-                status: Status.PackageVersionNotFound
-            }
+            return { ...scan.omit("pending"), status: Status.PackageVersionNotFound }
         }
 
         const empty: Track[] = []
 
-        const kept = loop({
-            i: 0,
-            out: empty
-        }, {
+        const kept = loop({ i: 0, out: empty }, {
             while: s => s.i < tracks.items.length,
             next: s => {
                 const item = tracks.items[s.i]
@@ -85,30 +73,20 @@ export default function (in: Input): Output {
             return: s => s.out
         })
 
-        set_tracks({
-            items: kept,
-            restarts: tracks.restarts + 1
-        })
+        set_tracks({ items: kept, restarts: tracks.restarts + 1 })
 
-        return {
-            ...scan.omit("pending"),
-            restart: true
-        }
+        return { ...scan.omit("pending"), restart: true }
     }
 
     const existing = tracks.items[in.index]
 
     set_tracks({
         ...tracks,
-        items: tracks.items.with(in.index, {
-            ...existing,
-            ranges: in.ranges,
-            selected: unified
-        })
+        items: tracks.items.with(
+            in.index,
+            { ...existing, ranges: in.ranges, selected: unified }
+        )
     })
 
-    return {
-        ...scan.omit("pending"),
-        release: unified
-    }
+    return { ...scan.omit("pending"), release: unified }
 }

@@ -26,10 +26,7 @@
 
             <Call
                 fn="version"
-                in={{
-                    body: $in.body,
-                    expected: $in.version
-                }}
+                in={{ body: $in.body, expected: $in.version }}
             />
 
             <If on={!$ctx.version}>
@@ -60,10 +57,7 @@
                 <Return
                     value={{
                         status: Protocol.Status.Success,
-                        selection: {
-                            ...$in.selection,
-                            inputs: $ctx.paths
-                        }
+                        selection: { ...$in.selection, inputs: $ctx.paths }
                     }}
                 />
             </If>
@@ -140,10 +134,7 @@
                 <Return
                     value={{
                         status: Protocol.Status.Success,
-                        selection: {
-                            ...$in.selection,
-                            diagnostics: $ctx.bundle
-                        }
+                        selection: { ...$in.selection, diagnostics: $ctx.bundle }
                     }}
                 />
             </If>
@@ -167,9 +158,6 @@
     </Switch>
 
     <Return
-        value={{
-            status: Protocol.Status.Success,
-            selection: $in.selection
-        }}
+        value={{ status: Protocol.Status.Success, selection: $in.selection }}
     />
 </Module>

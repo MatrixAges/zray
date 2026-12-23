@@ -19,21 +19,13 @@ export type Input = {
     expression_types: u32[]
 }
 
-export type Output = {
-    lower: LowerState,
-    frames: FrameStack,
-    next: NextAction
-}
+export type Output = { lower: LowerState, frames: FrameStack, next: NextAction }
 
 export default function (in: Input): Output {
     const { lower, frames } = in
 
     if (frames.entries.is_empty) {
-        return {
-            lower,
-            frames,
-            next: NextAction.ReturnReceipt(emptyReceipt({}))
-        }
+        return { lower, frames, next: NextAction.ReturnReceipt(emptyReceipt({})) }
     }
 
     const popped = popConsumerFrame(frames)
@@ -66,11 +58,7 @@ export default function (in: Input): Output {
     const outcome = in.consumer
 
     if (outcome.is_null) {
-        return {
-            lower,
-            frames: rest,
-            next: NextAction.ReturnReceipt(emptyReceipt({}))
-        }
+        return { lower, frames: rest, next: NextAction.ReturnReceipt(emptyReceipt({})) }
     }
 
     const pending = outcome.pending
@@ -79,12 +67,10 @@ export default function (in: Input): Output {
         return {
             lower,
             frames: rest,
-            next: NextAction.ReturnReceipt(
-                {
-                    ...emptyReceipt({}),
-                    consumer: outcome.root
-                }
-            )
+            next: NextAction.ReturnReceipt({
+                ...emptyReceipt({}),
+                consumer: outcome.root
+            })
         }
     }
 

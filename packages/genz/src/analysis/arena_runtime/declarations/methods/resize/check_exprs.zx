@@ -21,17 +21,9 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const mem_ptr = field({
-        state: in.state.context,
-        target: in.mem_id,
-        name: "ptr"
-    })
+    const mem_ptr = field({ state: in.state.context, target: in.mem_id, name: "ptr" })
 
-    const mem_len = field({
-        state: mem_ptr.state,
-        target: in.mem_id,
-        name: "len"
-    })
+    const mem_len = field({ state: mem_ptr.state, target: in.mem_id, name: "len" })
 
     const mem_int = builtin({
         state: mem_len.state,

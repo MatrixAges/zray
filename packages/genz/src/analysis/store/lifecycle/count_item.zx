@@ -7,10 +7,7 @@ import present from "./present"
 
 import type { Work } from "./model"
 
-export type Input = {
-    work: Work,
-    changes: u32
-}
+export type Input = { work: Work, changes: u32 }
 
 export type Output = Work
 
@@ -21,15 +18,9 @@ export default function (in: Input): Output {
         index: in.work.index
     })
 
-    const count = identifier({
-        state: condition.state,
-        name: count_name.bytes
-    })
+    const count = identifier({ state: condition.state, name: count_name.bytes })
 
-    const one = integer({
-        state: count.state,
-        value: 1
-    })
+    const one = integer({ state: count.state, value: 1 })
 
     const increment = binary({
         state: one.state,
@@ -47,16 +38,9 @@ export default function (in: Input): Output {
     })
 
     const appended = branch({
-        scope: {
-            ...scope,
-            state: assigned
-        },
+        scope: { ...scope, state: assigned },
         condition: condition.id,
     })
 
-    return {
-        context: increment.state,
-        statements: appended,
-        index: in.work.index + 1
-    }
+    return { context: increment.state, statements: appended, index: in.work.index + 1 }
 }

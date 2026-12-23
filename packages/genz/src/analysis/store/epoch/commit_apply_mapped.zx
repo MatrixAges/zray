@@ -64,10 +64,7 @@ export default function (in: Input): Output {
         right: one.id
     })
 
-    const is_one = comptime({
-        state: eq_one.state,
-        value: eq_one.id
-    })
+    const is_one = comptime({ state: eq_one.state, value: eq_one.id })
 
     const cmc_fn = identifier({ state: is_one.state, name: "checkMappedConflicts" })
 
@@ -84,20 +81,16 @@ export default function (in: Input): Output {
         fallible: false
     }))
 
-    const txn_t = builtin(
-        {
-            state: cmc_call.state,
-            name: Builtin.TypeOf,
-            arguments: [txn_id.id]
-        }
-    )
+    const txn_t = builtin({
+        state: cmc_call.state,
+        name: Builtin.TypeOf,
+        arguments: [txn_id.id]
+    })
 
     const prom_fn = identifier({ state: txn_t.state, name: "promote" })
     const pt_id = identifier({ state: prom_fn.state, name: "promoted_txn" })
 
-    const ams_fn = identifier(
-        { state: pt_id.state, name: apply_mapped_step_name.bytes }
-    )
+    const ams_fn = identifier({ state: pt_id.state, name: apply_mapped_step_name.bytes })
 
     const slot_added_id = identifier({ state: ams_fn.state, name: "slot_added" })
 
@@ -144,9 +137,11 @@ export default function (in: Input): Output {
         nil: in.nil
     })
 
-    const c0 = evaluate(
-        { state: p1.state.statements, value: cmc_call.id, discard: false }
-    )
+    const c0 = evaluate({
+        state: p1.state.statements,
+        value: cmc_call.id,
+        discard: false
+    })
 
     const nr1 = allocNextRoot({
         state: {

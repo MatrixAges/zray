@@ -49,25 +49,15 @@ export type Ids = {
 
 export type Input = State
 
-export type Output = {
-    state: State,
-    ids: Ids
-}
+export type Output = { state: State, ids: Ids }
 
 export default function (in: Input): Output {
     const prog = promoteBase(in)
 
     const { state, ids } = prog
 
-    const idx_id = identifier({
-        state: state.context,
-        name: "index"
-    })
-
-    const out_id = identifier({
-        state: idx_id.state,
-        name: "out"
-    })
+    const idx_id = identifier({ state: state.context, name: "index" })
+    const out_id = identifier({ state: idx_id.state, name: "out" })
 
     const ti = builtin({
         state: out_id.state,
@@ -75,21 +65,11 @@ export default function (in: Input): Output {
         arguments: [ids.t_id]
     })
 
-    const ti_union = field({
-        state: ti.state,
-        target: ti.id,
-        name: "union"
-    })
+    const ti_union = field({ state: ti.state, target: ti.id, name: "union" })
 
-    const ct_info_union = comptime({
-        state: ti_union.state,
-        value: ti_union.id
-    })
+    const ct_info_union = comptime({ state: ti_union.state, value: ti_union.id })
 
-    const info_id = identifier({
-        state: ct_info_union.state,
-        name: "info"
-    })
+    const info_id = identifier({ state: ct_info_union.state, name: "info" })
 
     const info_names = field({
         state: info_id.state,
@@ -116,10 +96,7 @@ export default function (in: Input): Output {
         right: info_len.id
     })
 
-    const ct_lt = comptime({
-        state: lt_len.state,
-        value: lt_len.id
-    })
+    const ct_lt = comptime({ state: lt_len.state, value: lt_len.id })
 
     const f_name_at = subscript({
         state: ct_lt.state,
@@ -127,10 +104,7 @@ export default function (in: Input): Output {
         index: idx_id.id
     })
 
-    const ct_f_name = comptime({
-        state: f_name_at.state,
-        value: f_name_at.id
-    })
+    const ct_f_name = comptime({ state: f_name_at.state, value: f_name_at.id })
 
     const f_type_at = subscript({
         state: ct_f_name.state,
@@ -138,34 +112,18 @@ export default function (in: Input): Output {
         index: idx_id.id
     })
 
-    const ct_f_type = comptime({
-        state: f_type_at.state,
-        value: f_type_at.id
-    })
+    const ct_f_type = comptime({ state: f_type_at.state, value: f_type_at.id })
 
-    const f_name = identifier({
-        state: ct_f_type.state,
-        name: "f_name"
-    })
-
-    const f_type = identifier({
-        state: f_name.state,
-        name: "f_type"
-    })
+    const f_name = identifier({ state: ct_f_type.state, name: "f_name" })
+    const f_type = identifier({ state: f_name.state, name: "f_type" })
 
     const val_field = builtin({
         state: f_type.state,
         name: Builtin.Field,
-        arguments: [
-            ids.val_id,
-            f_name.id
-        ]
+        arguments: [ids.val_id, f_name.id]
     })
 
-    const promote_fn = identifier({
-        state: val_field.state,
-        name: "promote"
-    })
+    const promote_fn = identifier({ state: val_field.state, name: "promote" })
 
     const promoted_field = checked(call({
         state: promote_fn.state,
@@ -191,10 +149,7 @@ export default function (in: Input): Output {
     })
 
     return {
-        state: {
-            ...state,
-            context: next_idx.state
-        },
+        state: { ...state, context: next_idx.state },
         ids: {
             type_t: ids.type_t,
             usize_t: ids.usize_t,

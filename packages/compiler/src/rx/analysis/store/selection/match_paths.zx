@@ -2,19 +2,12 @@ import bytes from "std:bytes"
 import encoding from "std:encoding"
 import strings from "std:string"
 
-export type Input = {
-    paths: string[],
-    base_identity: string,
-    matched: string[]
-}
+export type Input = { paths: string[], base_identity: string, matched: string[] }
 
 export type Output = string[]
 
 export default function (in: Input): Output {
-    return loop({
-        pos: 0,
-        out: in.matched
-    }, {
+    return loop({ pos: 0, out: in.matched }, {
         while: cur => cur.pos < in.paths.length,
         next: cur => {
             const path = in.paths[cur.pos]

@@ -28,10 +28,7 @@ export type Input = {
     state: State
 }
 
-export type Output = {
-    state: State,
-    listeners: PreparedListener[]
-}
+export type Output = { state: State, listeners: PreparedListener[] }
 
 export default function (in: Input): Output {
     const {
@@ -47,11 +44,7 @@ export default function (in: Input): Output {
 
     const empty_listeners: PreparedListener[] = []
 
-    return loop({
-        state: copy(in.state),
-        pos: 0,
-        listeners: empty_listeners
-    }, {
+    return loop({ state: copy(in.state), pos: 0, listeners: empty_listeners }, {
         while: cur =>
             cur.pos < parsed.listeners.length &&
             cur.state.diagnostic.message.is_empty,
@@ -191,12 +184,9 @@ export default function (in: Input): Output {
 function findImportOrigin(
     source: u8[],
     parsed: Parsed,
-    local_name: string
-): {
-    import_source?: string,
-    import_export?: string,
-    import_is_default: bool
-} {
+    local_name:
+        string
+): { import_source?: string, import_export?: string, import_is_default: bool } {
     const no_str: string? = null
 
     return loop({
@@ -222,11 +212,7 @@ function findImportOrigin(
                     c.done = true
                 }
             } else if (imp.kind == ImportKind.Enumeration && !imp.wildcard) {
-                const inner = loop({
-                    i: 0,
-                    matched: false,
-                    exp: no_str
-                }, {
+                const inner = loop({ i: 0, matched: false, exp: no_str }, {
                     while: x => x.i < imp.count && !x.matched,
                     next: x => {
                         const slot = imp.first + x.i
@@ -327,21 +313,11 @@ function hasCollision(req: {
 function resolveNode(state: State, node_index: u64): State {
     const entry = frame({
         operation: Operation.Node,
-        name: {
-            text: "",
-            start: 0,
-            end: 0
-        },
-        reference: {
-            enumeration: false,
-            index: node_index
-        }
+        name: { text: "", start: 0, end: 0 },
+        reference: { enumeration: false, index: node_index }
     })
 
-    return run({
-        ...state,
-        frames: copy(state.frames).push(entry).value
-    })
+    return run({ ...state, frames: copy(state.frames).push(entry).value })
 }
 
 function failState(
@@ -353,8 +329,5 @@ function failState(
         message: string
     }
 ): State {
-    return {
-        ...state,
-        diagnostic: err
-    }
+    return { ...state, diagnostic: err }
 }

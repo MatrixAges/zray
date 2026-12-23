@@ -5,10 +5,7 @@ import firstTarget from "@/zx/analysis/semantic/querying/first_target"
 
 import type { Table } from "core/type_table/model"
 
-export type Input = {
-    table: Table,
-    id: u32
-}
+export type Input = { table: Table, id: u32 }
 
 export type Output = bool
 
@@ -42,11 +39,7 @@ export default function (in: Input): Output {
 
     const stack: u64[] = [index]
 
-    return loop({
-        seen: initial_seen.with(index, true),
-        stack,
-        found: false
-    }, {
+    return loop({ seen: initial_seen.with(index, true), stack, found: false }, {
         while: state => !state.found && state.stack.is_not_empty,
         next: state => {
             const node = state.stack[state.stack.length - 1]
@@ -97,10 +90,7 @@ export default function (in: Input): Output {
                     const end = start + in.table.second[node]
                     const is_tuple = tag == Kind.Tuple
 
-                    state = loop({
-                        ...state,
-                        pos: start
-                    }, {
+                    state = loop({ ...state, pos: start }, {
                         while: inner => inner.pos < end,
                         next: inner => {
                             const child: u64 = match {

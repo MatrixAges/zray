@@ -48,16 +48,10 @@ export default function (in: Input): Output {
         return start_state
     }
 
-    return loop({
-        state: start_state,
-        done: false
-    }, {
+    return loop({ state: start_state, done: false }, {
         while: cur => !cur.done && cur.state.diagnostic.message.is_empty,
         next: cur => {
-            const tok = tokenAt({
-                prepared: in.prepared,
-                index: cur.state.index
-            })
+            const tok = tokenAt({ prepared: in.prepared, index: cur.state.index })
 
             if (tok.word == Keyword.Function) {
                 cur.state = parseOne({
@@ -76,10 +70,7 @@ export default function (in: Input): Output {
 
                 const is_extern = next.kind == Kind.Identifier &&
                     bytes.equals(
-                        in.prepared.source.slice(
-                            next.span.start,
-                            next.span.end
-                        ),
+                        in.prepared.source.slice(next.span.start, next.span.end),
                         "extern"
                     )
 
@@ -102,10 +93,7 @@ export default function (in: Input): Output {
 
                     const is_c = conv.kind == Kind.String &&
                         bytes.equals(
-                            in.prepared.source.slice(
-                                conv.span.start,
-                                conv.span.end
-                            ),
+                            in.prepared.source.slice(conv.span.start, conv.span.end),
                             "\"c\""
                         )
 

@@ -5,21 +5,14 @@ import { classify } from "../numbers"
 
 import type { Source } from "../request"
 
-export type Input = {
-    source: Source,
-    left: u64,
-    right: u64
-}
+export type Input = { source: Source, left: u64, right: u64 }
 
 export type Output = u32?
 
 export default function (in: Input): Output {
     const result = loop({
         source: in.source,
-        nodes: [
-            in.left,
-            in.right
-        ],
+        nodes: [in.left, in.right],
         index: 0,
         signed: false,
         floating: false

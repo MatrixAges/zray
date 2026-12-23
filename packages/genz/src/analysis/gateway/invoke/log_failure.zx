@@ -6,10 +6,7 @@ import { failure_log_message, log_name, log_error_name } from "./const"
 
 import type { State } from "./model"
 
-export type Input = {
-    state: State,
-    value: u32
-}
+export type Input = { state: State, value: u32 }
 
 export type Output = State
 
@@ -20,21 +17,12 @@ export default function (in: Input): Output {
         value: failure_log_message.bytes
     })
 
-    const arguments = tuple({
-        state: message.state,
-        values: [in.value]
-    })
+    const arguments = tuple({ state: message.state, values: [in.value] })
 
     const call = standard({
         state: arguments.state,
-        path: [
-            log_name,
-            log_error_name
-        ],
-        arguments: [
-            message.id,
-            arguments.id
-        ],
+        path: [log_name, log_error_name],
+        arguments: [message.id, arguments.id],
         fallible: false
     })
 

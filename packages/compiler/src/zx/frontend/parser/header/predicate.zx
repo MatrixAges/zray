@@ -11,10 +11,7 @@ export type Output = State
 
 export default function (in: Input): Output {
     if (in.control.phase == HeaderPhase.Predicate) {
-        const parsed = parse({
-            expression: in.expression,
-            tree: in.body
-        })
+        const parsed = parse({ expression: in.expression, tree: in.body })
 
         const failed =
             parsed.control.expression_diagnostic ||
@@ -50,10 +47,7 @@ export default function (in: Input): Output {
     const contract: Contract = {
         ensures: in.control.ensures,
         predicate: in.expression.control.result,
-        span: {
-            start: in.control.contract_start,
-            end: in.control.token.span.end
-        }
+        span: { start: in.control.contract_start, end: in.control.token.span.end }
     }
 
     return {

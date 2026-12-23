@@ -14,11 +14,7 @@ export default function (in: Input): Output {
     const width = layout.location_width
 
     if (key.is_not_null) {
-        const row = attribute({
-            node,
-            key,
-            layout
-        }).or_empty
+        const row = attribute({ node, key, layout }).or_empty
 
         return memory.borrowU8Range(row, layout.attribute_value_location, width)
     }

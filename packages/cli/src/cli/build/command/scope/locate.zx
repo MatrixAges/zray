@@ -14,10 +14,7 @@ export type Output = u64?
 export default function (in: Input): Output {
     const empty: u64? = null
 
-    return loop({
-        index: 0,
-        result: empty
-    }, {
+    return loop({ index: 0, result: empty }, {
         while: state => state.index < in.count && (in.last || state.result.is_null),
         next: state => {
             const name = (memory.readTextColumn(in.names, state.index, false).or_empty)

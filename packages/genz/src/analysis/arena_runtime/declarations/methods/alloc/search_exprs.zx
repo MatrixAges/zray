@@ -36,45 +36,14 @@ export default function (in: Input): Output {
     const s0 = in.state
     const sym = s0.symbols
 
-    const cur_id = identifier({
-        state: s0.context,
-        name: "cur"
-    })
-
-    const tail_id = identifier({
-        state: cur_id.state,
-        name: "tail"
-    })
-
-    const end_id = identifier({
-        state: tail_id.state,
-        name: "end"
-    })
-
-    const chunk_id = identifier({
-        state: end_id.state,
-        name: "chunk"
-    })
-
-    const raw_id = identifier({
-        state: chunk_id.state,
-        name: "raw"
-    })
-
-    const aligned_id = identifier({
-        state: raw_id.state,
-        name: "aligned_addr"
-    })
-
-    const offset_id = identifier({
-        state: aligned_id.state,
-        name: "offset"
-    })
-
-    const cap_id = identifier({
-        state: offset_id.state,
-        name: "cap"
-    })
+    const cur_id = identifier({ state: s0.context, name: "cur" })
+    const tail_id = identifier({ state: cur_id.state, name: "tail" })
+    const end_id = identifier({ state: tail_id.state, name: "end" })
+    const chunk_id = identifier({ state: end_id.state, name: "chunk" })
+    const raw_id = identifier({ state: chunk_id.state, name: "raw" })
+    const aligned_id = identifier({ state: raw_id.state, name: "aligned_addr" })
+    const offset_id = identifier({ state: aligned_id.state, name: "offset" })
+    const cap_id = identifier({ state: offset_id.state, name: "cap" })
 
     const cur_ne_null = binary({
         state: cap_id.state,
@@ -83,10 +52,7 @@ export default function (in: Input): Output {
         right: sym.null_val
     })
 
-    const unwrap_cur = optionalUnwrap({
-        state: cur_ne_null.state,
-        value: cur_id.id
-    })
+    const unwrap_cur = optionalUnwrap({ state: cur_ne_null.state, value: cur_id.id })
 
     const cast_raw = builtin({
         state: unwrap_cur.state,
@@ -132,11 +98,7 @@ export default function (in: Input): Output {
         right: raw_int.id
     })
 
-    const chunk_size = field({
-        state: off_expr.state,
-        target: chunk_id.id,
-        name: "size"
-    })
+    const chunk_size = field({ state: off_expr.state, target: chunk_id.id, name: "size" })
 
     const cap_expr = binary({
         state: chunk_size.state,

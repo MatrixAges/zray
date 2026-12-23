@@ -9,10 +9,7 @@ export type Input = ChecksumInput
 
 export type Output = u32
 
-export type FoldState = {
-    x: Vec<u64, 2>,
-    pos: u64
-}
+export type FoldState = { x: Vec<u64, 2>, pos: u64 }
 
 export default function crc32Update(in: Input): Output {
     const data = in.data
@@ -41,7 +38,12 @@ function fold128To32(x: Vec<u64, 2>): u32 {
     const mask32: Vec<u64, 2> = [4294967295, 0]
 
     const t0 = simd.clmulLoLo(x, k_rk4)
-    const hi_in_lo: Vec<u64, 2> = [x[1], 0]
+
+    const hi_in_lo: Vec<u64, 2> = [
+        x[1],
+        0
+    ]
+
     const xmm0 = t0 ^ hi_in_lo
 
     const shifted0: Vec<u64, 2> = [
@@ -83,10 +85,7 @@ function fold64Blocks(init_vec: Vec<u64, 2>, data: u8[]): FoldState {
     const f2 = folded.v2 ^ foldVec(folded.v0, k256)
     const f3 = folded.v3 ^ foldVec(folded.v1, k256)
 
-    return {
-        x: f3 ^ foldVec(f2, k128),
-        pos: folded.pos
-    }
+    return { x: f3 ^ foldVec(f2, k128), pos: folded.pos }
 }
 
 function crc32Clmul(init_crc: u32, data: u8[]): u32 {
@@ -104,10 +103,7 @@ function crc32Clmul(init_crc: u32, data: u8[]): u32 {
 
     const start_state: FoldState = match {
         data.length >= 64 => fold64Blocks(init_vec, data),
-        _ => {
-            x: simd.loadVec2U64FromBytes(data, 0) ^ init_vec,
-            pos: 16
-        }
+        _ => { x: simd.loadVec2U64FromBytes(data, 0) ^ init_vec, pos: 16 }
     }
 
     const rem16 = loop(start_state, {
@@ -137,10 +133,7 @@ function crc32Tail(crc: u32, data: u8[], offset: u64): u32 {
 }
 
 function crc32Slice8(init_crc: u32, data: u8[], offset: u64): u32 {
-    const blocks = loop({
-        crc: init_crc,
-        pos: offset
-    }, {
+    const blocks = loop({ crc: init_crc, pos: offset }, {
         while: s => s.pos + 8 <= data.length,
         next: s => {
             const w = bytes.readU64LeOrZero(data, s.pos)

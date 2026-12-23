@@ -18,18 +18,12 @@ export type Input = Request.Pick(
     "native_dirty",
     "show_stats",
     "analysis"
-) & {
-    identity: u8[]
-}
+) & { identity: u8[] }
 
 export type Output = Request
 
 export default function (in: Input): Output {
-    const empty: Index = {
-        keys: [],
-        values: [],
-        buckets: []
-    }
+    const empty: Index = { keys: [], values: [], buckets: [] }
 
     const reading = in.read_count.is_not_null
 

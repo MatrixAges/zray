@@ -18,10 +18,7 @@ export default function (in: Input): Output {
     const state = in.state
     const fallback = state.stack[state.stack.length - 1]
 
-    const pairs = arms({
-        pool: state.pool,
-        start: in.frame.start
-    })
+    const pairs = arms({ pool: state.pool, start: in.frame.start })
 
     const subject: u32? = null
 
@@ -44,10 +41,7 @@ export default function (in: Input): Output {
         state: {
             ...state,
             stack: state.stack.pop().value,
-            pool: truncate({
-                items: state.pool,
-                length: in.frame.start
-            }),
+            pool: truncate({ items: state.pool, length: in.frame.start }),
             tables.expressions: made.table
         },
         id: made.id

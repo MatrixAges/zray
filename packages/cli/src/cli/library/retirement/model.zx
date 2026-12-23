@@ -1,13 +1,8 @@
 import type { Entry } from "../inventory/read/model"
 
-export type Kept = {
-    paths: string[]
-}
+export type Kept = { paths: string[] }
 
-export type KeepInput = {
-    kept: Kept,
-    path: string
-}
+export type KeepInput = { kept: Kept, path: string }
 
 export enum Selection {
     Invalid,
@@ -21,11 +16,7 @@ export enum Inspection {
     Modified
 }
 
-export type Observed = {
-    cwd: string,
-    logical: string[],
-    physical: string[]
-}
+export type Observed = { cwd: string, logical: string[], physical: string[] }
 
 export type Plan = {
     directory: string,
@@ -52,10 +43,7 @@ export enum Status {
     MissingParent
 }
 
-export type Walk = Candidate & {
-    status: Status,
-    running: bool
-}
+export type Walk = Candidate & { status: Status, running: bool }
 
 export type Request = Plan.Omit("previous", "format_version", "native_only") & {
     bytes?: u8[]
@@ -79,7 +67,4 @@ export enum Failure {
     Canceled
 }
 
-export type Result = {
-    failure?: Failure,
-    paths: string[]
-}
+export type Result = { failure?: Failure, paths: string[] }

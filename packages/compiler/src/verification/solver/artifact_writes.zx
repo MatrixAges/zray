@@ -3,11 +3,7 @@ import { unproved } from "./const"
 import type { FileWrite, Paths, Proof } from "./model"
 import type { Solved } from "./publication/model"
 
-export type Input = {
-    proof: Proof,
-    paths: Paths,
-    solved: Solved
-}
+export type Input = { proof: Proof, paths: Paths, solved: Solved }
 
 export type Output = {
     correctness: FileWrite,
@@ -35,30 +31,14 @@ export default function (in: Input): Output {
             data: proof.feasibility.bytes,
             make_path: true
         },
-        source: {
-            path: paths.source.bytes,
-            data: proof.evidence,
-            make_path: true
-        },
-        version: {
-            path: paths.version.bytes,
-            data: solved.version,
-            make_path: true
-        },
+        source: { path: paths.source.bytes, data: proof.evidence, make_path: true },
+        version: { path: paths.version.bytes, data: solved.version, make_path: true },
         conditions: {
             path: paths.conditions.bytes,
             data: solved.pre_status.bytes,
             make_path: true
         },
-        result: {
-            path: paths.result.bytes,
-            data: final_status.bytes,
-            make_path: true
-        },
-        model: {
-            path: paths.model.bytes,
-            data: solved.model,
-            make_path: true
-        }
+        result: { path: paths.result.bytes, data: final_status.bytes, make_path: true },
+        model: { path: paths.model.bytes, data: solved.model, make_path: true }
     }
 }

@@ -17,10 +17,7 @@ import { branchStmt, inlineRange, stmtPos } from "../../ast"
 import type { State } from "../../model"
 import type { Output as BaseExprs } from "./base_exprs"
 
-export type Input = {
-    state: State,
-    base: BaseExprs
-}
+export type Input = { state: State, base: BaseExprs }
 
 export type Output = {
     state: State,
@@ -35,10 +32,7 @@ export type Output = {
 export default function (in: Input): Output {
     const b = in.base
 
-    const r = inlineRange({
-        state: in.state,
-        with_bounds: true
-    })
+    const r = inlineRange({ state: in.state, with_bounds: true })
 
     const sym = r.state.symbols
 
@@ -53,11 +47,7 @@ export default function (in: Input): Output {
         name: "ptr"
     })
 
-    const mem_len = field({
-        state: mem_ptr.state,
-        target: b.mem_id,
-        name: "len"
-    })
+    const mem_len = field({ state: mem_ptr.state, target: b.mem_id, name: "len" })
 
     const mem_addr_expr = builtin({
         state: mem_len.state,
@@ -128,11 +118,7 @@ export default function (in: Input): Output {
         value: inline_new_end.id
     })
 
-    const s_sr: State = {
-        ...s_prep,
-        context: sr0,
-        valid: s_prep.valid && sr0.valid
-    }
+    const s_sr: State = { ...s_prep, context: sr0, valid: s_prep.valid && sr0.valid }
 
     const sr_count = stmtPos(s_sr) - sr_start
     const sh_start = stmtPos(s_sr)
@@ -146,16 +132,9 @@ export default function (in: Input): Output {
         no_count: 0
     })
 
-    const sh1 = result({
-        state: s_sh0.context,
-        value: b.bool_true
-    })
+    const sh1 = result({ state: s_sh0.context, value: b.bool_true })
 
-    const s_sh: State = {
-        ...s_sh0,
-        context: sh1,
-        valid: s_sh0.valid && sh1.valid
-    }
+    const s_sh: State = { ...s_sh0, context: sh1, valid: s_sh0.valid && sh1.valid }
 
     const sh_count = stmtPos(s_sh) - sh_start
     const gr_start = stmtPos(s_sh)
@@ -166,16 +145,9 @@ export default function (in: Input): Output {
         value: inline_new_end.id
     })
 
-    const gr1 = result({
-        state: gr0,
-        value: b.bool_true
-    })
+    const gr1 = result({ state: gr0, value: b.bool_true })
 
-    const s_gr: State = {
-        ...s_sh,
-        context: gr1,
-        valid: s_sh.valid && gr1.valid
-    }
+    const s_gr: State = { ...s_sh, context: gr1, valid: s_sh.valid && gr1.valid }
 
     const gr_count = stmtPos(s_gr) - gr_start
     const yes_start = stmtPos(s_gr)
@@ -194,11 +166,7 @@ export default function (in: Input): Output {
         value: inline_is_last_expr.id
     })
 
-    const s_y0: State = {
-        ...s_gr,
-        context: y1,
-        valid: s_gr.valid && y1.valid
-    }
+    const s_y0: State = { ...s_gr, context: y1, valid: s_gr.valid && y1.valid }
 
     const s_y1 = branchStmt({
         state: s_y0,
@@ -218,16 +186,9 @@ export default function (in: Input): Output {
         no_count: 0
     })
 
-    const y_false = result({
-        state: s_y2.context,
-        value: b.bool_false
-    })
+    const y_false = result({ state: s_y2.context, value: b.bool_false })
 
-    const s_yes: State = {
-        ...s_y2,
-        context: y_false,
-        valid: s_y2.valid && y_false.valid
-    }
+    const s_yes: State = { ...s_y2, context: y_false, valid: s_y2.valid && y_false.valid }
 
     return {
         state: s_yes,

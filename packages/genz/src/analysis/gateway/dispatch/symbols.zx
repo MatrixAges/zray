@@ -12,35 +12,12 @@ import { path_name, method_name } from "./const"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const scope = identifier({
-        state: in.context,
-        name: scope_name.bytes
-    })
-
-    const io = identifier({
-        state: scope.state,
-        name: io_name.bytes
-    })
-
-    const process = identifier({
-        state: io.state,
-        name: process_name.bytes
-    })
-
-    const request = identifier({
-        state: process.state,
-        name: request_name.bytes
-    })
-
-    const response = identifier({
-        state: request.state,
-        name: response_name.bytes
-    })
-
-    const path = identifier({
-        state: response.state,
-        name: path_name.bytes
-    })
+    const scope = identifier({ state: in.context, name: scope_name.bytes })
+    const io = identifier({ state: scope.state, name: io_name.bytes })
+    const process = identifier({ state: io.state, name: process_name.bytes })
+    const request = identifier({ state: process.state, name: request_name.bytes })
+    const response = identifier({ state: request.state, name: response_name.bytes })
+    const path = identifier({ state: response.state, name: path_name.bytes })
 
     const method = field({
         state: path.state,

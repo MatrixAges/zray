@@ -21,16 +21,10 @@ export default function (in: Input): Output {
         while: state => !state.invalid_kind && state.row < in.rows.count,
         next: state => {
             const row = state.row
-            const item = {
-                rows: in.rows,
-                row
-            }
+            const item = { rows: in.rows, row }
             const key = name(item)
             const braced_value = expression(item)
-            const role = classify({
-                element: in.element,
-                attribute: key
-            })
+            const role = classify({ element: in.element, attribute: key })
 
             const braced = role == Role.Type || role == Role.Expression
             if (role != Role.Value && braced_value != braced) {
@@ -45,9 +39,7 @@ export default function (in: Input): Output {
                     _ => braced_value || role != Role.Value
                 }
 
-                if (
-                    check_empty && !hasContent(value(item).bytes)
-                ) {
+                if (check_empty && !hasContent(value(item).bytes)) {
                     state.issue = store_field ? Issue.EmptyField : Issue.Empty
                     state.index = row
                 }
@@ -55,9 +47,6 @@ export default function (in: Input): Output {
 
             state.row += 1
         },
-        return: state => ({
-            issue: state.issue,
-            index: state.index
-        })
+        return: state => ({ issue: state.issue, index: state.index })
     })
 }

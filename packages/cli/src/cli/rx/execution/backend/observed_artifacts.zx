@@ -4,11 +4,7 @@ import digestText from "./translation_digest"
 
 import type { ObservedBuild, ObservedResult as Output } from "./turn"
 
-export type Input = {
-    observed: ObservedBuild,
-    separator: string,
-    assembly: bool
-}
+export type Input = { observed: ObservedBuild, separator: string, assembly: bool }
 
 export default function (in: Input): Output {
     const { observed, separator, assembly } = in
@@ -17,10 +13,7 @@ export default function (in: Input): Output {
     const digest = response.response.digest
 
     if (executable.is_null || digest.is_null) {
-        return {
-            response,
-            dependencies
-        }
+        return { response, dependencies }
     }
 
     const files = artifacts({
@@ -31,9 +24,5 @@ export default function (in: Input): Output {
         assembly
     })
 
-    return {
-        response,
-        dependencies,
-        ...files
-    }
+    return { response, dependencies, ...files }
 }

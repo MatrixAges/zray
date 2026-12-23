@@ -4,36 +4,23 @@ import { sort } from "../levels/growth"
 
 import type { Context, Growth } from "../levels"
 
-export type Input = {
-    context: Context,
-    owners: u32[]
-}
+export type Input = { context: Context, owners: u32[] }
 
 export type Output = Context
 
 export default function (in: Input): Output {
     const renewed: Growth[] = []
 
-    const values = loop({
-        index: 0,
-        renewed
-    }, {
+    const values = loop({ index: 0, renewed }, {
         while: state => state.index < in.owners.length,
         next: state => {
             const owner = in.owners[state.index]
             const type_id =
                 in.context.body.expressions.types[owner]
 
-            const loop_initial = {
-                slot: 0,
-                renewed: state.renewed
-            }
+            const loop_initial = { slot: 0, renewed: state.renewed }
 
-            const loop_scope = {
-                context: in.context,
-                owner,
-                type_id
-            }
+            const loop_scope = { context: in.context, owner, type_id }
 
             state.renewed = loop(loop_initial, {
                 while: slot => slot.slot <
@@ -60,15 +47,7 @@ export default function (in: Input): Output {
 
     return {
         ...in.context,
-        normalized: {
-            count: 0,
-            stored: null,
-            items: []
-        },
-        renewed: {
-            count: items.length,
-            stored: null,
-            items
-        }
+        normalized: { count: 0, stored: null, items: [] },
+        renewed: { count: items.length, stored: null, items }
     }
 }

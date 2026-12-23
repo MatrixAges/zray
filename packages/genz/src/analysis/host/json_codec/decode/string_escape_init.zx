@@ -14,25 +14,14 @@ export type Input = {
     buf_name: u8[]
 }
 
-export type Output = {
-    state: State,
-    buf: u32,
-    u8_t: u32
-}
+export type Output = { state: State, buf: u32, u8_t: u32 }
 
 export default function (in: Input): Output {
     const st0 = in.state
     const label = st0.source.label
 
-    const u8_t = primitive({
-        state: st0.context,
-        value: P.U8
-    })
-
-    const list_t = arrayListType({
-        state: u8_t.state,
-        target: u8_t.id
-    })
+    const u8_t = primitive({ state: st0.context, value: P.U8 })
+    const list_t = arrayListType({ state: u8_t.state, target: u8_t.id })
 
     const empty_lit = text({
         state: list_t.state,
@@ -40,10 +29,7 @@ export default function (in: Input): Output {
         value: empty_name.bytes
     })
 
-    const buf_id = identifier({
-        state: empty_lit.state,
-        name: in.buf_name
-    })
+    const buf_id = identifier({ state: empty_lit.state, name: in.buf_name })
 
     const prefix_slice = slice({
         state: buf_id.state,
@@ -61,10 +47,7 @@ export default function (in: Input): Output {
     const app_pre_raw = call({
         state: app_slice_fn.state,
         callee: app_slice_fn.id,
-        arguments: [
-            st0.source.allocator,
-            prefix_slice.id
-        ],
+        arguments: [st0.source.allocator, prefix_slice.id],
         fallible: false
     })
 
@@ -87,11 +70,7 @@ export default function (in: Input): Output {
         state: {
             ...st0,
             context: app_pre.state,
-            statements: evaluate({
-                state: b_buf,
-                value: app_pre.id,
-                discard: false
-            })
+            statements: evaluate({ state: b_buf, value: app_pre.id, discard: false })
         },
         buf: buf_id.id,
         u8_t: u8_t.id

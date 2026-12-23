@@ -67,11 +67,13 @@ export default function (in: Input): Output {
         reference: head.reference
     })
 
-    if (contains({
-        names: state.scratch.names,
-        start: head.fields,
-        name: selected.name.text
-    })) {
+    if (
+        contains({
+            names: state.scratch.names,
+            start: head.fields,
+            name: selected.name.text
+        })
+    ) {
         return fail({
             state,
             code: "name",
@@ -138,18 +140,11 @@ export default function (in: Input): Output {
 
     const child = frame({
         operation: Operation.Node,
-        name: {
-            text: "",
-            start: 0,
-            end: 0
-        },
+        name: { text: "", start: 0, end: 0 },
         reference: selected.value
     })
 
-    return {
-        ...waiting,
-        frames: waiting.frames.push(child).value
-    }
+    return { ...waiting, frames: waiting.frames.push(child).value }
 }
 
 function parseFieldAlignment(text: string): u32 {
@@ -157,11 +152,7 @@ function parseFieldAlignment(text: string): u32 {
         return 0
     }
 
-    const parsed = loop({
-        pos: 0,
-        value: 0,
-        ok: true
-    }, {
+    const parsed = loop({ pos: 0, value: 0, ok: true }, {
         while: cur => cur.ok && cur.pos < text.length,
         next: cur => {
             const ch = text[cur.pos]
@@ -201,9 +192,7 @@ function pushAlignment(req: {
     const needed = req.align_start + req.index
     const zero: u32 = 0
 
-    const padded = loop({
-        items: req.alignments
-    }, {
+    const padded = loop({ items: req.alignments }, {
         while: s => s.items.length < needed,
         next: s => {
             s.items = s.items.push(zero).value

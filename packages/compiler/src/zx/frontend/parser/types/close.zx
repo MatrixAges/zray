@@ -28,10 +28,7 @@ export default function (in: Input): Output {
             extra_data: flushed.extra_data
         },
         frames: frames,
-        control: {
-            ...in.control,
-            scratch: flushed.scratch
-        }
+        control: { ...in.control, scratch: flushed.scratch }
     }
 
     const completed = addNode({
@@ -43,8 +40,5 @@ export default function (in: Input): Output {
         count: frame.count
     })
 
-    return consume({
-        state: completed,
-        phase: Phase.Suffix
-    })
+    return consume({ state: completed, phase: Phase.Suffix })
 }

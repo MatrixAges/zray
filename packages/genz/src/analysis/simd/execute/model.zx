@@ -14,15 +14,9 @@ export type Input = {
     list_selection: ListSelection
 }
 
-export type Output = {
-    emit: EmitState,
-    root?: u32
-}
+export type Output = { emit: EmitState, root?: u32 }
 
-export type Scoped = Input & {
-    reusable?: bool,
-    scratch?: bool
-}
+export type Scoped = Input & { reusable?: bool, scratch?: bool }
 
 export type Literals = {
     nodes: Node[],
@@ -32,11 +26,7 @@ export type Literals = {
     vector_complete: bool
 }
 
-export type Host = {
-    emit: EmitState,
-    state_active: bool,
-    selected: bool[]
-}
+export type Host = { emit: EmitState, state_active: bool, selected: bool[] }
 
 export type CursorInput = Scoped.Omit("emit")
 
@@ -49,23 +39,11 @@ export type Cursor = {
     literals?: Literals
 }
 
-export type Work = {
-    cursor: Cursor,
-    child: u32,
-    consumer_pending?: ConsumerPending
-}
+export type Work = { cursor: Cursor, child: u32, consumer_pending?: ConsumerPending }
 
-export type Receipt = {
-    emit: EmitState,
-    work: Work,
-    value: u32
-}
+export type Receipt = { emit: EmitState, work: Work, value: u32 }
 
-export type Dispatch = {
-    emit: EmitState,
-    work?: Work,
-    root?: u32
-}
+export type Dispatch = { emit: EmitState, work?: Work, root?: u32 }
 
 export type Request = {
     emit: EmitState,
@@ -75,9 +53,7 @@ export type Request = {
     receipt?: Receipt.Omit("emit")
 }
 
-export type Response = Dispatch & {
-    consumer?: ConsumerOutcome
-}
+export type Response = Dispatch & { consumer?: ConsumerOutcome }
 
 export type Emit = {
     emit: EmitState,

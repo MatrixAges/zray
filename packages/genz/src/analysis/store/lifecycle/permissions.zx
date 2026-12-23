@@ -8,11 +8,7 @@ export default function (in: Input): Output {
     const objects = in.source.objects
     const changes = in.changes
 
-    const initial: Work = {
-        context: in.context,
-        statements: in.statements,
-        index: 0
-    }
+    const initial: Work = { context: in.context, statements: in.statements, index: 0 }
 
     const result = loop(initial, {
         while: current =>
@@ -41,9 +37,5 @@ export default function (in: Input): Output {
         }
     })
 
-    return {
-        ...in,
-        context: result.context,
-        statements: result.statements
-    }
+    return { ...in, context: result.context, statements: result.statements }
 }

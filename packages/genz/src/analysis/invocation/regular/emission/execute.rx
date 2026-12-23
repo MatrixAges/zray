@@ -14,90 +14,55 @@
     <If on={$ctx.build.request}>
         <Call
             fn="@/analysis/functions/requests/enqueue"
-            in={{
-                id: $in.target.id,
-                variant: Requests.Variant.Regular
-            }}
+            in={{ id: $in.target.id, variant: Requests.Variant.Regular }}
         />
 
         <Task name="after_req" out={$ctx.emitPublish}>
             <Call
                 fn="@/analysis/functions/requests/enqueue.emitPublish"
-                in={{
-                    state: $in.emit,
-                    publication: {
-                        function_request: $ctx.enqueue
-                    }
-                }}
+                in={{ state: $in.emit, publication: { function_request: $ctx.enqueue } }}
             />
         </Task>
 
         <Call
             fn="publish"
-            in={{
-                emit: $ctx.task.after_req.state,
-                output: $ctx.build
-            }}
+            in={{ emit: $ctx.task.after_req.state, output: $ctx.build }}
         />
 
         <Call
             fn="@/analysis/functions/publish_effects"
-            in={{
-                allocation: $in.scratch.is_null,
-                io: $in.io,
-                process: $in.process
-            }}
+            in={{ allocation: $in.scratch.is_null, io: $in.io, process: $in.process }}
         />
 
         <Call
             fn="@/analysis/functions/publish_effects.emitPublish"
             in={{
                 state: $ctx.publish.emit,
-                publication: {
-                    effects: $ctx.publish_effects
-                }
+                publication: { effects: $ctx.publish_effects }
             }}
         />
 
         <Return
-            value={{
-                emit: $ctx.emitPublish.state,
-                root: $ctx.publish.root
-            }}
+            value={{ emit: $ctx.emitPublish.state, root: $ctx.publish.root }}
         />
     </If>
 
     <Call
         fn="publish"
-        in={{
-            emit: $in.emit,
-            output: $ctx.build
-        }}
+        in={{ emit: $in.emit, output: $ctx.build }}
     />
 
     <Call
         fn="@/analysis/functions/publish_effects"
-        in={{
-            allocation: $in.scratch.is_null,
-            io: $in.io,
-            process: $in.process
-        }}
+        in={{ allocation: $in.scratch.is_null, io: $in.io, process: $in.process }}
     />
 
     <Call
         fn="@/analysis/functions/publish_effects.emitPublish"
-        in={{
-            state: $ctx.publish.emit,
-            publication: {
-                effects: $ctx.publish_effects
-            }
-        }}
+        in={{ state: $ctx.publish.emit, publication: { effects: $ctx.publish_effects } }}
     />
 
     <Return
-        value={{
-            emit: $ctx.emitPublish.state,
-            root: $ctx.publish.root
-        }}
+        value={{ emit: $ctx.emitPublish.state, root: $ctx.publish.root }}
     />
 </Module>

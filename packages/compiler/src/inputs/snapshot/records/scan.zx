@@ -11,11 +11,7 @@ export type Output = bool
 export default function (in: Input): Output {
     const [payload, observed, now] = in
 
-    return loop({
-        index: 0,
-        offset: header_width,
-        valid: true
-    }, {
+    return loop({ index: 0, offset: header_width, valid: true }, {
         while: state => state.valid && state.index < observed.length,
         next: state => {
             if (payload.length - state.offset < row_width) {
@@ -32,11 +28,7 @@ export default function (in: Input): Output {
                     const path = memory.borrowU8Range(payload, path_at, length)
 
                     state.valid = bytes.equals(path, expected.path.bytes) &&
-                        check({
-                            fields,
-                            observed: expected,
-                            now
-                        })
+                        check({ fields, observed: expected, now })
 
                     state.offset = path_at + length
                     state.index += 1

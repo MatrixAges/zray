@@ -6,19 +6,12 @@
     <If on={$in.deferred}>
         <Call
             fn="reads"
-            in={{
-                enabled: true,
-                before: [],
-                after: $in.result.reads
-            }}
+            in={{ enabled: true, before: [], after: $in.result.reads }}
         />
 
         <Call
             fn="settlement_result"
-            in={[
-                $in.result,
-                $ctx.reads
-            ]}
+            in={[$in.result, $ctx.reads]}
         />
 
         <Return value={$ctx.settlement_result} />
@@ -26,10 +19,7 @@
 
     <Call
         fn="settlement_result"
-        in={[
-            $in.result,
-            null
-        ]}
+        in={[$in.result, null]}
     />
 
     <Return value={$ctx.settlement_result} />

@@ -46,10 +46,7 @@ export default function (in: Input): Output {
     const iter_first: u64 = in.plan.first[iter_root]
     const iter_end: u64 = in.plan.first[iter_root + 1]
 
-    const iter_safe = loop({
-        index: iter_first,
-        safe: true
-    }, {
+    const iter_safe = loop({ index: iter_first, safe: true }, {
         while: state => state.safe && state.index < iter_end,
         next: state => {
             const lo: u64 = scope.sites.lo[state.index]
@@ -71,10 +68,7 @@ export default function (in: Input): Output {
     const cond_first: u64 = in.plan.first[in.cond_sym]
     const cond_end: u64 = in.plan.first[in.cond_sym + 1]
 
-    const cond_safe = loop({
-        index: cond_first,
-        safe: true
-    }, {
+    const cond_safe = loop({ index: cond_first, safe: true }, {
         while: state => state.safe && state.index < cond_end,
         next: state => {
             const lo: u64 = scope.sites.lo[state.index]
@@ -114,10 +108,7 @@ export default function (in: Input): Output {
     const param_first: u64 = in.plan.first[in.param_sym]
     const param_end: u64 = in.plan.first[in.param_sym + 1]
 
-    return loop({
-        index: param_first,
-        safe: true
-    }, {
+    return loop({ index: param_first, safe: true }, {
         while: state => state.safe && state.index < param_end,
         next: state => {
             const lo: u64 = scope.sites.lo[state.index]

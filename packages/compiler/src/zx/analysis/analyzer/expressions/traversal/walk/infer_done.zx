@@ -27,10 +27,7 @@ export type Input = {
     frame: WalkFrame
 }
 
-export type Output = {
-    state: Prepared,
-    value_type: u32
-}
+export type Output = { state: Prepared, value_type: u32 }
 
 export default function (in: Input): Output {
     const direct = expectedField({
@@ -40,10 +37,7 @@ export default function (in: Input): Output {
     })
 
     if (direct.is_not_null) {
-        return {
-            state: in.state,
-            value_type: direct
-        }
+        return { state: in.state, value_type: direct }
     }
 
     const probe_frame = constructObject({
@@ -136,11 +130,7 @@ export default function (in: Input): Output {
 
                 const tid: u32? = match {
                     hinted.is_not_null => hinted,
-                    _ => literal({
-                        source: in.source,
-                        left: arg,
-                        right: arg
-                    }),
+                    _ => literal({ source: in.source, left: arg, right: arg }),
                 }
 
                 if (tid.is_null && node.kind == ExprKind.Number) {
@@ -148,16 +138,10 @@ export default function (in: Input): Output {
                 } else if (tid.is_not_null) {
                     const cur = c.candidate
 
-                    if (cur.is_null || widens({
-                        from: cur,
-                        to: tid
-                    })) {
+                    if (cur.is_null || widens({ from: cur, to: tid })) {
                         c.candidate = tid
                     } else if (cur != tid) {
-                        const t_r = row({
-                            tables,
-                            id: tid
-                        })
+                        const t_r = row({ tables, id: tid })
 
                         if (t_r.kind == Kind.Optional && t_r.first == cur) {
                             c.candidate = tid
@@ -178,10 +162,7 @@ export default function (in: Input): Output {
 
     const is_already_optional =
         resolved_base.is_not_null &&
-        row({
-            tables,
-            id: resolved_base
-        }).kind == Kind.Optional
+        row({ tables, id: resolved_base }).kind == Kind.Optional
 
     const restored_state = trimActive({
         probe: scanned.probe,
@@ -190,10 +171,7 @@ export default function (in: Input): Output {
     })
 
     if (restored_state.diagnostic.message.is_not_empty) {
-        return {
-            state: restored_state,
-            value_type: 0
-        }
+        return { state: restored_state, value_type: 0 }
     }
 
     if (resolved_base.is_null) {
@@ -213,10 +191,7 @@ export default function (in: Input): Output {
     }
 
     if (!combined.saw_null || is_already_optional) {
-        return {
-            state: restored_state,
-            value_type: resolved_base
-        }
+        return { state: restored_state, value_type: resolved_base }
     }
 
     const opt = construct({
@@ -227,17 +202,11 @@ export default function (in: Input): Output {
             second: 0,
             label: "",
             children: [],
-            fields: {
-                names: [],
-                types: []
-            },
+            fields: { names: [], types: [] },
             names: []
         },
         span: in.frame.span
     })
 
-    return {
-        state: opt.state,
-        value_type: opt.id
-    }
+    return { state: opt.state, value_type: opt.id }
 }

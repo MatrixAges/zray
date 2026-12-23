@@ -20,20 +20,13 @@
     <If on={$ctx.step.value.is_not_null}>
         <Call
             module="publish_row"
-            in={{
-                cursor: $in.omit("emit"),
-                step: $ctx.step,
-                value: $ctx.step.value
-            }}
+            in={{ cursor: $in.omit("emit"), step: $ctx.step, value: $ctx.step.value }}
         />
 
         <Return value={$ctx.publish_row} />
     </If>
 
     <Return
-        value={{
-            ...$in.omit("emit"),
-            emit: $ctx.step.emit
-        }}
+        value={{ ...$in.omit("emit"), emit: $ctx.step.emit }}
     />
 </Module>

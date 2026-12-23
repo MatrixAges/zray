@@ -44,20 +44,12 @@
 
         <Call
             fn="thread_plan"
-            in={{
-                context: $in.statement.context,
-                source: $ctx.result_source.source
-            }}
+            in={{ context: $in.statement.context, source: $ctx.result_source.source }}
         />
 
         <If on={$ctx.thread_plan.is_not_null && $in.receipt.is_null}>
             <Return
-                value={{
-                    emit: $in.emit,
-                    work: {
-                        expression: $ctx.thread_plan
-                    }
-                }}
+                value={{ emit: $in.emit, work: { expression: $ctx.thread_plan } }}
             />
         </If>
 
@@ -112,10 +104,7 @@
                 value={{
                     emit: $in.emit,
                     work: {
-                        expression: {
-                            id: $ctx.result_source.source,
-                            layout: false
-                        }
+                        expression: { id: $ctx.result_source.source, layout: false }
                     }
                 }}
             />
@@ -230,9 +219,6 @@
     />
 
     <Return
-        value={{
-            emit: $ctx.lower_result.emit,
-            body: $ctx.lower_result.omit("emit")
-        }}
+        value={{ emit: $ctx.lower_result.emit, body: $ctx.lower_result.omit("emit") }}
     />
 </Module>

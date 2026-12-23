@@ -24,10 +24,7 @@
 
             <Call
                 fn="../complete"
-                in={{
-                    walk: $in,
-                    visit: $ctx.unavailable
-                }}
+                in={{ walk: $in, visit: $ctx.unavailable }}
             />
 
             <Return value={$ctx.complete} />
@@ -71,12 +68,7 @@
         <If on={$ctx.register_physical.status == State.PhysicalRegistration.SamePath}>
             <Call
                 fn="../complete"
-                in={{
-                    walk: $in,
-                    visit: {
-                        readiness: State.Readiness.Skipped
-                    }
-                }}
+                in={{ walk: $in, visit: { readiness: State.Readiness.Skipped } }}
             />
 
             <Return value={$ctx.complete} />
@@ -102,18 +94,11 @@
         </If>
 
         <Return
-            value={{
-                ...$in,
-                phase: Collection.Phase.Read,
-                waiting: true
-            }}
+            value={{ ...$in, phase: Collection.Phase.Read, waiting: true }}
         />
     </If>
 
     <Return
-        value={{
-            ...$in,
-            phase: Collection.Phase.Done
-        }}
+        value={{ ...$in, phase: Collection.Phase.Done }}
     />
 </Module>

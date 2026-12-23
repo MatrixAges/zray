@@ -59,10 +59,7 @@ export default function pbkdf2Sha256(in: Input): Output {
     const init_out: u8[] = Array.withCapacity(total_len)
     const first_idx: u32 = 1
 
-    return loop({
-        out: init_out,
-        block_idx: first_idx
-    }, {
+    return loop({ out: init_out, block_idx: first_idx }, {
         while: s => s.out.length < total_len,
         next: s => {
             const dk =
@@ -80,11 +77,7 @@ function deriveBlock(key: Hmac256Key, first_ctx: Sha256Ctx, iterations: u32): Di
     const inner1 = sha256Finish(first_ctx)
     const u1 = digestRound(key.opad, inner1)
 
-    return loop({
-        u: u1,
-        t: u1,
-        iter: 1
-    }, {
+    return loop({ u: u1, t: u1, iter: 1 }, {
         while: s => s.iter < iterations,
         next: s => {
             const inner = digestRound(key.ipad, s.u)

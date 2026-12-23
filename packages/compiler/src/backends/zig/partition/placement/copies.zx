@@ -13,10 +13,7 @@ export type Input = {
 export type Output = File[]
 
 export default function (in: Input): Output {
-    return loop({
-        scope: 0,
-        files: in.bodies
-    }, {
+    return loop({ scope: 0, files: in.bodies }, {
         while: state => state.scope < in.scopes.length,
         next: state => {
             const present = state.scope < in.prefixes.length

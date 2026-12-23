@@ -3,10 +3,7 @@ import type { BodyGroup as Input, File } from "./model"
 export type Output = File[]
 
 export default function (in: Input): Output {
-    return loop({
-        index: 0,
-        items: in.output
-    }, {
+    return loop({ index: 0, items: in.output }, {
         while: state => state.index < in.rows.length,
         next: state => {
             const callee: u64 = in.rows[state.index]
@@ -17,10 +14,7 @@ export default function (in: Input): Output {
             }
             const source = in.files.bodies[callee].source
 
-            state.items = state.items.push({
-                path,
-                source
-            }).value
+            state.items = state.items.push({ path, source }).value
             state.index += 1
         },
         return: state => state.items

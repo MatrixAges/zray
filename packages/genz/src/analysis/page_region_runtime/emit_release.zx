@@ -22,10 +22,7 @@ import {
 import type { State } from "../map_runtime/declarations/model"
 import type { Prepared } from "./prepare"
 
-export type Input = {
-    state: State,
-    syms: Prepared
-}
+export type Input = { state: State, syms: Prepared }
 
 export type Output = State
 
@@ -39,11 +36,7 @@ export default function (in: Input): Output {
     const pre = { ...s, context: ret_unit }
     const body_start = stmtPos(pre)
 
-    const len_fld = field({
-        state: pre.context,
-        target: p.self_id,
-        name: "length".bytes
-    })
+    const len_fld = field({ state: pre.context, target: p.self_id, name: "length".bytes })
 
     const is_zero = binary({
         state: len_fld.state,

@@ -1,24 +1,15 @@
 import { cpu_flag, optimize_flag, target_flag } from "./const"
 
-export type Spec = {
-    optimize: string,
-    target?: string,
-    cpu?: string
-}
+export type Spec = { optimize: string, target?: string, cpu?: string }
 
-export type Input = {
-    spec: Spec
-}
+export type Input = { spec: Spec }
 
 export type Output = string[]
 
 export default function (in: Input): Output {
     const { spec } = in
 
-    const base: string[] = [
-        optimize_flag,
-        spec.optimize
-    ]
+    const base: string[] = [optimize_flag, spec.optimize]
 
     const with_target: string[] = match {
         spec.target.is_null => base,

@@ -3,10 +3,7 @@
     <Type from="prefix" as="Prefix" />
 
     <Args
-        in={{
-            program: IR.Program,
-            details: bool
-        }}
+        in={{ program: IR.Program, details: bool }}
         out={Prefix.VerificationResult}
     />
 
@@ -14,32 +11,22 @@
 
     <If on={$ctx.validate.is_null}>
         <Return
-            value={{
-                valid: false
-            }}
+            value={{ valid: false }}
         />
     </If>
 
     <If on={$in.details}>
         <Call
             fn="prefix"
-            in={{
-                context: $in.program.context,
-                stores_owned: $ctx.validate == true
-            }}
+            in={{ context: $in.program.context, stores_owned: $ctx.validate == true }}
         />
 
         <Return
-            value={{
-                valid: true,
-                verified: $ctx.prefix
-            }}
+            value={{ valid: true, verified: $ctx.prefix }}
         />
     </If>
 
     <Return
-        value={{
-            valid: true
-        }}
+        value={{ valid: true }}
     />
 </Module>

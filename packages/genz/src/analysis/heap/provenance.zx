@@ -62,11 +62,7 @@ export default function (in: Input): Output {
                 })
 
                 if (root_cleared.is_not_empty) {
-                    const applied_root = loop({
-                        flags: s.flags,
-                        changed: false,
-                        i: 0
-                    }, {
+                    const applied_root = loop({ flags: s.flags, changed: false, i: 0 }, {
                         while: a => a.i < root_cleared.length,
                         next: a => {
                             const pos: u64 = root_cleared[a.i]
@@ -145,11 +141,7 @@ export default function (in: Input): Output {
     })
 }
 
-function buildSlots(
-    arg: Input,
-    defs: ProgramDefs,
-    alloc_types: bool[]
-): HeapProvenance {
+function buildSlots(arg: Input, defs: ProgramDefs, alloc_types: bool[]): HeapProvenance {
     const { program, boundaries, local, values, selected } = arg
 
     const n = program.functions.expressions.length
@@ -260,11 +252,7 @@ function checkUnit(arg: CheckUnitInput): u32[] {
 
                                 if (!ok) {
                                     ps.cleared =
-                                        ps.cleared.push(
-                                            integers.narrow(
-                                                ps.pos
-                                            )
-                                        ).value
+                                        ps.cleared.push(integers.narrow(ps.pos)).value
                                 }
                             }
 

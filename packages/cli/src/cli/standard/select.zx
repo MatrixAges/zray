@@ -21,19 +21,10 @@ export default function (in: Input): Output {
     const additions: Addition[] = []
 
     if (required.is_empty) {
-        return {
-            status: Status.Selected,
-            additions
-        }
+        return { status: Status.Selected, additions }
     }
 
-    return loop({
-        index: 0,
-        plan: {
-            status: Status.Selected,
-            additions
-        }
-    }, {
+    return loop({ index: 0, plan: { status: Status.Selected, additions } }, {
         while: state =>
             state.index < catalog.count && state.plan.status == Status.Selected,
         next: state => {
@@ -42,17 +33,15 @@ export default function (in: Input): Output {
 
             const required_root = required.includes(name)
 
-            if (required_root && !existing({
-                configured,
-                additions: state.plan.additions,
-                name
-            })) {
+            if (
+                required_root && !existing({
+                    configured,
+                    additions: state.plan.additions,
+                    name
+                })
+            ) {
                 const path =
-                    (memory.readTextColumn(
-                        catalog.paths,
-                        state.index,
-                        false
-                    ).or_empty)
+                    (memory.readTextColumn(catalog.paths, state.index, false).or_empty)
 
                 if (name == standard_module) {
                     const reserved = existing({
@@ -71,10 +60,7 @@ export default function (in: Input): Output {
                         state.plan.additions = state.plan.additions.push({
                             name,
                             path,
-                            dependencies: [
-                                sha256_backend,
-                                bytes_dependency
-                            ]
+                            dependencies: [sha256_backend, bytes_dependency]
                         }).value
 
                         state.plan.additions = state.plan.additions.push({

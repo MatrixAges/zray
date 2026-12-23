@@ -114,20 +114,17 @@ function emitInvokeCall(req: Output): Output {
 
             const sc = open(c.stmts)
             const esc = open(sc.state)
-            const e1 = evaluate(
-                { state: esc.state, value: try_call.id, discard: false }
-            )
+            const e1 = evaluate({ state: esc.state, value: try_call.id, discard: false })
             const e2 = result({ state: e1, value: null })
-            const after_err = branch(
-                { scope: { ...esc, state: e2 }, condition: err_id.id }
-            )
-            const p1 = evaluate(
-                {
-                    state: after_err,
-                    value: plain_call.id,
-                    discard: false
-                }
-            )
+            const after_err = branch({
+                scope: { ...esc, state: e2 },
+                condition: err_id.id
+            })
+            const p1 = evaluate({
+                state: after_err,
+                value: plain_call.id,
+                discard: false
+            })
             const p2 = result({ state: p1, value: null })
             c.ctx = plain_call.state
             c.stmts = branch({ scope: { ...sc, state: p2 }, condition: cond.id })

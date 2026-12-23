@@ -19,19 +19,10 @@ export default function (in: Input): Output {
     }
 
     if (request.coverage.stopped) {
-        return {
-            truth: request.truth
-        }
+        return { truth: request.truth }
     }
 
-    const next = record({
-        remaining: request.coverage.remaining,
-        label: request.truth
-    })
+    const next = record({ remaining: request.coverage.remaining, label: request.truth })
 
-    return {
-        truth: request.truth,
-        stopped: next.stopped,
-        remaining: next.remaining
-    }
+    return { truth: request.truth, stopped: next.stopped, remaining: next.remaining }
 }

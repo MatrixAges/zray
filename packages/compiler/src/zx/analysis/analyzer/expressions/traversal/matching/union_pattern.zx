@@ -28,15 +28,9 @@ export default function (in: Input): Output {
     const arm = in.source.tree.arms[frame.arms[frame.index]]
     const pat = in.source.tree.nodes[arm.condition]
 
-    const tables = {
-        base: in.state.types.context.base,
-        delta: in.state.types.delta
-    }
+    const tables = { base: in.state.types.context.base, delta: in.state.types.delta }
 
-    const target = row({
-        tables,
-        id: frame.subject_type
-    })
+    const target = row({ tables, id: frame.subject_type })
 
     const is_enum = target.kind == Kind.Enumeration
 

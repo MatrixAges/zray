@@ -24,10 +24,7 @@
     <If on={$in.source.deferred}>
         <Call
             fn="grow"
-            in={{
-                ...$in,
-                mode: Update.Mode.Copy
-            }}
+            in={{ ...$in, mode: Update.Mode.Copy }}
         />
 
         <If on={$in.source.transfer}>
@@ -53,10 +50,7 @@
         <Call
             fn="select"
             in={{
-                source: {
-                    ...$in.source,
-                    transfer: true
-                },
+                source: { ...$in.source, transfer: true },
                 context: $ctx.duplicate.context,
                 first: $ctx.duplicate.omit("context"),
                 plain: null
@@ -75,10 +69,7 @@
     <If on={$in.source.selected}>
         <Call
             fn="grow"
-            in={{
-                ...$in,
-                mode: Update.Mode.Reserve
-            }}
+            in={{ ...$in, mode: Update.Mode.Reserve }}
         />
 
         <If on={$in.source.grow && $in.source.transfer}>
@@ -101,10 +92,7 @@
 
         <Call
             fn="duplicate"
-            in={{
-                source: $in.source,
-                context: $ctx.grow.context
-            }}
+            in={{ source: $in.source, context: $ctx.grow.context }}
         />
 
         <Call
@@ -123,10 +111,7 @@
     <If on={$in.source.grow}>
         <Call
             fn="grow"
-            in={{
-                ...$in,
-                mode: Update.Mode.Reserve
-            }}
+            in={{ ...$in, mode: Update.Mode.Reserve }}
         />
 
         <Return value={$ctx.grow} />

@@ -29,26 +29,11 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const dst = identifier({
-        state: in.context,
-        name: dst_name.bytes
-    })
+    const dst = identifier({ state: in.context, name: dst_name.bytes })
+    const src = identifier({ state: dst.state, name: src_name.bytes })
+    const writable = identifier({ state: src.state, name: writable_name.bytes })
 
-    const src = identifier({
-        state: dst.state,
-        name: src_name.bytes
-    })
-
-    const writable = identifier({
-        state: src.state,
-        name: writable_name.bytes
-    })
-
-    const src_ty = builtin({
-        state: writable.state,
-        name: F.TypeOf,
-        arguments: [src.id]
-    })
+    const src_ty = builtin({ state: writable.state, name: F.TypeOf, arguments: [src.id] })
 
     const src_ti = builtin({
         state: src_ty.state,
@@ -56,29 +41,11 @@ export default function (in: Input): Output {
         arguments: [src_ty.id]
     })
 
-    const dst_ti = builtin({
-        state: src_ti.state,
-        name: F.TypeInfo,
-        arguments: [dst.id]
-    })
+    const dst_ti = builtin({ state: src_ti.state, name: F.TypeInfo, arguments: [dst.id] })
 
-    const ptr_lit = text({
-        state: dst_ti.state,
-        kind: K.EnumLiteral,
-        value: "pointer"
-    })
-
-    const one_lit = text({
-        state: ptr_lit.state,
-        kind: K.EnumLiteral,
-        value: "one"
-    })
-
-    const arr_lit = text({
-        state: one_lit.state,
-        kind: K.EnumLiteral,
-        value: "array"
-    })
+    const ptr_lit = text({ state: dst_ti.state, kind: K.EnumLiteral, value: "pointer" })
+    const one_lit = text({ state: ptr_lit.state, kind: K.EnumLiteral, value: "one" })
+    const arr_lit = text({ state: one_lit.state, kind: K.EnumLiteral, value: "array" })
 
     const struct_lit = text({
         state: arr_lit.state,
@@ -93,17 +60,8 @@ export default function (in: Input): Output {
         right: ptr_lit.id
     })
 
-    const src_ptr = field({
-        state: src_is_ptr.state,
-        target: src_ti.id,
-        name: "pointer"
-    })
-
-    const src_ptr_sz = field({
-        state: src_ptr.state,
-        target: src_ptr.id,
-        name: "size"
-    })
+    const src_ptr = field({ state: src_is_ptr.state, target: src_ti.id, name: "pointer" })
+    const src_ptr_sz = field({ state: src_ptr.state, target: src_ptr.id, name: "size" })
 
     const src_ptr_one = binary({
         state: src_ptr_sz.state,
@@ -146,10 +104,7 @@ export default function (in: Input): Output {
     })
 
     const dp = dstPtrPreds({
-        state: {
-            ...in,
-            context: src_unwrap_ok.state
-        },
+        state: { ...in, context: src_unwrap_ok.state },
         dst_ti: dst_ti.id,
         src_unwrap_ok: src_unwrap_ok.id
     })

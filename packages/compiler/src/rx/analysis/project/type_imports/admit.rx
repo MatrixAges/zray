@@ -7,19 +7,13 @@
 
     <If on={$in.target == Call.Target.Native}>
         <Return
-            value={{
-                status: Import.Status.Native,
-                index: null
-            }}
+            value={{ status: Import.Status.Native, index: null }}
         />
     </If>
 
     <If on={$in.target == Call.Target.Compiled}>
         <Return
-            value={{
-                status: Import.Status.NonSource,
-                index: null
-            }}
+            value={{ status: Import.Status.NonSource, index: null }}
         />
     </If>
 
@@ -27,26 +21,17 @@
 
     <If on={$ctx.resolve.kind != Source.Kind.ZX}>
         <Return
-            value={{
-                status: Import.Status.NonSource,
-                index: null
-            }}
+            value={{ status: Import.Status.NonSource, index: null }}
         />
     </If>
 
     <If on={$ctx.resolve.signature.is_null}>
         <Return
-            value={{
-                status: Import.Status.MissingSignature,
-                index: null
-            }}
+            value={{ status: Import.Status.MissingSignature, index: null }}
         />
     </If>
 
     <Return
-        value={{
-            status: Import.Status.Resolved,
-            index: $ctx.resolve.signature
-        }}
+        value={{ status: Import.Status.Resolved, index: $ctx.resolve.signature }}
     />
 </Module>

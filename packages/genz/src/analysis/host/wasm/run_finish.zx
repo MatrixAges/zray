@@ -7,17 +7,10 @@ import { run_name } from "./const"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const void_type = primitive({
-        state: in.tree.ast.context,
-        value: P.Void
-    })
+    const void_type = primitive({ state: in.tree.ast.context, value: P.Void })
 
     const return_type = errorUnion({
-        state: {
-            ...in.tree,
-            ast.context: void_type.state,
-            extra: in.tree.extra
-        },
+        state: { ...in.tree, ast.context: void_type.state, extra: in.tree.extra },
         payload: void_type.id,
         inferred: true
     })
@@ -39,8 +32,5 @@ export default function (in: Input): Output {
         abi_export: false
     })
 
-    return {
-        ...in,
-        tree: declared
-    }
+    return { ...in, tree: declared }
 }

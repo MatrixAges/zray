@@ -10,9 +10,7 @@ import write from "./write"
 
 import type { Branches, Cases as Output, Input as Selection } from "./model"
 
-export type Input = Selection.Pick("tree", "units", "facts") & {
-    branches: Branches
-}
+export type Input = Selection.Pick("tree", "units", "facts") & { branches: Branches }
 
 export default function (in: Input): Output {
     const { tree, units, facts, branches } = in
@@ -31,14 +29,7 @@ export default function (in: Input): Output {
             const fallback = integers.andBits(flags, mask).is_not_zero
             const attribute: u8[]? = match {
                 fallback => null,
-                _ => find({
-                    layout,
-                    node: node([
-                        tree,
-                        slot
-                    ]),
-                    key: result_value
-                })
+                _ => find({ layout, node: node([tree, slot]), key: result_value })
             }
 
             values = write({

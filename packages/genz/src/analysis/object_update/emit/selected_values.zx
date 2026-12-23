@@ -14,10 +14,7 @@ export default function (in: Input): Output {
     if (in.nested.is_not_null) {
         const empty: u32[] = []
 
-        const positions = loop({
-            positions: empty,
-            index: 0
-        }, {
+        const positions = loop({ positions: empty, index: 0 }, {
             while: cur => cur.index < in.values.length,
             next: cur => {
                 cur.positions = cur.positions.push(integers.narrow(cur.index)).value
@@ -26,11 +23,7 @@ export default function (in: Input): Output {
             return: cur => cur.positions
         })
 
-        return {
-            indices: [],
-            positions,
-            values: in.values
-        }
+        return { indices: [], positions, values: in.values }
     }
 
     const { positions } = in.change
@@ -39,9 +32,5 @@ export default function (in: Input): Output {
         return null
     }
 
-    return {
-        indices: in.field_indices,
-        positions,
-        values: in.values
-    }
+    return { indices: in.field_indices, positions, values: in.values }
 }

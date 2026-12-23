@@ -10,9 +10,7 @@
 
     <If on={$ctx.source.is_null}>
         <Return
-            value={{
-                status: Installation.Status.WorkspaceChangedDuringInstall
-            }}
+            value={{ status: Installation.Status.WorkspaceChangedDuringInstall }}
         />
     </If>
 
@@ -23,25 +21,17 @@
 
     <Call
         fn="mapping"
-        in={{
-            paths: $in.paths,
-            digest: $ctx.lock_digest
-        }}
+        in={{ paths: $in.paths, digest: $ctx.lock_digest }}
     />
 
     <Call
         fn="size"
-        in={[
-            $ctx.source,
-            $ctx.mapping
-        ]}
+        in={[$ctx.source, $ctx.mapping]}
     />
 
     <If on={$ctx.size}>
         <Return
-            value={{
-                status: Installation.Status.PackageInstallationTooLarge
-            }}
+            value={{ status: Installation.Status.PackageInstallationTooLarge }}
         />
     </If>
 
@@ -67,17 +57,12 @@
 
         <Call
             fn="../effects.equals"
-            in={[
-                $ctx.read_file,
-                $ctx.artifacts.lock.data
-            ]}
+            in={[$ctx.read_file, $ctx.artifacts.lock.data]}
         />
 
         <If on={!$ctx.equals}>
             <Return
-                value={{
-                    status: Installation.Status.LockChangedDuringInstall
-                }}
+                value={{ status: Installation.Status.LockChangedDuringInstall }}
             />
         </If>
 
@@ -90,9 +75,6 @@
     </If>
 
     <Return
-        value={{
-            status: Installation.Status.Installed,
-            count: $in.paths.length
-        }}
+        value={{ status: Installation.Status.Installed, count: $in.paths.length }}
     />
 </Module>

@@ -10,10 +10,7 @@ import type { PrivateFunction } from "../../../zx/frontend/parser/syntax/model"
 import type { Span } from "../../source"
 import type { Header, Issue } from "./model"
 
-export type Input = {
-    source: u8[],
-    header: Header
-}
+export type Input = { source: u8[], header: Header }
 
 export type Output = Issue?
 
@@ -34,10 +31,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const names = loop({
-        row: 0,
-        issue: empty
-    }, {
+    const names = loop({ row: 0, issue: empty }, {
         while: state => state.issue.is_null && state.row < header.imports.length,
         next: state => {
             const item = header.imports[state.row]
@@ -48,10 +42,7 @@ export default function (in: Input): Output {
                 _ => NameKind.TypeDecl
             }
 
-            state.issue = loop({
-                row: item.first,
-                issue: state.issue
-            }, {
+            state.issue = loop({ row: item.first, issue: state.issue }, {
                 while: names =>
                     names.issue.is_null && names.row < item.first + item.count,
                 next: names => {
@@ -92,11 +83,7 @@ export default function (in: Input): Output {
     }
 
     const const_idx = header.constants.findIndex(
-        item => binding({
-            source,
-            span: item.name,
-            kind: NameKind.Value
-        }).is_not_null
+        item => binding({ source, span: item.name, kind: NameKind.Value }).is_not_null
     )
 
     if (const_idx.is_not_null) {
@@ -163,10 +150,7 @@ function privateFunctionIssue(
 
     const empty: Issue? = null
 
-    return loop({
-        row: 0,
-        issue: empty
-    }, {
+    return loop({ row: 0, issue: empty }, {
         while: state => state.issue.is_null && state.row < params.length,
         next: state => {
             const span = params[state.row].name
@@ -175,11 +159,7 @@ function privateFunctionIssue(
             if (reserved.is_not_null) {
                 state.issue = reserved
             } else {
-                state.issue = binding({
-                    source,
-                    span,
-                    kind: NameKind.Value
-                })
+                state.issue = binding({ source, span, kind: NameKind.Value })
             }
             state.row += 1
         },
@@ -250,9 +230,5 @@ function reservedParameterIssue(source: u8[], span: Span): Issue? {
         return null
     }
 
-    return {
-        span,
-        naming: true,
-        message
-    }
+    return { span, naming: true, message }
 }

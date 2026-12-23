@@ -14,22 +14,13 @@ export default function (in: Input): Output {
     const edges = countEdges(routes)
     const empty: Entry[] = []
 
-    return loop({
-        index: 0,
-        entries: empty
-    }, {
+    return loop({ index: 0, entries: empty }, {
         while: state => state.index <= edges,
         next: state => {
             const own = state.index == edges
             const edge = match own {
-                true => ({
-                    target: owner,
-                    name: in.name
-                }),
-                _ => edgeAt({
-                    routes,
-                    index: state.index
-                })
+                true => ({ target: owner, name: in.name }),
+                _ => edgeAt({ routes, index: state.index })
             }
 
             const items = publishGroup({
@@ -38,10 +29,7 @@ export default function (in: Input): Output {
                 name: edge.name
             })
 
-            state.entries = appendEntries({
-                target: state.entries,
-                items
-            })
+            state.entries = appendEntries({ target: state.entries, items })
             state.index += 1
         },
         return: state => state.entries

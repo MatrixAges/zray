@@ -12,16 +12,10 @@ export default function (in: Input): Output {
 
     const mask: u64 = 0
 
-    return loop({
-        index: 0,
-        mask
-    }, {
+    return loop({ index: 0, mask }, {
         while: state => state.index < count,
         next: state => {
-            const name = path({
-                paths,
-                row: first + state.index
-            })
+            const name = path({ paths, row: first + state.index })
 
             const eligible = match classify(name) {
                 Kind.File => false,

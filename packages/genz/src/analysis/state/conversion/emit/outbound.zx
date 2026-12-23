@@ -53,10 +53,7 @@ export default function (in: Input): Output {
         name: in.source.origins[in.node]
     })
 
-    const existing = unwrap({
-        state: origin.state,
-        value: origin.id
-    })
+    const existing = unwrap({ state: origin.state, value: origin.id })
 
     const absent = nullValue(existing.state)
 
@@ -68,14 +65,8 @@ export default function (in: Input): Output {
     })
 
     const reused = match mode {
-        Mode.Layout => dereference({
-            state: condition.state,
-            value: existing.id
-        }),
-        _ => {
-            state: condition.state,
-            id: existing.id
-        }
+        Mode.Layout => dereference({ state: condition.state, value: existing.id }),
+        _ => { state: condition.state, id: existing.id }
     }
 
     const fallback = finish({

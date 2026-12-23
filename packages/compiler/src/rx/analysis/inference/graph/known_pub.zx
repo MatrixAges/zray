@@ -24,25 +24,15 @@ export default function (in: Input): Output {
     const { buf, pending, watch, meta, result, site } = in
 
     const base_state: State = {
-        buf: {
-            ...buf,
-            known: result.table
-        },
+        buf: { ...buf, known: result.table },
         pending,
         watch,
         meta
     }
 
-    const origin = resolveSite([
-        base_state.meta.sites,
-        site
-    ])
+    const origin = resolveSite([base_state.meta.sites, site])
 
-    const updated = appendMany([
-        base_state,
-        result.created,
-        origin
-    ])
+    const updated = appendMany([base_state, result.created, origin])
 
     const failure = result.failure
 
@@ -67,9 +57,5 @@ export default function (in: Input): Output {
         }
     }
 
-    return {
-        state: updated,
-        value: result.value,
-        remaining: result.remaining
-    }
+    return { state: updated, value: result.value, remaining: result.remaining }
 }

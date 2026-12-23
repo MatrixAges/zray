@@ -5,10 +5,7 @@ import { normalize_flag, renew_flag } from "../plan"
 
 import type { Input as Source } from "../plan"
 
-export type Input = {
-    source: Source,
-    flags: u64[]
-}
+export type Input = { source: Source, flags: u64[] }
 
 export type Output = bool[]
 
@@ -18,10 +15,7 @@ export default function (in: Input): Output {
             integers.andBits(flag, normalize_flag + renew_flag).is_not_zero
     ).value
 
-    const operations = loop({
-        selected,
-        index: 0
-    }, {
+    const operations = loop({ selected, index: 0 }, {
         while: state => state.index < in.source.operations.length,
         next: state => {
             const source = in.source
@@ -49,10 +43,7 @@ export default function (in: Input): Output {
         return: state => state.selected
     })
 
-    const repeated_initial = {
-        selected: operations,
-        index: 0
-    }
+    const repeated_initial = { selected: operations, index: 0 }
 
     const readonly_source = in.source
 
@@ -74,10 +65,7 @@ export default function (in: Input): Output {
         return: state => state.selected
     })
 
-    const loop_initial = {
-        selected: repeated,
-        index: 0
-    }
+    const loop_initial = { selected: repeated, index: 0 }
 
     const readonly_source_2 = in.source
 

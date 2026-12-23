@@ -36,10 +36,7 @@ export default function (in: Input): Output {
     }
 
     if (!in.temporary && name.text == "_") {
-        return {
-            work: in.work,
-            value: in.value
-        }
+        return { work: in.work, value: in.value }
     }
 
     const type_id = in.work.state.local.expressions.types[in.value]
@@ -63,13 +60,7 @@ export default function (in: Input): Output {
     }
 
     if (diagnostic.message.is_not_empty) {
-        return {
-            work: {
-                ...in.work,
-                state.diagnostic: diagnostic
-            },
-            value: in.value
-        }
+        return { work: { ...in.work, state.diagnostic: diagnostic }, value: in.value }
     }
 
     const scope_start = match {
@@ -114,10 +105,7 @@ export default function (in: Input): Output {
             kind: ValueKind.Reference,
             value: bound.id
         }),
-        _ => ({
-            table: local.expressions,
-            id: in.value
-        })
+        _ => ({ table: local.expressions, id: in.value })
     }
 
     return {

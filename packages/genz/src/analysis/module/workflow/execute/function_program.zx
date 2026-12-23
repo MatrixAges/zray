@@ -17,48 +17,20 @@ export enum Phase {
     Auxiliary
 }
 
-export type Adapter = {
-    selection: Selection,
-    borrow_input: bool
-}
+export type Adapter = { selection: Selection, borrow_input: bool }
 
-export type State = {
-    phase: Phase,
-    form: FunctionForm,
-    adapter?: Adapter
-}
+export type State = { phase: Phase, form: FunctionForm, adapter?: Adapter }
 
-export type Next = {
-    operation: Operation,
-    state: State
-}
+export type Next = { operation: Operation, state: State }
 
-export type StepResult = {
-    emit: EmitState,
-    next: Next
-}
+export type StepResult = { emit: EmitState, next: Next }
 
-export type Resume = {
-    reply: Operation,
-    state: State
-}
+export type Resume = { reply: Operation, state: State }
 
-export type Input = Source & {
-    resume?: Resume
-}
+export type Input = Source & { resume?: Resume }
 
-export type Output = {
-    emit: EmitState,
-    next?: Next,
-    valid: bool
-}
+export type Output = { emit: EmitState, next?: Next, valid: bool }
 
-export type Progress = {
-    source: Source,
-    resume: Resume
-}
+export type Progress = { source: Source, resume: Resume }
 
-export type Bodies = {
-    source: Source,
-    state: State
-}
+export type Bodies = { source: Source, state: State }

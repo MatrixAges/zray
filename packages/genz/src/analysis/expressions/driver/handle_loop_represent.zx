@@ -7,17 +7,9 @@ import { popRegularFrame, pushRegularFrame } from "./modes"
 import type { LowerState } from "@/analysis/lower_state"
 import type { FrameStack, LoopGuardFull, RegularFrame } from "./model"
 
-export type Input = {
-    lower: LowerState,
-    frames: FrameStack,
-    repr_depth: u64
-}
+export type Input = { lower: LowerState, frames: FrameStack, repr_depth: u64 }
 
-export type Output = {
-    lower: LowerState,
-    frames: FrameStack,
-    next: NextAction
-}
+export type Output = { lower: LowerState, frames: FrameStack, next: NextAction }
 
 export default function (in: Input): Output {
     const popped = popRegularFrame(in.frames)
@@ -27,11 +19,7 @@ export default function (in: Input): Output {
     const transform = popped.transform
 
     if (reg.is_null) {
-        return {
-            lower: in.lower,
-            frames: rest,
-            next: NextAction.ResumeRegular
-        }
+        return { lower: in.lower, frames: rest, next: NextAction.ResumeRegular }
     }
 
     const lg = reg.loop_guard

@@ -34,10 +34,7 @@ export default function (in: Input): Output {
         return open({
             state: in,
             kind: TypeKind.Object,
-            name: {
-                start: 0,
-                end: 0
-            },
+            name: { start: 0, end: 0 },
             phase: Phase.Field
         })
     }
@@ -46,10 +43,7 @@ export default function (in: Input): Output {
         return open({
             state: in,
             kind: TypeKind.Tuple,
-            name: {
-                start: 0,
-                end: 0
-            },
+            name: { start: 0, end: 0 },
             phase: Phase.TupleItem
         })
     }
@@ -76,40 +70,20 @@ export default function (in: Input): Output {
             count: 0
         })
 
-        return consume({
-            state: argument,
-            phase: Phase.NumberEnd
-        })
+        return consume({ state: argument, phase: Phase.NumberEnd })
     }
 
     if (in.control.token.kind != Kind.Identifier) {
-        return fail({
-            state: in,
-            code: "syntax",
-            message: "expected an identifier"
-        })
+        return fail({ state: in, code: "syntax", message: "expected an identifier" })
     }
 
-    const name = {
-        start: in.control.token.span.start,
-        end: in.control.token.span.end
-    }
+    const name = { start: in.control.token.span.start, end: in.control.token.span.end }
 
     const state = {
         tree: in.tree,
         frames: in.frames,
-        control: {
-            ...in.control,
-            name,
-            member: {
-                start: 0,
-                end: 0
-            }
-        }
+        control: { ...in.control, name, member: { start: 0, end: 0 } }
     }
 
-    return consume({
-        state: state,
-        phase: Phase.Name
-    })
+    return consume({ state: state, phase: Phase.Name })
 }

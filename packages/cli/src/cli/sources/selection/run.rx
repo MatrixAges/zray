@@ -22,18 +22,12 @@
     <If on={!$ctx.task.candidate.exists && $in.member.is_not_null}>
         <Call
             fn="paths.memberOwner"
-            in={[
-                $in.path,
-                $in.member
-            ]}
+            in={[$in.path, $in.member]}
         />
 
         <Call
             module="file"
-            in={{
-                registration: $in.registration,
-                path: $ctx.memberOwner
-            }}
+            in={{ registration: $in.registration, path: $ctx.memberOwner }}
         />
 
         <Return value={$ctx.file.path} />

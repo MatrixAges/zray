@@ -12,10 +12,7 @@ export type Output = string
 export default function (in: Input): Output {
     const nonzero = templateFile("./templates/nonzero.tpl")
 
-    const safe = conjunction({
-        left: in.safe,
-        right: nonzero
-    })
+    const safe = conjunction({ left: in.safe, right: nonzero })
 
     if (!in.signed || in.operator != BinaryOperator.Divide) {
         return safe
@@ -24,8 +21,5 @@ export default function (in: Input): Output {
     const minimum = integers.bitMask(in.width - 1)
     const fits = templateFile("./templates/division.tpl")
 
-    return conjunction({
-        left: safe,
-        right: fits
-    })
+    return conjunction({ left: safe, right: fits })
 }

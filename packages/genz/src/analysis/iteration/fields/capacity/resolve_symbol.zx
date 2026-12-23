@@ -5,21 +5,14 @@ import unwrap from "./unwrap"
 
 import type { Expressions } from "core/expression_table/model"
 
-export type Input = {
-    expressions: Expressions,
-    value: u32
-}
+export type Input = { expressions: Expressions, value: u32 }
 
 export type Output = u32
 
 export default function (in: Input): Output {
     const expressions = in.expressions
 
-    return loop({
-        cur: in.value,
-        steps: 0,
-        done: false
-    }, {
+    return loop({ cur: in.value, steps: 0, done: false }, {
         while: state => !state.done && state.steps < 8 &&
             expressions.kinds[state.cur] == ExpressionKind.Reference,
         next: state => {
@@ -39,11 +32,7 @@ export default function (in: Input): Output {
                         const first: u64 = expressions.lhs[row]
                         const count: u64 = expressions.rhs[row]
 
-                        const hit = loop({
-                            i: 0,
-                            found: false,
-                            target: sc.target
-                        }, {
+                        const hit = loop({ i: 0, found: false, target: sc.target }, {
                             while: h => !h.found && h.i < count,
                             next: h => {
                                 const bound = decodeOptional(

@@ -5,9 +5,7 @@ import { Step } from "./model"
 
 import type { Advance, PairOutput } from "./model"
 
-export type Input = Advance.Omit("pair") & {
-    pair: PairOutput
-}
+export type Input = Advance.Omit("pair") & { pair: PairOutput }
 
 export type Output = PairOutput
 
@@ -20,10 +18,7 @@ export default function (in: Input): Output {
     }
 
     const right = match step {
-        Step.MergeKnown => knownNode({
-            known: in.known,
-            type_id: pair.right
-        }),
+        Step.MergeKnown => knownNode({ known: in.known, type_id: pair.right }),
         _ => pair.right
     }
 

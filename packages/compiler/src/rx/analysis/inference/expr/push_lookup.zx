@@ -15,26 +15,15 @@ export type Input = {
     span: Span
 }
 
-export type Output = {
-    state: State,
-    spans: CollectSpans,
-    ref: ReadResult
-}
+export type Output = { state: State, spans: CollectSpans, ref: ReadResult }
 
 export default function (in: Input): Output {
     const empty_u32: u32[] = []
 
     const added = appendNode([
         in.state,
-        {
-            kind: Kind.Unknown,
-            argument: 0,
-            members: empty_u32
-        },
-        {
-            source: SpanSource.Node,
-            row: in.state.buf.core.parents.length
-        }
+        { kind: Kind.Unknown, argument: 0, members: empty_u32 },
+        { source: SpanSource.Node, row: in.state.buf.core.parents.length }
     ])
 
     const prev_b = added.state.pending.bindings

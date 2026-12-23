@@ -40,32 +40,26 @@ export type Input = {
     ret_err_start: u32
 }
 
-export type Output = {
-    state: State,
-    start: u32,
-    count: u32
-}
+export type Output = { state: State, start: u32, count: u32 }
 
 export default function (in: Input): Output {
     const s = in.state
     const p = in.prepared
     const syms = s.symbols
 
-    const items_len = field(
-        { state: s.context, target: p.items_id, name: "len".bytes }
-    )
+    const items_len = field({ state: s.context, target: p.items_id, name: "len".bytes })
 
-    const min_cpu = minExpr(
-        {
-            state: { ...s, context: items_len.state },
-            left: p.cpu_count_id,
-            right: p.max_workers_val
-        }
-    )
+    const min_cpu = minExpr({
+        state: { ...s, context: items_len.state },
+        left: p.cpu_count_id,
+        right: p.max_workers_val
+    })
 
-    const min_items = minExpr(
-        { state: min_cpu.state, left: items_len.id, right: min_cpu.id }
-    )
+    const min_items = minExpr({
+        state: min_cpu.state,
+        left: items_len.id,
+        right: min_cpu.id
+    })
 
     const wc_4 = binary({
         state: min_items.state.context,
@@ -93,21 +87,13 @@ export default function (in: Input): Output {
         value: p.chunk_max_val
     })
 
-    const min_chunk = minExpr(
-        {
-            state: as_64.state,
-            left: chunk_raw.id,
-            right: as_64.id
-        }
-    )
+    const min_chunk = minExpr({ state: as_64.state, left: chunk_raw.id, right: as_64.id })
 
-    const chunk_val = builtin(
-        {
-            state: min_chunk.state.context,
-            name: B.Max,
-            arguments: [as_one.id, min_chunk.id]
-        }
-    )
+    const chunk_val = builtin({
+        state: min_chunk.state.context,
+        name: B.Max,
+        arguments: [as_one.id, min_chunk.id]
+    })
 
     const synced_obj = objectValues({
         state: { ...min_chunk.state, context: chunk_val.state },
@@ -118,13 +104,11 @@ export default function (in: Input): Output {
 
     const state_addr = address({ state: synced_obj.state.context, value: p.state_id })
 
-    const run_fn = field(
-        {
-            state: state_addr.state,
-            target: p.state_type_id,
-            name: "runWorker".bytes
-        }
-    )
+    const run_fn = field({
+        state: state_addr.state,
+        target: p.state_type_id,
+        name: "runWorker".bytes
+    })
 
     const spawn_args = tuple({ state: run_fn.state, values: [state_addr.id, p.wid_id] })
 
@@ -146,13 +130,11 @@ export default function (in: Input): Output {
         fallback: syms.null_val
     })
 
-    const th_at_w = subscript(
-        {
-            state: spawn_catch.state.context,
-            target: p.threads_id,
-            index: p.wid_id
-        }
-    )
+    const th_at_w = subscript({
+        state: spawn_catch.state.context,
+        target: p.threads_id,
+        index: p.wid_id
+    })
 
     const next_w = binary({
         state: th_at_w.state,
@@ -170,13 +152,17 @@ export default function (in: Input): Output {
 
     const spawn_body_start = stmtPos({ ...spawn_catch.state, context: w_lt.state })
 
-    const spawn_assign = assignment(
-        { state: w_lt.state, target: th_at_w.id, value: spawn_catch.id }
-    )
+    const spawn_assign = assignment({
+        state: w_lt.state,
+        target: th_at_w.id,
+        value: spawn_catch.id
+    })
 
-    const spawn_inc = assignment(
-        { state: spawn_assign, target: p.wid_id, value: next_w.id }
-    )
+    const spawn_inc = assignment({
+        state: spawn_assign,
+        target: p.wid_id,
+        value: next_w.id
+    })
 
     const fin_loops = emitParallelFinish({
         state: { ...spawn_catch.state, context: spawn_inc },
@@ -217,17 +203,17 @@ export default function (in: Input): Output {
         arguments: []
     })
 
-    const b_sh = binding(
-        {
-            state: s_sh.state.context,
-            name: "shared_alloc".bytes,
-            value: s_sh.id
-        }
-    )
+    const b_sh = binding({
+        state: s_sh.state.context,
+        name: "shared_alloc".bytes,
+        value: s_sh.id
+    })
 
-    const b_st = binding(
-        { state: b_sh, name: "State".bytes, value: in.state_struct_expr }
-    )
+    const b_st = binding({
+        state: b_sh,
+        name: "State".bytes,
+        value: in.state_struct_expr
+    })
 
     const st_obj = objectValues({
         state: { ...s_sh.state, context: b_st },
@@ -248,27 +234,25 @@ export default function (in: Input): Output {
         ]
     })
 
-    const v_st = variable(
-        {
-            state: st_obj.state.context,
-            name: "state".bytes,
-            value: st_obj.id
-        }
-    )
+    const v_st = variable({
+        state: st_obj.state.context,
+        name: "state".bytes,
+        value: st_obj.id
+    })
 
     const mw_id = identifier({ state: v_st, name: "max_workers".bytes })
 
-    const th_arr = fixedArray(
-        {
-            state: mw_id.state,
-            length: mw_id.id,
-            element: p.opt_thread_type
-        }
-    )
+    const th_arr = fixedArray({
+        state: mw_id.state,
+        length: mw_id.id,
+        element: p.opt_thread_type
+    })
 
-    const splat_null = builtin(
-        { state: th_arr.state, name: B.Splat, arguments: [syms.null_val] }
-    )
+    const splat_null = builtin({
+        state: th_arr.state,
+        name: B.Splat,
+        arguments: [syms.null_val]
+    })
 
     const v_th = variable({
         state: splat_null.state,
@@ -298,9 +282,7 @@ export default function (in: Input): Output {
         fallible: false
     })
 
-    const main_stmt = expressionStatement(
-        { state: main_call.state, value: main_call.id }
-    )
+    const main_stmt = expressionStatement({ state: main_call.state, value: main_call.id })
 
     const v_j = variable({
         state: main_stmt,
@@ -333,9 +315,5 @@ export default function (in: Input): Output {
     const ret_out = result({ state: after_err_loop.context, value: p.out_id })
     const fin = { ...after_err_loop, context: ret_out }
 
-    return {
-        state: fin,
-        start: par_start,
-        count: stmtPos(fin) - par_start
-    }
+    return { state: fin, start: par_start, count: stmtPos(fin) - par_start }
 }

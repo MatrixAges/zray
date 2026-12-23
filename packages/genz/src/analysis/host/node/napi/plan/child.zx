@@ -10,11 +10,7 @@ import { optional_field, pointer_field, child_field } from "./const"
 import type { State as Context } from "@/ast/context"
 import type { Projection as Output } from "./model"
 
-export type Input = {
-    context: Context,
-    parent: u32,
-    optional: bool
-}
+export type Input = { context: Context, parent: u32, optional: bool }
 
 export default function (in: Input): Output {
     const info = builtin({
@@ -36,10 +32,7 @@ export default function (in: Input): Output {
     })
 
     if (in.optional) {
-        return {
-            context: child.state,
-            id: child.id
-        }
+        return { context: child.state, id: child.id }
     }
 
     const pointer_tag = text({
@@ -62,8 +55,5 @@ export default function (in: Input): Output {
         no: in.parent
     })
 
-    return {
-        context: unwrapped.state,
-        id: unwrapped.id
-    }
+    return { context: unwrapped.state, id: unwrapped.id }
 }

@@ -15,11 +15,7 @@ export type Input = {
     span: Span
 }
 
-export type Output = {
-    state: Prepared,
-    scopes: Scopes,
-    value: u32
-}
+export type Output = { state: Prepared, scopes: Scopes, value: u32 }
 
 export default function (in: Input): Output {
     const s_pos = in.scopes.frames.length - 1
@@ -27,11 +23,7 @@ export default function (in: Input): Output {
     const prev_gen = s_frame.gen_symbol
 
     if (prev_gen.is_null) {
-        return {
-            state: in.state,
-            scopes: in.scopes,
-            value: in.pair_value
-        }
+        return { state: in.state, scopes: in.scopes, value: in.pair_value }
     }
 
     const g_ty = in.state.local.symbols.types[prev_gen]
@@ -39,19 +31,12 @@ export default function (in: Input): Output {
     const pair_bound = bindInternal({
         scopes: in.scopes,
         local: in.state.local,
-        name: {
-            text: "$gen_iter_pair",
-            start: in.span.start,
-            end: in.span.end
-        },
+        name: { text: "$gen_iter_pair", start: in.span.start, end: in.span.end },
         value: in.pair_value
     })
 
     const p_ref_u = reference({
-        state: {
-            ...in.state,
-            local: pair_bound.local
-        },
+        state: { ...in.state, local: pair_bound.local },
         symbol: pair_bound.symbol,
         span: in.span
     })
@@ -82,10 +67,7 @@ export default function (in: Input): Output {
         tuple: true
     })
 
-    const next_state: Prepared = {
-        ...p_ref_g.state,
-        local.expressions: g_out.table
-    }
+    const next_state: Prepared = { ...p_ref_g.state, local.expressions: g_out.table }
 
     const g_bound = bindInternal({
         scopes: pair_bound.scopes,
@@ -103,21 +85,14 @@ export default function (in: Input): Output {
         _ => s_frame.state_symbol
     }
 
-    const updated_frames = g_bound.scopes.frames.with(s_pos, {
-        ...s_frame,
-        state_symbol: next_state_sym,
-        gen_symbol: g_bound.symbol
-    })
+    const updated_frames = g_bound.scopes.frames.with(
+        s_pos,
+        { ...s_frame, state_symbol: next_state_sym, gen_symbol: g_bound.symbol }
+    )
 
     return {
-        state: {
-            ...next_state,
-            local: g_bound.local
-        },
-        scopes: {
-            ...g_bound.scopes,
-            frames: updated_frames
-        },
+        state: { ...next_state, local: g_bound.local },
+        scopes: { ...g_bound.scopes, frames: updated_frames },
         value: u_out.id
     }
 }

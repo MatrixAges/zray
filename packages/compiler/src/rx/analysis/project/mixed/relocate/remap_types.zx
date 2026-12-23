@@ -9,10 +9,7 @@ import mapType from "./map_type"
 import type { Table as TypeTable } from "core/type_table/model"
 import type { Input } from "./model"
 
-export type Output = {
-    types: TypeTable,
-    origin_ids: u32[]
-}
+export type Output = { types: TypeTable, origin_ids: u32[] }
 
 export default function (in: Input): Output {
     const { t0, t1, o0, o1 } = in.bounds
@@ -164,10 +161,7 @@ export default function (in: Input): Output {
 
     const origin_init: u32[] = []
 
-    const origin_ids = loop({
-        oid: o0,
-        out: origin_init
-    }, {
+    const origin_ids = loop({ oid: o0, out: origin_init }, {
         while: state => state.oid < o1,
         next: state => {
             const mapped = mapType({
@@ -182,8 +176,5 @@ export default function (in: Input): Output {
         return: state => state.out
     })
 
-    return {
-        types,
-        origin_ids
-    }
+    return { types, origin_ids }
 }

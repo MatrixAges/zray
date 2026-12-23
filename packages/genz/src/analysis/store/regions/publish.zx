@@ -8,10 +8,7 @@ export default function (in: Input): Output {
     const body = publish(in.statements)
 
     return {
-        expressions: {
-            ...expressions(in.context),
-            ...in.extra
-        },
+        expressions: { ...expressions(in.context), ...in.extra },
         statements: {
             ...emptyStatements({}),
             ...body.statements,
@@ -19,14 +16,8 @@ export default function (in: Input): Output {
             ...in.loops,
             ...in.extra_statements
         },
-        fields: {
-            ...in.fields,
-            alignment: []
-        },
-        declarations: {
-            ...emptyDeclarations({}),
-            ...in.declarations
-        },
+        fields: { ...in.fields, alignment: [] },
+        declarations: { ...emptyDeclarations({}), ...in.declarations },
         next: advance({
             context: in.context,
             statement_count: body.statements.tags.length,

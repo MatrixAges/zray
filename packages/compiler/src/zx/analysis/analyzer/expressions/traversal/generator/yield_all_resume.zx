@@ -44,10 +44,7 @@ export default function (in: Input): Output {
         }
 
         if (prev_mod.is_not_null) {
-            return switchModule({
-                work: err_work,
-                target: prev_mod
-            })
+            return switchModule({ work: err_work, target: prev_mod })
         }
 
         return err_work
@@ -55,11 +52,7 @@ export default function (in: Input): Output {
 
     const prev_sym = ya.prev_gen_sym
 
-    const g_done_ref = reference({
-        state: in.state,
-        symbol: prev_sym,
-        span: ya.span
-    })
+    const g_done_ref = reference({ state: in.state, symbol: prev_sym, span: ya.span })
 
     const done_field = projectField({
         state: g_done_ref.state,
@@ -80,10 +73,7 @@ export default function (in: Input): Output {
     })
 
     const g_skip_ref = reference({
-        state: {
-            ...done_field.state,
-            local.expressions: not_done.table
-        },
+        state: { ...done_field.state, local.expressions: not_done.table },
         symbol: prev_sym,
         span: ya.span
     })
@@ -127,32 +117,22 @@ export default function (in: Input): Output {
         _ => s_frame.state_symbol
     }
 
-    const updated_frames = bound.scopes.frames.with(s_pos, {
-        ...s_frame,
-        state_symbol: next_state_sym,
-        gen_symbol: bound.symbol
-    })
+    const updated_frames = bound.scopes.frames.with(
+        s_pos,
+        { ...s_frame, state_symbol: next_state_sym, gen_symbol: bound.symbol }
+    )
 
     const done_work: Work = {
         ...in,
-        state: {
-            ...state_with_cond,
-            local: bound.local
-        },
-        scopes: {
-            ...bound.scopes,
-            frames: updated_frames
-        },
+        state: { ...state_with_cond, local: bound.local },
+        scopes: { ...bound.scopes, frames: updated_frames },
         phase: Phase.ScopeNext,
         frames.generators: next_gens,
         frames.yield_alls: next_yas
     }
 
     if (prev_mod.is_not_null) {
-        return switchModule({
-            work: done_work,
-            target: prev_mod
-        })
+        return switchModule({ work: done_work, target: prev_mod })
     }
 
     return done_work

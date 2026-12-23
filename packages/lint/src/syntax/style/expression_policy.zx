@@ -32,11 +32,7 @@ export default function (in: Input): Output {
     })
 
     if (shortcut.is_not_null) {
-        return {
-            span: node.span,
-            naming: false,
-            message: shortcut
-        }
+        return { span: node.span, naming: false, message: shortcut }
     }
 
     const postfix = match node.kind {
@@ -59,10 +55,7 @@ export default function (in: Input): Output {
 
                 if (bytes.equals(text, loop_name.bytes)) {
                     return {
-                        span: {
-                            start: target.span.end,
-                            end: node.span.end
-                        },
+                        span: { start: target.span.end, end: node.span.end },
                         naming: false,
                         message: postfix_diagnostic
                     }
@@ -75,20 +68,10 @@ export default function (in: Input): Output {
         return null
     }
 
-    const first = simple({
-        body: in.body,
-        root: node.first
-    })
+    const first = simple({ body: in.body, root: node.first })
 
-    const yes = first && simple({
-        body: in.body,
-        root: node.second
-    })
-
-    const no = yes && simple({
-        body: in.body,
-        root: node.third
-    })
+    const yes = first && simple({ body: in.body, root: node.second })
+    const no = yes && simple({ body: in.body, root: node.third })
 
     const { span } = node
 
@@ -113,9 +96,5 @@ export default function (in: Input): Output {
         return null
     }
 
-    return {
-        span: node.span,
-        naming: false,
-        message
-    }
+    return { span: node.span, naming: false, message }
 }

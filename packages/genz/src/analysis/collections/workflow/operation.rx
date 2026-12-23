@@ -21,10 +21,7 @@
 
     <Call
         fn="emit_length"
-        in={{
-            emit: $ctx.materialize_type.state,
-            items: $in.bound.items
-        }}
+        in={{ emit: $ctx.materialize_type.state, items: $in.bound.items }}
     />
 
     <Call fn="emit_unit" in={$ctx.emit_length.emit} />
@@ -53,21 +50,11 @@
 
         <Call
             fn="append_spans"
-            in={[
-                $in.arguments.spans,
-                [
-                    $ctx.run.binding,
-                    $ctx.run.body
-                ]
-            ]}
+            in={[$in.arguments.spans, [$ctx.run.binding, $ctx.run.body]]}
         />
 
         <Return
-            value={{
-                emit: $ctx.run.emit,
-                root: $ctx.run.root,
-                spans: $ctx.append_spans
-            }}
+            value={{ emit: $ctx.run.emit, root: $ctx.run.root, spans: $ctx.append_spans }}
         />
     </If>
 

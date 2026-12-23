@@ -13,11 +13,7 @@ import type { Bindings, TransformOp } from "../model"
 
 export type Input = {
     state: Prepared,
-    tuple?: {
-        kind: TransformOp,
-        projection?: u64,
-        source: u32
-    },
+    tuple?: { kind: TransformOp, projection?: u64, source: u32 },
     initial: u32,
     condition_parameter: u32,
     parameter: u32,
@@ -35,11 +31,7 @@ export default function (in: Input): Output {
 
     const iterated = iteration({
         table: in.state.local.expressions,
-        metadata: {
-            type_id,
-            span_start: in.span.start,
-            span_end: in.span.end
-        },
+        metadata: { type_id, span_start: in.span.start, span_end: in.span.end },
         initial: in.initial,
         condition_parameter: in.condition_parameter,
         parameter: in.parameter,
@@ -49,10 +41,7 @@ export default function (in: Input): Output {
     })
 
     const result_symbol = symbol({
-        state: {
-            ...in.state,
-            local.expressions: iterated.table
-        },
+        state: { ...in.state, local.expressions: iterated.table },
         name: "$collection_result",
         type_id,
         ownership: Ownership.Copy,
@@ -74,11 +63,7 @@ export default function (in: Input): Output {
         facts: current.state.local.refinement.facts,
         diagnostic: current.state.diagnostic,
         target: current.value,
-        name: {
-            text: "result",
-            start: in.span.start,
-            end: in.span.end
-        },
+        name: { text: "result", start: in.span.start, end: in.span.end },
         span: in.span
     })
 
@@ -109,10 +94,7 @@ export default function (in: Input): Output {
     })
 
     return {
-        state: {
-            ...selected.state,
-            local.expressions: result.table
-        },
+        state: { ...selected.state, local.expressions: result.table },
         value: result.id
     }
 }

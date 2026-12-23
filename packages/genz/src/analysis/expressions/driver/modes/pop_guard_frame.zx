@@ -5,10 +5,7 @@ import type { FrameStack, GuardRestore } from "../model"
 
 export type Input = FrameStack
 
-export type Output = {
-    frames: FrameStack,
-    guard: GuardRestore
-}
+export type Output = { frames: FrameStack, guard: GuardRestore }
 
 export default function (in: Input): Output {
     if (in.entries.is_empty) {
@@ -23,13 +20,20 @@ export default function (in: Input): Output {
         const gp = in.guards.pop()
 
         return {
-            frames: { ...in, entries: ep[0], guards: gp[0] },
+            frames: {
+                ...in,
+                entries: ep[0],
+                guards: gp[0]
+            },
             guard: gp[1] ?? emptyGuard({})
         }
     }
 
     return {
-        frames: { ...in, entries: ep[0] },
+        frames: {
+            ...in,
+            entries: ep[0]
+        },
         guard: emptyGuard({})
     }
 }

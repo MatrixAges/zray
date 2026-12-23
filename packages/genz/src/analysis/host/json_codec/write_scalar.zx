@@ -25,11 +25,7 @@ import writeText from "./write_text"
 
 import type { State } from "./model"
 
-export type Input = {
-    state: State,
-    scalar: u32,
-    value: u32
-}
+export type Input = { state: State, scalar: u32, value: u32 }
 
 export type Output = State
 
@@ -44,10 +40,7 @@ export default function (in: Input): Output {
             })
         }
 
-        return writeText({
-            state: discarded,
-            data: null_text.bytes
-        })
+        return writeText({ state: discarded, data: null_text.bytes })
     }
 
     if (in.scalar == scalar_bool) {
@@ -57,11 +50,7 @@ export default function (in: Input): Output {
             value: true_text.bytes
         })
 
-        const no = text({
-            state: yes.state,
-            kind: K.String,
-            value: false_text.bytes
-        })
+        const no = text({ state: yes.state, kind: K.String, value: false_text.bytes })
 
         const chosen = conditional({
             state: no.state,
@@ -99,21 +88,13 @@ export default function (in: Input): Output {
 
         const callee = standardField({
             state: options.state,
-            path: [
-                json_name,
-                stringify_name,
-                encode_string_name
-            ]
+            path: [json_name, stringify_name, encode_string_name]
         })
 
         const written = call({
             state: callee.state,
             callee: callee.id,
-            arguments: [
-                in.value,
-                options.id,
-                in.state.source.writer
-            ],
+            arguments: [in.value, options.id, in.state.source.writer],
             fallible: true
         })
 

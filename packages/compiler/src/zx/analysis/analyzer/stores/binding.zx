@@ -18,11 +18,7 @@ export type Input = {
     type_count: u64
 }
 
-export type Output = {
-    code: string,
-    message: string,
-    id: u32
-}
+export type Output = { code: string, message: string, id: u32 }
 
 export default function (in: Input): Output {
     const handles = in.bindings.handles
@@ -40,10 +36,7 @@ export default function (in: Input): Output {
 
     const path = (memory.readTextColumn(paths, in.index, false).or_empty)
 
-    const duplicate = loop({
-        index: 0,
-        found: false
-    }, {
+    const duplicate = loop({ index: 0, found: false }, {
         while: current => !current.found && current.index < in.index,
         next: current => {
             const previous =
@@ -84,36 +77,20 @@ export default function (in: Input): Output {
     }
 
     const selected = match {
-        supplied.is_not_null => {
-            found: true,
-            id: supplied
-        },
-        _ => named({
-            types: in.types,
-            name: name.or_empty
-        })
+        supplied.is_not_null => { found: true, id: supplied },
+        _ => named({ types: in.types, name: name.or_empty })
     }
 
     if (!selected.found) {
-        return {
-            code: "name",
-            message: "unknown or unsupported type",
-            id: 0
-        }
+        return { code: "name", message: "unknown or unsupported type", id: 0 }
     }
 
-    const tables = {
-        base: in.types.context.base,
-        delta: in.types.delta
-    }
+    const tables = { base: in.types.context.base, delta: in.types.delta }
 
     const is_ref_path = strings.startsWith(path, "$ref.")
     const is_lref_path = strings.startsWith(path, "$lref.")
 
-    const selected_row = row({
-        tables,
-        id: selected.id
-    })
+    const selected_row = row({ tables, id: selected.id })
 
     const selected_kind = selected_row.kind
 
@@ -126,11 +103,7 @@ export default function (in: Input): Output {
             }
         }
 
-        return {
-            code: "",
-            message: "",
-            id: selected.id
-        }
+        return { code: "", message: "", id: selected.id }
     }
 
     if (is_lref_path) {
@@ -152,18 +125,10 @@ export default function (in: Input): Output {
             }
         }
 
-        return {
-            code: "",
-            message: "",
-            id: selected.id
-        }
+        return { code: "", message: "", id: selected.id }
     }
 
-    if (contains({
-        tables,
-        id: selected.id,
-        native_references: true
-    })) {
+    if (contains({ tables, id: selected.id, native_references: true })) {
         return {
             code: "capability",
             message: "State cannot retain host references",
@@ -179,9 +144,5 @@ export default function (in: Input): Output {
         }
     }
 
-    return {
-        code: "",
-        message: "",
-        id: selected.id
-    }
+    return { code: "", message: "", id: selected.id }
 }

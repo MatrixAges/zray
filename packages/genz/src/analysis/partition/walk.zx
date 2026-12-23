@@ -1,9 +1,6 @@
 import type { Graph, Closure as Output } from "./model"
 
-export type Input = {
-    graph: Graph,
-    index: u64
-}
+export type Input = { graph: Graph, index: u64 }
 
 export default function (in: Input): Output {
     const nodes: u32[] = []
@@ -29,10 +26,7 @@ export default function (in: Input): Output {
 
                 const callees = in.graph.callees[index]
 
-                state.pending = loop({
-                    values: state.pending,
-                    index: 0
-                }, {
+                state.pending = loop({ values: state.pending, index: 0 }, {
                     while: current => current.index < callees.length,
                     next: current => {
                         current.values =
@@ -43,10 +37,6 @@ export default function (in: Input): Output {
                 })
             }
         },
-        return: state => ({
-            index: in.index,
-            nodes: state.nodes,
-            bytes: state.bytes
-        })
+        return: state => ({ index: in.index, nodes: state.nodes, bytes: state.bytes })
     })
 }

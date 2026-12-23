@@ -35,10 +35,9 @@ export default function containerDiff(in: Input): Output {
         Container.Bitmap(ab) => match in.b {
             Container.Array(ba) => bitmapDiffArray(ab, ba),
             Container.Bitmap(bb) =>
-                normalizeContainer(Container.Bitmap(bitmapDiff({
-                    a: ab.words,
-                    b: bb.words
-                }))),
+                normalizeContainer(
+                    Container.Bitmap(bitmapDiff({ a: ab.words, b: bb.words }))
+                ),
             Container.Run(br) =>
                 diffBitmapRunPair({ bmp: ab, runs: br, bmp_first: true })
         },
@@ -92,10 +91,5 @@ function bitmapDiffArray(bmp: BitmapData, arr: u16[]): Container? {
         }
     })
 
-    return normalizeContainer(Container.Bitmap(
-        {
-            words: res.words,
-            card: res.card
-        }
-    ))
+    return normalizeContainer(Container.Bitmap({ words: res.words, card: res.card }))
 }

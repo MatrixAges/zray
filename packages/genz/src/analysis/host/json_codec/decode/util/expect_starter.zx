@@ -9,10 +9,7 @@ import skipWs from "./skip_ws"
 
 import type { Result, State } from "../model"
 
-export type Input = {
-    state: State,
-    byte: u64
-}
+export type Input = { state: State, byte: u64 }
 
 export type Output = Result
 
@@ -26,10 +23,7 @@ export default function (in: Input): Output {
         index: eof.source.pos
     })
 
-    const lit = integer({
-        state: ch0.state,
-        value: in.byte
-    })
+    const lit = integer({ state: ch0.state, value: in.byte })
 
     const not_lit = binary({
         state: lit.state,
@@ -40,28 +34,18 @@ export default function (in: Input): Output {
 
     const sc = open(eof.statements)
 
-    const fl = failStarter({
-        ...eof,
-        context: not_lit.state,
-        statements: sc.state
-    })
+    const fl = failStarter({ ...eof, context: not_lit.state, statements: sc.state })
 
     const after = advancePos({
         state: {
             ...fl,
             statements: branch({
-                scope: {
-                    ...sc,
-                    state: fl.statements
-                },
+                scope: { ...sc, state: fl.statements },
                 condition: not_lit.id
             })
         },
         delta: 1
     })
 
-    return {
-        state: after,
-        value: lit.id
-    }
+    return { state: after, value: lit.id }
 }

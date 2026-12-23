@@ -5,19 +5,13 @@
 
     <If on={!$in.initial_plan.project_fields}>
         <Return
-            value={{
-                emit: $in.emit,
-                projected: null
-            }}
+            value={{ emit: $in.emit, projected: null }}
         />
     </If>
 
     <Call
         fn="field_input"
-        in={[
-            $in.omit("emit"),
-            $in.cache
-        ]}
+        in={[$in.omit("emit"), $in.cache]}
     />
 
     <Call module="../../fields/prepare/plan" />
@@ -37,12 +31,7 @@
             fn="@/analysis/lower_state/emit.emitPublish"
             in={{
                 state: $ctx.build.emit,
-                publication: {
-                    iteration_spans: {
-                        parts: [$ctx.build.span],
-                        last: 0
-                    }
-                }
+                publication: { iteration_spans: { parts: [$ctx.build.span], last: 0 } }
             }}
         />
 
@@ -71,10 +60,7 @@
 
         <Else>
             <Return
-                value={{
-                    emit: $in.emit,
-                    projected: null
-                }}
+                value={{ emit: $in.emit, projected: null }}
             />
         </Else>
     </If>

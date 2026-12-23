@@ -5,15 +5,9 @@ import memory from "memory"
 import type { TextColumn, U64View } from "memory"
 import type { Output } from "../slot"
 
-export type Table = {
-    names: TextColumn,
-    buckets: U64View,
-    capacity: u64
-}
+export type Table = { names: TextColumn, buckets: U64View, capacity: u64 }
 
-export type Input = Table & {
-    name: string
-}
+export type Input = Table & { name: string }
 
 export default function (in: Input): Output {
     const { names, buckets, name, capacity } = in
@@ -21,11 +15,7 @@ export default function (in: Input): Output {
     const key = name.bytes
     const mask = capacity - 1
 
-    return loop({
-        slot: integers.andBits(bytes.hash(key), mask),
-        entry: 0,
-        done: false
-    }, {
+    return loop({ slot: integers.andBits(bytes.hash(key), mask), entry: 0, done: false }, {
         while: state => !state.done,
         next: state => {
             const entry = buckets.values[state.slot]
@@ -44,9 +34,6 @@ export default function (in: Input): Output {
                 }
             }
         },
-        return: state => ({
-            slot: state.slot,
-            entry: state.entry
-        })
+        return: state => ({ slot: state.slot, entry: state.entry })
     })
 }

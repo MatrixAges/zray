@@ -12,10 +12,7 @@ import type { Table } from "core/type_table/model"
 import type { OperandCapture } from "lowering_host"
 import type { EmitState } from "@/analysis/lower_state/emit"
 
-export type CaptureExpressions = {
-    types: u32[],
-    lhs: u32[]
-}
+export type CaptureExpressions = { types: u32[], lhs: u32[] }
 
 export type Input = {
     emit: EmitState,
@@ -26,10 +23,7 @@ export type Input = {
 }
 
 export type Plan = {
-    source: Input.Pick(
-        "types",
-        "by_value"
-    ),
+    source: Input.Pick("types", "by_value"),
     layout: u32,
     type_id: u32,
     is_void: bool,
@@ -37,10 +31,7 @@ export type Plan = {
     boundary: OperandCapture
 }
 
-export type Output = {
-    emit: EmitState,
-    plan: Plan
-}
+export type Output = { emit: EmitState, plan: Plan }
 
 export default function (in: Input): Output {
     const { emit, types, expressions } = in
@@ -65,10 +56,7 @@ export default function (in: Input): Output {
         expression_base: origin.expression_base
     })
 
-    const failure_pub = publishFailure({
-        emit: layout_res.state,
-        prepared
-    })
+    const failure_pub = publishFailure({ emit: layout_res.state, prepared })
 
     const failed = convertStateValue({
         state: failure_pub.emit,
@@ -88,10 +76,7 @@ export default function (in: Input): Output {
     return {
         emit: cast_res.emit,
         plan: {
-            source: {
-                types,
-                by_value: in.by_value
-            },
+            source: { types, by_value: in.by_value },
             layout: layout_res.id,
             type_id,
             is_void: prepared.is_void,

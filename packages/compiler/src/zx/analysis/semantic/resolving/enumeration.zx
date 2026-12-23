@@ -15,10 +15,7 @@ export type Output = State
 export default function (in: Input): Output {
     const head = current(in.frames)
 
-    const value = node({
-        source: in.context.source,
-        reference: head.reference
-    })
+    const value = node({ source: in.context.source, reference: head.reference })
 
     if (value.count.is_zero) {
         return fail({
@@ -48,10 +45,7 @@ export default function (in: Input): Output {
                 index: current.index
             })
 
-            if (contains({
-                names: current.names,
-                name: selected.text
-            })) {
+            if (contains({ names: current.names, name: selected.text })) {
                 current.diagnostic = {
                     code: "name",
                     message: "duplicate enum member",
@@ -66,10 +60,7 @@ export default function (in: Input): Output {
     })
 
     if (state.diagnostic.message.is_not_empty) {
-        return {
-            ...in,
-            diagnostic: state.diagnostic
-        }
+        return { ...in, diagnostic: state.diagnostic }
     }
 
     const label = match {
@@ -85,10 +76,7 @@ export default function (in: Input): Output {
             second: 0,
             label,
             children: [],
-            fields: {
-                names: [],
-                types: []
-            },
+            fields: { names: [], types: [] },
             names: state.names
         }
     })

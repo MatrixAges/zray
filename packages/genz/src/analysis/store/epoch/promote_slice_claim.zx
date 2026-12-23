@@ -44,15 +44,8 @@ export type Output = {
 export default function (in: Input): Output {
     const { state, base, val_len, addr_id } = in
 
-    const yes = boolean({
-        state: state.context,
-        value: true
-    })
-
-    const no = boolean({
-        state: yes.state,
-        value: false
-    })
+    const yes = boolean({ state: state.context, value: true })
+    const no = boolean({ state: yes.state, value: false })
 
     const claim_typeof = builtin({
         state: no.state,
@@ -78,10 +71,7 @@ export default function (in: Input): Output {
         value: claim_not_null_t.id
     })
 
-    const zx_claim_id = identifier({
-        state: ct_has_claim_t.state,
-        name: "zx_claim"
-    })
+    const zx_claim_id = identifier({ state: ct_has_claim_t.state, name: "zx_claim" })
 
     const keys_call = invoke({
         state: zx_claim_id.state,
@@ -97,26 +87,12 @@ export default function (in: Input): Output {
         arguments: []
     })
 
-    const keys_id = identifier({
-        state: vals_call.state,
-        name: "keys"
-    })
+    const keys_id = identifier({ state: vals_call.state, name: "keys" })
+    const vals_id = identifier({ state: keys_id.state, name: "vals" })
 
-    const vals_id = identifier({
-        state: keys_id.state,
-        name: "vals"
-    })
+    const keys_len = field({ state: vals_id.state, target: keys_id.id, name: "len" })
 
-    const keys_len = field({
-        state: vals_id.state,
-        target: keys_id.id,
-        name: "len"
-    })
-
-    const ci_id = identifier({
-        state: keys_len.state,
-        name: "ci"
-    })
+    const ci_id = identifier({ state: keys_len.state, name: "ci" })
 
     const ci_lt = binary({
         state: ci_id.state,
@@ -125,11 +101,7 @@ export default function (in: Input): Output {
         right: keys_len.id
     })
 
-    const key_ci = subscript({
-        state: ci_lt.state,
-        target: keys_id.id,
-        index: ci_id.id
-    })
+    const key_ci = subscript({ state: ci_lt.state, target: keys_id.id, index: ci_id.id })
 
     const key_ci_0 = subscript({
         state: key_ci.state,
@@ -177,20 +149,9 @@ export default function (in: Input): Output {
         right: base.one
     })
 
-    const alloc_len_id = identifier({
-        state: ci_next.state,
-        name: "alloc_len"
-    })
-
-    const claim_slot_id = identifier({
-        state: alloc_len_id.state,
-        name: "claim_slot"
-    })
-
-    const has_claim_id = identifier({
-        state: claim_slot_id.state,
-        name: "has_claim"
-    })
+    const alloc_len_id = identifier({ state: ci_next.state, name: "alloc_len" })
+    const claim_slot_id = identifier({ state: alloc_len_id.state, name: "claim_slot" })
+    const has_claim_id = identifier({ state: claim_slot_id.state, name: "has_claim" })
 
     const s5 = binding({
         state: state.statements,
@@ -252,65 +213,35 @@ export default function (in: Input): Output {
         value: val_ci.id
     })
 
-    const cm2 = assignment({
-        state: cm1,
-        target: claim_slot_id.id,
-        value: key_ci_0.id
-    })
-
-    const cm3 = assignment({
-        state: cm2,
-        target: has_claim_id.id,
-        value: yes.id
-    })
-
-    const cm4 = assignment({
-        state: cm3,
-        target: ci_id.id,
-        value: keys_len.id
-    })
+    const cm2 = assignment({ state: cm1, target: claim_slot_id.id, value: key_ci_0.id })
+    const cm3 = assignment({ state: cm2, target: has_claim_id.id, value: yes.id })
+    const cm4 = assignment({ state: cm3, target: ci_id.id, value: keys_len.id })
 
     const cm_yes = close(cm4)
 
-    const cm_no = assignment({
-        state: cm_yes.state,
-        target: ci_id.id,
-        value: ci_next.id
-    })
+    const cm_no = assignment({ state: cm_yes.state, target: ci_id.id, value: ci_next.id })
 
     const cm_done = elseBranch({
-        scope: {
-            ...cm_scope,
-            state: cm_no
-        },
+        scope: { ...cm_scope, state: cm_no },
         condition: match_claim.id,
         yes_first: cm_yes.first,
         yes_count: cm_yes.count
     })
 
     const cw_loop = whileLoop({
-        scope: {
-            ...cw_scope,
-            state: cm_done
-        },
+        scope: { ...cw_scope, state: cm_done },
         columns: state.loops,
         condition: ci_lt.id
     })
 
     const claim_if_done = branch({
-        scope: {
-            ...claim_if_scope,
-            state: cw_loop.state
-        },
+        scope: { ...claim_if_scope, state: cw_loop.state },
         condition: base.claim_id,
         capture: "zx_claim"
     })
 
     const s8 = branch({
-        scope: {
-            ...ct_claim_scope,
-            state: claim_if_done
-        },
+        scope: { ...ct_claim_scope, state: claim_if_done },
         condition: ct_has_claim_t.id
     })
 

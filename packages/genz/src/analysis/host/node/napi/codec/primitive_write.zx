@@ -46,10 +46,7 @@ export default function (in: Input): Output {
                 })
             },
             name: get_undefined,
-            arguments: [
-                in.env,
-                in.address
-            ]
+            arguments: [in.env, in.address]
         })
     }
 
@@ -67,10 +64,7 @@ export default function (in: Input): Output {
         })
 
         return check({
-            state: {
-                ...in.state,
-                ast.context: length.state
-            },
+            state: { ...in.state, ast.context: length.state },
             name: create_string,
             arguments: [
                 in.env,
@@ -92,13 +86,5 @@ export default function (in: Input): Output {
         _ => create_double
     }
 
-    return check({
-        state: in.state,
-        name,
-        arguments: [
-            in.env,
-            in.value,
-            in.address
-        ]
-    })
+    return check({ state: in.state, name, arguments: [in.env, in.value, in.address] })
 }

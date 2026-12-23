@@ -12,10 +12,7 @@ import parseSlice from "./parse_slice"
 import type { Token } from "@/zx/frontend/lexer"
 import type { Cursor } from "./model"
 
-export type Input = {
-    cursor: Cursor,
-    is_default: bool
-}
+export type Input = { cursor: Cursor, is_default: bool }
 
 export type Output = Cursor
 
@@ -27,10 +24,7 @@ export default function (in: Input): Output {
     const tok = tokenAt(tokens, cur.index)
 
     if (in.is_default) {
-        return parseDefaultExport({
-            cursor: cur,
-            tok
-        })
+        return parseDefaultExport({ cursor: cur, tok })
     }
 
     const name_tok = tokenAt(tokens, cur.index + 2)
@@ -51,10 +45,7 @@ export default function (in: Input): Output {
         tokenAt(tokens, cur.index + 4).kind == Kind.Identifier &&
             tokenAt(tokens, cur.index + 5).symbol == Symbol.Dot
     ) {
-        return parseAdapterSelectors({
-            cursor: cur,
-            destructured: false
-        })
+        return parseAdapterSelectors({ cursor: cur, destructured: false })
     }
 
     const classified = classifyNamedExport({

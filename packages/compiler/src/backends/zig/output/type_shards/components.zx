@@ -1,20 +1,10 @@
 import type { Source } from "./source/model"
 
-export type Input = Source.Pick(
-    "dep_targets",
-    "dep_starts",
-    "dep_counts"
-)
+export type Input = Source.Pick("dep_targets", "dep_starts", "dep_counts")
 
-export type Output = {
-    owner: u64[],
-    roots: u64[]
-}
+export type Output = { owner: u64[], roots: u64[] }
 
-export type Frame = {
-    row: u64,
-    edge: u64
-}
+export type Frame = { row: u64, edge: u64 }
 
 export default function (in: Input): Output {
     const { dep_targets, dep_starts, dep_counts } = in
@@ -97,10 +87,7 @@ export default function (in: Input): Output {
                     const target = dep_targets[frame.edge]
                     const seen = state.order[target]
 
-                    state.frames[at] = {
-                        row,
-                        edge: frame.edge + 1
-                    }
+                    state.frames[at] = { row, edge: frame.edge + 1 }
 
                     if (seen.is_null) {
                         state.frames = state.frames.push({
@@ -135,9 +122,6 @@ export default function (in: Input): Output {
                 }
             }
         },
-        return: state => ({
-            owner: state.owner,
-            roots: state.roots
-        })
+        return: state => ({ owner: state.owner, roots: state.roots })
     })
 }

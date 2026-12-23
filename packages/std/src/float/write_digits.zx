@@ -67,20 +67,13 @@ export default function writeDigits(in: Input): Output {
 
     const next_exp = in.exp_biased + (s32 >= 10 ? 1 : 0)
 
-    return {
-        out: appendHeadOnly(in.out, s32),
-        exp_biased: next_exp
-    }
+    return { out: appendHeadOnly(in.out, s32), exp_biased: next_exp }
 }
 
 function appendFixedPairs(out: u8[], rem: u64, count: u64): u8[] {
     const digits = digits100.bytes
 
-    return loop({
-        out,
-        rem,
-        step: 0
-    }, {
+    return loop({ out, rem, step: 0 }, {
         while: s => s.step < count,
         next: s => {
             const prod = s.rem * 100
@@ -127,10 +120,7 @@ function emitGroup(args: {
     const rem = args.prod & 4294967295
 
     if (rem <= args.limit) {
-        return {
-            out: appendHeadOnly(args.out, head),
-            exp_biased: args.exp_biased
-        }
+        return { out: appendHeadOnly(args.out, head), exp_biased: args.exp_biased }
     }
 
     const idx = head * 2

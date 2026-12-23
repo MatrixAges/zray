@@ -6,19 +6,13 @@ import { application_name, context_name, request_name, execute_name } from "../t
 
 import type { ModelState as State, Node as Output } from "../../tree"
 
-export type Input = {
-    state: State,
-    input: u32
-}
+export type Input = { state: State, input: u32 }
 
 export default function (in: Input): Output {
     if (in.state.ast.stateful) {
         return invoke({
             state: in.state,
-            path: [
-                request_name,
-                execute_name
-            ],
+            path: [request_name, execute_name],
             arguments: [in.input],
             fallible: true
         })
@@ -26,30 +20,15 @@ export default function (in: Input): Output {
 
     const arena = path({
         state: in.state.ast.context,
-        path: [
-            context_name,
-            sync_arena_name
-        ]
+        path: [context_name, sync_arena_name]
     })
 
-    const pointer = address({
-        state: arena.state,
-        value: arena.id
-    })
+    const pointer = address({ state: arena.state, value: arena.id })
 
     return invoke({
-        state: {
-            ...in.state,
-            ast.context: pointer.state
-        },
-        path: [
-            application_name,
-            execute_name
-        ],
-        arguments: [
-            pointer.id,
-            in.input
-        ],
+        state: { ...in.state, ast.context: pointer.state },
+        path: [application_name, execute_name],
+        arguments: [pointer.id, in.input],
         fallible: true
     })
 }

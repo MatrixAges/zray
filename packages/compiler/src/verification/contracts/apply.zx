@@ -21,10 +21,7 @@ export type Input = Path & {
     table: Table
 }
 
-export type Output = Input & {
-    row: u64,
-    selected: ContractKind
-}
+export type Output = Input & { row: u64, selected: ContractKind }
 
 export default function (in: Input): Output {
     const selected = match in.mode {
@@ -32,9 +29,5 @@ export default function (in: Input): Output {
         _ => ContractKind.Requires
     }
 
-    return {
-        ...in,
-        row: 0,
-        selected
-    }
+    return { ...in, row: 0, selected }
 }

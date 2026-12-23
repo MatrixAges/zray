@@ -8,21 +8,15 @@ export type Output = u8[]
 export default function (in: Input): Output {
     const empty: u8[][] = []
 
-    const framed = loop({
-        fields: in,
-        parts: empty,
-        index: 0
-    }, {
+    const framed = loop({ fields: in, parts: empty, index: 0 }, {
         while: current => current.index < current.fields.length,
         next: current => {
             const field = current.fields[current.index]
 
-            current.parts = current.parts.concat(
-                [
-                    bytes.encodeU64Le(field.length),
-                    field
-                ]
-            ).value
+            current.parts = current.parts.concat([
+                bytes.encodeU64Le(field.length),
+                field
+            ]).value
             current.index += 1
         }
     })

@@ -7,29 +7,18 @@
 
     <Call
         fn="../label"
-        in={[
-            $ctx.emitOrigin.serial,
-            $in.kind
-        ]}
+        in={[$ctx.emitOrigin.serial, $in.kind]}
     />
 
     <Call
         fn="@/analysis/lower_state/emit.emitPublish"
         in={{
             state: $in.emit,
-            publication: {
-                effects: {
-                    serial: $ctx.label.serial,
-                    allocation: null
-                }
-            }
+            publication: { effects: { serial: $ctx.label.serial, allocation: null } }
         }}
     />
 
     <Return
-        value={{
-            emit: $ctx.emitPublish.state,
-            name: $ctx.label.name
-        }}
+        value={{ emit: $ctx.emitPublish.state, name: $ctx.label.name }}
     />
 </Module>

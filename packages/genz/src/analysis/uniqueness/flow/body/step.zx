@@ -54,10 +54,7 @@ export default function (in: Input): Output {
         })
 
         if (shift.is_null) {
-            return {
-                ...in.state,
-                every: true
-            }
+            return { ...in.state, every: true }
         }
 
         return {
@@ -65,10 +62,7 @@ export default function (in: Input): Output {
             queue: push({
                 queue: in.state.queue,
                 first: body.prepared.first,
-                point: {
-                    node: target,
-                    slot: shift + slot
-                }
+                point: { node: target, slot: shift + slot }
             })
         }
     }
@@ -96,10 +90,7 @@ export default function (in: Input): Output {
                     queue: push({
                         queue: in.state.queue,
                         first: body.prepared.first,
-                        point: {
-                            node: payload,
-                            slot: slot - v_off
-                        }
+                        point: { node: payload, slot: slot - v_off }
                     })
                 }
             }
@@ -131,10 +122,7 @@ export default function (in: Input): Output {
             queue: push({
                 queue: in.state.queue,
                 first: body.prepared.first,
-                point: {
-                    node: target,
-                    slot
-                }
+                point: { node: target, slot }
             })
         }
     }
@@ -165,10 +153,7 @@ export default function (in: Input): Output {
         const queue = push({
             queue: in.state.queue,
             first: body.prepared.first,
-            point: {
-                node: left,
-                slot
-            }
+            point: { node: left, slot }
         })
 
         return {
@@ -176,10 +161,7 @@ export default function (in: Input): Output {
             queue: push({
                 queue: queue,
                 first: body.prepared.first,
-                point: {
-                    node: right,
-                    slot
-                }
+                point: { node: right, slot }
             })
         }
     }
@@ -193,10 +175,7 @@ export default function (in: Input): Output {
             _ => offset + 2 + 2 * count
         }
 
-        const queue = loop({
-            queue: in.state.queue,
-            index: first
-        }, {
+        const queue = loop({ queue: in.state.queue, index: first }, {
             while: state => state.index < first + count,
             next: state => {
                 state.queue = push({
@@ -218,10 +197,7 @@ export default function (in: Input): Output {
         }
 
         if (fallback.is_null) {
-            return {
-                ...in.state,
-                queue
-            }
+            return { ...in.state, queue }
         }
 
         return {
@@ -229,10 +205,7 @@ export default function (in: Input): Output {
             queue: push({
                 queue,
                 first: body.prepared.first,
-                point: {
-                    node: fallback,
-                    slot
-                }
+                point: { node: fallback, slot }
             })
         }
     }
@@ -255,10 +228,7 @@ export default function (in: Input): Output {
     )
 
     if (condition_4) {
-        return {
-            ...in.state,
-            every: true
-        }
+        return { ...in.state, every: true }
     }
 
     return in.state

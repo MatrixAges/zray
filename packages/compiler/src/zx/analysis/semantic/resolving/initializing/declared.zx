@@ -8,18 +8,12 @@ import {
 
 import type { State } from "../model"
 
-export type Input = {
-    state: State,
-    index: u64
-}
+export type Input = { state: State, index: u64 }
 
 export type Output = State
 
 export default function (in: Input): Output {
-    const selected = declaration({
-        source: in.state.context.source,
-        index: in.index
-    })
+    const selected = declaration({ source: in.state.context.source, index: in.index })
 
     if (selected.hook) {
         return in.state
@@ -36,11 +30,7 @@ export default function (in: Input): Output {
 
     const index = in.state.declaration_index ?? declarations(in.state.context.source)
 
-    const previous = indexed([
-        index,
-        selected.name.text,
-        in.index
-    ])
+    const previous = indexed([index, selected.name.text, in.index])
 
     if (previous.found) {
         return fail({

@@ -7,16 +7,9 @@ import { Kind } from "./model"
 
 import type { Label } from "./model"
 
-export type Input = {
-    labels: Label[],
-    slots: u64[],
-    value: Label
-}
+export type Input = { labels: Label[], slots: u64[], value: Label }
 
-export type Output = {
-    slot: u64,
-    duplicate: bool
-}
+export type Output = { slot: u64, duplicate: bool }
 
 export default function (in: Input): Output {
     const hash = match in.value.kind {
@@ -24,11 +17,7 @@ export default function (in: Input): Output {
         _ => integers.hash(in.value.number)
     }
 
-    return loop({
-        slot: hash % in.slots.length,
-        done: false,
-        duplicate: false
-    }, {
+    return loop({ slot: hash % in.slots.length, done: false, duplicate: false }, {
         while: state => !state.done,
         next: state => {
             const entry = in.slots[state.slot]
@@ -49,9 +38,6 @@ export default function (in: Input): Output {
                 }
             }
         },
-        return: state => ({
-            slot: state.slot,
-            duplicate: state.duplicate
-        })
+        return: state => ({ slot: state.slot, duplicate: state.duplicate })
     })
 }

@@ -11,10 +11,7 @@
         <If on={$ctx.validate.is_not_null}>
             <Call
                 fn="normalize_diagnostic"
-                in={[
-                    $in.outcome.cursor,
-                    $ctx.validate
-                ]}
+                in={[$in.outcome.cursor, $ctx.validate]}
             />
 
             <Return value={$ctx.normalize_diagnostic} />
@@ -48,10 +45,7 @@
         <If on={$ctx.run.diagnostic.is_not_null}>
             <Call
                 fn="reject_binding"
-                in={[
-                    $in.outcome.cursor,
-                    $ctx.run.diagnostic
-                ]}
+                in={[$in.outcome.cursor, $ctx.run.diagnostic]}
             />
 
             <Return value={$ctx.reject_binding} />
@@ -61,10 +55,7 @@
             <Call
                 fn="unify_binding"
                 in={[
-                    {
-                        ...$in.outcome.cursor,
-                        next: $ctx.run.next_start
-                    },
+                    { ...$in.outcome.cursor, next: $ctx.run.next_start },
                     $ctx.run.unify,
                     $in.request.pending.bindings.lookup_values
                 ]}
@@ -89,10 +80,7 @@
         value={{
             running: false,
             action: Solve.Action.Done,
-            cursor: {
-                ...$in.outcome.cursor,
-                phase: Solve.Phase.Done
-            }
+            cursor: { ...$in.outcome.cursor, phase: Solve.Phase.Done }
         }}
     />
 </Module>

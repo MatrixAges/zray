@@ -14,10 +14,7 @@ export default function (in: Input): Output {
     const raw = in.bytes
     const initial: u64? = null
 
-    const split = loop({
-        cursor: 0,
-        last: initial
-    }, {
+    const split = loop({ cursor: 0, last: initial }, {
         while: s => s.cursor < raw.length,
         next: s => {
             const found = bytes.indexOfText(raw, s.cursor, "\n(assert ")
@@ -56,10 +53,7 @@ export default function (in: Input): Output {
 
     const empty_names: string[] = []
 
-    const names = loop({
-        index: 0,
-        items: empty_names
-    }, {
+    const names = loop({ index: 0, items: empty_names }, {
         while: s => s.index < decls.length,
         next: s => {
             s.items = s.items.push(decls[s.index].name).value

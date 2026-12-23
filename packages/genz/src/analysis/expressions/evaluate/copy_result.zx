@@ -12,15 +12,9 @@ import runtimeRef from "../../runtime/ref"
 import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Unary } from "./operator"
 
-export type Input = Unary.Omit("operand") & {
-    emit: EmitState,
-    value: u32
-}
+export type Input = Unary.Omit("operand") & { emit: EmitState, value: u32 }
 
-export type Output = {
-    emit: EmitState,
-    value: u32
-}
+export type Output = { emit: EmitState, value: u32 }
 
 export default function (in: Input): Output {
     const { emit } = in
@@ -28,15 +22,9 @@ export default function (in: Input): Output {
     const origin = emitOrigin(emit)
     const ctx0 = initialize(origin)
 
-    const alloc_id = identifier({
-        state: ctx0,
-        name: resultOwner(in.scratch).bytes
-    })
+    const alloc_id = identifier({ state: ctx0, name: resultOwner(in.scratch).bytes })
 
-    const writable_id = boolean({
-        state: alloc_id.state,
-        value: in.scratch.is_null
-    })
+    const writable_id = boolean({ state: alloc_id.state, value: in.scratch.is_null })
 
     const callee = runtimeRef({
         state: writable_id.state,
@@ -61,10 +49,7 @@ export default function (in: Input): Output {
     const published = emitPublish({
         state: emit,
         publication: {
-            effects: effects([
-                invoked.state.serial,
-                in.scratch.is_null
-            ]),
+            effects: effects([invoked.state.serial, in.scratch.is_null]),
             expression: {
                 source: invoked.state.expressions,
                 forms: invoked.state.forms,
@@ -73,8 +58,5 @@ export default function (in: Input): Output {
         }
     })
 
-    return {
-        emit: published.state,
-        value: invoked.id
-    }
+    return { emit: published.state, value: invoked.id }
 }

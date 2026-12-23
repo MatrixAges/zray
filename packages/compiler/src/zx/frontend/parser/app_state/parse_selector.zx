@@ -14,11 +14,7 @@ export type Input = {
     index: u64
 }
 
-export type Output = {
-    selector?: Selector,
-    index: u64,
-    diagnostic: Diagnostic
-}
+export type Output = { selector?: Selector, index: u64, diagnostic: Diagnostic }
 
 export default function (in: Input): Output {
     const tokens = in.prepared.lexical.lexed.tokens
@@ -46,11 +42,7 @@ export default function (in: Input): Output {
     const header = parseParamHeader(tokens, lambda_start, first)
 
     if (header.diagnostic.message.is_not_empty) {
-        return {
-            selector: null,
-            index: header.index,
-            diagnostic: header.diagnostic
-        }
+        return { selector: null, index: header.index, diagnostic: header.diagnostic }
     }
 
     const arrow = tokenAt(tokens, header.index)
@@ -67,18 +59,11 @@ export default function (in: Input): Output {
             prepared: in.prepared,
             brace_idx: body_start
         }),
-        _ => parseExprSpan({
-            prepared: in.prepared,
-            start: body_start
-        })
+        _ => parseExprSpan({ prepared: in.prepared, start: body_start })
     }
 
     if (body.diagnostic.message.is_not_empty) {
-        return {
-            selector: null,
-            index: body.index,
-            diagnostic: body.diagnostic
-        }
+        return { selector: null, index: body.index, diagnostic: body.diagnostic }
     }
 
     const close_paren = tokenAt(tokens, body.index)
@@ -100,10 +85,7 @@ export default function (in: Input): Output {
 
     return {
         selector: {
-            span: {
-                start: in.opening,
-                end: close_paren.span.end
-            },
+            span: { start: in.opening, end: close_paren.span.end },
             export_name: in.export_name,
             callee: callee_tok.span,
             slice_ref,
@@ -115,17 +97,13 @@ export default function (in: Input): Output {
     }
 }
 
-function parseParamHeader(tokens: Token[], start: u64, first: Token): {
-    param: Span,
-    index: u64,
-    diagnostic: Diagnostic
-} {
+function parseParamHeader(
+    tokens: Token[],
+    start: u64,
+    first: Token
+): { param: Span, index: u64, diagnostic: Diagnostic } {
     if (first.kind == Kind.Identifier) {
-        return {
-            param: first.span,
-            index: start + 1,
-            diagnostic: emptyDiag(0)
-        }
+        return { param: first.span, index: start + 1, diagnostic: emptyDiag(0) }
     }
 
     if (first.symbol != Symbol.OpenParen) {
@@ -171,11 +149,7 @@ function parseParamHeader(tokens: Token[], start: u64, first: Token): {
         }
     }
 
-    return {
-        param: param_tok.span,
-        index: start + 3,
-        diagnostic: emptyDiag(0)
-    }
+    return { param: param_tok.span, index: start + 3, diagnostic: emptyDiag(0) }
 }
 
 function tokenAt(tokens: Token[], index: u64): Token {

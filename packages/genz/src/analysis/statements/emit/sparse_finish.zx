@@ -79,22 +79,10 @@ export default function (in: Input): Output {
     const published_fields = emitPublish({
         state: published_statements.state,
         publication: {
-            field: {
-                source: edit.fields,
-                borrow_text: true
-            },
-            effects: effects([
-                context.serial,
-                true
-            ])
+            field: { source: edit.fields, borrow_text: true },
+            effects: effects([context.serial, true])
         }
     })
 
-    return {
-        emit: published_fields.state,
-        span: span([
-            closed.first,
-            closed.count
-        ])
-    }
+    return { emit: published_fields.state, span: span([closed.first, closed.count]) }
 }

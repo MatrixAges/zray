@@ -32,24 +32,14 @@ export default function (in: Input): Output {
 
             const position = current.positions[current.remaining]
             const selected = match {
-                current.object => field({
-                    source: current.state.source,
-                    position
-                }).value,
-                _ => item({
-                    source: current.state.source,
-                    position
-                }).value
+                current.object => field({ source: current.state.source, position }).value,
+                _ => item({ source: current.state.source, position }).value
             }
 
             current.state.work.nodes =
-                current.state.work.nodes.push(
-                    selected.index
-                ).value
+                current.state.work.nodes.push(selected.index).value
             current.state.work.enumerations =
-                current.state.work.enumerations.push(
-                    selected.enumeration
-                ).value
+                current.state.work.enumerations.push(selected.enumeration).value
             current.state.work.aliases = current.state.work.aliases.push(null).value
         },
         return: state => state.state

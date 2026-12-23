@@ -35,10 +35,12 @@ export default function (in: Input): Output {
         const buffer = request.slot == buffer_slot && preserves
 
         const retained = buffer ||
-            (request.slot == splice_retained_slot && prefix({
-                expressions,
-                payload: integers.narrow(node)
-            }))
+            (
+                request.slot == splice_retained_slot && prefix({
+                    expressions,
+                    payload: integers.narrow(node)
+                })
+            )
 
         if (retained) {
             const lhs: u64 = expressions.lhs[node]
@@ -72,10 +74,7 @@ export default function (in: Input): Output {
     }
 
     if (carried) {
-        return {
-            working: provide(in),
-            request: null
-        }
+        return { working: provide(in), request: null }
     }
 
     if (kind == ExpressionKind.Transform) {

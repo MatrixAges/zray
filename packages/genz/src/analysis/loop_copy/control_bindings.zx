@@ -12,11 +12,7 @@ export type BindingsState = {
     part_index: u32[]
 }
 
-export type Input = {
-    control: Control,
-    root_block?: u32,
-    symbol_count: u64
-}
+export type Input = { control: Control, root_block?: u32, symbol_count: u64 }
 
 export type Output = BindingsState
 
@@ -113,10 +109,7 @@ export default function (in: Input): Output {
                                 next: d => {
                                     const ds = in.control.destructure_symbols[d.p]
 
-                                    if (
-                                        ds.is_not_null &&
-                                            ds < in.symbol_count
-                                    ) {
+                                    if (ds.is_not_null && ds < in.symbol_count) {
                                         const dsi: u64 = ds
 
                                         d.is_local[dsi] = true
@@ -150,10 +143,7 @@ export default function (in: Input): Output {
                                 next: d => {
                                     const ps = in.control.parallel_symbols[d.p]
 
-                                    if (
-                                        ps.is_not_null &&
-                                            ps < in.symbol_count
-                                    ) {
+                                    if (ps.is_not_null && ps < in.symbol_count) {
                                         const psi: u64 = ps
 
                                         d.is_local[psi] = true
@@ -178,10 +168,7 @@ export default function (in: Input): Output {
                             const ce = cf +
                                 in.control.selection_count[pl]
 
-                            s.blocks = loop({
-                                c: cf,
-                                blocks: s.blocks
-                            }, {
+                            s.blocks = loop({ c: cf, blocks: s.blocks }, {
                                 while: sw => sw.c < ce,
                                 next: sw => {
                                     sw.blocks = sw.blocks.push(

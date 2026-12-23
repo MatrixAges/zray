@@ -8,10 +8,7 @@ import { Phase, Action } from "./model"
 
 import type { Body } from "./model"
 
-export type Input = {
-    body: Body,
-    action: Action
-}
+export type Input = { body: Body, action: Action }
 
 export type Output = Body
 
@@ -32,10 +29,7 @@ export default function (in: Input): Output {
             truth: true
         })
 
-        const local = {
-            ...state.local,
-            refinement: refinement
-        }
+        const local = { ...state.local, refinement: refinement }
 
         const blocks = enter({
             blocks: body.blocks,
@@ -45,18 +39,14 @@ export default function (in: Input): Output {
             block: statement.second
         })
 
-        const branches = body.branches.with(position, {
-            ...frame,
-            condition: body.expression.value,
-            mark: before
-        })
+        const branches = body.branches.with(
+            position,
+            { ...frame, condition: body.expression.value, mark: before }
+        )
 
         return {
             ...body,
-            expression.state: {
-                ...state,
-                local
-            },
+            expression.state: { ...state, local },
             blocks,
             branches: branches,
             actions: body.actions.push(Action.Yes).value,
@@ -64,15 +54,9 @@ export default function (in: Input): Output {
         }
     }
 
-    const facts = restore({
-        facts: state.local.refinement.facts,
-        mark: frame.mark
-    })
+    const facts = restore({ facts: state.local.refinement.facts, mark: frame.mark })
 
-    const restored = {
-        ...state.local.refinement,
-        facts: facts
-    }
+    const restored = { ...state.local.refinement, facts: facts }
 
     if (in.action == Action.Yes) {
         const refinement = assume({
@@ -82,30 +66,18 @@ export default function (in: Input): Output {
             truth: false
         })
 
-        const local = {
-            ...state.local,
-            refinement: refinement
-        }
+        const local = { ...state.local, refinement: refinement }
 
-        const branches = body.branches.with(position, {
-            ...frame,
-            yes: body.value
-        })
+        const branches = body.branches.with(position, { ...frame, yes: body.value })
 
         const actions = body.actions.push(Action.No).value
 
         if (statement.third.is_zero) {
-            const result = empty({
-                blocks: body.blocks,
-                local
-            })
+            const result = empty({ blocks: body.blocks, local })
 
             return {
                 ...body,
-                expression.state: {
-                    ...state,
-                    local: result.local
-                },
+                expression.state: { ...state, local: result.local },
                 blocks: result.blocks,
                 branches,
                 actions,
@@ -124,10 +96,7 @@ export default function (in: Input): Output {
 
         return {
             ...body,
-            expression.state: {
-                ...state,
-                local
-            },
+            expression.state: { ...state, local },
             blocks: blocks,
             branches,
             actions,
@@ -164,10 +133,7 @@ export default function (in: Input): Output {
 
     return {
         ...body,
-        expression.state: {
-            ...state,
-            local.refinement: refinement
-        },
+        expression.state: { ...state, local.refinement: refinement },
         blocks.pending: pending,
         branches: body.branches.pop().value,
         phase: Phase.Next

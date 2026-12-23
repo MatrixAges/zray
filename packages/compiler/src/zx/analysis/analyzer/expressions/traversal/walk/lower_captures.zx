@@ -38,11 +38,7 @@ export default function (in: Input): Output {
         while: c => c.idx < captures.targets.length,
         next: c => {
             const target = captures.targets[c.idx]
-            const ref_env = reference({
-                state: c.state,
-                symbol: in.env_sym,
-                span
-            })
+            const ref_env = reference({ state: c.state, symbol: in.env_sym, span })
 
             const slot = appendProjection({
                 table: ref_env.state.local.expressions,
@@ -57,10 +53,7 @@ export default function (in: Input): Output {
                 tuple: true
             })
 
-            c.state = {
-                ...ref_env.state,
-                local.expressions: slot.table
-            }
+            c.state = { ...ref_env.state, local.expressions: slot.table }
             c.symbols = c.symbols.push(target).value
             c.values = c.values.push(slot.id).value
             c.borrows = c.borrows.push(true).value

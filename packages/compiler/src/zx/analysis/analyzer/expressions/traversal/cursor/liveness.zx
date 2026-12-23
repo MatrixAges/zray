@@ -61,7 +61,10 @@ export default function (in: Input): Output {
                     const successors = copy(s.live[yes]).concat(s.live[no]).value
                     const captures = arm.result_symbol.is_not_null
 
-                    const next = loop({i: 0, ids: s.live[s.left]}, {
+                    const next = loop({
+                        i: 0,
+                        ids: s.live[s.left]
+                    }, {
                         while: t => t.i < successors.length,
                         next: t => {
                             const slot = successors[t.i]

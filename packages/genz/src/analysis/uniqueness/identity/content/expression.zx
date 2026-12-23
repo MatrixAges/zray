@@ -8,10 +8,7 @@ import tag from "./tag"
 
 import type { Input as Content } from "./model"
 
-export type Input = {
-    content: Content,
-    index: u64
-}
+export type Input = { content: Content, index: u64 }
 
 export type Output = u8[]
 
@@ -22,15 +19,8 @@ export default function (in: Input): Output {
     const payload = in.index
 
     const tail = match kind == ExpressionKind.Call {
-        true => call({
-            expressions,
-            payload
-        }),
-        _ => payloadBytes({
-            expressions,
-            kind,
-            payload
-        })
+        true => call({ expressions, payload }),
+        _ => payloadBytes({ expressions, kind, payload })
     }
 
     return bytes.join(

@@ -9,10 +9,7 @@ export type Output = u32[]
 export default function (in: Input): Output {
     const { expressions } = in
 
-    return loop({
-        bindings: in.symbol_types.map(id => max_u32).value,
-        row: 0
-    }, {
+    return loop({ bindings: in.symbol_types.map(id => max_u32).value, row: 0 }, {
         while: current => current.row < expressions.kinds.length,
         next: current => {
             if (expressions.kinds[current.row] == ExpressionKind.Scope) {
@@ -20,10 +17,7 @@ export default function (in: Input): Output {
                 const first = lhs_base + 1
                 const count: u64 = expressions.rhs[current.row]
 
-                current.bindings = loop({
-                    bindings: current.bindings,
-                    index: first
-                }, {
+                current.bindings = loop({ bindings: current.bindings, index: first }, {
                     while: item => item.index < first + count,
                     next: item => {
                         const symbol = decodeOptional(expressions.extra[item.index])

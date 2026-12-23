@@ -25,10 +25,7 @@ export default function (in: Input): Output {
         index: state.mappings.units[in.frame.mapping]
     })
 
-    const popped = {
-        ...state,
-        stack: state.stack.pop().value.pop().value
-    }
+    const popped = { ...state, stack: state.stack.pop().value.pop().value }
 
     const symbol = integers.narrow(state.mappings.offsets[in.frame.a])
     const type_id = table.types[in.frame.id]
@@ -47,10 +44,7 @@ export default function (in: Input): Output {
     })
 
     return memo({
-        state: {
-            ...bound.state,
-            depth: bound.state.depth - 1
-        },
+        state: { ...bound.state, depth: bound.state.depth - 1 },
         mapping: in.frame.mapping,
         id: in.frame.id,
         value: bound.id

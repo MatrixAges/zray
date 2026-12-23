@@ -5,11 +5,7 @@ import { listSupported as supported, productList } from "../types"
 import type { Expressions } from "core/expression_table/model"
 import type { Table } from "core/type_table/model"
 
-export type Input = {
-    types: Table,
-    table: Expressions,
-    id: u64
-}
+export type Input = { types: Table, table: Expressions, id: u64 }
 
 export type Output = u32[]
 
@@ -24,13 +20,12 @@ export default function (in: Input): Output {
         in.table
         .types[in.table.extra[in.table.lhs[in.id]]]
 
-    if (!supported({
-        types: in.types,
-        id: type_id
-    }) || !productList({
-        types: in.types,
-        id: type_id
-    })) {
+    if (
+        !supported({ types: in.types, id: type_id }) || !productList({
+            types: in.types,
+            id: type_id
+        })
+    ) {
         return empty
     }
 

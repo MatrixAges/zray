@@ -4,21 +4,14 @@ import { ExprKind } from "@/zx/frontend/parser/expressions/state"
 
 import type { ExprNode } from "@/zx/frontend/parser/expressions/state"
 
-export type Input = {
-    source: string,
-    nodes: ExprNode[],
-    idx: u64
-}
+export type Input = { source: string, nodes: ExprNode[], idx: u64 }
 
 export type Output = string?
 
 export default function (in: Input): Output {
     const no_str: string? = null
 
-    return loop({
-        pos: in.idx,
-        out: ""
-    }, {
+    return loop({ pos: in.idx, out: "" }, {
         while: cur => cur.pos < in.nodes.length && cur.out.is_empty,
         next: cur => {
             const node = in.nodes[cur.pos]

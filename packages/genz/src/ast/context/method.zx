@@ -13,13 +13,7 @@ export type Input = {
 export type Output = Node
 
 export default function (in: Input): Output {
-    const callee = loop({
-        node: {
-            state: in.state,
-            id: in.target
-        },
-        index: 0
-    }, {
+    const callee = loop({ node: { state: in.state, id: in.target }, index: 0 }, {
         while: current => current.index < in.path.length && current.node.state.valid,
         next: current => {
             current.node = field({

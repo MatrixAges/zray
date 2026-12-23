@@ -13,15 +13,9 @@ export enum Role {
     Future
 }
 
-export type Input = {
-    emit: EmitState,
-    role: Role
-}
+export type Input = { emit: EmitState, role: Role }
 
-export type Output = {
-    emit: EmitState,
-    name: u8[]
-}
+export type Output = { emit: EmitState, name: u8[] }
 
 export default function (in: Input): Output {
     const prefix = match in.role {
@@ -31,23 +25,12 @@ export default function (in: Input): Output {
         _ => future_prefix
     }
 
-    const name = fresh({
-        serial: emitOrigin(in.emit).serial,
-        prefix
-    })
+    const name = fresh({ serial: emitOrigin(in.emit).serial, prefix })
 
     const published = emitPublish({
         state: in.emit,
-        publication: {
-            fresh_name: {
-                text: name.name,
-                serial: name.serial
-            }
-        }
+        publication: { fresh_name: { text: name.name, serial: name.serial } }
     })
 
-    return {
-        emit: published.state,
-        name: published.name
-    }
+    return { emit: published.state, name: published.name }
 }

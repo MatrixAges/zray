@@ -5,10 +5,7 @@ import { sortEdits } from "../source"
 import type { Edit as SourceEdit } from "../source"
 import type { Edit } from "./model"
 
-export type Input = {
-    edits: Edit[],
-    sort_edits: bool
-}
+export type Input = { edits: Edit[], sort_edits: bool }
 
 export type Output = SourceEdit[]
 
@@ -20,10 +17,7 @@ export default function (in: Input): Output {
     const empty = ""
     const initial: SourceEdit[] = []
 
-    const rendered = loop({
-        index: 0,
-        edits: initial
-    }, {
+    const rendered = loop({ index: 0, edits: initial }, {
         while: state => state.index < in.edits.length,
         next: state => {
             const item = in.edits[state.index]
@@ -33,10 +27,10 @@ export default function (in: Input): Output {
                     true => item.separate ? crlf_sep : crlf,
                     _ => item.separate ? lf_sep : lf
                 },
-                2 => bytes.join(empty, [
-                    item.crlf ? crlf : lf,
-                    bytes.repeat(item.count, 32)
-                ]),
+                2 => bytes.join(
+                    empty,
+                    [item.crlf ? crlf : lf, bytes.repeat(item.count, 32)]
+                ),
                 _ => bytes.repeat(item.count, 32)
             }
 

@@ -9,18 +9,11 @@ export default function (in: Input): Output {
     const { feasibility, correctness } = in
 
     const evidence: u8[] = match {
-        in.evidence.is_not_null => write({
-            ...in.evidence,
-            bindings: in.bindings
-        }),
+        in.evidence.is_not_null => write({ ...in.evidence, bindings: in.bindings }),
         _ => []
     }
 
-    const output = in.output ?? path({
-        evidence,
-        feasibility,
-        correctness
-    })
+    const output = in.output ?? path({ evidence, feasibility, correctness })
 
     return {
         solver: in.solver ?? default_solver,

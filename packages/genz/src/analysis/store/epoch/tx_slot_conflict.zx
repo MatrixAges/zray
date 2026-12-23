@@ -24,41 +24,20 @@ export default function (in: Input): Output {
     const st3 = in.state
     const count = st3.source.objects.count
 
-    const r3 = loop({
-        ctx: st3.context,
-        stmts: st3.statements,
-        i: 0
-    }, {
+    const r3 = loop({ ctx: st3.context, stmts: st3.statements, i: 0 }, {
         while: c => c.i < count,
         next: c => {
-            const lit = integer({
-                state: c.ctx,
-                value: c.i
-            })
+            const lit = integer({ state: c.ctx, value: c.i })
             const eq = binary({
                 state: lit.state,
                 operator: Op.Equal,
                 left: in.idx_id,
                 right: lit.id
             })
-            const ct = comptime({
-                state: eq.state,
-                value: eq.id
-            })
-            const vn = name({
-                prefix: version_prefix.bytes,
-                index: c.i
-            })
-            const pv = field({
-                state: ct.state,
-                target: in.prev_id,
-                name: vn
-            })
-            const rv = field({
-                state: pv.state,
-                target: in.req_id,
-                name: vn
-            })
+            const ct = comptime({ state: eq.state, value: eq.id })
+            const vn = name({ prefix: version_prefix.bytes, index: c.i })
+            const pv = field({ state: ct.state, target: in.prev_id, name: vn })
+            const rv = field({ state: pv.state, target: in.req_id, name: vn })
             const ne = binary({
                 state: rv.state,
                 operator: Op.NotEqual,
@@ -69,13 +48,7 @@ export default function (in: Input): Output {
 
             c.ctx = ne.state
             c.stmts = branch({
-                scope: {
-                    ...sc,
-                    state: result({
-                        state: sc.state,
-                        value: ne.id
-                    })
-                },
+                scope: { ...sc, state: result({ state: sc.state, value: ne.id }) },
                 condition: ct.id
             })
             c.i += 1
@@ -93,21 +66,9 @@ export default function (in: Input): Output {
             })
         },
         name: "versionsConflict",
-        names: [
-            "idx",
-            "prev_root",
-            "req_versions"
-        ],
-        types: [
-            in.usize_t,
-            in.s_const_root,
-            in.any_t
-        ],
-        comptime_flags: [
-            true,
-            false,
-            false
-        ],
+        names: ["idx", "prev_root", "req_versions"],
+        types: [in.usize_t, in.s_const_root, in.any_t],
+        comptime_flags: [true, false, false],
         return_type: in.bool_t,
         exported: false,
         root: true

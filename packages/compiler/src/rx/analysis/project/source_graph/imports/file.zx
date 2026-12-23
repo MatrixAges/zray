@@ -38,11 +38,7 @@ export default function (in: Input): Output {
     })
 
     if (selected.issue.is_not_null) {
-        return send({
-            kind: Kind.Diagnostic,
-            site,
-            value: selected.issue
-        })
+        return send({ kind: Kind.Diagnostic, site, value: selected.issue })
     }
 
     const target = position({
@@ -52,11 +48,7 @@ export default function (in: Input): Output {
     })
 
     if (target.is_null) {
-        return send({
-            kind: Kind.Diagnostic,
-            site,
-            value: missing_source
-        })
+        return send({ kind: Kind.Diagnostic, site, value: missing_source })
     }
 
     return send({

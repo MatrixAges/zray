@@ -34,10 +34,7 @@ export default function (in: Input): Output {
 
     const { symbols } = s
 
-    const res_id = identifier({
-        state: s.context,
-        name: "res"
-    })
+    const res_id = identifier({ state: s.context, name: "res" })
 
     const call_args: u32[] = match {
         in.include_unit => [
@@ -46,27 +43,17 @@ export default function (in: Input): Output {
             symbols.unit_val,
             in.excl_id
         ],
-        _ => [
-            symbols.allocator,
-            in.key_id,
-            in.excl_id
-        ]
+        _ => [symbols.allocator, in.key_id, in.excl_id]
     }
 
     const inner_call = methodCall({
-        state: {
-            ...s,
-            context: res_id.state
-        },
+        state: { ...s, context: res_id.state },
         target: in.self_inner,
         member: in.inner_method,
         arguments: call_args
     })
 
-    const try_call = tryValue({
-        state: inner_call.state.context,
-        value: inner_call.id
-    })
+    const try_call = tryValue({ state: inner_call.state.context, value: inner_call.id })
 
     const res_0 = subscript({
         state: try_call.state,
@@ -75,16 +62,8 @@ export default function (in: Input): Output {
     })
 
     const wrap_fields = appendFields({
-        state: {
-            ...inner_call.state,
-            context: res_0.state
-        },
-        fields: [
-            {
-                name: "inner",
-                value: res_0.id
-            }
-        ]
+        state: { ...inner_call.state, context: res_0.state },
+        fields: [{ name: "inner", value: res_0.id }]
     })
 
     const wrap_obj = object({
@@ -112,29 +91,13 @@ export default function (in: Input): Output {
         right: symbols.null_val
     })
 
-    const ret_tuple = tuple({
-        state: flag.state,
-        values: [
-            wrap_obj.id,
-            flag.id
-        ]
-    })
+    const ret_tuple = tuple({ state: flag.state, values: [wrap_obj.id, flag.id] })
 
-    const body_start = stmtPos({
-        ...wrap_fields.state,
-        context: ret_tuple.state
-    })
+    const body_start = stmtPos({ ...wrap_fields.state, context: ret_tuple.state })
 
-    const bind_res = binding({
-        state: ret_tuple.state,
-        name: "res",
-        value: try_call.id
-    })
+    const bind_res = binding({ state: ret_tuple.state, name: "res", value: try_call.id })
 
-    const ret_stmt = result({
-        state: bind_res,
-        value: ret_tuple.id
-    })
+    const ret_stmt = result({ state: bind_res, value: ret_tuple.id })
 
     const after_body: State = {
         ...wrap_fields.state,
@@ -148,23 +111,10 @@ export default function (in: Input): Output {
         state: after_body,
         name: in.name,
         params: [
-            {
-                name: "self",
-                value: symbols.this_type
-            },
-            {
-                name: "allocator",
-                value: in.alloc_type
-            },
-            {
-                name: "key",
-                value: symbols.k
-            },
-            {
-                name: "exclusive",
-                value: symbols.bool_prim,
-                comptime_parameter: true
-            }
+            { name: "self", value: symbols.this_type },
+            { name: "allocator", value: in.alloc_type },
+            { name: "key", value: symbols.k },
+            { name: "exclusive", value: symbols.bool_prim, comptime_parameter: true }
         ],
         return_type: in.ret_type,
         body_start,

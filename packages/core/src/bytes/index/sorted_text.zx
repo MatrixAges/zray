@@ -3,21 +3,14 @@ import memory from "memory"
 
 import type { TextColumn } from "memory"
 
-export type Input = {
-    path: string,
-    paths: TextColumn,
-    count: u64
-}
+export type Input = { path: string, paths: TextColumn, count: u64 }
 
 export type Output = u64?
 
 export default function (in: Input): Output {
     const path = in.path.bytes
 
-    const row = loop({
-        first: 0,
-        end: in.count
-    }, {
+    const row = loop({ first: 0, end: in.count }, {
         while: state => state.first < state.end,
         next: state => {
             const center = state.first + (state.end - state.first) / 2

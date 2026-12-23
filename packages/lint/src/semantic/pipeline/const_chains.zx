@@ -10,10 +10,7 @@ export default function (in: Input): Output {
     const summary = refSummary(in)
     const empty_issues: ShortcutIssue[] = []
 
-    return loop({
-        block: 0,
-        issues: empty_issues
-    }, {
+    return loop({ block: 0, issues: empty_issues }, {
         while: state => state.block < in.control_block_first.length,
         next: state => {
             const first: u64 = in.control_block_first[state.block]
@@ -34,18 +31,11 @@ export default function (in: Input): Output {
     })
 }
 
-function refSummary(req: Input): {
-    counts: u32[],
-    last_refs: u32[]
-} {
+function refSummary(req: Input): { counts: u32[], last_refs: u32[] } {
     const sym_len = req.symbol_types.length
     const empty_u32: u32[] = []
 
-    const seeded = loop({
-        idx: 0,
-        counts: empty_u32,
-        last_refs: empty_u32
-    }, {
+    const seeded = loop({ idx: 0, counts: empty_u32, last_refs: empty_u32 }, {
         while: state => state.idx < sym_len,
         next: state => {
             state.counts = state.counts.push(0).value
@@ -54,11 +44,7 @@ function refSummary(req: Input): {
         }
     })
 
-    return loop({
-        row: 0,
-        counts: seeded.counts,
-        last_refs: seeded.last_refs
-    }, {
+    return loop({ row: 0, counts: seeded.counts, last_refs: seeded.last_refs }, {
         while: state => state.row < req.expr_kinds.length,
         next: state => {
             if (req.expr_kinds[state.row] == ExpressionKind.Reference) {
@@ -75,10 +61,7 @@ function refSummary(req: Input): {
 
             state.row += 1
         },
-        return: state => ({
-            counts: state.counts,
-            last_refs: state.last_refs
-        })
+        return: state => ({ counts: state.counts, last_refs: state.last_refs })
     })
 }
 
@@ -92,10 +75,7 @@ function scanBlock(args: {
 }): ShortcutIssue[] {
     const { req, counts, last_refs, end } = args
 
-    return loop({
-        pos: args.first,
-        issues: args.issues
-    }, {
+    return loop({ pos: args.first, issues: args.issues }, {
         while: state => state.pos < end,
         next: state => {
             const out = tryChain({

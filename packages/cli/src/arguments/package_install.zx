@@ -41,10 +41,7 @@ export default function (in: Input): Output {
     const init_argv: string[] = ["pkg", "install"]
     const argv = init_argv.concat(in).value
 
-    const parsed = parse({
-        spec: buildCliSpec(0),
-        argv
-    })
+    const parsed = parse({ spec: buildCliSpec(0), argv })
 
     return match parsed {
         ParseResult.Matched(ok) => matchedInstall(ok),
@@ -61,15 +58,8 @@ function validOptionalValue(value: string?): bool {
 }
 
 function matchedInstall(ok: ParseSuccess): Output {
-    const path = getString({
-        success: ok,
-        name: "path"
-    })
-
-    const index = getString({
-        success: ok,
-        name: "index"
-    })
+    const path = getString({ success: ok, name: "path" })
+    const index = getString({ success: ok, name: "index" })
 
     const valid =
         ok.command_id == cmd_pkg_install &&
@@ -89,14 +79,8 @@ function matchedInstall(ok: ParseSuccess): Output {
 
     return {
         valid: true,
-        offline: getBool({
-            success: ok,
-            name: "offline"
-        }),
-        frozen: getBool({
-            success: ok,
-            name: "frozen-lockfile"
-        }),
+        offline: getBool({ success: ok, name: "offline" }),
+        frozen: getBool({ success: ok, name: "frozen-lockfile" }),
         path,
         index,
         cursor: 0

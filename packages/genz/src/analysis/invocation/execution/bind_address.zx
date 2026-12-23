@@ -9,32 +9,18 @@ import { publishOperand } from "../../aggregate/execute"
 import type { StateConversion } from "ast_rows"
 import type { EmitState } from "@/analysis/lower_state/emit"
 
-export type Input = {
-    emit: EmitState,
-    value: u32
-}
+export type Input = { emit: EmitState, value: u32 }
 
-export type Output = {
-    emit: EmitState,
-    conversion: StateConversion
-}
+export type Output = { emit: EmitState, conversion: StateConversion }
 
-export type Target = {
-    emit: EmitState,
-    root: u32,
-    span: u64
-}
+export type Target = { emit: EmitState, root: u32, span: u64 }
 
 export default function (in: Input): Output {
     const { emit } = in
 
     const rows = emitReadProjections(emit)
 
-    const addressable = loop({
-        id: in.value,
-        done: false,
-        result: false
-    }, {
+    const addressable = loop({ id: in.value, done: false, result: false }, {
         while: state => !state.done,
         next: state => {
             const index: u64 = state.id
@@ -60,15 +46,8 @@ export default function (in: Input): Output {
     })
 
     const target: Target = match {
-        addressable => {
-            emit,
-            root: in.value,
-            span: 0
-        },
-        _ => publishOperand({
-            emit,
-            value: in.value
-        }).pick("emit", "root", "span")
+        addressable => { emit, root: in.value, span: 0 },
+        _ => publishOperand({ emit, value: in.value }).pick("emit", "root", "span")
     }
 
     const address = target.emit.log.expr_count
@@ -94,10 +73,6 @@ export default function (in: Input): Output {
 
     return {
         emit: published.state,
-        conversion: {
-            root: address,
-            parts: [],
-            last: target.span
-        }
+        conversion: { root: address, parts: [], last: target.span }
     }
 }

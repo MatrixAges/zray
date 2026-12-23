@@ -54,10 +54,7 @@ export default function (in: Input): Output {
         signatures: in.signatures
     }
 
-    return loop({
-        index: 0,
-        diagnostic: empty
-    }, {
+    return loop({ index: 0, diagnostic: empty }, {
         while: cur =>
             cur.index < in.refs.length && cur.diagnostic.message.is_empty,
         next: cur => {
@@ -78,10 +75,7 @@ function checkRetiredOpaque(owner: string, res: State): Diagnostic? {
     const total = declCount(src)
     const no_diag: Diagnostic? = null
 
-    return loop({
-        index: 0,
-        diagnostic: no_diag
-    }, {
+    return loop({ index: 0, diagnostic: no_diag }, {
         while: cur => cur.index < total && cur.diagnostic.is_null,
         next: cur => {
             cur.diagnostic = checkDeclOpaque(owner, src, cur.index)
@@ -91,20 +85,10 @@ function checkRetiredOpaque(owner: string, res: State): Diagnostic? {
     })
 }
 
-function checkDeclOpaque(
-    owner: string,
-    src: Source,
-    index: u64
-): Diagnostic? {
-    const decl = declaration({
-        source: src,
-        index
-    })
+function checkDeclOpaque(owner: string, src: Source, index: u64): Diagnostic? {
+    const decl = declaration({ source: src, index })
 
-    const val = node({
-        source: src,
-        reference: decl.value
-    })
+    const val = node({ source: src, reference: decl.value })
 
     const is_opaque_name =
         val.name.text == "opaque" || val.name.text == "mutable_opaque"

@@ -37,52 +37,19 @@ export default function (in: Input): Output {
     const count = in.source.objects.count
     const writable = in.source.objects.writable
 
-    const ret_t = fallible({
-        state: in,
-        payload: in.unit
-    })
+    const ret_t = fallible({ state: in, payload: in.unit })
 
     const st0 = ret_t.state
 
-    const any_t = primitive({
-        state: st0.context,
-        value: P.Anytype
-    })
+    const any_t = primitive({ state: st0.context, value: P.Anytype })
+    const bool_t = primitive({ state: any_t.state, value: P.Bool })
 
-    const bool_t = primitive({
-        state: any_t.state,
-        value: P.Bool
-    })
-
-    const no = boolean({
-        state: bool_t.state,
-        value: false
-    })
-
-    const zero = integer({
-        state: no.state,
-        value: 0
-    })
-
-    const map_id = identifier({
-        state: zero.state,
-        name: "mapping"
-    })
-
-    const la_id = identifier({
-        state: map_id.state,
-        name: "local_apply"
-    })
-
-    const txn_id = identifier({
-        state: la_id.state,
-        name: "txn"
-    })
-
-    const conf_id = identifier({
-        state: txn_id.state,
-        name: "local_conflicts"
-    })
+    const no = boolean({ state: bool_t.state, value: false })
+    const zero = integer({ state: no.state, value: 0 })
+    const map_id = identifier({ state: zero.state, name: "mapping" })
+    const la_id = identifier({ state: map_id.state, name: "local_apply" })
+    const txn_id = identifier({ state: la_id.state, name: "txn" })
+    const conf_id = identifier({ state: txn_id.state, name: "local_conflicts" })
 
     const depth = field({
         state: conf_id.state,
@@ -97,11 +64,7 @@ export default function (in: Input): Output {
         right: zero.id
     })
 
-    const claim = field({
-        state: in_tx.state,
-        target: st0.self,
-        name: claim_field.bytes
-    })
+    const claim = field({ state: in_tx.state, target: st0.self, name: claim_field.bytes })
 
     const parent = field({
         state: claim.state,
@@ -115,10 +78,7 @@ export default function (in: Input): Output {
         name: arena_name.bytes
     })
 
-    const arena_addr = address({
-        state: arena_f.state,
-        value: arena_f.id
-    })
+    const arena_addr = address({ state: arena_f.state, value: arena_f.id })
 
     const arena_alloc = invoke({
         state: arena_addr.state,

@@ -29,9 +29,7 @@ export default function (in: Input): Output {
     const p = in.prepared
     const syms = s.symbols
 
-    const th_at_j = subscript(
-        { state: s.context, target: p.threads_id, index: p.j_id }
-    )
+    const th_at_j = subscript({ state: s.context, target: p.threads_id, index: p.j_id })
 
     const next_j = binary({
         state: th_at_j.state,
@@ -59,24 +57,26 @@ export default function (in: Input): Output {
         capture: "th".bytes
     })
 
-    const join_inc = assignment(
-        { state: after_join_if.context, target: p.j_id, value: next_j.id }
-    )
+    const join_inc = assignment({
+        state: after_join_if.context,
+        target: p.j_id,
+        value: next_j.id
+    })
 
     const join_body_end = { ...after_join_if, context: join_inc }
     const join_body_count = stmtPos(join_body_end) - join_body_start
 
-    const st_errs = field(
-        {
-            state: join_body_end.context,
-            target: p.state_id,
-            name: "errors".bytes
-        }
-    )
+    const st_errs = field({
+        state: join_body_end.context,
+        target: p.state_id,
+        name: "errors".bytes
+    })
 
-    const err_at_k = subscript(
-        { state: st_errs.state, target: st_errs.id, index: p.k_id }
-    )
+    const err_at_k = subscript({
+        state: st_errs.state,
+        target: st_errs.id,
+        index: p.k_id
+    })
 
     const next_k = binary({
         state: err_at_k.state,
@@ -104,9 +104,11 @@ export default function (in: Input): Output {
         capture: "err".bytes
     })
 
-    const err_inc = assignment(
-        { state: after_err_if.context, target: p.k_id, value: next_k.id }
-    )
+    const err_inc = assignment({
+        state: after_err_if.context,
+        target: p.k_id,
+        value: next_k.id
+    })
 
     const err_body_end = { ...after_err_if, context: err_inc }
 

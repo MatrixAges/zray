@@ -10,20 +10,14 @@ import type { State as Input, State as Output } from "./model"
 export default function (in: Input): Output {
     const retained = evaluate(invoke({
         state: in.tree,
-        path: [
-            context_name,
-            retain_name
-        ],
+        path: [context_name, retain_name],
         arguments: [],
         fallible: false
     }))
 
     const cleanup = invoke({
         state: retained,
-        path: [
-            task_capture,
-            destroy_name
-        ],
+        path: [task_capture, destroy_name],
         arguments: [],
         fallible: false
     })

@@ -2,10 +2,7 @@ import returnAllocations from "./return_allocations"
 
 import type { Result } from "core/error_effects/functions/model"
 
-export type Input = {
-    source: Result,
-    externals: u32?[]
-}
+export type Input = { source: Result, externals: u32?[] }
 
 export type Output = {
     groups: string[][],
@@ -32,14 +29,7 @@ export default function (in: Input): Output {
         }
     ).value
 
-    const return_allocations = returnAllocations({
-        errors,
-        externals: in.externals
-    })
+    const return_allocations = returnAllocations({ errors, externals: in.externals })
 
-    return {
-        groups,
-        error_groups,
-        return_allocations
-    }
+    return { groups, error_groups, return_allocations }
 }

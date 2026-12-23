@@ -6,9 +6,7 @@ import signature from "./signature"
 
 import type { Availability } from "./model"
 
-export type Input = Availability & {
-    name: string
-}
+export type Input = Availability & { name: string }
 
 export type Output = bool
 
@@ -33,10 +31,7 @@ export default function (in: Input): Output {
         return true
     }
 
-    const row = publicPosition({
-        names,
-        name
-    })
+    const row = publicPosition({ names, name })
 
     return row.is_not_null && memory.readColumnOptionalU32(ids, row).is_not_null
 }

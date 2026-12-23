@@ -33,22 +33,13 @@ export default function (in: Input): Output {
     const c_extern = object && head.c_extern_label.is_not_empty
 
     if (c_extern) {
-        const tables = {
-            base: in.context.base,
-            delta: in.delta
-        }
+        const tables = { base: in.context.base, delta: in.delta }
 
-        const invalid_field = loop({
-            index: 0,
-            bad: false
-        }, {
+        const invalid_field = loop({ index: 0, bad: false }, {
             while: s => !s.bad && s.index < types.length,
             next: s => {
                 const tid = types[s.index]
-                const info = row({
-                    tables,
-                    id: tid
-                })
+                const info = row({ tables, id: tid })
 
                 const ok = match info.kind {
                     Kind.Scalar => tid >= scalar_bool && tid <= scalar_f64,
@@ -89,10 +80,7 @@ export default function (in: Input): Output {
 
     const align_spec = match {
         has_align => formatAlignSpec(
-            in.scratch.alignments.slice(
-                head.align_start,
-                in.scratch.alignments.length
-            )
+            in.scratch.alignments.slice(head.align_start, in.scratch.alignments.length)
         ),
         _ => ""
     }
@@ -133,10 +121,7 @@ export default function (in: Input): Output {
             candidate,
             name: head.declaration
         }),
-        _ => construct({
-            state: in,
-            candidate
-        })
+        _ => construct({ state: in, candidate })
     }
 
     return {
@@ -154,10 +139,7 @@ export default function (in: Input): Output {
 }
 
 function formatAlignSpec(alignments: u32[]): string {
-    return loop({
-        pos: 0,
-        out: ""
-    }, {
+    return loop({ pos: 0, out: "" }, {
         while: s => s.pos < alignments.length,
         next: s => {
             const val = alignments[s.pos]

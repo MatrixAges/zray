@@ -1,0 +1,9 @@
+# Wave 574: 完成 `ML-1..2` `match` 表达式 Lint 规范、`FM-1..2` 短容器自动折叠与全仓清理
+
+**结论**：完成纯工具链 Lint 与格式化器里程碑（`--diagnosis-gate`，免 `stage0`）：在 `packages/lint/src/` 落地 `match-redundant-subject-compare` 与 `match-prefer-subject` 两条阻断规则并清理全仓 28 处同主体等值条件式 `match`；修复 `packages/lint/src/layout/` 短容器自动折叠（含泛型 `<...>`、可选后缀 `?`、一元 `-`/`+`、函数签名 `: ReturnType {` 尾宽计入与单元素对象数组 `[{ ... }]` 紧贴），对全仓 10,773 个源码文件完成一遍 100% 幂等折叠（净减 116,195 行冗余折行），并同步规范文档、漂移测试及同树待办/基准规划更新（合并 `DX-36` RSS/耗时收回项）。
+
+- **指标**：沿用 pinned `stage0` `w573-stage3`（`14.30 MB`，零新语法）；全仓 `zxc format --check` 一遍 100% 幂等、`bad_spacing=0`、`bad_fn_hdr=0`；`UNREFERENCED_SUMMARY files=0 exports=0`、`AUDIT=PASS POW=PASS GATE=diagnosis`、`REPO_RULES=PASS`。
+- **`ML-1..2` `match` Lint 与存量收敛**：新增 `syntax/style/shortcut/match_redundant.zx` 拦截 `match value { value == true => ... }` 等重复比较与布尔恒真陷阱，新增 `semantic/shortcut/match_subject.zx` 仅针对 `Scalar`/`Enumeration`/`ErrorSet`/`TaggedUnion` 纯主体强制收敛 `>= 2` 分支等值 `match`；全仓 `cli`/`core`/`std`/`compiler`/`genz` 28 处存量改写为值匹配（正确保留 `Optional` 主体），同步更新 `rules/代码规范.md`、`docs/zx_design_doc.md`、`rules/RX开发约定.md`、`SKILL.md` 与 `doc_examples_drift_test.ts`。
+- **`FM-1..2` 短容器自动折叠修复与全仓清理**：改造 `layout/{scan,forced_wrap,measure,should_wrap,breaks,edits,gap,suffixes,model}.zx` 解除残留输入换行自我锁死，精准处理泛型尖括号、`T?[]`/`T?,`、一元符号、无逗号换行字段、函数返回类型头宽及 `[{ ... }]`/`foo({ ... })` 单项紧贴；全仓 `packages/{cli,compiler,core,genz,lint,pkgs,std}/src` 自动折叠后零编译与 Lint 退化。
+- **验证**：`packages/cli` (`ReleaseSafe`)、`packages/compiler` 单测 (395/395)、`packages/cli` 单测、`test-shortcut-lint` (19/19)、`test-zx-import-order` (105/105 + compiler gate)、`test-rx-formatting`、`test-configuration-formatting` (142/142)、`test-semantic-lint`、`doc_examples_drift_test.ts` (24 正 + 2 反 + 语义/格式复核)、`test_repo_rules.py` (33/33) 全绿。
+- **Diff 摘要**：`PROD_ZIG +0/-0 (NET +0)`、`EFF_RX_ZX -82005`（`raw +43386/-159581 net -116195`、`new_files=2`、`unref=0f/0e`）；`ptrCast +0`、`op_switch +0`、`entries +0`、`SEED_NET +0`；计划文件 [plan-574.md](../plans/plan-574.md)。

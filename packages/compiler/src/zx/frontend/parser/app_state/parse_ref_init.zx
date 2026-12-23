@@ -8,11 +8,7 @@ import type { Diagnostic, Span, Token } from "@/zx/frontend/lexer"
 import type { PreparedInput } from "@/zx/frontend/parser/expressions/prepare"
 import type { TypeTree } from "@/zx/frontend/parser/types"
 
-export type Input = {
-    prepared: PreparedInput,
-    types: TypeTree,
-    index: u64
-}
+export type Input = { prepared: PreparedInput, types: TypeTree, index: u64 }
 
 export type InitState = {
     types: TypeTree,
@@ -49,11 +45,14 @@ export default function (in: Input): Output {
     }
 
     if (tok0.symbol != Symbol.OpenParen) {
-        return failInit(in.types, {
-            index: in.index,
-            span: tok0.span,
-            msg: "createRef init must be an arrow function"
-        })
+        return failInit(
+            in.types,
+            {
+                index: in.index,
+                span: tok0.span,
+                msg: "createRef init must be an arrow function"
+            }
+        )
     }
 
     const tok1 = tokenAt(tokens, in.index + 1)
@@ -68,11 +67,14 @@ export default function (in: Input): Output {
     }
 
     if (tok1.kind != Kind.Identifier) {
-        return failInit(in.types, {
-            index: in.index + 1,
-            span: tok1.span,
-            msg: "expected init parameter identifier or )"
-        })
+        return failInit(
+            in.types,
+            {
+                index: in.index + 1,
+                span: tok1.span,
+                msg: "expected init parameter identifier or )"
+            }
+        )
     }
 
     const tok2 = tokenAt(tokens, in.index + 2)
@@ -87,18 +89,13 @@ export default function (in: Input): Output {
     }
 
     if (tok2.symbol != Symbol.Colon) {
-        return failInit(in.types, {
-            index: in.index + 2,
-            span: tok2.span,
-            msg: "expected : or )"
-        })
+        return failInit(
+            in.types,
+            { index: in.index + 2, span: tok2.span, msg: "expected : or )" }
+        )
     }
 
-    const typed = parseType({
-        tokens,
-        types: in.types,
-        index: in.index + 3
-    })
+    const typed = parseType({ tokens, types: in.types, index: in.index + 3 })
 
     if (typed.diagnostic.message.is_not_empty) {
         return {
@@ -115,11 +112,10 @@ export default function (in: Input): Output {
     const close = tokenAt(tokens, typed.index)
 
     if (close.symbol != Symbol.CloseParen) {
-        return failInit(typed.types, {
-            index: typed.index,
-            span: close.span,
-            msg: "expected )"
-        })
+        return failInit(
+            typed.types,
+            { index: typed.index, span: close.span, msg: "expected )" }
+        )
     }
 
     const ptype: u64? = typed.type_id

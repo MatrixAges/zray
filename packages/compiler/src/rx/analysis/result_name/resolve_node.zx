@@ -5,15 +5,9 @@ import select from "./select"
 
 import type { Layout } from "../../syntax/tree/layout"
 
-export type Input = {
-    node: u8[],
-    layout: Layout
-}
+export type Input = { node: u8[], layout: Layout }
 
-export type Output = {
-    name: string,
-    attribute: u8[]
-}
+export type Output = { name: string, attribute: u8[] }
 
 export default function (in: Input): Output {
     const { node, layout } = in
@@ -21,11 +15,7 @@ export default function (in: Input): Output {
     const tag = columns.readBorrowedRowText(node, layout.node_name, false).or_empty
 
     if (tag == "Task") {
-        const attr = attributeRow({
-            layout,
-            node,
-            key: "name"
-        })
+        const attr = attributeRow({ layout, node, key: "name" })
 
         if (attr.is_not_null) {
             return {
@@ -42,48 +32,28 @@ export default function (in: Input): Output {
         columns.requireColumnBounds(false)
     }
 
-    const fn_attr = attributeRow({
-        layout,
-        node,
-        key: "fn"
-    })
+    const fn_attr = attributeRow({ layout, node, key: "fn" })
 
     if (fn_attr.is_not_null) {
         const reference =
             columns.readBorrowedRowText(fn_attr, layout.attribute_value, false).or_empty
 
-        return {
-            name: select({
-                reference,
-                function_target: true
-            }),
-            attribute: fn_attr
-        }
+        return { name: select({ reference, function_target: true }), attribute: fn_attr }
     }
 
-    const mod_attr = attributeRow({
-        layout,
-        node,
-        key: "module"
-    })
+    const mod_attr = attributeRow({ layout, node, key: "module" })
 
     if (mod_attr.is_not_null) {
         const reference =
             columns.readBorrowedRowText(mod_attr, layout.attribute_value, false).or_empty
 
         return {
-            name: select({
-                reference,
-                function_target: false
-            }),
+            name: select({ reference, function_target: false }),
             attribute: mod_attr
         }
     }
 
     columns.requireColumnBounds(false)
 
-    return {
-        name: "",
-        attribute: []
-    }
+    return { name: "", attribute: [] }
 }

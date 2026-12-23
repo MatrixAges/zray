@@ -8,11 +8,7 @@ import type { JsonMember } from "../model"
 import type { Output as Buffer } from "./grow_if_needed"
 import type { Output as Token } from "./prepare_value"
 
-export type Input = {
-    value: JsonValue,
-    pretty: bool,
-    indent: u64
-}
+export type Input = { value: JsonValue, pretty: bool, indent: u64 }
 
 export type Output = u8[]
 
@@ -293,10 +289,7 @@ function writeToken(buf: Buffer, token: Token, closing: u64): Buffer {
     const magnitude = token.magnitude
 
     if (magnitude.is_null) {
-        return {
-            cap: room.cap,
-            out: room.out.appendSliceAssumeCapacity(token.bytes)
-        }
+        return { cap: room.cap, out: room.out.appendSliceAssumeCapacity(token.bytes) }
     }
 
     const out = writeInteger({

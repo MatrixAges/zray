@@ -56,9 +56,7 @@ export default function (in: Input): Output {
     const one = integer({ state: zero.state, value: 1 })
     const nil = nullValue(one.state)
 
-    const s_ret = fallibleType(
-        { state: { ...in, context: nil.state }, payload: in.unit }
-    )
+    const s_ret = fallibleType({ state: { ...in, context: nil.state }, payload: in.unit })
 
     const st0 = s_ret.state
     const r_id = identifier({ state: st0.context, name: "r" })
@@ -70,47 +68,43 @@ export default function (in: Input): Output {
     const next_id = identifier({ state: cur_id.state, name: "next_root" })
     const old_ep_id = identifier({ state: next_id.state, name: "old_epoch" })
 
-    const mono = text(
-        { state: old_ep_id.state, kind: K.EnumLiteral, value: "monotonic" }
-    )
-
+    const mono = text({ state: old_ep_id.state, kind: K.EnumLiteral, value: "monotonic" })
     const rel = text({ state: mono.state, kind: K.EnumLiteral, value: "release" })
     const acq_rel = text({ state: rel.state, kind: K.EnumLiteral, value: "acq_rel" })
 
-    const root_t = identifier(
-        { state: acq_rel.state, name: published_root_type_name.bytes }
-    )
+    const root_t = identifier({
+        state: acq_rel.state,
+        name: published_root_type_name.bytes
+    })
 
-    const root_size = builtin(
-        { state: root_t.state, name: Builtin.SizeOf, arguments: [root_t.id] }
-    )
+    const root_size = builtin({
+        state: root_t.state,
+        name: Builtin.SizeOf,
+        arguments: [root_t.id]
+    })
 
-    const cells = field(
-        {
-            state: root_size.state,
-            target: in.self,
-            name: root_cells_field_name.bytes
-        }
-    )
+    const cells = field({
+        state: root_size.state,
+        target: in.self,
+        name: root_cells_field_name.bytes
+    })
 
     const cell_at = subscript({ state: cells.state, target: cells.id, index: r_id.id })
     const cell_addr = address({ state: cell_at.state, value: cell_at.id })
 
-    const init_f = field(
-        {
-            state: cell_addr.state,
-            target: cell_id.id,
-            name: regions_initialized_name.bytes
-        }
-    )
+    const init_f = field({
+        state: cell_addr.state,
+        target: cell_id.id,
+        name: regions_initialized_name.bytes
+    })
 
-    const not_init = unary(
-        { state: init_f.state, operator: UOp.Not, operand: init_f.id }
-    )
+    const not_init = unary({ state: init_f.state, operator: UOp.Not, operand: init_f.id })
 
-    const act_f = field(
-        { state: not_init.state, target: cell_id.id, name: active_name.bytes }
-    )
+    const act_f = field({
+        state: not_init.state,
+        target: cell_id.id,
+        name: active_name.bytes
+    })
 
     const sby_expr = binary({
         state: act_f.state,
@@ -119,13 +113,17 @@ export default function (in: Input): Output {
         right: old_idx_id.id
     })
 
-    const regs_f = field(
-        { state: sby_expr.state, target: cell_id.id, name: regions_name.bytes }
-    )
+    const regs_f = field({
+        state: sby_expr.state,
+        target: cell_id.id,
+        name: regions_name.bytes
+    })
 
-    const reg_sby = subscript(
-        { state: regs_f.state, target: regs_f.id, index: sby_id.id }
-    )
+    const reg_sby = subscript({
+        state: regs_f.state,
+        target: regs_f.id,
+        index: sby_id.id
+    })
 
     const rst_c = invoke({
         state: reg_sby.state,
@@ -134,31 +132,25 @@ export default function (in: Input): Output {
         arguments: [r_id.id, sby_id.id]
     })
 
-    const dst_expr = invoke(
-        {
-            state: rst_c.state,
-            target: reg_sby.id,
-            path: ["allocator"],
-            arguments: []
-        }
-    )
+    const dst_expr = invoke({
+        state: rst_c.state,
+        target: reg_sby.id,
+        path: ["allocator"],
+        arguments: []
+    })
 
-    const root_f = field(
-        {
-            state: dst_expr.state,
-            target: cell_id.id,
-            name: published_root_field_name.bytes
-        }
-    )
+    const root_f = field({
+        state: dst_expr.state,
+        target: cell_id.id,
+        name: published_root_field_name.bytes
+    })
 
-    const cur_ld = invoke(
-        {
-            state: root_f.state,
-            target: root_f.id,
-            path: ["load"],
-            arguments: [mono.id]
-        }
-    )
+    const cur_ld = invoke({
+        state: root_f.state,
+        target: root_f.id,
+        path: ["load"],
+        arguments: [mono.id]
+    })
 
     const next_create = checked(invoke({
         state: cur_ld.state,
@@ -184,29 +176,23 @@ export default function (in: Input): Output {
         arguments: [one.id, acq_rel.id]
     })
 
-    const live_f = field(
-        {
-            state: ep_add.state,
-            target: cell_id.id,
-            name: live_bytes_name.bytes
-        }
-    )
+    const live_f = field({
+        state: ep_add.state,
+        target: cell_id.id,
+        name: live_bytes_name.bytes
+    })
 
-    const dead_f = field(
-        {
-            state: live_f.state,
-            target: cell_id.id,
-            name: dead_bytes_name.bytes
-        }
-    )
+    const dead_f = field({
+        state: live_f.state,
+        target: cell_id.id,
+        name: dead_bytes_name.bytes
+    })
 
-    const pend_f = field(
-        {
-            state: dead_f.state,
-            target: cell_id.id,
-            name: pending_reset_epoch_name.bytes
-        }
-    )
+    const pend_f = field({
+        state: dead_f.state,
+        target: cell_id.id,
+        name: pending_reset_epoch_name.bytes
+    })
 
     const has_pend = binary({
         state: pend_f.state,
@@ -215,9 +201,10 @@ export default function (in: Input): Output {
         right: nil.id
     })
 
-    const seal_fn = identifier(
-        { state: has_pend.state, name: seal_published_root_name.bytes }
-    )
+    const seal_fn = identifier({
+        state: has_pend.state,
+        name: seal_published_root_name.bytes
+    })
 
     const seal_c = call({
         state: seal_fn.state,
@@ -256,32 +243,26 @@ export default function (in: Input): Output {
         condition: has_pend.id
     })
 
-    const s1 = binding(
-        {
-            state: b1,
-            name: "old_idx",
-            type_expr: null,
-            value: act_f.id,
-            mutable: false
-        }
-    )
+    const s1 = binding({
+        state: b1,
+        name: "old_idx",
+        type_expr: null,
+        value: act_f.id,
+        mutable: false
+    })
 
-    const s2 = binding(
-        {
-            state: s1,
-            name: "standby_idx",
-            type_expr: null,
-            value: sby_expr.id,
-            mutable: false
-        }
-    )
+    const s2 = binding({
+        state: s1,
+        name: "standby_idx",
+        type_expr: null,
+        value: sby_expr.id,
+        mutable: false
+    })
 
-    const st_ed = errdeferExpr(
-        {
-            state: { ...st0, context: drain_c.state, statements: s2 },
-            value: rst_c.id
-        }
-    )
+    const st_ed = errdeferExpr({
+        state: { ...st0, context: drain_c.state, statements: s2 },
+        value: rst_c.id
+    })
 
     const s3 = binding({
         state: st_ed.statements,

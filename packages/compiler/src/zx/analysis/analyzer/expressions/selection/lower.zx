@@ -19,10 +19,7 @@ export default function (in: Input): Output {
     const target_type = in.state.local.expressions.types[target_idx]
     const target_kind = in.state.local.expressions.kinds[target_idx]
 
-    if (reusable({
-        expressions: in.state.local.expressions,
-        value: in.target
-    })) {
+    if (reusable({ expressions: in.state.local.expressions, value: in.target })) {
         return build(in)
     } else {
         const binding = symbol({
@@ -39,11 +36,7 @@ export default function (in: Input): Output {
             span: in.span
         })
 
-        const result = build({
-            ...in,
-            state: value.state,
-            target: value.value
-        })
+        const result = build({ ...in, state: value.state, target: value.value })
 
         if (result.state.diagnostic.message.is_not_empty) {
             return result
@@ -67,10 +60,7 @@ export default function (in: Input): Output {
         })
 
         return {
-            state: {
-                ...result.state,
-                local.expressions: output.table
-            },
+            state: { ...result.state, local.expressions: output.table },
             value: output.id
         }
     }

@@ -7,10 +7,7 @@ import type { State as Input, State as Output } from "./model"
 export default function (in: Input): Output {
     const objects = in.source.objects
 
-    return loop({
-        state: in,
-        index: 0
-    }, {
+    return loop({ state: in, index: 0 }, {
         while: current => current.index < objects.count && current.state.context.valid,
         next: current => {
             current.state = importSlotModules({
@@ -24,18 +21,12 @@ export default function (in: Input): Output {
     })
 }
 
-function importSlotModules(req: {
-    state: Input,
-    index: u64
-}): Output {
+function importSlotModules(req: { state: Input, index: u64 }): Output {
     const objects = req.state.source.objects
 
     const with_init = importModule({
         state: req.state,
-        name: name({
-            prefix: initial_prefix.bytes,
-            index: req.index
-        }),
+        name: name({ prefix: initial_prefix.bytes, index: req.index }),
         module_name: objects.modules[req.index].bytes
     })
 
@@ -52,10 +43,7 @@ function importSlotModules(req: {
 
     return importModule({
         state: with_init,
-        name: name({
-            prefix: dispose_prefix.bytes,
-            index: req.index
-        }),
+        name: name({ prefix: dispose_prefix.bytes, index: req.index }),
         module_name: objects.dispose_modules[req.index].bytes
     })
 }

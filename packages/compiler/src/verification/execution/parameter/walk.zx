@@ -39,10 +39,7 @@ export default function walk(in: Input): Output {
             }
         }
 
-        return loop({
-            field: 0,
-            walked: initial
-        }, {
+        return loop({ field: 0, walked: initial }, {
             while: state => state.field < count && state.walked.diagnostic.is_null,
             next: state => {
                 const label: string? = match object {
@@ -87,11 +84,7 @@ export default function walk(in: Input): Output {
         const with_tag = walk({
             types,
             type_id: type_id_bool,
-            path: fieldPath({
-                parent: path,
-                field: "present",
-                index: 0
-            }),
+            path: fieldPath({ parent: path, field: "present", index: 0 }),
             proof,
             position: first_child,
             plan: with_node.plan
@@ -104,11 +97,7 @@ export default function walk(in: Input): Output {
         return walk({
             types,
             type_id: start,
-            path: fieldPath({
-                parent: path,
-                field: "value",
-                index: 1
-            }),
+            path: fieldPath({ parent: path, field: "value", index: 1 }),
             proof,
             position: first_child + 1,
             plan: with_tag.plan
@@ -128,10 +117,7 @@ export default function walk(in: Input): Output {
             plan
         })
 
-        return loop({
-            field: 0,
-            walked: started.walked
-        }, {
+        return loop({ field: 0, walked: started.walked }, {
             while: state => state.field < count && state.walked.diagnostic.is_null,
             next: state => {
                 const child_path = fieldPath({
@@ -158,11 +144,7 @@ export default function walk(in: Input): Output {
         return {
             plan: {
                 ...plan,
-                rows: plan.rows.push({
-                    position,
-                    first: 0,
-                    fields: 0
-                }).value
+                rows: plan.rows.push({ position, first: 0, fields: 0 }).value
             }
         }
     }
@@ -184,10 +166,7 @@ export default function walk(in: Input): Output {
     })
 
     if (publication.is_null) {
-        return {
-            plan,
-            diagnostic: invalid_parameter_type
-        }
+        return { plan, diagnostic: invalid_parameter_type }
     }
 
     const { symbol, declaration, domain } = publication
@@ -208,11 +187,7 @@ export default function walk(in: Input): Output {
                 fields: 0,
                 symbol
             }).value,
-            inputs: plan.inputs.push({
-                symbol,
-                path,
-                type_id
-            }).value,
+            inputs: plan.inputs.push({ symbol, path, type_id }).value,
             declarations
         }
     }

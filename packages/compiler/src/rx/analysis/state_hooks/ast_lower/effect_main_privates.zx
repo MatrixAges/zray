@@ -7,11 +7,7 @@ import { WorkKind } from "../model"
 import type { PrivateFunction, Program } from "@/zx/frontend/parser/syntax/model"
 import type { WorkItem } from "../model"
 
-export type Input = {
-    source: string,
-    program: Program,
-    eff_keep: bool[]
-}
+export type Input = { source: string, program: Program, eff_keep: bool[] }
 
 export type Output = PrivateFunction[]
 
@@ -28,10 +24,7 @@ export default function (in: Input): Output {
     const empty_w: WorkItem[] = []
     const empty_p: PrivateFunction[] = []
 
-    const p_names = loop({
-        pos: 0,
-        arr: empty_s
-    }, {
+    const p_names = loop({ pos: 0, arr: empty_s }, {
         while: c => c.pos < program.private_functions.length,
         next: c => {
             const sp = program.private_functions[c.pos].name
@@ -44,10 +37,7 @@ export default function (in: Input): Output {
 
     const blk = program.blocks.blocks[program.body]
 
-    const work = loop({
-        pos: 0,
-        items: empty_w
-    }, {
+    const work = loop({ pos: 0, items: empty_w }, {
         while: c => c.pos < blk.count,
         next: c => {
             const si: u64 = program.blocks.extra_data[blk.head + c.pos]
@@ -74,10 +64,7 @@ export default function (in: Input): Output {
         check_io: false
     }).reach
 
-    return loop({
-        pos: 0,
-        out: empty_p
-    }, {
+    return loop({ pos: 0, out: empty_p }, {
         while: st => st.pos < program.private_functions.length,
         next: st => {
             const in_main = st.pos < main_reach.length && main_reach[st.pos]

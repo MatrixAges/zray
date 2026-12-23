@@ -3,11 +3,7 @@ import { WorkAction, push } from "@/zx/ownership/runtime/work"
 import type { Expressions } from "core/expression_table/model"
 import type { Frame, Work } from "@/zx/ownership/runtime/work"
 
-export type Input = {
-    work: Work,
-    expressions: Expressions,
-    frame: Frame
-}
+export type Input = { work: Work, expressions: Expressions, frame: Frame }
 
 export type Output = Work
 
@@ -31,10 +27,7 @@ export default function (in: Input): Output {
 
     const work = push({
         work: in.work,
-        frame: {
-            ...frame,
-            action: WorkAction.MatchCondition
-        }
+        frame: { ...frame, action: WorkAction.MatchCondition }
     })
 
     return push({

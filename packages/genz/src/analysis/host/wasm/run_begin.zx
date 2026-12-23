@@ -13,10 +13,7 @@ import {
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const current_request = path({
-        state: in.tree.ast.context,
-        path: [request_name]
-    })
+    const current_request = path({ state: in.tree.ast.context, path: [request_name] })
 
     const current_unwrapped = unwrap({
         state: current_request.state,
@@ -42,11 +39,7 @@ export default function (in: Input): Output {
             ast.statements: current_declared,
             extra: in.tree.extra
         },
-        path: [
-            current_name,
-            arena_name,
-            allocator_method
-        ],
+        path: [current_name, arena_name, allocator_method],
         arguments: [],
         fallible: false
     })

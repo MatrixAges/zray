@@ -30,23 +30,13 @@ export default function (in: Input): Output {
         return state
     }
 
-    const edits = identifier({
-        state: state.context,
-        name: prepared_name.bytes
-    })
+    const edits = identifier({ state: state.context, name: prepared_name.bytes })
 
     const name = "position"
 
-    const position = identifier({
-        state: edits.state,
-        name
-    })
+    const position = identifier({ state: edits.state, name })
 
-    const count = field({
-        state: position.state,
-        target: edits.id,
-        name: "len"
-    })
+    const count = field({ state: position.state, target: edits.id, name: "len" })
 
     const end = binary({
         state: count.state,
@@ -55,58 +45,21 @@ export default function (in: Input): Output {
         right: count.id
     })
 
-    const checked = guard({
-        state: state.statements,
-        condition: end.id
-    })
+    const checked = guard({ state: state.statements, condition: end.id })
 
-    const edit = index({
-        state: end.state,
-        target: edits.id,
-        index: position.id
-    })
+    const edit = index({ state: end.state, target: edits.id, index: position.id })
 
-    const items = field({
-        state: edit.state,
-        target: edit.id,
-        name: "items"
-    })
+    const items = field({ state: edit.state, target: edit.id, name: "items" })
+    const offset = field({ state: items.state, target: edit.id, name: "index" })
+    const pointer = field({ state: offset.state, target: items.id, name: "ptr" })
 
-    const offset = field({
-        state: items.state,
-        target: edit.id,
-        name: "index"
-    })
+    const target = index({ state: pointer.state, target: pointer.id, index: offset.id })
 
-    const pointer = field({
-        state: offset.state,
-        target: items.id,
-        name: "ptr"
-    })
+    const value = field({ state: target.state, target: edit.id, name: "value" })
 
-    const target = index({
-        state: pointer.state,
-        target: pointer.id,
-        index: offset.id
-    })
+    const written = assignment({ state: checked, target: target.id, value: value.id })
 
-    const value = field({
-        state: target.state,
-        target: edit.id,
-        name: "value"
-    })
-
-    const written = assignment({
-        state: checked,
-        target: target.id,
-        value: value.id
-    })
-
-    const slot = field({
-        state: value.state,
-        target: edit.id,
-        name: "slot"
-    })
+    const slot = field({ state: value.state, target: edit.id, name: "slot" })
 
     const address = builtin({
         state: slot.state,
@@ -114,26 +67,13 @@ export default function (in: Input): Output {
         arguments: [pointer.id]
     })
 
-    const capacity = field({
-        state: address.state,
-        target: edit.id,
-        name: "capacity"
-    })
+    const capacity = field({ state: address.state, target: edit.id, name: "capacity" })
 
-    const key = tuple({
-        state: capacity.state,
-        values: [
-            slot.id,
-            address.id
-        ]
-    })
+    const key = tuple({ state: capacity.state, values: [slot.id, address.id] })
 
     const capture = "zx_claim"
 
-    const captured = identifier({
-        state: key.state,
-        name: capture
-    })
+    const captured = identifier({ state: key.state, name: capture })
 
     const claim = field({
         state: captured.state,
@@ -145,10 +85,7 @@ export default function (in: Input): Output {
         state: claim.state,
         target: captured.id,
         path: ["putAssumeCapacity"],
-        arguments: [
-            key.id,
-            capacity.id
-        ]
+        arguments: [key.id, capacity.id]
     })
 
     const scope = open(written)
@@ -156,20 +93,13 @@ export default function (in: Input): Output {
     const recorded = branch({
         scope: {
             ...scope,
-            state: evaluate({
-                state: scope.state,
-                value: saved.id,
-                discard: false
-            })
+            state: evaluate({ state: scope.state, value: saved.id, discard: false })
         },
         condition: claim.id,
         capture
     })
 
-    const one = integer({
-        state: saved.state,
-        value: 1
-    })
+    const one = integer({ state: saved.state, value: 1 })
 
     const next = binary({
         state: one.state,
@@ -181,26 +111,12 @@ export default function (in: Input): Output {
     const applied = invoke({
         state: next.state,
         target: state.request_type,
-        path: [
-            namespace_name,
-            apply_prepared_name
-        ],
-        arguments: [
-            state.self,
-            edits.id,
-            next.id
-        ]
+        path: [namespace_name, apply_prepared_name],
+        arguments: [state.self, edits.id, next.id]
     })
 
-    const any = primitive({
-        state: applied.state,
-        value: ExpressionsPrimitive.Anytype
-    })
-
-    const word = primitive({
-        state: any.state,
-        value: ExpressionsPrimitive.Usize
-    })
+    const any = primitive({ state: applied.state, value: ExpressionsPrimitive.Anytype })
+    const word = primitive({ state: any.state, value: ExpressionsPrimitive.Usize })
 
     return method({
         state: {
@@ -213,16 +129,8 @@ export default function (in: Input): Output {
             })
         },
         name: apply_prepared_name.bytes,
-        names: [
-            self_name.bytes,
-            prepared_name.bytes,
-            name
-        ],
-        types: [
-            state.request_pointer,
-            any.id,
-            word.id
-        ],
+        names: [self_name.bytes, prepared_name.bytes, name],
+        types: [state.request_pointer, any.id, word.id],
         return_type: state.unit,
         comptime_parameter: 2
     })

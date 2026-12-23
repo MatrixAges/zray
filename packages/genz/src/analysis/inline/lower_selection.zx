@@ -16,10 +16,7 @@ export type Input = {
     limit: u64
 }
 
-export type Output = {
-    selected: bool,
-    marked: bool[]
-}
+export type Output = { selected: bool, marked: bool[] }
 
 export default function (in: Input): Output {
     const table = in.expressions
@@ -40,11 +37,7 @@ export default function (in: Input): Output {
         ...walked
     })
 
-    const marked = mark({
-        table,
-        marks: found.marks,
-        calls: found.calls
-    })
+    const marked = mark({ table, marks: found.marks, calls: found.calls })
 
     const total = cost({
         table,
@@ -53,11 +46,7 @@ export default function (in: Input): Output {
         limit: in.limit
     })
 
-    return loop({
-        marked,
-        total,
-        pos: 0
-    }, {
+    return loop({ marked, total, pos: 0 }, {
         while: s => s.total < in.limit && s.pos < found.updates.length,
         next: s => {
             const id = found.updates[s.pos]

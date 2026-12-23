@@ -30,10 +30,7 @@ import position from "./public_position"
 
 import type { PublicNames, Request, Result } from "./model"
 
-export type Input = {
-    request: Request,
-    result: Result
-}
+export type Input = { request: Request, result: Result }
 
 export type Output = Result
 
@@ -52,10 +49,7 @@ export default function (in: Input): Output {
             members.length
     }
 
-    return loop({
-        ...result,
-        index: 0
-    }, {
+    return loop({ ...result, index: 0 }, {
         while: current =>
             current.message.is_empty && current.index < count,
         next: current => {
@@ -70,10 +64,7 @@ export default function (in: Input): Output {
             })
 
             if (!wildcard || original.is_not_empty) {
-                const cap_method = strings.startsWith(
-                    original,
-                    capability_method_prefix
-                )
+                const cap_method = strings.startsWith(original, capability_method_prefix)
                 const cap_ns_or_wildcard =
                     cap_method && (namespace || wildcard)
                 const skip_ns_hook = namespace && isCapHook(request, index)
@@ -117,10 +108,7 @@ export default function (in: Input): Output {
                                     },
                                     namespace => index,
                                     !value_import => null,
-                                    _ => position({
-                                        names: members,
-                                        name: name
-                                    })
+                                    _ => position({ names: members, name: name })
                                 }
 
                             const try_cap = (
@@ -188,13 +176,9 @@ export default function (in: Input): Output {
                                         current.end = end
                                     } else {
                                         current.function_names =
-                                            current.function_names.push(
-                                                public_name
-                                            ).value
+                                            current.function_names.push(public_name).value
                                         current.function_indices =
-                                            current.function_indices.push(
-                                                callable
-                                            ).value
+                                            current.function_indices.push(callable).value
                                     }
                                 } else {
                                     const enum_ok =
@@ -205,9 +189,7 @@ export default function (in: Input): Output {
                                         current.constant_names =
                                             current.constant_names.push(local).value
                                         current.constant_indices =
-                                            current.constant_indices.push(
-                                                constant
-                                            ).value
+                                            current.constant_indices.push(constant).value
                                     } else {
                                         const type_id = match {
                                             alias_index.is_not_null => readRowId({
@@ -234,9 +216,7 @@ export default function (in: Input): Output {
 
                                         if (alias_index.is_not_null && allowed) {
                                             current.alias_names =
-                                                current.alias_names.push(
-                                                    local
-                                                ).value
+                                                current.alias_names.push(local).value
                                             current.alias_indices =
                                                 current.alias_indices.push(
                                                     alias_index
@@ -308,23 +288,16 @@ function stripCapMethod(raw: string): string? {
     return encoding.sliceBytes(raw, sep + 2, raw.length)
 }
 
-function findCapMethod(names: PublicNames, target: string): {
-    found?: u64,
-    ambiguous: bool
-} {
+function findCapMethod(
+    names: PublicNames,
+    target: string
+): { found?: u64, ambiguous: bool } {
     const none_u: u64? = null
 
-    return loop({
-        index: 0,
-        found: none_u,
-        ambiguous: false
-    }, {
+    return loop({ index: 0, found: none_u, ambiguous: false }, {
         while: cur => !cur.ambiguous && cur.index < names.length,
         next: cur => {
-            const raw = publicName({
-                names,
-                index: cur.index
-            })
+            const raw = publicName({ names, index: cur.index })
             const stripped = stripCapMethod(raw)
 
             if (stripped.is_not_null && stripped == target) {
@@ -337,9 +310,6 @@ function findCapMethod(names: PublicNames, target: string): {
 
             cur.index += 1
         },
-        return: cur => ({
-            found: cur.found,
-            ambiguous: cur.ambiguous
-        })
+        return: cur => ({ found: cur.found, ambiguous: cur.ambiguous })
     })
 }

@@ -9,15 +9,9 @@ import type { ExecuteOutput as Output, Publish as Input } from "./execute_model"
 export default function (in: Input): Output {
     const { emit, output } = in
 
-    const rows = {
-        ...emptyExpressions({}),
-        ...output.nodes.omit("string")
-    }
+    const rows = { ...emptyExpressions({}), ...output.nodes.omit("string") }
 
-    const forms = {
-        ...emptyForms({}),
-        string: output.nodes.string
-    }
+    const forms = { ...emptyForms({}), string: output.nodes.string }
 
     const published = emitPublish({
         state: emit,
@@ -30,8 +24,5 @@ export default function (in: Input): Output {
         }
     })
 
-    return {
-        emit: published.state,
-        root: output.root
-    }
+    return { emit: published.state, root: output.root }
 }

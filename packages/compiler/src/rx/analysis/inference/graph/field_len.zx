@@ -11,20 +11,13 @@ export type Output = Result
 export default function (in: Input): Output {
     const { state, target, site } = in
 
-    const origin = resolveSite([
-        state.meta.sites,
-        site
-    ])
+    const origin = resolveSite([state.meta.sites, site])
 
     const empty_u32: u32[] = []
 
     const added = appendNode([
         state,
-        {
-            kind: Kind.Unknown,
-            argument: 0,
-            members: empty_u32
-        },
+        { kind: Kind.Unknown, argument: 0, members: empty_u32 },
         origin
     ])
 

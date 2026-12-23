@@ -23,15 +23,9 @@ function parseSpec(spec: string): ReportSpec {
             strings.indexOf(scope, ".").is_null
 
         if (scope.is_not_empty && valid) {
-            return {
-                scope,
-                path: encoding.sliceBytes(spec, eq + 1, spec.length)
-            }
+            return { scope, path: encoding.sliceBytes(spec, eq + 1, spec.length) }
         }
     }
 
-    return {
-        scope: "compiler",
-        path: spec
-    }
+    return { scope: "compiler", path: spec }
 }

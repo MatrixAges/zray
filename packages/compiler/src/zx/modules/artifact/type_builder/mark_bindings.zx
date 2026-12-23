@@ -18,16 +18,10 @@ export type Input = {
 export type Output = CollectState
 
 export default function (in: Input): Output {
-    return loop({
-        cur: in.state,
-        index: 0
-    }, {
+    return loop({ cur: in.state, index: 0 }, {
         while: it => it.cur.valid && it.index < in.rows.count,
         next: it => {
-            const port = readPorts({
-                source: in.rows,
-                row: it.index
-            })
+            const port = readPorts({ source: in.rows, row: it.index })
 
             if (port.input_type.is_not_null) {
                 it.cur = markType({

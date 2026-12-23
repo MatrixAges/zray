@@ -20,10 +20,7 @@ export default function (in: Input): Output {
             const byte = current.gap[current.offset]
 
             if (byte == ' ' || byte == 9) {
-                const whitespace = loop({
-                    gap: current.gap,
-                    offset: current.offset
-                }, {
+                const whitespace = loop({ gap: current.gap, offset: current.offset }, {
                     while: cursor =>
                         cursor.offset < cursor.gap.length &&
                         (
@@ -35,10 +32,7 @@ export default function (in: Input): Output {
 
                 current.offset = whitespace.offset
             } else if (byte == '#') {
-                const comment = loop({
-                    gap: current.gap,
-                    offset: current.offset
-                }, {
+                const comment = loop({ gap: current.gap, offset: current.offset }, {
                     while: cursor =>
                         cursor.offset < cursor.gap.length &&
                         cursor.gap[cursor.offset] != 13 &&
@@ -58,9 +52,7 @@ export default function (in: Input): Output {
                             current.offset.is_positive &&
                             current.gap[current.offset - 1] == 13
                         current.newline_start =
-                            current.offset - (
-                                current.crlf ? 1 : 0
-                            )
+                            current.offset - (current.crlf ? 1 : 0)
                         current.has_newline = true
                     }
 

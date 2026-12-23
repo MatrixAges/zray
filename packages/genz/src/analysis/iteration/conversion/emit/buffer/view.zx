@@ -17,22 +17,12 @@ export default function (in: Input): Output {
             target: frame.owner,
             name: items_field.bytes
         }),
-        _ => {
-            state: in.state.context,
-            id: frame.bound
-        }
+        _ => { state: in.state.context, id: frame.bound }
     }
 
-    const flag = boolean({
-        state: items.state,
-        value: owned
-    })
+    const flag = boolean({ state: items.state, value: owned })
 
-    const values = fields({
-        owner: frame.address,
-        items: items.id,
-        owned: flag.id
-    })
+    const values = fields({ owner: frame.address, items: items.id, owned: flag.id })
 
     const value = object({
         state: flag.state,
@@ -44,13 +34,7 @@ export default function (in: Input): Output {
     return {
         ...in.state,
         context: value.state,
-        fields: concat({
-            left: in.state.fields,
-            right: values
-        }),
-        nodes: in.state.nodes.with(in.node, {
-            ...frame,
-            result: value.id
-        })
+        fields: concat({ left: in.state.fields, right: values }),
+        nodes: in.state.nodes.with(in.node, { ...frame, result: value.id })
     }
 }

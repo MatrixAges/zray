@@ -26,11 +26,7 @@
     <If on={$ctx.plan.is_not_null}>
         <Call
             fn="open_layers"
-            in={{
-                input: $in,
-                rows: $ctx.build,
-                plan: $ctx.plan
-            }}
+            in={{ input: $in, rows: $ctx.build, plan: $ctx.plan }}
         />
 
         <Call module="solve_layers" />
@@ -40,10 +36,7 @@
 
             <Call
                 fn="memo_batch"
-                in={[
-                    $in.memo,
-                    $ctx.memo_digests
-                ]}
+                in={[$in.memo, $ctx.memo_digests]}
             />
 
             <Call module="../../memo/table/batch/prepare" />
@@ -70,19 +63,12 @@
 
     <Call
         fn="../fixpoint/create"
-        in={{
-            ...$in.functions.pick("externals", "expressions"),
-            held: $ctx.build.held
-        }}
+        in={{ ...$in.functions.pick("externals", "expressions"), held: $ctx.build.held }}
     />
 
     <Call
         fn="open_fixpoint"
-        in={{
-            input: $in,
-            rows: $ctx.build,
-            queue: $ctx.create
-        }}
+        in={{ input: $in, rows: $ctx.build, queue: $ctx.create }}
     />
 
     <Call module="solve_fixpoint" />

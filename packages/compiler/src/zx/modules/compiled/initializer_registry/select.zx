@@ -40,11 +40,7 @@ export default function (in: Input): Output {
 
     const function_id = integers.narrow(mapped)
 
-    const found = probe({
-        registry,
-        pending,
-        text: in.identity
-    })
+    const found = probe({ registry, pending, text: in.identity })
 
     if (found.entry.is_zero) {
         return {
@@ -59,19 +55,13 @@ export default function (in: Input): Output {
 
     const previous_function = match {
         previous < registry.count =>
-            readU32({
-                ...published.function,
-                row: previous
-            }),
+            readU32({ ...published.function, row: previous }),
         _ => pending.rows[previous - registry.count].function
     }
 
     const previous_version = match {
         previous < registry.count =>
-            readU32({
-                ...published.schema_version,
-                row: previous
-            }),
+            readU32({ ...published.schema_version, row: previous }),
         _ => pending.rows[previous - registry.count].version
     }
 

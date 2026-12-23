@@ -3,33 +3,19 @@ import atom from "../atom"
 
 import type { Body } from "../model"
 
-export type Input = {
-    body: Body,
-    root: u64
-}
+export type Input = { body: Body, root: u64 }
 
 export type Output = bool
 
-export type Node = {
-    row: u64,
-    call: bool
-}
+export type Node = { row: u64, call: bool }
 
 export default function (in: Input): Output {
     const body = in.body
     const nodes = body.expressions.nodes
 
-    const work: Node[] = [
-        {
-            row: in.root,
-            call: true
-        }
-    ]
+    const work: Node[] = [{ row: in.root, call: true }]
 
-    return loop({
-        work,
-        valid: true
-    }, {
+    return loop({ work, valid: true }, {
         while: state => state.valid && state.work.is_not_empty,
         next: state => {
             const popped = state.work.pop()
@@ -76,19 +62,13 @@ export default function (in: Input): Output {
                 if (args_valid) {
                     const first = node.head
 
-                    state.work = loop({
-                        index: 0,
-                        work: state.work
-                    }, {
+                    state.work = loop({ index: 0, work: state.work }, {
                         while: args => args.index < node.count,
                         next: args => {
                             const edge: u64 =
                                 body.expressions.extra_data[first + args.index]
 
-                            args.work = args.work.push({
-                                row: edge,
-                                call: false
-                            }).value
+                            args.work = args.work.push({ row: edge, call: false }).value
                             args.index += 1
                         },
                         return: args => args.work

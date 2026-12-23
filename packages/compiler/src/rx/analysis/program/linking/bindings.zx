@@ -6,10 +6,7 @@ import type { Scope } from "./model"
 
 export type Input = Scope
 
-export type Output = {
-    valid: bool,
-    ids: u32[]
-}
+export type Output = { valid: bool, ids: u32[] }
 
 export default function (in: Input): Output {
     const ids = in.names.map(name => max_u32).value
@@ -39,10 +36,7 @@ export default function (in: Input): Output {
                         state.active += 1
                     }
                 } else {
-                    const id = lookup({
-                        scope: in,
-                        index: state.position
-                    })
+                    const id = lookup({ scope: in, index: state.position })
 
                     if (id.is_null) {
                         state.valid = false
@@ -65,9 +59,6 @@ export default function (in: Input): Output {
                 }
             }
         },
-        return: state => ({
-            valid: state.valid,
-            ids: state.ids
-        })
+        return: state => ({ valid: state.valid, ids: state.ids })
     })
 }

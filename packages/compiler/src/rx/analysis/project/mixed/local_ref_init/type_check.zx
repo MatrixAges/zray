@@ -23,10 +23,7 @@ export default function (in: Input): Output {
         return isValidMapKey(in, in.type_id)
     }
 
-    const dep = loop({
-        id: in.type_id,
-        depth: 0
-    }, {
+    const dep = loop({ id: in.type_id, depth: 0 }, {
         while: st => st.id < in.kinds.length &&
             st.depth < max_recursion_depth &&
             kindOf(in.kinds[st.id]) == Kind.Optional,
@@ -67,11 +64,7 @@ function hasDisallowedValueType(req: CheckTypeRequest): bool {
     const stack: u32[] = [req.type_id]
     const seen: u32[] = []
 
-    return loop({
-        stack,
-        seen,
-        invalid: false
-    }, {
+    return loop({ stack, seen, invalid: false }, {
         while: st => !st.invalid && st.stack.is_not_empty,
         next: st => {
             const id = st.stack[st.stack.length - 1]
@@ -121,10 +114,7 @@ function hasDisallowedValueType(req: CheckTypeRequest): bool {
                     const start: u64 = first
                     const end = start + second
 
-                    st.stack = loop({
-                        pos: start,
-                        ids: st.stack
-                    }, {
+                    st.stack = loop({ pos: start, ids: st.stack }, {
                         while: q => q.pos < end,
                         next: q => {
                             q.ids = q.ids.push(types[q.pos]).value

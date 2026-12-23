@@ -13,19 +13,12 @@ export type Input = {
     inventory: Inventory
 }
 
-export type Output = {
-    offset: u64,
-    inventory: Inventory,
-    error_name?: string
-}
+export type Output = { offset: u64, inventory: Inventory, error_name?: string }
 
 export default function (in: Input): Output {
     const { source, offset, name, form, inventory } = in
 
-    const cursor = {
-        source,
-        offset
-    }
+    const cursor = { source, offset }
 
     if (form == Form.Retirement && name == "format_version") {
         const item = token(cursor)
@@ -40,10 +33,7 @@ export default function (in: Input): Output {
 
         return {
             offset: item.after,
-            inventory: {
-                ...inventory,
-                format_version: parsed
-            },
+            inventory: { ...inventory, format_version: parsed },
             error_name
         }
     }
@@ -54,10 +44,7 @@ export default function (in: Input): Output {
         if (inventory.managed_present || item.kind == Kind.Null) {
             return {
                 offset: item.after,
-                inventory: {
-                    ...inventory,
-                    managed_present: true
-                },
+                inventory: { ...inventory, managed_present: true },
                 error_name: inventory.managed_present ? "DuplicateField" : null
             }
         }
@@ -70,10 +57,7 @@ export default function (in: Input): Output {
     const recognized = legacy || bundled || managed
 
     if (recognized) {
-        const item = entries({
-            ...cursor,
-            detail_key: legacy ? "name" : "sha256"
-        })
+        const item = entries({ ...cursor, detail_key: legacy ? "name" : "sha256" })
 
         const duplicate = match {
             legacy => inventory.public_modules.is_not_null,
@@ -82,19 +66,9 @@ export default function (in: Input): Output {
         }
 
         const updated: Inventory = match {
-            legacy => {
-                ...inventory,
-                public_modules: item.values
-            },
-            bundled => {
-                ...inventory,
-                bundled_files: item.values
-            },
-            _ => {
-                ...inventory,
-                managed_files: item.values,
-                managed_present: true
-            }
+            legacy => { ...inventory, public_modules: item.values },
+            bundled => { ...inventory, bundled_files: item.values },
+            _ => { ...inventory, managed_files: item.values, managed_present: true }
         }
 
         const error_name: string? = match {
@@ -102,18 +76,10 @@ export default function (in: Input): Output {
             _ => item.error_name
         }
 
-        return {
-            offset: item.after,
-            inventory: updated,
-            error_name
-        }
+        return { offset: item.after, inventory: updated, error_name }
     }
 
     const ignored = skip(cursor)
 
-    return {
-        offset: ignored.after,
-        inventory,
-        error_name: ignored.error_name
-    }
+    return { offset: ignored.after, inventory, error_name: ignored.error_name }
 }

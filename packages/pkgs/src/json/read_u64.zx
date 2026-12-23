@@ -6,72 +6,41 @@ import skipWhitespace from "./skip_whitespace"
 
 import type { U64Value as Output } from "./model"
 
-export type Input = {
-    source: string,
-    pos: u64,
-    limit: u64
-}
+export type Input = { source: string, pos: u64, limit: u64 }
 
 export default function (in: Input): Output {
     const { source, limit } = in
 
-    const start = skipWhitespace([
-        source,
-        in.pos
-    ])
+    const start = skipWhitespace([source, in.pos])
 
     if (start >= source.length) {
-        return {
-            status: Status.UnexpectedEndOfInput,
-            pos: start,
-            value: 0
-        }
+        return { status: Status.UnexpectedEndOfInput, pos: start, value: 0 }
     }
 
     const first = source[start]
 
     if (first < ascii_digit_first || first > ascii_digit_last) {
         if (first == ascii_minus && start + 1 >= source.length) {
-            return {
-                status: Status.UnexpectedEndOfInput,
-                pos: start + 1,
-                value: 0
-            }
+            return { status: Status.UnexpectedEndOfInput, pos: start + 1, value: 0 }
         }
 
-        return {
-            status: Status.UnexpectedToken,
-            pos: start,
-            value: 0
-        }
+        return { status: Status.UnexpectedToken, pos: start, value: 0 }
     }
 
     if (first == ascii_digit_first) {
         const after = start + 1
 
         if (after < source.length && isInvalidIntContinuation(source[after])) {
-            return {
-                status: Status.SyntaxError,
-                pos: after,
-                value: 0
-            }
+            return { status: Status.SyntaxError, pos: after, value: 0 }
         }
 
-        return {
-            status: Status.Valid,
-            pos: after,
-            value: 0
-        }
+        return { status: Status.Valid, pos: after, value: 0 }
     }
 
     const cutoff = limit / decimal_radix
     const remainder = limit % decimal_radix
 
-    const parsed = loop({
-        pos: start,
-        value: 0,
-        status: Status.Valid
-    }, {
+    const parsed = loop({ pos: start, value: 0, status: Status.Valid }, {
         while: s =>
             s.status == Status.Valid && s.pos < source.length && isDigit(source[s.pos]),
         next: s => {
@@ -90,26 +59,14 @@ export default function (in: Input): Output {
     })
 
     if (parsed.status != Status.Valid) {
-        return {
-            status: parsed.status,
-            pos: parsed.pos,
-            value: 0
-        }
+        return { status: parsed.status, pos: parsed.pos, value: 0 }
     }
 
     if (parsed.pos < source.length && isFractionOrExponent(source[parsed.pos])) {
-        return {
-            status: Status.SyntaxError,
-            pos: parsed.pos,
-            value: 0
-        }
+        return { status: Status.SyntaxError, pos: parsed.pos, value: 0 }
     }
 
-    return {
-        status: Status.Valid,
-        pos: parsed.pos,
-        value: parsed.value
-    }
+    return { status: Status.Valid, pos: parsed.pos, value: parsed.value }
 }
 
 function isDigit(byte: u8): bool {

@@ -11,19 +11,12 @@ import find from "./find"
 
 import type { Token } from "../model"
 
-export type Input = {
-    tokens: Token[],
-    start: u64,
-    end: u64
-}
+export type Input = { tokens: Token[], start: u64, end: u64 }
 
 export type Output = Token[]
 
 export default function (in: Input): Output {
-    const first = find({
-        tokens: in.tokens,
-        offset: in.start
-    })
+    const first = find({ tokens: in.tokens, offset: in.start })
 
     if (first.is_null || first.is_zero) {
         return in.tokens
@@ -33,10 +26,7 @@ export default function (in: Input): Output {
         return in.tokens
     }
 
-    const opening = loop({
-        index: first,
-        running: true
-    }, {
+    const opening = loop({ index: first, running: true }, {
         while: state => state.running && state.index.is_positive,
         next: state => {
             state.index -= 1
@@ -84,10 +74,7 @@ export default function (in: Input): Output {
                     )
 
                     if (top_bullet) {
-                        state.tokens[state.index] = {
-                            ...token,
-                            boundary: true
-                        }
+                        state.tokens[state.index] = { ...token, boundary: true }
                     }
 
                     const nested_open = (

@@ -4,15 +4,9 @@ import locate from "./locate"
 import type { Name } from "../../semantic/resolving/source"
 import type { Prepared } from "../model"
 
-export type Input = {
-    state: Prepared,
-    name: Name
-}
+export type Input = { state: Prepared, name: Name }
 
-export type Output = {
-    state: Prepared,
-    symbol?: u32
-}
+export type Output = { state: Prepared, symbol?: u32 }
 
 export default function (in: Input): Output {
     const path: u32[] = []
@@ -45,10 +39,7 @@ export default function (in: Input): Output {
     const symbol = found.symbol
 
     if (symbol.is_null) {
-        return {
-            state: in.state,
-            symbol: null
-        }
+        return { state: in.state, symbol: null }
     }
 
     const result = loop({
@@ -56,10 +47,7 @@ export default function (in: Input): Output {
         path: found.path,
         index: found.path.length,
         symbol,
-        span: {
-            start: in.name.start,
-            end: in.name.end
-        }
+        span: { start: in.name.start, end: in.name.end }
     }, {
         while: current =>
             current.index.is_positive && current.state.diagnostic.message.is_empty,
@@ -78,8 +66,5 @@ export default function (in: Input): Output {
         }
     })
 
-    return {
-        state: result.state,
-        symbol: result.symbol
-    }
+    return { state: result.state, symbol: result.symbol }
 }

@@ -10,10 +10,7 @@ import { get_double } from "./const"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const target = primitive({
-        state: in.tree.ast.context,
-        value: P.F64
-    })
+    const target = primitive({ state: in.tree.ast.context, value: P.F64 })
 
     const missing = undefinedValue(target.state)
 
@@ -25,38 +22,16 @@ export default function (in: Input): Output {
         type_expr: target.id
     })
 
-    const env = path({
-        state: missing.state,
-        path: [env_name]
-    })
+    const env = path({ state: missing.state, path: [env_name] })
+    const value = path({ state: env.state, path: [value_name] })
+    const result_value = path({ state: value.state, path: [result_name] })
 
-    const value = path({
-        state: env.state,
-        path: [value_name]
-    })
-
-    const result_value = path({
-        state: value.state,
-        path: [result_name]
-    })
-
-    const pointer = address({
-        state: result_value.state,
-        value: result_value.id
-    })
+    const pointer = address({ state: result_value.state, value: result_value.id })
 
     const checked = check({
-        state: {
-            ...in.tree,
-            ast.context: pointer.state,
-            ast.statements: declared
-        },
+        state: { ...in.tree, ast.context: pointer.state, ast.statements: declared },
         name: get_double,
-        arguments: [
-            env.id,
-            value.id,
-            pointer.id
-        ]
+        arguments: [env.id, value.id, pointer.id]
     })
 
     return {

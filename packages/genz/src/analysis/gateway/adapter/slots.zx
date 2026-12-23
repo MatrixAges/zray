@@ -17,17 +17,11 @@ import type { State as Input, State as Output } from "./model"
 export default function (in: Input): Output {
     const slots = in.source.slots
 
-    return loop({
-        state: in,
-        index: 0
-    }, {
+    return loop({ state: in, index: 0 }, {
         while: current => current.index < slots.count,
         next: current => {
             const row = slots.first + current.index
-            const slot = readSlot([
-                slots,
-                row
-            ])
+            const slot = readSlot([slots, row])
             const local = slotName(current.index)
             const global = slotName(slot.index)
             const change = field({
@@ -43,10 +37,7 @@ export default function (in: Input): Output {
             const field_type = builtin({
                 state: target_name.state,
                 name: F.FieldType,
-                arguments: [
-                    in.symbols.request_type,
-                    target_name.id
-                ]
+                arguments: [in.symbols.request_type, target_name.id]
             })
             const value = field({
                 state: field_type.state,
@@ -93,10 +84,7 @@ export default function (in: Input): Output {
                     value: in.symbols.not_writable
                 })
                 const rejected = branch({
-                    scope: {
-                        ...scope,
-                        state: returned
-                    },
+                    scope: { ...scope, state: returned },
                     condition: condition.id
                 })
 

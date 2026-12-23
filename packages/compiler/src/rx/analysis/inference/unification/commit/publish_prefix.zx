@@ -6,29 +6,16 @@ import type { Input as Commit } from "./model"
 
 export type Input = Commit.Pick("left", "right")
 
-export type Output = {
-    allowed?: u64,
-    fallback?: u8
-}
+export type Output = { allowed?: u64, fallback?: u8 }
 
 export default function (in: Input): Output {
-    const allowed = intersect({
-        left: in.left.allowed,
-        right: in.right.allowed
-    })
-
-    const combined = combineFallback({
-        left: in.left.fallback,
-        right: in.right.fallback
-    })
+    const allowed = intersect({ left: in.left.allowed, right: in.right.allowed })
+    const combined = combineFallback({ left: in.left.fallback, right: in.right.fallback })
 
     const fallback: u8? = match {
         combined.is_null => null,
         _ => integers.narrowByte(combined)
     }
 
-    return {
-        allowed,
-        fallback
-    }
+    return { allowed, fallback }
 }

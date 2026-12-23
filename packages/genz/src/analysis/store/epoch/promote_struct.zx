@@ -53,38 +53,22 @@ export default function (in: Input): Output {
         right: lit_str
     })
 
-    const ct_str = comptime({
-        state: eq_str.state,
-        value: eq_str.id
-    })
+    const ct_str = comptime({ state: eq_str.state, value: eq_str.id })
 
     const str_scope = open(state.statements)
 
     const after_slice = promoteStructSlice({
-        state: {
-            ...state,
-            context: ct_str.state,
-            statements: str_scope.state
-        },
+        state: { ...state, context: ct_str.state, statements: str_scope.state },
         base,
         lit_ptr,
         ps_fn
     })
 
-    const out_id = identifier({
-        state: after_slice.context,
-        name: "out"
-    })
+    const out_id = identifier({ state: after_slice.context, name: "out" })
 
-    const out_addr = address({
-        state: out_id.state,
-        value: out_id.id
-    })
+    const out_addr = address({ state: out_id.state, value: out_id.id })
 
-    const psf_fn = identifier({
-        state: out_addr.state,
-        name: "promoteStructFields"
-    })
+    const psf_fn = identifier({ state: out_addr.state, name: "promoteStructFields" })
 
     const call_psf = checked(call({
         state: psf_fn.state,
@@ -104,64 +88,33 @@ export default function (in: Input): Output {
         fallible: false
     }))
 
-    const s_entries = text({
-        state: call_psf.state,
-        kind: K.String,
-        value: "entries"
-    })
-
-    const s_ctrl = text({
-        state: s_entries.state,
-        kind: K.String,
-        value: "ctrl"
-    })
-
-    const s_slots = text({
-        state: s_ctrl.state,
-        kind: K.String,
-        value: "slots"
-    })
-
-    const s_bmask = text({
-        state: s_slots.state,
-        kind: K.String,
-        value: "bucket_mask"
-    })
+    const s_entries = text({ state: call_psf.state, kind: K.String, value: "entries" })
+    const s_ctrl = text({ state: s_entries.state, kind: K.String, value: "ctrl" })
+    const s_slots = text({ state: s_ctrl.state, kind: K.String, value: "slots" })
+    const s_bmask = text({ state: s_slots.state, kind: K.String, value: "bucket_mask" })
 
     const has_entries = builtin({
         state: s_bmask.state,
         name: Builtin.HasField,
-        arguments: [
-            base.t_id,
-            s_entries.id
-        ]
+        arguments: [base.t_id, s_entries.id]
     })
 
     const has_ctrl = builtin({
         state: has_entries.state,
         name: Builtin.HasField,
-        arguments: [
-            base.t_id,
-            s_ctrl.id
-        ]
+        arguments: [base.t_id, s_ctrl.id]
     })
 
     const has_slots = builtin({
         state: has_ctrl.state,
         name: Builtin.HasField,
-        arguments: [
-            base.t_id,
-            s_slots.id
-        ]
+        arguments: [base.t_id, s_slots.id]
     })
 
     const has_bmask = builtin({
         state: has_slots.state,
         name: Builtin.HasField,
-        arguments: [
-            base.t_id,
-            s_bmask.id
-        ]
+        arguments: [base.t_id, s_bmask.id]
     })
 
     const has_ec = binary({
@@ -185,10 +138,7 @@ export default function (in: Input): Output {
         right: has_sb.id
     })
 
-    const ct_has_map = comptime({
-        state: has_map_fields.state,
-        value: has_map_fields.id
-    })
+    const ct_has_map = comptime({ state: has_map_fields.state, value: has_map_fields.id })
 
     const call_promote_map = checked(invoke({
         state: ct_has_map.state,
@@ -211,10 +161,7 @@ export default function (in: Input): Output {
     const str_b0_map = branch({
         scope: {
             ...zxm_outer,
-            state: result({
-                state: zxm_outer.state,
-                value: call_promote_map.id
-            })
+            state: result({ state: zxm_outer.state, value: call_promote_map.id })
         },
         condition: ct_has_map.id
     })
@@ -227,28 +174,11 @@ export default function (in: Input): Output {
         mutable: true
     })
 
-    const str_b2 = evaluate({
-        state: str_b1,
-        value: call_psf.id,
-        discard: false
-    })
+    const str_b2 = evaluate({ state: str_b1, value: call_psf.id, discard: false })
 
-    const str_b3 = result({
-        state: str_b2,
-        value: out_id.id
-    })
+    const str_b3 = result({ state: str_b2, value: out_id.id })
 
-    const s4 = branch({
-        scope: {
-            ...str_scope,
-            state: str_b3
-        },
-        condition: ct_str.id
-    })
+    const s4 = branch({ scope: { ...str_scope, state: str_b3 }, condition: ct_str.id })
 
-    return {
-        ...after_slice,
-        context: call_promote_map.state,
-        statements: s4
-    }
+    return { ...after_slice, context: call_promote_map.state, statements: s4 }
 }

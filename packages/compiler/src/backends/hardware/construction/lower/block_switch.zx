@@ -8,10 +8,7 @@ import type { Builder, EmitResult } from "../dag"
 import type { Program } from "../workflow/model"
 import type { BlockFrame, BlockWalk } from "./model"
 
-export type Input = {
-    program: Program,
-    walk: BlockWalk
-}
+export type Input = { program: Program, walk: BlockWalk }
 
 export type Output = BlockWalk
 
@@ -21,11 +18,7 @@ export default function (in: Input): Output {
     const [rest_stack, f] = stack.pop()
 
     if (f.is_null) {
-        return {
-            st,
-            stack: rest_stack,
-            results
-        }
+        return { st, stack: rest_stack, results }
     }
 
     const ctrl = program.control
@@ -42,11 +35,7 @@ export default function (in: Input): Output {
         })
 
         if (!subj.state.valid) {
-            return {
-                st: subj.state,
-                stack: rest_stack,
-                results
-            }
+            return { st: subj.state, stack: rest_stack, results }
         }
 
         const g_safe = binary({
@@ -60,10 +49,7 @@ export default function (in: Input): Output {
         const saved = copy(subj.state.env)
 
         return {
-            st: {
-                ...subj.state,
-                builder: g_safe.builder
-            },
+            st: { ...subj.state, builder: g_safe.builder },
             stack: rest_stack.push({
                 ...f,
                 stage: 10,
@@ -83,10 +69,7 @@ export default function (in: Input): Output {
 
         if (f.sw_idx >= count) {
             return {
-                st: {
-                    ...st,
-                    env: f.saved_env
-                },
+                st: { ...st, env: f.saved_env },
                 stack: rest_stack.push({
                     ...f,
                     stmt: f.stmt + 1,
@@ -104,16 +87,9 @@ export default function (in: Input): Output {
 
         if (c_val.is_null) {
             return {
-                st: {
-                    ...st,
-                    builder: t.builder,
-                    env: f.saved_env
-                },
+                st: { ...st, builder: t.builder, env: f.saved_env },
                 stack: rest_stack
-                    .push({
-                        ...f,
-                        stage: 11
-                    })
+                    .push({ ...f, stage: 11 })
                     .value
                     .push(childFrame(c_body, t.id))
                     .value,
@@ -123,20 +99,12 @@ export default function (in: Input): Output {
 
         const pat = lowerExpr({
             program,
-            state: {
-                ...st,
-                builder: t.builder,
-                env: f.saved_env
-            },
+            state: { ...st, builder: t.builder, env: f.saved_env },
             expr_id: c_val
         })
 
         if (!pat.state.valid) {
-            return {
-                st: pat.state,
-                stack: rest_stack,
-                results
-            }
+            return { st: pat.state, stack: rest_stack, results }
         }
 
         const eq = equalValues({
@@ -147,11 +115,7 @@ export default function (in: Input): Output {
         })
 
         if (!eq.state.valid) {
-            return {
-                st: eq.state,
-                stack: rest_stack,
-                results
-            }
+            return { st: eq.state, stack: rest_stack, results }
         }
 
         const step_safe = binary({
@@ -163,11 +127,7 @@ export default function (in: Input): Output {
         })
 
         return {
-            st: {
-                ...eq.state,
-                builder: step_safe.builder,
-                env: f.saved_env
-            },
+            st: { ...eq.state, builder: step_safe.builder, env: f.saved_env },
             stack: rest_stack
                 .push({
                     ...f,
@@ -185,11 +145,7 @@ export default function (in: Input): Output {
     const [rest_res, top_res] = results.pop()
 
     if (top_res.is_null) {
-        return {
-            st,
-            stack: rest_stack,
-            results: rest_res
-        }
+        return { st, stack: rest_stack, results: rest_res }
     }
 
     if (f.stage == 11) {
@@ -201,10 +157,7 @@ export default function (in: Input): Output {
             origin: null
         })
 
-        const next_st = {
-            ...st,
-            builder: comb.builder
-        }
+        const next_st = { ...st, builder: comb.builder }
 
         if (top_res.returned) {
             return {
@@ -235,11 +188,7 @@ export default function (in: Input): Output {
         const t = trueConst(st.builder)
 
         return {
-            st: {
-                ...st,
-                builder: t.builder,
-                env: f.saved_env
-            },
+            st: { ...st, builder: t.builder, env: f.saved_env },
             stack: rest_stack
                 .push({
                     ...f,
@@ -301,11 +250,7 @@ export default function (in: Input): Output {
     })
 
     return {
-        st: {
-            ...mv.state,
-            builder: total.builder,
-            env: f.saved_env
-        },
+        st: { ...mv.state, builder: total.builder, env: f.saved_env },
         stack: rest_stack,
         results: rest_res.push({
             returned: true,

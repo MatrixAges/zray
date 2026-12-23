@@ -20,15 +20,9 @@ export default function (in: Input): Output {
 
     const payload = makeOpen(parent.state)
 
-    const inner = makeIdentifier({
-        state: in.state.context,
-        name: inner_name.bytes,
-    })
+    const inner = makeIdentifier({ state: in.state.context, name: inner_name.bytes })
 
-    const renew = makeIdentifier({
-        state: inner.state,
-        name: renew_name.bytes,
-    })
+    const renew = makeIdentifier({ state: inner.state, name: renew_name.bytes })
 
     const renewed = makeCall({
         state: renew.state,
@@ -50,10 +44,7 @@ export default function (in: Input): Output {
     })
 
     const optional = makeBranch({
-        scope: {
-            ...payload,
-            state: invoke
-        },
+        scope: { ...payload, state: invoke },
         condition: in.value,
         capture: inner_name.bytes,
         capture_reference: true,
@@ -71,9 +62,6 @@ export default function (in: Input): Output {
         ...in,
         state.context: renewed.state,
         state.statements: restored,
-        optional_body: {
-            first: body.first,
-            count: body.count
-        }
+        optional_body: { first: body.first, count: body.count }
     }
 }

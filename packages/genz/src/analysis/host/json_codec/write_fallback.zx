@@ -5,10 +5,7 @@ import { json_name, stringify_name, value_name } from "./const"
 
 import type { State } from "./model"
 
-export type Input = {
-    state: State,
-    value: u32
-}
+export type Input = { state: State, value: u32 }
 
 export type Output = State
 
@@ -17,21 +14,13 @@ export default function (in: Input): Output {
 
     const callee = standardField({
         state: options.state,
-        path: [
-            json_name,
-            stringify_name,
-            value_name
-        ]
+        path: [json_name, stringify_name, value_name]
     })
 
     const written = call({
         state: callee.state,
         callee: callee.id,
-        arguments: [
-            in.value,
-            options.id,
-            in.state.source.writer
-        ],
+        arguments: [in.value, options.id, in.state.source.writer],
         fallible: true
     })
 

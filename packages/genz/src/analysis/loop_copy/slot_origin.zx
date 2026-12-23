@@ -10,10 +10,7 @@ import storedElements from "./stored_elements"
 import type { Input as Selection } from "./step_slot"
 import type { Output as Stored } from "./stored_elements"
 
-export type Arm = {
-    branch: u32,
-    value: u32
-}
+export type Arm = { branch: u32, value: u32 }
 
 export type Origin = {
     root_sym: u32,
@@ -98,9 +95,7 @@ export default function (in: Input): Output {
                 if (!branches && !container) {
                     s.done = true
                 } else if (container) {
-                    const stored = storedElements(
-                        { expressions, node: expr_id, slot }
-                    )
+                    const stored = storedElements({ expressions, node: expr_id, slot })
                     const types = expressions.types
 
                     s.done =
@@ -256,13 +251,13 @@ export default function (in: Input): Output {
                             return: a => a.pending
                         })
                     } else {
-                        const stored = storedElements(
-                            { expressions, node: expr_id, slot }
-                        )
+                        const stored = storedElements({
+                            expressions,
+                            node: expr_id,
+                            slot
+                        })
 
-                        if (
-                            stored.elements.is_not_empty || stored.sources.is_not_empty
-                        ) {
+                        if (stored.elements.is_not_empty || stored.sources.is_not_empty) {
                             s.expand_slots = true
                             s.pending = enqueueStored(
                                 in,

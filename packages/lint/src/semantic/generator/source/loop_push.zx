@@ -12,10 +12,7 @@ export type Input = {
     row: u64
 }
 
-export type Output = {
-    push: bool,
-    nested: bool
-}
+export type Output = { push: bool, nested: bool }
 
 export default function (in: Input): Output {
     const { source, blocks, exprs, row } = in
@@ -28,11 +25,7 @@ export default function (in: Input): Output {
 
     const walked = walkScope({ blocks, exprs, root_block: parts.next_body })
 
-    const scan = loop({
-        i: 0,
-        push: false,
-        nested: false
-    }, {
+    const scan = loop({ i: 0, push: false, nested: false }, {
         while: st => !st.nested && st.i < walked.exprs.length,
         next: st => {
             const e = walked.exprs[st.i]
@@ -55,10 +48,7 @@ export default function (in: Input): Output {
         return: st => st
     })
 
-    return {
-        push: scan.push,
-        nested: scan.nested
-    }
+    return { push: scan.push, nested: scan.nested }
 }
 
 function hasSubPush(arg: Input): bool {
@@ -72,13 +62,14 @@ function hasSubPush(arg: Input): bool {
 
     const walked = walkScope({ blocks, exprs, root_block: sub.next_body })
 
-    return loop({
-        i: 0,
-        found: false
-    }, {
+    return loop({ i: 0, found: false }, {
         while: st => !st.found && st.i < walked.exprs.length,
         next: st => {
-            const mc = methodCall({ source, exprs, row: walked.exprs[st.i] })
+            const mc = methodCall({
+                source,
+                exprs,
+                row: walked.exprs[st.i]
+            })
 
             if (mc.is_not_null && mc.is_push) {
                 st.found = true

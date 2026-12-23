@@ -3,36 +3,21 @@ import bytes from "std:bytes"
 import {xml_comment_end, xml_comment_start, xml_double_dash} from "./const"
 import { invalid_comment, unterminated_comment } from "./diagnostic/const"
 
-export type Input = {
-    source: u8[],
-    offset: u64
-}
+export type Input = { source: u8[], offset: u64 }
 
-export type Output = {
-    end: u64,
-    message: string
-}
+export type Output = { end: u64, message: string }
 
 export default function (in: Input): Output {
     const start = in.offset + xml_comment_start.length
     const found = bytes.indexOfText(in.source, start, xml_double_dash)
 
     if (found.is_null) {
-        return {
-            end: in.source.length,
-            message: unterminated_comment
-        }
+        return { end: in.source.length, message: unterminated_comment }
     }
 
     if (bytes.startsWithText(in.source, found, xml_comment_end)) {
-        return {
-            end: found + xml_comment_end.length,
-            message: ""
-        }
+        return { end: found + xml_comment_end.length, message: "" }
     }
 
-    return {
-        end: found,
-        message: invalid_comment
-    }
+    return { end: found, message: invalid_comment }
 }

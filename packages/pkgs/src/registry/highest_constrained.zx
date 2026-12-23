@@ -26,10 +26,7 @@ export type Input = {
 export default function (in: Input): Output {
     const { ranges, rows, row, track } = in
 
-    const length = count([
-        rows,
-        row
-    ])
+    const length = count([rows, row])
 
     const limit = rows.limit
 
@@ -45,11 +42,7 @@ export default function (in: Input): Output {
     }, {
         while: s => s.i < length && s.status == Status.Valid,
         next: s => {
-            const text = version([
-                rows,
-                row,
-                s.i
-            ])
+            const text = version([rows, row, s.i])
             const value = parse({
                 text,
                 start: 0,
@@ -66,10 +59,7 @@ export default function (in: Input): Output {
             } else {
                 const core = value.pick("major", "minor", "patch")
 
-                if (sameTrack({
-                    left: compatTrack(core),
-                    right: track
-                })) {
+                if (sameTrack({ left: compatTrack(core), right: track })) {
                     const pre = borrowText({
                         source: text,
                         first: value.pre_start,
@@ -77,11 +67,7 @@ export default function (in: Input): Output {
                     })
                     const prerelease = pre.is_not_empty
 
-                    const check = loop({
-                        j: 0,
-                        matched: true,
-                        invalid: false
-                    }, {
+                    const check = loop({ j: 0, matched: true, invalid: false }, {
                         while: r => r.j < ranges.length && r.matched && !r.invalid,
                         next: r => {
                             const accepted = matches({
@@ -138,9 +124,6 @@ export default function (in: Input): Output {
 
             s.i += 1
         },
-        return: s => ({
-            ...s.pick("status", "release", "found"),
-            package: row
-        })
+        return: s => ({ ...s.pick("status", "release", "found"), package: row })
     })
 }

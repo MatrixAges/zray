@@ -4,15 +4,9 @@ import lookup from "./lookup"
 import type { Name } from "../../semantic/resolving/source"
 import type { Prepared } from "../model"
 
-export type Input = {
-    state: Prepared,
-    name: Name
-}
+export type Input = { state: Prepared, name: Name }
 
-export type Output = {
-    state: Prepared,
-    symbol: u32
-}
+export type Output = { state: Prepared, symbol: u32 }
 
 export default function (in: Input): Output {
     const local = lookup({
@@ -23,27 +17,18 @@ export default function (in: Input): Output {
     })
 
     if (local.is_not_null) {
-        return {
-            state: in.state,
-            symbol: local
-        }
+        return { state: in.state, symbol: local }
     }
 
     const captured = capture(in)
     const symbol = captured.symbol
 
     if (captured.state.diagnostic.message.is_not_empty) {
-        return {
-            state: captured.state,
-            symbol: 0
-        }
+        return { state: captured.state, symbol: 0 }
     }
 
     if (symbol.is_not_null) {
-        return {
-            state: captured.state,
-            symbol
-        }
+        return { state: captured.state, symbol }
     }
 
     const hidden = loop({

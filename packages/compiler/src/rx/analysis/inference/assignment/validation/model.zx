@@ -17,10 +17,7 @@ export enum Action {
     Mismatch
 }
 
-export type Columns = Edges & {
-    graph: Graph,
-    parents: u32[]
-}
+export type Columns = Edges & { graph: Graph, parents: u32[] }
 
 export type Result = {
     index: u64,
@@ -29,16 +26,9 @@ export type Result = {
     action: Action
 }
 
-export type Request = {
-    resolver: Resolver,
-    spans: SpanSource,
-    columns: Columns
-}
+export type Request = { resolver: Resolver, spans: SpanSource, columns: Columns }
 
-export type ResolvedNode = {
-    node: u32,
-    type_id: u32
-}
+export type ResolvedNode = { node: u32, type_id: u32 }
 
 export type LoopState = {
     request: Request.Omit("resolver"),
@@ -57,10 +47,7 @@ export type LoopState = {
     reject?: Reject
 }
 
-export type AdvanceInput = {
-    state: LoopState,
-    resolved?: u32
-}
+export type AdvanceInput = { state: LoopState, resolved?: u32 }
 
 export type StepOutcome = {
     tables?: Tables,

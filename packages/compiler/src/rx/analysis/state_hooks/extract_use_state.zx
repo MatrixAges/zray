@@ -160,11 +160,7 @@ function isGlobalSliceRoot(req: {
     shadows: string[],
     state_imports: StateImportMeta[]
 }): bool {
-    return loop({
-        cur: req.expr_idx,
-        done: false,
-        result: false
-    }, {
+    return loop({ cur: req.expr_idx, done: false, result: false }, {
         while: st => !st.done,
         next: st => {
             const node = req.expressions.nodes[st.cur]
@@ -193,11 +189,7 @@ function parseSliceTarget(req: {
     expr_idx: u64,
     shadows: string[],
     state_imports: StateImportMeta[]
-}): {
-    slice_index: u64,
-    field_path: string[],
-    diagnostic?: DiagnosticOut
-} {
+}): { slice_index: u64, field_path: string[], diagnostic?: DiagnosticOut } {
     const empty_fields: string[] = []
     const no_diag: DiagnosticOut? = null
 
@@ -234,11 +226,7 @@ function parseSliceTarget(req: {
                 }
             } else if (node.kind == ExprKind.Field) {
                 st.fields = st.fields.push(
-                    encoding.sliceBytes(
-                        req.source,
-                        node.name.start,
-                        node.name.end
-                    )
+                    encoding.sliceBytes(req.source, node.name.start, node.name.end)
                 ).value
                 st.cur = node.first
             } else {

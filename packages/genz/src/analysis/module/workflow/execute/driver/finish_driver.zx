@@ -3,23 +3,14 @@ import { flattenLog } from "@/ast/log"
 import type { DriverOutput } from "@/analysis/lower_state"
 import type { EmitState } from "@/analysis/lower_state/emit"
 
-export type Input = {
-    emit: EmitState,
-    valid: bool
-}
+export type Input = { emit: EmitState, valid: bool }
 
 export type Output = DriverOutput
 
 export default function (in: Input): Output {
     if (!in.valid) {
-        return {
-            valid: false,
-            bundle: null
-        }
+        return { valid: false, bundle: null }
     }
 
-    return {
-        valid: true,
-        bundle: flattenLog(in.emit.log)
-    }
+    return { valid: true, bundle: flattenLog(in.emit.log) }
 }

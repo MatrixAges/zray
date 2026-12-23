@@ -8,10 +8,7 @@ import encodeSymbols from "./encode_symbols"
 import type { Contracts } from "core/contract_table/model"
 import type { Chunk } from "./model"
 
-export type Input = {
-    into: Chunk,
-    contracts: Contracts
-}
+export type Input = { into: Chunk, contracts: Contracts }
 
 export type Output = Chunk
 
@@ -27,19 +24,9 @@ export default function (in: Input): Output {
 
     const cols = in.into.cols
         .push(kinds).value
-        .push(bytes.encodeU32sLe(
-            contracts.predicates
-        )).value
-        .push(
-            bytes.encodeU64sLe(
-                contracts.span_start
-            )
-        ).value
-        .push(
-            bytes.encodeU64sLe(
-                contracts.span_end
-            )
-        ).value
+        .push(bytes.encodeU32sLe(contracts.predicates)).value
+        .push(bytes.encodeU64sLe(contracts.span_start)).value
+        .push(bytes.encodeU64sLe(contracts.span_end)).value
 
     const count = bytes.encodeU32Le(integer.narrow(contracts.symbols.length))
 
@@ -49,10 +36,7 @@ export default function (in: Input): Output {
         cols
     }
 
-    const c2 = loop({
-        index: 0,
-        chunk: c1
-    }, {
+    const c2 = loop({ index: 0, chunk: c1 }, {
         while: state => state.index < contracts.symbols.length,
         next: state => {
             state.chunk = encodeSymbols({
@@ -64,9 +48,7 @@ export default function (in: Input): Output {
         return: state => state.chunk
     })
 
-    const count2 = bytes.encodeU32Le(
-        integer.narrow(contracts.expressions.length)
-    )
+    const count2 = bytes.encodeU32Le(integer.narrow(contracts.expressions.length))
 
     const c3: Chunk = {
         meta: c2.meta.push(count2).value,
@@ -74,10 +56,7 @@ export default function (in: Input): Output {
         cols: c2.cols
     }
 
-    return loop({
-        index: 0,
-        chunk: c3
-    }, {
+    return loop({ index: 0, chunk: c3 }, {
         while: state => state.index < contracts.expressions.length,
         next: state => {
             state.chunk = encodeExprs({

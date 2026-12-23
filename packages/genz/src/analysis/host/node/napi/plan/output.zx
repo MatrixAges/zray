@@ -6,19 +6,10 @@ import walk from "./walk"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const source = path({
-        state: in.context,
-        path: [
-            application_name,
-            output_type
-        ]
-    })
+    const source = path({ state: in.context, path: [application_name, output_type] })
 
     return walk({
-        state: {
-            ...in,
-            context: source.state
-        },
+        state: { ...in, context: source.state },
         id: in.source.output,
         source: source.id,
         incoming: false

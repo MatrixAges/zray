@@ -23,11 +23,7 @@ export default function (in: Input): Output {
         layout.location_width
     )
 
-    const node_offset = readU64({
-        source: node_loc,
-        offset: 0,
-        little_endian
-    })
+    const node_offset = readU64({ source: node_loc, offset: 0, little_endian })
 
     const kind = match name {
         "Dispatch" => SyntheticKind.Dispatch,
@@ -110,11 +106,7 @@ function readAttr(req: Input, key: string): OpenedAttr? {
         return null
     }
 
-    const val = columns.readBorrowedRowText(
-        row,
-        layout.attribute_value,
-        false
-    ).or_empty
+    const val = columns.readBorrowedRowText(row, layout.attribute_value, false).or_empty
 
     const loc = memory.borrowU8Range(
         row,

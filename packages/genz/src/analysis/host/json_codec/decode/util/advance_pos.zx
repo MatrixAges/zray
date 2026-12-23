@@ -4,18 +4,12 @@ import { ExpressionsBinaryOperator as B } from "@/printer/model"
 
 import type { State } from "../model"
 
-export type Input = {
-    state: State,
-    delta: u64
-}
+export type Input = { state: State, delta: u64 }
 
 export type Output = State
 
 export default function (in: Input): Output {
-    const step = integer({
-        state: in.state.context,
-        value: in.delta
-    })
+    const step = integer({ state: in.state.context, value: in.delta })
 
     const next = binary({
         state: step.state,

@@ -25,11 +25,7 @@ export type Input = {
     is_operand: bool
 }
 
-export type Output = {
-    lower: LowerState,
-    frames: FrameStack,
-    next: NextAction
-}
+export type Output = { lower: LowerState, frames: FrameStack, next: NextAction }
 
 export default function (in: Input): Output {
     if (in.is_operand) {
@@ -49,11 +45,7 @@ function handleStartResolve(
     req: EvalWork?
 ): Output {
     if (req.is_null) {
-        return {
-            lower,
-            frames,
-            next: NextAction.ReturnReceipt(emptyReceipt({}))
-        }
+        return { lower, frames, next: NextAction.ReturnReceipt(emptyReceipt({})) }
     }
 
     const borrow = req.borrow
@@ -120,11 +112,7 @@ function handleStartResolve(
     const expr = req.expression
 
     if (expr.is_null) {
-        return {
-            lower,
-            frames,
-            next: NextAction.ReturnReceipt(emptyReceipt({}))
-        }
+        return { lower, frames, next: NextAction.ReturnReceipt(emptyReceipt({})) }
     }
 
     return {
@@ -140,11 +128,7 @@ function handleStartOperand(
     op: OperandExpression?
 ): Output {
     if (op.is_null) {
-        return {
-            lower,
-            frames,
-            next: NextAction.ReturnReceipt(emptyReceipt({}))
-        }
+        return { lower, frames, next: NextAction.ReturnReceipt(emptyReceipt({})) }
     }
 
     const id = op.id
@@ -185,17 +169,10 @@ function handleStartOperand(
         const wrapped = wrapOperand(
             { lower, frames },
             op,
-            NextAction.StartRegular({
-                id,
-                mode: emptyMode({}),
-                has_transform: false
-            })
+            NextAction.StartRegular({ id, mode: emptyMode({}), has_transform: false })
         )
 
-        return {
-            ...wrapped,
-            frames: pushKind(wrapped.frames, FrameKind.FinishTerm, id)
-        }
+        return { ...wrapped, frames: pushKind(wrapped.frames, FrameKind.FinishTerm, id) }
     }
 
     if (op.thread_return.or_false) {
@@ -219,11 +196,7 @@ function handleStartOperand(
         _ => op.probe ?? { checked: false, value: null }
     }
 
-    return wrapOperand(
-        { lower, frames },
-        op,
-        NextAction.StartEvalExpr({ id, probe })
-    )
+    return wrapOperand({ lower, frames }, op, NextAction.StartEvalExpr({ id, probe }))
 }
 
 function wrapOperand(

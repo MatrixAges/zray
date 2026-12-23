@@ -15,23 +15,13 @@ export default function (in: Input): Output {
 
     const keys = kind == Key.Name ? in.names : paths
 
-    return loop({
-        row: 0,
-        found: false
-    }, {
+    return loop({ row: 0, found: false }, {
         while: s => s.row < count && !s.found,
         next: s => {
             if (local.is_empty || local[s.row].is_not_zero) {
-                const key = readText([
-                    keys,
-                    s.row
-                ])
+                const key = readText([keys, s.row])
                 s.found = match kind {
-                    Key.RelativePath => samePath({
-                        owner,
-                        path: value,
-                        target: key
-                    }),
+                    Key.RelativePath => samePath({ owner, path: value, target: key }),
                     Key.HostPath => samePath({
                         owner: key.is_not_empty && key[0] == ascii_slash ? "" : owner,
                         path: key,

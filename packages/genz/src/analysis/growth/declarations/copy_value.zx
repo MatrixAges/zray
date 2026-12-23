@@ -24,20 +24,11 @@ export default function (in: Input): Output {
 
     const s1_yes_scope = open(st.statements)
 
-    const s1_yes = close(result({
-        state: s1_yes_scope.state,
-        value: e.call_unwrap
-    }))
+    const s1_yes = close(result({ state: s1_yes_scope.state, value: e.call_unwrap }))
 
-    const s1_no_scope = {
-        ...s1_yes_scope,
-        state: s1_yes.state
-    }
+    const s1_no_scope = { ...s1_yes_scope, state: s1_yes.state }
 
-    const s2_yes = close(ptrBranch({
-        stmts: s1_no_scope.state,
-        e
-    }))
+    const s2_yes = close(ptrBranch({ stmts: s1_no_scope.state, e }))
 
     const s2_no_scope = open(s2_yes.state)
     const s3_yes_scope = open(s2_no_scope.state)
@@ -46,34 +37,24 @@ export default function (in: Input): Output {
     const s3_opt_branch = branch({
         scope: {
             ...s3_opt_scope,
-            state: result({
-                state: s3_opt_scope.state,
-                value: e.call_opt
-            })
+            state: result({ state: s3_opt_scope.state, value: e.call_opt })
         },
         condition: e.src,
         capture: "v"
     })
 
-    const s3_yes = close(result({
-        state: s3_opt_branch,
-        value: e.opt_null
-    }))
+    const s3_yes = close(result({ state: s3_opt_branch, value: e.opt_null }))
 
     const s3_no_scope = open(s3_yes.state)
     const s4_yes_scope = open(s3_no_scope.state)
 
-    const s4_from_yes = close(zsliceBranch({
-        stmts: open(s4_yes_scope.state).state,
-        e
-    }))
+    const s4_from_yes = close(zsliceBranch({ stmts: open(s4_yes_scope.state).state, e }))
 
     const s4_from_no_scope = open(s4_from_yes.state)
 
-    const s4_map_yes = close(result({
-        state: open(s4_from_no_scope.state).state,
-        value: e.call_map
-    }))
+    const s4_map_yes = close(
+        result({ state: open(s4_from_no_scope.state).state, value: e.call_map })
+    )
 
     const s4_map_no_scope = open(s4_map_yes.state)
 
@@ -94,10 +75,7 @@ export default function (in: Input): Output {
     const s4_map_branch = elseBranch({
         scope: {
             ...s4_map_no_scope,
-            state: result({
-                state: s4_call_fields,
-                value: e.out_id
-            })
+            state: result({ state: s4_call_fields, value: e.out_id })
         },
         condition: e.c_map,
         yes_first: s4_map_yes.first,
@@ -105,10 +83,7 @@ export default function (in: Input): Output {
     })
 
     const s4_yes = close(elseBranch({
-        scope: {
-            ...s4_from_no_scope,
-            state: s4_map_branch
-        },
+        scope: { ...s4_from_no_scope, state: s4_map_branch },
         condition: e.c_from,
         yes_first: s4_from_yes.first,
         yes_count: s4_from_yes.count
@@ -116,75 +91,51 @@ export default function (in: Input): Output {
 
     const s4_no_scope = open(s4_yes.state)
 
-    const s5_yes = close(result({
-        state: open(s4_no_scope.state).state,
-        value: e.call_union
-    }))
+    const s5_yes = close(
+        result({ state: open(s4_no_scope.state).state, value: e.call_union })
+    )
 
     const s5_no_scope = open(s5_yes.state)
 
-    const s_arr = arrBranch({
-        stmts: s5_no_scope.state,
-        scopes: st.scopes,
-        e
-    })
+    const s_arr = arrBranch({ stmts: s5_no_scope.state, scopes: st.scopes, e })
 
     const s5_branch = elseBranch({
-        scope: {
-            ...s5_no_scope,
-            state: s_arr.stmts
-        },
+        scope: { ...s5_no_scope, state: s_arr.stmts },
         condition: e.c_union,
         yes_first: s5_yes.first,
         yes_count: s5_yes.count
     })
 
     const s4_branch = elseBranch({
-        scope: {
-            ...s4_no_scope,
-            state: s5_branch
-        },
+        scope: { ...s4_no_scope, state: s5_branch },
         condition: e.c_struct,
         yes_first: s4_yes.first,
         yes_count: s4_yes.count
     })
 
     const s3_branch = elseBranch({
-        scope: {
-            ...s3_no_scope,
-            state: s4_branch
-        },
+        scope: { ...s3_no_scope, state: s4_branch },
         condition: e.c_opt,
         yes_first: s3_yes.first,
         yes_count: s3_yes.count
     })
 
     const s2_branch = elseBranch({
-        scope: {
-            ...s2_no_scope,
-            state: s3_branch
-        },
+        scope: { ...s2_no_scope, state: s3_branch },
         condition: e.c_ptr,
         yes_first: s2_yes.first,
         yes_count: s2_yes.count
     })
 
     const stmts = elseBranch({
-        scope: {
-            ...s1_no_scope,
-            state: s2_branch
-        },
+        scope: { ...s1_no_scope, state: s2_branch },
         condition: e.c_unwrap,
         yes_first: s1_yes.first,
         yes_count: s1_yes.count
     })
 
     return complete({
-        state: {
-            ...st,
-            statements: stmts,
-            scopes: s_arr.scopes
-        },
+        state: { ...st, statements: stmts, scopes: s_arr.scopes },
         method: Method.Copy
     })
 }

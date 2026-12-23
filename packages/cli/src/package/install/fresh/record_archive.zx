@@ -23,16 +23,10 @@ export default function (in: Input): Output {
         name: manifest.name,
         version: manifest.version,
         location: source,
-        archive: {
-            sha256: digest,
-            declarations: manifest.dependencies
-        }
+        archive: { sha256: digest, declarations: manifest.dependencies }
     }
 
-    set_build({
-        ...build,
-        packages: build.packages.push(entry).value
-    })
+    set_build({ ...build, packages: build.packages.push(entry).value })
 
     return build.packages.length
 }

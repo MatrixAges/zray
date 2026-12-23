@@ -8,10 +8,7 @@ import method from "../method"
 import type { State as Input, State as Output } from "../model"
 
 export default function (in: Input): Output {
-    const target = dereference({
-        state: in.context,
-        value: in.self
-    })
+    const target = dereference({ state: in.context, value: in.self })
 
     const undefined_value = undefinedValue(target.state)
 
@@ -22,11 +19,7 @@ export default function (in: Input): Output {
     })
 
     return method({
-        state: {
-            ...in,
-            context: undefined_value.state,
-            statements: invalidated
-        },
+        state: { ...in, context: undefined_value.state, statements: invalidated },
         name: deinit_name.bytes,
         names: [self_name.bytes],
         types: [in.request_pointer],

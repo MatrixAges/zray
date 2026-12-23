@@ -11,25 +11,14 @@ export type Input = Emit & {
     mutable?: bool
 }
 
-export type Output = Emit & {
-    id: u32
-}
+export type Output = Emit & { id: u32 }
 
 export default function (in: Input): Output {
-    const generated = fresh({
-        serial: in.context.serial,
-        prefix: in.name
-    })
+    const generated = fresh({ serial: in.context.serial, prefix: in.name })
 
     const name = generated.name
 
-    const saved = identifier({
-        state: {
-            ...in.context,
-            serial: generated.serial
-        },
-        name
-    })
+    const saved = identifier({ state: { ...in.context, serial: generated.serial }, name })
 
     return {
         emit: in.emit,

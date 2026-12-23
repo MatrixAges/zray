@@ -3,11 +3,7 @@ import { StatementsKind } from "@/printer/model"
 
 import type { State } from "./model"
 
-export type Input = {
-    state: State,
-    value: u32,
-    discard_error: bool
-}
+export type Input = { state: State, value: u32, discard_error: bool }
 
 export type Output = State
 
@@ -22,11 +18,7 @@ export default function (in: Input): Output {
         _ => StatementsKind.DeferExpression
     }
 
-    const statements = header({
-        state: in.state.statements,
-        kind,
-        offset
-    })
+    const statements = header({ state: in.state.statements, kind, offset })
 
     if (in.discard_error) {
         return {
@@ -36,9 +28,5 @@ export default function (in: Input): Output {
         }
     }
 
-    return {
-        ...in.state,
-        statements,
-        deferred: in.state.deferred.push(in.value).value
-    }
+    return { ...in.state, statements, deferred: in.state.deferred.push(in.value).value }
 }

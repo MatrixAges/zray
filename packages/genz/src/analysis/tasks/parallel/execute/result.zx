@@ -11,10 +11,7 @@ export type Input = {
     construct: bool
 }
 
-export type Output = {
-    emit: EmitState,
-    value: u32
-}
+export type Output = { emit: EmitState, value: u32 }
 
 export default function (in: Input): Output {
     if (in.construct) {
@@ -27,14 +24,8 @@ export default function (in: Input): Output {
             ownership: null
         })
 
-        return {
-            emit: converted.state,
-            value: converted.conversion.root
-        }
+        return { emit: converted.state, value: converted.conversion.root }
     }
 
-    return {
-        emit: in.emit,
-        value: in.value
-    }
+    return { emit: in.emit, value: in.value }
 }

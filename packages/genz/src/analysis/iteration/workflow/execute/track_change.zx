@@ -3,43 +3,23 @@ import { fresh } from "@/ast"
 
 import type { EmitState as LowerEmit } from "@/analysis/lower_state/emit"
 
-export type Input = {
-    emit: LowerEmit,
-    enabled: bool
-}
+export type Input = { emit: LowerEmit, enabled: bool }
 
-export type Output = {
-    emit: LowerEmit,
-    name?: u8[]
-}
+export type Output = { emit: LowerEmit, name?: u8[] }
 
 export default function (in: Input): Output {
     if (!in.enabled) {
-        return {
-            emit: in.emit,
-            name: null
-        }
+        return { emit: in.emit, name: null }
     }
 
     const current = emitOrigin(in.emit)
 
-    const generated = fresh({
-        serial: current.serial,
-        prefix: "state_changed_"
-    })
+    const generated = fresh({ serial: current.serial, prefix: "state_changed_" })
 
     const published = emitPublish({
         state: in.emit,
-        publication: {
-            fresh_name: {
-                text: generated.name,
-                serial: generated.serial
-            }
-        }
+        publication: { fresh_name: { text: generated.name, serial: generated.serial } }
     })
 
-    return {
-        emit: published.state,
-        name: published.name
-    }
+    return { emit: published.state, name: published.name }
 }

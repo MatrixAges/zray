@@ -10,11 +10,7 @@ import resumeCompound from "./step_expr_compound"
 
 import type { Frame, Vm } from "../model"
 
-export type Input = {
-    vm: Vm,
-    top: u64,
-    frame: Frame
-}
+export type Input = { vm: Vm, top: u64, frame: Frame }
 
 export type Output = Vm
 
@@ -27,33 +23,18 @@ export default function (in: Input): Output {
     const kind = exprs.kinds[row]
     const got = vm.evals[vm.evals.length - 1]
 
-    const vm1: Vm = {
-        ...vm,
-        evals: vm.evals.pop().value
-    }
+    const vm1: Vm = { ...vm, evals: vm.evals.pop().value }
 
     if (kind == ExpressionKind.Some) {
-        const t = pushScalar({
-            pool: vm1.state.pool,
-            text: smt_true
-        })
+        const t = pushScalar({ pool: vm1.state.pool, text: smt_true })
 
-        const agg = pushAggregate({
-            pool: t.pool,
-            items: [
-                t.id,
-                got.value
-            ]
-        })
+        const agg = pushAggregate({ pool: t.pool, items: [t.id, got.value] })
 
         return {
             ...vm1,
             state.pool: agg.pool,
             stack: vm1.stack.pop().value,
-            evals: vm1.evals.push({
-                value: agg.id,
-                safe: got.safe
-            }).value
+            evals: vm1.evals.push({ value: agg.id, safe: got.safe }).value
         }
     }
 
@@ -69,10 +50,7 @@ export default function (in: Input): Output {
             stack: vm1.stack.pop().value,
             evals: vm1.evals.push({
                 value: f1,
-                safe: conjoin({
-                    left: got.safe,
-                    right: is_some
-                })
+                safe: conjoin({ left: got.safe, right: is_some })
             }).value
         }
     }
@@ -85,10 +63,7 @@ export default function (in: Input): Output {
         return {
             ...vm1,
             stack: vm1.stack.pop().value,
-            evals: vm1.evals.push({
-                value: child,
-                safe: got.safe
-            }).value
+            evals: vm1.evals.push({ value: child, safe: got.safe }).value
         }
     }
 
@@ -138,10 +113,7 @@ export default function (in: Input): Output {
             exprs,
             types: vm1.program.types,
             row,
-            left: {
-                value: f.val_a,
-                safe: f.safe_a
-            },
+            left: { value: f.val_a, safe: f.safe_a },
             right: got,
             file: f.active.file_name
         })

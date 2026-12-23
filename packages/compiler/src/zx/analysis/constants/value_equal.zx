@@ -2,10 +2,7 @@ import { ExpressionKind } from "core/expression_table/kinds"
 
 import type { Literal, ScalarLiteral } from "core/constant/model"
 
-export type Input = {
-    left: Literal,
-    right: Literal
-}
+export type Input = { left: Literal, right: Literal }
 
 export type Output = bool
 
@@ -18,20 +15,14 @@ export default function (in: Input): Output {
     }
 
     if (left.kind != ExpressionKind.List) {
-        return scalarEqual(
-            left.omit("type_id", "items"),
-            right.omit("type_id", "items")
-        )
+        return scalarEqual(left.omit("type_id", "items"), right.omit("type_id", "items"))
     }
 
     if (left.items.length != right.items.length) {
         return false
     }
 
-    return loop({
-        index: 0,
-        same: true
-    }, {
+    return loop({ index: 0, same: true }, {
         while: state => state.same && state.index < left.items.length,
         next: state => {
             state.same = scalarEqual(

@@ -7,10 +7,7 @@
         module="prepare"
         in={{
             emit: $in.emit,
-            source: [
-                $in.source,
-                $in.plan
-            ],
+            source: [$in.source, $in.plan],
             projection: $in.projection
         }}
     />
@@ -18,10 +15,7 @@
     <Call
         module="complete"
         in={[
-            {
-                ...$in.source,
-                emit: $ctx.prepare.emit
-            },
+            { ...$in.source, emit: $ctx.prepare.emit },
             $in.plan.completion,
             $ctx.prepare.value
         ]}
@@ -32,10 +26,7 @@
             emit: $ctx.complete.emit,
             request: $in.source,
             value: $ctx.complete.value,
-            spans: {
-                parts: $ctx.prepare.value.parts,
-                last: $ctx.prepare.value.last
-            },
+            spans: { parts: $ctx.prepare.value.parts, last: $ctx.prepare.value.last },
             history: $ctx.prepare.history
         }}
     />

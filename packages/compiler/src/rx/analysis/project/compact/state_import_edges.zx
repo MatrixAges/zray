@@ -42,11 +42,7 @@ export default function (in: Input): Output {
                 imp.kind == ImportKind.Enumeration
 
             if (is_type) {
-                const edge_row = findEdge(
-                    in.edge_offsets,
-                    in.edge_count,
-                    imp.span.start
-                )
+                const edge_row = findEdge(in.edge_offsets, in.edge_count, imp.span.start)
 
                 if (edge_row.is_not_null) {
                     const slot_first = s.src_names.length
@@ -98,18 +94,10 @@ export default function (in: Input): Output {
         return: s => s
     })
 
-    return {
-        deps: res.deps,
-        src_names: res.src_names,
-        dst_names: res.dst_names
-    }
+    return { deps: res.deps, src_names: res.src_names, dst_names: res.dst_names }
 }
 
-function findEdge(
-    edge_offsets: ReadColumn,
-    edge_count: u64,
-    offset: u64
-): u64? {
+function findEdge(edge_offsets: ReadColumn, edge_count: u64, offset: u64): u64? {
     const found: u64? = null
 
     return loop({ row: 0, found }, {

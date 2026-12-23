@@ -8,10 +8,7 @@ import { descendant } from "../../types"
 import type { Input, Walk as Output } from "./model"
 
 export default function (in: Input): Output {
-    const skipped: Output = {
-        ...in.state,
-        position: in.state.position + 1
-    }
+    const skipped: Output = { ...in.state, position: in.state.position + 1 }
 
     const control = in.control
     const position = in.state.position
@@ -37,10 +34,7 @@ export default function (in: Input): Output {
         return skipped
     }
 
-    if (get({
-        index: in.state.index,
-        key: symbol
-    }).is_not_null) {
+    if (get({ index: in.state.index, key: symbol }).is_not_null) {
         return skipped
     }
 

@@ -44,13 +44,7 @@ function markUsedSymbol(lower: LowerState, sym: u32?): LowerState {
         return lower
     }
 
-    return markUsed({
-        state: {
-            ...lower,
-            used: copy(lower.used)
-        },
-        index: idx
-    })
+    return markUsed({ state: { ...lower, used: copy(lower.used) }, index: idx })
 }
 
 function markScratchFlag(lower: LowerState, is_iter: bool): LowerState {
@@ -58,10 +52,7 @@ function markScratchFlag(lower: LowerState, is_iter: bool): LowerState {
     const prev: u64 = lower.placement.used
     const next = integers.narrow(integers.orBits(prev, bit))
 
-    return {
-        ...lower,
-        placement.used: next
-    }
+    return { ...lower, placement.used: next }
 }
 
 function markStringAppendUsed(lower: LowerState, depth: u32): LowerState {

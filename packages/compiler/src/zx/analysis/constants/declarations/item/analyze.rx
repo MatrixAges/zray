@@ -9,10 +9,7 @@
         <Return
             value={{
                 name: $ctx.prepare.name,
-                types: {
-                    ...$ctx.prepare.state.types,
-                    context: $in.types.context
-                },
+                types: { ...$ctx.prepare.state.types, context: $in.types.context },
                 value: null,
                 diagnostic: $ctx.prepare.state.diagnostic
             }}
@@ -21,10 +18,7 @@
         <Else>
             <Call
                 fn="@/zx/analysis/analyzer/types/annotation"
-                in={{
-                    state: $ctx.prepare.state,
-                    reference: $ctx.prepare.reference
-                }}
+                in={{ state: $ctx.prepare.state, reference: $ctx.prepare.reference }}
             />
 
             <If on={$ctx.annotation.state.diagnostic.message.is_not_empty}>
@@ -102,10 +96,7 @@
             <Return
                 value={{
                     name: $ctx.prepare.name,
-                    types: {
-                        ...$ctx.advance.state.types,
-                        context: $in.types.context
-                    },
+                    types: { ...$ctx.advance.state.types, context: $in.types.context },
                     value: $ctx.evaluate.value,
                     diagnostic: $ctx.evaluate.diagnostic
                 }}

@@ -27,24 +27,15 @@ import type { State } from "../model"
 
 export type Input = State
 
-export type Output = {
-    state: State,
-    id: u32
-}
+export type Output = { state: State, id: u32 }
 
 export default function (in: Input): Output {
     const label = source_block_name.bytes
     const mode = stdinMode(in)
 
-    const ready = stdinReader({
-        state: mode.state,
-        u8_type: mode.u8_type
-    })
+    const ready = stdinReader({ state: mode.state, u8_type: mode.u8_type })
 
-    const allocator_ref = path({
-        state: ready.context,
-        path: [allocator_name]
-    })
+    const allocator_ref = path({ state: ready.context, path: [allocator_name] })
 
     const unlimited = text({
         state: allocator_ref.state,
@@ -54,15 +45,8 @@ export default function (in: Input): Output {
 
     const read_all = invoke({
         state: unlimited.state,
-        path: [
-            stdin_reader_name,
-            interface_name,
-            alloc_remaining_name
-        ],
-        arguments: [
-            allocator_ref.id,
-            unlimited.id
-        ],
+        path: [stdin_reader_name, interface_name, alloc_remaining_name],
+        arguments: [allocator_ref.id, unlimited.id],
         fallible: true
     })
 
@@ -75,16 +59,10 @@ export default function (in: Input): Output {
 
     const bytes_len = path({
         state: read_all.state,
-        path: [
-            stdin_bytes_name,
-            length_name
-        ]
+        path: [stdin_bytes_name, length_name]
     })
 
-    const zero = integer({
-        state: bytes_len.state,
-        value: 0
-    })
+    const zero = integer({ state: bytes_len.state, value: 0 })
 
     const is_empty = binary({
         state: zero.state,
@@ -105,18 +83,12 @@ export default function (in: Input): Output {
     const st5 = branch({
         scope: {
             ...empty_scope,
-            state: result({
-                state: empty_scope.state,
-                value: mode.failure
-            })
+            state: result({ state: empty_scope.state, value: mode.failure })
         },
         condition: missing_stdin.id
     })
 
-    const bytes_ref = path({
-        state: missing_stdin.state,
-        path: [stdin_bytes_name]
-    })
+    const bytes_ref = path({ state: missing_stdin.state, path: [stdin_bytes_name] })
 
     const stdin_break = breakValue({
         state: st5,

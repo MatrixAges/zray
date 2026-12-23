@@ -7,11 +7,7 @@ import trace from "./trace_demand"
 
 import type { Source, Working } from "./model"
 
-export type Input = {
-    source: Source,
-    working: Working,
-    function_index: u32
-}
+export type Input = { source: Source, working: Working, function_index: u32 }
 
 export type Output = Working
 
@@ -24,21 +20,11 @@ export default function (in: Input): Output {
 
     const outputs = exchange.outputs
 
-    const count = memory.readColumnIndex(
-        exchange.output_lengths,
-        in.function_index
-    )
+    const count = memory.readColumnIndex(exchange.output_lengths, in.function_index)
 
-    const loop_initial = {
-        working: in.working,
-        slot: 0
-    }
+    const loop_initial = { working: in.working, slot: 0 }
 
-    const loop_scope = {
-        input: in,
-        outputs,
-        count
-    }
+    const loop_scope = { input: in, outputs, count }
 
     return loop(loop_initial, {
         while: state => state.slot < loop_scope.count,
@@ -55,10 +41,7 @@ export default function (in: Input): Output {
             state.working = wanted.working
 
             if (wanted.value != Knowledge.None) {
-                const loop_initial_1 = {
-                    working: state.working,
-                    index: 0
-                }
+                const loop_initial_1 = { working: state.working, index: 0 }
 
                 const loop_scope_1 = {
                     source: loop_scope.input.source,

@@ -36,10 +36,7 @@ export default function (in: Input): Output {
         first: left_parent
     })
 
-    return loop({
-        index: in.first,
-        found: false
-    }, {
+    return loop({ index: in.first, found: false }, {
         while: pair => !pair.found && pair.index < in.end,
         next: pair => {
             const right = pair.index
@@ -56,11 +53,7 @@ export default function (in: Input): Output {
                 - and !same
             )
 
-            if (competing && !exclusive({
-                query: in.query,
-                left: in.left,
-                right
-            })) {
+            if (competing && !exclusive({ query: in.query, left: in.left, right })) {
                 const right_role = sites.role[right]
                 const right_parent = sites.parent[right]
                 const right_is_sys = isSystemOp(expressions, right_parent)
@@ -126,11 +119,7 @@ export default function (in: Input): Output {
 
                 const live = !seq_safe && (
                     right_role != Role.argument ||
-                        callSlotLive({
-                            query: in.query,
-                            site: right,
-                            slot: in.slot
-                        })
+                        callSlotLive({ query: in.query, site: right, slot: in.slot })
                 )
 
                 if (live) {

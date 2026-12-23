@@ -11,10 +11,7 @@ import type { Prepared as Input, Output } from "./model"
 export default function (in: Input): Output {
     const state = in.state
 
-    const callee = identifier({
-        state: state.context,
-        name: state.source.name
-    })
+    const callee = identifier({ state: state.context, name: state.source.name })
 
     const value = call({
         state: callee.state,
@@ -27,10 +24,7 @@ export default function (in: Input): Output {
         state.source.bases.statement_base +
         integers.narrow(value.state.statements.tags.length)
 
-    const context = result({
-        state: value.state,
-        value: value.id
-    })
+    const context = result({ state: value.state, value: value.id })
 
     const declaration = appendFunction({
         table: in.declarations,

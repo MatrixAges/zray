@@ -4,26 +4,16 @@ import { append as appendField } from "@/ast/fields"
 
 import type { State, FieldSpec } from "../model"
 
-export type Input = {
-    state: State,
-    fields: FieldSpec[]
-}
+export type Input = { state: State, fields: FieldSpec[] }
 
-export type Output = {
-    state: State,
-    start: u32,
-    count: u32
-}
+export type Output = { state: State, start: u32, count: u32 }
 
 export default function (in: Input): Output {
     const start = in.state.source.bases.field_base + integers.narrow(
         in.state.fields.name.length
     )
 
-    const updated = loop({
-        table: in.state.fields,
-        pos: 0
-    }, {
+    const updated = loop({ table: in.state.fields, pos: 0 }, {
         while: s => s.pos < in.fields.length,
         next: s => {
             const item = in.fields[s.pos]
@@ -42,10 +32,7 @@ export default function (in: Input): Output {
     })
 
     return {
-        state: {
-            ...in.state,
-            fields: updated
-        },
+        state: { ...in.state, fields: updated },
         start,
         count: integers.narrow(in.fields.length)
     }

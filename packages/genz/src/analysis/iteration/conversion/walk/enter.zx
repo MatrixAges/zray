@@ -18,10 +18,7 @@ export type Output = Walk
 export default function (in: Input): Output {
     const state = in.step.state
 
-    const selected = operation({
-        ...in.step.source,
-        root: in.type_id
-    })
+    const selected = operation({ ...in.step.source, root: in.type_id })
 
     const count: u64 = match selected {
         Operation.Optional => 1,
@@ -39,10 +36,7 @@ export default function (in: Input): Output {
         _ => 0
     }
 
-    const children = loop({
-        values: state.plan.children,
-        index: 0
-    }, {
+    const children = loop({ values: state.plan.children, index: 0 }, {
         while: current => current.index < count,
         next: current => {
             current.values = current.values.push(0).value

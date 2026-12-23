@@ -1,9 +1,6 @@
 import type { Names } from "core/signature_table/model"
 
-export type Input = {
-    left?: Names,
-    right?: Names
-}
+export type Input = { left?: Names, right?: Names }
 
 export type Output = bool
 
@@ -18,10 +15,7 @@ export default function (in: Input): Output {
         return false
     }
 
-    return loop({
-        index: 0,
-        equal: true
-    }, {
+    return loop({ index: 0, equal: true }, {
         while: state => state.equal && state.index < left.length,
         next: state => {
             state.equal = left[state.index] == right[state.index]

@@ -12,20 +12,13 @@ export type Output = Result
 export default function (in: Input): Output {
     const { state, root_id, outcome, site } = in
 
-    const origin = resolveSite([
-        state.meta.sites,
-        site
-    ])
+    const origin = resolveSite([state.meta.sites, site])
 
     const empty_strings: string[] = []
 
     const added = appendNode([
         state,
-        {
-            kind: Kind.Unknown,
-            argument: 0,
-            members: []
-        },
+        { kind: Kind.Unknown, argument: 0, members: [] },
         origin
     ])
 
@@ -49,10 +42,7 @@ export default function (in: Input): Output {
     const next_members = prev_members.push(added.id).value
     const next_names = prev_names.push(outcome.name.or_empty).value
 
-    const next_storage: Storage? = {
-        names: next_names,
-        published: next_names.length
-    }
+    const next_storage: Storage? = { names: next_names, published: next_names.length }
 
     const obj_rev: u64 = match {
         meta.readiness_keys[root_idx].is_not_null && prev_kind == Kind.Known => 1,

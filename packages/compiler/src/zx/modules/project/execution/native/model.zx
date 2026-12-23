@@ -1,31 +1,15 @@
 import type { Modules } from "core/native_module_table/model"
 import type { Output as Slot } from "../../target/interface/registry_slot"
 
-export type Verification = {
-    functions: u64,
-    native: bool
-}
+export type Verification = { functions: u64, native: bool }
 
-export type Names = {
-    specifier: string,
-    identity?: string,
-    import_name: string
-}
+export type Names = { specifier: string, identity?: string, import_name: string }
 
-export type Registration = {
-    modules: Modules,
-    names: Names
-}
+export type Registration = { modules: Modules, names: Names }
 
 export type Published = Names & {
     type_namespace: string[],
-    types: {
-        names: string[],
-        type_ids: u32[]
-    }
+    types: { names: string[], type_ids: u32[] }
 }
 
-export type Registered = Slot & {
-    append?: Published,
-    verified?: Verification
-}
+export type Registered = Slot & { append?: Published, verified?: Verification }

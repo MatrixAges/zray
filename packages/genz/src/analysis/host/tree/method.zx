@@ -10,10 +10,7 @@ import type { Method as Input, State as Output } from "./model"
 export default function (in: Input): Output {
     const state = in.state
 
-    const fields = loop({
-        fields: state.ast.fields,
-        index: 0
-    }, {
+    const fields = loop({ fields: state.ast.fields, index: 0 }, {
         while: current => current.index < in.parameters.length,
         next: current => {
             const parameter = in.parameters[current.index]

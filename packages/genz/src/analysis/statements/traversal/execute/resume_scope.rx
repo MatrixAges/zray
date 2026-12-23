@@ -14,29 +14,18 @@
 
     <Call
         fn="open_scope"
-        in={{
-            ...$ctx.action_input.pick("context", "first", "count"),
-            stack: $in.stack
-        }}
+        in={{ ...$ctx.action_input.pick("context", "first", "count"), stack: $in.stack }}
     />
 
     <Call
         fn="save_scope"
-        in={[
-            $ctx.action_input,
-            $ctx.open_scope,
-            $in.reference_base
-        ]}
+        in={[$ctx.action_input, $ctx.open_scope, $in.reference_base]}
     />
 
     <Call
         fn="advance"
         in={[
-            {
-                ...$in.cursor.omit("state"),
-                waiting: false,
-                pause: null
-            },
+            { ...$in.cursor.omit("state"), waiting: false, pause: null },
             $ctx.save_scope.state,
             $ctx.save_scope.child,
             $ctx.save_scope.ok

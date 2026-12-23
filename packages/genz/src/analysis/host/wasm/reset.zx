@@ -31,15 +31,9 @@ import {
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const return_type = primitive({
-        state: in.tree.ast.context,
-        value: P.Void
-    })
+    const return_type = primitive({ state: in.tree.ast.context, value: P.Void })
 
-    const running = path({
-        state: return_type.state,
-        path: [executing_name]
-    })
+    const running = path({ state: return_type.state, path: [executing_name] })
 
     const busy_guard = guard({
         state: in.tree.ast.statements,
@@ -47,10 +41,7 @@ export default function (in: Input): Output {
         value: null
     })
 
-    const request_value = path({
-        state: running.state,
-        path: [request_name]
-    })
+    const request_value = path({ state: running.state, path: [request_name] })
 
     const request_scope_opened = open(busy_guard)
 
@@ -63,10 +54,7 @@ export default function (in: Input): Output {
             ast.statements: request_scope_opened.state,
             extra: in.tree.extra
         },
-        path: [
-            value_name,
-            deinit_name
-        ],
+        path: [value_name, deinit_name],
         arguments: [],
         fallible: false
     })
@@ -78,10 +66,7 @@ export default function (in: Input): Output {
     })
 
     const request_closed = branch({
-        scope: {
-            ...request_scope,
-            state: deinitialized
-        },
+        scope: { ...request_scope, state: deinitialized },
         condition: request_value.id,
         capture: value_name.bytes,
         capture_reference: true
@@ -109,11 +94,7 @@ export default function (in: Input): Output {
         fallible: false
     })
 
-    const freed = evaluate({
-        state: request_closed,
-        value: free.id,
-        discard: false
-    })
+    const freed = evaluate({ state: request_closed, value: free.id, discard: false })
 
     const nil = nullValue(free.state.ast.context)
 
@@ -123,15 +104,9 @@ export default function (in: Input): Output {
         value: nil.id
     })
 
-    const empty = tuple({
-        state: nil.state,
-        values: []
-    })
+    const empty = tuple({ state: nil.state, values: [] })
 
-    const address = makeAddress({
-        state: empty.state,
-        value: empty.id
-    })
+    const address = makeAddress({ state: empty.state, value: empty.id })
 
     const storage_cleared = assignment({
         state: request_cleared,
@@ -139,10 +114,7 @@ export default function (in: Input): Output {
         value: address.id
     })
 
-    const input_value = path({
-        state: address.state,
-        path: [input_name]
-    })
+    const input_value = path({ state: address.state, path: [input_name] })
 
     const input_cleared = assignment({
         state: storage_cleared,
@@ -150,10 +122,7 @@ export default function (in: Input): Output {
         value: address.id
     })
 
-    const result_value = path({
-        state: input_value.state,
-        path: [result_name]
-    })
+    const result_value = path({ state: input_value.state, path: [result_name] })
 
     const result_cleared = assignment({
         state: input_cleared,
@@ -161,15 +130,9 @@ export default function (in: Input): Output {
         value: address.id
     })
 
-    const no = boolean({
-        state: result_value.state,
-        value: false
-    })
+    const no = boolean({ state: result_value.state, value: false })
 
-    const ready_value = path({
-        state: no.state,
-        path: [ready_name]
-    })
+    const ready_value = path({ state: no.state, path: [ready_name] })
 
     const ready_cleared = assignment({
         state: result_cleared,
@@ -177,10 +140,7 @@ export default function (in: Input): Output {
         value: no.id
     })
 
-    const scalar = path({
-        state: ready_value.state,
-        path: [scalar_ready]
-    })
+    const scalar = path({ state: ready_value.state, path: [scalar_ready] })
 
     const scalar_cleared = assignment({
         state: ready_cleared,
@@ -202,8 +162,5 @@ export default function (in: Input): Output {
         abi_export: true
     })
 
-    return {
-        ...in,
-        tree: declared
-    }
+    return { ...in, tree: declared }
 }

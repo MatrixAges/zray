@@ -9,24 +9,15 @@ import wrapper from "./wrapper"
 
 import type { State, Node as Output } from "./model"
 
-export type Input = {
-    state: State,
-    method: Method
-}
+export type Input = { state: State, method: Method }
 
 export default function (in: Input): Output {
     if (in.method == Method.SliceType) {
-        return {
-            state: in.state,
-            id: in.state.symbols.type_type
-        }
+        return { state: in.state, id: in.state.symbols.type_type }
     }
 
     if (in.method == Method.ReserveExclusiveRaw) {
-        const slice = identifier({
-            state: in.state.context,
-            name: slice_type.bytes
-        })
+        const slice = identifier({ state: in.state.context, name: slice_type.bytes })
 
         const bytes_slice = call({
             state: slice.state,
@@ -36,19 +27,13 @@ export default function (in: Input): Output {
         })
 
         return fallible({
-            state: {
-                ...in.state,
-                context: bytes_slice.state
-            },
+            state: { ...in.state, context: bytes_slice.state },
             payload: bytes_slice.id
         })
     }
 
     if (in.method == Method.ReserveExclusive) {
-        const list = identifier({
-            state: in.state.context,
-            name: list_name.bytes
-        })
+        const list = identifier({ state: in.state.context, name: list_name.bytes })
 
         const layout = builtin({
             state: list.state,
@@ -57,40 +42,25 @@ export default function (in: Input): Output {
         })
 
         return fallible({
-            state: {
-                ...in.state,
-                context: layout.state
-            },
+            state: { ...in.state, context: layout.state },
             payload: layout.id
         })
     }
 
     if (in.method == Method.Renew) {
-        return fallible({
-            state: in.state,
-            payload: in.state.symbols.unit
-        })
+        return fallible({ state: in.state, payload: in.state.symbols.unit })
     }
 
     if (in.method == Method.ConvertFields) {
-        return {
-            state: in.state,
-            id: in.state.symbols.unit
-        }
+        return { state: in.state, id: in.state.symbols.unit }
     }
 
     if (in.method == Method.CopyFields) {
-        return fallible({
-            state: in.state,
-            payload: in.state.symbols.unit
-        })
+        return fallible({ state: in.state, payload: in.state.symbols.unit })
     }
 
     if (in.method == Method.IsPlainFields || in.method == Method.IsPlainData) {
-        return {
-            state: in.state,
-            id: in.state.symbols.boolean
-        }
+        return { state: in.state, id: in.state.symbols.boolean }
     }
 
     const dst_return = match in.method {
@@ -102,18 +72,9 @@ export default function (in: Input): Output {
     }
 
     if (dst_return) {
-        const dst = identifier({
-            state: in.state.context,
-            name: dst_name.bytes
-        })
+        const dst = identifier({ state: in.state.context, name: dst_name.bytes })
 
-        return fallible({
-            state: {
-                ...in.state,
-                context: dst.state
-            },
-            payload: dst.id
-        })
+        return fallible({ state: { ...in.state, context: dst.state }, payload: dst.id })
     }
 
     if (in.method == Method.CopySlice || in.method == Method.CopySliceShallow) {
@@ -123,27 +84,15 @@ export default function (in: Input): Output {
         })
 
         return fallible({
-            state: {
-                ...in.state,
-                context: slice.state
-            },
+            state: { ...in.state, context: slice.state },
             payload: slice.id
         })
     }
 
     if (in.method == Method.ConvertValue || in.method == Method.Convert) {
-        const dst = identifier({
-            state: in.state.context,
-            name: dst_name.bytes
-        })
+        const dst = identifier({ state: in.state.context, name: dst_name.bytes })
 
-        return {
-            state: {
-                ...in.state,
-                context: dst.state
-            },
-            id: dst.id
-        }
+        return { state: { ...in.state, context: dst.state }, id: dst.id }
     }
 
     const buffer = wrapper({
@@ -152,8 +101,5 @@ export default function (in: Input): Output {
         value: in.state.symbols.element
     })
 
-    return fallible({
-        state: buffer.state,
-        payload: buffer.id
-    })
+    return fallible({ state: buffer.state, payload: buffer.id })
 }

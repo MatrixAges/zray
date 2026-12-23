@@ -5,11 +5,7 @@ import header from "./header"
 
 import type { Control } from "../model"
 
-export type Input = {
-    table: Control,
-    value: u32,
-    symbols: u32?[]
-}
+export type Input = { table: Control, value: u32, symbols: u32?[] }
 
 export type Output = Control
 
@@ -25,16 +21,10 @@ export default function (in: Input): Output {
         destructure_values: table.destructure_values.push(in.value).value,
         destructure_first:
             table.destructure_first.push(
-                integers.narrow(
-                    table.destructure_symbols.length
-                )
+                integers.narrow(table.destructure_symbols.length)
             ).value,
         destructure_count:
-            table.destructure_count.push(
-                integers.narrow(
-                    in.symbols.length
-                )
-            ).value,
+            table.destructure_count.push(integers.narrow(in.symbols.length)).value,
         destructure_symbols: table.destructure_symbols.concat(in.symbols).value
     }
 }

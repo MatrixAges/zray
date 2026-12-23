@@ -37,9 +37,7 @@ export default function (in: Input): Output {
 
     const snap_id = identifier({ state: snap.state, name: "zx_prev_roots" })
 
-    const s_arena = field(
-        { state: snap_id.state, target: self, name: arena_name.bytes }
-    )
+    const s_arena = field({ state: snap_id.state, target: self, name: arena_name.bytes })
 
     const alloc = invoke({
         state: s_arena.state,
@@ -48,9 +46,10 @@ export default function (in: Input): Output {
         arguments: []
     })
 
-    const root_t = identifier(
-        { state: alloc.state, name: published_root_type_name.bytes }
-    )
+    const root_t = identifier({
+        state: alloc.state,
+        name: published_root_type_name.bytes
+    })
 
     const staged_create = checked(invoke({
         state: root_t.state,
@@ -81,10 +80,11 @@ export default function (in: Input): Output {
         while: c => c.i < objects.count,
         next: c => {
             const sn = name({ prefix: store_prefix.bytes, index: c.i })
-            const rl = integer({ state: c.ctx, value: objects.roots[c.i] })
-            const pr_at = subscript(
-                { state: rl.state, target: snap_id.id, index: rl.id }
-            )
+            const rl = integer({
+                state: c.ctx,
+                value: objects.roots[c.i]
+            })
+            const pr_at = subscript({ state: rl.state, target: snap_id.id, index: rl.id })
             const dst_f = field({ state: pr_at.state, target: next_id.id, name: sn })
             const src_f = field({ state: dst_f.state, target: pr_at.id, name: sn })
             c.ctx = src_f.state
@@ -121,33 +121,27 @@ export default function (in: Input): Output {
         while: c => c.index < objects.count && c.context.valid && c.statements.valid,
         next: c => {
             if (objects.writable[c.index]) {
-                const src = field(
-                    {
-                        state: c.context,
-                        target: changes,
-                        name: name({ prefix: store_prefix.bytes, index: c.index })
-                    }
-                )
-                const dst = field(
-                    {
-                        state: src.state,
-                        target: self,
-                        name: name({ prefix: value_prefix.bytes, index: c.index })
-                    }
-                )
+                const src = field({
+                    state: c.context,
+                    target: changes,
+                    name: name({ prefix: store_prefix.bytes, index: c.index })
+                })
+                const dst = field({
+                    state: src.state,
+                    target: self,
+                    name: name({ prefix: value_prefix.bytes, index: c.index })
+                })
                 const val = identifier({ state: dst.state, name: value_name.bytes })
                 const sc = open(c.statements)
                 c.context = val.state
                 c.statements = branch({
                     scope: {
                         ...sc,
-                        state: assignment(
-                            {
-                                state: sc.state,
-                                target: dst.id,
-                                value: val.id
-                            }
-                        )
+                        state: assignment({
+                            state: sc.state,
+                            target: dst.id,
+                            value: val.id
+                        })
                     },
                     condition: src.id,
                     capture: value_name.bytes

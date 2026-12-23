@@ -9,19 +9,12 @@ export type Input = {
     count: u64
 }
 
-export type Output = {
-    emit: EmitState,
-    values: u32[]
-}
+export type Output = { emit: EmitState, values: u32[] }
 
 export default function (in: Input): Output {
     const empty: u32[] = []
 
-    return loop({
-        index: 0,
-        emit: in.emit,
-        values: empty
-    }, {
+    return loop({ index: 0, emit: in.emit, values: empty }, {
         while: state => state.index < in.count,
         next: state => {
             const lowered = lowerType({
@@ -34,9 +27,6 @@ export default function (in: Input): Output {
             state.values = state.values.push(lowered.id).value
             state.index += 1
         },
-        return: state => ({
-            emit: state.emit,
-            values: state.values
-        })
+        return: state => ({ emit: state.emit, values: state.values })
     })
 }

@@ -7,21 +7,14 @@ import type { Output as Shape } from "./shape"
 
 export type Input = [Expressions, Shape, u64]
 
-export type Output = {
-    items: u32[],
-    returned?: u32,
-    next_id: u64
-}
+export type Output = { items: u32[], returned?: u32, next_id: u64 }
 
 export default function (in: Input): Output {
     const [expressions, shape, base] = in
     const { rows, returned } = shape
 
     if (returned.is_null) {
-        return {
-            items: rows,
-            next_id: base
-        }
+        return { items: rows, next_id: base }
     }
 
     return loop({

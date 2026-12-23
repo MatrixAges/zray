@@ -22,10 +22,7 @@ import type { Input, Plan, Frame, Step, Entry } from "./model"
 export type Output = Plan
 
 export default function (in: Input): Output {
-    const stack: Frame[] = [{
-        request: in.request,
-        next: 0
-    }]
+    const stack: Frame[] = [{ request: in.request, next: 0 }]
 
     const steps: Step[] = []
     const entries: Entry[] = []
@@ -83,11 +80,7 @@ export default function (in: Input): Output {
                         Action.Slice => leaf_nodes,
                         Action.StateName => borrowed ? pointer_nodes : wrapped_nodes,
                         Action.ViewName => wrapped_nodes,
-                        _ => abiSpan({
-                            target,
-                            named,
-                            string
-                        })
+                        _ => abiSpan({ target, named, string })
                     }
 
                     if (current.base + count > max_u32) {

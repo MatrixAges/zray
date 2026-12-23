@@ -7,16 +7,10 @@ import type { State as Input, State as Output } from "./model"
 export default function (in: Input): Output {
     const empty: Entry[] = []
 
-    const entries = loop({
-        index: 0,
-        items: empty
-    }, {
+    const entries = loop({ index: 0, items: empty }, {
         while: current => current.index < in.source.routes.length,
         next: current => {
-            if (first({
-                routes: in.source.routes,
-                index: current.index
-            })) {
+            if (first({ routes: in.source.routes, index: current.index })) {
                 current.items = current.items.push({
                     path: in.source.routes[current.index].path,
                     route_index: current.index
@@ -30,8 +24,5 @@ export default function (in: Input): Output {
 
     const trie = buildTrie(entries)
 
-    return emitTrie({
-        state: in,
-        trie
-    })
+    return emitTrie({ state: in, trie })
 }

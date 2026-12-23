@@ -9,10 +9,7 @@
     <If on={$ctx.recognize.is_not_null}>
         <Call
             fn="endianness/rows"
-            in={{
-                base: $in.emit.log.expr_count,
-                comparison: $ctx.recognize
-            }}
+            in={{ base: $in.emit.log.expr_count, comparison: $ctx.recognize }}
         />
 
         <Call fn="lower_endianness.requireAllocation" in={$ctx.rows.valid} />
@@ -32,17 +29,11 @@
         />
 
         <Return
-            value={{
-                emit: $ctx.emitPublish.state,
-                value: $ctx.rows.root
-            }}
+            value={{ emit: $ctx.emitPublish.state, value: $ctx.rows.root }}
         />
     </If>
 
     <Return
-        value={{
-            emit: $in.emit,
-            value: null
-        }}
+        value={{ emit: $in.emit, value: null }}
     />
 </Module>

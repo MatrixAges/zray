@@ -17,12 +17,7 @@ export default function (in: Input): Output {
 
     const after_fields = emitPublish({
         state: emit,
-        publication: {
-            field: {
-                source: built.fields,
-                borrow_text: true
-            }
-        }
+        publication: { field: { source: built.fields, borrow_text: true } }
     }).state
 
     const bound = publishBinding({
@@ -74,9 +69,5 @@ export default function (in: Input): Output {
         }
     }).state
 
-    return {
-        emit: after_expr,
-        root: built.root,
-        span: bound.span
-    }
+    return { emit: after_expr, root: built.root, span: bound.span }
 }

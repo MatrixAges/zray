@@ -10,10 +10,7 @@ import columns from "./sparse_columns"
 import type { Edit } from "../../store/transaction"
 import type { Input as Statement } from "./model"
 
-export type Input = {
-    statement: Statement,
-    capture_active: bool
-}
+export type Input = { statement: Statement, capture_active: bool }
 
 export type Output = Edit?
 
@@ -36,10 +33,7 @@ export default function (in: Input): Output {
         return null
     }
 
-    if (!storageFree([
-        types,
-        context.output_type
-    ])) {
+    if (!storageFree([types, context.output_type])) {
         return null
     }
 
@@ -87,11 +81,7 @@ export default function (in: Input): Output {
         return null
     }
 
-    const edits = columns({
-        table,
-        types,
-        candidate
-    })
+    const edits = columns({ table, types, candidate })
 
     if (edits.is_null) {
         return null

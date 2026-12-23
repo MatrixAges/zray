@@ -12,21 +12,23 @@ import type { Symbols as Input, Symbols as Output } from "./model"
 export default function (in: Input): Output {
     const { op, out, item } = in
 
-    const first = subscript(
-        {
-            state: in.rows.context,
-            target: in.value,
-            index: in.rows.symbols.zero
-        }
-    )
+    const first = subscript({
+        state: in.rows.context,
+        target: in.value,
+        index: in.rows.symbols.zero
+    })
 
-    const native = builtin(
-        { state: first.state, name: Fn.Reduce, arguments: [op, in.value] }
-    )
+    const native = builtin({
+        state: first.state,
+        name: Fn.Reduce,
+        arguments: [op, in.value]
+    })
 
-    const info = builtin(
-        { state: native.state, name: Fn.TypeInfo, arguments: [in.item_type] }
-    )
+    const info = builtin({
+        state: native.state,
+        name: Fn.TypeInfo,
+        arguments: [in.item_type]
+    })
 
     const plus = binary({
         state: info.state,

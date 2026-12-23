@@ -1,9 +1,6 @@
 import type { SourceReference } from "rx_collection_host"
 
-export type Input = {
-    entry: string,
-    listeners: string[]
-}
+export type Input = { entry: string, listeners: string[] }
 
 export type Output = SourceReference[]
 
@@ -18,10 +15,7 @@ export default function (in: Input): Output {
         owner: no_owner
     }).value
 
-    return loop({
-        pos: 0,
-        out: init
-    }, {
+    return loop({ pos: 0, out: init }, {
         while: st => st.pos < in.listeners.length,
         next: st => {
             st.out = st.out.push({

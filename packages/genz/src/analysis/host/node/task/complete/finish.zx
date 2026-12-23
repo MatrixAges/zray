@@ -15,24 +15,15 @@ import { context_name, complete_name, status_name, status_type } from "../const"
 
 import type { ModelState as State, ModelState as Output } from "@/analysis/host/tree"
 
-export type Input = {
-    state: State,
-    data_type: u32
-}
+export type Input = { state: State, data_type: u32 }
 
 export default function (in: Input): Output {
     const running = path({
         state: in.state.ast.context,
-        path: [
-            context_name,
-            running_name
-        ]
+        path: [context_name, running_name]
     })
 
-    const no = boolean({
-        state: running.state,
-        value: false
-    })
+    const no = boolean({ state: running.state, value: false })
 
     const finished = assignment({
         state: in.state.ast.statements,
@@ -40,26 +31,10 @@ export default function (in: Input): Output {
         value: no.id
     })
 
-    const env = path({
-        state: no.state,
-        path: [
-            api_name,
-            env_type
-        ]
-    })
+    const env = path({ state: no.state, path: [api_name, env_type] })
+    const status = path({ state: env.state, path: [api_name, status_type] })
 
-    const status = path({
-        state: env.state,
-        path: [
-            api_name,
-            status_type
-        ]
-    })
-
-    const payload = primitive({
-        state: status.state,
-        value: P.Void
-    })
+    const payload = primitive({ state: status.state, value: P.Void })
 
     const convention = text({
         state: payload.state,
@@ -68,25 +43,12 @@ export default function (in: Input): Output {
     })
 
     return method({
-        state: {
-            ...in.state,
-            ast.context: convention.state,
-            ast.statements: finished
-        },
+        state: { ...in.state, ast.context: convention.state, ast.statements: finished },
         name: complete_name,
         parameters: [
-            {
-                name: env_name,
-                value: env.id
-            },
-            {
-                name: status_name,
-                value: status.id
-            },
-            {
-                name: data_name,
-                value: in.data_type
-            }
+            { name: env_name, value: env.id },
+            { name: status_name, value: status.id },
+            { name: data_name, value: in.data_type }
         ],
         return_type: payload.id,
         exported: true,

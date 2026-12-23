@@ -15,10 +15,7 @@ export type Output = bool
 export default function (in: Input): Output {
     const { graph, names, values, root } = in
 
-    const shape = describe({
-        columns: graph.columns,
-        root
-    })
+    const shape = describe({ columns: graph.columns, root })
 
     const object = shape.pick(
         "mode",
@@ -31,10 +28,7 @@ export default function (in: Input): Output {
         return false
     }
 
-    return loop({
-        index: 0,
-        settled: true
-    }, {
+    return loop({ index: 0, settled: true }, {
         while: state => state.settled && state.index < names.length,
         next: state => {
             const name = names[state.index]
@@ -42,15 +36,9 @@ export default function (in: Input): Output {
             if (name.is_null) {
                 state.settled = false
             } else {
-                const target = field({
-                    object,
-                    known: graph.known,
-                    name
-                })
+                const target = field({ object, known: graph.known, name })
 
-                const first = loop({
-                    index: 0
-                }, {
+                const first = loop({ index: 0 }, {
                     while: scan => names[scan.index] != name,
                     next: scan => {
                         scan.index += 1

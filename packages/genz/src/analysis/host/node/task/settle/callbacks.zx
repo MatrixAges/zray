@@ -24,10 +24,7 @@ import type { ModelState as Input, ModelState as Output } from "@/analysis/host/
 export default function (in: Input): Output {
     const deferred_field = path({
         state: in.ast.context,
-        path: [
-            self_name,
-            deferred_name
-        ]
+        path: [self_name, deferred_name]
     })
 
     const nil = nullValue(deferred_field.state)
@@ -39,20 +36,9 @@ export default function (in: Input): Output {
         right: nil.id
     })
 
-    const env_first = path({
-        state: has_deferred.state,
-        path: [env_name]
-    })
-
-    const rejected = path({
-        state: env_first.state,
-        path: [rejected_name]
-    })
-
-    const value_node = path({
-        state: rejected.state,
-        path: [value_name]
-    })
+    const env_first = path({ state: has_deferred.state, path: [env_name] })
+    const rejected = path({ state: env_first.state, path: [rejected_name] })
+    const value_node = path({ state: rejected.state, path: [value_name] })
 
     const deferred_scope = open(in.ast.statements)
 
@@ -71,36 +57,21 @@ export default function (in: Input): Output {
         ]
     })
 
-    const deferred_returned = result({
-        state: settled_deferred.ast.statements
-    })
+    const deferred_returned = result({ state: settled_deferred.ast.statements })
 
     const after_deferred = branch({
-        scope: {
-            ...deferred_scope,
-            state: deferred_returned
-        },
+        scope: { ...deferred_scope, state: deferred_returned },
         condition: has_deferred.id
     })
 
     const value_type_node = path({
         state: settled_deferred.ast.context,
-        path: [
-            api_name,
-            value_type
-        ]
+        path: [api_name, value_type]
     })
 
-    const names = [
-        callback_name,
-        receiver_name,
-        ignored_name
-    ]
+    const names = [callback_name, receiver_name, ignored_name]
 
-    const bindings = loop({
-        statements: after_deferred,
-        index: 0
-    }, {
+    const bindings = loop({ statements: after_deferred, index: 0 }, {
         while: current => current.index < names.length,
         next: current => {
             current.statements = binding({
@@ -115,25 +86,11 @@ export default function (in: Input): Output {
         return: current => current.statements
     })
 
-    const env = path({
-        state: value_type_node.state,
-        path: [env_name]
-    })
+    const env = path({ state: value_type_node.state, path: [env_name] })
+    const reference = path({ state: env.state, path: [reference_name] })
+    const callback = path({ state: reference.state, path: [callback_name] })
 
-    const reference = path({
-        state: env.state,
-        path: [reference_name]
-    })
-
-    const callback = path({
-        state: reference.state,
-        path: [callback_name]
-    })
-
-    const callback_pointer = address({
-        state: callback.state,
-        value: callback.id
-    })
+    const callback_pointer = address({ state: callback.state, value: callback.id })
 
     const resolved = check({
         state: {
@@ -142,33 +99,17 @@ export default function (in: Input): Output {
             ast.statements: bindings
         },
         name: get_reference,
-        arguments: [
-            env.id,
-            reference.id,
-            callback_pointer.id
-        ]
+        arguments: [env.id, reference.id, callback_pointer.id]
     })
 
-    const receiver = path({
-        state: resolved.ast.context,
-        path: [receiver_name]
-    })
+    const receiver = path({ state: resolved.ast.context, path: [receiver_name] })
 
-    const receiver_pointer = address({
-        state: receiver.state,
-        value: receiver.id
-    })
+    const receiver_pointer = address({ state: receiver.state, value: receiver.id })
 
     const received = check({
-        state: {
-            ...resolved,
-            ast.context: receiver_pointer.state
-        },
+        state: { ...resolved, ast.context: receiver_pointer.state },
         name: get_undefined,
-        arguments: [
-            env.id,
-            receiver_pointer.id
-        ]
+        arguments: [env.id, receiver_pointer.id]
     })
 
     return callCallback({

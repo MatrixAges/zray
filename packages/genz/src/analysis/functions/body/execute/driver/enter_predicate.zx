@@ -7,17 +7,9 @@ import type { ActiveBody } from "@/analysis/lower_state"
 import type { EmitState } from "@/analysis/lower_state/emit"
 import type { PredicateSaved } from "./model"
 
-export type Input = {
-    emit: EmitState,
-    parent_body: ActiveBody,
-    row: u64
-}
+export type Input = { emit: EmitState, parent_body: ActiveBody, row: u64 }
 
-export type Output = {
-    emit: EmitState,
-    child_body: ActiveBody,
-    saved: PredicateSaved
-}
+export type Output = { emit: EmitState, child_body: ActiveBody, saved: PredicateSaved }
 
 export default function (in: Input): Output {
     const lower = in.emit.lower
@@ -63,16 +55,8 @@ export default function (in: Input): Output {
             ...lower,
             cache: emptyExpressionMap({}),
             symbols: {
-                state_symbols: {
-                    count: 0,
-                    keys: [],
-                    buckets: []
-                },
-                stack_symbols: {
-                    count: 0,
-                    keys: [],
-                    buckets: []
-                },
+                state_symbols: { count: 0, keys: [], buckets: [] },
+                stack_symbols: { count: 0, keys: [], buckets: [] },
                 borrowed_symbols: empty_bools,
                 mutable_symbols: empty_bools
             },
@@ -90,11 +74,7 @@ export default function (in: Input): Output {
     })
 
     return {
-        emit: {
-            log: in.emit.log,
-            cache: in.emit.cache,
-            lower: reserved
-        },
+        emit: { log: in.emit.log, cache: in.emit.cache, lower: reserved },
         child_body,
         saved
     }

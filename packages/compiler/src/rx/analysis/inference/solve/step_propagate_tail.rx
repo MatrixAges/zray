@@ -17,20 +17,14 @@
 
         <Call
             module="../projections/advance"
-            in={{
-                request: $ctx.project_lengths,
-                row: $in.outcome.cursor.next
-            }}
+            in={{ request: $ctx.project_lengths, row: $in.outcome.cursor.next }}
         />
 
         <If on={!$ctx.advance.done}>
             <Call
                 fn="normalize_length"
                 in={[
-                    {
-                        ...$in.outcome.cursor,
-                        next: $ctx.advance.next_row
-                    },
+                    { ...$in.outcome.cursor, next: $ctx.advance.next_row },
                     $ctx.advance.application,
                     null
                 ]}
@@ -56,20 +50,14 @@
 
     <Call
         module="../index/advance"
-        in={{
-            request: $ctx.project_indexes,
-            row: $in.outcome.cursor.next
-        }}
+        in={{ request: $ctx.project_indexes, row: $in.outcome.cursor.next }}
     />
 
     <If on={!$ctx.advance.done}>
         <Call
             fn="normalize_index"
             in={[
-                {
-                    ...$in.outcome.cursor,
-                    next: $ctx.advance.next_row
-                },
+                { ...$in.outcome.cursor, next: $ctx.advance.next_row },
                 $ctx.advance,
                 null
             ]}

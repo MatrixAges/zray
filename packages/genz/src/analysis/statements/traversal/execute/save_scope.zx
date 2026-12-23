@@ -14,18 +14,11 @@ export default function (in: Input): Output {
         ok: true,
         child,
         state: {
-            ...saveScopeWrites([
-                state,
-                scope,
-                []
-            ]),
+            ...saveScopeWrites([state, scope, []]),
             scope_firsts: state.scope_firsts.with(scope, first),
             scope_counts: state.scope_counts.with(scope, count),
             scope_routes: state.scope_routes.with(scope, opened.routes),
-            scope_checkpoints: state.scope_checkpoints.with(
-                scope,
-                opened.checkpoint
-            ),
+            scope_checkpoints: state.scope_checkpoints.with(scope, opened.checkpoint),
             scope_reference_bases: state.scope_reference_bases.with(
                 scope,
                 reference_base

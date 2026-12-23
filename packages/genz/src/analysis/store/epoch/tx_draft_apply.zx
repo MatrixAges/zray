@@ -22,10 +22,7 @@ export type Input = {
 export default function (in: Input): Output {
     const st_draft = in.state
 
-    const md_fn = identifier({
-        state: st_draft.context,
-        name: "MappedDraft"
-    })
+    const md_fn = identifier({ state: st_draft.context, name: "MappedDraft" })
 
     const md_call = call({
         state: md_fn.state,
@@ -34,51 +31,20 @@ export default function (in: Input): Output {
         fallible: false
     })
 
-    const md_t = identifier({
-        state: md_call.state,
-        name: "Draft"
-    })
-
-    const dst_p = identifier({
-        state: md_t.state,
-        name: "dst"
-    })
-
-    const nr_p = identifier({
-        state: dst_p.state,
-        name: "next_root"
-    })
-
-    const dir_p = identifier({
-        state: nr_p.state,
-        name: "dirty"
-    })
-
-    const la_p = identifier({
-        state: dir_p.state,
-        name: "local_apply"
-    })
-
-    const txn_p = identifier({
-        state: la_p.state,
-        name: "promoted_txn"
-    })
+    const md_t = identifier({ state: md_call.state, name: "Draft" })
+    const dst_p = identifier({ state: md_t.state, name: "dst" })
+    const nr_p = identifier({ state: dst_p.state, name: "next_root" })
+    const dir_p = identifier({ state: nr_p.state, name: "dirty" })
+    const la_p = identifier({ state: dir_p.state, name: "local_apply" })
+    const txn_p = identifier({ state: la_p.state, name: "promoted_txn" })
 
     const obj_first =
         st_draft.source.bases.field_base + integers.narrow(st_draft.fields.name.length)
 
     const obj_fields = appendFields({
         table: st_draft.fields,
-        names: [
-            "dst",
-            "root",
-            "dirty"
-        ],
-        values: [
-            dst_p.id,
-            nr_p.id,
-            dir_p.id
-        ]
+        names: ["dst", "root", "dirty"],
+        values: [dst_p.id, nr_p.id, dir_p.id]
     })
 
     const draft_obj = object({
@@ -91,11 +57,7 @@ export default function (in: Input): Output {
     const apply_call = checked(call({
         state: draft_obj.state,
         callee: la_p.id,
-        arguments: [
-            dst_p.id,
-            draft_obj.id,
-            txn_p.id
-        ],
+        arguments: [dst_p.id, draft_obj.id, txn_p.id],
         fallible: false
     }))
 
@@ -112,11 +74,7 @@ export default function (in: Input): Output {
             ...st_draft,
             context: apply_call.state,
             fields: obj_fields,
-            statements: evaluate({
-                state: a0,
-                value: apply_call.id,
-                discard: false
-            })
+            statements: evaluate({ state: a0, value: apply_call.id, discard: false })
         },
         name: apply_mapped_step_name.bytes,
         names: [

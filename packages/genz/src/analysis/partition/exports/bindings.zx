@@ -14,11 +14,7 @@ import imported from "./import"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const bridge = named({
-        state: in.expressions,
-        name: bridge_name.bytes,
-        text: false
-    })
+    const bridge = named({ state: in.expressions, name: bridge_name.bytes, text: false })
 
     const functions = named({
         state: bridge.state,
@@ -27,11 +23,7 @@ export default function (in: Input): Output {
     })
 
     const with_bridge = imported({
-        state: {
-            ...in,
-            expressions: functions.state,
-            functions: functions.id
-        },
+        state: { ...in, expressions: functions.state, functions: functions.id },
         name: bridge_name.bytes,
         file: bridge_module.bytes
     })

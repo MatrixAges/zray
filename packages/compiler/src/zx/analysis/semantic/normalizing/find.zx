@@ -60,10 +60,7 @@ export default function (in: Input): Output {
         in.source.first < in.mapping.first + in.mapping.ids.length
 
     const mapped = match {
-        direct && known => reference({
-            mapping: in.mapping,
-            id: in.source.first
-        }),
+        direct && known => reference({ mapping: in.mapping, id: in.source.first }),
         _ => 0
     }
 
@@ -90,9 +87,7 @@ export default function (in: Input): Output {
             const position = new_origin ? current.index - origin_count : current.index
             const id = match {
                 current.nominal => bindings.ids[position],
-                _ => integers.narrow(
-                    current.index
-                )
+                _ => integers.narrow(current.index)
             }
             const index: u64 = id
             const base_count = current.input.tables.base.kinds.length
@@ -128,10 +123,7 @@ export default function (in: Input): Output {
             if (identity) {
                 const matches = equal({
                     source: current.input.source,
-                    target: row({
-                        table,
-                        index: local
-                    }),
+                    target: row({ table, index: local }),
                     mapping: current.input.mapping
                 })
 
@@ -147,8 +139,5 @@ export default function (in: Input): Output {
         }
     })
 
-    return {
-        status: state.status,
-        id: state.id
-    }
+    return { status: state.status, id: state.id }
 }

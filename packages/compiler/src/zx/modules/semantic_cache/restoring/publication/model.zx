@@ -15,17 +15,9 @@ import type { BodyColumns } from "@/zx/modules/link/signature/publication"
 import type { Plan as TypePlan } from "../types/model"
 import type { Output as Mappings } from "./mapping"
 
-export type Attributes = {
-    ownership: Ownership,
-    store_mode: StoreMode,
-    root?: u32
-}
+export type Attributes = { ownership: Ownership, store_mode: StoreMode, root?: u32 }
 
-export type Types = {
-    target: TypeTail,
-    plan: TypePlan,
-    scalars?: Table
-}
+export type Types = { target: TypeTail, plan: TypePlan, scalars?: Table }
 
 export type Body = FunctionInput.Pick("symbols", "expressions", "contracts") &
     Attributes & {
@@ -47,15 +39,9 @@ export type Views = {
     path: string
 }
 
-export type Input = {
-    views: Views,
-    plan: TypePlan,
-    mappings: Mappings
-}
+export type Input = { views: Views, plan: TypePlan, mappings: Mappings }
 
-export type Entry = Unit & {
-    recursive?: u32
-}
+export type Entry = Unit & { recursive?: u32 }
 
 export type Plan = Complete & Entry.Pick("recursive")
 

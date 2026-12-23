@@ -46,10 +46,7 @@ export default function (in: Input): Output {
         })
         case HeaderPhase.ParameterEnd:
             if (in.control.token.symbol == Symbol.Comma) {
-                return consume({
-                    state: in,
-                    phase: HeaderPhase.Close
-                })
+                return consume({ state: in, phase: HeaderPhase.Close })
             }
 
             return expect({
@@ -61,10 +58,7 @@ export default function (in: Input): Output {
             })
         case HeaderPhase.StoreOpen:
             if (in.control.token.symbol == Symbol.CloseParen) {
-                return consume({
-                    state: in,
-                    phase: HeaderPhase.ResultColon
-                })
+                return consume({ state: in, phase: HeaderPhase.ResultColon })
             }
 
             return expect({
@@ -87,27 +81,17 @@ export default function (in: Input): Output {
             )
 
             if (!valid) {
-                return fail({
-                    state: in,
-                    code: "syntax",
-                    message: "$store"
-                })
+                return fail({ state: in, code: "syntax", message: "$store" })
             }
 
-            return consume({
-                state: in,
-                phase: HeaderPhase.StoreClose
-            })
+            return consume({ state: in, phase: HeaderPhase.StoreClose })
         case HeaderPhase.StoreClose:
 
             const state = {
                 expression: in.expression,
                 body: in.body,
                 contracts: in.contracts,
-                control: {
-                    ...in.control,
-                    has_store: true
-                }
+                control: { ...in.control, has_store: true }
             }
 
             return expect({
@@ -119,10 +103,7 @@ export default function (in: Input): Output {
             })
         case HeaderPhase.StoreEnd:
             if (in.control.token.symbol == Symbol.Comma) {
-                return consume({
-                    state: in,
-                    phase: HeaderPhase.Close
-                })
+                return consume({ state: in, phase: HeaderPhase.Close })
             }
 
             return expect({

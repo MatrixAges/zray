@@ -23,11 +23,7 @@ export default function (in: Input): Output {
     const has_writable = anyWritable(st.source.slots)
 
     const synced = match {
-        !has_writable => {
-            ast: st.context,
-            statements: st.statements,
-            fors: st.fors
-        },
+        !has_writable => { ast: st.context, statements: st.statements, fors: st.fors },
         !in.use_loop_filter => syncDirect(st, in.request_id),
         _ => syncFiltered(st, in.request_id, in.local_slot_id)
     }
@@ -59,10 +55,7 @@ export default function (in: Input): Output {
             },
             statements: body.state,
             fors: synced.fors,
-            extra: {
-                ...st.extra,
-                ...err.table.omit("tags", "offsets")
-            }
+            extra: { ...st.extra, ...err.table.omit("tags", "offsets") }
         },
         first: body.first,
         count: body.count,
@@ -70,11 +63,10 @@ export default function (in: Input): Output {
     }
 }
 
-function syncDirect(st: State, request_id: u32): {
-    ast: Ast,
-    statements: Statements,
-    fors: ForLoopColumns
-} {
+function syncDirect(
+    st: State,
+    request_id: u32
+): { ast: Ast, statements: Statements, fors: ForLoopColumns } {
     const direct = appendWritableSync({
         ast: st.context,
         statements: st.statements,
@@ -85,22 +77,15 @@ function syncDirect(st: State, request_id: u32): {
         local_slot_id: 0
     })
 
-    return {
-        ast: direct.ast,
-        statements: direct.statements,
-        fors: st.fors
-    }
+    return { ast: direct.ast, statements: direct.statements, fors: st.fors }
 }
 
-function syncFiltered(st: State, request_id: u32, local_slot_id: u32): {
-    ast: Ast,
-    statements: Statements,
-    fors: ForLoopColumns
-} {
-    const slots_id = identifier({
-        state: st.context,
-        name: slots_param_name.bytes
-    })
+function syncFiltered(
+    st: State,
+    request_id: u32,
+    local_slot_id: u32
+): { ast: Ast, statements: Statements, fors: ForLoopColumns } {
+    const slots_id = identifier({ state: st.context, name: slots_param_name.bytes })
 
     const outer = open(st.statements)
 
@@ -115,33 +100,20 @@ function syncFiltered(st: State, request_id: u32, local_slot_id: u32): {
     })
 
     const looped = forLoop({
-        scope: {
-            ...outer,
-            state: branches.statements
-        },
+        scope: { ...outer, state: branches.statements },
         columns: st.fors,
         iterable: slots_id.id,
         capture: "local_slot"
     })
 
-    return {
-        ast: branches.ast,
-        statements: looped.state,
-        fors: looped.columns
-    }
+    return { ast: branches.ast, statements: looped.state, fors: looped.columns }
 }
 
 function anyWritable(slots: SlotRange): bool {
-    return loop({
-        idx: 0,
-        any: false
-    }, {
+    return loop({ idx: 0, any: false }, {
         while: c => !c.any && c.idx < slots.count,
         next: c => {
-            const slot = readSlot([
-                slots,
-                slots.first + c.idx
-            ])
+            const slot = readSlot([slots, slots.first + c.idx])
 
             c.any = slot.writable
             c.idx += 1
@@ -158,10 +130,7 @@ function appendWritableSync(req: {
     request_id: u32,
     use_loop_filter: bool,
     local_slot_id: u32
-}): {
-    ast: Ast,
-    statements: Statements
-} {
+}): { ast: Ast, statements: Statements } {
     const {
         slots,
         self_id,
@@ -170,17 +139,10 @@ function appendWritableSync(req: {
         local_slot_id
     } = req
 
-    return loop({
-        ast: req.ast,
-        statements: req.statements,
-        idx: 0
-    }, {
+    return loop({ ast: req.ast, statements: req.statements, idx: 0 }, {
         while: c => c.idx < slots.count,
         next: c => {
-            const slot = readSlot([
-                slots,
-                slots.first + c.idx
-            ])
+            const slot = readSlot([slots, slots.first + c.idx])
 
             if (slot.writable) {
                 const l_slot = field({
@@ -202,10 +164,7 @@ function appendWritableSync(req: {
                         value: r_slot.id
                     })
                 } else {
-                    const slot_idx = integer({
-                        state: r_slot.state,
-                        value: c.idx
-                    })
+                    const slot_idx = integer({ state: r_slot.state, value: c.idx })
                     const cond = binary({
                         state: slot_idx.state,
                         operator: B.Equal,
@@ -221,10 +180,7 @@ function appendWritableSync(req: {
 
                     c.ast = cond.state
                     c.statements = branch({
-                        scope: {
-                            ...scope,
-                            state: assigned
-                        },
+                        scope: { ...scope, state: assigned },
                         condition: cond.id
                     })
                 }
@@ -232,9 +188,6 @@ function appendWritableSync(req: {
 
             c.idx += 1
         },
-        return: c => ({
-            ast: c.ast,
-            statements: c.statements
-        })
+        return: c => ({ ast: c.ast, statements: c.statements })
     })
 }

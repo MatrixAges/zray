@@ -16,27 +16,14 @@ export default function (in: Input): Output {
 
     if (in.control.phase == Phase.CapabilityName) {
         if (token.kind != Kind.Identifier) {
-            return fail({
-                state: in,
-                code: "syntax",
-                message: "expected an identifier"
-            })
+            return fail({ state: in, code: "syntax", message: "expected an identifier" })
         }
 
-        const cap_span = {
-            start: token.span.start,
-            end: token.span.end
-        }
+        const cap_span = { start: token.span.start, end: token.span.end }
 
         const declaration: Declaration = {
-            name: {
-                start: cap_span.start,
-                end: cap_span.end
-            },
-            span: {
-                start: 0,
-                end: 0
-            },
+            name: { start: cap_span.start, end: cap_span.end },
+            span: { start: 0, end: 0 },
             enumeration: false,
             capability: true,
             hook: false,
@@ -60,29 +47,18 @@ export default function (in: Input): Output {
 
     if (in.control.phase == Phase.CapabilityOpen) {
         if (token.symbol != Symbol.OpenBrace) {
-            return fail({
-                state: in,
-                code: "syntax",
-                message: "expected {"
-            })
+            return fail({ state: in, code: "syntax", message: "expected {" })
         }
 
         return advance({
-            state: {
-                ...in,
-                control.in_capability: true
-            },
+            state: { ...in, control.in_capability: true },
             phase: Phase.CapabilityMember,
             count: 1
         })
     }
 
     if (token.kind == Kind.Eof) {
-        return fail({
-            state: in,
-            code: "syntax",
-            message: "expected }"
-        })
+        return fail({ state: in, code: "syntax", message: "expected }" })
     }
 
     if (token.symbol == Symbol.CloseBrace) {
@@ -90,10 +66,7 @@ export default function (in: Input): Output {
             state: {
                 ...in,
                 control.in_capability: false,
-                control.capability: {
-                    start: 0,
-                    end: 0
-                }
+                control.capability: { start: 0, end: 0 }
             },
             phase: Phase.Start,
             count: 1
@@ -101,10 +74,7 @@ export default function (in: Input): Output {
     }
 
     const computed_current: Function = {
-        name: {
-            start: 0,
-            end: 0
-        },
+        name: { start: 0, end: 0 },
         capability: {
             start: in.control.capability.start,
             end: in.control.capability.end
@@ -123,11 +93,7 @@ export default function (in: Input): Output {
     }
 
     return advance({
-        state: {
-            ...in,
-            control.current: computed_current,
-            control.injected: 0
-        },
+        state: { ...in, control.current: computed_current, control.injected: 0 },
         phase: Phase.Name,
         count: 0
     })

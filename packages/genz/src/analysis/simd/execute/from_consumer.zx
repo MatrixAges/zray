@@ -1,11 +1,7 @@
 import type { Attempt, Input as ConsumerSource } from "../../consumer/execute"
 import type { Host, Scoped as Output } from "./model"
 
-export type Input = {
-    host: Host,
-    source: ConsumerSource,
-    attempt: Attempt
-}
+export type Input = { host: Host, source: ConsumerSource, attempt: Attempt }
 
 export default function (in: Input): Output {
     const { host, source, attempt } = in
@@ -20,10 +16,7 @@ export default function (in: Input): Output {
             types: source.types,
             expressions: source.table,
             subject: attempt.value,
-            consumer: {
-                symbol: attempt.symbol,
-                result: attempt.result
-            }
+            consumer: { symbol: attempt.symbol, result: attempt.result }
         },
         result_type,
         list_selection: {

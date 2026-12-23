@@ -2,10 +2,7 @@ import { max_u32 } from "core/const"
 
 import type { Scope } from "./model"
 
-export type Input = {
-    scope: Scope,
-    index: u64
-}
+export type Input = { scope: Scope, index: u64 }
 
 export type Output = u32?
 
@@ -14,11 +11,7 @@ export default function (in: Input): Output {
     const type_id = in.scope.types[in.index]
     const active = in.scope.active
 
-    return loop({
-        position: 0,
-        id: max_u32,
-        valid: true
-    }, {
+    return loop({ position: 0, id: max_u32, valid: true }, {
         while: state => state.valid && state.position < active.length,
         next: state => {
             const id = active[state.position]

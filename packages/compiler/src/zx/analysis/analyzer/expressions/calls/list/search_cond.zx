@@ -25,11 +25,7 @@ export type Input = {
 export type Output = Result
 
 export default function (in: Input): Output {
-    const cond_cur = reference({
-        state: in.state,
-        symbol: in.parameter,
-        span: in.span
-    })
+    const cond_cur = reference({ state: in.state, symbol: in.parameter, span: in.span })
 
     const tables = {
         base: cond_cur.state.types.context.base,
@@ -42,11 +38,7 @@ export default function (in: Input): Output {
         facts: cond_cur.state.local.refinement.facts,
         diagnostic: cond_cur.state.diagnostic,
         target: cond_cur.value,
-        name: {
-            text: "source",
-            start: in.span.start,
-            end: in.span.end
-        },
+        name: { text: "source", start: in.span.start, end: in.span.end },
         span: in.span
     })
 
@@ -67,11 +59,7 @@ export default function (in: Input): Output {
         facts: cond_cur.state.local.refinement.facts,
         diagnostic: c_src.diagnostic,
         target: cond_cur.value,
-        name: {
-            text: "index",
-            start: in.span.start,
-            end: in.span.end
-        },
+        name: { text: "index", start: in.span.start, end: in.span.end },
         span: in.span
     })
 
@@ -93,11 +81,7 @@ export default function (in: Input): Output {
         facts: cond_cur.state.local.refinement.facts,
         diagnostic: c_idx.diagnostic,
         target: cond_cur.value,
-        name: {
-            text: "result",
-            start: in.span.start,
-            end: in.span.end
-        },
+        name: { text: "result", start: in.span.start, end: in.span.end },
         span: in.span
     })
 

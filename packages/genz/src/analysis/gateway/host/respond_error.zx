@@ -7,11 +7,7 @@ import defer from "./defer"
 
 import type { State } from "./model"
 
-export type Input = {
-    state: State,
-    status: string,
-    message: string
-}
+export type Input = { state: State, status: string, message: string }
 
 export type Output = State
 
@@ -29,25 +25,11 @@ export default function (in: Input): Output {
     })
 
     const sent = call({
-        state: {
-            ...in.state,
-            context: msg_lit.state
-        },
-        path: [
-            response_name,
-            respond_name
-        ],
-        arguments: [
-            status_lit.id,
-            msg_lit.id,
-            in.state.empty_headers
-        ],
+        state: { ...in.state, context: msg_lit.state },
+        path: [response_name, respond_name],
+        arguments: [status_lit.id, msg_lit.id, in.state.empty_headers],
         fallible: false
     })
 
-    return defer({
-        state: sent.state,
-        value: sent.id,
-        discard_error: true
-    })
+    return defer({ state: sent.state, value: sent.id, discard_error: true })
 }

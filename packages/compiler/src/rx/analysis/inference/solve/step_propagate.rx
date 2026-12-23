@@ -17,10 +17,7 @@
         <If on={$ctx.validate.is_not_null}>
             <Call
                 fn="reject_binding"
-                in={[
-                    $in.outcome.cursor,
-                    $ctx.validate
-                ]}
+                in={[$in.outcome.cursor, $ctx.validate]}
             />
 
             <Return value={$ctx.reject_binding} />
@@ -55,10 +52,7 @@
         <If on={$ctx.run.diagnostic.is_not_null}>
             <Call
                 fn="reject_binding"
-                in={[
-                    $in.outcome.cursor,
-                    $ctx.run.diagnostic
-                ]}
+                in={[$in.outcome.cursor, $ctx.run.diagnostic]}
             />
 
             <Return value={$ctx.reject_binding} />
@@ -68,10 +62,7 @@
             <Call
                 fn="unify_binding"
                 in={[
-                    {
-                        ...$in.outcome.cursor,
-                        next: $ctx.run.next_start
-                    },
+                    { ...$in.outcome.cursor, next: $ctx.run.next_start },
                     $ctx.run.unify,
                     $in.request.pending.bindings.lookup_values
                 ]}
@@ -123,10 +114,7 @@
             <Call
                 fn="normalize_non_null"
                 in={[
-                    {
-                        ...$in.outcome.cursor,
-                        next: $ctx.replay.next
-                    },
+                    { ...$in.outcome.cursor, next: $ctx.replay.next },
                     $ctx.replay,
                     null
                 ]}
@@ -153,20 +141,14 @@
 
         <Call
             module="../sequences/advance"
-            in={{
-                request: $ctx.project_sequences,
-                row: $in.outcome.cursor.next
-            }}
+            in={{ request: $ctx.project_sequences, row: $in.outcome.cursor.next }}
         />
 
         <If on={$ctx.advance.diagnostic.is_not_null || !$ctx.advance.done}>
             <Call
                 fn="normalize_sequence"
                 in={[
-                    {
-                        ...$in.outcome.cursor,
-                        next: $ctx.advance.next_row
-                    },
+                    { ...$in.outcome.cursor, next: $ctx.advance.next_row },
                     $ctx.advance,
                     null
                 ]}

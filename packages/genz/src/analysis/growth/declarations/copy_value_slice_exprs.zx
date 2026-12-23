@@ -51,10 +51,7 @@ export default function (in: Input): Output {
         fallible: false
     })
 
-    const zs_from_view = tryValue({
-        state: zfv_c.state,
-        value: zfv_c.id
-    })
+    const zs_from_view = tryValue({ state: zfv_c.state, value: zfv_c.id })
 
     const zfr_c = call({
         state: zs_from_view.state,
@@ -68,10 +65,7 @@ export default function (in: Input): Output {
         fallible: false
     })
 
-    const zs_from_raw = tryValue({
-        state: zfr_c.state,
-        value: zfr_c.id
-    })
+    const zs_from_raw = tryValue({ state: zfr_c.state, value: zfr_c.id })
 
     const create_fn = field({
         state: zs_from_raw.state,
@@ -86,20 +80,11 @@ export default function (in: Input): Output {
         fallible: false
     })
 
-    const call_create = tryValue({
-        state: create_c.state,
-        value: create_c.id
-    })
+    const call_create = tryValue({ state: create_c.state, value: create_c.id })
 
-    const p_id = identifier({
-        state: call_create.state,
-        name: "ptr"
-    })
+    const p_id = identifier({ state: call_create.state, name: "ptr" })
 
-    const p_deref = dereference({
-        state: p_id.state,
-        value: p_id.id
-    })
+    const p_deref = dereference({ state: p_id.state, value: p_id.id })
 
     const cc = call({
         state: p_deref.state,
@@ -113,15 +98,9 @@ export default function (in: Input): Output {
         fallible: false
     })
 
-    const child_copy = tryValue({
-        state: cc.state,
-        value: cc.id
-    })
+    const child_copy = tryValue({ state: cc.state, value: cc.id })
 
-    const cap_v = identifier({
-        state: child_copy.state,
-        name: "v"
-    })
+    const cap_v = identifier({ state: child_copy.state, name: "v" })
 
     const opt_c = call({
         state: cap_v.state,
@@ -135,17 +114,11 @@ export default function (in: Input): Output {
         fallible: false
     })
 
-    const call_opt = tryValue({
-        state: opt_c.state,
-        value: opt_c.id
-    })
+    const call_opt = tryValue({ state: opt_c.state, value: opt_c.id })
 
     const opt_null = nullValue(call_opt.state)
 
-    const copied_id = identifier({
-        state: opt_null.state,
-        name: "copied"
-    })
+    const copied_id = identifier({ state: opt_null.state, name: "copied" })
 
     const copied_len = field({
         state: copied_id.state,
@@ -157,27 +130,18 @@ export default function (in: Input): Output {
         state: copied_len.state,
         target: p.dst,
         path: ["fromSlice"],
-        arguments: [
-            copied_id.id,
-            copied_len.id
-        ]
+        arguments: [copied_id.id, copied_len.id]
     })
 
     const from_slice_ro = method({
         state: from_slice_w.state,
         target: p.dst,
         path: ["fromSlice"],
-        arguments: [
-            copied_id.id,
-            symbols.zero
-        ]
+        arguments: [copied_id.id, symbols.zero]
     })
 
     return {
-        p: {
-            ...p,
-            state.context: from_slice_ro.state
-        },
+        p: { ...p, state.context: from_slice_ro.state },
         copy_fn: b.copy_fn,
         call_unwrap: b.call_unwrap,
         slice_from_view: b.slice_from_view,

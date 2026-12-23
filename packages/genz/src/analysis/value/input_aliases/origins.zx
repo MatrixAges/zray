@@ -4,10 +4,7 @@ import { ExpressionKind } from "core/expression_table/kinds"
 import type { Expressions } from "core/expression_table/model"
 import type { Bindings } from "./model"
 
-export type Input = {
-    expressions: Expressions,
-    bindings: Bindings
-}
+export type Input = { expressions: Expressions, bindings: Bindings }
 
 export type Output = bool[]
 
@@ -15,10 +12,7 @@ export default function (in: Input): Output {
     const empty_bools: bool[] = []
     const kind_count = in.expressions.kinds.length
 
-    const aliases = loop({
-        index: 0,
-        values: empty_bools
-    }, {
+    const aliases = loop({ index: 0, values: empty_bools }, {
         while: state => state.index < kind_count,
         next: state => {
             state.values = state.values.push(false).value
@@ -27,17 +21,12 @@ export default function (in: Input): Output {
         return: state => state.values
     })
 
-    return loop({
-        aliases,
-        index: 0
-    }, {
+    return loop({ aliases, index: 0 }, {
         while: state => state.index < in.expressions.kinds.length,
         next: state => {
             const table = in.expressions
             const kind = table.kinds[state.index]
-            if (
-                kind == ExpressionKind.Field || kind == ExpressionKind.TupleField
-            ) {
+            if (kind == ExpressionKind.Field || kind == ExpressionKind.TupleField) {
                 const target: u64 = table.lhs[state.index]
 
                 state.aliases[state.index] = target < state.index &&

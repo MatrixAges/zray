@@ -4,9 +4,7 @@ import renderRange from "../expand_chunks"
 
 import type { ChunkBatch, Destination } from "./model"
 
-export type Input = Destination & {
-    slices: u32[]
-}
+export type Input = Destination & { slices: u32[] }
 
 export type Output = ChunkBatch?
 
@@ -16,10 +14,7 @@ export default function (in: Input): Output {
     const count = ast[0].declarations.tags.length
     const zero: u64 = 0
 
-    const valid = loop({
-        position: zero,
-        valid: true
-    }, {
+    const valid = loop({ position: zero, valid: true }, {
         while: state => state.position < slices.length && state.valid,
         next: state => {
             state.valid = slices[state.position] < count
@@ -34,10 +29,7 @@ export default function (in: Input): Output {
 
     const empty_text: u8[] = []
 
-    const init_spans: {
-        start: u64,
-        len: u64
-    }[] = Array.withCapacity(slices.length)
+    const init_spans: { start: u64, len: u64 }[] = Array.withCapacity(slices.length)
 
     const rendered = loop({
         position: zero,
@@ -56,9 +48,7 @@ export default function (in: Input): Output {
                 output: state.text_buf
             })
 
-            const next_buf = loop({
-                buf: raw_buf
-            }, {
+            const next_buf = loop({ buf: raw_buf }, {
                 while: trim =>
                     trim.buf.length > start &&
                     trim.buf[trim.buf.length - 1] == ascii_line_feed,
@@ -70,10 +60,7 @@ export default function (in: Input): Output {
 
             const len = next_buf.length - start
 
-            state.spans = state.spans.push({
-                start,
-                len
-            }).value
+            state.spans = state.spans.push({ start, len }).value
             state.text_buf = next_buf
             state.total += len
             state.position += 1
@@ -104,8 +91,5 @@ export default function (in: Input): Output {
         return: state => state.chunks
     })
 
-    return {
-        chunks,
-        size: rendered.total
-    }
+    return { chunks, size: rendered.total }
 }

@@ -9,11 +9,7 @@ import { version_prefix } from "../storage/const"
 
 import type { State } from "./model"
 
-export type Input = {
-    state: State,
-    req_id: u32,
-    vs_t: u32
-}
+export type Input = { state: State, req_id: u32, vs_t: u32 }
 
 export type Output = State
 
@@ -24,28 +20,13 @@ export default function (in: Input): Output {
     const rv_start =
         p2.source.bases.field_base + integers.narrow(p2.fields.name.length)
 
-    const rv_loop = loop({
-        ctx: p2.context,
-        fields: p2.fields,
-        i: 0
-    }, {
+    const rv_loop = loop({ ctx: p2.context, fields: p2.fields, i: 0 }, {
         while: c => c.i < count,
         next: c => {
-            const vn = name({
-                prefix: version_prefix.bytes,
-                index: c.i
-            })
-            const rv = field({
-                state: c.ctx,
-                target: in.req_id,
-                name: vn
-            })
+            const vn = name({ prefix: version_prefix.bytes, index: c.i })
+            const rv = field({ state: c.ctx, target: in.req_id, name: vn })
             c.ctx = rv.state
-            c.fields = appendFields({
-                table: c.fields,
-                names: [vn],
-                values: [rv.id]
-            })
+            c.fields = appendFields({ table: c.fields, names: [vn], values: [rv.id] })
             c.i += 1
         }
     })

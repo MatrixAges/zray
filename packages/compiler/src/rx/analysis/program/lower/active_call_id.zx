@@ -4,10 +4,7 @@ import type { Scan } from "../statements/traversal"
 
 export type Input = Scan
 
-export type Output = {
-    call_id: u32,
-    row: u64
-}
+export type Output = { call_id: u32, row: u64 }
 
 export default function (in: Input): Output {
     const event = in.events[in.row]
@@ -18,8 +15,5 @@ export default function (in: Input): Output {
         _ => in.call_ids[pos]
     }
 
-    return {
-        call_id,
-        row: call_id
-    }
+    return { call_id, row: call_id }
 }

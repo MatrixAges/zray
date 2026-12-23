@@ -14,15 +14,8 @@ export default function (in: Input): Output {
         if (in.operands.prepared.is_not_null) {
             return {
                 emit,
-                pending: PendingState.Object({
-                    operands: in.operands
-                }),
-                work: {
-                    expression: {
-                        id: in.operands.prepared.key,
-                        layout: false
-                    }
-                },
+                pending: PendingState.Object({ operands: in.operands }),
+                work: { expression: { id: in.operands.prepared.key, layout: false } },
                 uses_context: false,
                 uses_io: false
             }
@@ -31,9 +24,7 @@ export default function (in: Input): Output {
         if (in.operands.operand.is_not_null) {
             return {
                 emit,
-                pending: PendingState.Object({
-                    operands: in.operands
-                }),
+                pending: PendingState.Object({ operands: in.operands }),
                 work: {
                     observe: {
                         key: in.operands.operand.key,
@@ -49,15 +40,8 @@ export default function (in: Input): Output {
     if (in.work.is_not_null) {
         return {
             emit,
-            pending: PendingState.Object({
-                work: in.work
-            }),
-            work: {
-                expression: {
-                    id: in.work.child,
-                    layout: false
-                }
-            },
+            pending: PendingState.Object({ work: in.work }),
+            work: { expression: { id: in.work.child, layout: false } },
             uses_context: false,
             uses_io: false
         }

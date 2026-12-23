@@ -4,20 +4,12 @@ import { ExpressionsBuiltinName } from "@/printer/model"
 
 import type { State } from "./model"
 
-export type Input = {
-    state: State,
-    name: u8[],
-    file: u8[]
-}
+export type Input = { state: State, name: u8[], file: u8[] }
 
 export type Output = State
 
 export default function (in: Input): Output {
-    const file = named({
-        state: in.state.expressions,
-        name: in.file,
-        text: true
-    })
+    const file = named({ state: in.state.expressions, name: in.file, text: true })
 
     const imported = builtin({
         state: file.state,
@@ -33,9 +25,5 @@ export default function (in: Input): Output {
         exported: false
     })
 
-    return {
-        ...in.state,
-        expressions: imported.state,
-        declarations
-    }
+    return { ...in.state, expressions: imported.state, declarations }
 }

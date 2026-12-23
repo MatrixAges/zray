@@ -1,15 +1,9 @@
 import type { ReadColumn, TextColumn } from "memory"
 import type { ObservationContext, SourceOwnership } from "snapshot_host"
 
-export type TemplateFile = {
-    path: string,
-    source: u8[]
-}
+export type TemplateFile = { path: string, source: u8[] }
 
-export type TemplateSpan = {
-    start: u64,
-    end: u64
-}
+export type TemplateSpan = { start: u64, end: u64 }
 
 export type TemplateOrigin = {
     path: string,
@@ -18,25 +12,13 @@ export type TemplateOrigin = {
     expanded: TemplateSpan
 }
 
-export type ExpandedTemplate = {
-    source: u8[],
-    origins: TemplateOrigin[]
-}
+export type ExpandedTemplate = { source: u8[], origins: TemplateOrigin[] }
 
-export type TemplateOutput = {
-    expanded?: ExpandedTemplate,
-    files: TemplateFile[]
-}
+export type TemplateOutput = { expanded?: ExpandedTemplate, files: TemplateFile[] }
 
-export type Roots = {
-    items: TextColumn,
-    length: u64
-}
+export type Roots = { items: TextColumn, length: u64 }
 
-export type Reference = {
-    span: TemplateSpan,
-    path: string
-}
+export type Reference = { span: TemplateSpan, path: string }
 
 export type References = {
     paths: TextColumn,
@@ -54,14 +36,9 @@ export type TemplateRequest = {
     references: References
 }
 
-export type Input = {
-    request: TemplateRequest,
-    registration?: ObservationContext
-}
+export type Input = { request: TemplateRequest, registration?: ObservationContext }
 
-export type Output = TemplateOutput & {
-    ownership?: SourceOwnership
-}
+export type Output = TemplateOutput & { ownership?: SourceOwnership }
 
 export type ReferencePath = {
     owner: string,
@@ -70,9 +47,7 @@ export type ReferencePath = {
     roots: Roots
 }
 
-export type Row = ReferencePath & {
-    registration?: ObservationContext
-}
+export type Row = ReferencePath & { registration?: ObservationContext }
 
 export type Walk = Input & {
     owner: string,
@@ -83,12 +58,6 @@ export type Walk = Input & {
 
 export type Files = TemplateFile[]
 
-export type Loaded = {
-    paths: string[],
-    files: Files
-}
+export type Loaded = { paths: string[], files: Files }
 
-export type AdmitInput = {
-    loaded: Loaded,
-    path: string
-}
+export type AdmitInput = { loaded: Loaded, path: string }

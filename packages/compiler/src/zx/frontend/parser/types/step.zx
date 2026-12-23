@@ -10,10 +10,7 @@ import suffix from "./suffix"
 import type { Token } from "../../lexer"
 import type { State } from "./model"
 
-export type Input = {
-    state: State,
-    token: Token
-}
+export type Input = { state: State, token: Token }
 
 export type Output = State
 
@@ -28,10 +25,7 @@ export default function (in: Input): Output {
         return {
             tree: in.state.tree,
             frames: in.state.frames,
-            control: {
-                ...in.state.control,
-                index: index
-            }
+            control: { ...in.state.control, index: index }
         }
     }
 
@@ -39,10 +33,7 @@ export default function (in: Input): Output {
         in.state.control.pending_greater => {
             ...in.token,
             symbol: Symbol.Greater,
-            span: {
-                start: in.token.span.start + 1,
-                end: in.token.span.end
-            }
+            span: { start: in.token.span.start + 1, end: in.token.span.end }
         },
         _ => in.token
     }
@@ -50,11 +41,7 @@ export default function (in: Input): Output {
     const state = {
         tree: in.state.tree,
         frames: in.state.frames,
-        control: {
-            ...in.state.control,
-            pending_greater: false,
-            token
-        }
+        control: { ...in.state.control, pending_greater: false, token }
     }
 
     switch (state.control.phase) {

@@ -6,10 +6,7 @@ import type { EmitState } from "@/analysis/lower_state/emit"
 
 export type Input = [EmitState, u32, u32]
 
-export type Output = {
-    emit: EmitState,
-    value: u32
-}
+export type Output = { emit: EmitState, value: u32 }
 
 export default function (in: Input): Output {
     const [emit, type_id, value] = in
@@ -23,8 +20,5 @@ export default function (in: Input): Output {
         ownership: null
     })
 
-    return {
-        emit: converted.state,
-        value: converted.conversion.root
-    }
+    return { emit: converted.state, value: converted.conversion.root }
 }

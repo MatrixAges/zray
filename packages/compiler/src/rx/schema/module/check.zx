@@ -25,17 +25,11 @@ export default function (in: Input): Output {
         while: state => state.repeated_type.is_null && state.index < count,
         next: state => {
             const node = state.node
-            const visit = {
-                tree,
-                node
-            }
+            const visit = { tree, node }
 
             switch (name(visit)) {
                 case type_tag:
-                    const alias = attribute({
-                        ...visit,
-                        key: alias_attribute
-                    })
+                    const alias = attribute({ ...visit, key: alias_attribute })
 
                     if (alias.is_not_null) {
                         const entry = claim({
@@ -84,16 +78,10 @@ export default function (in: Input): Output {
                     state.steps = true
 
                     if (state.finding.is_null) {
-                        const explicit = attribute({
-                            ...visit,
-                            key: alias_attribute
-                        })
+                        const explicit = attribute({ ...visit, key: alias_attribute })
                         const alias = match {
                             explicit.is_not_null => explicit,
-                            _ => attribute({
-                                ...visit,
-                                key: from_attribute
-                            })
+                            _ => attribute({ ...visit, key: from_attribute })
                         }
 
                         if (alias.is_not_null) {
@@ -124,16 +112,10 @@ export default function (in: Input): Output {
                     state.steps = true
 
                     if (state.finding.is_null) {
-                        const explicit = attribute({
-                            ...visit,
-                            key: alias_attribute
-                        })
+                        const explicit = attribute({ ...visit, key: alias_attribute })
                         const alias = match {
                             explicit.is_not_null => explicit,
-                            _ => attribute({
-                                ...visit,
-                                key: from_attribute
-                            })
+                            _ => attribute({ ...visit, key: from_attribute })
                         }
 
                         if (alias.is_not_null) {

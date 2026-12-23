@@ -12,10 +12,7 @@ export type Output = State
 export default function (in: Input): Output {
     if (in.expression.control.token.symbol == Symbol.Semicolon) {
         if (in.frame.statement == StatementKind.Throw) {
-            return consume({
-                state: in,
-                phase: Phase.Publish
-            })
+            return consume({ state: in, phase: Phase.Publish })
         }
 
         return fail({

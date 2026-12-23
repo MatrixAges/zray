@@ -44,10 +44,7 @@ export default function (in: Input): Output {
                     value: current.value
                 })
 
-                current.memory = {
-                    ...current.memory,
-                    forest: joined.forest
-                }
+                current.memory = { ...current.memory, forest: joined.forest }
                 current.loops = joined.loops
                 current.work = push({
                     work: current.work,
@@ -63,10 +60,8 @@ export default function (in: Input): Output {
                 })
             } else {
                 const value = current.loops.exits[frame.index]
-                const moved = summary({
-                    forest: current.memory.forest,
-                    fact: value
-                }) == State.Moved
+                const moved = summary({ forest: current.memory.forest, fact: value }) ==
+                    State.Moved
 
                 current.memory = restore({
                     types: current.program.types,

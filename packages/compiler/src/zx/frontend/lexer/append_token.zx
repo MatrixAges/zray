@@ -2,10 +2,7 @@ import type { Span, Token } from "./token_model"
 
 export type Draft = Token.Omit("span") & Span
 
-export type Input = {
-    tokens: Token[],
-    token: Draft
-}
+export type Input = { tokens: Token[], token: Draft }
 
 export type Output = Token[]
 
@@ -16,10 +13,7 @@ export default function (in: Input): Output {
         kind: token.kind,
         word: token.word,
         symbol: token.symbol,
-        span: {
-            start: token.start,
-            end: token.end
-        },
+        span: { start: token.start, end: token.end },
         line_break: token.line_break,
         dollar: token.dollar
     }

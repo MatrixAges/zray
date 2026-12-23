@@ -10,10 +10,7 @@ import type { State as Input, State as Output, Name } from "../../model"
 export default function (in: Input): Output {
     const parent = in.frames[in.frames.length - 1]
 
-    const span = {
-        start: 0,
-        end: 0
-    }
+    const span = { start: 0, end: 0 }
 
     const key = match {
         parent.kind == FrameKind.Pattern &&
@@ -31,15 +28,9 @@ export default function (in: Input): Output {
     const row = in.tree.names.length
 
     const name: Name = {
-        span: {
-            start: in.frame.start,
-            end: in.expression.control.token.span.end
-        },
+        span: { start: in.frame.start, end: in.expression.control.token.span.end },
         kind: in.frame.pattern_kind,
-        key: {
-            start: key.start,
-            end: key.end
-        },
+        key: { start: key.start, end: key.end },
         head: flushed.head,
         count: in.frame.count
     }
@@ -52,10 +43,7 @@ export default function (in: Input): Output {
     }
 
     const next = match parent.kind {
-        FrameKind.Pattern => ({
-            ...parent,
-            count: parent.count + 1
-        }),
+        FrameKind.Pattern => ({ ...parent, count: parent.count + 1 }),
         _ => ({
             ...parent,
             second: row + 1,

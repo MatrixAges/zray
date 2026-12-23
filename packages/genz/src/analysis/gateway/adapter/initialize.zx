@@ -16,26 +16,16 @@ export default function (in: Input): Output {
         count: integers.narrow(in.initial.name.length)
     })
 
-    const fields = concat({
-        left: in.fields,
-        right: in.initial
-    })
+    const fields = concat({ left: in.fields, right: in.initial })
 
     const scope = open(in.statements)
 
-    const returned = result({
-        state: scope.state,
-        value: value.id
-    })
+    const returned = result({ state: scope.state, value: value.id })
 
     const body = close(returned)
 
     const state = method({
-        state: {
-            ...in,
-            context: value.state,
-            fields
-        },
+        state: { ...in, context: value.state, fields },
         name: initialize_name,
         names: [request_name],
         types: [in.symbols.request_pointer],

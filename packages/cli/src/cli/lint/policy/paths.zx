@@ -40,10 +40,7 @@ export default function (in: Input): Output {
     }
 
     const resolved = resolvePlatform([
-        [
-            strings.replaceAll(fs.realpath("."), "\\", "/"),
-            norm
-        ],
+        [strings.replaceAll(fs.realpath("."), "\\", "/"), norm],
         false
     ])
 
@@ -51,16 +48,16 @@ export default function (in: Input): Output {
     const directory = parent(absolute) ?? "/"
     const source = in.source.bytes
 
-    const aliases = in.items.some(item =>
-        isImport(item, is_index) &&
-        item.end > item.start + 2 && bytes.startsWithText(source, item.start + 1, "@/")
+    const aliases = in.items.some(
+        item =>
+            isImport(item, is_index) &&
+            item.end > item.start + 2 &&
+            bytes.startsWithText(source, item.start + 1, "@/")
     )
 
     const roots: Roots = match {
         aliases => aliasRoots(directory),
-        _ => {
-            primary: directory
-        }
+        _ => { primary: directory }
     }
 
     const prefixes = [
@@ -88,9 +85,10 @@ export default function (in: Input): Output {
             in_std ||
             prefixes.some(prefix => containsPackagePrefix(norm, absolute, prefix)),
         in_std,
-        atomic_allowed: allowed.some(path =>
-            strings.endsWith(absolute, path) ||
-            strings.endsWith(norm, encoding.sliceBytes(path, 1, path.length))
+        atomic_allowed: allowed.some(
+            path =>
+                strings.endsWith(absolute, path) ||
+                strings.endsWith(norm, encoding.sliceBytes(path, 1, path.length))
         )
     }
 }

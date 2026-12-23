@@ -14,10 +14,7 @@ export type Output = Result
 export default function (in: Input): Output {
     const map_body_start = stmtPos(in)
 
-    const map_ret = result({
-        state: in.context,
-        value: in.map_container
-    })
+    const map_ret = result({ state: in.context, value: in.map_container })
 
     const after_map_body: State = {
         ...in,
@@ -66,13 +63,11 @@ export default function (in: Input): Output {
     const after_set = addFn({
         state: after_map,
         name: set_type_name,
-        params: [
-            {
-                name: "K",
-                value: after_map.symbols.type_prim,
-                comptime_parameter: true
-            }
-        ],
+        params: [{
+            name: "K",
+            value: after_map.symbols.type_prim,
+            comptime_parameter: true
+        }],
         return_type: after_map.symbols.type_prim,
         body_start: set_body_start,
         body_count: set_body_count,

@@ -24,11 +24,7 @@ export default function (in: Input): Output {
         })
 
         return match {
-            retained => {
-                ...in.base,
-                child_node: target,
-                child_slot: buffer_slot
-            },
+            retained => { ...in.base, child_node: target, child_slot: buffer_slot },
             _ => in.base
         }
     }
@@ -36,10 +32,7 @@ export default function (in: Input): Output {
     const operation = decodeCollectionKind(extra[lhs])
 
     if (operation == CollectionKind.Splice) {
-        return {
-            ...in.base,
-            value: Knowledge.Unique
-        }
+        return { ...in.base, value: Knowledge.Unique }
     }
 
     if (operation == CollectionKind.Slice) {
@@ -61,10 +54,7 @@ export default function (in: Input): Output {
     }
 
     if (is_map_or_set_read) {
-        return {
-            ...in.base,
-            value: Knowledge.None
-        }
+        return { ...in.base, value: Knowledge.None }
     }
 
     return {

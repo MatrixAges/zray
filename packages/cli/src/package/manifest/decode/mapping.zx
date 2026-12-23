@@ -8,10 +8,7 @@ import text from "./text"
 
 import type { Diagnostic, Input } from "./value"
 
-export type Output = {
-    pairs: u32[],
-    problem?: Diagnostic
-}
+export type Output = { pairs: u32[], problem?: Diagnostic }
 
 export default function (in: Input): Output {
     const { document, node } = in
@@ -19,19 +16,11 @@ export default function (in: Input): Output {
     const pairs = node.pairs
 
     if (pairs.is_null) {
-        return {
-            pairs: [],
-            problem: issue([
-                node,
-                bad_mapping
-            ])
-        }
+        return { pairs: [], problem: issue([node, bad_mapping]) }
     }
 
     if (pairs.is_empty) {
-        return {
-            pairs
-        }
+        return { pairs }
     }
 
     if (pairs.length == mapping_size) {
@@ -53,21 +42,14 @@ export default function (in: Input): Output {
     const no_issue: Diagnostic? = null
     const slots = bytes.repeat(pairs.length, 0).map(byte => zero).value
 
-    const checked = loop({
-        index: 0,
-        problem: no_issue,
-        slots
-    }, {
+    const checked = loop({ index: 0, problem: no_issue, slots }, {
         while: state => state.problem.is_null && state.index < pairs.length,
         next: state => {
             const key = nodeAt({
                 document,
                 id: pairs[state.index]
             })
-            const [value, problem] = text({
-                document,
-                node: key
-            })
+            const [value, problem] = text({ document, node: key })
 
             if (problem.is_not_null) {
                 state.problem = problem
@@ -82,10 +64,7 @@ export default function (in: Input): Output {
                 if (state.slots[slot].is_zero) {
                     state.slots[slot] = state.index + 1
                 } else {
-                    state.problem = issue([
-                        key,
-                        duplicate_key
-                    ])
+                    state.problem = issue([key, duplicate_key])
                 }
             }
 
@@ -94,8 +73,5 @@ export default function (in: Input): Output {
         return: state => state.problem
     })
 
-    return {
-        pairs,
-        problem: checked
-    }
+    return { pairs, problem: checked }
 }

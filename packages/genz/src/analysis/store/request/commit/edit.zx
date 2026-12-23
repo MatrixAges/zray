@@ -6,10 +6,7 @@ import { apply_prepared_name, claim_field, prepared_name, invalidate } from "../
 
 import type { Commit as Output } from "../model"
 
-export type Input = {
-    commit: Output,
-    sparse: bool
-}
+export type Input = { commit: Output, sparse: bool }
 
 export default function (in: Input): Output {
     const commit = in.commit
@@ -30,35 +27,19 @@ export default function (in: Input): Output {
     if (!in.sparse) {
         return {
             ...commit,
-            state: {
-                ...state,
-                ...cleared.pick("context", "statements")
-            }
+            state: { ...state, ...cleared.pick("context", "statements") }
         }
     }
 
-    const edits = identifier({
-        state: cleared.context,
-        name: prepared_name.bytes
-    })
+    const edits = identifier({ state: cleared.context, name: prepared_name.bytes })
 
-    const first = integer({
-        state: edits.state,
-        value: 0
-    })
+    const first = integer({ state: edits.state, value: 0 })
 
     const applied = invoke({
         state: first.state,
         target: state.request_type,
-        path: [
-            namespace_name,
-            apply_prepared_name
-        ],
-        arguments: [
-            state.self,
-            edits.id,
-            first.id
-        ]
+        path: [namespace_name, apply_prepared_name],
+        arguments: [state.self, edits.id, first.id]
     })
 
     return {

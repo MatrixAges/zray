@@ -6,11 +6,7 @@ import { usage } from "../levels"
 
 import type { Body } from "../levels"
 
-export type Input = {
-    body: Body,
-    repeated: u32[],
-    transfers: u64[]
-}
+export type Input = { body: Body, repeated: u32[], transfers: u64[] }
 
 export type Output = u64[]
 
@@ -25,10 +21,7 @@ export default function (in: Input): Output {
         repeated: in.repeated
     }
 
-    return loop({
-        transfers: in.transfers,
-        index: 0
-    }, {
+    return loop({ transfers: in.transfers, index: 0 }, {
         while: state => state.index < scope.repeated.length,
         next: state => {
             const node: u64 = scope.repeated[state.index]
@@ -51,10 +44,7 @@ export default function (in: Input): Output {
                         arg_base
                     }
 
-                    state.transfers = loop({
-                        transfers: state.transfers,
-                        slot: 0
-                    }, {
+                    state.transfers = loop({ transfers: state.transfers, slot: 0 }, {
                         while: s => s.slot < slot_scope.count,
                         next: s => {
                             const bit = slot_scope.arg_base + s.slot
@@ -104,10 +94,7 @@ export default function (in: Input): Output {
                             arg_base: init_arg_base
                         }
 
-                        state.transfers = loop({
-                            transfers: state.transfers,
-                            slot: 0
-                        }, {
+                        state.transfers = loop({ transfers: state.transfers, slot: 0 }, {
                             while: s => s.slot < init_scope.count,
                             next: s => {
                                 if (
@@ -121,9 +108,7 @@ export default function (in: Input): Output {
 
                                     s.transfers[word] = integers.orBits(
                                         s.transfers[word],
-                                        integers.bitMask(
-                                            bit % bits_per_word
-                                        )
+                                        integers.bitMask(bit % bits_per_word)
                                     )
                                 }
 

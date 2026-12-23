@@ -29,20 +29,10 @@ export type Output = {
 export default function (in: Input): Output {
     const { element, rows, fields, required } = in
 
-    const bound = loop({
-        row: 0,
-        issue: Issue.None,
-        slots: initZeros(fields.length)
-    }, {
+    const bound = loop({ row: 0, issue: Issue.None, slots: initZeros(fields.length) }, {
         while: state => state.issue == Issue.None && state.row < rows.count,
         next: state => {
-            const slot = position({
-                name: name({
-                    rows,
-                    row: state.row
-                }),
-                names: fields
-            })
+            const slot = position({ name: name({ rows, row: state.row }), names: fields })
 
             if (slot.is_null) {
                 state.issue = Issue.Unknown
@@ -56,17 +46,10 @@ export default function (in: Input): Output {
     })
 
     if (bound.issue != Issue.None) {
-        return {
-            ...bound,
-            values: []
-        }
+        return { ...bound, values: [] }
     }
 
-    const missing = loop({
-        next: 0,
-        row: 0,
-        issue: Issue.None
-    }, {
+    const missing = loop({ next: 0, row: 0, issue: Issue.None }, {
         while: state => state.issue == Issue.None && state.next < required.length,
         next: state => {
             const field = required[state.next]
@@ -117,14 +100,8 @@ function decodeValues(element: string, args: Input, slots: u64[]): Output {
                 const parsed = parseAttribute({
                     element,
                     field: args.fields[state.idx],
-                    value: value({
-                        rows: args.rows,
-                        row: attr_row
-                    }),
-                    expression: expression({
-                        rows: args.rows,
-                        row: attr_row
-                    })
+                    value: value({ rows: args.rows, row: attr_row }),
+                    expression: expression({ rows: args.rows, row: attr_row })
                 })
 
                 if (parsed.typed) {

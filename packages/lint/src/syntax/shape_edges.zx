@@ -20,11 +20,7 @@ export default function (in: Input): Output {
     const left_start = expressions.nodes[in.left].head
     const right_start = expressions.nodes[in.right].head
 
-    return loop({
-        index: 0,
-        stack: in.stack,
-        equal: true
-    }, {
+    return loop({ index: 0, stack: in.stack, equal: true }, {
         while: state => state.equal && state.index < in.count,
         next: state => {
             const left: u64 = expressions.extra_data[left_start + state.index]
@@ -43,10 +39,7 @@ export default function (in: Input): Output {
                     }).value
                 }
             } else {
-                state.stack = state.stack.push({
-                    left,
-                    right
-                }).value
+                state.stack = state.stack.push({ left, right }).value
             }
 
             state.index += 1

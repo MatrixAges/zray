@@ -27,11 +27,7 @@ export type AllocExprs = {
     final_ret: u32
 }
 
-export type Input = {
-    ids: SetIds,
-    state: State,
-    final_ret_obj: u32
-}
+export type Input = { ids: SetIds, state: State, final_ret_obj: u32 }
 
 export type Output = AllocExprs
 
@@ -50,10 +46,7 @@ export default function (in: Input): Output {
     const min_cap = builtin({
         state: bc3.state,
         name: B.DivTrunc,
-        arguments: [
-            bc3.id,
-            ids.four
-        ]
+        arguments: [bc3.id, ids.four]
     })
 
     const cap_zero = binary({
@@ -73,10 +66,7 @@ export default function (in: Input): Output {
     const init_cap = builtin({
         state: cap_or_min.state,
         name: B.Max,
-        arguments: [
-            cap_or_min.id,
-            min_cap.id
-        ]
+        arguments: [cap_or_min.id, min_cap.id]
     })
 
     const len_gt_cap = binary({
@@ -89,17 +79,11 @@ export default function (in: Input): Output {
     const call_e = call({
         state: len_gt_cap.state,
         callee: env.alloc_fn,
-        arguments: [
-            symbols.entry,
-            ids.new_cap_id
-        ],
+        arguments: [symbols.entry, ids.new_cap_id],
         fallible: false
     })
 
-    const alloc_e = tryValue({
-        state: call_e.state,
-        value: call_e.id
-    })
+    const alloc_e = tryValue({ state: call_e.state, value: call_e.id })
 
     const len_pos = binary({
         state: alloc_e.state,
@@ -117,39 +101,24 @@ export default function (in: Input): Output {
     const call_c = call({
         state: dst_entry.state,
         callee: env.alloc_fn,
-        arguments: [
-            symbols.u8_prim,
-            env.bcount_id
-        ],
+        arguments: [symbols.u8_prim, env.bcount_id],
         fallible: false
     })
 
-    const alloc_c = tryValue({
-        state: call_c.state,
-        value: call_c.id
-    })
+    const alloc_c = tryValue({ state: call_c.state, value: call_c.id })
 
     const call_s = call({
         state: alloc_c.state,
         callee: env.alloc_fn,
-        arguments: [
-            symbols.u32_prim,
-            env.bcount_id
-        ],
+        arguments: [symbols.u32_prim, env.bcount_id],
         fallible: false
     })
 
-    const alloc_s = tryValue({
-        state: call_s.state,
-        value: call_s.id
-    })
+    const alloc_s = tryValue({ state: call_s.state, value: call_s.id })
 
     const final_ret = tuple({
         state: alloc_s.state,
-        values: [
-            in.final_ret_obj,
-            symbols.null_val
-        ]
+        values: [in.final_ret_obj, symbols.null_val]
     })
 
     return {

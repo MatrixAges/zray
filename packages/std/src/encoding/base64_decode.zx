@@ -63,10 +63,22 @@ export default function (in: Input): Output {
     }, {
         while: s => s.pos < body && !s.invalid,
         next: s => {
-            const a = decodeScalar({ byte: raw[s.pos], url: in.url })
-            const b = decodeScalar({ byte: raw[s.pos + 1], url: in.url })
-            const c = decodeScalar({ byte: raw[s.pos + 2], url: in.url })
-            const d = decodeScalar({ byte: raw[s.pos + 3], url: in.url })
+            const a = decodeScalar({
+                byte: raw[s.pos],
+                url: in.url
+            })
+            const b = decodeScalar({
+                byte: raw[s.pos + 1],
+                url: in.url
+            })
+            const c = decodeScalar({
+                byte: raw[s.pos + 2],
+                url: in.url
+            })
+            const d = decodeScalar({
+                byte: raw[s.pos + 3],
+                url: in.url
+            })
 
             s.invalid = ((a | b) | (c | d)) == 255
 
@@ -113,7 +125,10 @@ export default function (in: Input): Output {
     const b = decodeScalar({ byte: y, url: in.url })
 
     const c: u8 = match {
-        pad == 1 => decodeScalar({ byte: raw[body + 2], url: in.url }),
+        pad == 1 => decodeScalar({
+            byte: raw[body + 2],
+            url: in.url
+        }),
         _ => 0
     }
 

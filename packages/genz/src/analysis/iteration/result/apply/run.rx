@@ -6,10 +6,7 @@
     <If on={$in.row.is_not_null}>
         <Call
             module="begin_direct"
-            in={[
-                $in.omit("cached", "row"),
-                $in.row
-            ]}
+            in={[$in.omit("cached", "row"), $in.row]}
         />
 
         <Return value={$ctx.begin_direct} />
@@ -26,9 +23,7 @@
             fn="@/analysis/lower_state/emit.emitPublish"
             in={{
                 state: $in.emit,
-                publication: {
-                    scoped_bindings: $ctx.analyze.projections
-                }
+                publication: { scoped_bindings: $ctx.analyze.projections }
             }}
         />
 
@@ -46,10 +41,7 @@
 
     <Call
         module="apply_plan"
-        in={{
-            ...$in.omit("cached", "row"),
-            plan: $ctx.analyze
-        }}
+        in={{ ...$in.omit("cached", "row"), plan: $ctx.analyze }}
     />
 
     <Return value={$ctx.apply_plan} />

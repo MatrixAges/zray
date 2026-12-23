@@ -15,11 +15,7 @@ export default function (in: Input): Output {
     const entries: Entry[] = []
     const zero: u32 = 0
 
-    return loop({
-        start: 0,
-        count: zero,
-        entries
-    }, {
+    return loop({ start: 0, count: zero, entries }, {
         while: s => s.start < query.length &&
             (in.max_keys.is_zero || s.count < in.max_keys),
         next: s => {
@@ -28,30 +24,20 @@ export default function (in: Input): Output {
             if (s.start < end) {
                 const part = query.slice(s.start, end)
                 const boundary = bytes.indexOfText(part, 0, assignment) ?? part.length
-                const key = decodePercent(
-                    {
-                        raw: part.slice(0, boundary),
-                        plus_space: true
-                    }
-                )
+                const key = decodePercent({
+                    raw: part.slice(0, boundary),
+                    plus_space: true
+                })
                 const value = match {
                     boundary == part.length => "",
-                    _ => decodePercent(
-                        {
-                            raw:
-                                part.slice(
-                                    boundary + assignment.bytes.length,
-                                    part.length
-                                ),
-                            plus_space: true
-                        }
-                    )
+                    _ => decodePercent({
+                        raw:
+                            part.slice(boundary + assignment.bytes.length, part.length),
+                        plus_space: true
+                    })
                 }
 
-                s.entries = s.entries.push({
-                    key,
-                    value
-                }).value
+                s.entries = s.entries.push({ key, value }).value
             }
 
             if (in.max_keys.is_not_zero) {

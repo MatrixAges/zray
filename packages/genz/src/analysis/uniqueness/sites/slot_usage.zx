@@ -18,10 +18,7 @@ export type Output = Usage
 export default function (in: Input): Output {
     const sites = in.query.plan.sites
 
-    return loop({
-        state: Usage.Observed,
-        index: in.first
-    }, {
+    return loop({ state: Usage.Observed, index: in.first }, {
         while: site => site.state != Usage.Shared && site.index < in.end,
         next: site => {
             const left = site.index

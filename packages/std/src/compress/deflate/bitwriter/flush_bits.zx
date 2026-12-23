@@ -12,11 +12,7 @@ export default function flushBits(in: Input): Output {
 
     const base_out = match {
         in.bitcount >= 32 => in.out.appendSliceAssumeCapacity(
-            simd.u32ToBytesLe(
-                (
-                    in.bitbuf & 0xffffffff
-                ).try_u32.or_zero
-            )
+            simd.u32ToBytesLe((in.bitbuf & 0xffffffff).try_u32.or_zero)
         ),
         _ => in.out
     }

@@ -9,20 +9,12 @@ import skipWs from "./skip_ws"
 import type { ExprNode } from "@/zx/frontend/parser/expressions/state"
 import type { Atom as Output } from "./model"
 
-export type Input = {
-    src: u8[],
-    start: u64,
-    nodes: ExprNode[]
-}
+export type Input = { src: u8[], start: u64, nodes: ExprNode[] }
 
 export default function (in: Input): Output {
     const { src, start, nodes } = in
 
-    const first = parseTerm({
-        src,
-        start,
-        nodes
-    })
+    const first = parseTerm({ src, start, nodes })
 
     if (!first.ok) {
         return {
@@ -62,16 +54,9 @@ export default function (in: Input): Output {
         }, {
             while: state => state.ok && !state.done,
             next: state => {
-                const rhs_start = skipWs({
-                    src,
-                    start: state.op_end
-                })
+                const rhs_start = skipWs({ src, start: state.op_end })
 
-                const right = parseAtom({
-                    src,
-                    start: rhs_start,
-                    nodes: state.nodes
-                })
+                const right = parseAtom({ src, start: rhs_start, nodes: state.nodes })
 
                 if (!right.ok) {
                     state.ok = false
@@ -92,15 +77,9 @@ export default function (in: Input): Output {
                         state.root = emitted.root
                         state.end = right.end
 
-                        const ws = skipWs({
-                            src,
-                            start: right.end
-                        })
+                        const ws = skipWs({ src, start: right.end })
 
-                        const next = scanOp({
-                            src,
-                            pos: ws
-                        })
+                        const next = scanOp({ src, pos: ws })
 
                         if (next.reject) {
                             state.ok = false
@@ -135,16 +114,9 @@ export default function (in: Input): Output {
     }, {
         while: state => state.ok && !state.done,
         next: state => {
-            const rhs_start = skipWs({
-                src,
-                start: state.op_end
-            })
+            const rhs_start = skipWs({ src, start: state.op_end })
 
-            const rhs = parseTerm({
-                src,
-                start: rhs_start,
-                nodes: state.nodes
-            })
+            const rhs = parseTerm({ src, start: rhs_start, nodes: state.nodes })
 
             if (!rhs.ok) {
                 state.ok = false

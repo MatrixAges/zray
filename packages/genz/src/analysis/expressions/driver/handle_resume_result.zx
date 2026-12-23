@@ -20,21 +20,13 @@ export type Input = {
     extra: u32[]
 }
 
-export type Output = {
-    emit: EmitState,
-    frames: FrameStack,
-    next: NextAction
-}
+export type Output = { emit: EmitState, frames: FrameStack, next: NextAction }
 
 export default function (in: Input): Output {
     const nf = in.new_frame
 
     if (nf.is_null) {
-        return {
-            emit: in.dispatch.emit,
-            frames: in.frames,
-            next: NextAction.Done
-        }
+        return { emit: in.dispatch.emit, frames: in.frames, next: NextAction.Done }
     }
 
     const with_eff = applyDispatchEffects({

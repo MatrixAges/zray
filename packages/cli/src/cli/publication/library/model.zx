@@ -2,15 +2,9 @@ import type { ResourceEntry } from "publication_host"
 import type { Captured, ScanResult } from "../../observation"
 import type { ObservedPaths, Status } from "../target/model"
 
-export type Inventory = {
-    directory: u64,
-    destination: string,
-    inputs: ObservedPaths
-}
+export type Inventory = { directory: u64, destination: string, inputs: ObservedPaths }
 
-export type Input = Inventory & {
-    retired: string[]
-}
+export type Input = Inventory & { retired: string[] }
 
 export type VerifyInput = Inventory.Omit("directory") & {
     snapshot: Captured,
@@ -25,10 +19,7 @@ export type Files = {
     status: Status
 }
 
-export type Preflight = Inventory & Files & {
-    entries: ResourceEntry[],
-    index: u64
-}
+export type Preflight = Inventory & Files & { entries: ResourceEntry[], index: u64 }
 
 export enum StatusCode {
     Changed,
@@ -48,7 +39,4 @@ export type Copy = {
 
 export type Retire = Copy.Pick("paths", "index")
 
-export type Output = {
-    status: StatusCode,
-    scan?: ScanResult
-}
+export type Output = { status: StatusCode, scan?: ScanResult }

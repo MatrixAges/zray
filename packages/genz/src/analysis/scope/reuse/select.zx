@@ -13,18 +13,10 @@ export type Input = {
     loop_result?: u32
 }
 
-export type Output = {
-    found: bool,
-    position?: u64,
-    in_place: bool
-}
+export type Output = { found: bool, position?: u64, in_place: bool }
 
 export default function (in: Input): Output {
-    const fail: Output = {
-        found: false,
-        position: null,
-        in_place: false
-    }
+    const fail: Output = { found: false, position: null, in_place: false }
 
     if (!qualified(in.pick("source", "row"))) {
         return fail
@@ -33,10 +25,7 @@ export default function (in: Input): Output {
     const symbol = in.source.candidates.previous[in.row]
     const all_changed = in.source.candidates.all_changed[in.row]
 
-    const last = get({
-        last: in.last,
-        symbol
-    })
+    const last = get({ last: in.last, symbol })
 
     if (all_changed) {
         if (last.is_not_null && last > in.binding) {
@@ -52,11 +41,7 @@ export default function (in: Input): Output {
     }
 
     if (current.is_not_null && symbol == current) {
-        return {
-            found: true,
-            position: null,
-            in_place: true
-        }
+        return { found: true, position: null, in_place: true }
     }
 
     if (all_changed) {
@@ -67,18 +52,11 @@ export default function (in: Input): Output {
         return fail
     }
 
-    const previous = get({
-        last: in.bound,
-        symbol
-    })
+    const previous = get({ last: in.bound, symbol })
 
     if (previous.is_null) {
         return fail
     }
 
-    return {
-        found: true,
-        position: previous,
-        in_place: false
-    }
+    return { found: true, position: previous, in_place: false }
 }

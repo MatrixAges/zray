@@ -30,29 +30,10 @@ export default function (in: Input): Output {
         return false
     }
 
-    const inode = readU64({
-        source,
-        offset: inode_at,
-        little_endian: true
-    })
-
-    const size = readU64({
-        source,
-        offset: size_at,
-        little_endian: true
-    })
-
-    const modified_low = readU64({
-        source,
-        offset: modified_low_at,
-        little_endian: true
-    })
-
-    const changed_low = readU64({
-        source,
-        offset: changed_low_at,
-        little_endian: true
-    })
+    const inode = readU64({ source, offset: inode_at, little_endian: true })
+    const size = readU64({ source, offset: size_at, little_endian: true })
+    const modified_low = readU64({ source, offset: modified_low_at, little_endian: true })
+    const changed_low = readU64({ source, offset: changed_low_at, little_endian: true })
 
     const modified_high = signedOrder(bytes.readU32(source, modified_high_at, true))
     const changed_high = signedOrder(bytes.readU32(source, changed_high_at, true))
@@ -78,17 +59,10 @@ export default function (in: Input): Output {
     }
 
     return temporal({
-        changed: {
-            high: changed_high,
-            low: changed_low
-        },
+        changed: { high: changed_high, low: changed_low },
         read: {
             high: signedOrder(bytes.readU32(source, read_high_at, true)),
-            low: readU64({
-                source,
-                offset: read_low_at,
-                little_endian: true
-            })
+            low: readU64({ source, offset: read_low_at, little_endian: true })
         },
         now
     })

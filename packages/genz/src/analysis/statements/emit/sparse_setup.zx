@@ -46,10 +46,7 @@ export default function (in: Input): Output {
 
     const bases = emitOrigin(emit)
 
-    const receiver = identifier({
-        state: initialize(bases),
-        name: context_name.bytes
-    })
+    const receiver = identifier({ state: initialize(bases), name: context_name.bytes })
 
     const claim_support = hasMethod({
         state: receiver.state,
@@ -93,26 +90,17 @@ export default function (in: Input): Output {
 
     const capture = "zx_claim"
 
-    const claim = identifier({
-        state: available.state,
-        name: capture
-    })
+    const claim = identifier({ state: available.state, name: capture })
 
     const slot_name = slotName(edit.slot)
 
-    const local_slot = integer({
-        state: claim.state,
-        value: edit.slot
-    })
+    const local_slot = integer({ state: claim.state, value: edit.slot })
 
     const resolved = invokeZx({
         state: local_slot.state,
         target: receiver.id,
         method: resolve_method,
-        arguments: [
-            local_slot.id,
-            source
-        ],
+        arguments: [local_slot.id, source],
         fallible: false
     })
 
@@ -127,10 +115,7 @@ export default function (in: Input): Output {
         value: resolved.id
     })
 
-    const missing = integer({
-        state: slot.context,
-        value: 0
-    })
+    const missing = integer({ state: slot.context, value: 0 })
 
     const same = binary({
         state: missing.state,
@@ -152,11 +137,7 @@ export default function (in: Input): Output {
         claim: claim.id,
         result,
         columns,
-        scopes: [
-            supported.omit("state"),
-            executing.omit("state"),
-            aligned.omit("state")
-        ],
+        scopes: [supported.omit("state"), executing.omit("state"), aligned.omit("state")],
         enabled: enabled.id,
         available: available.id,
         matches: same.id,

@@ -5,10 +5,7 @@ import { library_version_key, program_ownership_key, program_version_key } from 
 import ownershipEnd from "./ownership_end"
 import versionEnd from "./version_end"
 
-export type Input = {
-    payload: string,
-    expected: u32
-}
+export type Input = { payload: string, expected: u32 }
 
 export type Output = bool
 
@@ -21,11 +18,7 @@ export default function (in: Input): Output {
         return false
     }
 
-    const outer_end = versionEnd({
-        source,
-        start: library_version_key.length,
-        expected
-    })
+    const outer_end = versionEnd({ source, start: library_version_key.length, expected })
 
     if (outer_end.is_null) {
         return false

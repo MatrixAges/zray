@@ -18,10 +18,7 @@ export default function (in: Input): Output {
 
     const count: u64 = expressions.extra[expressions.lhs[in.root.payload]]
 
-    return loop({
-        index: first,
-        valid: true
-    }, {
+    return loop({ index: first, valid: true }, {
         while: state => state.valid && state.index < first + count,
         next: state => {
             const id = expressions.extra[state.index]

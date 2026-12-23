@@ -16,24 +16,14 @@ export default function (in: Input): Output {
     const base = storage.keys.length
 
     if (buckets.is_empty) {
-        return {
-            slot: 0,
-            found: false
-        }
+        return { slot: 0, found: false }
     }
 
-    return loop({
-        slot: integers.hash(key) % buckets.length,
-        found: false,
-        done: false
-    }, {
+    return loop({ slot: integers.hash(key) % buckets.length, found: false, done: false }, {
         while: state => !state.done,
         next: state => {
             const slot = state.slot
-            const pending = get({
-                key: slot,
-                index: work.slots
-            })
+            const pending = get({ key: slot, index: work.slots })
 
             const entry = buckets[slot]
             const current: u64? = match {
@@ -50,9 +40,6 @@ export default function (in: Input): Output {
                 state.slot = (slot + 1) % buckets.length
             }
         },
-        return: state => ({
-            slot: state.slot,
-            found: state.found
-        })
+        return: state => ({ slot: state.slot, found: state.found })
     })
 }

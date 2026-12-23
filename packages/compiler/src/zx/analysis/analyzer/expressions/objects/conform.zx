@@ -25,22 +25,12 @@ export default function (in: Input): Output {
     const hint = in.hint
 
     if (hint.is_null) {
-        return {
-            state: in.state,
-            entries: in.entries,
-            evaluation: in.evaluation
-        }
+        return { state: in.state, entries: in.entries, evaluation: in.evaluation }
     }
 
-    const tables = {
-        base: in.state.types.context.base,
-        delta: in.state.types.delta
-    }
+    const tables = { base: in.state.types.context.base, delta: in.state.types.delta }
 
-    const target = row({
-        tables,
-        id: hint
-    })
+    const target = row({ tables, id: hint })
 
     const table = target.delta ? tables.delta : tables.base
     const count: u64 = target.second
@@ -114,13 +104,15 @@ export default function (in: Input): Output {
 
                 current.state = coerced.state
                 current.entries.values[found] = coerced.value
-            } else if (row({
-                tables: {
-                    base: current.state.types.context.base,
-                    delta: current.state.types.delta
-                },
-                id: type_id
-            }).kind != Kind.Optional) {
+            } else if (
+                row({
+                    tables: {
+                        base: current.state.types.context.base,
+                        delta: current.state.types.delta
+                    },
+                    id: type_id
+                }).kind != Kind.Optional
+            ) {
                 current.state.diagnostic = {
                     code: "type_mismatch",
                     message: `missing required object field '${name}'`,
@@ -179,10 +171,7 @@ export default function (in: Input): Output {
     }
 
     return {
-        state: {
-            ...result.state,
-            diagnostic: diagnostic
-        },
+        state: { ...result.state, diagnostic: diagnostic },
         entries: result.entries,
         evaluation: result.evaluation
     }

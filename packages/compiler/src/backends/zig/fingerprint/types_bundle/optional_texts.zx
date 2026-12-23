@@ -8,25 +8,15 @@ export type Output = u8[]
 
 export default function (in: Input): Output {
     if (in.is_null) {
-        return [
-            0
-        ]
+        return [0]
     }
 
     const start_slot: u64 = 0
 
-    const present: u8[] = [
-        1
-    ]
+    const present: u8[] = [1]
 
     const { parts } = loop(
-        {
-            slot: start_slot,
-            parts: [
-                present,
-                bytes.encodeU64Le(in.length)
-            ]
-        },
+        { slot: start_slot, parts: [present, bytes.encodeU64Le(in.length)] },
         {
             while: state => state.slot < in.length,
             next: state => {

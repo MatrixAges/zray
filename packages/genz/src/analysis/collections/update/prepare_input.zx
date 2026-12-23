@@ -13,15 +13,9 @@ export type Input = Evaluation.Pick(
     "source_type",
     "exact",
     "shared"
-) & BufferPlan & {
-    emit: EmitState,
-    evaluated: Evaluated
-}
+) & BufferPlan & { emit: EmitState, evaluated: Evaluated }
 
-export type Output = {
-    emit: EmitState,
-    update: UpdateInput
-}
+export type Output = { emit: EmitState, update: UpdateInput }
 
 export default function (in: Input): Output {
     const layout_res = match {
@@ -30,11 +24,7 @@ export default function (in: Input): Output {
             type_id: in.source_type,
             representation: Representation.StateType
         }),
-        _ => ({
-            state: in.emit,
-            id: 0,
-            valid: true
-        })
+        _ => ({ state: in.emit, id: 0, valid: true })
     }
 
     const current = emitOrigin(layout_res.state)

@@ -22,10 +22,7 @@ export type Input = {
     func_map_len: u64
 }
 
-export type Output = {
-    type_pairs: IdPair[],
-    func_pairs: IdPair[]
-}
+export type Output = { type_pairs: IdPair[], func_pairs: IdPair[] }
 
 export default function (in: Input): Output {
     const {
@@ -38,10 +35,7 @@ export default function (in: Input): Output {
     } = in
 
     const after_in = pairType({
-        state: {
-            type_map: copy(in.type_map),
-            pairs: []
-        },
+        state: { type_map: copy(in.type_map), pairs: [] },
         old_types,
         new_types,
         old_id: old_side.port.input_type,
@@ -60,24 +54,15 @@ export default function (in: Input): Output {
     const exp_b = new_side.exports.count
     const exp_count = exp_a < exp_b ? exp_a : exp_b
 
-    const after_exports = loop({
-        row: 0,
-        state: after_out
-    }, {
+    const after_exports = loop({ row: 0, state: after_out }, {
         while: cur => cur.row < exp_count,
         next: cur => {
             cur.state = pairType({
                 state: cur.state,
                 old_types,
                 new_types,
-                old_id: readRowId({
-                    rows: old_side.exports,
-                    index: cur.row
-                }),
-                new_id: readRowId({
-                    rows: new_side.exports,
-                    index: cur.row
-                })
+                old_id: readRowId({ rows: old_side.exports, index: cur.row }),
+                new_id: readRowId({ rows: new_side.exports, index: cur.row })
             })
             cur.row += 1
         },
@@ -88,24 +73,15 @@ export default function (in: Input): Output {
     const const_b = new_side.constants.count
     const const_count = const_a < const_b ? const_a : const_b
 
-    const after_consts = loop({
-        row: 0,
-        state: after_exports
-    }, {
+    const after_consts = loop({ row: 0, state: after_exports }, {
         while: cur => cur.row < const_count,
         next: cur => {
             cur.state = pairType({
                 state: cur.state,
                 old_types,
                 new_types,
-                old_id: readU32({
-                    ...old_side.constants.types,
-                    row: cur.row
-                }),
-                new_id: readU32({
-                    ...new_side.constants.types,
-                    row: cur.row
-                })
+                old_id: readU32({ ...old_side.constants.types, row: cur.row }),
+                new_id: readU32({ ...new_side.constants.types, row: cur.row })
             })
             cur.row += 1
         },
@@ -117,10 +93,7 @@ export default function (in: Input): Output {
     const init_count = init_a < init_b ? init_a : init_b
     const empty_fns: IdPair[] = []
 
-    const init_fns = loop({
-        row: 0,
-        pairs: empty_fns
-    }, {
+    const init_fns = loop({ row: 0, pairs: empty_fns }, {
         while: cur => cur.row < init_count,
         next: cur => {
             const offset = cur.row * initializers.stride + initializers.function_id
@@ -136,10 +109,7 @@ export default function (in: Input): Output {
             )
 
             if (old_fn < func_map_len) {
-                cur.pairs = cur.pairs.push({
-                    old_id: old_fn,
-                    new_id: new_fn
-                }).value
+                cur.pairs = cur.pairs.push({ old_id: old_fn, new_id: new_fn }).value
             }
 
             cur.row += 1

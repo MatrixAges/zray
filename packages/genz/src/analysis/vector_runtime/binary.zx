@@ -8,21 +8,19 @@ import lanes from "./lanes"
 import type { Symbols as Input, Symbols as Output } from "./model"
 
 export default function (in: Input): Output {
-    const child = callId(
-        { state: in.rows, name: "vecChild", arguments: [in.left_type] }
-    )
+    const child = callId({ state: in.rows, name: "vecChild", arguments: [in.left_type] })
 
-    const info = builtin(
-        {
-            state: child.state.context,
-            name: Fn.TypeInfo,
-            arguments: [child.id]
-        }
-    )
+    const info = builtin({
+        state: child.state.context,
+        name: Fn.TypeInfo,
+        arguments: [child.id]
+    })
 
-    const log = importPath(
-        { state: info.state, module: "std", path: ["math", "Log2Int"] }
-    )
+    const log = importPath({
+        state: info.state,
+        module: "std",
+        path: ["math", "Log2Int"]
+    })
 
     const width = call({
         state: log.state,
@@ -31,13 +29,11 @@ export default function (in: Input): Output {
         fallible: false
     })
 
-    const vector = builtin(
-        {
-            state: width.state,
-            name: Fn.Vector,
-            arguments: [in.left_len, width.id]
-        }
-    )
+    const vector = builtin({
+        state: width.state,
+        name: Fn.Vector,
+        arguments: [in.left_len, width.id]
+    })
 
     const native = arithmetic({
         state: vector.state,

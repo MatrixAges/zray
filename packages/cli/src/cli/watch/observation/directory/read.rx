@@ -11,19 +11,13 @@
     <If on={!$ctx.list.failed && $ctx.list.entries.is_not_null}>
         <Call
             fn="../ops.resolve"
-            in={{
-                operation: Snapshot.Operation.Resolve,
-                path: $in.path
-            }}
+            in={{ operation: Snapshot.Operation.Resolve, path: $in.path }}
         />
 
         <If on={$ctx.resolve.physical_path.is_not_null}>
             <Call
                 module="digest"
-                in={{
-                    ...$ctx.list.entries,
-                    all_entries: $in.directory_entries
-                }}
+                in={{ ...$ctx.list.entries, all_entries: $in.directory_entries }}
             />
 
             <Return

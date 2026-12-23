@@ -42,11 +42,7 @@ export default function (in: Input): Output {
         slots
     })
 
-    const loop_initial = {
-        transfers,
-        node: 0,
-        slot: 0
-    }
+    const loop_initial = { transfers, node: 0, slot: 0 }
 
     const loop_scope = {
         body,
@@ -103,10 +99,7 @@ export default function (in: Input): Output {
         base_first: first[symbols]
     }
 
-    const op_transfers = loop({
-        transfers: qualified,
-        index: 0
-    }, {
+    const op_transfers = loop({ transfers: qualified, index: 0 }, {
         while: state => state.index < op_scope.operations.length,
         next: state => {
             const expressions = op_scope.body.expressions
@@ -153,10 +146,7 @@ export default function (in: Input): Output {
                             end: call_end
                         }
 
-                        const call_observed = loop({
-                            idx: call_start,
-                            observed: true
-                        }, {
+                        const call_observed = loop({ idx: call_start, observed: true }, {
                             while: st => st.observed && st.idx < call_scope.end,
                             next: st => {
                                 st.observed =
@@ -176,10 +166,7 @@ export default function (in: Input): Output {
                             arg_base
                         }
 
-                        state.transfers = loop({
-                            transfers: state.transfers,
-                            slot: 0
-                        }, {
+                        state.transfers = loop({ transfers: state.transfers, slot: 0 }, {
                             while: s => s.slot < slot_scope.count,
                             next: s => {
                                 const unheld_or_observed =
@@ -195,9 +182,7 @@ export default function (in: Input): Output {
 
                                     s.transfers[word] = integers.orBits(
                                         s.transfers[word],
-                                        integers.bitMask(
-                                            bit % bits_per_word
-                                        )
+                                        integers.bitMask(bit % bits_per_word)
                                     )
                                 }
 

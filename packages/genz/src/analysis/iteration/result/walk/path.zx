@@ -2,10 +2,7 @@ import { ExpressionKind } from "core/expression_table/kinds"
 
 import type { Input } from "@/analysis/consumer"
 
-export type Output = {
-    valid: bool,
-    steps: u32[]
-}
+export type Output = { valid: bool, steps: u32[] }
 
 export default function (in: Input): Output {
     const steps: u32[] = []
@@ -19,9 +16,7 @@ export default function (in: Input): Output {
         while: state => state.active,
         next: state => {
             const kind = in.table.kinds[state.id]
-            if (
-                kind == ExpressionKind.Field || kind == ExpressionKind.TupleField
-            ) {
+            if (kind == ExpressionKind.Field || kind == ExpressionKind.TupleField) {
                 state.steps =
                     state.steps.push(in.table.rhs[state.id]).value
                 state.id = in.table.lhs[state.id]
@@ -31,9 +26,6 @@ export default function (in: Input): Output {
                 state.active = false
             }
         },
-        return: state => ({
-            valid: state.valid,
-            steps: state.steps.reverse().value
-        })
+        return: state => ({ valid: state.valid, steps: state.steps.reverse().value })
     })
 }

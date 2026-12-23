@@ -23,10 +23,7 @@ export type Input = {
     env_borrows: bool[]
 }
 
-export type Output = {
-    state: Prepared,
-    value: u32
-}
+export type Output = { state: Prepared, value: u32 }
 
 export default function (in: Input): Output {
     const { frame } = in
@@ -70,11 +67,7 @@ export default function (in: Input): Output {
         span
     })
 
-    const zero_idx = integer({
-        state: final_vals_f.state,
-        value: 0,
-        span
-    })
+    const zero_idx = integer({ state: final_vals_f.state, value: 0, span })
 
     const final_val_elem = subscript({
         table: zero_idx.state.local.expressions,
@@ -88,30 +81,17 @@ export default function (in: Input): Output {
     })
 
     const result_obj = buildObject({
-        state: {
-            ...zero_idx.state,
-            local.expressions: final_val_elem.table
-        },
+        state: { ...zero_idx.state, local.expressions: final_val_elem.table },
         fields: {
-            names: [
-                "state",
-                "value"
-            ],
-            values: [
-                final_state_f.value,
-                final_val_elem.id
-            ]
+            names: ["state", "value"],
+            values: [final_state_f.value, final_val_elem.id]
         },
         span
     })
 
     const outer_scope = appendScope({
         table: result_obj.state.local.expressions,
-        metadata: {
-            type_id: types.result,
-            span_start: span.start,
-            span_end: span.end
-        },
+        metadata: { type_id: types.result, span_start: span.start, span_end: span.end },
         result: result_obj.value,
         symbols: in.env_symbols.push(sym_final.symbol).value,
         values: in.env_values.push(in.iterated).value,
@@ -119,10 +99,7 @@ export default function (in: Input): Output {
     })
 
     return {
-        state: {
-            ...result_obj.state,
-            local.expressions: outer_scope.table
-        },
+        state: { ...result_obj.state, local.expressions: outer_scope.table },
         value: outer_scope.id
     }
 }

@@ -4,19 +4,12 @@ import fnvMix from "../fnv"
 
 import type { Options } from "std:csv"
 
-export type Input = {
-    source: u8[],
-    count_only: bool
-}
+export type Input = { source: u8[], count_only: bool }
 
 export type Output = u64
 
 export default function runCsvBench(in: Input): Output {
-    const opts: Options = {
-        delimiter: ',',
-        quote: '"',
-        strict_quotes: true
-    }
+    const opts: Options = { delimiter: ',', quote: '"', strict_quotes: true }
 
     if (in.count_only) {
         const [err, idx] = try csv.indexCsv({ source: in.source, options: opts })
@@ -34,12 +27,7 @@ export default function runCsvBench(in: Input): Output {
             return fnvMix({ h: (rows *% 1000003) +% total_fields, v: rows })
         }
 
-        return fnvMix(
-            {
-                h: (idx.row_count *% 1000003) +% total_fields,
-                v: idx.row_count
-            }
-        )
+        return fnvMix({ h: (idx.row_count *% 1000003) +% total_fields, v: idx.row_count })
     }
 
     const [err, doc] = try csv.parseCsv({ source: in.source, options: opts })
@@ -65,25 +53,29 @@ export default function runCsvBench(in: Input): Output {
                 s.bad += 1
             }
 
-            const inner = loop({
-                f: zero_u64,
-                h: s.hash,
-                cnt: s.fields
-            }, {
+            const inner = loop({ f: zero_u64, h: s.hash, cnt: s.fields }, {
                 while: q => q.f < row_fs.length,
                 next: q => {
                     const ref = row_fs[q.f]
                     const flen = csv.fieldLen(ref)
-
+                    const unescaped = csv.isFieldUnescaped(ref)
                     const fstart: u64 = ref.start
 
+                    const raw_len = match unescaped {
+                        true => flen + countByte(
+                            csv.fieldBytes({ doc, source: in.source, field: ref }),
+                            '"'
+                        ),
+                        _ => flen
+                    }
+
                     const qkind: u64 = match {
-                        csv.isFieldUnescaped(ref) => 2,
+                        unescaped => 2,
                         fstart.is_not_zero && in.source[fstart - 1] == '"' => 1,
                         _ => 0
                     }
 
-                    const h1 = fnvMix({ h: q.h, v: flen })
+                    const h1 = fnvMix({ h: q.h, v: raw_len })
 
                     q.h = fnvMix({ h: h1, v: qkind })
                     q.cnt += 1
@@ -104,5 +96,19 @@ export default function runCsvBench(in: Input): Output {
 
             return fnvMix({ h: b, v: s.bad })
         }
+    })
+}
+
+function countByte(bs: u8[], target: u8): u64 {
+    return loop({ i: 0, n: 0 }, {
+        while: s => s.i < bs.length,
+        next: s => {
+            if (bs[s.i] == target) {
+                s.n += 1
+            }
+
+            s.i += 1
+        },
+        return: s => s.n
     })
 }

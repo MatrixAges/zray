@@ -17,44 +17,26 @@ export type Input = {
     type_only: bool
 }
 
-export type Output = {
-    kind: Kind,
-    id?: u32
-}
+export type Output = { kind: Kind, id?: u32 }
 
 export default function (in: Input): Output {
     const requested = in.requested
 
     if (requested.is_not_null) {
         if (requested >= in.count) {
-            return {
-                kind: Kind.Invalid,
-                id: null
-            }
+            return { kind: Kind.Invalid, id: null }
         }
 
-        return {
-            kind: Kind.Existing,
-            id: in.first + requested
-        }
+        return { kind: Kind.Existing, id: in.first + requested }
     }
 
     if (in.type_only) {
-        return {
-            kind: Kind.Declaration,
-            id: null
-        }
+        return { kind: Kind.Declaration, id: null }
     }
 
     if (in.next >= max_u32) {
-        return {
-            kind: Kind.Full,
-            id: null
-        }
+        return { kind: Kind.Full, id: null }
     }
 
-    return {
-        kind: Kind.Body,
-        id: integers.narrow(in.next)
-    }
+    return { kind: Kind.Body, id: integers.narrow(in.next) }
 }

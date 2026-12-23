@@ -24,11 +24,7 @@ export default function (in: Input): Output {
 
     const end = first + count
 
-    const empty_token: Token = {
-        start: 0,
-        end: 0,
-        kind: Kind.End
-    }
+    const empty_token: Token = { start: 0, end: 0, kind: Kind.End }
 
     const abi_alias: u8[]? = null
     const sig_alias: u8[]? = null
@@ -73,17 +69,11 @@ export default function (in: Input): Output {
                 state.saw_dot = false
             } else {
                 const source = state.source
-                const token = nextToken({
-                    source,
-                    start: state.offset
-                })
+                const token = nextToken({ source, start: state.offset })
                 const previous = state.previous
                 const before = state.before
                 const spelling = bytes.slice(source, token.start, token.end)
-                const after = {
-                    source,
-                    start: token.end
-                }
+                const after = { source, start: token.end }
                 const dot_prev = source[previous.start] == ascii_dot
                 const single_prev = previous.end == previous.start + 1
                 const member_access = single_prev && dot_prev
@@ -102,11 +92,7 @@ export default function (in: Input): Output {
                     const is_const_keyword =
                         previous.kind == Kind.Identifier &&
                         bytes.equals(
-                            bytes.slice(
-                                source,
-                                previous.start,
-                                previous.end
-                            ),
+                            bytes.slice(source, previous.start, previous.end),
                             const_keyword
                         )
                     const is_assign =
@@ -162,10 +148,7 @@ export default function (in: Input): Output {
                                 bytes.slice(source, before.start, before.end),
                             _ => null
                         }
-                        const selected = selector({
-                            source,
-                            start: call.end
-                        })
+                        const selected = selector({ source, start: call.end })
 
                         if (bytes.equals(call.module, abi)) {
                             if (selected.is_null && binding.is_not_null) {
@@ -175,10 +158,7 @@ export default function (in: Input): Output {
 
                                 state.abi_alias = binding
                             } else if (!state.abi_whole) {
-                                const hit = mark({
-                                    index: sources.abi,
-                                    member: selected
-                                })
+                                const hit = mark({ index: sources.abi, member: selected })
 
                                 if (hit.whole) {
                                     state.abi_whole = true
@@ -235,14 +215,8 @@ export default function (in: Input): Output {
             }
         },
         return: state => ({
-            abi: {
-                used: state.abi_used,
-                whole: state.abi_whole
-            },
-            signatures: {
-                used: state.sig_used,
-                whole: state.sig_whole
-            }
+            abi: { used: state.abi_used, whole: state.abi_whole },
+            signatures: { used: state.sig_used, whole: state.sig_whole }
         })
     })
 }

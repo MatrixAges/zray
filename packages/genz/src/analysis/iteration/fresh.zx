@@ -3,10 +3,7 @@ import { ExpressionKind } from "core/expression_table/kinds"
 
 import type { Expressions } from "core/expression_table/model"
 
-export type Input = {
-    table: Expressions,
-    id: u32
-}
+export type Input = { table: Expressions, id: u32 }
 
 export type Output = bool
 
@@ -40,11 +37,7 @@ export default function (in: Input): Output {
 
     const pending: u32[] = [in.id]
 
-    return loop({
-        table: in.table,
-        pending,
-        valid: true
-    }, {
+    return loop({ table: in.table, pending, valid: true }, {
         while: current => current.valid && current.pending.is_not_empty,
         next: current => {
             const id: u64 = current.pending[current.pending.length - 1]

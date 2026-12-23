@@ -9,10 +9,7 @@ export default function (in: Input): Output {
     const source = in.source
 
     if (in.state.position == source.symbols.length) {
-        return {
-            ...in.state,
-            phase: Phase.Done
-        }
+        return { ...in.state, phase: Phase.Done }
     }
 
     return loop(in.state, {
@@ -23,11 +20,7 @@ export default function (in: Input): Output {
             const symbol = decodeOptional(source.symbols[position])
 
             if (symbol.is_not_null && candidate({
-                scan: {
-                    source,
-                    flags: current.flags,
-                    projected: current.projected
-                },
+                scan: { source, flags: current.flags, projected: current.projected },
                 index: current.index,
                 symbol,
                 value: source.values[position],

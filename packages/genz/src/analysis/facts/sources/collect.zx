@@ -9,10 +9,7 @@ import type { Context } from "core/error_effects/model"
 import type { Table as Functions } from "core/function_table/model"
 import type { Table } from "core/type_table/model"
 
-export type Input = {
-    types: Table,
-    functions: Functions
-}
+export type Input = { types: Table, functions: Functions }
 
 export type Output = Sources
 
@@ -36,13 +33,7 @@ export default function (in: Input): Output {
         names: []
     }
 
-    const context: Context = {
-        types: {
-            base: in.types,
-            delta
-        },
-        functions: in.functions
-    }
+    const context: Context = { types: { base: in.types, delta }, functions: in.functions }
 
     const initial_sources: Cursor = {
         index: 0,

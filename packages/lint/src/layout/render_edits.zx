@@ -13,20 +13,14 @@ export default function (in: Input): Output {
     const empty = ""
     const initial: SourceEdit[] = []
 
-    return loop({
-        index: 0,
-        edits: initial
-    }, {
+    return loop({ index: 0, edits: initial }, {
         while: state => state.index < edits.length,
         next: state => {
             const item = edits[state.index]
             const spaces = bytes.repeat(item.count, 32)
 
             const replacement = match item.newline {
-                true => bytes.join(empty, [
-                    newline,
-                    spaces
-                ]),
+                true => bytes.join(empty, [newline, spaces]),
                 _ => spaces
             }
 

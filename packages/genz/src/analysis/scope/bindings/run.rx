@@ -60,10 +60,7 @@
 
                 <Call
                     fn="locals"
-                    in={{
-                        source: $in.request.Start.source,
-                        storage: $ctx.block
-                    }}
+                    in={{ source: $in.request.Start.source, storage: $ctx.block }}
                 />
 
                 <Call module="prepare_scope" />
@@ -89,9 +86,7 @@
                         module="lower_bindings"
                         in={{
                             emit: $in.emit,
-                            bindings: {
-                                source: $ctx.prepare_scope.bindings
-                            }
+                            bindings: { source: $ctx.prepare_scope.bindings }
                         }}
                     />
 
@@ -100,10 +95,7 @@
 
                 <Call
                     fn="outcome/prepared"
-                    in={{
-                        emit: $in.emit,
-                        preparation: $ctx.changed.prepared
-                    }}
+                    in={{ emit: $in.emit, preparation: $ctx.changed.prepared }}
                 />
 
                 <Return value={$ctx.prepared} />
@@ -114,10 +106,7 @@
             <If on={$ctx.prepare_scope.in_place_loop_state}>
                 <Call
                     fn="outcome/prepared"
-                    in={{
-                        emit: $in.emit,
-                        preparation: $ctx.prepare_scope
-                    }}
+                    in={{ emit: $in.emit, preparation: $ctx.prepare_scope }}
                 />
 
                 <Return value={$ctx.prepared} />
@@ -132,9 +121,7 @@
                     module="lower_bindings"
                     in={{
                         emit: $in.emit,
-                        bindings: {
-                            source: $ctx.prepare_scope.bindings
-                        }
+                        bindings: { source: $ctx.prepare_scope.bindings }
                     }}
                 />
 
@@ -143,10 +130,7 @@
 
             <Call
                 fn="outcome/prepared"
-                in={{
-                    emit: $in.emit,
-                    preparation: $ctx.prepare_scope
-                }}
+                in={{ emit: $in.emit, preparation: $ctx.prepare_scope }}
             />
 
             <Return value={$ctx.prepared} />

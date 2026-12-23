@@ -13,34 +13,22 @@ export type Input = {
     flags: u8[]
 }
 
-export type Output = {
-    apply: bool,
-    normalize: bool
-}
+export type Output = { apply: bool, normalize: bool }
 
 export default function (in: Input): Output {
     if (in.kind == ExpressionKind.None || in.kind == ExpressionKind.Unit) {
-        return {
-            apply: false,
-            normalize: false
-        }
+        return { apply: false, normalize: false }
     }
 
     const row: u64 = in.id
 
     if (in.ephemeral_getters.is_not_empty && in.ephemeral_getters[row]) {
-        return {
-            apply: false,
-            normalize: false
-        }
+        return { apply: false, normalize: false }
     }
 
     const flags: u64 = row < in.flags.length ? in.flags[row] : 0
     const normalize = integers.andBits(flags, normalize_flag).is_not_zero
     const renew = integers.andBits(flags, renew_flag).is_not_zero
 
-    return {
-        apply: normalize || renew,
-        normalize
-    }
+    return { apply: normalize || renew, normalize }
 }

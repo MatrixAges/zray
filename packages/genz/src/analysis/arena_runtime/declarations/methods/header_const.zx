@@ -22,10 +22,7 @@ export default function (in: Input): Output {
         valid: in.valid && size_of.state.valid
     }
 
-    const mem_mod = stdPath({
-        state: s1,
-        parts: ["mem"]
-    })
+    const mem_mod = stdPath({ state: s1, parts: ["mem"] })
 
     const fn_fld = field({
         state: mem_mod.state.context,
@@ -36,11 +33,7 @@ export default function (in: Input): Output {
     const call_node = call({
         state: fn_fld.state,
         callee: fn_fld.id,
-        arguments: [
-            in.symbols.usize_prim,
-            size_of.id,
-            in.symbols.chunk_align
-        ],
+        arguments: [in.symbols.usize_prim, size_of.id, in.symbols.chunk_align],
         fallible: false
     })
 

@@ -42,21 +42,17 @@ export default function (in: Input): Output {
         return null
     }
 
-    if (
-        !bytes.equals(
-            sliceSpan({
-                source: in.source,
-                span: len_node.name
-            }),
-            "length"
-        )
-    ) {
+    if (!bytes.equals(sliceSpan({ source: in.source, span: len_node.name }), "length")) {
         return null
     }
 
     const recv_span = nodes[len_node.first].span
     const recv = sliceSpan({ source: in.source, span: recv_span })
-    const bound_text = sliceSpan({ source: in.source, span: nodes[bound_row].span })
+
+    const bound_text = sliceSpan({
+        source: in.source,
+        span: nodes[bound_row].span
+    })
 
     if (recv.is_empty || bound_text.is_empty) {
         return null
@@ -98,7 +94,10 @@ export default function (in: Input): Output {
         return null
     }
 
-    const yes_recv = sliceSpan({ source: in.source, span: nodes[yes.first].span })
+    const yes_recv = sliceSpan({
+        source: in.source,
+        span: nodes[yes.first].span
+    })
 
     if (!bytes.equals(yes_recv, recv)) {
         return null
@@ -136,15 +135,15 @@ export default function (in: Input): Output {
         return null
     }
 
-    const sub_text = sliceSpan({ source: in.source, span: nodes[idx.second].span })
+    const sub_text = sliceSpan({
+        source: in.source,
+        span: nodes[idx.second].span
+    })
 
     if (bytes.equals(sub_text, bound_text)) {
         const is_one = bytes.equals(bound_text, "1")
 
-        return {
-            span: node.span,
-            message: is_one ? msg_last : msg_last_n
-        }
+        return { span: node.span, message: is_one ? msg_last : msg_last_n }
     }
 
     return null
@@ -165,12 +164,10 @@ function isLengthOf(req: Input, row: u64, recv: u8[]): bool {
     }
 
     return bytes.equals(
-        sliceSpan(
-            {
-                source: req.source,
-                span: nodes[node.first].span
-            }
-        ),
+        sliceSpan({
+            source: req.source,
+            span: nodes[node.first].span
+        }),
         recv
     )
 }
@@ -189,10 +186,7 @@ function isLenMinusOne(req: Input, row: u64, recv: u8[]): bool {
         return false
     }
 
-    const one = bytes.equals(
-        sliceSpan({ source: req.source, span: rhs.span }),
-        "1"
-    )
+    const one = bytes.equals(sliceSpan({ source: req.source, span: rhs.span }), "1")
 
     return one && isLengthOf(req, node.first, recv)
 }

@@ -2,10 +2,7 @@ import integers from "std:integer"
 
 import type { Member } from "./model"
 
-export type Input = {
-    members: Member[],
-    count: u32
-}
+export type Input = { members: Member[], count: u32 }
 
 export type Output = u64[]
 
@@ -13,11 +10,7 @@ export default function (in: Input): Output {
     const offsets: u64[] = [0]
     const count: u64 = in.count
 
-    return loop({
-        offsets,
-        partition: 0,
-        end: 0
-    }, {
+    return loop({ offsets, partition: 0, end: 0 }, {
         while: state => state.partition < count,
         next: state => {
             const partition = integers.narrow(state.partition)

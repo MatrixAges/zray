@@ -29,11 +29,7 @@ import emitParallelPath from "./emit_parallel_path"
 import type { State } from "../map_runtime/declarations/model"
 import type { Prepared } from "./prepare"
 
-export type Input = {
-    prepared: Prepared,
-    state: State,
-    state_struct_expr: u32
-}
+export type Input = { prepared: Prepared, state: State, state_struct_expr: u32 }
 
 export type Output = State
 
@@ -49,13 +45,15 @@ export default function (in: Input): Output {
         arguments: [p.out_type, syms.zero]
     })
 
-    const ret_empty_try = tryValue(
-        { state: empty_alloc.state.context, value: empty_alloc.id }
-    )
+    const ret_empty_try = tryValue({
+        state: empty_alloc.state.context,
+        value: empty_alloc.id
+    })
 
-    const ret_empty_start = stmtPos(
-        { ...empty_alloc.state, context: ret_empty_try.state }
-    )
+    const ret_empty_start = stmtPos({
+        ...empty_alloc.state,
+        context: ret_empty_try.state
+    })
 
     const ret_empty = result({ state: ret_empty_try.state, value: ret_empty_try.id })
 
@@ -73,9 +71,10 @@ export default function (in: Input): Output {
         arguments: []
     })
 
-    const join_stmt = expressionStatement(
-        { state: join_m.state.context, value: join_m.id }
-    )
+    const join_stmt = expressionStatement({
+        state: join_m.state.context,
+        value: join_m.id
+    })
 
     const s_post_join = { ...join_m.state, context: join_stmt }
 
@@ -89,9 +88,11 @@ export default function (in: Input): Output {
         ret_err_start
     })
 
-    const items_len = field(
-        { state: par_ctx.state.context, target: p.items_id, name: "len".bytes }
-    )
+    const items_len = field({
+        state: par_ctx.state.context,
+        target: p.items_id,
+        name: "len".bytes
+    })
 
     const is_empty = binary({
         state: items_len.state,
@@ -148,10 +149,7 @@ export default function (in: Input): Output {
         right: cpu_le_1.id
     })
 
-    const t0 = builtin(
-        { state: fast_cond.state, name: B.TypeOf, arguments: [p.work_id] }
-    )
-
+    const t0 = builtin({ state: fast_cond.state, name: B.TypeOf, arguments: [p.work_id] })
     const t1 = builtin({ state: t0.state, name: B.TypeInfo, arguments: [t0.id] })
     const t2 = field({ state: t1.state, target: t1.id, name: "fn".bytes })
     const t3 = field({ state: t2.state, target: t2.id, name: "return_type".bytes })
@@ -171,13 +169,11 @@ export default function (in: Input): Output {
         no_count: 0
     })
 
-    const bind_out = binding(
-        {
-            state: after_empty.context,
-            name: "out".bytes,
-            value: try_alloc.id
-        }
-    )
+    const bind_out = binding({
+        state: after_empty.context,
+        name: "out".bytes,
+        value: try_alloc.id
+    })
 
     const bind_cpu = binding({
         state: bind_out,

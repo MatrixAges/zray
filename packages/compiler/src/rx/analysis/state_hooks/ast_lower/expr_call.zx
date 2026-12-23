@@ -18,10 +18,7 @@ export type Input = {
     span: Span
 }
 
-export type Output = {
-    buf: AstBuf,
-    id: u64
-}
+export type Output = { buf: AstBuf, id: u64 }
 
 export default function (in: Input): Output {
     return match (in.mode) {
@@ -77,10 +74,7 @@ function emitCall(
 ): Output {
     const prep = match {
         spec.as_tuple => addTupleArg(buf, spec.args, spec.span),
-        _ => {
-            buf,
-            args: spec.args
-        }
+        _ => { buf, args: spec.args }
     }
 
     const empty_s: string[] = []
@@ -95,10 +89,7 @@ function emitCall(
 
     const head = cal.buf.expressions.extra_data.length
 
-    const next_extra = pushU32s({
-        arr: cal.buf.expressions.extra_data,
-        vals: prep.args
-    })
+    const next_extra = pushU32s({ arr: cal.buf.expressions.extra_data, vals: prep.args })
 
     const id = cal.buf.expressions.nodes.length
 
@@ -123,24 +114,14 @@ function addTupleArg(
     buf: AstBuf,
     elems: u64[],
     span: Span
-): {
-    buf: AstBuf,
-    args: u64[]
-} {
+): { buf: AstBuf, args: u64[] } {
     const head = buf.expressions.extra_data.length
 
-    const next_extra = pushU32s({
-        arr: buf.expressions.extra_data,
-        vals: elems
-    })
+    const next_extra = pushU32s({ arr: buf.expressions.extra_data, vals: elems })
 
     const list_id = buf.expressions.nodes.length
 
-    const node = {
-        ...baseExpr(ExprKind.List, span),
-        head,
-        count: elems.length
-    }
+    const node = { ...baseExpr(ExprKind.List, span), head, count: elems.length }
 
     return {
         buf: {
@@ -152,22 +133,12 @@ function addTupleArg(
     }
 }
 
-function emitLambda(
-    buf: AstBuf,
-    spec: {
-        param: string,
-        body: u64,
-        span: Span
-    }
-): Output {
+function emitLambda(buf: AstBuf, spec: { param: string, body: u64, span: Span }): Output {
     const r = intern({ pool: buf.pool, text: spec.param })
     const p_idx = buf.expressions.parameters.length
     const head = buf.expressions.extra_data.length
 
-    const next_extra = pushU32s({
-        arr: buf.expressions.extra_data,
-        vals: [p_idx]
-    })
+    const next_extra = pushU32s({ arr: buf.expressions.extra_data, vals: [p_idx] })
 
     const id = buf.expressions.nodes.length
 

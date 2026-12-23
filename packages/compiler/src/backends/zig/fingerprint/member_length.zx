@@ -3,11 +3,7 @@ import integers from "std:integer"
 
 import { byte_bits, byte_radix, narrow_word } from "./const"
 
-export type Input = {
-    size: u64,
-    width: u64,
-    little_endian: bool
-}
+export type Input = { size: u64, width: u64, little_endian: bool }
 
 export type Output = u8[]
 
@@ -25,10 +21,7 @@ export default function (in: Input): Output {
     const empty_out: u8[] = []
 
     const { out } = loop(
-        {
-            remaining: width,
-            out: empty_out
-        },
+        { remaining: width, out: empty_out },
         {
             while: state => state.remaining.is_positive,
             next: state => {

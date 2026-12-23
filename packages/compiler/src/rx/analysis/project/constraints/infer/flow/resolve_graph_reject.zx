@@ -15,11 +15,7 @@ export type Input = {
     fallback: Span
 }
 
-export type Output = {
-    state: GraphState,
-    spans: CollectSpans,
-    reject?: SpanReject
-}
+export type Output = { state: GraphState, spans: CollectSpans, reject?: SpanReject }
 
 export default function (in: Input): Output {
     const pad: u64 = in.reject.is_not_null ? 1 : 0
@@ -33,19 +29,12 @@ export default function (in: Input): Output {
     })
 
     if (in.reject.is_null) {
-        return {
-            state: in.state,
-            spans: synced
-        }
+        return { state: in.state, spans: synced }
     }
 
     return {
         state: in.state,
         spans: synced,
-        reject: resolveSpan([
-            synced,
-            in.state.meta.sites,
-            in.reject
-        ])
+        reject: resolveSpan([synced, in.state.meta.sites, in.reject])
     }
 }

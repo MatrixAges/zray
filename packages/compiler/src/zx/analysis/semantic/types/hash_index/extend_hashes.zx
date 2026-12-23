@@ -10,16 +10,10 @@ export type Output = u64[]
 export default function (in: Input): Output {
     const [table, hashes, first] = in
 
-    return loop({
-        hashes,
-        index: first
-    }, {
+    return loop({ hashes, index: first }, {
         while: state => state.index < table.kinds.length,
         next: state => {
-            const entry = row({
-                table,
-                index: state.index
-            })
+            const entry = row({ table, index: state.index })
 
             state.hashes = state.hashes.push(hash(entry)).value
             state.index += 1

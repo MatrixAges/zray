@@ -22,17 +22,10 @@ export type Output = Working
 export default function (in: Input): Output {
     const empty_frames: VisitFrame[] = []
 
-    return loop({
-        index: 0,
-        working: in.working,
-        frames: empty_frames
-    }, {
+    return loop({ index: 0, working: in.working, frames: empty_frames }, {
         while: state => state.index < in.entries.count,
         next: state => {
-            const entry = get({
-                rows: in.entries,
-                index: state.index
-            })
+            const entry = get({ rows: in.entries, index: state.index })
             const own_value = entry.key >= value_renewal
 
             if (in.normalized || own_value) {

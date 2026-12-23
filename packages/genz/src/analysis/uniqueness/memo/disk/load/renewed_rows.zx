@@ -13,25 +13,15 @@ export default function (in: Input): Output {
     const keys: u64[] = []
     const wants: u8[] = []
 
-    return loop({
-        index: 0,
-        keys,
-        wants
-    }, {
+    return loop({ index: 0, keys, wants }, {
         while: state => state.index < count,
         next: state => {
-            const row = entry({
-                source,
-                start: start + state.index * renewed_width
-            })
+            const row = entry({ source, start: start + state.index * renewed_width })
 
             state.keys = state.keys.push(row.key).value
             state.wants = state.wants.push(row.want).value
             state.index += 1
         },
-        return: state => ({
-            keys: state.keys,
-            wants: state.wants
-        })
+        return: state => ({ keys: state.keys, wants: state.wants })
     })
 }

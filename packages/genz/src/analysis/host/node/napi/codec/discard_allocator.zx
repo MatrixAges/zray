@@ -6,10 +6,7 @@ import { allocator_name } from "../../task"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const allocator = path({
-        state: in.tree.ast.context,
-        path: [allocator_name]
-    })
+    const allocator = path({ state: in.tree.ast.context, path: [allocator_name] })
 
     const discarded = evaluate({
         state: in.tree.ast.statements,
@@ -17,9 +14,5 @@ export default function (in: Input): Output {
         discard: true
     })
 
-    return {
-        ...in,
-        tree.ast.context: allocator.state,
-        tree.ast.statements: discarded
-    }
+    return { ...in, tree.ast.context: allocator.state, tree.ast.statements: discarded }
 }

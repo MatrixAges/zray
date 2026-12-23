@@ -4,13 +4,9 @@ import { select } from "../../project/target"
 
 import type { Input as Request, Selection } from "./model"
 
-export type Input = Request.Omit("requested", "root") & {
-    check_duplicates: bool
-}
+export type Input = Request.Omit("requested", "root") & { check_duplicates: bool }
 
-export type Output = Selection & {
-    path?: string
-}
+export type Output = Selection & { path?: string }
 
 export default function (in: Input): Output {
     const selection = select({
@@ -20,17 +16,13 @@ export default function (in: Input): Output {
     })
 
     if (selection.duplicate) {
-        return {
-            conflict: true
-        }
+        return { conflict: true }
     }
 
     const row = selection.first
 
     if (row.is_null) {
-        return {
-            conflict: false
-        }
+        return { conflict: false }
     }
 
     return {

@@ -7,18 +7,9 @@ import { input_name, value_name, len_name, expected_no_input } from "./const"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const length = path({
-        state: in.tree.ast.context,
-        path: [
-            input_name,
-            len_name
-        ]
-    })
+    const length = path({ state: in.tree.ast.context, path: [input_name, len_name] })
 
-    const zero = integer({
-        state: length.state,
-        value: 0
-    })
+    const zero = integer({ state: length.state, value: 0 })
 
     const different = binary({
         state: zero.state,

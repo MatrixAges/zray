@@ -59,10 +59,7 @@ export default function (in: Input): Output {
     const copy_ctrl = builtin({
         state: src_ctrl.state,
         name: B.Memcpy,
-        arguments: [
-            in.new_ctrl_id,
-            src_ctrl.id
-        ]
+        arguments: [in.new_ctrl_id, src_ctrl.id]
     })
 
     const src_slots = slice({
@@ -75,10 +72,7 @@ export default function (in: Input): Output {
     const copy_slots = builtin({
         state: src_slots.state,
         name: B.Memcpy,
-        arguments: [
-            in.new_slots_id,
-            src_slots.id
-        ]
+        arguments: [in.new_slots_id, src_slots.id]
     })
 
     const new_ctrl_at = subscript({
@@ -95,10 +89,7 @@ export default function (in: Input): Output {
     })
 
     const tag_h2 = callId({
-        state: {
-            ...probe.state,
-            context: ctrl_nz.state
-        },
+        state: { ...probe.state, context: ctrl_nz.state },
         name: "h2",
         arguments: [in.h_id]
     })
@@ -109,20 +100,11 @@ export default function (in: Input): Output {
         index: in.idx_id
     })
 
-    const rehash_no_start = stmtPos({
-        ...tag_h2.state,
-        context: new_slots_at.state
-    })
+    const rehash_no_start = stmtPos({ ...tag_h2.state, context: new_slots_at.state })
 
-    const s1 = expressionStatement({
-        state: new_slots_at.state,
-        value: copy_ctrl.id
-    })
+    const s1 = expressionStatement({ state: new_slots_at.state, value: copy_ctrl.id })
 
-    const s2 = expressionStatement({
-        state: s1,
-        value: copy_slots.id
-    })
+    const s2 = expressionStatement({ state: s1, value: copy_slots.id })
 
     const s3 = variable({
         state: s2,
@@ -132,32 +114,17 @@ export default function (in: Input): Output {
     })
 
     const s4 = whileLoop({
-        state: {
-            ...tag_h2.state,
-            context: s3
-        },
+        state: { ...tag_h2.state, context: s3 },
         condition: ctrl_nz.id,
         body_start: probe.start,
         body_count: probe.count
     })
 
-    const s5 = assignment({
-        state: s4.context,
-        target: new_ctrl_at.id,
-        value: tag_h2.id
-    })
+    const s5 = assignment({ state: s4.context, target: new_ctrl_at.id, value: tag_h2.id })
 
-    const s6 = assignment({
-        state: s5,
-        target: new_slots_at.id,
-        value: env.self_len
-    })
+    const s6 = assignment({ state: s5, target: new_slots_at.id, value: env.self_len })
 
-    const after_no: State = {
-        ...s4,
-        context: s6,
-        valid: s4.valid && s6.valid
-    }
+    const after_no: State = { ...s4, context: s6, valid: s4.valid && s6.valid }
 
     const rehash_no_count = stmtPos(after_no) - rehash_no_start
 

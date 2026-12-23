@@ -15,11 +15,7 @@ export type StrategyInput = {
     path_keys: TextColumn
 }
 
-export type Strategy = {
-    mode: Mode,
-    indexed: u64,
-    keys: TextColumn
-}
+export type Strategy = { mode: Mode, indexed: u64, keys: TextColumn }
 
 export type Candidates = {
     keys: TextColumn,
@@ -29,19 +25,11 @@ export type Candidates = {
     externals: u32?[]
 }
 
-export type Search = {
-    paths: string[],
-    keys: TextColumn,
-    mode: Mode
-}
+export type Search = { paths: string[], keys: TextColumn, mode: Mode }
 
-export type IndexedSearch = Search.Omit("keys") & {
-    index: Table
-}
+export type IndexedSearch = Search.Omit("keys") & { index: Table }
 
-export type MarkedSearch = IndexedSearch & {
-    marks: u8[]
-}
+export type MarkedSearch = IndexedSearch & { marks: u8[] }
 
 export type Sources = {
     owned: u64,
@@ -57,15 +45,9 @@ export type Input = {
     sources: Sources
 }
 
-export type Selected = {
-    valid: bool,
-    indices: u64[]
-}
+export type Selected = { valid: bool, indices: u64[] }
 
-export type Mark = IndexedSearch.Omit("mode") & {
-    count: u64,
-    active: bool
-}
+export type Mark = IndexedSearch.Omit("mode") & { count: u64, active: bool }
 
 export enum Status {
     Ready,

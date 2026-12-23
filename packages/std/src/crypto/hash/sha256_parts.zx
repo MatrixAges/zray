@@ -52,10 +52,7 @@ export default function sha256Parts(in: Input): Output {
         total: 0
     }
 
-    const done = loop({
-        ctx: init_ctx,
-        i: 0
-    }, {
+    const done = loop({ ctx: init_ctx, i: 0 }, {
         while: s => s.i < in.length,
         next: s => {
             s.ctx = sha256Update({

@@ -21,16 +21,10 @@ import type { State as Input, State as Output } from "./model"
 export default function (in: Input): Output {
     const input = path({
         state: in.tree.ast.context,
-        path: [
-            application_name,
-            input_type
-        ]
+        path: [application_name, input_type]
     })
 
-    const empty = primitive({
-        state: input.state,
-        value: P.Void
-    })
+    const empty = primitive({ state: input.state, value: P.Void })
 
     const unused = binary({
         state: empty.state,
@@ -39,15 +33,8 @@ export default function (in: Input): Output {
         right: empty.id
     })
 
-    const zero = integer({
-        state: unused.state,
-        value: 0
-    })
-
-    const one = integer({
-        state: zero.state,
-        value: 1
-    })
+    const zero = integer({ state: unused.state, value: 0 })
+    const one = integer({ state: zero.state, value: 1 })
 
     const selected = conditional({
         state: one.state,
@@ -56,10 +43,7 @@ export default function (in: Input): Output {
         no: one.id
     })
 
-    const size_type = primitive({
-        state: selected.state,
-        value: P.Usize
-    })
+    const size_type = primitive({ state: selected.state, value: P.Usize })
 
     const declared = binding({
         state: in.tree.ast.statements,
@@ -69,10 +53,7 @@ export default function (in: Input): Output {
         mutable: false
     })
 
-    const deferred = path({
-        state: size_type.state,
-        path: [deferred_name]
-    })
+    const deferred = path({ state: size_type.state, path: [deferred_name] })
 
     const nil = nullValue(deferred.state)
 
@@ -90,20 +71,10 @@ export default function (in: Input): Output {
         mutable: false
     })
 
-    const is_deferred = path({
-        state: has_deferred.state,
-        path: [is_deferred_name]
-    })
+    const is_deferred = path({ state: has_deferred.state, path: [is_deferred_name] })
+    const input_count = path({ state: is_deferred.state, path: [input_count_name] })
 
-    const input_count = path({
-        state: is_deferred.state,
-        path: [input_count_name]
-    })
-
-    const callbacks = integer({
-        state: input_count.state,
-        value: callback_count
-    })
+    const callbacks = integer({ state: input_count.state, value: callback_count })
 
     const extra_count = conditional({
         state: callbacks.state,
@@ -120,10 +91,7 @@ export default function (in: Input): Output {
         mutable: false
     })
 
-    const extra_ref = path({
-        state: extra_count.state,
-        path: [extra_count_name]
-    })
+    const extra_ref = path({ state: extra_count.state, path: [extra_count_name] })
 
     const expected = binary({
         state: extra_ref.state,
@@ -132,10 +100,7 @@ export default function (in: Input): Output {
         right: extra_ref.id
     })
 
-    const count = path({
-        state: expected.state,
-        path: [count_name]
-    })
+    const count = path({ state: expected.state, path: [count_name] })
 
     const wrong = binary({
         state: count.state,

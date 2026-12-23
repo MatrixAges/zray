@@ -43,17 +43,11 @@ import type { State as Input, State as Output } from "./model"
 export default function (in: Input): Output {
     const objects = in.source.objects
 
-    return loop({
-        state: in,
-        index: 0
-    }, {
+    return loop({ state: in, index: 0 }, {
         while: cur =>
             cur.index < objects.count && cur.index < objects.ref_kinds.length,
         next: cur => {
-            cur.state = emitOne({
-                state: cur.state,
-                index: cur.index
-            })
+            cur.state = emitOne({ state: cur.state, index: cur.index })
 
             cur.index += 1
         },
@@ -61,10 +55,7 @@ export default function (in: Input): Output {
     })
 }
 
-function emitOne(req: {
-    state: Input,
-    index: u64
-}): Output {
+function emitOne(req: { state: Input, index: u64 }): Output {
     const objects = req.state.source.objects
 
     if (objects.ref_kinds[req.index] != 1) {
@@ -80,10 +71,7 @@ function emitOne(req: {
 
     const init_mod = identifier({
         state: req.state.context,
-        name: name({
-            prefix: initial_prefix.bytes,
-            index: req.index
-        })
+        name: name({ prefix: initial_prefix.bytes, index: req.index })
     })
 
     const out_t = field({
@@ -92,16 +80,10 @@ function emitOne(req: {
         name: output_name.bytes
     })
 
-    const out_ptr = pointer({
-        state: out_t.state,
-        value: out_t.id
-    })
+    const out_ptr = pointer({ state: out_t.state, value: out_t.id })
 
     const ret_t = fallibleType({
-        state: {
-            ...req.state,
-            context: out_ptr.state
-        },
+        state: { ...req.state, context: out_ptr.state },
         payload: out_ptr.id
     })
 
@@ -111,48 +93,25 @@ function emitOne(req: {
         value: "acquire"
     })
 
-    const rel = text({
-        state: acq.state,
-        kind: K.EnumLiteral,
-        value: "release"
-    })
+    const rel = text({ state: acq.state, kind: K.EnumLiteral, value: "release" })
 
-    const yes = boolean({
-        state: rel.state,
-        value: true
-    })
+    const yes = boolean({ state: rel.state, value: true })
+    const one = integer({ state: yes.state, value: 1 })
 
-    const one = integer({
-        state: yes.state,
-        value: 1
-    })
-
-    const slot_lit = integer({
-        state: one.state,
-        value: req.index
-    })
+    const slot_lit = integer({ state: one.state, value: req.index })
 
     const val_field = field({
         state: slot_lit.state,
         target: req.state.self,
-        name: name({
-            prefix: value_prefix.bytes,
-            index: req.index
-        })
+        name: name({ prefix: value_prefix.bytes, index: req.index })
     })
 
-    const val_addr = address({
-        state: val_field.state,
-        value: val_field.id
-    })
+    const val_addr = address({ state: val_field.state, value: val_field.id })
 
     const ready_field = field({
         state: val_addr.state,
         target: req.state.self,
-        name: name({
-            prefix: ref_ready_prefix.bytes,
-            index: req.index
-        })
+        name: name({ prefix: ref_ready_prefix.bytes, index: req.index })
     })
 
     const load_ready = invoke({
@@ -165,20 +124,14 @@ function emitOne(req: {
     const lock_call = invoke({
         state: load_ready.state,
         target: req.state.self,
-        path: [
-            ref_lock_field_name,
-            "lock"
-        ],
+        path: [ref_lock_field_name, "lock"],
         arguments: []
     })
 
     const unlock_call = invoke({
         state: lock_call.state,
         target: req.state.self,
-        path: [
-            ref_lock_field_name,
-            "unlock"
-        ],
+        path: [ref_lock_field_name, "unlock"],
         arguments: []
     })
 
@@ -190,29 +143,16 @@ function emitOne(req: {
 
     const arg_unit = unit(arena.state)
 
-    const p_io_t = standardField({
-        state: arg_unit.state,
-        path: [io_type_name]
-    })
+    const p_io_t = standardField({ state: arg_unit.state, path: [io_type_name] })
 
-    const p_io_id = identifier({
-        state: p_io_t.state,
-        name: io_name.bytes
-    })
+    const p_io_id = identifier({ state: p_io_t.state, name: io_name.bytes })
 
     const p_proc_t = standardField({
         state: p_io_id.state,
-        path: [
-            process_name,
-            process_init_name,
-            process_minimal_name
-        ]
+        path: [process_name, process_init_name, process_minimal_name]
     })
 
-    const p_proc_id = identifier({
-        state: p_proc_t.state,
-        name: process_name.bytes
-    })
+    const p_proc_id = identifier({ state: p_proc_t.state, name: process_name.bytes })
 
     const exec_args: u32[] = match {
         has_io && has_proc => [
@@ -221,20 +161,9 @@ function emitOne(req: {
             p_io_id.id,
             p_proc_id.id
         ],
-        has_io => [
-            arena.id,
-            arg_unit.id,
-            p_io_id.id
-        ],
-        has_proc => [
-            arena.id,
-            arg_unit.id,
-            p_proc_id.id
-        ],
-        _ => [
-            arena.id,
-            arg_unit.id
-        ]
+        has_io => [arena.id, arg_unit.id, p_io_id.id],
+        has_proc => [arena.id, arg_unit.id, p_proc_id.id],
+        _ => [arena.id, arg_unit.id]
     }
 
     const exec_call = checked(invoke({
@@ -267,17 +196,11 @@ function emitOne(req: {
         state: inc_count.state,
         target: ready_field.id,
         path: ["store"],
-        arguments: [
-            yes.id,
-            rel.id
-        ]
+        arguments: [yes.id, rel.id]
     })
 
     return ensureEmit({
-        state: {
-            ...ret_t.state,
-            context: store_ready.state
-        },
+        state: { ...ret_t.state, context: store_ready.state },
         index: req.index,
         has_io,
         has_proc,

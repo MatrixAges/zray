@@ -58,9 +58,11 @@ export default function (in: Input): Output {
     const yes = boolean({ state: bool_t.state, value: true })
     const did_evac = identifier({ state: yes.state, name: "did_evac" })
 
-    const live_f = field(
-        { state: did_evac.state, target: s.self, name: live_bytes_name.bytes }
-    )
+    const live_f = field({
+        state: did_evac.state,
+        target: s.self,
+        name: live_bytes_name.bytes
+    })
 
     const live_zero = binary({
         state: live_f.state,
@@ -69,9 +71,11 @@ export default function (in: Input): Output {
         right: in.zero
     })
 
-    const dead_f = field(
-        { state: live_zero.state, target: s.self, name: dead_bytes_name.bytes }
-    )
+    const dead_f = field({
+        state: live_zero.state,
+        target: s.self,
+        name: dead_bytes_name.bytes
+    })
 
     const dead_sum = binary({
         state: dead_f.state,
@@ -80,23 +84,19 @@ export default function (in: Input): Output {
         right: in.added_id
     })
 
-    const rd_f = field(
-        {
-            state: dead_sum.state,
-            target: s.self,
-            name: release_disabled_name.bytes
-        }
-    )
+    const rd_f = field({
+        state: dead_sum.state,
+        target: s.self,
+        name: release_disabled_name.bytes
+    })
 
     const not_rd = unary({ state: rd_f.state, operator: UOp.Not, operand: rd_f.id })
 
-    const pre_f = field(
-        {
-            state: not_rd.state,
-            target: s.self,
-            name: pending_reset_epoch_name.bytes
-        }
-    )
+    const pre_f = field({
+        state: not_rd.state,
+        target: s.self,
+        name: pending_reset_epoch_name.bytes
+    })
 
     const pre_nil = binary({
         state: pre_f.state,
@@ -156,17 +156,15 @@ export default function (in: Input): Output {
 
     const sc_live = open(s.statements)
 
-    const live_yes = close(assignment(
-        {
-            state: sc_live.state,
-            target: live_f.id,
-            value: in.added_id
-        }
-    ))
-
-    const live_no = assignment(
-        { state: live_yes.state, target: dead_f.id, value: dead_sum.id }
+    const live_yes = close(
+        assignment({ state: sc_live.state, target: live_f.id, value: in.added_id })
     )
+
+    const live_no = assignment({
+        state: live_yes.state,
+        target: dead_f.id,
+        value: dead_sum.id
+    })
 
     const after_dead = elseBranch({
         scope: { ...sc_live, state: live_no },
@@ -185,15 +183,18 @@ export default function (in: Input): Output {
 
     const sc_root_ev = open(b_did)
 
-    const rev0 = evaluate(
-        { state: sc_root_ev.state, value: evac_call.id, discard: false }
-    )
+    const rev0 = evaluate({
+        state: sc_root_ev.state,
+        value: evac_call.id,
+        discard: false
+    })
 
     const rev1 = assignment({ state: rev0, target: did_evac.id, value: yes.id })
 
-    const after_root_ev = branch(
-        { scope: { ...sc_root_ev, state: rev1 }, condition: e2.id }
-    )
+    const after_root_ev = branch({
+        scope: { ...sc_root_ev, state: rev1 },
+        condition: e2.id
+    })
 
     const slice_state = emitSliceEvacLoop({
         state: { ...s, context: evac_call.state, statements: after_root_ev },
@@ -228,11 +229,7 @@ export default function (in: Input): Output {
     })
 
     const refreshed = refreshPostRoot({
-        state: {
-            ...slice_state,
-            context: post_load.state,
-            statements: ref0
-        },
+        state: { ...slice_state, context: post_load.state, statements: ref0 },
         req_id: in.req_id,
         post_id: in.post_id,
         dirty_id: in.dirty_id

@@ -6,10 +6,7 @@ import growth from "./growth"
 
 import type { Trace, Continuation } from "./model"
 
-export type Input = {
-    trace: Trace,
-    owner: u32
-}
+export type Input = { trace: Trace, owner: u32 }
 
 export type Output = Continuation
 
@@ -51,16 +48,10 @@ export default function (in: Input): Output {
         })
     }
 
-    const want = knowledge({
-        ...desired,
-        unique
-    })
+    const want = knowledge({ ...desired, unique })
 
     if (want == Knowledge.None) {
-        return {
-            working,
-            request: null
-        }
+        return { working, request: null }
     }
 
     const result = growth({
@@ -72,10 +63,7 @@ export default function (in: Input): Output {
     return {
         working: {
             ...working,
-            context: {
-                ...context,
-                renewed: result.entries
-            },
+            context: { ...context, renewed: result.entries },
             grew: working.grew || result.grew
         },
         request: {

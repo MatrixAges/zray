@@ -15,10 +15,7 @@ import { stmtPos } from "../ast"
 import type { State } from "../model"
 import type { Env } from "./env"
 
-export type Input = {
-    env: Env,
-    val_id: u32
-}
+export type Input = { env: Env, val_id: u32 }
 
 export type Output = {
     state: State,
@@ -33,15 +30,9 @@ export default function (in: Input): Output {
     const { env } = in
     const { symbols } = env.state
 
-    const slot_idx_id = identifier({
-        state: env.state.context,
-        name: "slot_idx"
-    })
+    const slot_idx_id = identifier({ state: env.state.context, name: "slot_idx" })
 
-    const prev_id = identifier({
-        state: slot_idx_id.state,
-        name: "prev"
-    })
+    const prev_id = identifier({ state: slot_idx_id.state, name: "prev" })
 
     const res_entries = field({
         state: prev_id.state,
@@ -63,16 +54,10 @@ export default function (in: Input): Output {
 
     const inplace_ret = tuple({
         state: res_entry_val.state,
-        values: [
-            env.res_id,
-            prev_id.id
-        ]
+        values: [env.res_id, prev_id.id]
     })
 
-    const start = stmtPos({
-        ...env.state,
-        context: inplace_ret.state
-    })
+    const start = stmtPos({ ...env.state, context: inplace_ret.state })
 
     const st_res = variable({
         state: inplace_ret.state,
@@ -86,10 +71,7 @@ export default function (in: Input): Output {
         value: in.val_id
     })
 
-    const st_ret = result({
-        state: st_assign,
-        value: inplace_ret.id
-    })
+    const st_ret = result({ state: st_assign, value: inplace_ret.id })
 
     const cap_nz = binary({
         state: st_ret,

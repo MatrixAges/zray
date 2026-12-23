@@ -18,10 +18,7 @@ export type Output = GeneratorInfo[]
 export default function (in: Input): Output {
     const empty: GeneratorInfo[] = []
 
-    const copied = loop({
-        pos: 0,
-        items: empty
-    }, {
+    const copied = loop({ pos: 0, items: empty }, {
         while: cur => cur.pos < in.base.length,
         next: cur => {
             cur.items = cur.items.push(in.base[cur.pos]).value
@@ -30,10 +27,7 @@ export default function (in: Input): Output {
         return: cur => cur.items
     })
 
-    return loop({
-        pos: 0,
-        items: copied
-    }, {
+    return loop({ pos: 0, items: copied }, {
         while: cur => cur.pos < in.names.length,
         next: cur => {
             const target_idx = in.targets[cur.pos]
@@ -42,13 +36,7 @@ export default function (in: Input): Output {
 
             const params: GeneratorParam[] = match (target.input_type == type_id_void) {
                 true => [],
-                _ => [
-                    {
-                        name: "in",
-                        span,
-                        type_id: target.input_type
-                    }
-                ]
+                _ => [{ name: "in", span, type_id: target.input_type }]
             }
 
             cur.items = cur.items.push({

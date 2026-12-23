@@ -6,10 +6,7 @@ import { duplicate_member } from "./const"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const allocator = identifier({
-        state: in.context,
-        name: allocator_name.bytes
-    })
+    const allocator = identifier({ state: in.context, name: allocator_name.bytes })
 
     const member = field({
         state: allocator.state,
@@ -20,16 +17,9 @@ export default function (in: Input): Output {
     const value = call({
         state: member.state,
         callee: member.id,
-        arguments: [
-            in.source.element,
-            in.root
-        ],
+        arguments: [in.source.element, in.root],
         fallible: true
     })
 
-    return {
-        ...in,
-        context: value.state,
-        root: value.id
-    }
+    return { ...in, context: value.state, root: value.id }
 }

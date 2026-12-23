@@ -10,10 +10,7 @@
     <If on={$ctx.aggregate_plan.options.is_not_null}>
         <Call
             module="../../collections/lower"
-            in={{
-                ...$ctx.aggregate_plan.options,
-                state: $ctx.aggregate_plan.state
-            }}
+            in={{ ...$ctx.aggregate_plan.options, state: $ctx.aggregate_plan.state }}
         />
 
         <If on={$in.operation == Intrinsic.Operation.Sum}>
@@ -33,9 +30,6 @@
     </If>
 
     <Return
-        value={{
-            state: $ctx.aggregate_plan.state,
-            value: 0
-        }}
+        value={{ state: $ctx.aggregate_plan.state, value: 0 }}
     />
 </Module>

@@ -32,11 +32,7 @@ export default function (in: Input): Output {
     const registration = scan.registration
 
     if (reference.is_null) {
-        return send({
-            kind: DeliveryKind.Diagnostic,
-            site,
-            value: missing_reference
-        })
+        return send({ kind: DeliveryKind.Diagnostic, site, value: missing_reference })
     }
 
     const route = resolve({
@@ -102,10 +98,7 @@ export default function (in: Input): Output {
                 return register({
                     registration,
                     site,
-                    path: strings.join("", [
-                        reference,
-                        module_extension
-                    ]),
+                    path: strings.join("", [reference, module_extension]),
                     member_width: export_name.is_null ? null : export_name.length
                 })
             }
@@ -133,10 +126,6 @@ export default function (in: Input): Output {
                 path: route.path
             })
         default:
-            return send({
-                kind: DeliveryKind.Diagnostic,
-                site,
-                value: invalid_reference
-            })
+            return send({ kind: DeliveryKind.Diagnostic, site, value: invalid_reference })
     }
 }

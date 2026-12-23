@@ -15,10 +15,7 @@ export default function (in: Input): Output {
     const { t0, t1, f0, f1 } = in.bounds
     const { type_map, func_map, initializer_layout } = in
 
-    const side = decodeSurface([
-        in.prev_surface,
-        in.surface_layout
-    ])
+    const side = decodeSurface([in.prev_surface, in.surface_layout])
 
     if (
         !okType({
@@ -37,16 +34,10 @@ export default function (in: Input): Output {
         return false
     }
 
-    const ok_exports = loop({
-        row: 0,
-        ok: true
-    }, {
+    const ok_exports = loop({ row: 0, ok: true }, {
         while: state => state.ok && state.row < side.exports.count,
         next: state => {
-            const tid = readRowId({
-                rows: side.exports,
-                index: state.row
-            })
+            const tid = readRowId({ rows: side.exports, index: state.row })
             state.ok = okType({
                 type_map,
                 id: tid,
@@ -62,16 +53,10 @@ export default function (in: Input): Output {
         return false
     }
 
-    const ok_consts = loop({
-        row: 0,
-        ok: true
-    }, {
+    const ok_consts = loop({ row: 0, ok: true }, {
         while: state => state.ok && state.row < side.constants.count,
         next: state => {
-            const tid = readU32({
-                ...side.constants.types,
-                row: state.row
-            })
+            const tid = readU32({ ...side.constants.types, row: state.row })
             state.ok = okType({
                 type_map,
                 id: tid,
@@ -87,10 +72,7 @@ export default function (in: Input): Output {
         return false
     }
 
-    const ok_inits = loop({
-        row: 0,
-        ok: true
-    }, {
+    const ok_inits = loop({ row: 0, ok: true }, {
         while: state => state.ok && state.row < side.initializers.count,
         next: state => {
             const offset =
@@ -116,10 +98,7 @@ export default function (in: Input): Output {
         return false
     }
 
-    const ok_members = loop({
-        row: 0,
-        ok: true
-    }, {
+    const ok_members = loop({ row: 0, ok: true }, {
         while: state => state.ok && state.row < side.members.count,
         next: state => {
             const row = state.row

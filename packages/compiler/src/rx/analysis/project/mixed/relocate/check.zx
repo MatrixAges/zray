@@ -17,10 +17,7 @@ export default function (in: Input): Output {
 
     const types = in.prev_types
 
-    const ok_types = loop({
-        tid: t0,
-        ok: true
-    }, {
+    const ok_types = loop({ tid: t0, ok: true }, {
         while: state => state.ok && state.tid < t1,
         next: state => {
             const tid = state.tid
@@ -131,10 +128,7 @@ export default function (in: Input): Output {
         return false
     }
 
-    const ok_origins = loop({
-        oid: o0,
-        ok: true
-    }, {
+    const ok_origins = loop({ oid: o0, ok: true }, {
         while: state => state.ok && state.oid < o1,
         next: state => {
             state.ok = okType({
@@ -178,10 +172,7 @@ export default function (in: Input): Output {
         width: layout.store_size
     })
 
-    const ok_fns = loop({
-        fid: f0,
-        ok: true
-    }, {
+    const ok_fns = loop({ fid: f0, ok: true }, {
         while: state => state.ok && state.fid < f1,
         next: state => {
             const fid = state.fid

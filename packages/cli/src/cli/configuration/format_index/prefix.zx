@@ -19,10 +19,7 @@ export default function (in: Input): Output {
     if (frame.expecting_value) {
         return {
             parts: parts.push(": ").value,
-            frames: frames.with(index, {
-                ...frame,
-                expecting_value: false
-            })
+            frames: frames.with(index, { ...frame, expecting_value: false })
         }
     }
 
@@ -33,10 +30,9 @@ export default function (in: Input): Output {
 
     return {
         parts: separated.push("\n").value.push(frame.indent).value,
-        frames: frames.with(index, {
-            ...frame,
-            first: false,
-            expecting_value: frame.object
-        })
+        frames: frames.with(
+            index,
+            { ...frame, first: false, expecting_value: frame.object }
+        )
     }
 }

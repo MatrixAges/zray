@@ -43,11 +43,7 @@ export type Input = {
     now: Time
 }
 
-export type Current = {
-    stamp_path: string,
-    enabled: bool,
-    digest?: u8[]
-}
+export type Current = { stamp_path: string, enabled: bool, digest?: u8[] }
 
 export type Root = GenerationRoot
 
@@ -61,16 +57,9 @@ export type Observe =
         "cwd",
         "now"
     ) &
-    {
-        roots: GenerationRoot[],
-        interfaces: GenerationInterface[]
-    }
+    { roots: GenerationRoot[], interfaces: GenerationInterface[] }
 
-export type ObserveStep = {
-    roots: GenerationRoot[],
-    row: u64,
-    observed: ObservedRoot[]
-}
+export type ObserveStep = { roots: GenerationRoot[], row: u64, observed: ObservedRoot[] }
 
 export type Observation = {
     enabled: bool,
@@ -85,31 +74,15 @@ export type Analysis = {
     fingerprints: Fingerprints
 }
 
-export type Analyze = Analysis & {
-    history: History,
-    packages: PackageFields
-}
+export type Analyze = Analysis & { history: History, packages: PackageFields }
 
-export type Load = {
-    roots: GenerationRoot[],
-    observed: Observation
-}
+export type Load = { roots: GenerationRoot[], observed: Observation }
 
-export type LoadStep = {
-    load: Load,
-    row: u64
-}
+export type LoadStep = { load: Load, row: u64 }
 
-export type RootPlanStep = {
-    load: Load,
-    row: u64,
-    reads: Read[]
-}
+export type RootPlanStep = { load: Load, row: u64, reads: Read[] }
 
-export type CatalogStage = {
-    observed: Observation,
-    batches: Document[][]
-}
+export type CatalogStage = { observed: Observation, batches: Document[][] }
 
 export type PlanStage = {
     observed: Observation,

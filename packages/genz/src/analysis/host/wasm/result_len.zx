@@ -11,18 +11,9 @@ import { result_name, len_name, zxc_result_len } from "./const"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const result_type = primitive({
-        state: in.tree.ast.context,
-        value: P.U32
-    })
+    const result_type = primitive({ state: in.tree.ast.context, value: P.U32 })
 
-    const value = path({
-        state: result_type.state,
-        path: [
-            result_name,
-            len_name
-        ]
-    })
+    const value = path({ state: result_type.state, path: [result_name, len_name] })
 
     const cast = builtin({
         state: value.state,
@@ -30,10 +21,7 @@ export default function (in: Input): Output {
         arguments: [value.id]
     })
 
-    const returned = result({
-        state: in.tree.ast.statements,
-        value: cast.id
-    })
+    const returned = result({ state: in.tree.ast.statements, value: cast.id })
 
     const declared = method({
         state: {
@@ -49,8 +37,5 @@ export default function (in: Input): Output {
         abi_export: true
     })
 
-    return {
-        ...in,
-        tree: declared
-    }
+    return { ...in, tree: declared }
 }

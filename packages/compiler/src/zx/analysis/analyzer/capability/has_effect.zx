@@ -16,10 +16,7 @@ import type { Stores } from "core/store_table/model"
 import type { Tables } from "core/type_table/model"
 import type { Functions } from "../functions"
 
-export type DfsState = {
-    hit: bool,
-    worklist: u64[]
-}
+export type DfsState = { hit: bool, worklist: u64[] }
 
 export type Input = {
     functions: Functions,
@@ -71,26 +68,16 @@ export default function (in: Input): Output {
                 self_fn,
                 forbid_aligned_write
             },
-            {
-                hit: false,
-                worklist: init_work
-            }
+            { hit: false, worklist: init_work }
         ),
-        _ => {
-            hit: false,
-            worklist: init_work
-        }
+        _ => { hit: false, worklist: init_work }
     }
 
     if (after_body.hit || after_body.worklist.is_empty) {
         return after_body.hit
     }
 
-    return loop({
-        hit: false,
-        worklist: after_body.worklist,
-        visited: visited_init
-    }, {
+    return loop({ hit: false, worklist: after_body.worklist, visited: visited_init }, {
         while: st => !st.hit && st.worklist.is_not_empty,
         next: st => {
             const [rest, fn_opt] = st.worklist.pop()
@@ -140,10 +127,7 @@ export default function (in: Input): Output {
                                     self_fn: fn_id,
                                     forbid_aligned_write
                                 },
-                                {
-                                    hit: false,
-                                    worklist: st.worklist
-                                }
+                                { hit: false, worklist: st.worklist }
                             )
 
                             st.hit = scanned.hit
@@ -171,10 +155,7 @@ export default function (in: Input): Output {
                                         self_fn: fn_id,
                                         forbid_aligned_write
                                     },
-                                    {
-                                        hit: false,
-                                        worklist: st.worklist
-                                    }
+                                    { hit: false, worklist: st.worklist }
                                 )
 
                                 st.hit = scanned.hit
@@ -201,11 +182,7 @@ function scanExprs(
 ): DfsState {
     const { tables, visited, self_fn, forbid_aligned_write } = ctx
 
-    return loop({
-        pos: 0,
-        hit: init.hit,
-        worklist: init.worklist
-    }, {
+    return loop({ pos: 0, hit: init.hit, worklist: init.worklist }, {
         while: cur => !cur.hit && cur.pos < exprs.kinds.length,
         next: cur => {
             const k = exprs.kinds[cur.pos]
@@ -232,7 +209,10 @@ function scanExprs(
                     cur.hit = true
                 }
             } else if (k == ExpressionKind.EnumValue) {
-                if (isCapability({ tables, id: exprs.types[cur.pos] })) {
+                if (isCapability({
+                    tables,
+                    id: exprs.types[cur.pos]
+                })) {
                     cur.hit = true
                 }
             } else if (k == ExpressionKind.Call || k == ExpressionKind.Parallel) {
@@ -240,10 +220,7 @@ function scanExprs(
                 const count: u64 =
                     k == ExpressionKind.Parallel ? exprs.rhs[cur.pos] : 1
 
-                const inner = loop({
-                    j: 0,
-                    worklist: cur.worklist
-                }, {
+                const inner = loop({ j: 0, worklist: cur.worklist }, {
                     while: p => p.j < count,
                     next: p => {
                         const target: u64 = exprs.extra[first + p.j]
@@ -266,9 +243,6 @@ function scanExprs(
 
             cur.pos += 1
         },
-        return: cur => ({
-            hit: cur.hit,
-            worklist: cur.worklist
-        })
+        return: cur => ({ hit: cur.hit, worklist: cur.worklist })
     })
 }

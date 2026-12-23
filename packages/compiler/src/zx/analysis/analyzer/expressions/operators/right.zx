@@ -21,11 +21,7 @@ export type Input = {
     span: Span
 }
 
-export type Output = {
-    state: Prepared,
-    expected?: u32,
-    left: u32
-}
+export type Output = { state: Prepared, expected?: u32, left: u32 }
 
 export default function (in: Input): Output {
     const expressions = in.state.local.expressions
@@ -43,10 +39,7 @@ export default function (in: Input): Output {
 
     if (in.operator == BinaryOperator.Coalesce) {
         const target = row({
-            tables: {
-                base: in.state.types.context.base,
-                delta: in.state.types.delta
-            },
+            tables: { base: in.state.types.context.base, delta: in.state.types.delta },
             id: type_id
         })
 
@@ -66,26 +59,16 @@ export default function (in: Input): Output {
             }
         }
 
-        return {
-            state: in.state,
-            expected: target.first,
-            left
-        }
+        return { state: in.state, expected: target.first, left }
     }
 
     const flags = classify(in.operator)
 
     if (flags.shift) {
-        const untyped = untypedNumber({
-            tree: in.tree,
-            node: in.right
-        })
+        const untyped = untypedNumber({ tree: in.tree, node: in.right })
 
         const target = row({
-            tables: {
-                base: in.state.types.context.base,
-                delta: in.state.types.delta
-            },
+            tables: { base: in.state.types.context.base, delta: in.state.types.delta },
             id: type_id
         })
 
@@ -119,12 +102,5 @@ export default function (in: Input): Output {
 
     const expected: u32? = peer ? null : type_id
 
-    return {
-        state: {
-            ...in.state,
-            local.refinement: refinement
-        },
-        expected,
-        left
-    }
+    return { state: { ...in.state, local.refinement: refinement }, expected, left }
 }

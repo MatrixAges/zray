@@ -3,27 +3,20 @@ import key from "core/native_module_table/key"
 
 import type { Input as Source } from "./model"
 
-export type Input = {
-    source: Source,
-    key: string
-}
+export type Input = { source: Source, key: string }
 
 export type Output = string[]
 
 export default function (in: Input): Output {
     const names: string[] = []
 
-    const bindings = loop({
-        ...in,
-        names,
-        index: 0
-    }, {
+    const bindings = loop({ ...in, names, index: 0 }, {
         while: current => current.index < current.source.modules.specifiers.length,
         next: current => {
-            if (key({
-                modules: current.source.modules,
-                index: current.index
-            }) == current.key) {
+            if (
+                key({ modules: current.source.modules, index: current.index }) ==
+                    current.key
+            ) {
                 current.names =
                     current.names.concat(
                         current.source.modules.type_names[current.index]
@@ -35,11 +28,7 @@ export default function (in: Input): Output {
         return: state => state.names
     })
 
-    return loop({
-        ...in,
-        names: bindings,
-        index: 0
-    }, {
+    return loop({ ...in, names: bindings, index: 0 }, {
         while: current => current.index < current.source.functions.externals.length,
         next: current => {
             const ext = current.source.functions.externals[current.index]
@@ -50,10 +39,12 @@ export default function (in: Input): Output {
                     current.source.functions.external
                     .modules[ext]
             }) == current.key) {
-                current.names = current.names.push(exportName({
-                    functions: current.source.functions,
-                    index: current.index
-                })).value
+                current.names = current.names.push(
+                    exportName({
+                        functions: current.source.functions,
+                        index: current.index
+                    })
+                ).value
             }
 
             current.index += 1

@@ -3,10 +3,7 @@ import resolveBindReject from "./resolve_reject"
 import type { ScopeBindings } from "@/rx/analysis/inference/expr/model"
 import type { BindOutcome, MergeLoop } from "./model"
 
-export type Input = {
-    loop: MergeLoop.Omit("state"),
-    out: BindOutcome
-}
+export type Input = { loop: MergeLoop.Omit("state"), out: BindOutcome }
 
 export type Output = MergeLoop
 
@@ -14,11 +11,7 @@ export default function (in: Input): Output {
     const idx = in.loop.idx
     const span = in.loop.outputs.spans[idx]
 
-    const res = resolveBindReject([
-        in.loop.spans,
-        in.out,
-        span
-    ])
+    const res = resolveBindReject([in.loop.spans, in.out, span])
 
     const next_bindings: ScopeBindings = match {
         res.accepted.is_positive => {

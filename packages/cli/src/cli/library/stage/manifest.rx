@@ -6,28 +6,19 @@
     <If on={$in.plan.is_not_null}>
         <Call
             fn="../../package/manifest/write/identity"
-            in={{
-                ...$in.plan.package,
-                library: $in.files.library_path
-            }}
+            in={{ ...$in.plan.package, library: $in.files.library_path }}
         />
 
         <Call fn="manifest_exports" in={$in.plan.exports} />
 
         <Call
             fn="../../package/manifest/write/visibility"
-            in={{
-                private: $in.private,
-                has_exports: $in.plan.exports.is_not_empty
-            }}
+            in={{ private: $in.private, has_exports: $in.plan.exports.is_not_empty }}
         />
 
         <Call
             fn="manifest_modules"
-            in={{
-                modules: $in.cursor.modules,
-                native: $in.build.native
-            }}
+            in={{ modules: $in.cursor.modules, native: $in.build.native }}
         />
 
         <Call

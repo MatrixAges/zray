@@ -42,10 +42,7 @@ export default function (in: Input): Output {
 
     const initial: bool[] = Array.filled(count, false)
 
-    const seeded = loop({
-        pos: 0,
-        opaque: initial
-    }, {
+    const seeded = loop({ pos: 0, opaque: initial }, {
         while: st => st.pos < count,
         next: st => {
             if (isOpaqueKind(kind(in.kinds[st.pos]))) {
@@ -57,17 +54,10 @@ export default function (in: Input): Output {
         return: st => st.opaque
     })
 
-    return loop({
-        opaque: seeded,
-        changed: true
-    }, {
+    return loop({ opaque: seeded, changed: true }, {
         while: pass => pass.changed,
         next: pass => {
-            const step = loop({
-                pos: 0,
-                opaque: pass.opaque,
-                changed: false
-            }, {
+            const step = loop({ pos: 0, opaque: pass.opaque, changed: false }, {
                 while: st => st.pos < count,
                 next: st => {
                     const idx = st.pos
@@ -109,21 +99,14 @@ function hasOpaque(opaque: bool[], id: u32): bool {
     return idx < opaque.length && opaque[idx]
 }
 
-function anyOpaqueChild(
-    types: Table,
-    opaque: bool[],
-    row: u64
-): bool {
+function anyOpaqueChild(types: Table, opaque: bool[], row: u64): bool {
     const range = children({
         types,
         row,
         form: kind(types.kinds[row])
     })
 
-    return loop({
-        pos: range.first,
-        found: false
-    }, {
+    return loop({ pos: range.first, found: false }, {
         while: st => !st.found && st.pos < range.end,
         next: st => {
             if (hasOpaque(opaque, range.items[st.pos])) {

@@ -33,11 +33,7 @@ export default function (in: Input): Output {
     )
 
     if (invalid_token) {
-        return fail({
-            state: in,
-            code: "syntax",
-            message: "expected an identifier"
-        })
+        return fail({ state: in, code: "syntax", message: "expected an identifier" })
     }
 
     const kind = match {
@@ -56,20 +52,11 @@ export default function (in: Input): Output {
             end,
             depth: 1
         }),
-        name: {
-            start,
-            end
-        },
+        name: { start, end },
         flag:
             in.control.token.word == Keyword.True ||
             in.control.token.word == Keyword.Loop
     }
 
-    return emit({
-        state: consume({
-            state: in,
-            phase: Phase.Postfix
-        }),
-        node: value
-    })
+    return emit({ state: consume({ state: in, phase: Phase.Postfix }), node: value })
 }

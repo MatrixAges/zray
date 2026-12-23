@@ -16,15 +16,9 @@ import {
 import { Issue } from "./model"
 import step from "./step"
 
-export type Input = {
-    source: u8[],
-    offset: u64
-}
+export type Input = { source: u8[], offset: u64 }
 
-export type Output = {
-    end: u64,
-    message: string
-}
+export type Output = { end: u64, message: string }
 
 export default function (in: Input): Output {
     const state = loop({
@@ -43,10 +37,7 @@ export default function (in: Input): Output {
     })
 
     switch (state.issue) {
-        case Issue.None: return {
-            end: state.offset,
-            message: no_diagnostic
-        }
+        case Issue.None: return { end: state.offset, message: no_diagnostic }
         case Issue.VersionRequired: return {
             end: state.offset,
             message: declaration_version_required
@@ -55,15 +46,8 @@ export default function (in: Input): Output {
             end: state.offset,
             message: declaration_whitespace_required
         }
-        case Issue.Name: return {
-            end: state.offset,
-            message:
-                ascii_name_required
-        }
-        case Issue.Token: return {
-            end: state.offset,
-            message: unexpected_token
-        }
+        case Issue.Name: return { end: state.offset, message: ascii_name_required }
+        case Issue.Token: return { end: state.offset, message: unexpected_token }
         case Issue.Quote: return {
             end: state.offset,
             message: declaration_quote_required
@@ -76,17 +60,8 @@ export default function (in: Input): Output {
             end: state.offset,
             message: declaration_version_first
         }
-        case Issue.Encoding: return {
-            end: state.offset,
-            message: unsupported_encoding
-        }
-        case Issue.Standalone: return {
-            end: state.offset,
-            message: invalid_standalone
-        }
-        default: return {
-            end: state.offset,
-            message: invalid_declaration_field
-        }
+        case Issue.Encoding: return { end: state.offset, message: unsupported_encoding }
+        case Issue.Standalone: return { end: state.offset, message: invalid_standalone }
+        default: return { end: state.offset, message: invalid_declaration_field }
     }
 }

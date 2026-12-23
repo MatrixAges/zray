@@ -4,10 +4,7 @@ import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Input as PublicationInput } from "./model"
 import type { Output as Spans } from "./spans"
 
-export type Input = {
-    input: PublicationInput,
-    spans: Spans
-}
+export type Input = { input: PublicationInput, spans: Spans }
 
 export type Output = EmitState
 
@@ -29,10 +26,7 @@ export default function (in: Input): Output {
         src.prelude.is_not_null => emitPublish({
             state: after_expr,
             publication: {
-                statement: {
-                    source: src.prelude,
-                    ownership: src.ownership
-                }
+                statement: { source: src.prelude, ownership: src.ownership }
             }
         }).state,
         _ => after_expr
@@ -51,10 +45,7 @@ export default function (in: Input): Output {
     const after_step = emitPublish({
         state: after_element,
         publication: {
-            statement: {
-                source: src.step,
-                ownership: src.ownership
-            }
+            statement: { source: src.step, ownership: src.ownership }
         }
     }).state
 

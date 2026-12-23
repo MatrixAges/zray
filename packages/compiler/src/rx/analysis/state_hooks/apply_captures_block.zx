@@ -17,10 +17,7 @@ export type Input = {
     shadows: string[]
 }
 
-export type Output = {
-    work: WorkItem[],
-    shadows: string[]
-}
+export type Output = { work: WorkItem[], shadows: string[] }
 
 export default function (in: Input): Output {
     if (in.lambda_node_idx.is_not_null) {
@@ -34,29 +31,19 @@ export default function (in: Input): Output {
             mark: in.shadows.length
         }).value
 
-        const next_sh = loop({
-            pos: 0,
-            out: copy(in.shadows)
-        }, {
+        const next_sh = loop({ pos: 0, out: copy(in.shadows) }, {
             while: c => c.pos < node.count,
             next: c => {
                 const p_idx: u64 = in.program.expressions.extra_data[node.head + c.pos]
                 const sp = in.program.expressions.parameters[p_idx].name
 
-                c.out = c.out.push(encoding.sliceBytes(
-                    in.source,
-                    sp.start,
-                    sp.end
-                )).value
+                c.out = c.out.push(encoding.sliceBytes(in.source, sp.start, sp.end)).value
                 c.pos += 1
             },
             return: c => c.out
         })
 
-        return {
-            work: pushExpr(w1, node.first),
-            shadows: next_sh
-        }
+        return { work: pushExpr(w1, node.first), shadows: next_sh }
     }
 
     const si = in.stmt_idx.or_zero
@@ -77,10 +64,7 @@ export default function (in: Input): Output {
             _ => w1
         }
 
-        return {
-            work: next_w,
-            shadows: in.shadows
-        }
+        return { work: next_w, shadows: in.shadows }
     }
 
     if (k == StatementKind.StateUpdate || k == StatementKind.StoreSet) {
@@ -91,10 +75,7 @@ export default function (in: Input): Output {
     }
 
     if (k == StatementKind.Evaluate) {
-        return {
-            work: pushExpr(in.work, stmt.first),
-            shadows: in.shadows
-        }
+        return { work: pushExpr(in.work, stmt.first), shadows: in.shadows }
     }
 
     const is_ret_or_yield = (
@@ -110,10 +91,7 @@ export default function (in: Input): Output {
             _ => copy(in.work)
         }
 
-        return {
-            work: next_w,
-            shadows: in.shadows
-        }
+        return { work: next_w, shadows: in.shadows }
     }
 
     return {

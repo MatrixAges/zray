@@ -6,19 +6,14 @@ import probe from "./probe"
 
 import type { Index } from "./model"
 
-export type Input = {
-    index: Index,
-    capacity: u64
-}
+export type Input = { index: Index, capacity: u64 }
 
 export type Output = Index
 
 export default function (in: Input): Output {
     const empty: u32[] = []
 
-    const buckets = loop({
-        values: empty
-    }, {
+    const buckets = loop({ values: empty }, {
         while: state => state.values.length < in.capacity,
         next: state => {
             state.values = state.values.push(max_u32).value
@@ -35,10 +30,7 @@ export default function (in: Input): Output {
 
     const entry_count = offsets.length - 1
 
-    const filled = loop({
-        buckets,
-        position: 0
-    }, {
+    const filled = loop({ buckets, position: 0 }, {
         while: state => state.position < entry_count,
         next: state => {
             const start = offsets[state.position]
@@ -57,18 +49,11 @@ export default function (in: Input): Output {
                 key: slice
             })
 
-            state.buckets = state.buckets.with(
-                slot,
-                integers.narrow(state.position)
-            )
+            state.buckets = state.buckets.with(slot, integers.narrow(state.position))
             state.position += 1
         },
         return: state => state.buckets
     })
 
-    return {
-        arena: in.index.arena,
-        offsets,
-        buckets: filled
-    }
+    return { arena: in.index.arena, offsets, buckets: filled }
 }

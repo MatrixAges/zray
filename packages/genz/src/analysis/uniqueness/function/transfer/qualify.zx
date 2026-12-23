@@ -67,10 +67,7 @@ export default function qualify(in: Input): Output {
                     slot: cur_slot,
                     transfers: in.transfers
                 }),
-                _ => ({
-                    hit: false,
-                    value: false
-                })
+                _ => ({ hit: false, value: false })
             }
             const cache_ok = cache_hit.hit && (cur_check || cache_hit.value)
 
@@ -130,9 +127,7 @@ export default function qualify(in: Input): Output {
                     slot: cur_slot,
                     observe: false
                 })) {
-                    state.valid = emptyOrigin(
-                        { body, node: cur_node, slot: cur_slot }
-                    )
+                    state.valid = emptyOrigin({ body, node: cur_node, slot: cur_slot })
                 } else {
                     const is_object = kind == ExpressionKind.Object
                     const is_tuple = kind == ExpressionKind.Tuple

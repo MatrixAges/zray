@@ -25,10 +25,7 @@ export default function (in: Input): Output {
     const target: u64 = mapped[0]
     const target_kind = target_table.kinds[target]
 
-    if (
-        kind == ExpressionKind.TupleField &&
-            target_kind == ExpressionKind.Tuple
-    ) {
+    if (kind == ExpressionKind.TupleField && target_kind == ExpressionKind.Tuple) {
         const raw_lhs: u64 = target_table.lhs[target]
         const count: u64 = target_table.rhs[target]
         const slot: u64 = source.rhs[id]
@@ -43,10 +40,7 @@ export default function (in: Input): Output {
             return null
         }
 
-        const all_pure = loop({
-            pos: 0,
-            ok: true
-        }, {
+        const all_pure = loop({ pos: 0, ok: true }, {
             while: state => state.ok && state.pos < count,
             next: state => {
                 if (state.pos != slot) {
@@ -76,11 +70,7 @@ export default function (in: Input): Output {
         const first = raw_lhs + 1
         const field_index = source.rhs[id]
 
-        const matched = loop({
-            pos: 0,
-            slot: count,
-            ok: true
-        }, {
+        const matched = loop({ pos: 0, slot: count, ok: true }, {
             while: state => state.ok && state.pos < count,
             next: state => {
                 const idx = target_table.extra[first + state.pos]

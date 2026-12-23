@@ -3,11 +3,7 @@ import { candidate, equal, row } from "../entries"
 import type { Tables } from "core/type_table/model"
 import type { Candidate } from "./model"
 
-export type Input = {
-    tables: Tables,
-    id: u32,
-    candidate: Candidate
-}
+export type Input = { tables: Tables, id: u32, candidate: Candidate }
 
 export type Output = bool
 
@@ -19,11 +15,5 @@ export default function (in: Input): Output {
 
     const index = delta ? id - base_count : id
 
-    return equal({
-        left: row({
-            table,
-            index: index
-        }),
-        right: candidate(in.candidate)
-    })
+    return equal({ left: row({ table, index: index }), right: candidate(in.candidate) })
 }

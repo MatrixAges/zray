@@ -9,11 +9,7 @@ export default function (in: Input): Output {
     const members = selectMembers(in.omit("calls"))
     const rejected: u64? = null
 
-    return loop({
-        index: 0,
-        default_call: false,
-        rejected
-    }, {
+    return loop({ index: 0, default_call: false, rejected }, {
         while: state => state.index < in.calls.count && state.rejected.is_null,
         next: state => {
             const name = memory.readTextColumn(in.calls, state.index, true)
@@ -21,10 +17,7 @@ export default function (in: Input): Output {
             if (name.is_null) {
                 state.default_call = true
             } else if (members.is_not_null) {
-                const accepted = available({
-                    ...members,
-                    name
-                })
+                const accepted = available({ ...members, name })
 
                 if (!accepted) {
                     state.rejected = state.index

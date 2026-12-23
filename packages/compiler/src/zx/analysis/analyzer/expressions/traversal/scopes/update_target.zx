@@ -54,10 +54,7 @@ export default function (in: Input): Output {
     })
 
     if (source.diagnostic.message.is_not_empty) {
-        return {
-            ...work,
-            state.diagnostic: source.diagnostic
-        }
+        return { ...work, state.diagnostic: source.diagnostic }
     }
 
     const is_direct =
@@ -112,11 +109,7 @@ export default function (in: Input): Output {
     })
 
     if (prepared.state.diagnostic.message.is_not_empty) {
-        return {
-            ...flushed,
-            state: prepared.state,
-            scopes: prepared.scopes
-        }
+        return { ...flushed, state: prepared.state, scopes: prepared.scopes }
     }
 
     const { state, scopes, places } = prepared
@@ -144,10 +137,7 @@ function isObjectSymbol(state: Prepared, symbol: u32): bool {
     }
 
     return row({
-        tables: {
-            base: state.types.context.base,
-            delta: state.types.delta
-        },
+        tables: { base: state.types.context.base, delta: state.types.delta },
         id: state.local.symbols.types[symbol]
     }).kind == Kind.Object
 }
@@ -159,15 +149,9 @@ function resolveDirectTarget(arg: {
     field_expr: u32,
     read_value: bool,
     span: Span
-}): {
-    state: Prepared,
-    target: u32
-} {
+}): { state: Prepared, target: u32 } {
     if (!arg.read_value) {
-        return {
-            state: arg.work.state,
-            target: arg.field_expr
-        }
+        return { state: arg.work.state, target: arg.field_expr }
     }
 
     const pending = findPending({
@@ -177,10 +161,7 @@ function resolveDirectTarget(arg: {
     })
 
     if (pending.is_null) {
-        return {
-            state: arg.work.state,
-            target: arg.field_expr
-        }
+        return { state: arg.work.state, target: arg.field_expr }
     }
 
     const ref = reference({
@@ -196,10 +177,7 @@ function resolveDirectTarget(arg: {
     })
 
     return {
-        state: {
-            ...arg.work.state,
-            local.expressions: ref.expressions
-        },
+        state: { ...arg.work.state, local.expressions: ref.expressions },
         target: ref.value
     }
 }
@@ -217,20 +195,15 @@ function finishTarget(arg: {
     second: u64,
     span: Span
 }): Work {
-    const updates = arg.work.frames.updates.with(arg.position, {
-        ...arg.frame,
-        places: arg.places,
-        target: arg.target
-    })
+    const updates = arg.work.frames.updates.with(
+        arg.position,
+        { ...arg.frame, places: arg.places, target: arg.target }
+    )
 
     const type_id = arg.state.local.expressions.types[arg.target]
 
     const operand = match {
-        !arg.shift => {
-            state: arg.state,
-            expected: type_id,
-            left: arg.target
-        },
+        !arg.shift => { state: arg.state, expected: type_id, left: arg.target },
         _ => right({
             state: arg.state,
             tree: arg.work.source.tree,

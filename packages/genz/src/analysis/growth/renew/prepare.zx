@@ -4,15 +4,9 @@ import { ExpressionsPrimitive } from "@/printer/model"
 import type { Preparation as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const byte = primitive({
-        state: in.growth.context,
-        value: ExpressionsPrimitive.U8
-    })
+    const byte = primitive({ state: in.growth.context, value: ExpressionsPrimitive.U8 })
 
-    const text = slice({
-        state: byte.state,
-        value: byte.id
-    })
+    const text = slice({ state: byte.state, value: byte.id })
 
     return {
         source: in.source,

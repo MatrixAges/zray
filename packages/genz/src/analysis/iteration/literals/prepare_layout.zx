@@ -8,15 +8,9 @@ import { Mode } from "./model"
 import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Input as Literal } from "./evaluate_model"
 
-export type Output = {
-    emit: EmitState,
-    element: u32,
-    layout?: u32
-}
+export type Output = { emit: EmitState, element: u32, layout?: u32 }
 
-export type Input = Literal.Pick("mode", "types", "type_id") & {
-    emit: EmitState
-}
+export type Input = Literal.Pick("mode", "types", "type_id") & { emit: EmitState }
 
 export default function (in: Input): Output {
     if (
@@ -31,10 +25,7 @@ export default function (in: Input): Output {
             representation: Representation.ActiveIterationType
         })
 
-        return {
-            emit: mat.state,
-            element: mat.id
-        }
+        return { emit: mat.state, element: mat.id }
     }
 
     const mat = emitMaterialize({
@@ -43,9 +34,5 @@ export default function (in: Input): Output {
         representation: Representation.ActiveIterationType
     })
 
-    return {
-        emit: mat.state,
-        element: 0,
-        layout: mat.id
-    }
+    return { emit: mat.state, element: 0, layout: mat.id }
 }

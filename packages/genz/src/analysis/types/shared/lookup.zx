@@ -30,11 +30,7 @@ export default function (in: Input): Output {
     }
 
     if (value != max_u32) {
-        return {
-            found: true,
-            value,
-            layout
-        }
+        return { found: true, value, layout }
     }
 
     if (in.request.mode == Mode.Abi) {
@@ -97,27 +93,15 @@ export default function (in: Input): Output {
             }
         })
 
-        return {
-            found: result.found,
-            value: result.value,
-            layout: result.layout
-        }
+        return { found: result.found, value: result.value, layout: result.layout }
     }
 
-    const slot = probe({
-        entries: in.entries,
-        buckets: in.buckets,
-        request: in.request
-    })
+    const slot = probe({ entries: in.entries, buckets: in.buckets, request: in.request })
 
     const entry = in.buckets[slot]
 
     if (entry == max_u32) {
-        return {
-            found: false,
-            value,
-            layout
-        }
+        return { found: false, value, layout }
     }
 
     return {
@@ -164,11 +148,7 @@ function lookupSparseAbi(spec: {
 
             scan.pos += 1
         },
-        return: scan => ({
-            found: scan.found,
-            value: scan.value,
-            layout: scan.layout
-        })
+        return: scan => ({ found: scan.found, value: scan.value, layout: scan.layout })
     })
 }
 
@@ -185,10 +165,7 @@ function lookupSparseShared(entries: Entry[], request: Request): Lookup {
         next: scan => {
             const entry = entries[scan.pos]
 
-            if (
-                entry.request.id == request.id &&
-                    entry.request.mode == request.mode
-            ) {
+            if (entry.request.id == request.id && entry.request.mode == request.mode) {
                 scan.found = true
                 scan.value = entry.value
                 scan.layout = entry.layout
@@ -196,10 +173,6 @@ function lookupSparseShared(entries: Entry[], request: Request): Lookup {
 
             scan.pos += 1
         },
-        return: scan => ({
-            found: scan.found,
-            value: scan.value,
-            layout: scan.layout
-        })
+        return: scan => ({ found: scan.found, value: scan.value, layout: scan.layout })
     })
 }

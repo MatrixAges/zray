@@ -9,10 +9,7 @@ import { effects } from "@/ast/rows"
 import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Publish as Input } from "./sequence_list_model"
 
-export type Output = {
-    emit: EmitState,
-    value: u32
-}
+export type Output = { emit: EmitState, value: u32 }
 
 export default function (in: Input): Output {
     const { emit, rows } = in
@@ -25,10 +22,7 @@ export default function (in: Input): Output {
                     ...emptyExpressions({}),
                     ...rows.literal.pick("tags", "offsets")
                 },
-                forms: {
-                    ...emptyForms({}),
-                    ...rows.literal.omit("tags", "offsets")
-                },
+                forms: { ...emptyForms({}), ...rows.literal.omit("tags", "offsets") },
                 ownership: AstPayloadOwnership.BorrowingText
             }
         }
@@ -37,10 +31,7 @@ export default function (in: Input): Output {
     const allocation = rows.allocation
 
     if (allocation.is_null) {
-        return {
-            emit: published_expression.state,
-            value: in.base + 1
-        }
+        return { emit: published_expression.state, value: in.base + 1 }
     }
 
     requireAllocation(allocation.valid)
@@ -48,22 +39,13 @@ export default function (in: Input): Output {
     const published_expression_2 = emitPublish({
         state: published_expression.state,
         publication: {
-            effects: effects([
-                null,
-                allocation.uses_allocator
-            ]),
+            effects: effects([null, allocation.uses_allocator]),
             expression: {
-                source: {
-                    ...emptyExpressions({}),
-                    ...allocation.nodes
-                },
+                source: { ...emptyExpressions({}), ...allocation.nodes },
                 ownership: AstPayloadOwnership.BorrowingText
             }
         }
     })
 
-    return {
-        emit: published_expression_2.state,
-        value: allocation.root
-    }
+    return { emit: published_expression_2.state, value: allocation.root }
 }

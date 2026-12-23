@@ -900,3 +900,243 @@ test "Part D-2 syntax shortcut lint flags nested object spreads while allowing v
 comptime {
     _ = @import("barrel_lint_test.zig");
 }
+
+test "match syntax reports repeated subjects at the pattern and keeps visiting children" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+
+    defer arena.deinit();
+
+    const alloc = arena.allocator();
+
+    const prefix =
+        \\export type Input = { state: { kind: u64 }, xs: u64[], flag: bool }
+        \\export type Output = u64
+        \\export default function (in: Input): Output {
+        \\    const value = in.flag
+        \\    const x = in.state.kind
+        \\    return match
+    ;
+
+    inline for (.{
+        .{ "value", "value == true" },
+        .{ "value", "true == value" },
+        .{ "value", "value == false" },
+        .{ "value", "false == value" },
+        .{ "x", "x == 1" },
+        .{ "in.state.kind", "2 == in.state.kind" },
+        .{ "x", "x != 1" },
+        .{ "x", "1 != x" },
+        .{ "x", "x" },
+        .{ "in.xs[2]", "in.xs[2] == 1" },
+    }) |case| {
+        const src = prefix ++ " " ++ case[0] ++ " { " ++ case[1] ++ " => 1, _ => 0 }\n}";
+        const issues = try collectZxSyntax(alloc, src);
+
+        try std.testing.expectEqual(@as(usize, 1), issues.len);
+        try expectHasMessage(issues, "redundant subject comparison in match arm");
+
+        const span = issues[0].span;
+
+        try std.testing.expectEqualStrings(case[1], src[span.start..span.end]);
+    }
+
+    const nested = try collectZxSyntax(alloc, prefix ++ " x { 1 => 2, x => match value { value => 1, _ => 0 }, _ => 0 }\n}");
+
+    try std.testing.expectEqual(@as(usize, 2), nested.len);
+}
+
+test "match syntax allows direct values, unrelated guards and distinct paths" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+
+    defer arena.deinit();
+
+    const issues = try collectZxSyntax(arena.allocator(),
+        \\export type Input = { xs: u64[], flag: bool, x: u64, other: u64 }
+        \\export type Output = u64
+        \\export default function (in: Input): Output {
+        \\    const value = in.flag
+        \\    const x = in.x
+        \\    const a = match value { true => 1, false => 0, _ => 2 }
+        \\    const b = match x { 1 => 10, 2 => 20, _ => 0 }
+        \\    const c = match { value == true => 1, _ => 0 }
+        \\    const d = match value { in.other == 1 => 1, _ => 0 }
+        \\    const e = match in.x { in.other => 1, 2..4 => 2, _ => 0 }
+        \\    const f = match in.xs[2] { in.xs[3] => 1, _ => 0 }
+        \\    const g = match mode { Kind.Foo => 1, _ => 0 }
+        \\    return a + b + c + d + e + f + g
+        \\}
+    );
+
+    try std.testing.expectEqual(@as(usize, 0), issues.len);
+}
+
+test "match semantic suggests a single pure subject once per complete chain" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+
+    defer arena.deinit();
+
+    const src =
+        \\export enum Mode {
+        \\    Fast,
+        \\    Safe
+        \\}
+        \\
+        \\export type Input = {
+        \\    mode: u64,
+        \\    k: Mode,
+        \\    s: string,
+        \\    b: u64,
+        \\    c: u64
+        \\}
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const x = in.mode
+        \\    const k = in.k
+        \\    const s = in.s
+        \\
+        \\    const a = match {
+        \\        x == 1 => "a",
+        \\        x == 2 => "b",
+        \\        _ => "c"
+        \\    }
+        \\
+        \\    const b = match {
+        \\        1 == x => "a",
+        \\        x == 2 => "b",
+        \\        _ => "c"
+        \\    }
+        \\
+        \\    const c = match {
+        \\        k == Mode.Fast => 1,
+        \\        k == Mode.Safe => 2,
+        \\        _ => 0
+        \\    }
+        \\
+        \\    const d = match {
+        \\        s == "a" => 1,
+        \\        s == "b" => 2,
+        \\        _ => 0
+        \\    }
+        \\
+        \\    const e = match {
+        \\        in.mode == 1 => 1,
+        \\        in.mode == 2 => 2,
+        \\        _ => 0
+        \\    }
+        \\
+        \\    const f = match {
+        \\        in.b == x => 1,
+        \\        x == in.c => 2,
+        \\        3 == x => 3,
+        \\        _ => 0
+        \\    }
+        \\
+        \\    return a.length + b.length + c + d + e + f
+        \\}
+        \\
+    ;
+
+    const issues = try collectZxSemantic(arena.allocator(), src);
+
+    try std.testing.expectEqual(@as(usize, 6), issues.len);
+
+    for (issues) |issue| {
+        try std.testing.expect(std.mem.indexOf(u8, issue.message, "prefer 'match <subject>") != null);
+
+        const text = src[issue.span.start..issue.span.end];
+
+        try std.testing.expect(std.mem.startsWith(u8, text, "match {"));
+        try std.testing.expect(std.mem.endsWith(u8, text, "}"));
+    }
+}
+
+test "match semantic excludes unsupported types, mixed chains, repeated calls and duplicate integer patterns" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+
+    defer arena.deinit();
+
+    const issues = try collectZxSemantic(arena.allocator(),
+        \\export type Input = {
+        \\    xs: u8[],
+        \\    a: u8[],
+        \\    b: u8[],
+        \\    opt: u64?,
+        \\    p: u64?,
+        \\    q: u64?,
+        \\    x: u64,
+        \\    y: u64,
+        \\    flag: bool
+        \\}
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const x = in.x
+        \\
+        \\    const a = match {
+        \\        in.xs == in.a => 1,
+        \\        in.xs == in.b => 2,
+        \\        _ => 0
+        \\    }
+        \\
+        \\    const b = match {
+        \\        in.opt == in.p => 1,
+        \\        in.opt == in.q => 2,
+        \\        _ => 0
+        \\    }
+        \\
+        \\    const c = match {
+        \\        x == 1 => 1,
+        \\        _ => 0
+        \\    }
+        \\
+        \\    const d = match {
+        \\        x == 1 && in.flag => 1,
+        \\        x == 2 => 2,
+        \\        x == 3 => 3,
+        \\        _ => 0
+        \\    }
+        \\
+        \\    const e = match {
+        \\        x == 1 => 1,
+        \\        in.y == 2 => 2,
+        \\        _ => 0
+        \\    }
+        \\
+        \\    const f = match {
+        \\        compute(x) == 1 => 1,
+        \\        compute(x) == 2 => 2,
+        \\        _ => 0
+        \\    }
+        \\
+        \\    const g = match {
+        \\        x == 1 => 1,
+        \\        x != 2 => 2,
+        \\        _ => 0
+        \\    }
+        \\
+        \\    const h = match {
+        \\        x == 1 => 1,
+        \\        1 == x => 2,
+        \\        _ => 0
+        \\    }
+        \\
+        \\    const i = match x {
+        \\        1 => 1,
+        \\        2 => 2,
+        \\        _ => 0
+        \\    }
+        \\
+        \\    return a + b + c + d + e + f + g + h + i
+        \\}
+        \\
+        \\function compute(x: u64): u64 {
+        \\    return x + 1
+        \\}
+        \\
+    );
+
+    try std.testing.expectEqual(@as(usize, 0), issues.len);
+}

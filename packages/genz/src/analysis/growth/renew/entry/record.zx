@@ -9,10 +9,7 @@ export default function (in: Input): Output {
 
     if (skip_index < source.skipped.length) {
         if (source.skipped[skip_index] == index - source.range.first) {
-            return {
-                skip_index: skip_index + 1,
-                source: null
-            }
+            return { skip_index: skip_index + 1, source: null }
         }
     }
 
@@ -27,10 +24,7 @@ export default function (in: Input): Output {
     })
 
     if (inline) {
-        return {
-            skip_index,
-            source: null
-        }
+        return { skip_index, source: null }
     }
 
     const operation = match {
@@ -45,11 +39,7 @@ export default function (in: Input): Output {
             types,
             type_id,
             path,
-            source: {
-                ...source.source,
-                value: in.value,
-                operation
-            }
+            source: { ...source.source, value: in.value, operation }
         }
     }
 }

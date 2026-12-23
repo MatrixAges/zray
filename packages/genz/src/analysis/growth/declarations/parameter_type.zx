@@ -33,10 +33,7 @@ import wrapper from "./wrapper"
 
 import type { State, Node as Output } from "./model"
 
-export type Input = {
-    state: State,
-    name: string
-}
+export type Input = { state: State, name: string }
 
 export default function (in: Input): Output {
     if (in.name == path_name) {
@@ -44,61 +41,31 @@ export default function (in: Input): Output {
     }
 
     if (in.name == out_name) {
-        const dst = identifier({
-            state: in.state.context,
-            name: dst_name.bytes
-        })
+        const dst = identifier({ state: in.state.context, name: dst_name.bytes })
 
-        const value = pointer({
-            state: dst.state,
-            value: dst.id
-        })
+        const value = pointer({ state: dst.state, value: dst.id })
 
-        return {
-            state: {
-                ...in.state,
-                context: value.state
-            },
-            id: value.id
-        }
+        return { state: { ...in.state, context: value.state }, id: value.id }
     }
 
     if (in.name == allocator_name) {
         const value = imported({
             state: in.state.context,
             module: standard_name,
-            path: [
-                mem_name,
-                allocator_type_name
-            ]
+            path: [mem_name, allocator_type_name]
         })
 
-        return {
-            state: {
-                ...in.state,
-                context: value.state
-            },
-            id: value.id
-        }
+        return { state: { ...in.state, context: value.state }, id: value.id }
     }
 
     if (in.name == elem_align_name) {
         const value = imported({
             state: in.state.context,
             module: standard_name,
-            path: [
-                mem_name,
-                alignment_type_name
-            ]
+            path: [mem_name, alignment_type_name]
         })
 
-        return {
-            state: {
-                ...in.state,
-                context: value.state
-            },
-            id: value.id
-        }
+        return { state: { ...in.state, context: value.state }, id: value.id }
     }
 
     if (in.name == ptr_name) {
@@ -115,13 +82,7 @@ export default function (in: Input): Output {
             value: in.state.symbols.element
         })
 
-        return {
-            state: {
-                ...in.state,
-                context: value.state
-            },
-            id: value.id
-        }
+        return { state: { ...in.state, context: value.state }, id: value.id }
     }
 
     const is_anytype = (
@@ -136,13 +97,7 @@ export default function (in: Input): Output {
             value: ExpressionsPrimitive.Anytype
         })
 
-        return {
-            state: {
-                ...in.state,
-                context: value.state
-            },
-            id: value.id
-        }
+        return { state: { ...in.state, context: value.state }, id: value.id }
     }
 
     const id = match in.name {
@@ -156,8 +111,5 @@ export default function (in: Input): Output {
         _ => in.state.symbols.size
     }
 
-    return {
-        state: in.state,
-        id
-    }
+    return { state: in.state, id }
 }

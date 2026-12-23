@@ -40,10 +40,7 @@ export default function (in: Input): Output {
         }
 
         return {
-            frame: {
-                ...in.frame,
-                arm: in.frame.arm + 1
-            },
+            frame: { ...in.frame, arm: in.frame.arm + 1 },
             child: null,
             value: null,
             list: null,
@@ -53,11 +50,7 @@ export default function (in: Input): Output {
 
     const empty: ScalarLiteral[] = []
 
-    const built = loop({
-        index: 0,
-        items: empty,
-        message: ""
-    }, {
+    const built = loop({ index: 0, items: empty, message: "" }, {
         while: state => state.message.is_empty && state.index < count,
         next: state => {
             const elem_id = expressions.extra[lhs + state.index]

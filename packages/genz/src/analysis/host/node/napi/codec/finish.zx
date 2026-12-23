@@ -39,64 +39,24 @@ export default function (in: Input): Output {
         env_name,
         bridge_name,
         value_name
-    ], _ => [
-        env_name,
-        cache_name,
-        value_name
-    ] }
+    ], _ => [env_name, cache_name, value_name] }
 
     const allocator = path({
         state: in.tree.ast.context,
-        path: [
-            std_name,
-            mem_name,
-            allocator_type
-        ]
+        path: [std_name, mem_name, allocator_type]
     })
 
-    const env = path({
-        state: allocator.state,
-        path: [
-            api_name,
-            env_type
-        ]
-    })
+    const env = path({ state: allocator.state, path: [api_name, env_type] })
+    const bridge_type = path({ state: env.state, path: [api_name, read_bridge_type] })
+    const cache_base = path({ state: bridge_type.state, path: [api_name, cache_type] })
 
-    const bridge_type = path({
-        state: env.state,
-        path: [
-            api_name,
-            read_bridge_type
-        ]
-    })
+    const cache_type_node = pointer({ state: cache_base.state, value: cache_base.id })
 
-    const cache_base = path({
-        state: bridge_type.state,
-        path: [
-            api_name,
-            cache_type
-        ]
-    })
-
-    const cache_type_node = pointer({
-        state: cache_base.state,
-        value: cache_base.id
-    })
-
-    const value = path({
-        state: cache_type_node.state,
-        path: [
-            api_name,
-            value_type
-        ]
-    })
+    const value = path({ state: cache_type_node.state, path: [api_name, value_type] })
 
     const target = identifier({
         state: value.state,
-        name: name({
-            prefix: type_prefix,
-            id: in.source.id
-        })
+        name: name({ prefix: type_prefix, id: in.source.id })
     })
 
     const types = match in.source.reading { true => [
@@ -104,28 +64,17 @@ export default function (in: Input): Output {
         env.id,
         bridge_type.id,
         value.id
-    ], _ => [
-        env.id,
-        cache_type_node.id,
-        target.id
-    ] }
+    ], _ => [env.id, cache_type_node.id, target.id] }
 
     const body = close(in.tree.ast.statements)
 
     const result = errorUnion({
-        state: {
-            ...in.tree,
-            ast.context: target.state,
-            ast.statements: body.state
-        },
+        state: { ...in.tree, ast.context: target.state, ast.statements: body.state },
         payload: in.source.reading ? target.id : value.id,
         inferred: false
     })
 
-    const fields = loop({
-        fields: in.tree.ast.fields,
-        index: 0
-    }, {
+    const fields = loop({ fields: in.tree.ast.fields, index: 0 }, {
         while: current => current.index < names.length,
         next: current => {
             current.fields = field({

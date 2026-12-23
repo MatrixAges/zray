@@ -30,9 +30,11 @@ export default function (in: Input): Output {
     const anyopaque_t = primitive({ state: bool_t.state, value: P.Anyopaque })
     const anyopaque_ptr = pointer({ state: anyopaque_t.state, value: anyopaque_t.id })
 
-    const this_t = builtin(
-        { state: anyopaque_ptr.state, name: Builtin.This, arguments: [] }
-    )
+    const this_t = builtin({
+        state: anyopaque_ptr.state,
+        name: Builtin.This,
+        arguments: []
+    })
 
     const this_ptr = pointer({ state: this_t.state, value: this_t.id })
 
@@ -86,9 +88,11 @@ export default function (in: Input): Output {
     const req_v = identifier({ state: c_cast.state, name: "req" })
     const box_v = identifier({ state: req_v.state, name: "box" })
 
-    const req_arena = field(
-        { state: box_v.state, target: req_v.id, name: arena_name.bytes }
-    )
+    const req_arena = field({
+        state: box_v.state,
+        target: req_v.id,
+        name: arena_name.bytes
+    })
 
     const req_alloc = invoke({
         state: req_arena.state,
@@ -188,10 +192,7 @@ export default function (in: Input): Output {
         valid: with_run.context.valid && cont.valid
     }
 
-    const next_extra = {
-        ...with_run.extra,
-        ...cont.table.omit("tags", "offsets")
-    }
+    const next_extra = { ...with_run.extra, ...cont.table.omit("tags", "offsets") }
 
     return addFunction({
         state: {

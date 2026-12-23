@@ -21,48 +21,18 @@ export default function (in: Input): Output {
         name: "ptr"
     })
 
-    const ctrl_ptr = field({
-        state: entries_ptr.state,
-        target: in.ctrl_buf,
-        name: "ptr"
-    })
-
-    const slots_ptr = field({
-        state: ctrl_ptr.state,
-        target: in.slots_buf,
-        name: "ptr"
-    })
+    const ctrl_ptr = field({ state: entries_ptr.state, target: in.ctrl_buf, name: "ptr" })
+    const slots_ptr = field({ state: ctrl_ptr.state, target: in.slots_buf, name: "ptr" })
 
     const appended = appendFields({
-        state: {
-            ...in.state,
-            context: slots_ptr.state
-        },
+        state: { ...in.state, context: slots_ptr.state },
         fields: [
-            {
-                name: "entries",
-                value: entries_ptr.id
-            },
-            {
-                name: "len",
-                value: in.len
-            },
-            {
-                name: "cap",
-                value: in.cap
-            },
-            {
-                name: "ctrl",
-                value: ctrl_ptr.id
-            },
-            {
-                name: "slots",
-                value: slots_ptr.id
-            },
-            {
-                name: "bucket_mask",
-                value: in.bucket_mask
-            }
+            { name: "entries", value: entries_ptr.id },
+            { name: "len", value: in.len },
+            { name: "cap", value: in.cap },
+            { name: "ctrl", value: ctrl_ptr.id },
+            { name: "slots", value: slots_ptr.id },
+            { name: "bucket_mask", value: in.bucket_mask }
         ]
     })
 

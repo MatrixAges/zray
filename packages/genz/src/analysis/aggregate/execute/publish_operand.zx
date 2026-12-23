@@ -11,10 +11,7 @@ import { operandRows, reference } from "../binding"
 
 import type { EmitState } from "@/analysis/lower_state/emit"
 
-export type Input = {
-    emit: EmitState,
-    value: u32
-}
+export type Input = { emit: EmitState, value: u32 }
 
 export type Output = {
     emit: EmitState,
@@ -37,10 +34,7 @@ export default function (in: Input): Output {
 
     const name = bound.name
 
-    const rows = operandRows({
-        name,
-        value
-    })
+    const rows = operandRows({ name, value })
 
     const columns = bindingColumns(rows.statements)
     const start = emit.log.stmt_count
@@ -60,18 +54,12 @@ export default function (in: Input): Output {
         _ => emit
     }
 
-    const span = packSpan({
-        start,
-        len: count
-    })
+    const span = packSpan({ start, len: count })
 
     const published = emitPublish({
         state: published_binding,
         publication: {
-            effects: effects([
-                bound.serial,
-                false
-            ]),
+            effects: effects([bound.serial, false]),
             expression: {
                 source: rows.expressions,
                 ownership: AstPayloadOwnership.Borrowed

@@ -6,11 +6,7 @@ import { count, read } from "./declarations"
 
 import type { Column } from "./declarations"
 
-export type Input = {
-    production: Column,
-    development: Column,
-    count: u64
-}
+export type Input = { production: Column, development: Column, count: u64 }
 
 export type Output = {
     row: u64,
@@ -33,19 +29,13 @@ export default function (in: Input): Output {
         while: s => s.row < in.count && !s.found,
         next: s => {
             const column = s.development ? in.development : in.production
-            const length = count([
-                column,
-                s.row
-            ])
+            const length = count([column, s.row])
 
             if (s.edge == length) {
                 s.total += length
 
                 if (s.development) {
-                    const degree = length + count([
-                        in.production,
-                        s.row
-                    ])
+                    const degree = length + count([in.production, s.row])
 
                     if (degree > 1 && degree * bucket_ratio > s.capacity) {
                         s.capacity = loop(1, {
@@ -62,11 +52,7 @@ export default function (in: Input): Output {
                 s.development = !s.development
                 s.edge = 0
             } else {
-                const item = read([
-                    column,
-                    s.row,
-                    s.edge
-                ])
+                const item = read([column, s.row, s.edge])
                 const local = bytes.startsWithText(item.bytes, 0, scheme)
 
                 if (local) {

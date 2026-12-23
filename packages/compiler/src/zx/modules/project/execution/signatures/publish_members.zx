@@ -4,10 +4,7 @@ import memory from "memory"
 
 import type { Forwarded, Members, PublishedMember } from "./publication_model"
 
-export type Input = {
-    forwarded: Forwarded,
-    selected: Members
-}
+export type Input = { forwarded: Forwarded, selected: Members }
 
 export type Output = PublishedMember[]
 
@@ -18,38 +15,20 @@ export default function (in: Input): Output {
 
     const members: PublishedMember[] = match {
         own.is_null => [],
-        _ => [{
-            ...own,
-            source: ""
-        }]
+        _ => [{ ...own, source: "" }]
     }
 
-    const combined = loop({
-        row: 0,
-        members
-    }, {
+    const combined = loop({ row: 0, members }, {
         while: state => state.row < forwarded.count,
         next: state => {
             const row = state.row
 
             state.members = state.members.push({
                 name: memory.readTextColumn(forwarded.names, row, false).or_empty,
-                kind: readByte({
-                    column: forwarded.kinds,
-                    row
-                }),
-                input_type: readId({
-                    ...forwarded.inputs,
-                    row
-                }),
-                output_type: readId({
-                    ...forwarded.outputs,
-                    row
-                }),
-                has_store: readByte({
-                    column: forwarded.stores,
-                    row
-                }).is_not_zero,
+                kind: readByte({ column: forwarded.kinds, row }),
+                input_type: readId({ ...forwarded.inputs, row }),
+                output_type: readId({ ...forwarded.outputs, row }),
+                has_store: readByte({ column: forwarded.stores, row }).is_not_zero,
                 source: memory.readTextColumn(
                     forwarded.sources,
                     row,
@@ -62,10 +41,7 @@ export default function (in: Input): Output {
         return: state => state.members
     })
 
-    return loop({
-        row: 0,
-        members: combined
-    }, {
+    return loop({ row: 0, members: combined }, {
         while: state => state.row < selected.native_members.length,
         next: state => {
             state.members = state.members.push({

@@ -17,10 +17,7 @@ export type Input = {
 export type Output = bool
 
 export default function (in: Input): Output {
-    const expression = loop({
-        index: 0,
-        found: false
-    }, {
+    const expression = loop({ index: 0, found: false }, {
         while: state => !state.found && state.index < in.nodes.length,
         next: state => {
             const kind = in.nodes[state.index].kind
@@ -56,8 +53,5 @@ function overlapsFact(name: string, raw_fact: string): bool {
         _ => raw_fact
     }
 
-    return name.length <= fact.length && overlaps({
-        left: name,
-        right: fact
-    })
+    return name.length <= fact.length && overlaps({ left: name, right: fact })
 }

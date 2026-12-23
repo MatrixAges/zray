@@ -11,26 +11,14 @@ import typeName from "./name"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const env = path({
-        state: in.tree.ast.context,
-        path: [env_name]
-    })
+    const env = path({ state: in.tree.ast.context, path: [env_name] })
 
-    const value = path({
-        state: env.state,
-        path: [value_name]
-    })
+    const value = path({ state: env.state, path: [value_name] })
 
     const length = invoke({
-        state: {
-            ...in.tree,
-            ast.context: value.state
-        },
+        state: { ...in.tree, ast.context: value.state },
         path: [length_name],
-        arguments: [
-            env.id,
-            value.id
-        ],
+        arguments: [env.id, value.id],
         fallible: true
     })
 
@@ -41,33 +29,17 @@ export default function (in: Input): Output {
         mutable: false
     })
 
-    const count = path({
-        state: length.state.ast.context,
-        path: [count_name]
-    })
+    const count = path({ state: length.state.ast.context, path: [count_name] })
 
     const child_type = identifier({
         state: count.state,
-        name: typeName({
-            prefix: type_prefix,
-            id: in.child
-        })
+        name: typeName({ prefix: type_prefix, id: in.child })
     })
 
     const allocated = invoke({
-        state: {
-            ...in.tree,
-            ast.context: child_type.state,
-            ast.statements: counted
-        },
-        path: [
-            allocator_name,
-            alloc_name
-        ],
-        arguments: [
-            child_type.id,
-            count.id
-        ],
+        state: { ...in.tree, ast.context: child_type.state, ast.statements: counted },
+        path: [allocator_name, alloc_name],
+        arguments: [child_type.id, count.id],
         fallible: true
     })
 

@@ -16,18 +16,11 @@
         <If on={$in.pending.existing.is_not_null}>
             <Call
                 fn="existing"
-                in={{
-                    emit: $in.emit,
-                    ...$in.pending.existing,
-                    value: $in.receipt.root
-                }}
+                in={{ emit: $in.emit, ...$in.pending.existing, value: $in.receipt.root }}
             />
 
             <Return
-                value={{
-                    emit: $ctx.existing.emit,
-                    value: $ctx.existing.conversion
-                }}
+                value={{ emit: $ctx.existing.emit, value: $ctx.existing.conversion }}
             />
 
             <Else>
@@ -77,10 +70,7 @@
                                         <If on={$in.pending.operand.is_not_null}>
                                             <Call
                                                 fn="join_call"
-                                                in={[
-                                                    $in.pending.operand,
-                                                    $in.receipt
-                                                ]}
+                                                in={[$in.pending.operand, $in.receipt]}
                                             />
 
                                             <Return
@@ -137,10 +127,7 @@
             <Call fn="object_operand" in={$in.receipt} />
 
             <Return
-                value={{
-                    emit: $in.emit,
-                    value: $ctx.object_operand
-                }}
+                value={{ emit: $in.emit, value: $ctx.object_operand }}
             />
         </Else>
     </If>

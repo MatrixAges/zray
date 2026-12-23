@@ -8,28 +8,13 @@ import readString from "./read_string"
 
 import type { JsonMember } from "../model"
 
-export type Source = {
-    raw: u8[],
-    indexes: u32[],
-    count: u64
-}
+export type Source = { raw: u8[], indexes: u32[], count: u64 }
 
-export type Input = {
-    source: Source,
-    pos: u64,
-    depth: u64
-}
+export type Input = { source: Source, pos: u64, depth: u64 }
 
-export type Output = {
-    value: JsonValue,
-    next: u64
-}
+export type Output = { value: JsonValue, next: u64 }
 
-export type Frame = {
-    object: bool,
-    key: string,
-    start: u64
-}
+export type Frame = { object: bool, key: string, start: u64 }
 
 export enum Failure {
     UnexpectedEnd,
@@ -59,11 +44,10 @@ export default function parseNode(in: Input): Output {
     const first = raw[indexes[in.pos]]
     const nested = first == '[' || first == '{'
 
-    const frames: Frame[] = Array.filled(nested ? max_depth : 0, {
-        object: false,
-        key: "",
-        start: 0
-    })
+    const frames: Frame[] = Array.filled(
+        nested ? max_depth : 0,
+        { object: false, key: "", start: 0 }
+    )
 
     const items: JsonValue[] = Array.withCapacity(nested ? 256 : 0)
     const members: JsonMember[] = Array.withCapacity(nested ? 128 : 0)

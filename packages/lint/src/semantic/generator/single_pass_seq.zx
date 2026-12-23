@@ -88,10 +88,7 @@ function collectInnerRefs(args: {
     const sym_ty = req.symbol_types[sym]
     const empty_u64: u64[] = []
 
-    return loop({
-        row: 0,
-        refs: empty_u64
-    }, {
+    return loop({ row: 0, refs: empty_u64 }, {
         while: state => state.row < req.expr_kinds.length && state.refs.length <= 2,
         next: state => {
             const is_live_ref =
@@ -159,10 +156,7 @@ function hasSeqAccess(args: {
 }): bool {
     const { req, cond_span, body_span, len_ref, idx_ref } = args
 
-    const has_len = loop({
-        row: 0,
-        ok: false
-    }, {
+    const has_len = loop({ row: 0, ok: false }, {
         while: state => !state.ok && state.row < req.expr_kinds.length,
         next: state => {
             const is_len =
@@ -186,10 +180,7 @@ function hasSeqAccess(args: {
         return false
     }
 
-    return loop({
-        row: 0,
-        ok: false
-    }, {
+    return loop({ row: 0, ok: false }, {
         while: state => !state.ok && state.row < req.expr_kinds.length,
         next: state => {
             const is_idx =
@@ -204,9 +195,7 @@ function hasSeqAccess(args: {
                 if (rhs < req.expr_kinds.length && inside) {
                     const rk = req.expr_kinds[rhs]
 
-                    if (
-                        rk == ExpressionKind.Field || rk == ExpressionKind.Reference
-                    ) {
+                    if (rk == ExpressionKind.Field || rk == ExpressionKind.Reference) {
                         state.ok = true
                     }
                 }

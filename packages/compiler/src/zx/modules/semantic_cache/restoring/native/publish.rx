@@ -18,35 +18,23 @@
 
     <Call
         fn="@/zx/modules/native/publication/namespace"
-        in={{
-            published: $ctx.publish_members.namespace,
-            original: $in.namespace
-        }}
+        in={{ published: $ctx.publish_members.namespace, original: $in.namespace }}
     />
 
     <Call
         fn="@/zx/modules/native/publication/bindings"
-        in={{
-            source: $in.exported,
-            types: $in.mapping.types
-        }}
+        in={{ source: $in.exported, types: $in.mapping.types }}
     />
 
     <If on={!$ctx.bindings.valid}>
         <Return
-            value={{
-                status: Result.Status.Full
-            }}
+            value={{ status: Result.Status.Full }}
         />
     </If>
 
     <Call
         module="@/zx/analysis/semantic/merging/publication/write"
-        in={{
-            ...$in.destination,
-            delta: $in.types,
-            origins: $in.origins
-        }}
+        in={{ ...$in.destination, delta: $in.types, origins: $in.origins }}
     />
 
     <If on={$in.imports.count > $in.signatures.files.length}>

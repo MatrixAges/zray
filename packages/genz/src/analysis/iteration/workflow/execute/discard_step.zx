@@ -16,18 +16,17 @@ export default function (in: Input): Output {
     const mark = update.mark
 
     const step = evaluate({
-        state: {
-            context: initialize(emitOrigin(emit)),
-            body: { tags: [], offsets: [] }
-        },
+        state: { context: initialize(emitOrigin(emit)), body: { tags: [], offsets: [] } },
         value: update.value,
         discard: true
     })
 
     const marked = match {
-        mark.is_not_null => assignment(
-            { state: step, target: mark.target, value: mark.value }
-        ),
+        mark.is_not_null => assignment({
+            state: step,
+            target: mark.target,
+            value: mark.value
+        }),
         _ => step
     }
 

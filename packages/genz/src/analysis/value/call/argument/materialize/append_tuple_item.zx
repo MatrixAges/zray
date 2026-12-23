@@ -5,30 +5,17 @@ import type { EmitState } from "@/analysis/lower_state/emit"
 import type { BorrowedOperand } from "../borrow/model"
 import type { TupleCursor } from "./model"
 
-export type Input = {
-    emit: EmitState,
-    cursor: TupleCursor,
-    value: BorrowedOperand
-}
+export type Input = { emit: EmitState, cursor: TupleCursor, value: BorrowedOperand }
 
-export type Output = {
-    emit: EmitState,
-    cursor: TupleCursor
-}
+export type Output = { emit: EmitState, cursor: TupleCursor }
 
 export default function (in: Input): Output {
     const { cursor, value } = in
     const { source } = cursor
 
-    const bound = publishOperand({
-        emit: in.emit,
-        value: value.root
-    })
+    const bound = publishOperand({ emit: in.emit, value: value.root })
 
-    const tail: StatementSpan[] = [
-        value.last,
-        bound.span
-    ]
+    const tail: StatementSpan[] = [value.last, bound.span]
 
     const parts = match {
         value.parts.is_empty => tail,

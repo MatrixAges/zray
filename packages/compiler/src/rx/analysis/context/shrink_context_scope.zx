@@ -1,14 +1,9 @@
-export type Input = {
-    depths: u64[],
-    limit: u64
-}
+export type Input = { depths: u64[], limit: u64 }
 
 export type Output = u64
 
 export default function (in: Input): Output {
-    return loop({
-        len: in.depths.length
-    }, {
+    return loop({ len: in.depths.length }, {
         while: st => st.len.is_not_zero && in.depths[st.len - 1] > in.limit,
         next: st => {
             st.len -= 1

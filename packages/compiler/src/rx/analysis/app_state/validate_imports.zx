@@ -15,14 +15,9 @@ import unquote from "./unquote"
 import type { Diagnostic, Span } from "@/zx/frontend/lexer"
 import type { Output as Parsed } from "@/zx/frontend/parser/app_state/model"
 
-export type Input = {
-    source: u8[],
-    parsed: Parsed
-}
+export type Input = { source: u8[], parsed: Parsed }
 
-export type Output = {
-    diagnostic?: Diagnostic
-}
+export type Output = { diagnostic?: Diagnostic }
 
 export default function (in: Input): Output {
     const { source, parsed } = in
@@ -94,9 +89,7 @@ export default function (in: Input): Output {
 
                                 if (api.is_not_null) {
                                     if (api == StateApi.CreateState) {
-                                        inner.states = inner.states.push(
-                                            local_span
-                                        ).value
+                                        inner.states = inner.states.push(local_span).value
                                     } else if (api == StateApi.CreateSelector) {
                                         inner.selectors =
                                             inner.selectors.push(local_span).value
@@ -117,9 +110,7 @@ export default function (in: Input): Output {
                                         inner.refs = inner.refs.push(local_span).value
                                     } else if (api == StateApi.CreateListener) {
                                         inner.listeners =
-                                            inner.listeners.push(
-                                                local_span
-                                            ).value
+                                            inner.listeners.push(local_span).value
                                     }
                                 }
                             }
@@ -148,73 +139,93 @@ export default function (in: Input): Output {
         return { diagnostic: scan.diagnostic }
     }
 
-    const slice_diag = checkList(source, scan.states, {
-        callees: parsed.slices.map(s => s.callee).value,
-        api: StateApi.CreateState
-    })
+    const slice_diag = checkList(
+        source,
+        scan.states,
+        { callees: parsed.slices.map(s => s.callee).value, api: StateApi.CreateState }
+    )
 
     if (slice_diag.is_not_null) {
         return { diagnostic: slice_diag }
     }
 
-    const sel_diag = checkList(source, scan.selectors, {
-        callees: parsed.selectors.map(s => s.callee).value,
-        api: StateApi.CreateSelector
-    })
+    const sel_diag = checkList(
+        source,
+        scan.selectors,
+        {
+            callees: parsed.selectors.map(s => s.callee).value,
+            api: StateApi.CreateSelector
+        }
+    )
 
     if (sel_diag.is_not_null) {
         return { diagnostic: sel_diag }
     }
 
-    const act_diag = checkList(source, scan.actions, {
-        callees: parsed.actions.map(s => s.callee).value,
-        api: StateApi.CreateAction
-    })
+    const act_diag = checkList(
+        source,
+        scan.actions,
+        { callees: parsed.actions.map(s => s.callee).value, api: StateApi.CreateAction }
+    )
 
     if (act_diag.is_not_null) {
         return { diagnostic: act_diag }
     }
 
-    const adap_diag = checkList(source, scan.adapters, {
-        callees: parsed.adapters.map(s => s.callee).value,
-        api: StateApi.CreateAdapter
-    })
+    const adap_diag = checkList(
+        source,
+        scan.adapters,
+        {
+            callees: parsed.adapters.map(s => s.callee).value,
+            api: StateApi.CreateAdapter
+        }
+    )
 
     if (adap_diag.is_not_null) {
         return { diagnostic: adap_diag }
     }
 
-    const ctx_diag = checkList(source, scan.contexts, {
-        callees: parsed.contexts.map(s => s.callee).value,
-        api: StateApi.CreateContext
-    })
+    const ctx_diag = checkList(
+        source,
+        scan.contexts,
+        {
+            callees: parsed.contexts.map(s => s.callee).value,
+            api: StateApi.CreateContext
+        }
+    )
 
     if (ctx_diag.is_not_null) {
         return { diagnostic: ctx_diag }
     }
 
-    const root_diag = checkList(source, scan.roots, {
-        callees: parsed.roots.map(s => s.callee).value,
-        api: StateApi.ConfigureState
-    })
+    const root_diag = checkList(
+        source,
+        scan.roots,
+        { callees: parsed.roots.map(s => s.callee).value, api: StateApi.ConfigureState }
+    )
 
     if (root_diag.is_not_null) {
         return { diagnostic: root_diag }
     }
 
-    const ref_diag = checkList(source, scan.refs, {
-        callees: parsed.refs.map(s => s.callee).value,
-        api: StateApi.CreateRef
-    })
+    const ref_diag = checkList(
+        source,
+        scan.refs,
+        { callees: parsed.refs.map(s => s.callee).value, api: StateApi.CreateRef }
+    )
 
     if (ref_diag.is_not_null) {
         return { diagnostic: ref_diag }
     }
 
-    const lst_diag = checkList(source, scan.listeners, {
-        callees: parsed.listeners.map(s => s.callee).value,
-        api: StateApi.CreateListener
-    })
+    const lst_diag = checkList(
+        source,
+        scan.listeners,
+        {
+            callees: parsed.listeners.map(s => s.callee).value,
+            api: StateApi.CreateListener
+        }
+    )
 
     return { diagnostic: lst_diag }
 }

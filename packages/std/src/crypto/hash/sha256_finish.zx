@@ -8,21 +8,14 @@ export type Input = Sha256Ctx
 export type Output = Digest32
 
 export default function sha256Finish(in: Input): Output {
-    const padded = sha256PutByte({
-        buf: in.buf,
-        pos: in.used,
-        byte: 0x80
-    })
+    const padded = sha256PutByte({ buf: in.buf, pos: in.used, byte: 0x80 })
 
     const bits = in.total *% 8
     const hi = (bits >> 32).try_u32.or_zero
     const lo = (bits & 0xffffffff).try_u32.or_zero
 
     if (in.used >= 56) {
-        const mid = sha256Compress({
-            state: in.state,
-            block: padded
-        })
+        const mid = sha256Compress({ state: in.state, block: padded })
 
         return sha256Compress({
             state: mid,
@@ -47,12 +40,5 @@ export default function sha256Finish(in: Input): Output {
         })
     }
 
-    return sha256Compress({
-        state: in.state,
-        block: {
-            ...padded,
-            w14: hi,
-            w15: lo
-        }
-    })
+    return sha256Compress({ state: in.state, block: { ...padded, w14: hi, w15: lo } })
 }

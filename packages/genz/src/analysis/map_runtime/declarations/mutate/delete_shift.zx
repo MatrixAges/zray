@@ -9,10 +9,7 @@ import deleteShiftSwap from "./delete_shift_swap"
 import type { State } from "../model"
 import type { DeleteIds } from "./delete_prep"
 
-export type Input = {
-    ids: DeleteIds,
-    state: State
-}
+export type Input = { ids: DeleteIds, state: State }
 
 export type Output = {
     state: State,
@@ -29,10 +26,7 @@ export default function (in: Input): Output {
     const { env } = ids
     const { symbols } = env.state
 
-    const swap = deleteShiftSwap({
-        ids,
-        state: in.state
-    })
+    const swap = deleteShiftSwap({ ids, state: in.state })
 
     const dist_cur = deleteDist({
         state: swap.state,
@@ -82,16 +76,9 @@ export default function (in: Input): Output {
         right: swap.dhole_id
     })
 
-    const bshift_start = stmtPos({
-        ...dist_hole.state,
-        context: dcur_ge.state
-    })
+    const bshift_start = stmtPos({ ...dist_hole.state, context: dcur_ge.state })
 
-    const b1 = binding({
-        state: dcur_ge.state,
-        name: "slot",
-        value: slots_cur.id
-    })
+    const b1 = binding({ state: dcur_ge.state, name: "slot", value: slots_cur.id })
 
     const b2 = binding({
         state: b1,
@@ -115,10 +102,7 @@ export default function (in: Input): Output {
     })
 
     const b5 = branchStmt({
-        state: {
-            ...dist_hole.state,
-            context: b4
-        },
+        state: { ...dist_hole.state, context: b4 },
         condition: dcur_ge.id,
         yes_start: swap.shift_start,
         yes_count: swap.shift_count,
@@ -126,17 +110,9 @@ export default function (in: Input): Output {
         no_count: 0
     })
 
-    const b6 = assignment({
-        state: b5.context,
-        target: ids.cur_id,
-        value: next_cur.id
-    })
+    const b6 = assignment({ state: b5.context, target: ids.cur_id, value: next_cur.id })
 
-    const after_bshift: State = {
-        ...b5,
-        context: b6,
-        valid: b5.valid && b6.valid
-    }
+    const after_bshift: State = { ...b5, context: b6, valid: b5.valid && b6.valid }
 
     const bshift_count = stmtPos(after_bshift) - bshift_start
 

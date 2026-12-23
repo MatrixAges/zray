@@ -17,15 +17,9 @@ export default function (in: Input): Output {
         stride: width
     }
 
-    const b: ReadColumn = {
-        ...a,
-        bytes: right
-    }
+    const b: ReadColumn = { ...a, bytes: right }
 
-    return loop({
-        row: 0,
-        equal: left.length == right.length
-    }, {
+    return loop({ row: 0, equal: left.length == right.length }, {
         while: state => state.equal && state.row < count,
         next: state => {
             state.equal = readColumnOptionalU32(a, state.row) ==

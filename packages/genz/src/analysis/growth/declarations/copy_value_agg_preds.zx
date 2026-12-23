@@ -42,17 +42,9 @@ export default function (in: Input): Output {
     const p = structPreds(in)
     const ctx = p.state.context
 
-    const union_lit = text({
-        state: ctx,
-        kind: K.EnumLiteral,
-        value: "union"
-    })
+    const union_lit = text({ state: ctx, kind: K.EnumLiteral, value: "union" })
 
-    const entry_txt = text({
-        state: union_lit.state,
-        kind: K.String,
-        value: "Entry"
-    })
+    const entry_txt = text({ state: union_lit.state, kind: K.String, value: "Entry" })
 
     const mask_txt = text({
         state: entry_txt.state,
@@ -63,19 +55,13 @@ export default function (in: Input): Output {
     const has_entry = builtin({
         state: mask_txt.state,
         name: F.HasDecl,
-        arguments: [
-            p.dst,
-            entry_txt.id
-        ]
+        arguments: [p.dst, entry_txt.id]
     })
 
     const has_mask = builtin({
         state: has_entry.state,
         name: F.HasField,
-        arguments: [
-            p.dst,
-            mask_txt.id
-        ]
+        arguments: [p.dst, mask_txt.id]
     })
 
     const map_and = binary({
@@ -85,10 +71,7 @@ export default function (in: Input): Output {
         right: has_mask.id
     })
 
-    const c_map = comptimeExpr({
-        state: map_and.state,
-        value: map_and.id
-    })
+    const c_map = comptimeExpr({ state: map_and.state, value: map_and.id })
 
     const is_union = binary({
         state: c_map.state,
@@ -97,11 +80,7 @@ export default function (in: Input): Output {
         right: union_lit.id
     })
 
-    const union_info = field({
-        state: is_union.state,
-        target: p.dst_ti,
-        name: "union"
-    })
+    const union_info = field({ state: is_union.state, target: p.dst_ti, name: "union" })
 
     const tag_type = field({
         state: union_info.state,
@@ -125,16 +104,10 @@ export default function (in: Input): Output {
         right: has_tag.id
     })
 
-    const c_union = comptimeExpr({
-        state: union_and.state,
-        value: union_and.id
-    })
+    const c_union = comptimeExpr({ state: union_and.state, value: union_and.id })
 
     return {
-        state: {
-            ...p.state,
-            context: c_union.state
-        },
+        state: { ...p.state, context: c_union.state },
         dst: p.dst,
         src: p.src,
         writable: p.writable,

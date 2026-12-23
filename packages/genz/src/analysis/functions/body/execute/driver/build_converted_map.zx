@@ -7,18 +7,12 @@ import {
 
 import type { ExpressionMap } from "@/analysis/lower_state"
 
-export type Input = {
-    slots: u64[],
-    values: u32[]
-}
+export type Input = { slots: u64[], values: u32[] }
 
 export type Output = ExpressionMap
 
 export default function (in: Input): Output {
-    return loop({
-        idx: 0,
-        map: emptyExpressionMap({})
-    }, {
+    return loop({ idx: 0, map: emptyExpressionMap({}) }, {
         while: s => s.idx < in.slots.length,
         next: s => {
             const key: u32 = integers.narrow(in.slots[s.idx])

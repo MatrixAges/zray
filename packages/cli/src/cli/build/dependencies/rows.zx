@@ -10,10 +10,7 @@ export type Input = RowWalk.Pick(
     "paths"
 )
 
-export type Output = {
-    path: string,
-    paths: string[]
-}
+export type Output = { path: string, paths: string[] }
 
 export default function (in: Input): Output {
     const { batch, roots, row } = in
@@ -28,13 +25,7 @@ export default function (in: Input): Output {
         _ => roots.cwd
     }
 
-    const path = resolvePathParts([
-        root,
-        item.path
-    ])
+    const path = resolvePathParts([root, item.path])
 
-    return {
-        path,
-        paths: in.paths.push(path).value
-    }
+    return { path, paths: in.paths.push(path).value }
 }

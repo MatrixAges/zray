@@ -34,11 +34,7 @@ export default function (in: Input): Output {
     const root_tables =
         [in.program.expressions].concat(in.program.contracts.expressions).value
 
-    const from_root = loop({
-        tables: root_tables,
-        grown: initial,
-        index: 0
-    }, {
+    const from_root = loop({ tables: root_tables, grown: initial, index: 0 }, {
         while: state => state.index < state.tables.length,
         next: state => {
             state.grown = scanTable({
@@ -124,20 +120,14 @@ export default function (in: Input): Output {
                 const out_end =
                     out_first + in.program.types.second[out_row]
 
-                state.grown = loop({
-                    grown: state.grown,
-                    pos: in_first
-                }, {
+                state.grown = loop({ grown: state.grown, pos: in_first }, {
                     while: left => left.pos < in_end,
                     next: left => {
                         const field_id = in.program.types.field_types[left.pos]
                         const field_row: u64 = field_id
 
                         if (state.built[field_row]) {
-                            const matched = loop({
-                                pos: out_first,
-                                found: false
-                            }, {
+                            const matched = loop({ pos: out_first, found: false }, {
                                 while: right => !right.found && right.pos < out_end,
                                 next: right => {
                                     right.found =
@@ -164,11 +154,7 @@ export default function (in: Input): Output {
         return: state => state.grown
     })
 
-    return loop({
-        functions: in.program.functions,
-        grown: from_boundaries,
-        fn_index: 0
-    }, {
+    return loop({ functions: in.program.functions, grown: from_boundaries, fn_index: 0 }, {
         while: state => state.fn_index < state.functions.expressions.length,
         next: state => {
             const pos = state.fn_index
@@ -196,11 +182,7 @@ export default function (in: Input): Output {
 
             const needs_state =
                 in_active ||
-                shared({
-                    types: in.program.types,
-                    input: input_id,
-                    output: output_id
-                })
+                shared({ types: in.program.types, input: input_id, output: output_id })
 
             if (threaded && needs_state) {
                 state.grown[row] = true
@@ -220,10 +202,7 @@ export default function (in: Input): Output {
 
             const contracts = state.functions.contracts[pos].expressions
 
-            state.grown = loop({
-                grown: state.grown,
-                index: 0
-            }, {
+            state.grown = loop({ grown: state.grown, index: 0 }, {
                 while: inner => inner.index < contracts.length,
                 next: inner => {
                     inner.grown = scanTable({

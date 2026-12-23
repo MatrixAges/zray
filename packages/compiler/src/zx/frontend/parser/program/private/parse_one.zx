@@ -81,11 +81,7 @@ export default function (in: Input): Output {
 
     const first_parameter = state.private_parameters.length
 
-    const params = parseParams({
-        prepared,
-        types: state.types,
-        index: name_index + 1
-    })
+    const params = parseParams({ prepared, types: state.types, index: name_index + 1 })
 
     if (params.diagnostic.message.is_not_empty) {
         return {
@@ -112,11 +108,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const ret = parseType({
-        tokens,
-        types: params.types,
-        start: params.index + 1
-    })
+    const ret = parseType({ tokens, types: params.types, start: params.index + 1 })
 
     if (ret.diagnostic.message.is_not_empty) {
         return {
@@ -210,10 +202,7 @@ export default function (in: Input): Output {
 
     const functions = state.private_functions.push({
         name: name_tok.span,
-        span: {
-            start,
-            end: body.end
-        },
+        span: { start, end: body.end },
         first_parameter,
         parameter_count: params.count,
         return_type: ret.result,

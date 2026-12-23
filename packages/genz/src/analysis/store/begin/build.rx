@@ -11,10 +11,7 @@
 
     <If on={$ctx.collect.is_empty}>
         <Return
-            value={{
-                emit: $in.emit,
-                span: null
-            }}
+            value={{ emit: $in.emit, span: null }}
         />
     </If>
 
@@ -22,10 +19,7 @@
 
     <Call
         fn="emit"
-        in={[
-            $ctx.collect,
-            $ctx.readOrigin
-        ]}
+        in={[$ctx.collect, $ctx.readOrigin]}
     />
 
     <Call fn="../rows.requireAllocation" in={$ctx.emit.valid} />
@@ -51,16 +45,10 @@
 
     <Call
         fn="../../node_headers/block/span"
-        in={[
-            $ctx.emit.body,
-            1
-        ]}
+        in={[$ctx.emit.body, 1]}
     />
 
     <Return
-        value={{
-            emit: $ctx.emitPublish.state,
-            span: $ctx.span
-        }}
+        value={{ emit: $ctx.emitPublish.state, span: $ctx.span }}
     />
 </Module>

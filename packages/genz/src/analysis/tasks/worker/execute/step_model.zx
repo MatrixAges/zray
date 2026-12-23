@@ -5,16 +5,9 @@ import type { Input as Worker } from "./model"
 import type { Input as Source } from "./task_source"
 import type { WorkerState } from "./worker_snapshot"
 
-export type Open = {
-    source: Source,
-    names: u8[][]
-}
+export type Open = { source: Source, names: u8[][] }
 
-export type Bindings = {
-    symbols: u32[],
-    names: u8[][],
-    restore: Update[]
-}
+export type Bindings = { symbols: u32[], names: u8[][], restore: Update[] }
 
 export type Prepared = {
     source: Worker.Omit("emit"),
@@ -23,10 +16,7 @@ export type Prepared = {
     bindings: Bindings
 }
 
-export type PreparedOutput = {
-    emit: EmitState,
-    prepared: Prepared
-}
+export type PreparedOutput = { emit: EmitState, prepared: Prepared }
 
 export type Body = {
     emit: EmitState,

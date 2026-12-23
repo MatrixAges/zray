@@ -20,10 +20,7 @@ export default function (in: Input): Output {
     const decl_list = decls.declarations.declarations
     const empty_seq: u64? = null
 
-    const output_seq_type = loop({
-        pos: 0,
-        found: empty_seq
-    }, {
+    const output_seq_type = loop({ pos: 0, found: empty_seq }, {
         while: cur => cur.pos < decl_list.length && cur.found.is_null,
         next: cur => {
             const decl = decl_list[cur.pos]

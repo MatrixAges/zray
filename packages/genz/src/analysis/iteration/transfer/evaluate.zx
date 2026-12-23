@@ -55,10 +55,7 @@ export default function (in: Input): Output {
         value: cleanup_value.id
     })
 
-    const ready_value = boolean({
-        state: cleanup,
-        value: true
-    })
+    const ready_value = boolean({ state: cleanup, value: true })
 
     const ready = assignment({
         state: ready_value.state,
@@ -66,16 +63,10 @@ export default function (in: Input): Output {
         value: ready_value.id
     })
 
-    const label = fresh({
-        serial: ready.serial,
-        prefix: block_prefix
-    })
+    const label = fresh({ serial: ready.serial, prefix: block_prefix })
 
     const evaluated = block({
-        state: {
-            ...ready,
-            serial: label.serial
-        },
+        state: { ...ready, serial: label.serial },
         label: label.name,
         first,
         value: in.values.result
@@ -88,9 +79,5 @@ export default function (in: Input): Output {
         no: evaluated.id
     })
 
-    return {
-        ...in,
-        context: expression.state,
-        values.root: expression.id
-    }
+    return { ...in, context: expression.state, values.root: expression.id }
 }

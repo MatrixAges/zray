@@ -11,11 +11,7 @@ export default function (in: Input): Output {
     const zero: u32 = 0
     const rebased: u32[] = tags.map(tag => zero).value
 
-    return loop({
-        index: 0,
-        bases: bases.map(base => base).value,
-        offsets: rebased
-    }, {
+    return loop({ index: 0, bases: bases.map(base => base).value, offsets: rebased }, {
         while: state => state.index < tags.length,
         next: state => {
             const byte: u64 = tags[state.index]

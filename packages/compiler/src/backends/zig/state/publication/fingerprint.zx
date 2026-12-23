@@ -35,10 +35,7 @@ export default function (in: Input): Output {
         parts: [fingerprint_prefix.bytes]
     }).push(objects_open.bytes).value
 
-    const body = loop({
-        row: first_initializer,
-        parts: initial
-    }, {
+    const body = loop({ row: first_initializer, parts: initial }, {
         while: state => state.row < imports.length,
         next: state => {
             const row = state.row
@@ -68,15 +65,9 @@ export default function (in: Input): Output {
 
     const with_process = body
         .push(requirements_open.bytes).value
-        .push(
-            io_value.bytes
-        ).value
-        .push(
-            process_field.bytes
-        ).value
-        .push(
-            process_value.bytes
-        ).value
+        .push(io_value.bytes).value
+        .push(process_field.bytes).value
+        .push(process_value.bytes).value
 
     const with_roots = match {
         in.key.root_count > 1 => appendRootsPart(with_process, in.key.roots),
@@ -97,10 +88,7 @@ export default function (in: Input): Output {
 function appendRefsPart(parts: u8[][], key: Key): u8[][] {
     const start = parts.push(",\"refs\":[").value
 
-    return loop({
-        pos: 0,
-        out: start
-    }, {
+    return loop({ pos: 0, out: start }, {
         while: cur => cur.pos < key.ref_kinds.length,
         next: cur => {
             const i = cur.pos
@@ -119,10 +107,7 @@ function appendRefsPart(parts: u8[][], key: Key): u8[][] {
 function appendRootsPart(parts: u8[][], roots: u32[]): u8[][] {
     const start = parts.push(",\"roots\":[").value
 
-    return loop({
-        pos: 0,
-        out: start
-    }, {
+    return loop({ pos: 0, out: start }, {
         while: cur => cur.pos < roots.length,
         next: cur => {
             if (cur.pos.is_positive) {

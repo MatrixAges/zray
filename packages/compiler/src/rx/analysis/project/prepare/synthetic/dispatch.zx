@@ -36,11 +36,7 @@ export default function (in: Input): Output {
     }
 
     if (action.is_null) {
-        return failure(
-            "",
-            "missing_attribute",
-            "Dispatch requires an action attribute"
-        )
+        return failure("", "missing_attribute", "Dispatch requires an action attribute")
     }
 
     const raw = action.bytes
@@ -85,11 +81,7 @@ export default function (in: Input): Output {
     }
 
     if (payload.is_null && in.has_payload) {
-        return failure(
-            "payload",
-            "contract",
-            "Dispatch action does not accept a payload"
-        )
+        return failure("payload", "contract", "Dispatch action does not accept a payload")
     }
 
     return {
@@ -106,9 +98,7 @@ export default function (in: Input): Output {
 }
 
 function failure(attribute: string, code: string, message: string): Plan {
-    return {
-        issue: { attribute, code, message }
-    }
+    return { issue: { attribute, code, message } }
 }
 
 function binding(names: string[], key: string): u64? {

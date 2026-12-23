@@ -19,13 +19,8 @@ export default function (in: Input): Output {
     const missing_optional = in.problem == "FileNotFound" && !in.required
 
     if (missing_optional && can_skip) {
-        return {
-            readiness: Readiness.Skipped
-        }
+        return { readiness: Readiness.Skipped }
     }
 
-    return {
-        readiness: Readiness.Invalid,
-        problem: in.problem
-    }
+    return { readiness: Readiness.Invalid, problem: in.problem }
 }

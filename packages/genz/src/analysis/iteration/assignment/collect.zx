@@ -23,10 +23,7 @@ export default function collect(in: Input): Output {
     const first: u64 = types.first[index]
     const count: u64 = types.second[index]
 
-    const collected = loop({
-        state: in.state,
-        index: 0
-    }, {
+    const collected = loop({ state: in.state, index: 0 }, {
         while: current => current.index < count,
         next: current => {
             const position = first + current.index
@@ -41,10 +38,7 @@ export default function collect(in: Input): Output {
                     owned: false
                 },
                 _ => {
-                    name: integer({
-                        output: [],
-                        value: current.index
-                    }),
+                    name: integer({ output: [], value: current.index }),
                     owned: true
                 }
             }

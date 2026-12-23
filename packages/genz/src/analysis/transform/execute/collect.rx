@@ -22,10 +22,7 @@
     <Call
         fn="prepare_collection"
         in={{
-            ast: {
-                ...$in.ast,
-                emit: $ctx.context.emit
-            },
+            ast: { ...$in.ast, emit: $ctx.context.emit },
             kind: $in.kind,
             result_type: $in.result_type
         }}
@@ -83,9 +80,7 @@
                     in={{
                         state: $ctx.publishSpan.emit,
                         publication: {
-                            effects: {
-                                allocation: Rows.AstAllocation.Required
-                            }
+                            effects: { allocation: Rows.AstAllocation.Required }
                         }
                     }}
                 />
@@ -95,10 +90,7 @@
                 value={{
                     emit: $ctx.task.allocator_effects.state,
                     tail: {
-                        source: {
-                            ...$in.omit("ast"),
-                            ast: $in.ast.omit("emit")
-                        },
+                        source: { ...$in.omit("ast"), ast: $in.ast.omit("emit") },
                         map: $ctx.prepare_collection.map,
                         in_place: $in.in_place,
                         needs_allocator: true,
@@ -116,10 +108,7 @@
         value={{
             emit: $ctx.publishSpan.emit,
             tail: {
-                source: {
-                    ...$in.omit("ast"),
-                    ast: $in.ast.omit("emit")
-                },
+                source: { ...$in.omit("ast"), ast: $in.ast.omit("emit") },
                 map: $ctx.prepare_collection.map,
                 in_place: $in.in_place,
                 needs_allocator:

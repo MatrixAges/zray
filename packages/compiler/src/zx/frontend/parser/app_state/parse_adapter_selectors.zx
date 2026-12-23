@@ -9,10 +9,7 @@ import parseMethodCall from "./parse_adapter_method_call"
 import type { Diagnostic, Span, Token } from "@/zx/frontend/lexer"
 import type { AdapterSelectorDecl, Cursor } from "./model"
 
-export type Input = {
-    cursor: Cursor,
-    destructured: bool
-}
+export type Input = { cursor: Cursor, destructured: bool }
 
 export type Output = Cursor
 
@@ -28,10 +25,7 @@ export default function (in: Input): Output {
     const name_tok = tokenAt(tokens, cur.index + 2)
 
     if (name_tok.kind != Kind.Identifier) {
-        return failCur(
-            cur,
-            makeDiag("syntax", name_tok.span, "expected an identifier")
-        )
+        return failCur(cur, makeDiag("syntax", name_tok.span, "expected an identifier"))
     }
 
     if (isDuplicateExport({
@@ -53,23 +47,14 @@ export default function (in: Input): Output {
         )
     }
 
-    const rhs = parseMethodCall({
-        tokens,
-        start: cur.index + 4
-    })
+    const rhs = parseMethodCall({ tokens, start: cur.index + 4 })
 
     if (rhs.diagnostic.message.is_not_empty) {
-        return {
-            ...cur,
-            diagnostic: rhs.diagnostic
-        }
+        return { ...cur, diagnostic: rhs.diagnostic }
     }
 
     const decl: AdapterSelectorDecl = {
-        span: {
-            start: tokenAt(tokens, cur.index).span.start,
-            end: rhs.end
-        },
+        span: { start: tokenAt(tokens, cur.index).span.start, end: rhs.end },
         export_name: name_tok.span,
         adapter_name: rhs.adapter,
         method_name: rhs.method,
@@ -87,16 +72,10 @@ export default function (in: Input): Output {
 function parseDestructured(cur: Cursor, tokens: Token[], source: u8[]): Output {
     const opening = tokenAt(tokens, cur.index).span.start
 
-    const items_res = parseItems({
-        cursor: cur,
-        start: cur.index + 3
-    })
+    const items_res = parseItems({ cursor: cur, start: cur.index + 3 })
 
     if (items_res.diagnostic.message.is_not_empty) {
-        return {
-            ...cur,
-            diagnostic: items_res.diagnostic
-        }
+        return { ...cur, diagnostic: items_res.diagnostic }
     }
 
     if (items_res.exports.is_empty) {
@@ -116,22 +95,13 @@ function parseDestructured(cur: Cursor, tokens: Token[], source: u8[]): Output {
         return failCur(cur, makeDiag("syntax", eq_tok.span, "expected ="))
     }
 
-    const rhs = parseMethodCall({
-        tokens,
-        start: items_res.index + 1
-    })
+    const rhs = parseMethodCall({ tokens, start: items_res.index + 1 })
 
     if (rhs.diagnostic.message.is_not_empty) {
-        return {
-            ...cur,
-            diagnostic: rhs.diagnostic
-        }
+        return { ...cur, diagnostic: rhs.diagnostic }
     }
 
-    if (!bytes.equals(
-        source.slice(rhs.method.start, rhs.method.end),
-        "getSelectors"
-    )) {
+    if (!bytes.equals(source.slice(rhs.method.start, rhs.method.end), "getSelectors")) {
         return failCur(
             cur,
             makeDiag(
@@ -142,17 +112,11 @@ function parseDestructured(cur: Cursor, tokens: Token[], source: u8[]): Output {
         )
     }
 
-    const added = loop({
-        pos: 0,
-        list: copy(cur.adapter_selectors)
-    }, {
+    const added = loop({ pos: 0, list: copy(cur.adapter_selectors) }, {
         while: s => s.pos < items_res.exports.length,
         next: s => {
             s.list = s.list.push({
-                span: {
-                    start: opening,
-                    end: rhs.end
-                },
+                span: { start: opening, end: rhs.end },
                 export_name: items_res.exports[s.pos],
                 adapter_name: rhs.adapter,
                 method_name: items_res.methods[s.pos],
@@ -194,8 +158,5 @@ function makeDiag(code: string, span: Span, message: string): Diagnostic {
 }
 
 function failCur(cur: Cursor, diag: Diagnostic): Output {
-    return {
-        ...cur,
-        diagnostic: diag
-    }
+    return { ...cur, diagnostic: diag }
 }

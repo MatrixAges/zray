@@ -26,42 +26,19 @@ export type Route = {
     timeout_ms: u32
 }
 
-export type Failure = {
-    location: u8[],
-    message: string
-}
+export type Failure = { location: u8[], message: string }
 
-export type Analysis = Request & {
-    protocol?: string,
-    limits: Limits,
-    timeout_ms: u32
-}
+export type Analysis = Request & { protocol?: string, limits: Limits, timeout_ms: u32 }
 
-export type Gateway = Prepared & {
-    owner: string
-}
+export type Gateway = Prepared & { owner: string }
 
-export type Prepared = {
-    failure?: Failure,
-    routes: Route[],
-    service_routes: u32[]
-}
+export type Prepared = { failure?: Failure, routes: Route[], service_routes: u32[] }
 
-export type Input = {
-    parts: string[],
-    groups: bool[],
-    parents: u32?[]
-}
+export type Input = { parts: string[], groups: bool[], parents: u32?[] }
 
-export type Output = {
-    lengths: u64[],
-    bytes: u64,
-    routes: u64
-}
+export type Output = { lengths: u64[], bytes: u64, routes: u64 }
 
-export type Layout = Output & {
-    paths: string[]
-}
+export type Layout = Output & { paths: string[] }
 
 export enum Issue {
     None,

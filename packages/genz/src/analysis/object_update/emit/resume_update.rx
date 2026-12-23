@@ -6,11 +6,7 @@
     <If on={$in.cursor.boxes.is_null}>
         <Call
             module="update_boxes"
-            in={{
-                emit: $in.emit,
-                cursor: $in.cursor,
-                value: $in.value
-            }}
+            in={{ emit: $in.emit, cursor: $in.cursor, value: $in.value }}
         />
 
         <Return value={$ctx.update_boxes} />
@@ -25,13 +21,7 @@
     <If on={$in.cursor.suffixes.is_null}>
         <Call
             module="update_suffix"
-            in={{
-                emit: $in.emit,
-                cursor: {
-                    ...$in.cursor,
-                    single: $in.value
-                }
-            }}
+            in={{ emit: $in.emit, cursor: { ...$in.cursor, single: $in.value } }}
         />
 
         <Return value={$ctx.update_suffix} />
@@ -39,11 +29,7 @@
 
     <Call
         module="update_selected"
-        in={{
-            emit: $in.emit,
-            cursor: $in.cursor,
-            value: $in.value
-        }}
+        in={{ emit: $in.emit, cursor: $in.cursor, value: $in.value }}
     />
 
     <Return value={$ctx.update_selected} />

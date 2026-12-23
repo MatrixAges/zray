@@ -3,36 +3,24 @@ import { resolve as resolvePath } from "@/zx/modules/path"
 import type { Observation } from "../../snapshot/records/model"
 import type { ObservedRoot, GenerationRoot } from "./paths"
 
-export type Input = {
-    roots: GenerationRoot[],
-    observed: ObservedRoot[]
-}
+export type Input = { roots: GenerationRoot[], observed: ObservedRoot[] }
 
 export type Output = Observation[]
 
 export default function (in: Input): Output {
     const facts: Observation[] = []
 
-    return loop({
-        root: 0,
-        facts
-    }, {
+    return loop({ root: 0, facts }, {
         while: state => state.root < in.roots.length,
         next: state => {
             const path = in.roots[state.root].path
             const files = in.observed[state.root].files
 
-            state.facts = loop({
-                row: 0,
-                facts: state.facts
-            }, {
+            state.facts = loop({ row: 0, facts: state.facts }, {
                 while: cursor => cursor.row < files.length,
                 next: cursor => {
                     const file = files[cursor.row]
-                    const resolved = resolvePath({
-                        root: path,
-                        path: file.relative
-                    })
+                    const resolved = resolvePath({ root: path, path: file.relative })
 
                     cursor.facts = cursor.facts.push({
                         path: resolved,

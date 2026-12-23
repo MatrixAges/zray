@@ -16,17 +16,11 @@ export type Input = {
     fork_region_count: u32[]
 }
 
-export type Output = {
-    frames: Frame[],
-    arm_pool: u32[]
-}
+export type Output = { frames: Frame[], arm_pool: u32[] }
 
 export default function (in: Input): Output {
     if (in.bucket.length <= 1) {
-        return {
-            frames: in.bucket,
-            arm_pool: in.arm_pool
-        }
+        return { frames: in.bucket, arm_pool: in.arm_pool }
     }
 
     const empty_scratch: Frame[] = []
@@ -155,10 +149,7 @@ export default function (in: Input): Output {
     })
 
     if (collapsed.bucket.length <= max_bucket_frames) {
-        return {
-            frames: collapsed.bucket,
-            arm_pool: collapsed.arm_pool
-        }
+        return { frames: collapsed.bucket, arm_pool: collapsed.arm_pool }
     }
 
     return intersect({
@@ -169,9 +160,7 @@ export default function (in: Input): Output {
 }
 
 function drainFrames (list: Frame[]): Frame[] {
-    return loop({
-        items: list
-    }, {
+    return loop({ items: list }, {
         while: s => s.items.is_not_empty,
         next: s => {
             s.items = s.items.pop().value

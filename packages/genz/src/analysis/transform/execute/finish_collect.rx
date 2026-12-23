@@ -7,15 +7,8 @@
     <Call
         module="store_collection"
         in={{
-            ast: {
-                ...$in.tail.source.ast,
-                emit: $in.emit
-            },
-            ...$in.tail.source.pick(
-                "callback",
-                "result_type",
-                "element_name"
-            ),
+            ast: { ...$in.tail.source.ast, emit: $in.emit },
+            ...$in.tail.source.pick("callback", "result_type", "element_name"),
             map: $in.tail.map,
             result: $in.tail.result
         }}
@@ -24,10 +17,7 @@
     <Call
         module="capture_element"
         in={{
-            ast: {
-                ...$in.tail.source.ast,
-                emit: $ctx.store_collection.emit
-            },
+            ast: { ...$in.tail.source.ast, emit: $ctx.store_collection.emit },
             list: $in.tail.source.source_type,
             symbol: $in.tail.source.element_symbol
         }}
@@ -113,21 +103,14 @@
             fn="rows.emitPublish"
             in={{
                 state: $ctx.append,
-                publication: {
-                    effects: {
-                        allocation: Rows.AstAllocation.Required
-                    }
-                }
+                publication: { effects: { allocation: Rows.AstAllocation.Required } }
             }}
         />
 
         <Call
             fn="finish_collection"
             in={{
-                ast: {
-                    ...$in.tail.source.ast,
-                    emit: $ctx.emitPublish.state
-                },
+                ast: { ...$in.tail.source.ast, emit: $ctx.emitPublish.state },
                 result_type: $in.tail.source.result_type,
                 result_selected: $in.tail.source.result_selected,
                 owned: $in.tail.source.scratch.is_null,
@@ -143,10 +126,7 @@
     <Call
         fn="finish_collection"
         in={{
-            ast: {
-                ...$in.tail.source.ast,
-                emit: $ctx.append
-            },
+            ast: { ...$in.tail.source.ast, emit: $ctx.append },
             result_type: $in.tail.source.result_type,
             result_selected: $in.tail.source.result_selected,
             owned: $in.tail.source.scratch.is_null,

@@ -33,21 +33,14 @@ export default function (in: Input): Output {
 
     const { tracks, release, range, limit } = in
 
-    const parsed = parseTrack({
-        version: release.version,
-        limit
-    })
+    const parsed = parseTrack({ version: release.version, limit })
 
     if (parsed.is_null) {
         return {
             action: Action.Use,
             release,
             ranges: [],
-            track: {
-                major: 0,
-                minor: 0,
-                patch: 0
-            },
+            track: { major: 0, minor: 0, patch: 0 },
             index: 0,
             need_restart: false
         }
@@ -77,10 +70,7 @@ export default function (in: Input): Output {
             selected: release
         }
 
-        set_tracks({
-            ...tracks,
-            items: tracks.items.push(entry).value
-        })
+        set_tracks({ ...tracks, items: tracks.items.push(entry).value })
 
         return {
             action: Action.Use,
@@ -110,20 +100,13 @@ export default function (in: Input): Output {
     const current = existing.selected
 
     if (current.is_not_null) {
-        const decision = accepts({
-            version: current.version,
-            range,
-            limit
-        })
+        const decision = accepts({ version: current.version, range, limit })
 
         if (decision == Decision.Accepted) {
             if (merged.length != existing.ranges.length) {
                 set_tracks({
                     ...tracks,
-                    items: tracks.items.with(index, {
-                        ...existing,
-                        ranges: merged
-                    })
+                    items: tracks.items.with(index, { ...existing, ranges: merged })
                 })
             }
 

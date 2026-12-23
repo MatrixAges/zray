@@ -55,10 +55,7 @@ export default function (in: Input): Output {
             payload: null,
             list: false,
             count: 1,
-            site: {
-                source: SpanSource.Node,
-                row: state.buf.core.parents.length
-            }
+            site: { source: SpanSource.Node, row: state.buf.core.parents.length }
         })
 
         return {
@@ -86,10 +83,7 @@ export default function (in: Input): Output {
             state,
             text,
             negative: false,
-            site: {
-                source: SpanSource.Node,
-                row: state.buf.core.parents.length
-            }
+            site: { source: SpanSource.Node, row: state.buf.core.parents.length }
         })
 
         return {
@@ -141,10 +135,7 @@ export default function (in: Input): Output {
             state,
             text,
             negative: true,
-            site: {
-                source: SpanSource.Node,
-                row: state.buf.core.parents.length
-            }
+            site: { source: SpanSource.Node, row: state.buf.core.parents.length }
         })
 
         return {
@@ -169,24 +160,14 @@ export default function (in: Input): Output {
 
     const added = appendNode([
         state,
-        {
-            kind: Kind.Unknown,
-            argument: 0,
-            members: empty_u32
-        },
-        {
-            source: SpanSource.Node,
-            row: node_row
-        }
+        { kind: Kind.Unknown, argument: 0, members: empty_u32 },
+        { source: SpanSource.Node, row: node_row }
     ])
 
     return {
         handled: true,
         state: added.state,
-        spans: {
-            ...spans,
-            nodes: spans.nodes.push(span).value
-        },
+        spans: { ...spans, nodes: spans.nodes.push(span).value },
         need_bool: false,
         need_restrict: added.id,
         restrict_row: node_row,

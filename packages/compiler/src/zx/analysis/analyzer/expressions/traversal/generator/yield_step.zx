@@ -22,18 +22,13 @@ export default function (in: Input): Output {
     const g_pos = in.frames.generators.length - 1
 
     const work = match raw_y.initialized {
-        true => yieldResumeCb({
-            work: in,
-            ywork: raw_y,
-            g_pos
-        }),
+        true => yieldResumeCb({ work: in, ywork: raw_y, g_pos }),
         _ => {
             ...in,
-            frames.yields: in.frames.yields.with(y_pos, {
-                ...raw_y,
-                initialized: true,
-                producer_val: in.value
-            })
+            frames.yields: in.frames.yields.with(
+                y_pos,
+                { ...raw_y, initialized: true, producer_val: in.value }
+            )
         }
     }
 
@@ -48,10 +43,7 @@ export default function (in: Input): Output {
         return yieldFinish(work)
     }
 
-    const stepped = loop({
-        work,
-        ywork
-    }, {
+    const stepped = loop({ work, ywork }, {
         while: cur =>
             cur.ywork.stage_idx < gframe.stages.length &&
             isPassthrough(gframe.stages[cur.ywork.stage_idx].kind),
@@ -79,10 +71,7 @@ export default function (in: Input): Output {
                         second: 0,
                         label: "",
                         children: [scalar_u64, cur.ywork.cur_type],
-                        fields: {
-                            names: [],
-                            types: []
-                        },
+                        fields: { names: [], types: [] },
                         names: []
                     },
                     span: cur.ywork.span

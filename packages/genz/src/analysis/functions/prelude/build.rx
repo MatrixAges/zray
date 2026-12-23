@@ -18,14 +18,7 @@
 
     <Call
         fn="safety"
-        in={[
-            $in,
-            {
-                ...$ctx.emitOrigin,
-                capture: null
-            },
-            $ctx.task_type.task_type
-        ]}
+        in={[$in, { ...$ctx.emitOrigin, capture: null }, $ctx.task_type.task_type]}
     />
 
     <Call module="resource" />
@@ -42,9 +35,7 @@
             fn="publication.emitPublish"
             in={{
                 state: $ctx.task_type.emit,
-                publication: {
-                    expression: $ctx.publication.expression
-                }
+                publication: { expression: $ctx.publication.expression }
             }}
         />
     </Task>
@@ -53,12 +44,7 @@
         fn="publication.emitPublish"
         in={{
             state: $ctx.task.expressions.state,
-            publication: {
-                field: {
-                    source: $ctx.finish.fields,
-                    borrow_text: true
-                }
-            }
+            publication: { field: { source: $ctx.finish.fields, borrow_text: true } }
         }}
     />
 
@@ -73,11 +59,7 @@
 
     <Call
         fn="published"
-        in={[
-            $ctx.publishSpan.emit,
-            $ctx.finish,
-            $ctx.publishSpan.span
-        ]}
+        in={[$ctx.publishSpan.emit, $ctx.finish, $ctx.publishSpan.span]}
     />
 
     <Return value={$ctx.published} />

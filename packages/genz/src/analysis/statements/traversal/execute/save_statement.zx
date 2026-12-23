@@ -9,10 +9,7 @@ export type Input = [Output, Emission?, Effects]
 export default function (in: Input): Output {
     const [current, emitted, observed] = in
 
-    const effects = setEffects([
-        current.effects,
-        observed
-    ])
+    const effects = setEffects([current.effects, observed])
 
     if (emitted.is_null) {
         return {

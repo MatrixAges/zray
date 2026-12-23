@@ -12,10 +12,7 @@ export type Output = u32[]
 export default function (in: Input): Output {
     const { bindings, offsets, binding_first } = in
 
-    return loop({
-        row: in.first,
-        tasks: in.tasks
-    }, {
+    return loop({ row: in.first, tasks: in.tasks }, {
         while: state => state.row < in.end,
         next: state => {
             const offset = offsets[state.row]

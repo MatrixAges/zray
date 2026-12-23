@@ -12,11 +12,7 @@ export type Input = [Request, Bases]
 export default function (in: Input): Output {
     const [request, bases] = in
 
-    const fields = loop({
-        context: initialize(bases),
-        fields: emptyFields({}),
-        index: 0
-    }, {
+    const fields = loop({ context: initialize(bases), fields: emptyFields({}), index: 0 }, {
         while: current => current.index < request.store_count,
         next: current => {
             const value = nullValue(current.context)
@@ -34,10 +30,7 @@ export default function (in: Input): Output {
     })
 
     return {
-        source: {
-            ...request.omit("emit"),
-            bases
-        },
+        source: { ...request.omit("emit"), bases },
         context: fields.context,
         fields: fields.fields
     }

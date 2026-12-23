@@ -12,15 +12,9 @@ import { scalar_f64, scalar_i64, scalar_u64 } from "core/type_table/const"
 import domain from "./domain"
 import { Domain } from "./model"
 
-export type Input = {
-    text: u8[],
-    negative: bool
-}
+export type Input = { text: u8[], negative: bool }
 
-export type Output = {
-    allowed: u64,
-    fallback: u32
-}
+export type Output = { allowed: u64, fallback: u32 }
 
 export default function (in: Input): Output {
     const marker: u8 =
@@ -46,8 +40,5 @@ export default function (in: Input): Output {
         _ => scalar_u64
     }
 
-    return {
-        allowed: domain(kind),
-        fallback
-    }
+    return { allowed: domain(kind), fallback }
 }

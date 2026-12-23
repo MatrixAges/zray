@@ -84,14 +84,8 @@ export default function (in: Input): Output {
     const entry_fields = appendFields({
         state: prom_val.state,
         fields: [
-            {
-                name: "key",
-                value: prom_key.id
-            },
-            {
-                name: "val",
-                value: prom_val.id
-            }
+            { name: "key", value: prom_key.id },
+            { name: "val", value: prom_val.id }
         ]
     })
 
@@ -128,17 +122,9 @@ export default function (in: Input): Output {
         value: prom_entry.id
     })
 
-    const prom_a2 = assignment({
-        state: prom_a1,
-        target: in.i,
-        value: i_next.id
-    })
+    const prom_a2 = assignment({ state: prom_a1, target: in.i, value: i_next.id })
 
-    const s6 = {
-        ...s5,
-        context: prom_a2,
-        valid: s5.valid && prom_a2.valid
-    }
+    const s6 = { ...s5, context: prom_a2, valid: s5.valid && prom_a2.valid }
 
     return {
         state: s6,

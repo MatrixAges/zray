@@ -22,10 +22,7 @@ export default function (in: Input): Output {
     const { state, payload, list, count, site } = in
 
     if (count.is_zero) {
-        return {
-            state,
-            id: payload.or_zero
-        }
+        return { state, id: payload.or_zero }
     }
 
     const extra: u64 = payload.is_null ? 1 : 0
@@ -40,10 +37,7 @@ export default function (in: Input): Output {
         list
     })
 
-    const origin = resolveSite([
-        state.meta.sites,
-        site
-    ])
+    const origin = resolveSite([state.meta.sites, site])
 
     const empty_u32: u32[] = []
     const no_storage: Storage? = null

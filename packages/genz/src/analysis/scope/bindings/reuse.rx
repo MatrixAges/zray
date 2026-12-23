@@ -5,25 +5,17 @@
 
     <Args
         in={Scope.Reuse}
-        out={{
-            emit: Emit.EmitState,
-            span: u64
-        }}
+        out={{ emit: Emit.EmitState, span: u64 }}
     />
 
     <Call
         fn="reuse_changes"
-        in={{
-            change: $in.change,
-            values: $in.values
-        }}
+        in={{ change: $in.change, values: $in.values }}
     />
 
     <Call
         fn="../../transform/execute/fresh_name"
-        in={{
-            emit: $in.emit
-        }}
+        in={{ emit: $in.emit }}
     />
 
     <Call fn="workflow.emitOrigin" in={$ctx.fresh_name.emit} />
@@ -74,9 +66,6 @@
     />
 
     <Return
-        value={{
-            emit: $ctx.emitPublish.state,
-            span: $ctx.pack_span
-        }}
+        value={{ emit: $ctx.emitPublish.state, span: $ctx.pack_span }}
     />
 </Module>

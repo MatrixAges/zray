@@ -12,17 +12,9 @@ export type Input = {
     site: SpanSite
 }
 
-export type Result = {
-    state: State,
-    child: u32,
-    reject?: Reject
-}
+export type Result = { state: State, child: u32, reject?: Reject }
 
-export type Output = {
-    state: State,
-    child: u32,
-    container: u32
-}
+export type Output = { state: State, child: u32, container: u32 }
 
 export default function (in: Input): Output {
     const child: u32 = integers.narrow(in.state.buf.core.parents.length)
@@ -34,9 +26,5 @@ export default function (in: Input): Output {
         site: in.site
     })
 
-    return {
-        state: built.state,
-        child,
-        container: built.id
-    }
+    return { state: built.state, child, container: built.id }
 }

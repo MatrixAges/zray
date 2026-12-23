@@ -120,11 +120,7 @@ function runAnchoredEnd(args: Input): Output {
     const accepted = (init_m & args.limex.accept_mask).is_not_zero
     const init_end: u64? = accepted ? args.start : null
 
-    const res = loop({
-        i: args.start,
-        m: init_m,
-        last_accept: init_end
-    }, {
+    const res = loop({ i: args.start, m: init_m, last_accept: init_end }, {
         while: s => s.i < args.text.length && s.m.is_not_zero,
         next: s => {
             s.m = stepByte64(args.limex, s.m, args.text[s.i])
@@ -154,11 +150,7 @@ function runScan(args: Input): Output {
         _ => emitInitMatches(args.limex.init_accept_patterns, base_offset, init_matches)
     }
 
-    const scan = loop({
-        i: 0,
-        mask: args.state.mask64,
-        matches: start_matches
-    }, {
+    const scan = loop({ i: 0, mask: args.state.mask64, matches: start_matches }, {
         while: s => s.i < args.text.length,
         next: s => {
             s.mask = stepByte64(args.limex, s.mask, args.text[s.i])
@@ -196,15 +188,14 @@ function runScan(args: Input): Output {
     }
 }
 
-function emitInitMatches(
-    pats: u32[],
-    offset: u64,
-    matches: SetMatch[]
-): SetMatch[] {
+function emitInitMatches(pats: u32[], offset: u64, matches: SetMatch[]): SetMatch[] {
     return loop({ k: 0, out: matches }, {
         while: s => s.k < pats.length,
         next: s => {
-            s.out = s.out.push({ pattern_id: pats[s.k], end: offset }).value
+            s.out = s.out.push({
+                pattern_id: pats[s.k],
+                end: offset
+            }).value
             s.k += 1
         },
         return: s => s.out
@@ -222,12 +213,10 @@ function drainHits(args: {
         next: s => {
             const bit = s.h.trailing_zeros
 
-            s.out = s.out.push(
-                {
-                    pattern_id: args.accept_patterns[bit],
-                    end: args.end
-                }
-            ).value
+            s.out = s.out.push({
+                pattern_id: args.accept_patterns[bit],
+                end: args.end
+            }).value
             s.h = s.h & (s.h - 1)
         },
         return: s => s.out

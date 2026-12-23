@@ -26,10 +26,7 @@ export default function (in: Input): Output {
             raw
         })
 
-        return {
-            emit: res.emit,
-            expression: res.value
-        }
+        return { emit: res.emit, expression: res.value }
     }
 
     if (source.action == ReadAction.Length || source.action == ReadAction.Index) {
@@ -41,14 +38,7 @@ export default function (in: Input): Output {
         })
     }
 
-    const opt = emitOptional({
-        emit,
-        type_expr: source.result_type,
-        value
-    })
+    const opt = emitOptional({ emit, type_expr: source.result_type, value })
 
-    return {
-        emit: opt.emit,
-        expression: opt.value
-    }
+    return { emit: opt.emit, expression: opt.value }
 }

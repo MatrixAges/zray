@@ -8,16 +8,9 @@ import sameKey from "./same_key"
 import type { Expressions } from "core/expression_table/model"
 import type { Alias, PathKey } from "./model"
 
-export type Input = {
-    expressions: Expressions,
-    aliases: Alias[],
-    id: u32
-}
+export type Input = { expressions: Expressions, aliases: Alias[], id: u32 }
 
-export type Output = {
-    key: PathKey,
-    value: u32
-}
+export type Output = { key: PathKey, value: u32 }
 
 export type Cursor = {
     id: u32,
@@ -71,10 +64,7 @@ export default function (in: Input): Output {
     }, empty)
 
     if (!root.split) {
-        return {
-            value: root.value,
-            key: root.key
-        }
+        return { value: root.value, key: root.key }
     }
 
     const routes: u64 = 32768
@@ -114,10 +104,7 @@ export default function (in: Input): Output {
 
     const agreed = !result.failed && result.offset == routes
 
-    return {
-        value: agreed ? result.value : root.value,
-        key: agreed ? result.key : empty
-    }
+    return { value: agreed ? result.value : root.value, key: agreed ? result.key : empty }
 }
 
 function resolve(input: Input, initial: Cursor, empty: PathKey): Cursor {
@@ -142,16 +129,9 @@ function resolve(input: Input, initial: Cursor, empty: PathKey): Cursor {
             if (kind == ExpressionKind.Reference && s.scope_depth.is_positive) {
                 s = localReference(expressions, s)
             } else if (kind == ExpressionKind.Reference) {
-                s.key = {
-                    ...path,
-                    valid: true,
-                    symbol: lhs
-                }
+                s.key = { ...path, valid: true, symbol: lhs }
 
-                const found = loop({
-                    pos: s.end,
-                    ok: false
-                }, {
+                const found = loop({ pos: s.end, ok: false }, {
                     while: a => !a.ok && a.pos.is_positive,
                     next: a => {
                         a.pos -= 1
@@ -161,9 +141,7 @@ function resolve(input: Input, initial: Cursor, empty: PathKey): Cursor {
                             alias.field.is_not_null && path.field_depth.is_positive &&
                             alias.field == path.field0
 
-                        a.ok = alias.symbol == lhs && (
-                            alias.field.is_null || selected
-                        )
+                        a.ok = alias.symbol == lhs && (alias.field.is_null || selected)
                     }
                 })
 
@@ -245,11 +223,7 @@ function resolve(input: Input, initial: Cursor, empty: PathKey): Cursor {
                     }
                 }
             } else if (path.field_depth.is_positive) {
-                const selected = member({
-                    expressions,
-                    id,
-                    field: path.field0
-                })
+                const selected = member({ expressions, id, field: path.field0 })
 
                 if (selected.is_null) {
                     s.done = true
@@ -272,27 +246,24 @@ function localReference(expressions: Expressions, current: Cursor): Cursor {
     const depth = current.scope_depth
     const symbol = expressions.lhs[current.id]
 
-    const scope = match {
-        depth == 1 => current.scope0,
-        depth == 2 => current.scope1,
-        depth == 3 => current.scope2,
+    const scope = match depth {
+        1 => current.scope0,
+        2 => current.scope1,
+        3 => current.scope2,
         _ => current.scope3
     }
 
-    const limit = match {
-        depth == 1 => current.limit0,
-        depth == 2 => current.limit1,
-        depth == 3 => current.limit2,
+    const limit = match depth {
+        1 => current.limit0,
+        2 => current.limit1,
+        3 => current.limit2,
         _ => current.limit3
     }
 
     const first: u64 = expressions.lhs[scope]
     const count: u64 = expressions.rhs[scope]
 
-    const found = loop({
-        pos: limit,
-        ok: false
-    }, {
+    const found = loop({ pos: limit, ok: false }, {
         while: a => !a.ok && a.pos.is_positive,
         next: a => {
             a.pos -= 1
@@ -303,10 +274,7 @@ function localReference(expressions: Expressions, current: Cursor): Cursor {
     })
 
     if (!found.ok) {
-        return {
-            ...current,
-            scope_depth: depth - 1
-        }
+        return { ...current, scope_depth: depth - 1 }
     }
 
     const id = expressions.extra[first + 1 + count + found.pos]

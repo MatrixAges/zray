@@ -23,10 +23,7 @@ export default function (in: Input): Output {
     })
 
     if (inferred.state.diagnostic.message.is_not_empty) {
-        return {
-            ...in,
-            state: inferred.state
-        }
+        return { ...in, state: inferred.state }
     }
 
     const built = types({
@@ -40,10 +37,7 @@ export default function (in: Input): Output {
     })
 
     if (built.state.diagnostic.message.is_not_empty) {
-        return {
-            ...in,
-            state: built.state
-        }
+        return { ...in, state: built.state }
     }
 
     const entered = callback({
@@ -55,10 +49,7 @@ export default function (in: Input): Output {
     })
 
     if (entered.state.diagnostic.message.is_not_empty) {
-        return {
-            ...in,
-            state: entered.state
-        }
+        return { ...in, state: entered.state }
     }
 
     const updated_frame = {

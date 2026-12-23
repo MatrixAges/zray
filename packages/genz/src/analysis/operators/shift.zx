@@ -6,10 +6,7 @@ import type { Node as Output } from "../../ast/context"
 import type { State as Input } from "./model"
 
 export default function (in: Input): Output {
-    const prim = primitive({
-        state: in.context,
-        value: in.policy.shift_width
-    })
+    const prim = primitive({ state: in.context, value: in.policy.shift_width })
 
     const trunc = builtin({
         state: prim.state,
@@ -20,10 +17,7 @@ export default function (in: Input): Output {
     const cast = builtin({
         state: trunc.state,
         name: ExpressionsBuiltinName.As,
-        arguments: [
-            prim.id,
-            trunc.id
-        ]
+        arguments: [prim.id, trunc.id]
     })
 
     return binary({

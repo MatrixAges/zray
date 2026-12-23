@@ -14,27 +14,16 @@ export type Input = {
 
 export default function (in: Input): Output {
     if (in.start.is_zero) {
-        return {
-            start: 0,
-            end: 0,
-            count: 0
-        }
+        return { start: 0, end: 0, count: 0 }
     }
 
-    const span = vector({
-        source: in.source,
-        start: in.start,
-        width: in.stride
-    })
+    const span = vector({ source: in.source, start: in.start, width: in.stride })
 
     if (in.trusted) {
         return span
     }
 
-    const valid = loop({
-        offset: span.start,
-        valid: true
-    }, {
+    const valid = loop({ offset: span.start, valid: true }, {
         while: state => state.valid && state.offset < span.end,
         next: state => {
             const end = state.offset + in.stride
@@ -47,8 +36,5 @@ export default function (in: Input): Output {
         return: state => state.valid
     })
 
-    return {
-        ...span,
-        end: valid ? span.end : 0
-    }
+    return { ...span, end: valid ? span.end : 0 }
 }

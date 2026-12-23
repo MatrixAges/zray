@@ -25,11 +25,7 @@ export type Input = {
     body: ActiveBody
 }
 
-export type Output = {
-    lower: LowerState,
-    frames: FrameStack,
-    next: NextAction
-}
+export type Output = { lower: LowerState, frames: FrameStack, next: NextAction }
 
 export default function (in: Input): Output {
     switch (in.next.tag_name) {
@@ -86,10 +82,7 @@ export default function (in: Input): Output {
                     frames: pushKind(in.frames, FrameKind.FinishTerm, vm.id),
                     next: NextAction.StartRegular({
                         id: vm.id,
-                        mode: {
-                            ...emptyMode({}),
-                            value_mode: vm.value_mode
-                        },
+                        mode: { ...emptyMode({}), value_mode: vm.value_mode },
                         has_transform: false
                     })
                 }),
@@ -229,11 +222,7 @@ function startExpr(
     return {
         lower: req.lower,
         frames: pushKind(req.frames, FrameKind.FinishTerm, id),
-        next: NextAction.StartRegular({
-            id,
-            mode: emptyMode({}),
-            has_transform: false
-        })
+        next: NextAction.StartRegular({ id, mode: emptyMode({}), has_transform: false })
     }
 }
 

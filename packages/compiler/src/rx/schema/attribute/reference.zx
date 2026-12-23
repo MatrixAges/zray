@@ -50,10 +50,7 @@ export default function (in: Input): Output {
     }
 
     if (in.policy == Policy.Type || in.policy == Policy.Field) {
-        if (!identifier({
-            name: in.identifier,
-            allow_dollar: true
-        })) {
+        if (!identifier({ name: in.identifier, allow_dollar: true })) {
             return in.policy == Policy.Type ? Issue.TypeAlias : Issue.FieldName
         }
     }
@@ -77,10 +74,7 @@ function isStandardSpecifier(raw: u8[]): bool {
         return false
     }
 
-    return loop({
-        index: 4,
-        valid: true
-    }, {
+    return loop({ index: 4, valid: true }, {
         while: s => s.valid && s.index < raw.length,
         next: s => {
             const byte = raw[s.index]

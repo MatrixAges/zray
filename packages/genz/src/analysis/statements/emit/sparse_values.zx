@@ -1,37 +1,21 @@
 import type { Edit, Change, LoweredColumn } from "../../store/transaction"
 
-export type Input = {
-    edit: Edit,
-    result: bool,
-    values: u32[]
-}
+export type Input = { edit: Edit, result: bool, values: u32[] }
 
-export type Output = {
-    columns: LoweredColumn[],
-    source: u32,
-    result?: u32
-}
+export type Output = { columns: LoweredColumn[], source: u32, result?: u32 }
 
 export default function (in: Input): Output {
     const { edit, values } = in
 
     const columns: LoweredColumn[] = []
 
-    const lowered = loop({
-        columns,
-        row: 0,
-        value: 1
-    }, {
+    const lowered = loop({ columns, row: 0, value: 1 }, {
         while: state => state.row < edit.columns.length,
         next: state => {
             const column = edit.columns[state.row]
             const empty: Change[] = []
 
-            const changes = loop({
-                changes: empty,
-                row: 0,
-                value: state.value
-            }, {
+            const changes = loop({ changes: empty, row: 0, value: state.value }, {
                 while: cursor => cursor.row < column.changes.length,
                 next: cursor => {
                     const indexed = column.changes[cursor.row].index.is_not_null

@@ -21,11 +21,7 @@ export default function (in: Input): Output {
     const { duplicate, default_forwarded, default_native } = selection
 
     const own: Member? = match {
-        declared => {
-            ...declaration,
-            kind: kinds.callable,
-            name: ""
-        },
+        declared => { ...declaration, kind: kinds.callable, name: "" },
         _ => null
     }
 
@@ -34,10 +30,7 @@ export default function (in: Input): Output {
             forwarded.omit("count", "names"),
             default_forwarded
         ]),
-        _ => {
-            has_store: false,
-            invalid: false
-        }
+        _ => { has_store: false, invalid: false }
     }
 
     const native: Member? = match {
@@ -46,10 +39,7 @@ export default function (in: Input): Output {
     }
 
     const inherited: Declaration? = match {
-        source.ports.is_not_null => {
-            ...source.ports,
-            has_store: source.has_store
-        },
+        source.ports.is_not_null => { ...source.ports, has_store: source.has_store },
         native.is_not_null && native.kind == kinds.callable => native.pick(
             "input_type",
             "output_type",

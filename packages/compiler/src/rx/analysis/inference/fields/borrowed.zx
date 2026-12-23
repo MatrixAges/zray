@@ -13,25 +13,15 @@ export type Graph = {
     assignments: Assignments
 }
 
-export type Input = {
-    graph: Graph,
-    result: u32
-}
+export type Input = { graph: Graph, result: u32 }
 
 export type Output = View
 
 export default function (in: Input): Output {
     const { graph, result } = in
 
-    const root = representative({
-        parents: graph.parents,
-        value: result
-    })
-
-    const shape = describe({
-        columns: graph.columns,
-        root
-    })
+    const root = representative({ parents: graph.parents, value: result })
+    const shape = describe({ columns: graph.columns, root })
 
     return {
         object: shape.pick(

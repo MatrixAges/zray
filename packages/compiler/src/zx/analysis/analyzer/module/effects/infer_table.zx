@@ -9,11 +9,7 @@ import scanBody from "./scan_body"
 import type { Complete } from "core/function_table/complete"
 import type { Tables } from "core/type_table/model"
 
-export type Input = {
-    functions: Complete,
-    prefix?: string[][],
-    tables: Tables
-}
+export type Input = { functions: Complete, prefix?: string[][], tables: Tables }
 
 export type Output = string[][]
 
@@ -24,10 +20,7 @@ export default function (in: Input): Output {
     const count = in.functions.externals.length
     const empty_rows: string[][] = []
 
-    return loop({
-        pos: 0,
-        rows: empty_rows
-    }, {
+    return loop({ pos: 0, rows: empty_rows }, {
         while: st => st.pos < count,
         next: st => {
             const ext = in.functions.externals[st.pos]
@@ -35,10 +28,7 @@ export default function (in: Input): Output {
 
             const eff = match {
                 ext.is_not_null => merge({
-                    left: externalEffects({
-                        external: in.functions.external,
-                        ext
-                    }),
+                    left: externalEffects({ external: in.functions.external, ext }),
                     right: inputEffects({
                         tables: in.tables,
                         id: in.functions.input_types[st.pos]

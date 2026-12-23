@@ -5,10 +5,7 @@ export { Kind } from "hardware_graph_host"
 
 export type { Node } from "hardware_graph_host"
 
-export type Sorts = {
-    widths: ReadColumn,
-    booleans: ReadColumn
-}
+export type Sorts = { widths: ReadColumn, booleans: ReadColumn }
 
 export type Ports = Sorts & {
     count: u64,
@@ -25,14 +22,9 @@ export type Graph = {
     safe: u64
 }
 
-export type Scan = Graph.Omit("sorts") & {
-    nodes: NodeColumns
-}
+export type Scan = Graph.Omit("sorts") & { nodes: NodeColumns }
 
-export type Walk = {
-    graph: Graph,
-    nodes: NodeColumns
-}
+export type Walk = { graph: Graph, nodes: NodeColumns }
 
 export type NodeColumns = {
     kind: ReadColumn,
@@ -46,19 +38,8 @@ export type NodeColumns = {
     signed: ReadColumn
 }
 
-export type Check = {
-    graph: Graph,
-    index: u64,
-    node: Node
-}
+export type Check = { graph: Graph, index: u64, node: Node }
 
-export type Endpoints = {
-    graph: Graph,
-    input_nodes?: u64
-}
+export type Endpoints = { graph: Graph, input_nodes?: u64 }
 
-export type Bank = {
-    graph: Graph,
-    ports: Ports,
-    output: bool
-}
+export type Bank = { graph: Graph, ports: Ports, output: bool }

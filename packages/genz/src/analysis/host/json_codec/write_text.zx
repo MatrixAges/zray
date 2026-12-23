@@ -6,19 +6,12 @@ import { write_all_name } from "./const"
 
 import type { State } from "./model"
 
-export type Input = {
-    state: State,
-    data: u8[]
-}
+export type Input = { state: State, data: u8[] }
 
 export type Output = State
 
 export default function (in: Input): Output {
-    const literal = text({
-        state: in.state.context,
-        kind: K.String,
-        value: in.data
-    })
+    const literal = text({ state: in.state.context, kind: K.String, value: in.data })
 
     const callee = field({
         state: literal.state,

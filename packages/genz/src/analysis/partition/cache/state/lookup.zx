@@ -19,9 +19,7 @@ export default function (in: Input): Output {
         next: state => {
             const newline = bytes.indexOfScalar(previous, state.start, ascii_line_feed)
             const end: u64 = newline.is_null ? previous.length : newline
-            const delimiter = loop({
-                at: state.start
-            }, {
+            const delimiter = loop({ at: state.start }, {
                 while: cursor => cursor.at < end && previous[cursor.at] != ascii_space,
                 next: cursor => {
                     cursor.at += 1

@@ -11,10 +11,7 @@ export default function (in: Input): Output {
     const fallback = selected.fallback
     const path = fallback ?? in.path
 
-    const boundary = check({
-        ...in.omit("index", "path"),
-        path
-    })
+    const boundary = check({ ...in.omit("index", "path"), path })
 
     const issue: string? = match boundary {
         Boundary.MissingOwner => missing_owner,

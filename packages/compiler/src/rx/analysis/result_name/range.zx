@@ -7,18 +7,12 @@ import { native_suffix_length, short_suffix_length } from "./const"
 
 export type Input = string
 
-export type Output = {
-    start: u64,
-    end: u64
-}
+export type Output = { start: u64, end: u64 }
 
 export default function (in: Input): Output {
     const source = in.bytes
 
-    const start = loop({
-        index: source.length,
-        start: 0
-    }, {
+    const start = loop({ index: source.length, start: 0 }, {
         while: state => state.index.is_not_zero && state.start.is_zero,
         next: state => {
             const byte = source[state.index - 1]
@@ -39,25 +33,16 @@ export default function (in: Input): Output {
         const length = end - dot
 
         const recognized = match length {
-            short_suffix_length => bytes.startsWithText(
-                source,
-                dot,
-                module_extension
-            ) || bytes.startsWithText(source, dot, rx_extension),
+            short_suffix_length => bytes.startsWithText(source, dot, module_extension) ||
+                bytes.startsWithText(source, dot, rx_extension),
             native_suffix_length => bytes.startsWithText(source, dot, native_extension),
             _ => false
         }
 
         if (recognized) {
-            return {
-                start,
-                end: dot
-            }
+            return { start, end: dot }
         }
     }
 
-    return {
-        start,
-        end
-    }
+    return { start, end }
 }

@@ -22,10 +22,7 @@ export type Input = {
 export type Output = Result
 
 export default function (in: Input): Output {
-    const bits = {
-        lo: in.lo,
-        hi: in.hi
-    }
+    const bits = { lo: in.lo, hi: in.hi }
 
     return match in.kind {
         ExpressionKind.Integer => integer({
@@ -60,10 +57,6 @@ export default function (in: Input): Output {
             metadata: in.metadata,
             optional: true
         }),
-        _ => empty({
-            table: in.table,
-            metadata: in.metadata,
-            optional: false
-        }),
+        _ => empty({ table: in.table, metadata: in.metadata, optional: false }),
     }
 }

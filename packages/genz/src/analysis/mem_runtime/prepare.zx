@@ -57,10 +57,7 @@ export default function (in: Input): Output {
     const no = boolean({ state: yes.state, value: false })
     const null_val = nullValue(no.state)
 
-    const u8_const_slice = constSlice({
-        state: null_val.state,
-        value: u8_prim.id
-    })
+    const u8_const_slice = constSlice({ state: null_val.state, value: u8_prim.id })
 
     const use_simd_id = identifier({ state: u8_const_slice.state, name: "use_simd" })
     const vec16_id = identifier({ state: use_simd_id.state, name: "Vec16" })
@@ -101,10 +98,7 @@ export default function (in: Input): Output {
     const arch = importPath({
         state: is_llvm.state,
         module: "builtin",
-        path: [
-            "cpu",
-            "arch"
-        ]
+        path: ["cpu", "arch"]
     })
 
     const endian_call = method({
@@ -137,10 +131,7 @@ export default function (in: Input): Output {
     const vec_ty = builtin({
         state: use_simd_val.state,
         name: Fn.Vector,
-        arguments: [
-            sixteen.id,
-            u8_prim.id
-        ]
+        arguments: [sixteen.id, u8_prim.id]
     })
 
     const arr_ty = fixedArray({
@@ -236,10 +227,7 @@ export default function (in: Input): Output {
     })
 
     const s_simd = addConst({
-        state: {
-            ...u8_slice.state,
-            symbols.u8_slice: u8_slice.id
-        },
+        state: { ...u8_slice.state, symbols.u8_slice: u8_slice.id },
         name: "use_simd",
         value: use_simd_val.id,
         exported: false

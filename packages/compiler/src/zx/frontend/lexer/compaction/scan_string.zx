@@ -16,10 +16,7 @@ import {
     unterminated_string
 } from "../const"
 
-export type Input = {
-    source: u8[],
-    start: u64
-}
+export type Input = { source: u8[], start: u64 }
 
 export type Output = {
     ok: bool,
@@ -52,11 +49,7 @@ export default function (in: Input): Output {
     }, {
         while: s => !s.done && s.pos < len,
         next: s => {
-            const simd_step = loop({
-                pos: s.pos,
-                hit: false,
-                non_ascii: s.non_ascii
-            }, {
+            const simd_step = loop({ pos: s.pos, hit: false, non_ascii: s.non_ascii }, {
                 while: k => !k.hit && len - k.pos >= 16,
                 next: k => {
                     const v = simd.loadVec16(source, k.pos)

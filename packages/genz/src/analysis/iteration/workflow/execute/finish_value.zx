@@ -13,10 +13,7 @@ export type Input = [
     Snapshot?
 ]
 
-export type Output = {
-    emit: LowerEmit,
-    value: u32
-}
+export type Output = { emit: LowerEmit, value: u32 }
 
 export default function (in: Input): Output {
     const [
@@ -60,10 +57,7 @@ export default function (in: Input): Output {
     }
 
     if (guard_info.is_null) {
-        return {
-            emit,
-            value
-        }
+        return { emit, value }
     }
 
     const span_res = collectAstSpans({
@@ -80,10 +74,6 @@ export default function (in: Input): Output {
         span_res.emit,
         span_res.span,
         value,
-        {
-            condition: guard_info.condition,
-            yes: value,
-            no: guard_info.fallback
-        }
+        { condition: guard_info.condition, yes: value, no: guard_info.fallback }
     ])
 }

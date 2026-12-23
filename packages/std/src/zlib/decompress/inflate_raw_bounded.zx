@@ -109,10 +109,7 @@ export default function inflateRawBounded(in: Input): Output {
 
                 if (len.is_not_zero) {
                     s.out = s.out.appendSliceAssumeCapacity(
-                        src.slice(
-                            payload_pos,
-                            end_pos
-                        )
+                        src.slice(payload_pos, end_pos)
                     )
                 }
 
@@ -173,8 +170,5 @@ export default function inflateRawBounded(in: Input): Output {
 
     const final_pos = res.in_pos - (res.bitsleft >> 3)
 
-    return {
-        bytes: res.out,
-        consumed: final_pos - in.offset
-    }
+    return { bytes: res.out, consumed: final_pos - in.offset }
 }

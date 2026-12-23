@@ -27,15 +27,8 @@ export default function (in: Input): Output {
         slots: in.state.source.mapping
     })
 
-    const ct_map = comptimeValue({
-        state: mapped.state,
-        value: mapped.id
-    })
-
-    const self_id = identifier({
-        state: ct_map.state,
-        name: self_name.bytes
-    })
+    const ct_map = comptimeValue({ state: mapped.state, value: mapped.id })
+    const self_id = identifier({ state: ct_map.state, name: self_name.bytes })
 
     const parent = field({
         state: self_id.state,
@@ -43,106 +36,29 @@ export default function (in: Input): Output {
         name: parent_name.bytes
     })
 
-    const any_t = primitive({
-        state: parent.state,
-        value: P.Anytype
-    })
+    const any_t = primitive({ state: parent.state, value: P.Anytype })
+    const bool_t = primitive({ state: any_t.state, value: P.Bool })
 
-    const bool_t = primitive({
-        state: any_t.state,
-        value: P.Bool
-    })
-
-    const la_id = identifier({
-        state: bool_t.state,
-        name: "local_apply"
-    })
-
-    const txn_id = identifier({
-        state: la_id.state,
-        name: "txn"
-    })
-
-    const conf_id = identifier({
-        state: txn_id.state,
-        name: "local_conflicts"
-    })
-
-    const red_id = identifier({
-        state: conf_id.state,
-        name: "reducer_fn"
-    })
-
-    const has_p = identifier({
-        state: red_id.state,
-        name: "has_payload"
-    })
-
-    const pay_id = identifier({
-        state: has_p.state,
-        name: "payload"
-    })
-
-    const af_id = identifier({
-        state: pay_id.state,
-        name: "apply_fn"
-    })
-
-    const ws_id = identifier({
-        state: af_id.state,
-        name: "write_slots"
-    })
-
-    const ht_id = identifier({
-        state: ws_id.state,
-        name: "has_txn"
-    })
-
-    const eff_fn_id = identifier({
-        state: ht_id.state,
-        name: "eff_fn"
-    })
-
-    const eff_hs_id = identifier({
-        state: eff_fn_id.state,
-        name: "eff_has_stores"
-    })
-
-    const eff_ui_id = identifier({
-        state: eff_hs_id.state,
-        name: "eff_uses_io"
-    })
-
-    const eff_up_id = identifier({
-        state: eff_ui_id.state,
-        name: "eff_uses_process"
-    })
-
-    const eff_al_id = identifier({
-        state: eff_up_id.state,
-        name: "eff_alloc"
-    })
-
-    const eff_ev_id = identifier({
-        state: eff_al_id.state,
-        name: "env"
-    })
-
-    const eff_io_id = identifier({
-        state: eff_ev_id.state,
-        name: "io_arg"
-    })
-
-    const eff_pr_id = identifier({
-        state: eff_io_id.state,
-        name: "proc_arg"
-    })
+    const la_id = identifier({ state: bool_t.state, name: "local_apply" })
+    const txn_id = identifier({ state: la_id.state, name: "txn" })
+    const conf_id = identifier({ state: txn_id.state, name: "local_conflicts" })
+    const red_id = identifier({ state: conf_id.state, name: "reducer_fn" })
+    const has_p = identifier({ state: red_id.state, name: "has_payload" })
+    const pay_id = identifier({ state: has_p.state, name: "payload" })
+    const af_id = identifier({ state: pay_id.state, name: "apply_fn" })
+    const ws_id = identifier({ state: af_id.state, name: "write_slots" })
+    const ht_id = identifier({ state: ws_id.state, name: "has_txn" })
+    const eff_fn_id = identifier({ state: ht_id.state, name: "eff_fn" })
+    const eff_hs_id = identifier({ state: eff_fn_id.state, name: "eff_has_stores" })
+    const eff_ui_id = identifier({ state: eff_hs_id.state, name: "eff_uses_io" })
+    const eff_up_id = identifier({ state: eff_ui_id.state, name: "eff_uses_process" })
+    const eff_al_id = identifier({ state: eff_up_id.state, name: "eff_alloc" })
+    const eff_ev_id = identifier({ state: eff_al_id.state, name: "env" })
+    const eff_io_id = identifier({ state: eff_ev_id.state, name: "io_arg" })
+    const eff_pr_id = identifier({ state: eff_io_id.state, name: "proc_arg" })
 
     const with_apply = appendMethod({
-        input: {
-            ...in,
-            state.context: eff_pr_id.state
-        },
+        input: { ...in, state.context: eff_pr_id.state },
         name: commit_apply_name.bytes,
         target: parent.id,
         path: [commit_apply_mapped_name],

@@ -3,27 +3,17 @@ import resolveBindReject from "./resolve_reject"
 import type { Span } from "@/rx/analysis/inference/graph"
 import type { BindOutcome, MergeLoop } from "./model"
 
-export type Input = {
-    loop: MergeLoop.Omit("state"),
-    out: BindOutcome
-}
+export type Input = { loop: MergeLoop.Omit("state"), out: BindOutcome }
 
 export type Output = MergeLoop
 
 export default function (in: Input): Output {
     const fallback: Span = match {
         in.loop.outputs.spans.is_not_empty => in.loop.outputs.spans[0],
-        _ => {
-            start: 0,
-            end: 0
-        }
+        _ => { start: 0, end: 0 }
     }
 
-    const res = resolveBindReject([
-        in.loop.spans,
-        in.out,
-        fallback
-    ])
+    const res = resolveBindReject([in.loop.spans, in.out, fallback])
 
     return {
         ...in.loop.omit("spans"),

@@ -10,10 +10,7 @@ export type Output = string
 export default function (in: Input): Output {
     const empty_decls: Set<string> = Set.empty()
 
-    const keep_decls = loop({
-        idx: 0,
-        decls: empty_decls
-    }, {
+    const keep_decls = loop({ idx: 0, decls: empty_decls }, {
         while: s => s.idx < in.root_decl_names.length,
         next: s => {
             s.decls = s.decls.add(in.root_decl_names[s.idx]).value
@@ -25,10 +22,7 @@ export default function (in: Input): Output {
     const empty_chunks: u8[][] = []
     const newline_sep = "\n\n"
 
-    const chunks = loop({
-        idx: 0,
-        chunks: empty_chunks
-    }, {
+    const chunks = loop({ idx: 0, chunks: empty_chunks }, {
         while: s => s.idx < in.names.length,
         next: s => {
             if (!in.exported[s.idx] || keep_decls.has(in.names[s.idx])) {

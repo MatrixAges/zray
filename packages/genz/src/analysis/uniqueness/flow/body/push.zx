@@ -4,11 +4,7 @@ import { bits_per_word } from "./const"
 
 import type { Point, Queue } from "./model"
 
-export type Input = {
-    queue: Queue,
-    first: u32[],
-    point: Point
-}
+export type Input = { queue: Queue, first: u32[], point: Point }
 
 export type Output = Queue
 
@@ -31,13 +27,9 @@ export default function (in: Input): Output {
     const pending = match {
         in.queue.count < in.queue.pending.length => in.queue.pending.with(
             in.queue.count,
-            {
-                ...in.point
-            }
+            { ...in.point }
         ),
-        _ => in.queue.pending.push({
-            ...in.point
-        }).value
+        _ => in.queue.pending.push({ ...in.point }).value
     }
 
     const visited_log = match {

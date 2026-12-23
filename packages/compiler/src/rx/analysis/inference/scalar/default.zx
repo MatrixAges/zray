@@ -11,10 +11,7 @@ import {
 
 import contains from "./contains"
 
-export type Input = {
-    allowed?: u64,
-    fallback: u32
-}
+export type Input = { allowed?: u64, fallback: u32 }
 
 export type Output = u32?
 
@@ -25,10 +22,7 @@ export default function (in: Input): Output {
         return in.fallback
     }
 
-    if (contains({
-        allowed,
-        scalar: in.fallback
-    })) {
+    if (contains({ allowed, scalar: in.fallback })) {
         return in.fallback
     }
 
@@ -43,10 +37,5 @@ export default function (in: Input): Output {
         scalar_u8
     ]
 
-    return preferred.find(
-        scalar => contains({
-            allowed,
-            scalar
-        })
-    )
+    return preferred.find(scalar => contains({ allowed, scalar }))
 }

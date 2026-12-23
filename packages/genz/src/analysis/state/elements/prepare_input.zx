@@ -5,10 +5,7 @@ import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Publication as Input } from "./execute_model"
 import type { Input as ElementInput } from "./model"
 
-export type Output = {
-    state: EmitState,
-    input: ElementInput
-}
+export type Output = { state: EmitState, input: ElementInput }
 
 export default function (in: Input): Output {
     const materialized = match {
@@ -17,11 +14,7 @@ export default function (in: Input): Output {
             type_id: in.choice.type_id,
             representation: Representation.StateType
         }),
-        _ => {
-            state: in.state,
-            id: 0,
-            valid: true
-        }
+        _ => { state: in.state, id: 0, valid: true }
     }
 
     const current = emitOrigin(materialized.state)

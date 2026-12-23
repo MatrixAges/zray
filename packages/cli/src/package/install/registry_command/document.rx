@@ -7,10 +7,7 @@
 
     <Call
         module="../registry_document/validate"
-        in={[
-            $ctx.decodeUtf8,
-            $in.limit
-        ]}
+        in={[$ctx.decodeUtf8, $in.limit]}
     />
 
     <If on={$ctx.validate.rows.is_not_null}>
@@ -24,9 +21,7 @@
             />
 
             <Return
-                value={{
-                    body: $ctx.index_json
-                }}
+                value={{ body: $ctx.index_json }}
             />
         </If>
 
@@ -53,15 +48,10 @@
 
     <Call
         fn="read_error"
-        in={[
-            $in.path,
-            $ctx.validate.error_name
-        ]}
+        in={[$in.path, $ctx.validate.error_name]}
     />
 
     <Return
-        value={{
-            diagnostic: $ctx.read_error
-        }}
+        value={{ diagnostic: $ctx.read_error }}
     />
 </Module>

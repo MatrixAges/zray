@@ -24,11 +24,7 @@ export type Input = {
     body_sym: u32
 }
 
-export type Output = {
-    syms: Symbols,
-    exprs: Expressions,
-    body_id: u32
-}
+export type Output = { syms: Symbols, exprs: Expressions, body_id: u32 }
 
 export default function (in: Input): Output {
     const adp = in.data.adapter
@@ -194,17 +190,14 @@ export default function (in: Input): Output {
         borrows: [false]
     })
 
-    return {
-        syms: key_sym.table,
-        exprs: body.table,
-        body_id: body.id
-    }
+    return { syms: key_sym.table, exprs: body.table, body_id: body.id }
 }
 
-function refNode(table: Expressions, sym_id: u32, type_id: u32): {
+function refNode(
     table: Expressions,
-    id: u32
-} {
+    sym_id: u32,
+    type_id: u32
+): { table: Expressions, id: u32 } {
     return valueExpr({
         table,
         metadata: { type_id, span_start: 0, span_end: 0 },

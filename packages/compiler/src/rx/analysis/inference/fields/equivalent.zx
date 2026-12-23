@@ -3,11 +3,7 @@ import { Action } from "./existing"
 
 import type { Output as Field } from "./existing"
 
-export type Input = {
-    target: Field,
-    source?: u32,
-    parents: u32[]
-}
+export type Input = { target: Field, source?: u32, parents: u32[] }
 
 export type Output = bool
 
@@ -18,15 +14,9 @@ export default function (in: Input): Output {
         return false
     }
 
-    const left = representative({
-        parents: in.parents,
-        value: in.target.value
-    })
+    const left = representative({ parents: in.parents, value: in.target.value })
 
-    const right = representative({
-        parents: in.parents,
-        value: source
-    })
+    const right = representative({ parents: in.parents, value: source })
 
     return left == right
 }

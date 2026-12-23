@@ -204,10 +204,7 @@ function mixU32Tail(req: {
     const lane32: u64 = bytes.readU32LeOrZero(req.data, req.pos)
     const x = req.acc ^ (lane32 *% req.prime1)
 
-    return {
-        acc: rotl(x, 23) *% req.prime2 +% req.prime3,
-        pos: req.pos + 4
-    }
+    return { acc: rotl(x, 23) *% req.prime2 +% req.prime3, pos: req.pos + 4 }
 }
 
 function rotl(x: u64, r: u64): u64 {

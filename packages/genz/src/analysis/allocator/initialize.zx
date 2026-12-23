@@ -18,15 +18,9 @@ import type { Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
     const child = parameter({
-        state: {
-            context: initialize(in.bases),
-            fields: emptyFields({})
-        },
+        state: { context: initialize(in.bases), fields: emptyFields({}) },
         name: child_name.bytes,
-        path: [
-            memory_name,
-            allocator_type_name
-        ]
+        path: [memory_name, allocator_type_name]
     })
 
     const io = match {
@@ -40,10 +34,7 @@ export default function (in: Input): Output {
 
     const mutex = standardField({
         state: io.context,
-        path: [
-            io_type_name,
-            mutex_type_name
-        ]
+        path: [io_type_name, mutex_type_name]
     })
 
     const initial = text({

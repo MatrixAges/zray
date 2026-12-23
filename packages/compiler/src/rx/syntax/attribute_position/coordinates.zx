@@ -8,10 +8,7 @@ export type Input = {
     xml_newlines: bool
 }
 
-export type Output = {
-    line: u64,
-    column: u64
-}
+export type Output = { line: u64, column: u64 }
 
 export default function (in: Input): Output {
     return loop({
@@ -40,9 +37,6 @@ export default function (in: Input): Output {
             state.previous_cr = cr
             state.index += 1
         },
-        return: state => ({
-            line: state.line,
-            column: state.column
-        })
+        return: state => ({ line: state.line, column: state.column })
     })
 }

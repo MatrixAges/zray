@@ -40,9 +40,7 @@ export default function (in: Input): Output {
     const zero = integer({ state: bool_t.state, value: 0 })
     const one = integer({ state: zero.state, value: 1 })
 
-    const s_ret = fallibleType(
-        { state: { ...in, context: one.state }, payload: in.unit }
-    )
+    const s_ret = fallibleType({ state: { ...in, context: one.state }, payload: in.unit })
 
     const st_ret = s_ret.state
 
@@ -53,24 +51,31 @@ export default function (in: Input): Output {
     const next_root_id = identifier({ state: cur_root_id.state, name: "next_root" })
     const old_epoch_id = identifier({ state: next_root_id.state, name: "old_epoch" })
 
-    const mono = text(
-        { state: old_epoch_id.state, kind: K.EnumLiteral, value: "monotonic" }
-    )
+    const mono = text({
+        state: old_epoch_id.state,
+        kind: K.EnumLiteral,
+        value: "monotonic"
+    })
 
     const rel = text({ state: mono.state, kind: K.EnumLiteral, value: "release" })
     const acq_rel = text({ state: rel.state, kind: K.EnumLiteral, value: "acq_rel" })
 
-    const root_t = identifier(
-        { state: acq_rel.state, name: published_root_type_name.bytes }
-    )
+    const root_t = identifier({
+        state: acq_rel.state,
+        name: published_root_type_name.bytes
+    })
 
-    const root_size = builtin(
-        { state: root_t.state, name: Builtin.SizeOf, arguments: [root_t.id] }
-    )
+    const root_size = builtin({
+        state: root_t.state,
+        name: Builtin.SizeOf,
+        arguments: [root_t.id]
+    })
 
-    const active_f = field(
-        { state: root_size.state, target: in.self, name: active_name.bytes }
-    )
+    const active_f = field({
+        state: root_size.state,
+        target: in.self,
+        name: active_name.bytes
+    })
 
     const sby_expr = binary({
         state: active_f.state,
@@ -79,13 +84,17 @@ export default function (in: Input): Output {
         right: old_idx_id.id
     })
 
-    const regions_f = field(
-        { state: sby_expr.state, target: in.self, name: regions_name.bytes }
-    )
+    const regions_f = field({
+        state: sby_expr.state,
+        target: in.self,
+        name: regions_name.bytes
+    })
 
-    const reg_sby = subscript(
-        { state: regions_f.state, target: regions_f.id, index: sby_id.id }
-    )
+    const reg_sby = subscript({
+        state: regions_f.state,
+        target: regions_f.id,
+        index: sby_id.id
+    })
 
     const errdefer_rst = invoke({
         state: reg_sby.state,
@@ -101,13 +110,11 @@ export default function (in: Input): Output {
         arguments: []
     })
 
-    const root_field = field(
-        {
-            state: dst_expr.state,
-            target: in.self,
-            name: published_root_field_name.bytes
-        }
-    )
+    const root_field = field({
+        state: dst_expr.state,
+        target: in.self,
+        name: published_root_field_name.bytes
+    })
 
     const cur_load = invoke({
         state: root_field.state,
@@ -140,21 +147,23 @@ export default function (in: Input): Output {
         arguments: [one.id, acq_rel.id]
     })
 
-    const live_f = field(
-        { state: ep_add.state, target: in.self, name: live_bytes_name.bytes }
-    )
+    const live_f = field({
+        state: ep_add.state,
+        target: in.self,
+        name: live_bytes_name.bytes
+    })
 
-    const dead_f = field(
-        { state: live_f.state, target: in.self, name: dead_bytes_name.bytes }
-    )
+    const dead_f = field({
+        state: live_f.state,
+        target: in.self,
+        name: dead_bytes_name.bytes
+    })
 
-    const pend_f = field(
-        {
-            state: dead_f.state,
-            target: in.self,
-            name: pending_reset_epoch_name.bytes
-        }
-    )
+    const pend_f = field({
+        state: dead_f.state,
+        target: in.self,
+        name: pending_reset_epoch_name.bytes
+    })
 
     const drain_c = invoke({
         state: pend_f.state,

@@ -2,11 +2,7 @@ import { Phase } from "./model"
 
 import type { State } from "./model"
 
-export type Input = {
-    state: State,
-    code: string,
-    message: string
-}
+export type Input = { state: State, code: string, message: string }
 
 export type Output = State
 
@@ -21,10 +17,6 @@ export default function (in: Input): Output {
     return {
         tree: in.state.tree,
         frames: in.state.frames,
-        control: {
-            ...in.state.control,
-            phase: Phase.Done,
-            diagnostic: diagnostic
-        }
+        control: { ...in.state.control, phase: Phase.Done, diagnostic: diagnostic }
     }
 }

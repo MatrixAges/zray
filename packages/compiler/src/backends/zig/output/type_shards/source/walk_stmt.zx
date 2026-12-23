@@ -5,11 +5,7 @@ import { StatementsKind } from "../../../../../genz/printer/model"
 import type { Ast } from "../../../../../genz/printer/model"
 import type { Work } from "./model"
 
-export type Input = {
-    ast: Ast,
-    stmt_row: u32,
-    work: Work
-}
+export type Input = { ast: Ast, stmt_row: u32, work: Work }
 
 export type Output = Work
 
@@ -27,10 +23,7 @@ export default function (in: Input): Output {
 
         return {
             ...work,
-            stmts: loop({
-                row: first,
-                items: work.stmts
-            }, {
+            stmts: loop({ row: first, items: work.stmts }, {
                 while: s => s.row < end,
                 next: s => {
                     s.items = s.items.push(integers.narrow(s.row)).value
@@ -47,10 +40,7 @@ export default function (in: Input): Output {
 
         return {
             ...work,
-            stmts: loop({
-                row: first,
-                items: work.stmts
-            }, {
+            stmts: loop({ row: first, items: work.stmts }, {
                 while: s => s.row < end,
                 next: s => {
                     s.items = s.items.push(integers.narrow(s.row)).value
@@ -73,16 +63,10 @@ export default function (in: Input): Output {
         }
 
         if (type_expr.is_null) {
-            return {
-                ...work,
-                exprs: work.exprs.push(value_expr).value
-            }
+            return { ...work, exprs: work.exprs.push(value_expr).value }
         }
 
-        return {
-            ...work,
-            exprs: work.exprs.push(type_expr).value.push(value_expr).value
-        }
+        return { ...work, exprs: work.exprs.push(type_expr).value.push(value_expr).value }
     }
 
     if (tag == StatementsKind.ForLoop) {
@@ -92,10 +76,7 @@ export default function (in: Input): Output {
         return {
             ...work,
             exprs: work.exprs.push(stmts.for_loop_iterable[slot]).value,
-            stmts: loop({
-                row: first,
-                items: work.stmts
-            }, {
+            stmts: loop({ row: first, items: work.stmts }, {
                 while: s => s.row < end,
                 next: s => {
                     s.items = s.items.push(integers.narrow(s.row)).value
@@ -113,10 +94,7 @@ export default function (in: Input): Output {
         return {
             ...work,
             exprs: work.exprs.push(stmts.while_loop_condition[slot]).value,
-            stmts: loop({
-                row: first,
-                items: work.stmts
-            }, {
+            stmts: loop({ row: first, items: work.stmts }, {
                 while: s => s.row < end,
                 next: s => {
                     s.items = s.items.push(integers.narrow(s.row)).value
@@ -133,10 +111,7 @@ export default function (in: Input): Output {
         const no_start: u64 = stmts.branch_no_start[slot]
         const no_end = no_start + stmts.branch_no_len[slot]
 
-        const with_yes = loop({
-            row: yes_start,
-            items: work.stmts
-        }, {
+        const with_yes = loop({ row: yes_start, items: work.stmts }, {
             while: s => s.row < yes_end,
             next: s => {
                 s.items = s.items.push(integers.narrow(s.row)).value
@@ -148,10 +123,7 @@ export default function (in: Input): Output {
         return {
             ...work,
             exprs: work.exprs.push(stmts.branch_condition[slot]).value,
-            stmts: loop({
-                row: no_start,
-                items: with_yes
-            }, {
+            stmts: loop({ row: no_start, items: with_yes }, {
                 while: s => s.row < no_end,
                 next: s => {
                     s.items = s.items.push(integers.narrow(s.row)).value
@@ -169,10 +141,7 @@ export default function (in: Input): Output {
             return work
         }
 
-        return {
-            ...work,
-            exprs: work.exprs.push(value).value
-        }
+        return { ...work, exprs: work.exprs.push(value).value }
     }
 
     return match tag {

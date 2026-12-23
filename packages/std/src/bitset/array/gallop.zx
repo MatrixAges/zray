@@ -1,13 +1,6 @@
-export type Input = {
-    items: u16[],
-    start: u64,
-    target: u16
-}
+export type Input = { items: u16[], start: u64, target: u16 }
 
-export type Output = {
-    pos: u64,
-    found: bool
-}
+export type Output = { pos: u64, found: bool }
 
 export default function gallopFind(in: Input): Output {
     if (in.start >= in.items.length) {
@@ -15,7 +8,10 @@ export default function gallopFind(in: Input): Output {
     }
 
     if (in.items[in.start] >= in.target) {
-        return { pos: in.start, found: in.items[in.start] == in.target }
+        return {
+            pos: in.start,
+            found: in.items[in.start] == in.target
+        }
     }
 
     const leaped = loop({ lo: in.start, step: 1 }, {
@@ -44,5 +40,8 @@ export default function gallopFind(in: Input): Output {
         return: s => s.lo
     })
 
-    return { pos, found: pos < in.items.length && in.items[pos] == in.target }
+    return {
+        pos,
+        found: pos < in.items.length && in.items[pos] == in.target
+    }
 }

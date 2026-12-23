@@ -31,17 +31,10 @@ export default function (in: Input): Output {
     )
 
     if (condition) {
-        return invalid({
-            work: in,
-            node: frame.node
-        })
+        return invalid({ work: in, node: frame.node })
     }
 
-    const metadata = {
-        type_id: input,
-        span_start: span.start,
-        span_end: span.end
-    }
+    const metadata = { type_id: input, span_start: span.start, span_end: span.end }
 
     const argument = match {
         frame.tuple => sequence({
@@ -63,10 +56,7 @@ export default function (in: Input): Output {
 
     const result = call({
         table: argument.table,
-        metadata: {
-            ...metadata,
-            type_id: output
-        },
+        metadata: { ...metadata, type_id: output },
         function_id,
         argument: argument.id,
         stores: resolveCallStoreSlots(in, function_id)
@@ -94,10 +84,7 @@ function resolvePorts(
         }
     }
 
-    const imported = readBinding({
-        imports: work.imports,
-        index: import_index
-    })
+    const imported = readBinding({ imports: work.imports, index: import_index })
 
     return {
         input: imported.input_type,
@@ -106,10 +93,7 @@ function resolvePorts(
     }
 }
 
-function resolveCallStoreSlots(
-    work: Work,
-    function_id: u32
-): u32[] {
+function resolveCallStoreSlots(work: Work, function_id: u32): u32[] {
     const empty_u: u32[] = []
     const self_call = work.state.local.self_function == function_id
     const fn_row: u64 = function_id
@@ -130,10 +114,7 @@ function resolveCallStoreSlots(
 
     const avail = work.state.local.stores.paths
 
-    return loop({
-        pos: 0,
-        slots: empty_u
-    }, {
+    return loop({ pos: 0, slots: empty_u }, {
         while: cur => cur.pos < callee_stores.paths.length,
         next: cur => {
             const found = avail.findIndex(p => p == callee_stores.paths[cur.pos])

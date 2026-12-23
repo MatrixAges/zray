@@ -26,20 +26,14 @@ export default function (in: Input): Output {
 
     return match kind {
         StatementsKind.Constant => binding({
-            name: {
-                ...name,
-                bytes: ByteSource.StatementConstant
-            },
+            name: { ...name, bytes: ByteSource.StatementConstant },
             type_expr: tree.constant_type_expr[row],
             value: tree.constant_value[row],
             exported: tree.constant_exported[row],
             mutable: false
         }),
         StatementsKind.Variable => binding({
-            name: {
-                ...name,
-                bytes: ByteSource.StatementVariable
-            },
+            name: { ...name, bytes: ByteSource.StatementVariable },
             type_expr: tree.variable_type_expr[row],
             value: tree.variable_value[row],
             exported: false,

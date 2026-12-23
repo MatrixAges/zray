@@ -2,20 +2,11 @@ import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Wrapper } from "@/analysis/module/workflow/execute/kind/operation"
 import type { Sequence } from "@/analysis/node_headers/block/sequence"
 
-export type Target = {
-    state: EmitState,
-    input_type: u32,
-    output_type: u32
-}
+export type Target = { state: EmitState, input_type: u32, output_type: u32 }
 
-export type Input = Target & {
-    inner: Wrapper
-}
+export type Input = Target & { inner: Wrapper }
 
-export type Arena = {
-    state: EmitState,
-    inner: Wrapper
-}
+export type Arena = { state: EmitState, inner: Wrapper }
 
 export type Publish = Arena & {
     value: u32,
@@ -37,13 +28,6 @@ export type Prepared = {
 
 export type PreparedState = Prepared.Omit("state")
 
-export type Publication = {
-    state: EmitState,
-    view: PreparedState,
-    references: u64[]
-}
+export type Publication = { state: EmitState, view: PreparedState, references: u64[] }
 
-export type Published = {
-    state: EmitState,
-    span: u64
-}
+export type Published = { state: EmitState, span: u64 }

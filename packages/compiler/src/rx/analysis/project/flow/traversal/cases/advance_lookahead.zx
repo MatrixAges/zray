@@ -8,17 +8,10 @@ export default function (in: Input): Output {
     const [cursor, fallback, label] = in
 
     if (fallback) {
-        return {
-            ...cursor,
-            position: cursor.position + 1,
-            needs_label: null
-        }
+        return { ...cursor, position: cursor.position + 1, needs_label: null }
     }
 
-    const coverage = record({
-        remaining: cursor.remaining,
-        label
-    })
+    const coverage = record({ remaining: cursor.remaining, label })
 
     return {
         ...cursor,

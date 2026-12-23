@@ -7,10 +7,7 @@ import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
     const result = match {
-        in.commit_apply.is_not_null => commitApplyValue([
-            in.context,
-            in.commit_apply
-        ]),
+        in.commit_apply.is_not_null => commitApplyValue([in.context, in.commit_apply]),
         _ => commit(in.context)
     }
 

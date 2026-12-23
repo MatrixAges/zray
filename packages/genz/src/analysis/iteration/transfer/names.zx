@@ -7,25 +7,11 @@ import type { Naming as Output } from "./model"
 export type Input = u64
 
 export default function (in: Input): Output {
-    const result = fresh({
-        serial: in,
-        prefix: result_prefix
-    })
+    const result = fresh({ serial: in, prefix: result_prefix })
 
-    const cleanup = fresh({
-        serial: result.serial,
-        prefix: cleanup_prefix
-    })
-
-    const ready = fresh({
-        serial: cleanup.serial,
-        prefix: ready_prefix
-    })
-
-    const operand = fresh({
-        serial: ready.serial,
-        prefix: operand_prefix
-    })
+    const cleanup = fresh({ serial: result.serial, prefix: cleanup_prefix })
+    const ready = fresh({ serial: cleanup.serial, prefix: ready_prefix })
+    const operand = fresh({ serial: ready.serial, prefix: operand_prefix })
 
     return {
         names: {

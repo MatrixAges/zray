@@ -5,10 +5,7 @@
 
     <If on={!$in.settings.run_application}>
         <Return
-            value={{
-                ...$in,
-                phase: Driver.Phase.Flush
-            }}
+            value={{ ...$in, phase: Driver.Phase.Flush }}
         />
     </If>
 
@@ -17,19 +14,14 @@
             value={{
                 ...$in,
                 phase: Driver.Phase.RestartInterrupt,
-                request: {
-                    operation: Driver.Operation.Interrupted
-                }
+                request: { operation: Driver.Operation.Interrupted }
             }}
         />
     </If>
 
     <If on={$in.response.checked == true}>
         <Return
-            value={{
-                ...$in,
-                phase: Driver.Phase.Done
-            }}
+            value={{ ...$in, phase: Driver.Phase.Done }}
         />
     </If>
 
@@ -37,9 +29,7 @@
         value={{
             ...$in,
             phase: Driver.Phase.RestartFlush,
-            request: {
-                operation: Driver.Operation.Flush
-            }
+            request: { operation: Driver.Operation.Flush }
         }}
     />
 </Module>

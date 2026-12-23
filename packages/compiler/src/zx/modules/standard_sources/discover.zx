@@ -20,10 +20,7 @@ export default function (in: Input): Output {
     const empty: u64[] = []
     const candidate_rows = collectStdSources(sources)
 
-    return loop({
-        meta_idx: 0,
-        discovered: empty
-    }, {
+    return loop({ meta_idx: 0, discovered: empty }, {
         while: state => state.meta_idx < catalog.meta_count,
         next: state => {
             const idx = state.meta_idx
@@ -48,10 +45,7 @@ export default function (in: Input): Output {
 function collectStdSources(sources: Sources): u64[] {
     const empty: u64[] = []
 
-    return loop({
-        row: 0,
-        rows: empty
-    }, {
+    return loop({ row: 0, rows: empty }, {
         while: state => state.row < sources.count,
         next: state => {
             const content =
@@ -72,20 +66,14 @@ function referencedInSources(
     candidate_rows: u64[],
     specifier: string
 ): bool {
-    return loop({
-        pos: 0,
-        found: false
-    }, {
+    return loop({ pos: 0, found: false }, {
         while: state => !state.found && state.pos < candidate_rows.length,
         next: state => {
             const row = candidate_rows[state.pos]
             const content =
                 memory.readTextColumn(sources.contents, row, false).or_empty
 
-            if (references({
-                source: content.bytes,
-                specifier
-            })) {
+            if (references({ source: content.bytes, specifier })) {
                 state.found = true
             }
 
@@ -96,10 +84,7 @@ function referencedInSources(
 }
 
 function configuredPackages(packages: Packages, spec: string, mod: string): bool {
-    return loop({
-        row: 0,
-        found: false
-    }, {
+    return loop({ row: 0, found: false }, {
         while: state => !state.found && state.row < packages.count,
         next: state => {
             const pkg_spec =
@@ -120,18 +105,12 @@ function configuredPackages(packages: Packages, spec: string, mod: string): bool
 }
 
 function configuredScopes(scopes: Scopes, spec: string, mod: string): bool {
-    return loop({
-        scope: 0,
-        found: false
-    }, {
+    return loop({ scope: 0, found: false }, {
         while: state => !state.found && state.scope < scopes.count,
         next: state => {
             const count = memory.listLength(scopes.pkg_specifiers, state.scope)
 
-            state.found = loop({
-                pkg: 0,
-                matched: false
-            }, {
+            state.found = loop({ pkg: 0, matched: false }, {
                 while: inner => !inner.matched && inner.pkg < count,
                 next: inner => {
                     const pkg_spec = memory.readListText(

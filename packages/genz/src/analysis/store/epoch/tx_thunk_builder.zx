@@ -87,13 +87,7 @@ export default function (in: Input): Output {
 
     const st2 = rep.state
 
-    const disc_outer = tuple({
-        state: st2.context,
-        values: [
-            rep.la_arg,
-            rep.map_arg
-        ]
-    })
+    const disc_outer = tuple({ state: st2.context, values: [rep.la_arg, rep.map_arg] })
 
     const cont = container({
         table: {
@@ -129,14 +123,8 @@ export default function (in: Input): Output {
                 },
                 valid: disc_outer.state.valid && cont.valid
             },
-            extra: {
-                ...st2.extra,
-                ...cont.table.omit("tags", "offsets")
-            },
-            statements: result({
-                state: st2_disc,
-                value: cont.id
-            })
+            extra: { ...st2.extra, ...cont.table.omit("tags", "offsets") },
+            statements: result({ state: st2_disc, value: cont.id })
         },
         name: tx_apply_thunk_name.bytes,
         names: [

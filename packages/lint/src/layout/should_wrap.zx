@@ -1,3 +1,6 @@
+import { open_call, open_list } from "./const"
+import { LayoutMode } from "./model"
+
 import type { Graph } from "./model"
 
 export type Input = {
@@ -8,7 +11,7 @@ export type Input = {
     layout: bool
 }
 
-export type Output = bool
+export type Output = LayoutMode
 
 export default function (in: Input): Output {
     const graph = in.graph
@@ -16,12 +19,28 @@ export default function (in: Input): Output {
     const partner = graph.partners[in.index]
 
     if (!in.layout || partner.is_null) {
-        return false
+        return LayoutMode.Keep
     }
 
-    if (partner <= in.index + 1 || token.block) {
-        return false
+    if (partner <= in.index || token.block) {
+        return LayoutMode.Keep
     }
+
+    if (partner == in.index + 1 && !graph.collapsible[in.index]) {
+        return LayoutMode.Keep
+    }
+
+    if (graph.forced_wraps[in.index]) {
+        return LayoutMode.Wrap
+    }
+
+    const first = in.index + 1
+    const child = graph.input.tokens[first]
+    const container = child.object || child.text == open_list || child.text == open_call
+
+    const only_child = graph.partners[first] == partner - 1
+    const outer = token.text == open_call || token.text == open_list
+    const single = outer && container && only_child
 
     const children = graph.vertical_counts[partner] > graph.vertical_counts[in.index]
 
@@ -33,9 +52,12 @@ export default function (in: Input): Output {
     const size = graph.widths[partner] - graph.widths[in.index] +
         graph.input.tokens[partner].text.length
 
+    const fits = !children && in.column + size + tail <= in.limit
+
     return match {
-        graph.forced_wraps[in.index] => true,
-        children => false,
-        _ => in.column + token.gap + size + tail > in.limit
+        fits && graph.collapsible[in.index] => LayoutMode.Collapse,
+        single => LayoutMode.Attach,
+        children || fits => LayoutMode.Keep,
+        _ => LayoutMode.Wrap
     }
 }

@@ -9,15 +9,9 @@ export type Output = bool
 export default function (in: Input): Output {
     const value = in
 
-    const result = observe({
-        operation: Operation.Classify,
-        path: value
-    })
+    const result = observe({ operation: Operation.Classify, path: value })
 
-    const classified = classify({
-        observed: result,
-        follow_symlinks: true
-    })
+    const classified = classify({ observed: result, follow_symlinks: true })
 
     const checked = match {
         classified.failure.is_not_null => observe({

@@ -1,26 +1,15 @@
 import type { SemanticProject } from "../data"
 
-export type Input = {
-    manifest: bool,
-    project: SemanticProject
-}
+export type Input = { manifest: bool, project: SemanticProject }
 
-export type Output = {
-    valid: bool,
-    entry?: string
-}
+export type Output = { valid: bool, entry?: string }
 
 export default function (in: Input): Output {
     if (in.manifest && in.project.has_exports) {
-        return {
-            valid: true
-        }
+        return { valid: true }
     }
 
     const entry = in.project.entry
 
-    return {
-        valid: entry.is_not_null && entry.is_not_empty,
-        entry
-    }
+    return { valid: entry.is_not_null && entry.is_not_empty, entry }
 }

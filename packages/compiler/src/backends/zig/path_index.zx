@@ -16,16 +16,10 @@ export default function (in: Input): Output {
     const count = keys.length
 
     if (count.is_zero) {
-        return {
-            keys,
-            values: [],
-            buckets: []
-        }
+        return { keys, values: [], buckets: [] }
     }
 
-    const capacity = loop({
-        capacity: initial_capacity
-    }, {
+    const capacity = loop({ capacity: initial_capacity }, {
         while: current =>
             current.capacity * load_numerator / load_denominator < count,
         next: current => {
@@ -36,10 +30,7 @@ export default function (in: Input): Output {
 
     const empty_values: u32[] = []
 
-    const values = loop({
-        position: 0,
-        items: empty_values
-    }, {
+    const values = loop({ position: 0, items: empty_values }, {
         while: current => current.position < count,
         next: current => {
             current.items = current.items.push(integers.narrow(current.position)).value
@@ -51,10 +42,7 @@ export default function (in: Input): Output {
     const absent: u32? = null
     const empty_buckets: u32?[] = []
 
-    const empty_table = loop({
-        position: 0,
-        items: empty_buckets
-    }, {
+    const empty_table = loop({ position: 0, items: empty_buckets }, {
         while: current => current.position < capacity,
         next: current => {
             current.items = current.items.push(absent).value
@@ -63,20 +51,13 @@ export default function (in: Input): Output {
         return: current => current.items
     })
 
-    const buckets = loop({
-        position: 0,
-        items: empty_table
-    }, {
+    const buckets = loop({ position: 0, items: empty_table }, {
         while: current => current.position < count,
         next: current => {
             const position = current.position
             const row = integers.narrow(position)
             const slot = probe({
-                index: {
-                    keys,
-                    values,
-                    buckets: current.items
-                },
+                index: { keys, values, buckets: current.items },
                 key: keys[position]
             })
 
@@ -86,9 +67,5 @@ export default function (in: Input): Output {
         return: current => current.items
     })
 
-    return {
-        keys,
-        values,
-        buckets
-    }
+    return { keys, values, buckets }
 }

@@ -24,15 +24,9 @@ import {
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const count = path({
-        state: in.tree.ast.context,
-        path: [byte_count_name]
-    })
+    const count = path({ state: in.tree.ast.context, path: [byte_count_name] })
 
-    const zero = integer({
-        state: count.state,
-        value: 0
-    })
+    const zero = integer({ state: count.state, value: 0 })
 
     const empty = binary({
         state: zero.state,
@@ -41,71 +35,31 @@ export default function (in: Input): Output {
         right: zero.id
     })
 
-    const empty_tuple = tuple({
-        state: empty.state,
-        values: []
-    })
+    const empty_tuple = tuple({ state: empty.state, values: [] })
 
-    const empty_slice = address({
-        state: empty_tuple.state,
-        value: empty_tuple.id
-    })
+    const empty_slice = address({ state: empty_tuple.state, value: empty_tuple.id })
 
     const empty_scope = open(in.tree.ast.statements)
 
-    const empty_return = result({
-        state: empty_scope.state,
-        value: empty_slice.id
-    })
+    const empty_return = result({ state: empty_scope.state, value: empty_slice.id })
 
     const after_empty = branch({
-        scope: {
-            ...empty_scope,
-            state: empty_return
-        },
+        scope: { ...empty_scope, state: empty_return },
         condition: empty.id
     })
 
-    const pins_field = path({
-        state: empty_slice.state,
-        path: [
-            bridge_name,
-            pins_name
-        ]
-    })
+    const pins_field = path({ state: empty_slice.state, path: [bridge_name, pins_name] })
 
-    const allocator = path({
-        state: pins_field.state,
-        path: [allocator_name]
-    })
-
-    const env = path({
-        state: allocator.state,
-        path: [env_name]
-    })
-
-    const buffer = path({
-        state: env.state,
-        path: [buffer_name]
-    })
+    const allocator = path({ state: pins_field.state, path: [allocator_name] })
+    const env = path({ state: allocator.state, path: [env_name] })
+    const buffer = path({ state: env.state, path: [buffer_name] })
 
     const pin_scope = open(after_empty)
 
     const pinned = invoke({
-        state: {
-            ...in.tree,
-            ast.context: buffer.state,
-            ast.statements: pin_scope.state
-        },
-        path: [
-            pin_capture,
-            pin_name
-        ],
-        arguments: [
-            allocator.id,
-            env.id,
-            buffer.id
-        ],
+        state: { ...in.tree, ast.context: buffer.state, ast.statements: pin_scope.state },
+        path: [pin_capture, pin_name],
+        arguments: [allocator.id, env.id, buffer.id],
         fallible: true
     })
 
@@ -116,23 +70,14 @@ export default function (in: Input): Output {
     })
 
     const after_pin = branch({
-        scope: {
-            ...pin_scope,
-            state: pin_eval
-        },
+        scope: { ...pin_scope, state: pin_eval },
         condition: pins_field.id,
         capture: pin_capture.bytes
     })
 
-    const byte_ptr = path({
-        state: pinned.state.ast.context,
-        path: [bytes_name]
-    })
+    const byte_ptr = path({ state: pinned.state.ast.context, path: [bytes_name] })
 
-    const unwrapped = unwrap({
-        state: byte_ptr.state,
-        value: byte_ptr.id
-    })
+    const unwrapped = unwrap({ state: byte_ptr.state, value: byte_ptr.id })
 
     const borrowed = slice({
         state: unwrapped.state,
@@ -141,14 +86,7 @@ export default function (in: Input): Output {
         end: count.id
     })
 
-    const returned = result({
-        state: after_pin,
-        value: borrowed.id
-    })
+    const returned = result({ state: after_pin, value: borrowed.id })
 
-    return {
-        ...in,
-        tree.ast.context: borrowed.state,
-        tree.ast.statements: returned
-    }
+    return { ...in, tree.ast.context: borrowed.state, tree.ast.statements: returned }
 }

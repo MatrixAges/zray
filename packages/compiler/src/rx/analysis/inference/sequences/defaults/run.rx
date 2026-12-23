@@ -7,9 +7,7 @@
 
     <If on={$in.sequences.sequence.values.is_empty}>
         <Return
-            value={{
-                changed: false
-            }}
+            value={{ changed: false }}
         />
     </If>
 
@@ -22,10 +20,7 @@
                 arguments: $in.view.graph.arguments,
                 members: $in.sequences.members
             },
-            classes: {
-                ...$in.payloads,
-                ...$in.classes
-            },
+            classes: { ...$in.payloads, ...$in.classes },
             sequences: $in.sequences.sequence
         }}
     />
@@ -33,19 +28,14 @@
     <Switch on={$ctx.choose.route}>
         <Case value={Sequences.Route.Empty}>
             <Return
-                value={{
-                    changed: false
-                }}
+                value={{ changed: false }}
             />
         </Case>
 
         <Case value={Sequences.Route.Select}>
             <Call
                 fn="../../projections/site"
-                in={[
-                    $in.sequences.spans,
-                    $ctx.choose.position
-                ]}
+                in={[$in.sequences.spans, $ctx.choose.position]}
             />
 
             <Return
@@ -62,17 +52,11 @@
         <Default>
             <Call
                 fn="reject"
-                in={{
-                    spans: $in.sequences.spans,
-                    plan: $ctx.choose
-                }}
+                in={{ spans: $in.sequences.spans, plan: $ctx.choose }}
             />
 
             <Return
-                value={{
-                    changed: false,
-                    diagnostic: $ctx.reject
-                }}
+                value={{ changed: false, diagnostic: $ctx.reject }}
             />
         </Default>
     </Switch>

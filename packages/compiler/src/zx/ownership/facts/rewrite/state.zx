@@ -1,20 +1,13 @@
 import { join, State } from "../../places"
 import { RewriteAction } from "./model"
 
-export type Input = {
-    left: State,
-    right: State,
-    action: RewriteAction
-}
+export type Input = { left: State, right: State, action: RewriteAction }
 
 export type Output = State
 
 export default function (in: Input): Output {
     if (in.action == RewriteAction.Join) {
-        return join({
-            left: in.left,
-            right: in.right
-        })
+        return join({ left: in.left, right: in.right })
     }
 
     if (in.action == RewriteAction.Read) {

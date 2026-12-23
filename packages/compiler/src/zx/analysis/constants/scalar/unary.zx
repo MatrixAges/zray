@@ -11,11 +11,7 @@ import integer from "./integer"
 
 import type { Value, Result } from "./model"
 
-export type Input = {
-    value: Value,
-    operator: UnaryOperator,
-    type_id: u32
-}
+export type Input = { value: Value, operator: UnaryOperator, type_id: u32 }
 
 export type Output = Result
 
@@ -23,30 +19,15 @@ export default function (in: Input): Output {
     const value = in.value
 
     if (in.operator == UnaryOperator.Copy) {
-        return {
-            value,
-            message: ""
-        }
+        return { value, message: "" }
     }
 
     if (in.operator == UnaryOperator.Widen) {
-        return {
-            value: {
-                ...value,
-                type_id: in.type_id
-            },
-            message: ""
-        }
+        return { value: { ...value, type_id: in.type_id }, message: "" }
     }
 
     if (in.operator == UnaryOperator.Not) {
-        return {
-            value: {
-                ...value,
-                boolean: !value.boolean
-            },
-            message: ""
-        }
+        return { value: { ...value, boolean: !value.boolean }, message: "" }
     }
 
     if (in.operator == UnaryOperator.BitNot) {
@@ -57,17 +38,11 @@ export default function (in: Input): Output {
         })
 
         const inverted = integer({
-            left: {
-                magnitude: value.integer,
-                negative: value.negative
-            },
+            left: { magnitude: value.integer, negative: value.negative },
             right: {
                 magnitude: match {
                     selected.signed => 1,
-                    _ => maximum({
-                        id: value.type_id,
-                        negative: false
-                    })
+                    _ => maximum({ id: value.type_id, negative: false })
                 },
                 negative: selected.signed
             },
@@ -86,16 +61,9 @@ export default function (in: Input): Output {
     }
 
     if (in.operator == UnaryOperator.IntBitReverse) {
-        const mask = maximum({
-            id: value.type_id,
-            negative: false
-        })
+        const mask = maximum({ id: value.type_id, negative: false })
 
-        const reversed = loop({
-            remaining: mask,
-            bits: value.integer,
-            result: 0
-        }, {
+        const reversed = loop({ remaining: mask, bits: value.integer, result: 0 }, {
             while: current => current.remaining.is_not_zero,
             next: current => {
                 current.result = current.result * 2 + current.bits % 2
@@ -105,44 +73,23 @@ export default function (in: Input): Output {
             return: current => current.result
         })
 
-        return {
-            value: {
-                ...value,
-                integer: reversed
-            },
-            message: ""
-        }
+        return { value: { ...value, integer: reversed }, message: "" }
     }
 
     if (in.operator != UnaryOperator.Negate) {
-        return {
-            value,
-            message: message_closed_scalar
-        }
+        return { value, message: message_closed_scalar }
     }
 
     if (value.kind == ExpressionKind.Float) {
-        return {
-            value: {
-                ...value,
-                floating: -value.floating
-            },
-            message: ""
-        }
+        return { value: { ...value, floating: -value.floating }, message: "" }
     }
 
     const negative = value.integer.is_not_zero && !value.negative
 
-    const limit = maximum({
-        id: value.type_id,
-        negative
-    })
+    const limit = maximum({ id: value.type_id, negative })
 
     return {
-        value: {
-            ...value,
-            negative
-        },
+        value: { ...value, negative },
         message: value.integer > limit ? message_negation_overflow : ""
     }
 }

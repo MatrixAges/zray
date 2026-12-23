@@ -4,16 +4,9 @@ import type { ValueScopeFrame } from "@/analysis/functions/body/execute/driver"
 import type { EmitState } from "@/analysis/lower_state/emit"
 import type { State as Operation } from "../kind/operation"
 
-export type Input = {
-    emit: EmitState,
-    op: Operation,
-    scope?: ValueScopeFrame
-}
+export type Input = { emit: EmitState, op: Operation, scope?: ValueScopeFrame }
 
-export type Output = {
-    emit: EmitState,
-    reply: Operation
-}
+export type Output = { emit: EmitState, reply: Operation }
 
 export default function (in: Input): Output {
     const refs = in.emit.lower.reference_storage
@@ -22,25 +15,13 @@ export default function (in: Input): Output {
     const cleared_emit: EmitState = {
         log: in.emit.log,
         cache: in.emit.cache,
-        lower: {
-            ...in.emit.lower,
-            reference_storage: empty_refs
-        }
+        lower: { ...in.emit.lower, reference_storage: empty_refs }
     }
 
     const next_emit = match {
-        in.scope.is_not_null => closeValueScope({
-            emit: cleared_emit,
-            scope: in.scope
-        }),
+        in.scope.is_not_null => closeValueScope({ emit: cleared_emit, scope: in.scope }),
         _ => cleared_emit
     }
 
-    return {
-        emit: next_emit,
-        reply: {
-            ...in.op,
-            references: refs
-        }
-    }
+    return { emit: next_emit, reply: { ...in.op, references: refs } }
 }

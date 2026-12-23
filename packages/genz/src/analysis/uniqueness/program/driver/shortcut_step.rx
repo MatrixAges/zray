@@ -8,10 +8,7 @@
     <If on={$in.scan.cursor.phase == Shortcut.Phase.Reject}>
         <Call
             module="open_rounds"
-            in={{
-                ...$in.source.pick("graph", "dispatch"),
-                prebuild: false
-            }}
+            in={{ ...$in.source.pick("graph", "dispatch"), prebuild: false }}
         />
 
         <Return
@@ -30,10 +27,7 @@
 
     <Call
         fn="../../replay/shortcut/collect_replacements"
-        in={{
-            batches: $in.batches,
-            batch: $in.scan.replacements
-        }}
+        in={{ batches: $in.batches, batch: $in.scan.replacements }}
     />
 
     <If on={$in.scan.cursor.phase == Shortcut.Phase.Done}>

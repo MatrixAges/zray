@@ -10,17 +10,10 @@ import writePayload from "./write_union_payload"
 
 import type { State, State as Output } from "./model"
 
-export type Input = {
-    state: State,
-    variant_name: string,
-    child: u32
-}
+export type Input = { state: State, variant_name: string, child: u32 }
 
 export default function (in: Input): Output {
-    const value = path({
-        state: in.state.tree.ast.context,
-        path: [value_name]
-    })
+    const value = path({ state: in.state.tree.ast.context, path: [value_name] })
 
     const tag_literal = text({
         state: value.state,
@@ -37,20 +30,9 @@ export default function (in: Input): Output {
 
     const scope = open(in.state.tree.ast.statements)
 
-    const cache = path({
-        state: matched.state,
-        path: [cache_name]
-    })
-
-    const env = path({
-        state: cache.state,
-        path: [env_name]
-    })
-
-    const result_var = path({
-        state: env.state,
-        path: [result_name]
-    })
+    const cache = path({ state: matched.state, path: [cache_name] })
+    const env = path({ state: cache.state, path: [env_name] })
+    const result_var = path({ state: env.state, path: [result_name] })
 
     const label = text({
         state: result_var.state,
@@ -89,19 +71,13 @@ export default function (in: Input): Output {
     })
 
     const branched = branch({
-        scope: {
-            ...scope,
-            state: returned
-        },
+        scope: { ...scope, state: returned },
         condition: matched.id
     })
 
     return {
         ...in.state,
-        tree: {
-            ...after_payload.tree,
-            ast.statements: branched
-        },
+        tree: { ...after_payload.tree, ast.statements: branched },
         scopes: after_payload.scopes
     }
 }

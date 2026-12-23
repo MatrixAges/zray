@@ -7,23 +7,19 @@ import type { Input, Result as Output } from "./model"
 
 export default function (in: Input): Output {
     if (in.kind == Key.Invalid) {
-        return {
-            status: Status.InvalidLockWorkspaceTarget,
-            row: 0
-        }
+        return { status: Status.InvalidLockWorkspaceTarget, row: 0 }
     }
 
     const checked_path = in.kind == Key.CheckedRelativePath
 
-    if (checked_path && !validPath({
-        owner: in.owner,
-        path: in.value,
-        kind: Kind.Dependency
-    })) {
-        return {
-            status: Status.InvalidLockWorkspacePath,
-            row: 0
-        }
+    if (
+        checked_path && !validPath({
+            owner: in.owner,
+            path: in.value,
+            kind: Kind.Dependency
+        })
+    ) {
+        return { status: Status.InvalidLockWorkspacePath, row: 0 }
     }
 
     const position = locate({
@@ -37,10 +33,7 @@ export default function (in: Input): Output {
     })
 
     if (position.is_null) {
-        return {
-            status: Status.Missing,
-            row: 0
-        }
+        return { status: Status.Missing, row: 0 }
     }
 
     const row = position
@@ -48,10 +41,7 @@ export default function (in: Input): Output {
     const range = in.range
 
     if (range.is_null) {
-        return {
-            status: Status.Found,
-            row: absolute
-        }
+        return { status: Status.Found, row: absolute }
     }
 
     return {

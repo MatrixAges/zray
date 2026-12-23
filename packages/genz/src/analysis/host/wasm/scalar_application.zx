@@ -25,33 +25,21 @@ import failure from "./failure"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const execute_value = path({
-        state: in.tree.ast.context,
-        path: [value_name]
-    })
+    const execute_value = path({ state: in.tree.ast.context, path: [value_name] })
 
     const execute_application = path({
         state: execute_value.state,
-        path: [
-            application_name,
-            execute_name
-        ]
+        path: [application_name, execute_name]
     })
 
     const execute_current = path({
         state: execute_application.state,
-        path: [
-            current_name,
-            execute_name
-        ]
+        path: [current_name, execute_name]
     })
 
     const execute_arena = path({
         state: execute_current.state,
-        path: [
-            current_name,
-            arena_name
-        ]
+        path: [current_name, arena_name]
     })
 
     const execute_address = address({
@@ -66,10 +54,10 @@ export default function (in: Input): Output {
         }
 
     const execute_arguments =
-        match in.source.stateful { true => [execute_value.id], _ => [
-            execute_address.id,
-            execute_value.id
-        ] }
+        match in.source.stateful {
+            true => [execute_value.id],
+            _ => [execute_address.id, execute_value.id]
+        }
 
     const execute_call = call({
         state: execute_address.state,
@@ -80,18 +68,12 @@ export default function (in: Input): Output {
 
     const execute_io = path({
         state: execute_call.state,
-        path: [
-            application_name,
-            requires_io
-        ]
+        path: [application_name, requires_io]
     })
 
     const execute_process = path({
         state: execute_io.state,
-        path: [
-            application_name,
-            requires_process
-        ]
+        path: [application_name, requires_process]
     })
 
     const execute_capability = binary({
@@ -111,11 +93,7 @@ export default function (in: Input): Output {
     })
 
     const checked = failure({
-        state: {
-            ...in,
-            tree.ast.context: execute.state,
-            tree.extra: in.tree.extra
-        },
+        state: { ...in, tree.ast.context: execute.state, tree.extra: in.tree.extra },
         value: execute.id,
         code: failure_code
     })

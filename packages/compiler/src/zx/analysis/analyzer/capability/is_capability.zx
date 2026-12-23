@@ -5,10 +5,7 @@ import { capability_enum_member } from "@/zx/modules/intrinsic"
 
 import type { Tables } from "core/type_table/model"
 
-export type Input = {
-    tables: Tables,
-    id: u32
-}
+export type Input = { tables: Tables, id: u32 }
 
 export type Output = bool
 
@@ -21,10 +18,7 @@ export default function (in: Input): Output {
         return false
     }
 
-    const entry = row({
-        tables: in.tables,
-        id: in.id
-    })
+    const entry = row({ tables: in.tables, id: in.id })
 
     if (entry.kind != Kind.Enumeration || entry.second != 1) {
         return false

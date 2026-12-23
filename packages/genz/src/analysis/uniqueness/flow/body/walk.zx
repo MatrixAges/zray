@@ -7,19 +7,13 @@ import type { Point, Result as Output, State, Trace as Input } from "./model"
 
 export default function (in: Input): Output {
     if (in.roots.is_empty) {
-        return {
-            reached: in.reached,
-            changed: false
-        }
+        return { reached: in.reached, changed: false }
     }
 
     const count = remaining(in.reached)
 
     if (count.is_zero) {
-        return {
-            reached: in.reached,
-            changed: false
-        }
+        return { reached: in.reached, changed: false }
     }
 
     const first = in.context.body.prepared.first
@@ -40,10 +34,7 @@ export default function (in: Input): Output {
         index: 0
     }
 
-    const queue_scope = {
-        roots: in.roots,
-        first
-    }
+    const queue_scope = { roots: in.roots, first }
 
     const queue = loop(queue_initial, {
         while: state => state.index < queue_scope.roots.length,
@@ -84,11 +75,7 @@ export default function (in: Input): Output {
             state.queue.count -= 1
             const point = state.queue.pending[state.queue.count]
 
-            state = step({
-                state,
-                context: readonly_context,
-                point
-            })
+            state = step({ state, context: readonly_context, point })
 
         }
     })
@@ -97,11 +84,7 @@ export default function (in: Input): Output {
         return result.pick("reached", "changed")
     }
 
-    return loop({
-        reached: result.reached,
-        changed: result.changed,
-        index: 0
-    }, {
+    return loop({ reached: result.reached, changed: result.changed, index: 0 }, {
         while: state => state.index < state.reached.length,
         next: state => {
             if (!state.reached[state.index]) {

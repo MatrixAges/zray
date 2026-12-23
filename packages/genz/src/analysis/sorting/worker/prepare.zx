@@ -12,9 +12,7 @@ import {
 
 import type { ExpressionRows } from "ast_rows"
 
-export type Input = {
-    base: u32
-}
+export type Input = { base: u32 }
 
 export type Output = {
     left_name: u8[],
@@ -38,18 +36,9 @@ export default function (in: Input): Output {
         right: base + 1,
         expressions: {
             ...empty({}),
-            tags: [
-                ExpressionsKind.Identifier,
-                ExpressionsKind.Identifier
-            ],
-            offsets: [
-                0,
-                1
-            ],
-            identifier: [
-                left_element_name.bytes,
-                right_element_name.bytes
-            ]
+            tags: [ExpressionsKind.Identifier, ExpressionsKind.Identifier],
+            offsets: [0, 1],
+            identifier: [left_element_name.bytes, right_element_name.bytes]
         },
         valid
     }

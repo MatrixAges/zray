@@ -18,9 +18,7 @@ export type Spec = Toolchain & Cache & {
     header: string
 }
 
-export type Input = {
-    spec: Spec
-}
+export type Input = { spec: Spec }
 
 export type Output = string[]
 
@@ -40,10 +38,7 @@ export default function (in: Input): Output {
         spec.global
     ]
 
-    const includes = pairs({
-        flag: include_flag,
-        values: spec.includes
-    })
+    const includes = pairs({ flag: include_flag, values: spec.includes })
 
     const tail: string[] = [spec.header]
 

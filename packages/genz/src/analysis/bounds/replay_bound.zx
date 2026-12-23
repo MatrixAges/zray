@@ -15,11 +15,7 @@ export default function (in: Input): Output {
         return null
     }
 
-    const replay = loop({
-        pos: in.ops.length,
-        valid: true,
-        acc: in.base
-    }, {
+    const replay = loop({ pos: in.ops.length, valid: true, acc: in.base }, {
         while: s => s.valid && s.pos.is_positive,
         next: s => {
             s.pos -= 1

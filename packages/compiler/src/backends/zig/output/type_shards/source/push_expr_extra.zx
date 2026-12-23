@@ -6,11 +6,7 @@ import pushFields from "./push_fields"
 import type { Ast } from "../../../../../genz/printer/model"
 import type { Work } from "./model"
 
-export type Input = {
-    ast: Ast,
-    id: u32,
-    work: Work
-}
+export type Input = { ast: Ast, id: u32, work: Work }
 
 export type Output = Work
 
@@ -29,10 +25,7 @@ export default function (in: Input): Output {
             return work
         }
 
-        return {
-            ...work,
-            exprs: work.exprs.push(val).value
-        }
+        return { ...work, exprs: work.exprs.push(val).value }
     }
 
     if (tag == ExpressionsKind.Block) {
@@ -41,10 +34,7 @@ export default function (in: Input): Output {
 
         return {
             ...work,
-            stmts: loop({
-                row: start,
-                items: work.stmts
-            }, {
+            stmts: loop({ row: start, items: work.stmts }, {
                 while: s => s.row < end,
                 next: s => {
                     s.items = s.items.push(integers.narrow(s.row)).value
@@ -62,10 +52,7 @@ export default function (in: Input): Output {
         return {
             ...work,
             exprs: work.exprs.push(exprs.catch_scope_value[slot]).value,
-            stmts: loop({
-                row: start,
-                items: work.stmts
-            }, {
+            stmts: loop({ row: start, items: work.stmts }, {
                 while: s => s.row < end,
                 next: s => {
                     s.items = s.items.push(integers.narrow(s.row)).value
@@ -83,23 +70,14 @@ export default function (in: Input): Output {
 
         if (start.is_null) {
             if (end.is_null) {
-                return {
-                    ...work,
-                    exprs: work.exprs.push(target).value
-                }
+                return { ...work, exprs: work.exprs.push(target).value }
             }
 
-            return {
-                ...work,
-                exprs: work.exprs.push(target).value.push(end).value
-            }
+            return { ...work, exprs: work.exprs.push(target).value.push(end).value }
         }
 
         if (end.is_null) {
-            return {
-                ...work,
-                exprs: work.exprs.push(target).value.push(start).value
-            }
+            return { ...work, exprs: work.exprs.push(target).value.push(start).value }
         }
 
         return {
@@ -130,10 +108,7 @@ export default function (in: Input): Output {
             return: s => s.items
         })
 
-        return {
-            ...work,
-            exprs: with_arms
-        }
+        return { ...work, exprs: with_arms }
     }
 
     if (tag == ExpressionsKind.Object) {

@@ -16,10 +16,7 @@ export default function (in: Input): Output {
 
     const { edits, added, removed, spans } = in
 
-    return loop({
-        index: 0,
-        out: empty
-    }, {
+    return loop({ index: 0, out: empty }, {
         while: state => state.index < spans.length,
         next: state => {
             const span = spans[state.index]

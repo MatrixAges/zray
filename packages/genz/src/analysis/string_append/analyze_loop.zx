@@ -183,25 +183,15 @@ export default function (in: Input): Output {
 
                     s.slots = slots
                     s.field_to_slot[f_idx] = next_slot
-                    s.matches = s.matches.push({
-                        ...entry,
-                        buf_slot: next_slot
-                    }).value
+                    s.matches = s.matches.push({ ...entry, buf_slot: next_slot }).value
                 } else {
-                    s.matches = s.matches.push({
-                        ...entry,
-                        buf_slot: existing
-                    }).value
+                    s.matches = s.matches.push({ ...entry, buf_slot: existing }).value
                 }
             }
 
             s.pos += 1
         },
-        return: s => ({
-            field_count,
-            matches: s.matches,
-            slots: s.slots
-        })
+        return: s => ({ field_count, matches: s.matches, slots: s.slots })
     })
 
     return out.matches.is_empty ? null : out

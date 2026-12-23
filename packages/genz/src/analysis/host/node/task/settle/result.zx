@@ -7,20 +7,10 @@ import reject from "./reject"
 import type { ModelState as Input, ModelState as Output } from "@/analysis/host/tree"
 
 export default function (in: Input): Output {
-    const result = path({
-        state: in.ast.context,
-        path: [result_name]
-    })
+    const result = path({ state: in.ast.context, path: [result_name] })
 
-    const value = path({
-        state: result.state,
-        path: [value_name]
-    })
-
-    const output = path({
-        state: value.state,
-        path: [output_name]
-    })
+    const value = path({ state: result.state, path: [value_name] })
+    const output = path({ state: value.state, path: [output_name] })
 
     const scope = open(in.ast.statements)
 
@@ -32,19 +22,12 @@ export default function (in: Input): Output {
 
     const yes = close(assigned)
 
-    const failed = reject({
-        ...in,
-        ast.context: output.state,
-        ast.statements: yes.state
-    })
+    const failed = reject({ ...in, ast.context: output.state, ast.statements: yes.state })
 
     return {
         ...failed,
         ast.statements: elseBranch({
-            scope: {
-                ...scope,
-                state: failed.ast.statements
-            },
+            scope: { ...scope, state: failed.ast.statements },
             condition: result.id,
             capture: output_name.bytes,
             error_capture: error_capture.bytes,

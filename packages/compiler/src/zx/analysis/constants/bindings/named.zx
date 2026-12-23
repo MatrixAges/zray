@@ -16,19 +16,13 @@ export default function (in: Input): Output {
         return Comparison.Different
     }
 
-    const previous = lookup({
-        constants: in.previous,
-        name
-    })
+    const previous = lookup({ constants: in.previous, name })
 
     if (previous.is_null) {
         return Comparison.Missing
     }
 
-    const current = lookup({
-        constants: in.current,
-        name
-    })
+    const current = lookup({ constants: in.current, name })
 
     return match {
         current.is_not_null && literalMatches({

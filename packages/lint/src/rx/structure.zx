@@ -18,22 +18,20 @@ export default function (in: Input): Output {
         return edits
     }
 
-    const stack: StructureFrame[] = [
-        {
-            node: 0,
-            level: 0,
-            structural: true,
-            started: false,
-            open_end: 0,
-            child_index: 0,
-            previous_end: 0,
-            previous_span_start: 0,
-            previous_span_end: 0,
-            previous_child: 0,
-            has_previous: false,
-            awaiting_child: false
-        }
-    ]
+    const stack: StructureFrame[] = [{
+        node: 0,
+        level: 0,
+        structural: true,
+        started: false,
+        open_end: 0,
+        child_index: 0,
+        previous_end: 0,
+        previous_span_start: 0,
+        previous_span_end: 0,
+        previous_child: 0,
+        has_previous: false,
+        awaiting_child: false
+    }]
 
     return loop({
         stack,
@@ -135,10 +133,7 @@ export default function (in: Input): Output {
                         awaiting_child: false
                     }).value
                 } else if (top.child_index < node.child_count) {
-                    state.stack = state.stack.push({
-                        ...top,
-                        awaiting_child: true
-                    }).value
+                    state.stack = state.stack.push({ ...top, awaiting_child: true }).value
 
                     state.stack = state.stack.push({
                         node: node.child_start + top.child_index,
@@ -160,10 +155,7 @@ export default function (in: Input): Output {
                         start: top.previous_end
                     })
 
-                    const close_end = tagEnd({
-                        source: in.source,
-                        start: close_start
-                    })
+                    const close_end = tagEnd({ source: in.source, start: close_start })
 
                     if (node.whitespace_only) {
                         const gap_edits = gap({

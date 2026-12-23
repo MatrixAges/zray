@@ -12,10 +12,7 @@ export default function (in: Input): Output {
     const info = facts(in.pick("state", "type_id", "mode"))
 
     if (in.check_view && !represented(info)) {
-        return {
-            state: in.state,
-            emission: null
-        }
+        return { state: in.state, emission: null }
     }
 
     if (isView(in.mode)) {
@@ -28,44 +25,20 @@ export default function (in: Input): Output {
             })
 
             if (checked.decision.operation == Operation.Value) {
-                return {
-                    state: checked.state,
-                    emission: null
-                }
+                return { state: checked.state, emission: null }
             }
 
-            const walked = viewWalk({
-                state: checked.state,
-                conversion: info
-            })
+            const walked = viewWalk({ state: checked.state, conversion: info })
 
-            return finish([
-                {
-                    ...in,
-                    state: walked.state
-                },
-                walked.plan
-            ])
+            return finish([{ ...in, state: walked.state }, walked.plan])
         }
 
-        const walked = viewWalk({
-            state: in.state,
-            conversion: info
-        })
+        const walked = viewWalk({ state: in.state, conversion: info })
 
-        return finish([
-            {
-                ...in,
-                state: walked.state
-            },
-            walked.plan
-        ])
+        return finish([{ ...in, state: walked.state }, walked.plan])
     }
 
     const plan = planAppend(planInit(info))
 
-    return finish([
-        in,
-        plan
-    ])
+    return finish([in, plan])
 }

@@ -43,20 +43,14 @@ export default function (in: Input): Output {
                 sig_output: call.sig_output,
                 getters: call.getters,
                 result_name: name,
-                result_span: {
-                    start: r_start,
-                    end: r_start + attr.value.length
-                }
+                result_span: { start: r_start, end: r_start + attr.value.length }
             }
         }
     ).value
 
     const tasks: TaskSpec[] = mod.tasks.map(
         task => {
-            const resolved = resolveNode({
-                node: task.node,
-                layout
-            })
+            const resolved = resolveNode({ node: task.node, layout })
             const val_offset = readU64({
                 source: resolved.attribute,
                 offset: layout.attribute_value_location,
@@ -77,10 +71,7 @@ export default function (in: Input): Output {
                 body_first: task.body_first,
                 body_count: task.body_count,
                 result_name: resolved.name,
-                result_span: {
-                    start: r_start,
-                    end: r_start + attr_val.length
-                }
+                result_span: { start: r_start, end: r_start + attr_val.length }
             }
         }
     ).value
@@ -100,10 +91,7 @@ export default function (in: Input): Output {
             start: mod.span_offset + sc.offset,
             end: mod.span_offset + sc.offset + sc.value.length
         },
-        _ => {
-            start: 0,
-            end: 0
-        }
+        _ => { start: 0, end: 0 }
     }
 
     return {

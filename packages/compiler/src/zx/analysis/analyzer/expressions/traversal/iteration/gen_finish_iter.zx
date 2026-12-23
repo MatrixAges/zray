@@ -77,10 +77,7 @@ export default function (in: Input): Output {
         end: span.end
     })
 
-    const after_finish_state = {
-        ...prepared.state,
-        local: result.local
-    }
+    const after_finish_state = { ...prepared.state, local: result.local }
 
     if (base_frame.gen_wrapped) {
         const user_out_ty = match (in.action == Action.IterationReturn) {
@@ -158,8 +155,5 @@ function buildProj(
         return null
     }
 
-    return {
-        parameter: res_param,
-        body
-    }
+    return { parameter: res_param, body }
 }

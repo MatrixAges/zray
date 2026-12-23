@@ -49,10 +49,7 @@ export default function (in: Input): Output {
                 path: ref_bytes,
                 suffix: "",
                 collect: true,
-                spelling: {
-                    directory: "",
-                    path: in.reference
-                }
+                spelling: { directory: "", path: in.reference }
             })
 
             if (!resolved.valid) {
@@ -101,10 +98,7 @@ export default function (in: Input): Output {
             path: tail_bytes,
             suffix: "",
             collect: true,
-            spelling: {
-                directory: "",
-                path: tail_text
-            }
+            spelling: { directory: "", path: tail_text }
         })
 
         if (!resolved.valid) {
@@ -120,10 +114,7 @@ export default function (in: Input): Output {
 
         const full_path = match {
             in.root.is_empty => tail_path,
-            _ => resolvePath({
-                root: in.root,
-                path: tail_path
-            })
+            _ => resolvePath({ root: in.root, path: tail_path })
         }
 
         return {
@@ -140,10 +131,7 @@ export default function (in: Input): Output {
         path: in.reference.bytes,
         suffix: "",
         collect: true,
-        spelling: {
-            directory: in.directory,
-            path: in.reference
-        }
+        spelling: { directory: in.directory, path: in.reference }
     })
 
     const kind = resolved.valid ? placement.destination : Kind.Invalid

@@ -9,13 +9,7 @@ export type Input = State
 export type Output = State
 
 export default function (in: Input): Output {
-    const alloc_type = stdPath({
-        state: in,
-        parts: [
-            "mem",
-            "Allocator"
-        ]
-    })
+    const alloc_type = stdPath({ state: in, parts: ["mem", "Allocator"] })
 
     const s = alloc_type.state
 
@@ -27,10 +21,7 @@ export default function (in: Input): Output {
     const container = containerType({
         state: s,
         fields: [
-            {
-                name: "child",
-                value: alloc_type.id
-            },
+            { name: "child", value: alloc_type.id },
             {
                 name: "first",
                 value: s.symbols.opt_chunk_ptr,
@@ -41,11 +32,7 @@ export default function (in: Input): Output {
                 value: s.symbols.opt_chunk_ptr,
                 default_value: s.symbols.null_val
             },
-            {
-                name: "end",
-                value: s.symbols.usize_prim,
-                default_value: s.symbols.zero
-            },
+            { name: "end", value: s.symbols.usize_prim, default_value: s.symbols.zero },
             {
                 name: "inline_end",
                 value: s.symbols.usize_prim,
@@ -61,8 +48,5 @@ export default function (in: Input): Output {
         decls_count
     })
 
-    return {
-        ...container.state,
-        arena_container: container.id
-    }
+    return { ...container.state, arena_container: container.id }
 }

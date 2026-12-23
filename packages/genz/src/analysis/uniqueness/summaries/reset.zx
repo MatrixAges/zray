@@ -13,10 +13,7 @@ export default function (in: Input): Output {
     const none = encode(Knowledge.None)
     const empty: u8[] = []
 
-    const input_cells = loop({
-        row: 0,
-        cells: empty
-    }, {
+    const input_cells = loop({ row: 0, cells: empty }, {
         while: state => state.row < count,
         next: state => {
             const internal = in.active[state.row]
@@ -29,10 +26,7 @@ export default function (in: Input): Output {
             }
             const value = internal && reached ? all : none
 
-            state.cells = loop({
-                pos: start,
-                cells: state.cells
-            }, {
+            state.cells = loop({ pos: start, cells: state.cells }, {
                 while: inner => inner.pos < end,
                 next: inner => {
                     inner.cells = inner.cells.push(value).value
@@ -46,10 +40,7 @@ export default function (in: Input): Output {
         return: state => state.cells
     })
 
-    return loop({
-        row: 0,
-        cells: input_cells
-    }, {
+    return loop({ row: 0, cells: input_cells }, {
         while: state => state.row < count,
         next: state => {
             const internal = in.active[state.row]
@@ -61,10 +52,7 @@ export default function (in: Input): Output {
             }
             const value = internal ? all : none
 
-            state.cells = loop({
-                pos: start,
-                cells: state.cells
-            }, {
+            state.cells = loop({ pos: start, cells: state.cells }, {
                 while: inner => inner.pos < end,
                 next: inner => {
                     inner.cells = inner.cells.push(value).value

@@ -1,11 +1,7 @@
 import type { ManifestData } from "package_workspace_host"
 import type { Origins, WorkspaceEdges } from "../../graph"
 
-export type SurfaceExport = {
-    specifier: string,
-    source: string,
-    module?: string
-}
+export type SurfaceExport = { specifier: string, source: string, module?: string }
 
 export type Surface = {
     root: string,
@@ -22,44 +18,18 @@ export type Graph = {
     locked?: Origins
 }
 
-export type Edge = {
-    name: string,
-    target: u64
-}
+export type Edge = { name: string, target: u64 }
 
-export type PublishedSurface = {
-    root: string,
-    rows: SurfaceExport[],
-    artifact?: string
-}
+export type PublishedSurface = { root: string, rows: SurfaceExport[], artifact?: string }
 
-export type Routes = {
-    owner: u64,
-    graph: Graph,
-    surfaces: PublishedSurface[]
-}
+export type Routes = { owner: u64, graph: Graph, surfaces: PublishedSurface[] }
 
-export type Entry = {
-    target: u64,
-    row: u64,
-    specifier: string
-}
+export type Entry = { target: u64, row: u64, specifier: string }
 
-export type Input = Routes & {
-    name: string
-}
+export type Input = Routes & { name: string }
 
-export type Measurement = {
-    count: u64,
-    missing?: u64
-}
+export type Measurement = { count: u64, missing?: u64 }
 
-export type Result = Measurement & {
-    entries: Entry[]
-}
+export type Result = Measurement & { entries: Entry[] }
 
-export type Group = {
-    rows: SurfaceExport[],
-    target: u64,
-    name: string
-}
+export type Group = { rows: SurfaceExport[], target: u64, name: string }

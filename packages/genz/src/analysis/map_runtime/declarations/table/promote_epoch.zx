@@ -13,13 +13,7 @@ export type Input = State
 export type Output = State
 
 export default function (in: Input): Output {
-    const alloc_ty = stdPath({
-        state: in,
-        parts: [
-            "mem",
-            "Allocator"
-        ]
-    })
+    const alloc_ty = stdPath({ state: in, parts: ["mem", "Allocator"] })
 
     const ret_ty = errorUnion({
         state: alloc_ty.state,
@@ -56,11 +50,7 @@ export default function (in: Input): Output {
         "bucket_mask"
     ]
 
-    const self_flds = loop({
-        ctx: ids.state.context,
-        items: empty_flds,
-        pos: 0
-    }, {
+    const self_flds = loop({ ctx: ids.state.context, items: empty_flds, pos: 0 }, {
         while: s => s.pos < field_names.length,
         next: s => {
             const node = field({
@@ -139,34 +129,13 @@ export default function (in: Input): Output {
         state: body.state,
         name: "promoteEpoch",
         params: [
-            {
-                name: "self",
-                value: in.symbols.this_type
-            },
-            {
-                name: "dst",
-                value: alloc_ty.id
-            },
-            {
-                name: "src_arena",
-                value: in.symbols.anytype_prim
-            },
-            {
-                name: "map",
-                value: in.symbols.anytype_prim
-            },
-            {
-                name: "map_alloc",
-                value: alloc_ty.id
-            },
-            {
-                name: "stats",
-                value: in.symbols.anytype_prim
-            },
-            {
-                name: "claim",
-                value: in.symbols.anytype_prim
-            },
+            { name: "self", value: in.symbols.this_type },
+            { name: "dst", value: alloc_ty.id },
+            { name: "src_arena", value: in.symbols.anytype_prim },
+            { name: "map", value: in.symbols.anytype_prim },
+            { name: "map_alloc", value: alloc_ty.id },
+            { name: "stats", value: in.symbols.anytype_prim },
+            { name: "claim", value: in.symbols.anytype_prim },
             {
                 name: "promoteFn",
                 value: in.symbols.anytype_prim,

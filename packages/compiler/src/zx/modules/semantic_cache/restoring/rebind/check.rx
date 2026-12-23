@@ -7,9 +7,7 @@
 
     <If on={!$ctx.alias}>
         <Return
-            value={{
-                status: Rebind.Status.Invalid
-            }}
+            value={{ status: Rebind.Status.Invalid }}
         />
     </If>
 
@@ -17,9 +15,7 @@
 
     <If on={$ctx.modules.is_null}>
         <Return
-            value={{
-                status: Rebind.Status.Invalid
-            }}
+            value={{ status: Rebind.Status.Invalid }}
         />
     </If>
 
@@ -29,25 +25,18 @@
 
     <If on={$ctx.task.imports.is_null}>
         <Return
-            value={{
-                status: Rebind.Status.Invalid
-            }}
+            value={{ status: Rebind.Status.Invalid }}
         />
     </If>
 
     <Call
         module="../functions/bindings"
-        in={{
-            ...$in.members,
-            mapping: $ctx.task.imports.or_empty
-        }}
+        in={{ ...$in.members, mapping: $ctx.task.imports.or_empty }}
     />
 
     <If on={$ctx.bindings.is_null}>
         <Return
-            value={{
-                status: Rebind.Status.Invalid
-            }}
+            value={{ status: Rebind.Status.Invalid }}
         />
     </If>
 
@@ -63,9 +52,7 @@
 
         <If on={!$ctx.signatures}>
             <Return
-                value={{
-                    status: Rebind.Status.Invalid
-                }}
+                value={{ status: Rebind.Status.Invalid }}
             />
         </If>
     </If>
@@ -73,10 +60,6 @@
     <Call fn="entry" in={$in.entry} />
 
     <Return
-        value={{
-            ...$ctx.entry,
-            functions: $ctx.bindings,
-            modules: $ctx.modules
-        }}
+        value={{ ...$ctx.entry, functions: $ctx.bindings, modules: $ctx.modules }}
     />
 </Module>

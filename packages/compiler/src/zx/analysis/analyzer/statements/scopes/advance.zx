@@ -13,11 +13,7 @@ export type Input = {
     span: Span
 }
 
-export type Output = {
-    scopes: Scopes,
-    local: Local,
-    diagnostic: Diagnostic
-}
+export type Output = { scopes: Scopes, local: Local, diagnostic: Diagnostic }
 
 export default function (in: Input): Output {
     const index = in.scopes.frames.length - 1
@@ -63,17 +59,13 @@ export default function (in: Input): Output {
         _ => frame.gen_symbol
     }
 
-    const frames = result.scopes.frames.with(index, {
-        ...frame,
-        state_symbol: result.symbol,
-        gen_symbol: next_gen
-    })
+    const frames = result.scopes.frames.with(
+        index,
+        { ...frame, state_symbol: result.symbol, gen_symbol: next_gen }
+    )
 
     return {
-        scopes: {
-            ...result.scopes,
-            frames: frames
-        },
+        scopes: { ...result.scopes, frames: frames },
         local: result.local,
         diagnostic: result.diagnostic
     }

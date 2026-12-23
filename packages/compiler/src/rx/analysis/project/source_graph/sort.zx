@@ -19,11 +19,7 @@ export default function (in: Input): Output {
         _ => []
     }
 
-    const counts = loop({
-        first: zeroes(size),
-        rest,
-        position: 0
-    }, {
+    const counts = loop({ first: zeroes(size), rest, position: 0 }, {
         while: state => state.position < in.count,
         next: state => {
             const depth = in.depths[in.order[state.position]]

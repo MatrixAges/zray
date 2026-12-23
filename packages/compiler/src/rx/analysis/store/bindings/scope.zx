@@ -6,16 +6,9 @@ import { lookup as find } from "../../inference/known"
 import type { State as Known } from "core/integer/map/model"
 import type { Getters } from "./model"
 
-export type Input = {
-    getters: Getters,
-    known?: Known
-}
+export type Input = { getters: Getters, known?: Known }
 
-export type Output = {
-    names: string[],
-    values: u32[],
-    missing: u32[]
-}
+export type Output = { names: string[], values: u32[], missing: u32[] }
 
 export default function (in: Input): Output {
     const { getters, known } = in
@@ -33,16 +26,10 @@ export default function (in: Input): Output {
         while: state => state.next < getters.count,
         next: state => {
             const row = state.next
-            const type_id = readU32({
-                ...getters.types,
-                row
-            })
+            const type_id = readU32({ ...getters.types, row })
             const value: u32? = match {
                 known.is_null => type_id,
-                _ => find({
-                    known,
-                    type_id
-                })
+                _ => find({ known, type_id })
             }
 
             if (value.is_null) {
@@ -50,11 +37,7 @@ export default function (in: Input): Output {
             } else {
                 state.names =
                     state.names.push(
-                        memory.readTextColumn(
-                            getters.names,
-                            row,
-                            false
-                        ).or_empty
+                        memory.readTextColumn(getters.names, row, false).or_empty
                     ).value
                 state.values = state.values.push(value).value
             }

@@ -4,18 +4,11 @@ import { publishBasic } from "../rows"
 import type { EmitState } from "@/analysis/lower_state/emit"
 import type { SpanOutput as Output } from "../rows"
 
-export type Input = {
-    emit: EmitState,
-    target: u32,
-    value: u32
-}
+export type Input = { emit: EmitState, target: u32, value: u32 }
 
 export default function (in: Input): Output {
     return publishBasic({
         emit: in.emit,
-        basic: assignment({
-            target: in.target,
-            value: in.value
-        })
+        basic: assignment({ target: in.target, value: in.value })
     })
 }

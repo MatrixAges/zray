@@ -28,10 +28,7 @@ export default function (in: Input): Output {
         return true
     }
 
-    const mask = exprMask({
-        expressions: in.expressions,
-        root: in.loop_body
-    })
+    const mask = exprMask({ expressions: in.expressions, root: in.loop_body })
 
     return loop({
         expressions: in.expressions,
@@ -48,8 +45,7 @@ export default function (in: Input): Output {
         next: outer => {
             const cur_loop =
                 outer.is_iter &&
-                (outer.cur_sym == outer.cond_sym ||
-                    outer.cur_sym == outer.param_sym)
+                (outer.cur_sym == outer.cond_sym || outer.cur_sym == outer.param_sym)
 
             if (cur_loop) {
                 outer.done = true
@@ -103,10 +99,7 @@ export default function (in: Input): Output {
                                             ]
                                         )
 
-                                        if (
-                                            bsym.is_not_null &&
-                                                bsym == k.target_sym
-                                        ) {
+                                        if (bsym.is_not_null && bsym == k.target_sym) {
                                             k.matched = true
                                             const rhs_id =
                                                 k.expressions
@@ -168,11 +161,10 @@ export default function (in: Input): Output {
     })
 }
 
-function peelExpression (expressions: Expressions, expr_id: u32): {
-    kind: ExpressionKind,
-    resolved: bool,
-    id: u64
-} {
+function peelExpression (
+    expressions: Expressions,
+    expr_id: u32
+): { kind: ExpressionKind, resolved: bool, id: u64 } {
     const start_cur: u64 = expr_id
 
     return loop({

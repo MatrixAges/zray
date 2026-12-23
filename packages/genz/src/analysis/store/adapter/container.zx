@@ -8,15 +8,9 @@ import { namespace_name } from "../../runtime/const"
 import type { ModelColumns as Constants } from "@/ast/declarations"
 import type { State, Node } from "./model"
 
-export type Input = {
-    state: State,
-    first: u32,
-    count: u32
-}
+export type Input = { state: State, first: u32, count: u32 }
 
-export type Output = Node & {
-    zx_namespace: Constants
-}
+export type Output = Node & { zx_namespace: Constants }
 
 export default function (in: Input): Output {
     const state = in.state
@@ -74,10 +68,7 @@ export default function (in: Input): Output {
                 ...value.table.pick("tags", "offsets")
             },
             context.valid: containers_valid && value.valid,
-            extra: {
-                ...state.extra,
-                ...value.table.omit("tags", "offsets")
-            }
+            extra: { ...state.extra, ...value.table.omit("tags", "offsets") }
         }
     }
 }

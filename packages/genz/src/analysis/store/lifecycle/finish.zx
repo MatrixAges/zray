@@ -4,20 +4,14 @@ import { Method } from "./const"
 
 import type { State } from "./model"
 
-export type Input = {
-    state: State,
-    method: Method
-}
+export type Input = { state: State, method: Method }
 
 export type Output = State
 
 export default function (in: Input): Output {
     const closed = close(in.state.statements)
 
-    const state = {
-        ...in.state,
-        statements: closed.state
-    }
+    const state = { ...in.state, statements: closed.state }
 
     return match in.method {
         Method.Initialize => {
@@ -35,10 +29,6 @@ export default function (in: Input): Output {
             validate_first: closed.first,
             validate_count: closed.count
         },
-        _ => {
-            ...state,
-            apply_first: closed.first,
-            apply_count: closed.count
-        }
+        _ => { ...state, apply_first: closed.first, apply_count: closed.count }
     }
 }

@@ -27,10 +27,7 @@ export type Output = {
 export default function (in: Input): Output {
     const empty_b: bool[] = []
 
-    const false_arr = loop({
-        pos: 0,
-        arr: empty_b
-    }, {
+    const false_arr = loop({ pos: 0, arr: empty_b }, {
         while: cur => cur.pos < in.slice_n,
         next: cur => {
             cur.arr = cur.arr.push(false).value
@@ -39,17 +36,15 @@ export default function (in: Input): Output {
         return: cur => cur.arr
     })
 
-    const written_here = markStmtSlices(in.program.blocks, in.write_calls, {
-        root_stmt: in.stmt_idx,
-        into: false_arr
-    })
+    const written_here = markStmtSlices(
+        in.program.blocks,
+        in.write_calls,
+        { root_stmt: in.stmt_idx, into: false_arr }
+    )
 
     const blk = in.program.blocks.blocks[in.blk_idx]
 
-    const later_after = loop({
-        idx: in.pos + 1,
-        out: copy(in.later_slices)
-    }, {
+    const later_after = loop({ idx: in.pos + 1, out: copy(in.later_slices) }, {
         while: cur => cur.idx < blk.count,
         next: cur => {
             const si: u64 = in.program.blocks.extra_data[blk.head + cur.idx]
@@ -58,10 +53,7 @@ export default function (in: Input): Output {
                 in.facts.stmt_has_write[si] => markStmtSlices(
                     in.program.blocks,
                     in.write_calls,
-                    {
-                        root_stmt: si,
-                        into: cur.out
-                    }
+                    { root_stmt: si, into: cur.out }
                 ),
                 _ => cur.out
             }
@@ -107,20 +99,11 @@ export default function (in: Input): Output {
 function markStmtSlices(
     blocks: Tree,
     write_calls: WriteCall[],
-    spec: {
-        root_stmt: u64,
-        into: bool[]
-    }
+    spec: { root_stmt: u64, into: bool[] }
 ): bool[] {
-    const start_stack: FlowVisit[] = [{
-        is_stmt: true,
-        index: spec.root_stmt
-    }]
+    const start_stack: FlowVisit[] = [{ is_stmt: true, index: spec.root_stmt }]
 
-    return loop({
-        stack: start_stack,
-        out: copy(spec.into)
-    }, {
+    return loop({ stack: start_stack, out: copy(spec.into) }, {
         while: c => c.stack.is_not_empty,
         next: c => {
             const [rest, item] = c.stack.pop()
@@ -169,15 +152,8 @@ function markStmtSlices(
     })
 }
 
-function markCallSlices(
-    write_calls: WriteCall[],
-    stmt_idx: u64,
-    into: bool[]
-): bool[] {
-    return loop({
-        pos: 0,
-        out: into
-    }, {
+function markCallSlices(write_calls: WriteCall[], stmt_idx: u64, into: bool[]): bool[] {
+    return loop({ pos: 0, out: into }, {
         while: c => c.pos < write_calls.length,
         next: c => {
             const w = write_calls[c.pos]
@@ -198,10 +174,7 @@ function pushSwitchCases(req: {
     stmt_count: u64,
     stack: FlowVisit[]
 }): FlowVisit[] {
-    return loop({
-        pos: 0,
-        s: req.stack
-    }, {
+    return loop({ pos: 0, s: req.stack }, {
         while: c => c.pos < req.stmt_count,
         next: c => {
             const ci: u64 = req.blocks.extra_data[req.stmt_head + c.pos]
@@ -222,10 +195,7 @@ function pushBlockStmts(req: {
     count: u64,
     stack: FlowVisit[]
 }): FlowVisit[] {
-    return loop({
-        pos: 0,
-        s: req.stack
-    }, {
+    return loop({ pos: 0, s: req.stack }, {
         while: c => c.pos < req.count,
         next: c => {
             c.s = c.s.push({

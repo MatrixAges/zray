@@ -30,16 +30,10 @@ export default function (in: Input): Output {
 
     const references = path({
         state: self.state.context,
-        path: [
-            self_name,
-            references_name
-        ]
+        path: [self_name, references_name]
     })
 
-    const one = integer({
-        state: references.state,
-        value: 1
-    })
+    const one = integer({ state: references.state, value: 1 })
 
     const subtracted = binary({
         state: one.state,
@@ -54,10 +48,7 @@ export default function (in: Input): Output {
         value: subtracted.id
     })
 
-    const zero = integer({
-        state: subtracted.state,
-        value: 0
-    })
+    const zero = integer({ state: subtracted.state, value: 0 })
 
     const retained = binary({
         state: zero.state,
@@ -68,71 +59,32 @@ export default function (in: Input): Output {
 
     const scope = open(decremented)
 
-    const returned = result({
-        state: scope.state
-    })
+    const returned = result({ state: scope.state })
 
     const guarded = branch({
-        scope: {
-            ...scope,
-            state: returned
-        },
+        scope: { ...scope, state: returned },
         condition: retained.id
     })
 
-    const hooked = path({
-        state: retained.state,
-        path: [
-            self_name,
-            hooked_name
-        ]
-    })
+    const hooked = path({ state: retained.state, path: [self_name, hooked_name] })
+    const env = path({ state: hooked.state, path: [self_name, env_name] })
 
-    const env = path({
-        state: hooked.state,
-        path: [
-            self_name,
-            env_name
-        ]
-    })
-
-    const cleanup = path({
-        state: env.state,
-        path: [cleanup_name]
-    })
-
-    const receiver = path({
-        state: cleanup.state,
-        path: [self_name]
-    })
+    const cleanup = path({ state: env.state, path: [cleanup_name] })
+    const receiver = path({ state: cleanup.state, path: [self_name] })
 
     const hook = open(guarded)
 
     const removed = invoke({
-        state: {
-            ...self.state,
-            context: receiver.state,
-            statements: hook.state
-        },
-        path: [
-            api_name,
-            remove_hook_name
-        ],
-        arguments: [
-            env.id,
-            cleanup.id,
-            receiver.id
-        ],
+        state: { ...self.state, context: receiver.state, statements: hook.state },
+        path: [api_name, remove_hook_name],
+        arguments: [env.id, cleanup.id, receiver.id],
         discard: true
     })
 
     const unhooked = {
         ...removed,
         statements: branch({
-            scope: {
-                ...hook,
-                state: removed.statements
-            },
+            scope: { ...hook, state: removed.statements },
             condition: hooked.id
         })
     }
@@ -140,11 +92,7 @@ export default function (in: Input): Output {
     const destroyed = match {
         in.stateful => invoke({
             state: unhooked,
-            path: [
-                self_name,
-                state_field,
-                deinit_name
-            ],
+            path: [self_name, state_field, deinit_name],
             arguments: [],
             discard: false
         }),
@@ -153,44 +101,28 @@ export default function (in: Input): Output {
 
     const cache_released = invoke({
         state: destroyed,
-        path: [
-            self_name,
-            cache_name,
-            deinit_name
-        ],
+        path: [self_name, cache_name, deinit_name],
         arguments: [env.id],
         discard: false
     })
 
     const released = invoke({
         state: cache_released,
-        path: [
-            self_name,
-            arena_name,
-            deinit_name
-        ],
+        path: [self_name, arena_name, deinit_name],
         arguments: [],
         discard: false
     })
 
     const sync_released = invoke({
         state: released,
-        path: [
-            self_name,
-            sync_arena_name,
-            deinit_name
-        ],
+        path: [self_name, sync_arena_name, deinit_name],
         arguments: [],
         discard: false
     })
 
     const freed = invoke({
         state: sync_released,
-        path: [
-            api_name,
-            host_allocator_name,
-            destroy_name
-        ],
+        path: [api_name, host_allocator_name, destroy_name],
         arguments: [receiver.id],
         discard: false
     })

@@ -65,9 +65,7 @@ export default function (in: Input): Output {
 
                 current.values =
                     current.values.push(
-                        uniform(
-                            borrowed ? State.Borrowed : State.Owned
-                        )
+                        uniform(borrowed ? State.Borrowed : State.Owned)
                     ).value
                 current.work = push({
                     work: current.work,
@@ -112,10 +110,10 @@ export default function (in: Input): Output {
                     current.value = current.values[current.values.length - 1]
                     current.values = current.values.pop().value
 
-                    if (summary({
-                        forest: current.memory.forest,
-                        fact: current.value
-                    }) == State.Borrowed) {
+                    if (
+                        summary({ forest: current.memory.forest, fact: current.value }) ==
+                            State.Borrowed
+                    ) {
                         const lhs: u64 =
                             current.program.expressions.lhs[collection]
 
@@ -182,9 +180,7 @@ export default function (in: Input): Output {
 
                 if (borrowed) {
                     current.values[current.values.length - 1] =
-                        uniform(
-                            State.Borrowed
-                        )
+                        uniform(State.Borrowed)
                 }
 
                 current.work = push({
@@ -197,15 +193,9 @@ export default function (in: Input): Output {
                     }
                 })
             } else if (frame.action == WorkAction.CollectionFreeze) {
-                current = freeze({
-                    machine: current,
-                    frame
-                })
+                current = freeze({ machine: current, frame })
             } else if (frame.action == WorkAction.UpdateResult) {
-                current = updated({
-                    machine: current,
-                    frame
-                })
+                current = updated({ machine: current, frame })
             }
         }
     })

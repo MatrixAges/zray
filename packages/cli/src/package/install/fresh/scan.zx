@@ -14,19 +14,13 @@ export default function (in: Input): Output {
     const pending: Pending? = null
 
     const production = match {
-        archive.is_null => count([
-            workspace.production_names,
-            owner
-        ]),
+        archive.is_null => count([workspace.production_names, owner]),
         _ => 0
     }
 
     const total = match {
         archive.is_not_null => archive.length,
-        _ => production + count([
-            workspace.development_names,
-            owner
-        ])
+        _ => production + count([workspace.development_names, owner])
     }
 
     return loop({
@@ -54,14 +48,8 @@ export default function (in: Input): Output {
                 const spec = specifier(row.pick("name", "requirement"))
 
                 if (spec.kind == Kind.External) {
-                    state.edges = state.edges.push({
-                        ...row,
-                        target: 0
-                    }).value
-                    state.pending = {
-                        name: row.name,
-                        range: row.requirement
-                    }
+                    state.edges = state.edges.push({ ...row, target: 0 }).value
+                    state.pending = { name: row.name, range: row.requirement }
                 } else {
                     const target = localTarget({
                         members: in.members,

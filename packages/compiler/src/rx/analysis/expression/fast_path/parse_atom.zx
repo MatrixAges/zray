@@ -6,11 +6,7 @@ import skipWs from "./skip_ws"
 import type { ExprNode } from "@/zx/frontend/parser/expressions/state"
 import type { Atom as Output } from "./model"
 
-export type Input = {
-    src: u8[],
-    start: u64,
-    nodes: ExprNode[]
-}
+export type Input = { src: u8[], start: u64, nodes: ExprNode[] }
 
 export default function (in: Input): Output {
     const { src, start, nodes } = in
@@ -30,10 +26,7 @@ export default function (in: Input): Output {
 
     const empty = nodes.is_empty
 
-    const after_one = skipWs({
-        src,
-        start: start + 1
-    })
+    const after_one = skipWs({ src, start: start + 1 })
 
     if (after_one >= src.length) {
         return {
@@ -45,11 +38,7 @@ export default function (in: Input): Output {
     }
 
     if (src[after_one] != '!') {
-        const inner = parseBaseAtom({
-            src,
-            start: after_one,
-            nodes
-        })
+        const inner = parseBaseAtom({ src, start: after_one, nodes })
 
         if (!inner.ok || inner.nodes[inner.root].depth >= 200) {
             return {
@@ -127,17 +116,10 @@ export default function (in: Input): Output {
                 state.ok = false
             } else {
                 state.bangs = state.bangs.push(state.pos).value
-                state.pos = skipWs({
-                    src,
-                    start: state.pos + 1
-                })
+                state.pos = skipWs({ src, start: state.pos + 1 })
             }
         },
-        return: state => ({
-            ok: state.ok,
-            pos: state.pos,
-            bangs: state.bangs
-        })
+        return: state => ({ ok: state.ok, pos: state.pos, bangs: state.bangs })
     })
 
     if (!scanned.ok) {
@@ -149,11 +131,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const inner = parseBaseAtom({
-        src,
-        start: scanned.pos,
-        nodes
-    })
+    const inner = parseBaseAtom({ src, start: scanned.pos, nodes })
 
     if (!inner.ok) {
         return {
@@ -173,11 +151,7 @@ export default function (in: Input): Output {
         }
     }
 
-    return loop({
-        remaining: scanned.bangs.length,
-        root: inner.root,
-        nodes: inner.nodes
-    }, {
+    return loop({ remaining: scanned.bangs.length, root: inner.root, nodes: inner.nodes }, {
         while: state => state.remaining.is_positive,
         next: state => {
             state.remaining -= 1

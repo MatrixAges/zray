@@ -23,63 +23,36 @@ export default function (in: Input): Output {
         )
     )
 
-    const empty_body: Body = {
-        tags: [],
-        offsets: []
-    }
+    const empty_body: Body = { tags: [], offsets: [] }
 
     const current_batch = in.value >= context0.source.expression_base
 
     const published = match {
         current_batch => null,
-        _ => publishedRows([
-            in,
-            in.value
-        ])
+        _ => publishedRows([in, in.value])
     }
 
     const is_ident =
         published.is_not_null &&
         published.tags[in.value] == ExpressionsKind.Identifier
 
-    const name = fresh({
-        serial: context0.serial,
-        prefix: operand_prefix
-    })
+    const name = fresh({ serial: context0.serial, prefix: operand_prefix })
 
     const bound = match {
-        is_ident => {
-            context: context0,
-            body: empty_body
-        },
+        is_ident => { context: context0, body: empty_body },
         _ => binding({
-            state: {
-                context: {
-                    ...context0,
-                    serial: name.serial
-                },
-                body: empty_body
-            },
+            state: { context: { ...context0, serial: name.serial }, body: empty_body },
             name: name.name,
             value: in.value
         })
     }
 
     const operand_node = match {
-        is_ident => {
-            state: bound.context,
-            id: in.value
-        },
-        _ => identifier({
-            state: bound.context,
-            name: name.name
-        })
+        is_ident => { state: bound.context, id: in.value },
+        _ => identifier({ state: bound.context, name: name.name })
     }
 
-    const arg_ptr = address({
-        state: operand_node.state,
-        value: operand_node.id
-    })
+    const arg_ptr = address({ state: operand_node.state, value: operand_node.id })
 
     const target_type = match {
         in.plan.kinds[0] == Operation.Optional => in.targets[0],
@@ -95,10 +68,7 @@ export default function (in: Input): Output {
     const invoked = call({
         state: callee.state,
         callee: callee.id,
-        arguments: [
-            target_type,
-            arg_ptr.id
-        ],
+        arguments: [target_type, arg_ptr.id],
         fallible: false
     })
 
@@ -106,10 +76,7 @@ export default function (in: Input): Output {
         expressions: invoked.state.expressions,
         forms: invoked.state.forms,
         statements: invoked.state.statements,
-        body: {
-            ...invoked.state.statements,
-            ...bound.body
-        },
+        body: { ...invoked.state.statements, ...bound.body },
         storage: invoked.state.statements,
         borrow_storage: invoked.state.statements,
         variables: invoked.state.variables,

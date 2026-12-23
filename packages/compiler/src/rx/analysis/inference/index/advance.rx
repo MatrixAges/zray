@@ -9,10 +9,7 @@
     <Switch on={$ctx.replay.action}>
         <Case value={Model.Action.Done}>
             <Return
-                value={{
-                    done: true,
-                    next_row: $ctx.replay.cursor.row
-                }}
+                value={{ done: true, next_row: $ctx.replay.cursor.row }}
             />
         </Case>
 
@@ -29,10 +26,7 @@
         <Default>
             <Call
                 fn="../projections/site"
-                in={[
-                    $in.request.spans,
-                    $ctx.replay.row
-                ]}
+                in={[$in.request.spans, $ctx.replay.row]}
             />
 
             <Call

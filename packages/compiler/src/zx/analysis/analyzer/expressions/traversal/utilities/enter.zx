@@ -18,10 +18,7 @@ import capabilityHook from "./capability_hook"
 
 import type { Work, Imported } from "../model"
 
-export type Input = {
-    work: Work,
-    index: u64
-}
+export type Input = { work: Work, index: u64 }
 
 export type Output = Work
 
@@ -29,25 +26,23 @@ export default function (in: Input): Output {
     const work = in.work
     const node = work.source.tree.nodes[work.node]
 
-    const binding = readBinding({
-        imports: work.imports,
-        index: in.index
-    })
+    const binding = readBinding({ imports: work.imports, index: in.index })
 
     const operation = interpret(binding.intrinsic)
 
     if (operation.is_null) {
-        if (binding.intrinsic.is_not_null &&
-            binding.intrinsic == capability_hook_intrinsic)
+        if (
+            binding.intrinsic.is_not_null &&
+                binding.intrinsic == capability_hook_intrinsic
+        )
         {
-            return capabilityHook({
-                work,
-                binding
-            })
+            return capabilityHook({ work, binding })
         }
 
-        if (binding.intrinsic.is_not_null &&
-            binding.intrinsic >= utility_intrinsic_count)
+        if (
+            binding.intrinsic.is_not_null &&
+                binding.intrinsic >= utility_intrinsic_count
+        )
         {
             return {
                 ...work,
@@ -60,10 +55,7 @@ export default function (in: Input): Output {
             }
         }
 
-        return invalid({
-            work,
-            node: work.node
-        })
+        return invalid({ work, node: work.node })
     }
 
     const valid = node.count == arity(operation)
@@ -122,8 +114,5 @@ export default function (in: Input): Output {
         values: []
     }
 
-    return next({
-        ...work,
-        frames.imported: work.frames.imported.push(frame).value
-    })
+    return next({ ...work, frames.imported: work.frames.imported.push(frame).value })
 }

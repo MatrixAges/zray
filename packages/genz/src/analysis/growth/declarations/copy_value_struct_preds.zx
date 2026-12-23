@@ -25,17 +25,9 @@ export default function (in: Input): Output {
     const p = basePreds(in)
     const ctx = p.state.context
 
-    const opt_lit = text({
-        state: ctx,
-        kind: K.EnumLiteral,
-        value: "optional"
-    })
+    const opt_lit = text({ state: ctx, kind: K.EnumLiteral, value: "optional" })
 
-    const view_txt = text({
-        state: opt_lit.state,
-        kind: K.String,
-        value: "view"
-    })
+    const view_txt = text({ state: opt_lit.state, kind: K.String, value: "view" })
 
     const src_is_struct = binary({
         state: view_txt.state,
@@ -47,10 +39,7 @@ export default function (in: Input): Output {
     const src_has_view = builtin({
         state: src_is_struct.state,
         name: F.HasDecl,
-        arguments: [
-            p.src_ty,
-            view_txt.id
-        ]
+        arguments: [p.src_ty, view_txt.id]
     })
 
     const src_view_and = binary({
@@ -60,10 +49,7 @@ export default function (in: Input): Output {
         right: src_has_view.id
     })
 
-    const c_src_view = comptimeExpr({
-        state: src_view_and.state,
-        value: src_view_and.id
-    })
+    const c_src_view = comptimeExpr({ state: src_view_and.state, value: src_view_and.id })
 
     const is_opt = binary({
         state: c_src_view.state,
@@ -72,22 +58,10 @@ export default function (in: Input): Output {
         right: opt_lit.id
     })
 
-    const c_opt = comptimeExpr({
-        state: is_opt.state,
-        value: is_opt.id
-    })
+    const c_opt = comptimeExpr({ state: is_opt.state, value: is_opt.id })
 
-    const opt_info = field({
-        state: c_opt.state,
-        target: p.dst_ti,
-        name: "optional"
-    })
-
-    const opt_child = field({
-        state: opt_info.state,
-        target: opt_info.id,
-        name: "child"
-    })
+    const opt_info = field({ state: c_opt.state, target: p.dst_ti, name: "optional" })
+    const opt_child = field({ state: opt_info.state, target: opt_info.id, name: "child" })
 
     const is_struct = binary({
         state: opt_child.state,
@@ -96,44 +70,24 @@ export default function (in: Input): Output {
         right: p.struct_lit
     })
 
-    const c_struct = comptimeExpr({
-        state: is_struct.state,
-        value: is_struct.id
-    })
+    const c_struct = comptimeExpr({ state: is_struct.state, value: is_struct.id })
 
-    const from_txt = text({
-        state: c_struct.state,
-        kind: K.String,
-        value: "fromSlice"
-    })
+    const from_txt = text({ state: c_struct.state, kind: K.String, value: "fromSlice" })
 
     const has_from = builtin({
         state: from_txt.state,
         name: F.HasDecl,
-        arguments: [
-            p.dst,
-            from_txt.id
-        ]
+        arguments: [p.dst, from_txt.id]
     })
 
-    const c_from = comptimeExpr({
-        state: has_from.state,
-        value: has_from.id
-    })
+    const c_from = comptimeExpr({ state: has_from.state, value: has_from.id })
 
-    const ptr_txt = text({
-        state: c_from.state,
-        kind: K.String,
-        value: "ptr"
-    })
+    const ptr_txt = text({ state: c_from.state, kind: K.String, value: "ptr" })
 
     const zs_ptr_ty = builtin({
         state: ptr_txt.state,
         name: F.FieldType,
-        arguments: [
-            p.dst,
-            ptr_txt.id
-        ]
+        arguments: [p.dst, ptr_txt.id]
     })
 
     const zs_ptr_ti = builtin({

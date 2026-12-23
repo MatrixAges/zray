@@ -15,21 +15,21 @@ export default function (in: Input): Output {
         reachable_files: report.reachable_files.map(path => normalize(path, in)).value,
         entry_files: report.entry_files.map(path => normalize(path, in)).value,
         wildcards: report.wildcards.map(path => normalize(path, in)).value,
-        referenced: report.referenced.map(item => ({
-            ...item,
-            path: normalize(item.path, in)
-        })).value,
-        exports: report.exports.map(item => ({
-            ...item,
-            path: normalize(item.path, in)
-        })).value
+        referenced: report.referenced.map(
+            item => ({ ...item, path: normalize(item.path, in) })
+        ).value,
+        exports: report.exports.map(
+            item => ({ ...item, path: normalize(item.path, in) })
+        ).value
     })
 }
 
 function normalize(path: string, input: Input): string {
-    return workspacePath(PathRequest.NormalizePath({
-        path,
-        member_root: input.member_root,
-        base_root: input.base_root
-    }))
+    return workspacePath(
+        PathRequest.NormalizePath({
+            path,
+            member_root: input.member_root,
+            base_root: input.base_root
+        })
+    )
 }

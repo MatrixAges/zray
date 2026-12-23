@@ -15,10 +15,7 @@ export enum DeclarationChunk {
     Table(DeclarationTable)
 }
 
-export type Input = {
-    state: DeclarationState,
-    chunk: DeclarationChunk
-}
+export type Input = { state: DeclarationState, chunk: DeclarationChunk }
 
 export type Output = DeclarationState
 
@@ -41,11 +38,7 @@ export default function (in: Input): Output {
 
     const indices = tags.map(tag => declTagIndex(tag)).value
 
-    const rebased = rebaseOffsets({
-        indices,
-        offsets,
-        counts: in.state.counts
-    })
+    const rebased = rebaseOffsets({ indices, offsets, counts: in.state.counts })
 
     const next_tags = in.state.table.tags.concat(tags).value
     const next_offsets = in.state.table.offsets.concat(rebased.offsets).value
@@ -119,10 +112,7 @@ export default function (in: Input): Output {
         }
     }
 
-    return {
-        table,
-        counts: rebased.counts
-    }
+    return { table, counts: rebased.counts }
 }
 
 function declTagIndex(kind: DeclarationsKind): u64 {

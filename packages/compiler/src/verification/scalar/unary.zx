@@ -12,17 +12,11 @@ export default function (in: Input): Output {
     const operand = in.operand.value
 
     if (in.invert) {
-        return {
-            value: templateFile("./templates/not.tpl"),
-            safe: in.operand.safe
-        }
+        return { value: templateFile("./templates/not.tpl"), safe: in.operand.safe }
     }
 
     if (in.width.is_zero) {
-        return {
-            value: null,
-            safe: in.operand.safe
-        }
+        return { value: null, safe: in.operand.safe }
     }
 
     const minimum = integers.bitMask(in.width - 1)
@@ -30,9 +24,6 @@ export default function (in: Input): Output {
 
     return {
         value: templateFile("./templates/negative.tpl"),
-        safe: conjunction({
-            left: in.operand.safe,
-            right: fits
-        })
+        safe: conjunction({ left: in.operand.safe, right: fits })
     }
 }

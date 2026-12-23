@@ -10,25 +10,14 @@ import projectField from "./project_field"
 import type { Prepared } from "@/zx/analysis/analyzer/model"
 import type { WalkFrame } from "./state/model"
 
-export type Input = {
-    state: Prepared,
-    frame: WalkFrame,
-    cond_sym: u32
-}
+export type Input = { state: Prepared, frame: WalkFrame, cond_sym: u32 }
 
-export type Output = {
-    state: Prepared,
-    cond_expr: u32
-}
+export type Output = { state: Prepared, cond_expr: u32 }
 
 export default function (in: Input): Output {
     const { span, types } = in.frame
 
-    const r_cond = reference({
-        state: in.state,
-        symbol: in.cond_sym,
-        span
-    })
+    const r_cond = reference({ state: in.state, symbol: in.cond_sym, span })
 
     const cond_frames = projectField({
         state: r_cond.state,
@@ -45,29 +34,18 @@ export default function (in: Input): Output {
         span
     })
 
-    const cond_zero = integer({
-        state: cond_len.state,
-        value: 0,
-        span
-    })
+    const cond_zero = integer({ state: cond_len.state, value: 0, span })
 
     const loop_cond = binary({
         table: cond_zero.state.local.expressions,
-        metadata: {
-            type_id: scalar_bool,
-            span_start: span.start,
-            span_end: span.end
-        },
+        metadata: { type_id: scalar_bool, span_start: span.start, span_end: span.end },
         operator: BinaryOperator.Greater,
         left: cond_len.value,
         right: cond_zero.value
     })
 
     return {
-        state: {
-            ...cond_zero.state,
-            local.expressions: loop_cond.table
-        },
+        state: { ...cond_zero.state, local.expressions: loop_cond.table },
         cond_expr: loop_cond.id
     }
 }

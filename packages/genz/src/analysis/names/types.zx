@@ -11,15 +11,9 @@ import fields from "./fields"
 
 import type { TypeSource as Source } from "./model"
 
-export type Input = {
-    source: Source,
-    positions: u64?[]
-}
+export type Input = { source: Source, positions: u64?[] }
 
-export type Output = {
-    valid: bool,
-    names: string[]
-}
+export type Output = { valid: bool, names: string[] }
 
 export default function (in: Input): Output {
     const keys: u8[][] = []
@@ -61,13 +55,7 @@ export default function (in: Input): Output {
                 current.has_forward = current.has_forward || built.has_forward
                 current.digests = built.digests.push(key).value
                 current.names = current.names.push(
-                    strings.join(
-                        "",
-                        [
-                            type_prefix,
-                            fromBytes(key)
-                        ]
-                    )
+                    strings.join("", [type_prefix, fromBytes(key)])
                 ).value
             }
 
@@ -78,10 +66,7 @@ export default function (in: Input): Output {
     if (!result.valid || !result.has_forward) {
         return {
             valid: result.valid &&
-                collisionFree({
-                    names: result.names,
-                    digests: result.digests
-                }),
+                collisionFree({ names: result.names, digests: result.digests }),
             names: result.names
         }
     }
@@ -106,22 +91,13 @@ export default function (in: Input): Output {
 
             current.digests = built.digests
             current.digests[current.index] = key
-            current.names[current.index] = strings.join(
-                "",
-                [
-                    type_prefix,
-                    fromBytes(key)
-                ]
-            )
+            current.names[current.index] = strings.join("", [type_prefix, fromBytes(key)])
             current.index += 1
         }
     })
 
     return {
-        valid: collisionFree({
-            names: refined.names,
-            digests: refined.digests
-        }),
+        valid: collisionFree({ names: refined.names, digests: refined.digests }),
         names: refined.names
     }
 }

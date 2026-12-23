@@ -41,10 +41,7 @@ export default function (in: Input): Output {
                 serial: output.serial,
                 allocation: output.uses_allocator ? AstAllocation.Required : null
             },
-            field: {
-                source: output.fields,
-                borrow_text: true
-            }
+            field: { source: output.fields, borrow_text: true }
         }
     }).state
 
@@ -55,11 +52,5 @@ export default function (in: Input): Output {
         ownership: AstPayloadOwnership.Owned
     })
 
-    return {
-        emit: span_res.emit,
-        value: {
-            root: output.root,
-            span: span_res.span
-        }
-    }
+    return { emit: span_res.emit, value: { root: output.root, span: span_res.span } }
 }

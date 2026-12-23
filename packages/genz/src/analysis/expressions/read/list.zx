@@ -20,10 +20,7 @@ export type Input = {
     position?: u32
 }
 
-export type TargetedList = {
-    emit: EmitState,
-    value: u32
-}
+export type TargetedList = { emit: EmitState, value: u32 }
 
 export default function (in: Input): Output {
     const { emit, source, value, raw, position } = in
@@ -49,17 +46,10 @@ export default function (in: Input): Output {
                 value: indexed.value
             })
 
-            return {
-                emit: read.emit,
-                expression: read.value
-            }
+            return { emit: read.emit, expression: read.value }
         }
 
-        return {
-            emit: indexed.emit,
-            expression: indexed.value,
-            convert: represented
-        }
+        return { emit: indexed.emit, expression: indexed.value, convert: represented }
     }
 
     const targeted = resolveTarget(emit, source, in)
@@ -72,10 +62,7 @@ export default function (in: Input): Output {
             buffered: iteration
         })
 
-        return {
-            emit: len.emit,
-            expression: len.value
-        }
+        return { emit: len.emit, expression: len.value }
     }
 
     const items = resolveItems(targeted.emit, targeted.value, iteration)
@@ -83,53 +70,24 @@ export default function (in: Input): Output {
     return {
         emit: items.emit,
         work: {
-            cursor: {
-                source,
-                index_target: items.value,
-                raw
-            },
-            operand: {
-                id: requireRow(source.detail),
-                layout: false
-            }
+            cursor: { source, index_target: items.value, raw },
+            operand: { id: requireRow(source.detail), layout: false }
         }
     }
 }
 
-function resolveTarget(
-    emit: EmitState,
-    source: Prepared,
-    req: Input
-): TargetedList {
+function resolveTarget(emit: EmitState, source: Prepared, req: Input): TargetedList {
     if (req.raw || source.iteration) {
-        return {
-            emit,
-            value: req.value
-        }
+        return { emit, value: req.value }
     }
 
-    return readList([
-        emit,
-        source.target_type,
-        req.value
-    ])
+    return readList([emit, source.target_type, req.value])
 }
 
-function resolveItems(
-    emit: EmitState,
-    target: u32,
-    iteration: bool
-): TargetedList {
+function resolveItems(emit: EmitState, target: u32, iteration: bool): TargetedList {
     if (iteration) {
-        return emitField({
-            emit,
-            target,
-            name: items_field.bytes
-        })
+        return emitField({ emit, target, name: items_field.bytes })
     }
 
-    return {
-        emit,
-        value: target
-    }
+    return { emit, value: target }
 }

@@ -17,15 +17,9 @@ import manyType from "./many_type"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const zero = integer({
-        state: in.tree.ast.context,
-        value: 0
-    })
+    const zero = integer({ state: in.tree.ast.context, value: 0 })
 
-    const kind_type = primitive({
-        state: zero.state,
-        value: P.CInt
-    })
+    const kind_type = primitive({ state: zero.state, value: P.CInt })
 
     const kind_field = binding({
         state: in.tree.ast.statements,
@@ -35,10 +29,7 @@ export default function (in: Input): Output {
         type_expr: kind_type.id
     })
 
-    const size_type = primitive({
-        state: kind_type.state,
-        value: P.Usize
-    })
+    const size_type = primitive({ state: kind_type.state, value: P.Usize })
 
     const count_field = binding({
         state: kind_field,
@@ -48,10 +39,7 @@ export default function (in: Input): Output {
         type_expr: size_type.id
     })
 
-    const byte_type = primitive({
-        state: size_type.state,
-        value: P.U8
-    })
+    const byte_type = primitive({ state: size_type.state, value: P.U8 })
 
     const many = manyType({
         state: {
@@ -62,10 +50,7 @@ export default function (in: Input): Output {
         value: byte_type.id
     })
 
-    const optional_type = optional({
-        state: many.state.tree.ast,
-        value: many.id
-    })
+    const optional_type = optional({ state: many.state.tree.ast, value: many.id })
 
     const nil = nullValue(optional_type.state.context)
 
@@ -77,13 +62,7 @@ export default function (in: Input): Output {
         type_expr: optional_type.id
     })
 
-    const api_type = path({
-        state: nil.state,
-        path: [
-            api_name,
-            value_type
-        ]
-    })
+    const api_type = path({ state: nil.state, path: [api_name, value_type] })
 
     const buffer_field = binding({
         state: bytes_field,

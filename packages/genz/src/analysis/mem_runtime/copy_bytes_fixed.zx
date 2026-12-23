@@ -178,13 +178,11 @@ export default function (in: Input): Output {
     const cl_1 = close(assignment({ state: sc_1.state, target: d0.id, value: s0.id }))
     const arm_1: BranchArm = { cond: c_eq1.id, first: cl_1.first, count: cl_1.count }
 
-    const e2 = exactArm(
-        {
-            state: { ...s_ptrs, statements: cl_1.state },
-            cond: c_eq2.id,
-            len: syms.two
-        }
-    )
+    const e2 = exactArm({
+        state: { ...s_ptrs, statements: cl_1.state },
+        cond: c_eq2.id,
+        len: syms.two
+    })
 
     const p4 = pairArm({ state: e2.state, cond: c_lt4.id, len: syms.two })
     const e4 = exactArm({ state: p4.state, cond: c_eq4.id, len: syms.four })
@@ -201,29 +199,19 @@ export default function (in: Input): Output {
 
     const sc_64 = open(p32.state.statements)
 
-    const s_64 = copyFourVec16(
-        {
-            state: { ...p32.state, statements: sc_64.state },
-            len_expr: syms.n
-        }
-    )
+    const s_64 = copyFourVec16({
+        state: { ...p32.state, statements: sc_64.state },
+        len_expr: syms.n
+    })
 
     const cl_64 = close(s_64.statements)
 
-    const arm_64: BranchArm = {
-        cond: c_le64.id,
-        first: cl_64.first,
-        count: cl_64.count
-    }
+    const arm_64: BranchArm = { cond: c_le64.id, first: cl_64.first, count: cl_64.count }
 
     const sc_else = open(cl_64.state)
 
     const cl_else = close(
-        evaluate({
-            state: sc_else.state,
-            value: large_call.id,
-            discard: false
-        })
+        evaluate({ state: sc_else.state, value: large_call.id, discard: false })
     )
 
     const folded = foldBranches({
@@ -267,11 +255,9 @@ export default function (in: Input): Output {
     })
 }
 
-function exactArm(req: {
-    state: State,
-    cond: u32,
-    len: u32
-}): { state: State, arm: BranchArm } {
+function exactArm(
+    req: { state: State, cond: u32, len: u32 }
+): { state: State, arm: BranchArm } {
     const syms = req.state.symbols
 
     const d0 = sliceChunk({
@@ -299,11 +285,7 @@ function exactArm(req: {
             statements: cl.state,
             valid: req.state.valid && s0.state.valid && cl.state.valid
         },
-        arm: {
-            cond: req.cond,
-            first: cl.first,
-            count: cl.count
-        }
+        arm: { cond: req.cond, first: cl.first, count: cl.count }
     }
 }
 

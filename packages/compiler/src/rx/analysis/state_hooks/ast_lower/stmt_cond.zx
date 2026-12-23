@@ -17,10 +17,7 @@ export type Input = {
     span: Span
 }
 
-export type Output = {
-    buf: AstBuf,
-    id: u64
-}
+export type Output = { buf: AstBuf, id: u64 }
 
 export default function (in: Input): Output {
     if (in.is_branch) {
@@ -43,11 +40,7 @@ export default function (in: Input): Output {
     const start_c = in.buf.blocks.cases.length
     const empty_u: u64[] = []
 
-    const pushed = loop({
-        pos: 0,
-        arr: copy(in.buf.blocks.cases),
-        ids: empty_u
-    }, {
+    const pushed = loop({ pos: 0, arr: copy(in.buf.blocks.cases), ids: empty_u }, {
         while: st => st.pos < in.cases.length,
         next: st => {
             st.ids = st.ids.push(start_c + st.pos).value
@@ -58,10 +51,7 @@ export default function (in: Input): Output {
 
     const head = in.buf.blocks.extra_data.length
 
-    const next_extra = pushU32s({
-        arr: in.buf.blocks.extra_data,
-        vals: pushed.ids
-    })
+    const next_extra = pushU32s({ arr: in.buf.blocks.extra_data, vals: pushed.ids })
 
     return pushCondStmt({
         ...in.buf,
@@ -107,10 +97,7 @@ function pushCondStmt(
     }
 
     return {
-        buf: {
-            ...buf,
-            blocks.statements: copy(buf.blocks.statements).push(stmt).value
-        },
+        buf: { ...buf, blocks.statements: copy(buf.blocks.statements).push(stmt).value },
         id
     }
 }

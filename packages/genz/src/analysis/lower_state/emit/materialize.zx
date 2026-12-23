@@ -33,14 +33,7 @@ export default function (in: Input): Output {
     })
 
     if (!res.valid) {
-        return {
-            state: {
-                ...in.state,
-                cache: res.cache
-            },
-            id: 0,
-            valid: false
-        }
+        return { state: { ...in.state, cache: res.cache }, id: 0, valid: false }
     }
 
     const next_log = match {
@@ -52,11 +45,7 @@ export default function (in: Input): Output {
     }
 
     return {
-        state: {
-            log: next_log,
-            cache: res.cache,
-            lower: in.state.lower
-        },
+        state: { log: next_log, cache: res.cache, lower: in.state.lower },
         id: res.id,
         valid: true
     }

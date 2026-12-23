@@ -127,11 +127,7 @@ export default function (in: Input): Output {
 
     const no_diag: DiagnosticOut? = null
 
-    const run = loop({
-        pos: 0,
-        items: empty_dispatchers,
-        diagnostic: no_diag
-    }, {
+    const run = loop({ pos: 0, items: empty_dispatchers, diagnostic: no_diag }, {
         while: cur => cur.pos < pat.count && cur.diagnostic.is_null,
         next: cur => {
             const child =
@@ -188,20 +184,13 @@ export default function (in: Input): Output {
         }
     })
 
-    return {
-        dispatchers: run.items,
-        used: added.used,
-        diagnostic: run.diagnostic
-    }
+    return { dispatchers: run.items, used: added.used, diagnostic: run.diagnostic }
 }
 
 function findSliceReducer(reducers: ReducerMeta[], slice: SliceMeta, name: string): u64? {
     const empty_idx: u64? = null
 
-    return loop({
-        pos: 0,
-        found: empty_idx
-    }, {
+    return loop({ pos: 0, found: empty_idx }, {
         while: cur => cur.pos < slice.reducer_count && cur.found.is_null,
         next: cur => {
             const idx = slice.first_reducer + cur.pos

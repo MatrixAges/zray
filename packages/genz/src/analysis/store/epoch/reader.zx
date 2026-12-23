@@ -36,25 +36,16 @@ export default function (in: Input): Output {
     const load_epoch = invoke({
         state: not_reg_init.state,
         target: in.self,
-        path: [
-            global_epoch_name,
-            "load"
-        ],
+        path: [global_epoch_name, "load"],
         arguments: [ids.mono]
     })
 
-    const epoch_id = identifier({
-        state: load_epoch.state,
-        name: "epoch"
-    })
+    const epoch_id = identifier({ state: load_epoch.state, name: "epoch" })
 
     const slot_cmpxchg = invoke({
         state: epoch_id.state,
         target: ids.slot_at,
-        path: [
-            "epoch",
-            "cmpxchgWeak"
-        ],
+        path: ["epoch", "cmpxchgWeak"],
         arguments: [
             ids.unpinned,
             epoch_id.id,
@@ -73,13 +64,7 @@ export default function (in: Input): Output {
     const pr_g = open(state.statements)
 
     const pr_s0 = branch({
-        scope: {
-            ...pr_g,
-            state: result({
-                state: pr_g.state,
-                value: ids.nil
-            })
-        },
+        scope: { ...pr_g, state: result({ state: pr_g.state, value: ids.nil }) },
         condition: not_reg_init.id
     })
 
@@ -103,35 +88,19 @@ export default function (in: Input): Output {
     const pr_if = open(pr_w.state)
 
     const pr_w1 = branch({
-        scope: {
-            ...pr_if,
-            state: result({
-                state: pr_if.state,
-                value: ids.idx_id
-            })
-        },
+        scope: { ...pr_if, state: result({ state: pr_if.state, value: ids.idx_id }) },
         condition: pinned_ok.id
     })
 
-    const pr_w2 = assignment({
-        state: pr_w1,
-        target: ids.idx_id,
-        value: ids.idx_next
-    })
+    const pr_w2 = assignment({ state: pr_w1, target: ids.idx_id, value: ids.idx_next })
 
     const pr_loop = whileLoop({
-        scope: {
-            ...pr_w,
-            state: pr_w2
-        },
+        scope: { ...pr_w, state: pr_w2 },
         columns: state.loops,
         condition: ids.idx_lt
     })
 
-    const pr_done = result({
-        state: pr_loop.state,
-        value: ids.max_slots
-    })
+    const pr_done = result({ state: pr_loop.state, value: ids.max_slots })
 
     const state1 = addFunction({
         state: {
@@ -148,22 +117,13 @@ export default function (in: Input): Output {
         root: true
     })
 
-    const slot_param = identifier({
-        state: state1.context,
-        name: "slot"
-    })
+    const slot_param = identifier({ state: state1.context, name: "slot" })
 
     const store_unpinned = invoke({
         state: slot_param.state,
         target: ids.slot_at,
-        path: [
-            "epoch",
-            "store"
-        ],
-        arguments: [
-            ids.unpinned,
-            ids.rel
-        ]
+        path: ["epoch", "store"],
+        arguments: [ids.unpinned, ids.rel]
     })
 
     const ur_if = open(state1.statements)
@@ -182,41 +142,22 @@ export default function (in: Input): Output {
     })
 
     const ur_done = branch({
-        scope: {
-            ...ur_if,
-            state: ur_guarded
-        },
+        scope: { ...ur_if, state: ur_guarded },
         condition: slot_param.id,
         capture: "idx"
     })
 
     const state2 = addFunction({
-        state: {
-            ...state1,
-            context: store_unpinned.state,
-            statements: ur_done
-        },
+        state: { ...state1, context: store_unpinned.state, statements: ur_done },
         name: "unpinReader",
-        names: [
-            self_name.bytes,
-            "slot"
-        ],
-        types: [
-            in.self_type,
-            ids.s_opt_usize
-        ],
+        names: [self_name.bytes, "slot"],
+        types: [in.self_type, ids.s_opt_usize],
         return_type: in.unit,
         exported: false,
         root: true
     })
 
-    const state4 = readerDrain({
-        state: state2,
-        ids
-    })
+    const state4 = readerDrain({ state: state2, ids })
 
-    return readerInit({
-        state: state4,
-        ids
-    })
+    return readerInit({ state: state4, ids })
 }

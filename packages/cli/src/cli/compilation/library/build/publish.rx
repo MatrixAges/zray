@@ -11,17 +11,13 @@
             $ctx.verify_inputs.scan.failure.is_not_null}
     >
         <Return
-            value={{
-                observation_error: $ctx.verify_inputs.scan.failure
-            }}
+            value={{ observation_error: $ctx.verify_inputs.scan.failure }}
         />
     </If>
 
     <If on={$ctx.verify_inputs.status == Publication.StatusCode.Overlap}>
         <Return
-            value={{
-                failure: Plan.Failure.OutputOverlapsInput
-            }}
+            value={{ failure: Plan.Failure.OutputOverlapsInput }}
         />
     </If>
 
@@ -36,10 +32,7 @@
 
         <Call
             fn="@/sources/read_file"
-            in={[
-                $ctx.inventory_source,
-                16 * 1024 * 1024
-            ]}
+            in={[$ctx.inventory_source, 16 * 1024 * 1024]}
         />
 
         <If
@@ -48,10 +41,7 @@
         >
             <Call
                 fn="inventory_error"
-                in={{
-                    path: $in.input_path,
-                    reason: $ctx.read_file.error_name
-                }}
+                in={{ path: $in.input_path, reason: $ctx.read_file.error_name }}
             />
 
             <Return value={$ctx.inventory_error} />
@@ -74,9 +64,7 @@
 
         <If on={$ctx.read.failure.is_not_null}>
             <Return
-                value={{
-                    failure: $ctx.read.failure
-                }}
+                value={{ failure: $ctx.read.failure }}
             />
         </If>
 

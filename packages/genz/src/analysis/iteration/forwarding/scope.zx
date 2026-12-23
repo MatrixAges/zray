@@ -3,10 +3,7 @@ import { ExpressionKind } from "core/expression_table/kinds"
 
 import type { Expressions } from "core/expression_table/model"
 
-export type Input = {
-    table: Expressions,
-    payload: u64
-}
+export type Input = { table: Expressions, payload: u64 }
 
 export type Output = u32?
 
@@ -21,11 +18,7 @@ export default function (in: Input): Output {
 
     const first: u64 = table.lhs[in.payload] + 1
 
-    const resolved = loop({
-        value: result,
-        index: count,
-        valid: true
-    }, {
+    const resolved = loop({ value: result, index: count, valid: true }, {
         while: state => state.valid && state.index.is_positive,
         next: state => {
             const row = (state.index - 1) + first

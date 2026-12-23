@@ -5,9 +5,7 @@
 
     <If on={$in.digests.is_empty}>
         <Return
-            value={{
-                placements: []
-            }}
+            value={{ placements: [] }}
         />
     </If>
 
@@ -18,33 +16,20 @@
 
         <Call
             fn="place"
-            in={[
-                $in,
-                $ctx.size.reserve.current,
-                $ctx.reserve.buckets
-            ]}
+            in={[$in, $ctx.size.reserve.current, $ctx.reserve.buckets]}
         />
 
         <Return
-            value={{
-                placements: $ctx.place,
-                reserved: $ctx.reserve
-            }}
+            value={{ placements: $ctx.place, reserved: $ctx.reserve }}
         />
     </If>
 
     <Call
         fn="place"
-        in={[
-            $in,
-            $ctx.size.reserve.current,
-            $in.index.buckets
-        ]}
+        in={[$in, $ctx.size.reserve.current, $in.index.buckets]}
     />
 
     <Return
-        value={{
-            placements: $ctx.place
-        }}
+        value={{ placements: $ctx.place }}
     />
 </Module>

@@ -6,27 +6,17 @@
     <If on={$in.source.source.conditions.is_empty}>
         <If on={$in.source.source.subject.is_null}>
             <Return
-                value={{
-                    emit: $in.emit,
-                    expression: $in.fallback
-                }}
+                value={{ emit: $in.emit, expression: $in.fallback }}
             />
         </If>
 
         <Call
             fn="../aggregate/execute/finish_spans"
-            in={{
-                emit: $in.emit,
-                value: $in.fallback,
-                spans: $in.spans
-            }}
+            in={{ emit: $in.emit, value: $in.fallback, spans: $in.spans }}
         />
 
         <Return
-            value={{
-                emit: $ctx.finish_spans.emit,
-                expression: $ctx.finish_spans.value
-            }}
+            value={{ emit: $ctx.finish_spans.emit, expression: $ctx.finish_spans.value }}
         />
     </If>
 
@@ -62,34 +52,21 @@
 
     <Call
         fn="publish"
-        in={[
-            $ctx.arm_progress.emit,
-            $ctx.emit
-        ]}
+        in={[$ctx.arm_progress.emit, $ctx.emit]}
     />
 
     <If on={$in.source.source.subject.is_null}>
         <Return
-            value={{
-                emit: $ctx.publish.emit,
-                expression: $ctx.publish.root
-            }}
+            value={{ emit: $ctx.publish.emit, expression: $ctx.publish.root }}
         />
     </If>
 
     <Call
         fn="../aggregate/execute/finish_spans"
-        in={{
-            emit: $ctx.publish.emit,
-            value: $ctx.publish.root,
-            spans: $in.spans
-        }}
+        in={{ emit: $ctx.publish.emit, value: $ctx.publish.root, spans: $in.spans }}
     />
 
     <Return
-        value={{
-            emit: $ctx.finish_spans.emit,
-            expression: $ctx.finish_spans.value
-        }}
+        value={{ emit: $ctx.finish_spans.emit, expression: $ctx.finish_spans.value }}
     />
 </Module>

@@ -2,10 +2,7 @@ import { state_specifier } from "./const"
 import { StateApi } from "./model"
 import stateApiName from "./state_api_name"
 
-export type Input = {
-    specifier: string,
-    name: string
-}
+export type Input = { specifier: string, name: string }
 
 export type Output = u8?
 
@@ -14,26 +11,24 @@ export default function (in: Input): Output {
         return null
     }
 
-    return match {
-        in.name == stateApiName(StateApi.CreateState) => 16,
-        in.name == stateApiName(StateApi.CreateSelector) => 17,
-        in.name == stateApiName(StateApi.CreateAction) => 18,
-        in.name == stateApiName(StateApi.CreateAdapter) => 19,
-        in.name == stateApiName(StateApi.CreateListener) => 20,
-        in.name == stateApiName(StateApi.CreateRef) => 21,
-        in.name == stateApiName(StateApi.CreateContext) => 22,
-        in.name == stateApiName(StateApi.ConfigureState) => 23,
-        _ => match in.name {
-            "useState" => 24,
-            "useReducer" => 25,
-            "useSelector" => 26,
-            "useDispatch" => 27,
-            "useMemo" => 28,
-            "useRef" => 29,
-            "useEffect" => 30,
-            "useContext" => 31,
-            "useEmit" => 32,
-            _ => null
-        }
+    return match in.name {
+        stateApiName(StateApi.CreateState) => 16,
+        stateApiName(StateApi.CreateSelector) => 17,
+        stateApiName(StateApi.CreateAction) => 18,
+        stateApiName(StateApi.CreateAdapter) => 19,
+        stateApiName(StateApi.CreateListener) => 20,
+        stateApiName(StateApi.CreateRef) => 21,
+        stateApiName(StateApi.CreateContext) => 22,
+        stateApiName(StateApi.ConfigureState) => 23,
+        "useState" => 24,
+        "useReducer" => 25,
+        "useSelector" => 26,
+        "useDispatch" => 27,
+        "useMemo" => 28,
+        "useRef" => 29,
+        "useEffect" => 30,
+        "useContext" => 31,
+        "useEmit" => 32,
+        _ => null
     }
 }

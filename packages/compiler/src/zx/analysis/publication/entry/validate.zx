@@ -10,16 +10,10 @@ export type Output = Diagnostic?
 export default function (in: Input): Output {
     const { initializers, base_count } = in
 
-    const valid = loop({
-        row: 0,
-        valid: true
-    }, {
+    const valid = loop({ row: 0, valid: true }, {
         while: state => state.valid && state.row < initializers.count,
         next: state => {
-            const target = readU32({
-                ...initializers,
-                row: state.row
-            })
+            const target = readU32({ ...initializers, row: state.row })
 
             state.valid = target < base_count
             state.row += 1

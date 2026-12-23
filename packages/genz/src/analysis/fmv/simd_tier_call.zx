@@ -8,10 +8,7 @@ import tierName from "./tier_name"
 
 import type { Body } from "../functions/body/execute/phase"
 
-export type Input = {
-    body: Body,
-    expr_id: u32
-}
+export type Input = { body: Body, expr_id: u32 }
 
 export type Output = u32?
 
@@ -84,10 +81,7 @@ export default function (in: Input): Output {
 
     const first: u64 = types.first[type_id]
 
-    const names_ok = loop({
-        idx: 0,
-        ok: true
-    }, {
+    const names_ok = loop({ idx: 0, ok: true }, {
         while: s => s.ok && s.idx < simd_tier_count,
         next: s => {
             if (types.names[first + s.idx] != tierName(s.idx)) {
@@ -125,9 +119,5 @@ function endsWithText(haystack: u8[], suffix: string): bool {
         return false
     }
 
-    return bytes.startsWithText(
-        haystack,
-        haystack.length - suffix.length,
-        suffix
-    )
+    return bytes.startsWithText(haystack, haystack.length - suffix.length, suffix)
 }

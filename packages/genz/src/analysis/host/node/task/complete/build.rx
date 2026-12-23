@@ -11,10 +11,7 @@
 
     <Call
         fn="release_completed"
-        in={{
-            state: $ctx.cancellation,
-            target: Completion.Target.Current
-        }}
+        in={{ state: $ctx.cancellation, target: Completion.Target.Current }}
     />
 
     <If on={$in.ast.stateful}>
@@ -22,10 +19,7 @@
 
         <Call
             fn="finish"
-            in={{
-                state: $ctx.queue,
-                data_type: $ctx.self_binding.data_type
-            }}
+            in={{ state: $ctx.queue, data_type: $ctx.self_binding.data_type }}
         />
 
         <Return value={$ctx.finish} />

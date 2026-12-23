@@ -6,23 +6,14 @@ import satisfy from "./satisfy"
 import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Input as Conversion, Plan } from "../model"
 
-export type Input = {
-    state: EmitState,
-    conversion: Conversion
-}
+export type Input = { state: EmitState, conversion: Conversion }
 
-export type Output = {
-    state: EmitState,
-    plan: Plan
-}
+export type Output = { state: EmitState, plan: Plan }
 
 export default function (in: Input): Output {
     const initial = initialize(in.conversion.pick("root", "mode"))
 
-    return loop({
-        emit: in.state,
-        walk: initial
-    }, {
+    return loop({ emit: in.state, walk: initial }, {
         while: current => !current.walk.complete,
         next: current => {
             if (current.walk.waiting) {
@@ -60,9 +51,6 @@ export default function (in: Input): Output {
                 })
             }
         },
-        return: current => ({
-            state: current.emit,
-            plan: current.walk.plan
-        })
+        return: current => ({ state: current.emit, plan: current.walk.plan })
     })
 }

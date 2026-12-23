@@ -4,16 +4,9 @@ import memory from "memory"
 
 import type { TextColumn } from "memory"
 
-export type Input = {
-    names: TextColumn,
-    buckets: u64[],
-    name: string
-}
+export type Input = { names: TextColumn, buckets: u64[], name: string }
 
-export type Output = {
-    slot: u64,
-    entry: u64
-}
+export type Output = { slot: u64, entry: u64 }
 
 export default function (in: Input): Output {
     const { names, buckets, name } = in
@@ -39,9 +32,6 @@ export default function (in: Input): Output {
                 state.slot = integers.andBits(state.slot + 1, mask)
             }
         },
-        return: state => ({
-            slot: state.slot,
-            entry: state.entry
-        })
+        return: state => ({ slot: state.slot, entry: state.entry })
     })
 }

@@ -11,23 +11,13 @@ export enum Status {
     TooManyPackageEntries
 }
 
-export type Input = {
-    root: string,
-    expected: string,
-    allow_missing: bool
-}
+export type Input = { root: string, expected: string, allow_missing: bool }
 
 export type Output = Status
 
-export type HeaderInput = {
-    loaded: LoadedReceipt,
-    expected: string
-}
+export type HeaderInput = { loaded: LoadedReceipt, expected: string }
 
-export type LookupInput = {
-    paths: Index,
-    path: string
-}
+export type LookupInput = { paths: Index, path: string }
 
 export type FileInput = {
     root: string,
@@ -38,16 +28,9 @@ export type FileInput = {
     executable: bool
 }
 
-export type Paths = {
-    status: Status,
-    index: Index
-}
+export type Paths = { status: Status, index: Index }
 
-export type ScanInput = {
-    root: string,
-    entries: ReceiptFile[],
-    paths: Index
-}
+export type ScanInput = { root: string, entries: ReceiptFile[], paths: Index }
 
 export type Walk = ScanInput & {
     tree: ResourceEntry[],
@@ -58,12 +41,6 @@ export type Walk = ScanInput & {
     status: Status
 }
 
-export type Admission = {
-    status: Status,
-    row?: u64,
-    remaining: u64
-}
+export type Admission = { status: Status, row?: u64, remaining: u64 }
 
-export type Candidate = Walk.Pick("paths", "visited", "bytes") & {
-    entry: ResourceEntry
-}
+export type Candidate = Walk.Pick("paths", "visited", "bytes") & { entry: ResourceEntry }

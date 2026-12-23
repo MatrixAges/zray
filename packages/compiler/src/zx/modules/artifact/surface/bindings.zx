@@ -25,9 +25,7 @@ export type Rows = {
     functions: Mapping
 }
 
-export type Published = Binding & {
-    intrinsic?: u8
-}
+export type Published = Binding & { intrinsic?: u8 }
 
 export type Input = Rows
 
@@ -38,10 +36,7 @@ export default function (in: Input): Output {
 
     const rows: Published[] = []
 
-    return loop({
-        row: 0,
-        rows
-    }, {
+    return loop({ row: 0, rows }, {
         while: state => state.row < source.count,
         next: state => {
             const row = state.row

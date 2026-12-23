@@ -12,7 +12,7 @@ import {
     keyword_case,
     keyword_default
 } from "./const"
-import { no_operator } from "./const"
+import { access_dot, colon, line_feed, no_operator, pipeline, question } from "./const"
 import forcedWrap from "./forced_wrap"
 import gapWidth from "./gap"
 import genericAngleOpen from "./generic_angle"
@@ -31,6 +31,7 @@ export default function (in: Input): Output {
     const stack: u64[] = []
     const prefixes: u64[] = []
     const vertical_counts: u64[] = []
+    const collapsible: bool[] = []
     const gaps: u64[] = []
     const selections: bool[] = []
     const item_counts: u64[] = []
@@ -50,6 +51,8 @@ export default function (in: Input): Output {
         width: 0,
         prefix: 0,
         vertical_count: 0,
+        last_newline: 0,
+        collapsible,
         prefixes,
         vertical_counts,
         gaps,
@@ -107,23 +110,14 @@ export default function (in: Input): Output {
                 current.index.is_zero => "",
                 _ => current.input.tokens[current.index - 1].text
             }
-            const gap = gapWidth({
-                previous,
-                current: token.text,
-                actual: token.gap
-            })
             const selection =
                 parent.is_not_null &&
-                (
-                    token.text == keyword_case || token.text == keyword_default
-                )
+                (token.text == keyword_case || token.text == keyword_default)
             const prior_selection = selection && current.selections[parent]
 
             const depth =
                 current.stack.length + current.selection_depth -
-                (
-                    prior_selection ? 1 : 0
-                )
+                (prior_selection ? 1 : 0)
 
             const previous_generic_open =
                 parent.is_not_null && parent + 1 == current.index && previous == less
@@ -132,6 +126,18 @@ export default function (in: Input): Output {
                 current.index.is_not_zero &&
                 current.partners[current.index - 1].is_not_null &&
                 previous_angle
+
+            const gap = gapWidth({
+                previous,
+                current: token.text,
+                actual: token.gap,
+                newline: token.newline,
+                generic_open,
+                generic_close,
+                previous_generic_open,
+                previous_generic_close
+            })
+
             const previous_operator =
                 operatorPriority(previous) != no_operator &&
                 !previous_generic_open &&
@@ -149,8 +155,31 @@ export default function (in: Input): Output {
             }
 
             if (token.newline) {
+                current.last_newline = current.index
+            }
+
+            const excluded = token.text == open_object && !token.object
+            const literal_break = token.text.bytes.includes(line_feed)
+            const vertical = (
+                - token.block
+                - or token.multiline
+                - or token.comment
+                - or token.text == pipeline
+                - or excluded
+                - or literal_break
+            )
+
+            if (vertical) {
                 current.vertical_count += 1
             }
+
+            const trailing = closing && previous == comma
+
+            if (trailing) {
+                current.width -= 1 + current.gaps[current.index - 1]
+            }
+
+            current.collapsible = current.collapsible.push(false).value
 
             current.partners = current.partners.push(null).value
             current.owners = current.owners.push(parent).value
@@ -158,9 +187,7 @@ export default function (in: Input): Output {
             current.widths = current.widths.push(current.width + gap).value
             current.prefixes = current.prefixes.push(current.prefix + gap).value
             current.vertical_counts =
-                current.vertical_counts.push(
-                    current.vertical_count
-                ).value
+                current.vertical_counts.push(current.vertical_count).value
             current.gaps = current.gaps.push(gap).value
             current.selections = current.selections.push(false).value
             current.item_counts = current.item_counts.push(0).value
@@ -185,6 +212,25 @@ export default function (in: Input): Output {
                 } else if (!current.has_pending[parent]) {
                     current.item_counts[parent] += 1
                     current.has_pending[parent] = true
+                } else if (token.newline && current.input.tokens[parent].object) {
+                    const next = current.index + 1
+                    const type_end = previous_angle || previous == question
+                    const field = match {
+                        previous == access_dot => false,
+                        previous_operator && !type_end => false,
+                        next >= current.input.tokens.length => false,
+                        _ => match current.input.tokens[next].text {
+                            colon => true,
+                            question => true,
+                            open_call => true,
+                            _ => false
+                        }
+                    }
+
+                    if (field) {
+                        current.item_counts[parent] += 1
+                        current.vertical_count += 1
+                    }
                 }
             }
 
@@ -217,16 +263,30 @@ export default function (in: Input): Output {
                         token: current.input.tokens[first],
                         item_count: current.item_counts[first],
                         direct_comment: current.direct_comments[first],
-                        children: inner_vertical
+                        multiline_child: inner_vertical
                     })
 
                     current.forced_wraps[first] = forced
+
+                    const open_tok = current.input.tokens[first]
+                    const container = (
+                        - open_tok.object
+                        - or open_tok.text == open_list
+                        - or open_tok.text == open_call
+                    )
+
+                    current.collapsible[first] = (
+                        - container
+                        - and !open_tok.block
+                        - and !forced
+                        - and !inner_vertical
+                        - and current.last_newline > first
+                    )
 
                     if (forced) {
                         current.vertical_count += 1
                     }
 
-                    const open_tok = current.input.tokens[first]
                     const no_comment = !current.direct_comments[first]
                     const many_items = current.item_counts[first] >= 4
                     const maybe_table = (
@@ -264,6 +324,7 @@ export default function (in: Input): Output {
         widths: result.widths,
         prefixes: result.prefixes,
         vertical_counts: result.vertical_counts,
+        collapsible: result.collapsible,
         gaps: result.gaps,
         trailers: [],
         flat_width_suffix: [],

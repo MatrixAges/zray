@@ -6,11 +6,7 @@ import hashType from "./hash_type"
 import type { Table as TypeTable } from "core/type_table/model"
 import type { FunctionSignatures } from "./model"
 
-export type Input = {
-    types: TypeTable,
-    functions: FunctionSignatures,
-    fid: u32
-}
+export type Input = { types: TypeTable, functions: FunctionSignatures, fid: u32 }
 
 export type Output = u8[]
 
@@ -47,9 +43,7 @@ export default function (in: Input): Output {
         return crypto.blake3FinalHex(
             crypto.blake3Init(
                 bytes.concatAll([
-                    bytes.encodeU64Le(
-                        name.length
-                    ),
+                    bytes.encodeU64Le(name.length),
                     name,
                     in_h,
                     out_h,
@@ -75,9 +69,7 @@ export default function (in: Input): Output {
     return crypto.blake3FinalHex(
         crypto.blake3Init(
             bytes.concatAll([
-                bytes.encodeU64Le(
-                    name.length
-                ),
+                bytes.encodeU64Le(name.length),
                 name,
                 in_h,
                 out_h,

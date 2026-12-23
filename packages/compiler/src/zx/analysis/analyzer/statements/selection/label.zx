@@ -17,18 +17,10 @@ export type Input = {
     span: Span
 }
 
-export type Output = {
-    state: Prepared,
-    value: u32,
-    intervals: Interval[]
-}
+export type Output = { state: Prepared, value: u32, intervals: Interval[] }
 
 export default function (in: Input): Output {
-    const folded = foldConstant({
-        state: in.state,
-        value: in.value,
-        span: in.span
-    })
+    const folded = foldConstant({ state: in.state, value: in.value, span: in.span })
 
     if (!folded.folded) {
         return {
@@ -93,11 +85,7 @@ export default function (in: Input): Output {
             span: in.span
         })
 
-        return {
-            state: checked.state,
-            value: folded.value,
-            intervals: checked.intervals
-        }
+        return { state: checked.state, value: folded.value, intervals: checked.intervals }
     }
 
     const value: u64 = folded.value
@@ -137,9 +125,5 @@ export default function (in: Input): Output {
         }
     }
 
-    return {
-        state: folded.state,
-        value: folded.value,
-        intervals: in.intervals
-    }
+    return { state: folded.state, value: folded.value, intervals: in.intervals }
 }

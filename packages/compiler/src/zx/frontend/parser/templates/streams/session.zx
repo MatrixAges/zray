@@ -2,11 +2,7 @@ import { initial } from "@/zx/frontend/lexer"
 
 import type { Session } from "./model"
 
-export type Input = {
-    start: u64,
-    end: u64,
-    present: bool
-}
+export type Input = { start: u64, end: u64, present: bool }
 
 export type Output = Session
 
@@ -16,10 +12,7 @@ export default function (in: Input): Output {
     return {
         present: in.present,
         start: in.start,
-        lexer: initial({
-            start: in.start,
-            end: in.end
-        }),
+        lexer: initial({ start: in.start, end: in.end }),
         token_templates
     }
 }

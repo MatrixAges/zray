@@ -25,21 +25,14 @@ export default function (in: Input): Output {
     }
 
     if (in.frame.a == count) {
-        return finish({
-            state,
-            frame: in.frame
-        })
+        return finish({ state, frame: in.frame })
     }
 
     const position = control.block_first[in.frame.id - 1] + in.frame.a
     const kind = control.statement_kinds[position]
     const payload: u64 = control.statement_payloads[position]
 
-    const collect = {
-        ...in.frame,
-        op: InlineOp.BlockCollect,
-        f: payload
-    }
+    const collect = { ...in.frame, op: InlineOp.BlockCollect, f: payload }
 
     const map = InlineOp.Map
     const scheduled: InlineFrame[] = [collect]
@@ -90,10 +83,7 @@ export default function (in: Input): Output {
             })
         ]).value
 
-        return {
-            ...state,
-            frames: state.frames.concat(branch_frames).value
-        }
+        return { ...state, frames: state.frames.concat(branch_frames).value }
     }
 
     if (kind == StatementKind.Result) {
@@ -103,11 +93,13 @@ export default function (in: Input): Output {
             ...state,
             frames: state.frames.concat(match {
                 value.is_null => pending,
-                _ => pending.push(frame({
-                    op: map,
-                    mapping: in.frame.mapping,
-                    id: value
-                })).value
+                _ => pending.push(
+                    frame({
+                        op: map,
+                        mapping: in.frame.mapping,
+                        id: value
+                    })
+                ).value
             }).value
         }
     }
@@ -138,10 +130,7 @@ export default function (in: Input): Output {
             return: state => state.frames
         })
 
-        return {
-            ...state,
-            frames: state.frames.concat(values).value
-        }
+        return { ...state, frames: state.frames.concat(values).value }
     }
 
     if (kind == StatementKind.Switch) {
@@ -169,31 +158,29 @@ export default function (in: Input): Output {
                 const value = current.control.case_values[position]
                 const case_body: u64 = current.control.case_bodies[position]
 
-                current.frames = current.frames.push(frame({
-                    op: InlineOp.BlockStart,
-                    mapping: current.mapping,
-                    id: case_body + 1
-                })).value
+                current.frames = current.frames.push(
+                    frame({
+                        op: InlineOp.BlockStart,
+                        mapping: current.mapping,
+                        id: case_body + 1
+                    })
+                ).value
 
                 if (value.is_not_null) {
-                    current.frames = current.frames.push(frame({
-                        op: InlineOp.Map,
-                        mapping: current.mapping,
-                        id: value
-                    })).value
+                    current.frames = current.frames.push(
+                        frame({
+                            op: InlineOp.Map,
+                            mapping: current.mapping,
+                            id: value
+                        })
+                    ).value
                 }
             },
             return: state => state.frames
         })
 
-        return {
-            ...state,
-            frames: state.frames.concat(cases).value
-        }
+        return { ...state, frames: state.frames.concat(cases).value }
     }
 
-    return {
-        ...state,
-        frames: state.frames.concat(pending).value
-    }
+    return { ...state, frames: state.frames.concat(pending).value }
 }

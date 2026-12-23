@@ -14,34 +14,19 @@ export default function (in: Input): Output {
         return false
     }
 
-    return loop({
-        row: 0,
-        valid: true
-    }, {
+    return loop({ row: 0, valid: true }, {
         while: state => state.valid && state.row < previous.length,
         next: state => {
             const row = state.row
-            const id = readRowId({
-                rows: previous.rows,
-                index: row
-            })
+            const id = readRowId({ rows: previous.rows, index: row })
             const index: u64 = id
 
             if (index >= types.length) {
                 state.valid = false
             } else {
-                const left = readRowName({
-                    rows: previous.rows,
-                    index: row
-                })
-                const right = readRowName({
-                    rows: current.rows,
-                    index: row
-                })
-                const current_id = readRowId({
-                    rows: current.rows,
-                    index: row
-                })
+                const left = readRowName({ rows: previous.rows, index: row })
+                const right = readRowName({ rows: current.rows, index: row })
+                const current_id = readRowId({ rows: current.rows, index: row })
 
                 state.valid = left == right && types[index] == current_id
             }

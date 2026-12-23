@@ -3,11 +3,7 @@ import path from "./path"
 import type { Analysis } from "../model"
 import type { State } from "./model"
 
-export type Input = {
-    analysis: Analysis,
-    names: string[],
-    bindings: string[]
-}
+export type Input = { analysis: Analysis, names: string[], bindings: string[] }
 
 export type Output = Analysis
 
@@ -22,10 +18,7 @@ export default function (in: Input): Output {
 
     const resolved = loop({
         state: initial,
-        tables: {
-            base: state.types.context.base,
-            delta: state.types.delta
-        },
+        tables: { base: state.types.context.base, delta: state.types.delta },
         symbol_types: state.local.symbols.types,
         symbols: state.local.expression_bindings,
         names: in.names,

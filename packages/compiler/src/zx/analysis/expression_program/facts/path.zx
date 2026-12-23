@@ -86,15 +86,9 @@ export default function (in: Input): Output {
     }
 
     if (hash_at.is_null && binding.length == path_len) {
-        const facts = add({
-            facts: in.state.facts,
-            symbol
-        })
+        const facts = add({ facts: in.state.facts, symbol })
 
-        return {
-            ...in.state,
-            facts: facts
-        }
+        return { ...in.state, facts: facts }
     }
 
     const root = reference({
@@ -192,18 +186,12 @@ export default function (in: Input): Output {
             value: resolved.value
         })
 
-        return {
-            ...state,
-            facts: facts
-        }
+        return { ...state, facts: facts }
     }
 
     const target_type = state.expressions.types[resolved.value]
 
-    const target = row({
-        tables: in.tables,
-        id: target_type
-    })
+    const target = row({ tables: in.tables, id: target_type })
 
     if (target.kind != Kind.TaggedUnion) {
         return state

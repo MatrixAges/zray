@@ -18,32 +18,21 @@
     <Task name="normalized" out={$ctx.encode}>
         <Call
             module="growth/encode"
-            in={{
-                rows: $in.normalized,
-                count: $in.normalized_count,
-                wide: false
-            }}
+            in={{ rows: $in.normalized, count: $in.normalized_count, wide: false }}
         />
     </Task>
 
     <Task name="renewed" out={$ctx.encode}>
         <Call
             module="growth/encode"
-            in={{
-                rows: $in.renewed,
-                count: $in.renewed_count,
-                wide: true
-            }}
+            in={{ rows: $in.renewed, count: $in.renewed_count, wide: true }}
         />
     </Task>
 
     <If on={$in.kind == Encoding.Kind.Demanded}>
         <Call
             fn="output_wants"
-            in={{
-                index: $in.index,
-                rows: $in.output_wants
-            }}
+            in={{ index: $in.index, rows: $in.output_wants }}
         />
 
         <Call

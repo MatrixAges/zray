@@ -22,11 +22,7 @@ export default function (in: Input): Output {
     const root_tables =
         [in.program.expressions].concat(in.program.contracts.expressions).value
 
-    const root_mutated = loop({
-        tables: root_tables,
-        mutated: empty_mutated,
-        index: 0
-    }, {
+    const root_mutated = loop({ tables: root_tables, mutated: empty_mutated, index: 0 }, {
         while: state => state.index < state.tables.length,
         next: state => {
             state.mutated = scanTable({
@@ -121,11 +117,7 @@ export default function (in: Input): Output {
                 const qid = state.queue[state.queue_pos]
 
                 state.queue_pos += 1
-                state.reached = children({
-                    types,
-                    id: qid,
-                    deep: true
-                })
+                state.reached = children({ types, id: qid, deep: true })
                 state.reached_step = 0
             } else if (state.stack.is_not_empty) {
                 const id = state.stack[state.stack.length - 1]
@@ -158,11 +150,7 @@ export default function (in: Input): Output {
                             state.seen[idx] = state.generation
                         }
 
-                        const next = children({
-                            types,
-                            id,
-                            deep: true
-                        })
+                        const next = children({ types, id, deep: true })
 
                         state.pending = next
                         state.pending_rem = next.length

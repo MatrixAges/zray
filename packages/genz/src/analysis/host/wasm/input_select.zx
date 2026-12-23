@@ -12,16 +12,10 @@ import type { State as Input, State as Output } from "./model"
 export default function (in: Input): Output {
     const input_type_node = path({
         state: in.tree.ast.context,
-        path: [
-            application_name,
-            input_type
-        ]
+        path: [application_name, input_type]
     })
 
-    const void = primitive({
-        state: input_type_node.state,
-        value: P.Void
-    })
+    const void = primitive({ state: input_type_node.state, value: P.Void })
 
     const no_input = binary({
         state: void.state,

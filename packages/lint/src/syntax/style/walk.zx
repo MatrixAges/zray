@@ -8,11 +8,7 @@ import type { Contract } from "../../../zx/frontend/parser/header/model"
 import type { Body } from "../model"
 import type { Header, Issue, Visit } from "./model"
 
-export type Input = {
-    source: u8[],
-    body?: Body,
-    header?: Header
-}
+export type Input = { source: u8[], body?: Body, header?: Header }
 
 export type Output = Issue?
 
@@ -20,10 +16,7 @@ export default function (in: Input): Output {
     const { source, body, header } = in
 
     if (header.is_not_null) {
-        const issue = headerNames({
-            source,
-            header
-        })
+        const issue = headerNames({ source, header })
 
         if (issue.is_not_null) {
             return issue
@@ -53,10 +46,7 @@ export default function (in: Input): Output {
         _ => []
     }
 
-    const contract_visits = loop({
-        remaining: contracts.length,
-        work: start
-    }, {
+    const contract_visits = loop({ remaining: contracts.length, work: start }, {
         while: state => state.remaining.is_not_zero,
         next: state => {
             state.remaining -= 1
@@ -73,10 +63,7 @@ export default function (in: Input): Output {
 
     const visits = match {
         header.is_null => contract_visits,
-        _ => loop({
-            remaining: header.private_functions.length,
-            work: contract_visits
-        }, {
+        _ => loop({ remaining: header.private_functions.length, work: contract_visits }, {
             while: state => state.remaining.is_not_zero,
             next: state => {
                 state.remaining -= 1
@@ -94,10 +81,7 @@ export default function (in: Input): Output {
 
     const issue: Issue? = null
 
-    return loop({
-        work: visits,
-        issue
-    }, {
+    return loop({ work: visits, issue }, {
         while: state => state.issue.is_null && state.work.is_not_empty,
         next: state => {
             const popped = state.work.pop()

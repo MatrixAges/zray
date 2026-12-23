@@ -5,21 +5,14 @@ import type { Input as Worker } from "./model"
 
 export type Input = Worker.Pick("emit", "captures", "symbol_types")
 
-export type Output = {
-    emit: EmitState,
-    types: u32[]
-}
+export type Output = { emit: EmitState, types: u32[] }
 
 export default function (in: Input): Output {
     const types: u32[] = []
 
     const { emit: initial_emit, captures, symbol_types } = in
 
-    return loop({
-        emit: initial_emit,
-        types,
-        index: 0
-    }, {
+    return loop({ emit: initial_emit, types, index: 0 }, {
         while: state => state.index < captures.length,
         next: state => {
             const lowered = lowerType({
@@ -32,9 +25,6 @@ export default function (in: Input): Output {
             state.types = state.types.push(lowered.id).value
             state.index += 1
         },
-        return: state => ({
-            emit: state.emit,
-            types: state.types
-        })
+        return: state => ({ emit: state.emit, types: state.types })
     })
 }

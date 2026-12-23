@@ -1,9 +1,6 @@
 import bytes from "std:bytes"
 
-export type Input = {
-    path: string,
-    suffix: string
-}
+export type Input = { path: string, suffix: string }
 
 export type Output = bool
 
@@ -11,9 +8,5 @@ export default function (in: Input): Output {
     const { path, suffix } = in
 
     return path.length >= suffix.length &&
-        bytes.startsWithText(
-            path.bytes,
-            path.length - suffix.length,
-            suffix
-        )
+        bytes.startsWithText(path.bytes, path.length - suffix.length, suffix)
 }

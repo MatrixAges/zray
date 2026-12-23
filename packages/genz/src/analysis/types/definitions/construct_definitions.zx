@@ -75,9 +75,7 @@ export default function (in: Input): Output {
                 current.valid = false
             } else {
                 const start =
-                    integers.narrow(
-                        current.source.base + current.tags.length
-                    )
+                    integers.narrow(current.source.base + current.tags.length)
                 const value = match {
                     (named && target == Kind.NativeReference) || map_or_set =>
                         start + 2,
@@ -95,10 +93,7 @@ export default function (in: Input): Output {
                 const decl_value = c_abi_enum ? start + 1 : start
 
                 if (named) {
-                    const name = typeName({
-                        names: current.source.names,
-                        index
-                    })
+                    const name = typeName({ names: current.source.names, index })
 
                     current = definition({
                         state: current,
@@ -222,17 +217,9 @@ export default function (in: Input): Output {
                         second
                     })
                 } else if (target == Kind.Atomic) {
-                    current = atomic({
-                        state: current,
-                        start,
-                        first
-                    })
+                    current = atomic({ state: current, start, first })
                 } else if (target == Kind.AlignedSlice) {
-                    current = alignedSlice({
-                        state: current,
-                        first,
-                        second
-                    })
+                    current = alignedSlice({ state: current, first, second })
                 } else if (target == Kind.FixedArray) {
                     current = fixedArray({
                         state: current,
@@ -241,10 +228,7 @@ export default function (in: Input): Output {
                         second
                     })
                 } else if (target == Kind.PageRegion) {
-                    current = pageRegion({
-                        state: current,
-                        start
-                    })
+                    current = pageRegion({ state: current, start })
                 } else if (target == Kind.Map || target == Kind.Set) {
                     current = mapSet({
                         state: current,
@@ -255,11 +239,13 @@ export default function (in: Input): Output {
                     })
                 } else if (target == Kind.ErrorSet) {
 
-                    const [error_set, err_off] = current.error_set.append(members({
-                        names: current.source.types.names,
-                        start: first,
-                        count: second
-                    }))
+                    const [error_set, err_off] = current.error_set.append(
+                        members({
+                            names: current.source.types.names,
+                            start: first,
+                            count: second
+                        })
+                    )
 
                     current = {
                         ...current,

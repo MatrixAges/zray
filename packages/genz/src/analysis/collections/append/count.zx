@@ -9,10 +9,7 @@ import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
     const added = match {
-        in.source.push => integer({
-            state: in.context,
-            value: 1
-        }),
+        in.source.push => integer({ state: in.context, value: 1 }),
         _ => field({
             state: in.context,
             target: in.source.argument,
@@ -20,31 +17,18 @@ export default function (in: Input): Output {
         })
     }
 
-    const size = primitive({
-        state: added.state,
-        value: Primitive.Usize
-    })
+    const size = primitive({ state: added.state, value: Primitive.Usize })
 
     const sum = standard({
         state: size.state,
-        path: [
-            math_member,
-            add_member
-        ],
-        arguments: [
-            size.id,
-            in.source.length,
-            added.id
-        ],
+        path: [math_member, add_member],
+        arguments: [size.id, in.source.length, added.id],
         fallible: true
     })
 
     if (in.source.push) {
         const count = bind({
-            state: {
-                context: sum.state,
-                body: copy(in.outer)
-            },
+            state: { context: sum.state, body: copy(in.outer) },
             value: sum.id
         })
 
@@ -58,10 +42,7 @@ export default function (in: Input): Output {
     }
 
     const count = bind({
-        state: {
-            context: sum.state,
-            body: copy(in.body)
-        },
+        state: { context: sum.state, body: copy(in.body) },
         value: sum.id
     })
 

@@ -14,9 +14,7 @@ import validName from "./name"
 
 import type { Document, OutputName } from "./model"
 
-export type Input = Document.Pick("source", "tree", "first") & {
-    row: u64
-}
+export type Input = Document.Pick("source", "tree", "first") & { row: u64 }
 
 export type Output = OutputName?
 
@@ -52,10 +50,7 @@ export default function (in: Input): Output {
         }
 
         return match validName(raw) {
-            true => {
-                name: raw,
-                task: true
-            },
+            true => { name: raw, task: true },
             _ => null
         }
     }
@@ -118,10 +113,7 @@ export default function (in: Input): Output {
     const output_name = encoding.sliceBytes(stem, part.or_zero, stem.length)
 
     return match validName(output_name) {
-        true => {
-            name: output_name,
-            task: false
-        },
+        true => { name: output_name, task: false },
         _ => null
     }
 }

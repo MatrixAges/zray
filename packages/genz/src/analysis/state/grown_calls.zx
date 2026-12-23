@@ -12,25 +12,14 @@ import {
 import type { Expressions } from "core/expression_table/model"
 import type { Functions } from "../model"
 
-export type Input = {
-    functions: Functions,
-    root: Expressions,
-    mut_mode: bool
-}
+export type Input = { functions: Functions, root: Expressions, mut_mode: bool }
 
-export type Output = {
-    fn_flags: bool[],
-    root: bool
-}
+export type Output = { fn_flags: bool[], root: bool }
 
 export default function (in: Input): Output {
     const empty_flags: bool[] = []
 
-    const pass0 = loop({
-        flags: empty_flags,
-        any_set: false,
-        f: 0
-    }, {
+    const pass0 = loop({ flags: empty_flags, any_set: false, f: 0 }, {
         while: s => s.f < in.functions.expressions.length,
         next: s => {
             const is_local = in.functions.externals[s.f].is_null
@@ -48,24 +37,14 @@ export default function (in: Input): Output {
     })
 
     if (!pass0.any_set) {
-        return {
-            fn_flags: pass0.flags,
-            root: exprDirectMatches(in.root, in.mut_mode)
-        }
+        return { fn_flags: pass0.flags, root: exprDirectMatches(in.root, in.mut_mode) }
     }
 
-    const fn_flags = loop({
-        flags: pass0.flags,
-        pass: 0,
-        changed: true
-    }, {
+    const fn_flags = loop({ flags: pass0.flags, pass: 0, changed: true }, {
         while: p => p.changed && p.pass < 64,
         next: p => {
             const empty_new: u32[] = []
-            const newly_set = loop({
-                f: 0,
-                list: empty_new
-            }, {
+            const newly_set = loop({ f: 0, list: empty_new }, {
                 while: s => s.f < in.functions.expressions.length,
                 next: s => {
                     if (!p.flags[s.f] && in.functions.externals[s.f].is_null) {
@@ -83,10 +62,7 @@ export default function (in: Input): Output {
                 return: s => s.list
             })
 
-            p.flags = loop({
-                i: 0,
-                flags: p.flags
-            }, {
+            p.flags = loop({ i: 0, flags: p.flags }, {
                 while: a => a.i < newly_set.length,
                 next: a => {
                     a.flags[newly_set[a.i]] = true
@@ -109,10 +85,7 @@ export default function (in: Input): Output {
 }
 
 function exprDirectMatches(expressions: Expressions, mut_mode: bool): bool {
-    return loop({
-        row: 0,
-        found: false
-    }, {
+    return loop({ row: 0, found: false }, {
         while: s => !s.found && s.row < expressions.kinds.length,
         next: s => {
             const ek = expressions.kinds[s.row]
@@ -155,10 +128,7 @@ function exprDirectMatches(expressions: Expressions, mut_mode: bool): bool {
 }
 
 function exprCallsFlagged(expressions: Expressions, fn_flags: bool[]): bool {
-    return loop({
-        row: 0,
-        found: false
-    }, {
+    return loop({ row: 0, found: false }, {
         while: s => !s.found && s.row < expressions.kinds.length,
         next: s => {
             if (expressions.kinds[s.row] == ExpressionKind.Call) {

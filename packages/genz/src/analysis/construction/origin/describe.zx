@@ -8,23 +8,14 @@ import { origin } from "../../types/state"
 import type { Table } from "core/type_table/model"
 import type { OriginOutput as Output } from "../../types/state"
 
-export type Input = {
-    types: Table,
-    id: u32
-}
+export type Input = { types: Table, id: u32 }
 
 export default function (in: Input): Output {
     const id: u64 = in.id
     const count: u64 = in.types.second[id]
 
     if (kind(in.types.kinds[id]) == Kind.Tuple) {
-        return {
-            name: integer({
-                output: [],
-                value: count
-            }),
-            owned: true
-        }
+        return { name: integer({ output: [], value: count }), owned: true }
     }
 
     return origin({

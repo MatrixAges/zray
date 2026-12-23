@@ -3,19 +3,12 @@ import { root_file, functions_file } from "./const"
 import type { Root } from "../layout/model"
 import type { Output as Publication } from "./model"
 
-export type Input = Publication & {
-    prefixes: string[],
-    roots: Root[]
-}
+export type Input = Publication & { prefixes: string[], roots: Root[] }
 
 export type Output = Publication
 
 export default function (in: Input): Output {
-    return loop({
-        scope: 0,
-        files: in.files,
-        jobs: in.jobs
-    }, {
+    return loop({ scope: 0, files: in.files, jobs: in.jobs }, {
         while: state => state.scope < in.prefixes.length,
         next: state => {
             const scope = state.scope
@@ -25,10 +18,7 @@ export default function (in: Input): Output {
             state.files = state.files.push({
                 path: `${prefix}${root_file}`,
                 source: ""
-            }).value.push({
-                path: `${prefix}${functions_file}`,
-                source: ""
-            }).value
+            }).value.push({ path: `${prefix}${functions_file}`, source: "" }).value
             state.jobs = state.jobs.push({
                 destination,
                 root: in.roots[scope]

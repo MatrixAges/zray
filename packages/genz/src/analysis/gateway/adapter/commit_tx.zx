@@ -10,10 +10,7 @@ import syncSlots from "./sync_slots"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const any_t = primitive({
-        state: in.context,
-        value: P.Anytype
-    })
+    const any_t = primitive({ state: in.context, value: P.Anytype })
 
     const request = field({
         state: any_t.state,
@@ -35,19 +32,11 @@ export default function (in: Input): Output {
     })
 
     const begin_body = close(
-        evaluate({
-            state: in.statements,
-            value: begin_call.id,
-            discard: false
-        })
+        evaluate({ state: in.statements, value: begin_call.id, discard: false })
     )
 
     const with_begin = method({
-        state: {
-            ...in,
-            context: begin_call.state,
-            statements: begin_body.state
-        },
+        state: { ...in, context: begin_call.state, statements: begin_body.state },
         name: begin_tx_name,
         names: [self_name],
         types: [any_t.id],
@@ -78,11 +67,7 @@ export default function (in: Input): Output {
     })
 
     const synced = syncSlots({
-        state: {
-            ...with_begin,
-            context: commit_call.state,
-            statements: after_commit
-        },
+        state: { ...with_begin, context: commit_call.state, statements: after_commit },
         request_id: request.id,
         use_loop_filter: false,
         local_slot_id: 0

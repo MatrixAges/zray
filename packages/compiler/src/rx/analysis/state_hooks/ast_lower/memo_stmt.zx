@@ -13,17 +13,9 @@ import type { Case, Statement } from "@/zx/frontend/parser/body"
 import type { LocalStateHook } from "../local_state_model"
 import type { AstBuf } from "./model"
 
-export type Input = {
-    buf: AstBuf,
-    ls: LocalStateHook,
-    orig_stmt: Statement
-}
+export type Input = { buf: AstBuf, ls: LocalStateHook, orig_stmt: Statement }
 
-export type Output = {
-    buf: AstBuf,
-    handled: bool,
-    stmts: u64[]
-}
+export type Output = { buf: AstBuf, handled: bool, stmts: u64[] }
 
 export default function (in: Input): Output {
     if (!in.ls.is_keyed) {

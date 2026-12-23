@@ -5,15 +5,8 @@ import { identifier, object } from "@/ast/context"
 import type { State as Input, Object as Output } from "./initial_model"
 
 export default function (in: Input): Output {
-    const declared = identifier({
-        state: in.context,
-        name: in.source.name
-    })
-
-    const type_node = identifier({
-        state: declared.state,
-        name: in.source.name
-    })
+    const declared = identifier({ state: in.context, name: in.source.name })
+    const type_node = identifier({ state: declared.state, name: in.source.name })
 
     const value = object({
         state: type_node.state,
@@ -25,9 +18,6 @@ export default function (in: Input): Output {
     return {
         type_expr: declared.id,
         value: value.id,
-        state: {
-            ...in,
-            context: value.state
-        }
+        state: { ...in, context: value.state }
     }
 }

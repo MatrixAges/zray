@@ -5,10 +5,7 @@ import lowerType from "../../types/lowering/type_expression"
 import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Prepare as Input, Cursor as Output } from "./model"
 
-export type LengthType = {
-    emit: EmitState,
-    id?: u32
-}
+export type LengthType = { emit: EmitState, id?: u32 }
 
 export default function (in: Input): Output {
     const { emit, table, plan, state } = in
@@ -34,20 +31,10 @@ export default function (in: Input): Output {
 
 function resolveLengthType(emit: EmitState, type_id: u32?): LengthType {
     if (type_id.is_null) {
-        return {
-            emit,
-            id: null
-        }
+        return { emit, id: null }
     }
 
-    const lowered = lowerType({
-        state: emit,
-        type_id,
-        iteration: false
-    })
+    const lowered = lowerType({ state: emit, type_id, iteration: false })
 
-    return {
-        emit: lowered.state,
-        id: lowered.id
-    }
+    return { emit: lowered.state, id: lowered.id }
 }

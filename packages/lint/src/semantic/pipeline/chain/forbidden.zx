@@ -5,29 +5,20 @@ import validSpan from "../valid_span"
 
 import type { Input as Source } from "../model"
 
-export type Input = {
-    req: Source,
-    root: u64
-}
+export type Input = { req: Source, root: u64 }
 
 export type Output = bool
 
 export default function (in: Input): Output {
     const { req, root } = in
 
-    const start_span = validSpan({
-        req,
-        row: root
-    })
+    const start_span = validSpan({ req, row: root })
 
     if (start_span.is_null) {
         return true
     }
 
-    return loop({
-        idx: 0,
-        bad: false
-    }, {
+    return loop({ idx: 0, bad: false }, {
         while: state => !state.bad && state.idx < req.expr_kinds.length,
         next: state => {
             const idx = state.idx * 2

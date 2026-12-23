@@ -91,13 +91,7 @@ export default function (in: Input): Output {
     const br1 = branch({
         scope: {
             ...sc1_b,
-            state: evaluate(
-                {
-                    state: sc1_b.state,
-                    value: lock_r.id,
-                    discard: false
-                }
-            )
+            state: evaluate({ state: sc1_b.state, value: lock_r.id, discard: false })
         },
         condition: t_at_r.id
     })
@@ -140,13 +134,17 @@ export default function (in: Input): Output {
         right: one.id
     })
 
-    const t_at_rem = subscript(
-        { state: rem_dec.state, target: t_id.id, index: rem_id.id }
-    )
+    const t_at_rem = subscript({
+        state: rem_dec.state,
+        target: t_id.id,
+        index: rem_id.id
+    })
 
-    const cell_rem = subscript(
-        { state: t_at_rem.state, target: cells.id, index: rem_id.id }
-    )
+    const cell_rem = subscript({
+        state: t_at_rem.state,
+        target: cells.id,
+        index: rem_id.id
+    })
 
     const unlk_rem = invoke({
         state: cell_rem.state,
@@ -173,13 +171,11 @@ export default function (in: Input): Output {
             state: branch({
                 scope: {
                     ...sc2_b,
-                    state: evaluate(
-                        {
-                            state: sc2_b.state,
-                            value: unlk_rem.id,
-                            discard: false
-                        }
-                    )
+                    state: evaluate({
+                        state: sc2_b.state,
+                        value: unlk_rem.id,
+                        discard: false
+                    })
                 },
                 condition: t_at_rem.id
             })

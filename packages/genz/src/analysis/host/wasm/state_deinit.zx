@@ -7,10 +7,7 @@ import { state_name, initialized_name, deinit_name } from "./const"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const flag = path({
-        state: in.tree.ast.context,
-        path: [initialized_name]
-    })
+    const flag = path({ state: in.tree.ast.context, path: [initialized_name] })
 
     const scope_opened = open(in.tree.ast.statements)
 
@@ -23,10 +20,7 @@ export default function (in: Input): Output {
             ast.statements: scope_opened.state,
             extra: in.tree.extra
         },
-        path: [
-            state_name,
-            deinit_name
-        ],
+        path: [state_name, deinit_name],
         arguments: [],
         fallible: false
     })
@@ -38,10 +32,7 @@ export default function (in: Input): Output {
     })
 
     const closed = branch({
-        scope: {
-            ...scope,
-            state: deinitialized
-        },
+        scope: { ...scope, state: deinitialized },
         condition: flag.id
     })
 

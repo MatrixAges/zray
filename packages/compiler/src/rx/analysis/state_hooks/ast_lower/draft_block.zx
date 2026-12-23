@@ -19,17 +19,11 @@ export type Input = {
     span: Span
 }
 
-export type Output = {
-    buf: AstBuf,
-    id: u64
-}
+export type Output = { buf: AstBuf, id: u64 }
 
 export default function (in: Input): Output {
     const init_res = match {
-        in.init_id.is_not_null => {
-            buf: in.buf,
-            id: in.init_id
-        },
+        in.init_id.is_not_null => { buf: in.buf, id: in.init_id },
         _ => exprRef({
             buf: in.buf,
             base: in.base_ref.base_name,

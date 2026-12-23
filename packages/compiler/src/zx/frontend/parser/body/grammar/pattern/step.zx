@@ -32,10 +32,7 @@ export default function (in: Input): Output {
 
     if (after_key) {
         if (symbol == Symbol.Colon) {
-            return consume({
-                state: in,
-                phase: Phase.PatternName
-            })
+            return consume({ state: in, phase: Phase.PatternName })
         }
 
         if (in.control.phase == Phase.PatternKeywordKey) {
@@ -46,11 +43,7 @@ export default function (in: Input): Output {
             })
         }
 
-        return append({
-            state: in,
-            span: in.frame.name,
-            kind: PatternKind.Name
-        })
+        return append({ state: in, span: in.frame.name, kind: PatternKind.Name })
     }
 
     if (symbol == closing) {
@@ -67,11 +60,7 @@ export default function (in: Input): Output {
 
     if (!object && symbol == Symbol.Comma) {
         return consume({
-            state: append({
-                state: in,
-                span: token.span,
-                kind: PatternKind.Hole
-            }),
+            state: append({ state: in, span: token.span, kind: PatternKind.Hole }),
             phase: Phase.PatternName
         })
     }
@@ -86,29 +75,18 @@ export default function (in: Input): Output {
         in.control.phase == Phase.PatternKey && token.kind == Kind.Keyword
 
     if (token.kind != Kind.Identifier && !property_keyword) {
-        return fail({
-            state: in,
-            code: "syntax",
-            message: "expected a binding name"
-        })
+        return fail({ state: in, code: "syntax", message: "expected a binding name" })
     }
 
     if (in.control.phase == Phase.PatternKey) {
         return consume({
-            state: {
-                ...in,
-                frame.name: token.span
-            },
+            state: { ...in, frame.name: token.span },
             phase: property_keyword ? Phase.PatternKeywordKey : Phase.PatternAfterKey
         })
     }
 
     return consume({
-        state: append({
-            state: in,
-            span: token.span,
-            kind: PatternKind.Name
-        }),
+        state: append({ state: in, span: token.span, kind: PatternKind.Name }),
         phase: Phase.PatternSeparator
     })
 }

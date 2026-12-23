@@ -18,10 +18,7 @@ import type { TypeHashIndex } from "@/zx/analysis/semantic/types/hash_index"
 import type { CursorMember } from "../model"
 import type { Output, ResolvedArgs } from "./model"
 
-export type Input = {
-    file_name: string,
-    resolved: ResolvedArgs
-}
+export type Input = { file_name: string, resolved: ResolvedArgs }
 
 export default function (in: Input): Output {
     const { file_name, resolved } = in
@@ -49,19 +46,13 @@ export default function (in: Input): Output {
             second: 0,
             label: "",
             children: [],
-            fields: {
-                names: [],
-                types: []
-            },
+            fields: { names: [], types: [] },
             names: []
         },
         _ => taggedUnion(cursor_step_label, ["Yielded", "Done"], [arg0, arg1])
     }
 
-    const step_res = construct({
-        types: cursor_res.types,
-        candidate: step_candidate
-    })
+    const step_res = construct({ types: cursor_res.types, candidate: step_candidate })
 
     if (step_res.diagnostic.message.is_not_empty) {
         return failed(step_res.types, step_res.diagnostic)
@@ -115,16 +106,8 @@ export default function (in: Input): Output {
     }
 
     const members: CursorMember[] = [
-        {
-            name: "start",
-            input_type: init_res.id,
-            output_type: output_res.id
-        },
-        {
-            name: "next",
-            input_type: next_in_res.id,
-            output_type: output_res.id
-        }
+        { name: "start", input_type: init_res.id, output_type: output_res.id },
+        { name: "next", input_type: next_in_res.id, output_type: output_res.id }
     ]
 
     return {
@@ -140,16 +123,15 @@ export default function (in: Input): Output {
     }
 }
 
-function construct(req: {
-    types: Types,
-    candidate: Candidate
-}): { types: Types, id: u32, diagnostic: Diagnostic } {
+function construct(
+    req: {
+        types: Types,
+        candidate: Candidate
+    }
+): { types: Types, id: u32, diagnostic: Diagnostic } {
     const { types, candidate } = req
 
-    const tables = {
-        base: types.context.base,
-        delta: types.delta
-    }
+    const tables = { base: types.context.base, delta: types.delta }
 
     const delta_index: TypeHashIndex? = match {
         types.delta_index.is_not_null || types.delta.kinds.length >= 64 => prepare([
@@ -167,11 +149,7 @@ function construct(req: {
     })
 
     return {
-        types: {
-            ...types,
-            delta: result.delta,
-            delta_index: result.delta_index
-        },
+        types: { ...types, delta: result.delta, delta_index: result.delta_index },
         id: result.id,
         diagnostic: {
             code: result.diagnostic.code,
@@ -189,10 +167,7 @@ function taggedUnion(label: string, names: string[], types: u32[]): Candidate {
         second: 0,
         label,
         children: [],
-        fields: {
-            names,
-            types
-        },
+        fields: { names, types },
         names: []
     }
 }
@@ -204,10 +179,7 @@ function tuple(children: u32[]): Candidate {
         second: 0,
         label: "",
         children,
-        fields: {
-            names: [],
-            types: []
-        },
+        fields: { names: [], types: [] },
         names: []
     }
 }

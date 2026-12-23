@@ -10,11 +10,7 @@ export default function (in: Input): Output {
     const arguments: u32[] = []
     const first: u64 = in.first - in.state.source.bases.field_base
 
-    const parameters = loop({
-        context: in.state.context,
-        arguments,
-        index: 1
-    }, {
+    const parameters = loop({ context: in.state.context, arguments, index: 1 }, {
         while: current => current.index < in.count,
         next: current => {
             const value = identifier({
@@ -28,28 +24,11 @@ export default function (in: Input): Output {
         }
     })
 
-    const self = identifier({
-        state: parameters.context,
-        name: self_name.bytes
-    })
+    const self = identifier({ state: parameters.context, name: self_name.bytes })
 
-    const io = field({
-        state: self.state,
-        target: self.id,
-        name: io_name.bytes
-    })
-
-    const mutex = field({
-        state: io.state,
-        target: self.id,
-        name: mutex_name.bytes
-    })
-
-    const child = field({
-        state: mutex.state,
-        target: self.id,
-        name: child_name.bytes
-    })
+    const io = field({ state: self.state, target: self.id, name: io_name.bytes })
+    const mutex = field({ state: io.state, target: self.id, name: mutex_name.bytes })
+    const child = field({ state: mutex.state, target: self.id, name: child_name.bytes })
 
     const callee = field({
         state: child.state,
@@ -65,10 +44,7 @@ export default function (in: Input): Output {
     })
 
     return {
-        prepared: {
-            ...in,
-            state.context: raw.state
-        },
+        prepared: { ...in, state.context: raw.state },
         raw: raw.id,
         io: io.id,
         mutex: mutex.id,

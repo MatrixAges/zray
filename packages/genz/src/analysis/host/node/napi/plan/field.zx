@@ -15,30 +15,17 @@ export type Input = {
 
 export default function (in: Input): Output {
     const name = match in.tuple {
-        true => integer({
-            output: [],
-            value: in.position
-        }),
+        true => integer({ output: [], value: in.position }),
         _ => in.name.bytes
     }
 
-    const key = text({
-        state: in.context,
-        kind: K.String,
-        value: name
-    })
+    const key = text({ state: in.context, kind: K.String, value: name })
 
     const value = builtin({
         state: key.state,
         name: B.FieldType,
-        arguments: [
-            in.layout,
-            key.id
-        ]
+        arguments: [in.layout, key.id]
     })
 
-    return {
-        context: value.state,
-        id: value.id
-    }
+    return { context: value.state, id: value.id }
 }

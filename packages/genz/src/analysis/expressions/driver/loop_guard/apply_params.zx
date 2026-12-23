@@ -29,10 +29,7 @@ export type Input = {
     symbol_types: u32[]
 }
 
-export type Output = {
-    lower: LowerState,
-    guard: LoopGuardFull
-}
+export type Output = { lower: LowerState, guard: LoopGuardFull }
 
 export default function (in: Input): Output {
     const { op, symbol_types } = in
@@ -85,10 +82,7 @@ function applyStepUpdate(state: Output, op: LoopHostOp): Output {
 
         return {
             lower: { ...pushed, loop_fields: guard.state.fields },
-            guard: {
-                ...guard,
-                state.step_scope: LoopStepScope.Projected(frame)
-            }
+            guard: { ...guard, state.step_scope: LoopStepScope.Projected(frame) }
         }
     }
 
@@ -96,22 +90,12 @@ function applyStepUpdate(state: Output, op: LoopHostOp): Output {
     const frame = pushed.scope_stack[pushed.scope_stack.length - 1]
 
     return {
-        lower: {
-            ...pushed,
-            flags.deferred_lists: upd.delayed
-        },
-        guard: {
-            ...guard,
-            state.step_scope: LoopStepScope.Ordinary(frame)
-        }
+        lower: { ...pushed, flags.deferred_lists: upd.delayed },
+        guard: { ...guard, state.step_scope: LoopStepScope.Ordinary(frame) }
     }
 }
 
-function applyStringAppend(
-    state: Output,
-    op: LoopHostOp,
-    symbol_types: u32[]
-): Output {
+function applyStringAppend(state: Output, op: LoopHostOp, symbol_types: u32[]): Output {
     const { lower, guard } = state
 
     const sa = op.string_append
@@ -144,10 +128,7 @@ function applyStringAppend(
     }
 
     return {
-        lower: {
-            ...lower,
-            string_appends: copy(lower.string_appends).push(entry).value
-        },
+        lower: { ...lower, string_appends: copy(lower.string_appends).push(entry).value },
         guard: { ...guard, sa_index }
     }
 }

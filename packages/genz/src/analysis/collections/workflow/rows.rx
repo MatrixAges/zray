@@ -20,17 +20,11 @@
 
         <Call
             module="publish_rows"
-            in={{
-                ...$in,
-                compare: $ctx.name
-            }}
+            in={{ ...$in, compare: $ctx.name }}
         />
 
         <Return
-            value={{
-                ...$ctx.publish_rows,
-                comparison: $ctx.comparison.type_id
-            }}
+            value={{ ...$ctx.publish_rows, comparison: $ctx.comparison.type_id }}
         />
     </If>
 
@@ -42,11 +36,7 @@
         >
             <Call
                 module="../../iteration/fields/projection/minimum"
-                in={{
-                    ...$in.capacity,
-                    emit: $in.emit,
-                    operation: $in.id
-                }}
+                in={{ ...$in.capacity, emit: $in.emit, operation: $in.id }}
             />
 
             <Call
@@ -60,24 +50,17 @@
             />
 
             <Return
-                value={{
-                    ...$ctx.publish_rows
-                }}
+                value={{ ...$ctx.publish_rows }}
             />
         </If>
     </If>
 
     <Call
         module="publish_rows"
-        in={{
-            ...$in,
-            compare: []
-        }}
+        in={{ ...$in, compare: [] }}
     />
 
     <Return
-        value={{
-            ...$ctx.publish_rows
-        }}
+        value={{ ...$ctx.publish_rows }}
     />
 </Module>

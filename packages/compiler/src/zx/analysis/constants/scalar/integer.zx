@@ -23,10 +23,7 @@ export default function (in: Input): Output {
     const flags = classify(in.operator)
 
     if (flags.integer_only) {
-        return {
-            value: integerBits(in),
-            message: ""
-        }
+        return { value: integerBits(in), message: "" }
     }
 
     const left = in.left
@@ -46,17 +43,11 @@ export default function (in: Input): Output {
 
     const negative = addition ? left.negative : left.negative != right.negative
 
-    const limit = maximum({
-        id: in.target.id,
-        negative
-    })
+    const limit = maximum({ id: in.target.id, negative })
 
     const invalid_sign = negative && !in.target.signed
 
-    const empty = {
-        magnitude: 0,
-        negative: false
-    }
+    const empty = { magnitude: 0, negative: false }
 
     if (addition) {
         if (left.negative == right.negative) {
@@ -67,19 +58,13 @@ export default function (in: Input): Output {
             }
 
             if (condition) {
-                return {
-                    value: empty,
-                    message: message_arithmetic_overflow
-                }
+                return { value: empty, message: message_arithmetic_overflow }
             }
 
             const magnitude = left.magnitude + right.magnitude
 
             return {
-                value: {
-                    magnitude,
-                    negative: magnitude.is_not_zero && negative
-                },
+                value: { magnitude, negative: magnitude.is_not_zero && negative },
                 message: ""
             }
         }
@@ -94,10 +79,7 @@ export default function (in: Input): Output {
         const sign = larger_left ? left.negative : right.negative
 
         return {
-            value: {
-                magnitude,
-                negative: magnitude.is_not_zero && sign
-            },
+            value: { magnitude, negative: magnitude.is_not_zero && sign },
             message:
                 match {
                     magnitude.is_not_zero && sign &&
@@ -121,28 +103,19 @@ export default function (in: Input): Output {
         }
 
         if (condition_2) {
-            return {
-                value: empty,
-                message: message_arithmetic_overflow
-            }
+            return { value: empty, message: message_arithmetic_overflow }
         }
 
         const magnitude = left.magnitude * right.magnitude
 
         return {
-            value: {
-                magnitude,
-                negative: magnitude.is_not_zero && negative
-            },
+            value: { magnitude, negative: magnitude.is_not_zero && negative },
             message: ""
         }
     }
 
     if (right.magnitude.is_zero) {
-        return {
-            value: empty,
-            message: message_division_zero
-        }
+        return { value: empty, message: message_division_zero }
     }
 
     const remainder = in.operator == BinaryOperator.Remainder
@@ -199,22 +172,13 @@ function integerBits(input: Arithmetic): Signed {
     }
 
     if (!input.target.signed) {
-        return {
-            magnitude: left > right ? left - right : 0,
-            negative: false
-        }
+        return { magnitude: left > right ? left - right : 0, negative: false }
     }
 
     const negative = input.left.negative
 
     if (negative != input.right.negative && result.negative != negative) {
-        return {
-            magnitude: maximum({
-                id: input.target.id,
-                negative
-            }),
-            negative
-        }
+        return { magnitude: maximum({ id: input.target.id, negative }), negative }
     }
 
     return result
@@ -227,10 +191,7 @@ function toRawBits(value: Signed, mask: u64): u64 {
 function fromRawBits(bits: u64, mask: u64, signed: bool): Signed {
     const negative = signed && bits > mask / 2
 
-    return {
-        magnitude: negative ? mask - bits + 1 : bits,
-        negative
-    }
+    return { magnitude: negative ? mask - bits + 1 : bits, negative }
 }
 
 function shiftRight(bits: u64, amount: u64, fill: u64): u64 {

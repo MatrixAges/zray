@@ -76,10 +76,7 @@ function lowerNonReference(source: Input): Output {
         if (removed.is_not_null) {
             return {
                 emit,
-                term: {
-                    id: removed,
-                    operation: LowerTerm.RemovedCollection
-                },
+                term: { id: removed, operation: LowerTerm.RemovedCollection },
                 uses_context: false,
                 uses_io: false
             }
@@ -102,10 +99,7 @@ function lowerNonReference(source: Input): Output {
     if (term.is_not_null) {
         return {
             emit,
-            term: {
-                id,
-                operation: term
-            },
+            term: { id, operation: term },
             uses_context: false,
             uses_io: false
         }
@@ -158,10 +152,7 @@ function lowerNonReference(source: Input): Output {
 
     return {
         emit: read_base.emit,
-        read: {
-            ...read_base.omit("emit"),
-            action
-        },
+        read: { ...read_base.omit("emit"), action },
         uses_context: false,
         uses_io: false
     }

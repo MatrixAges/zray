@@ -14,18 +14,11 @@ export default function (in: Input): Output {
 
     const count = aliases.row_count + aliases.names.length
 
-    return loop({
-        input: in,
-        index: 0,
-        valid: true
-    }, {
+    return loop({ input: in, index: 0, valid: true }, {
         while: current =>
             current.valid && current.index < count,
         next: current => {
-            const row = {
-                aliases,
-                row: current.index
-            }
+            const row = { aliases, row: current.index }
             const name = aliasName(row)
             const id: u64 = aliasId(row)
 
@@ -40,11 +33,7 @@ export default function (in: Input): Output {
                 })
 
             if (current.valid) {
-                current.valid = findAlias({
-                    aliases,
-                    name,
-                    end: current.index
-                }).is_null
+                current.valid = findAlias({ aliases, name, end: current.index }).is_null
             }
 
             current.index += 1

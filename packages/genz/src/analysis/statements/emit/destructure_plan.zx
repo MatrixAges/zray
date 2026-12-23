@@ -9,14 +9,9 @@ import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Body } from "../traversal/execute"
 import type { Input as Statement } from "./model"
 
-export type Input = {
-    emit: EmitState,
-    statement: Statement
-}
+export type Input = { emit: EmitState, statement: Statement }
 
-export type Output = Body & {
-    emit: EmitState
-}
+export type Output = Body & { emit: EmitState }
 
 export default function (in: Input): Output {
     const { emit } = in
@@ -28,18 +23,11 @@ export default function (in: Input): Output {
 
     const current = emitOrigin(emit)
 
-    const generated = destructureName({
-        serial: current.serial
-    })
+    const generated = destructureName({ serial: current.serial })
 
     const published = emitPublish({
         state: emit,
-        publication: {
-            effects: effects([
-                generated.serial,
-                false
-            ])
-        }
+        publication: { effects: effects([generated.serial, false]) }
     })
 
     const forced_capture = context.expressions.kinds[value] ==

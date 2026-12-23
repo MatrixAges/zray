@@ -17,35 +17,22 @@ export default function (in: Input): Output {
     const saves_outer = category == Operation.Optional || aggregate
     const mode = in.source.plan.modes[in.node]
 
-    const step = {
-        ...in,
-        state.context: projected.state
-    }
+    const step = { ...in, state.context: projected.state }
 
     const abi_view_pair = mode == Mode.AbiView || mode == Mode.ViewAbi
     const outbound = !isInput(mode) && !isView(mode) && !abi_view_pair
     const tracks_origin = outbound && saves_outer
 
     const original: u32? = match {
-        tracks_origin => operandOriginal({
-            step,
-            value: projected.id
-        }),
+        tracks_origin => operandOriginal({ step, value: projected.id }),
         _ => null
     }
 
     const checks_origin = aggregate && outbound && mode != Mode.RowLayout
 
-    const absent_origin = checks_origin && absentOrigin({
-        step,
-        original
-    })
+    const absent_origin = checks_origin && absentOrigin({ step, original })
 
-    const { value, body } = bind({
-        step,
-        value: projected,
-        absent_origin
-    })
+    const { value, body } = bind({ step, value: projected, absent_origin })
 
     const frame: Frame = {
         ...in.state.nodes[in.node],
@@ -53,30 +40,20 @@ export default function (in: Input): Output {
         original,
         absent_origin,
         result: value.id,
-        outer: {
-            tags: [],
-            offsets: []
-        }
+        outer: { tags: [], offsets: [] }
     }
 
     if (category == Operation.Optional) {
-        const payload = unwrap({
-            state: value.state,
-            value: value.id
-        })
+        const payload = unwrap({ state: value.state, value: value.id })
 
         return {
             ...in.state,
             context: payload.state,
-            nodes: in.state.nodes.with(in.node, {
-                ...frame,
-                outer: body,
-                child: payload.id
-            }),
-            body: {
-                tags: [],
-                offsets: []
-            }
+            nodes: in.state.nodes.with(
+                in.node,
+                { ...frame, outer: body, child: payload.id }
+            ),
+            body: { tags: [], offsets: [] }
         }
     }
 
@@ -84,14 +61,8 @@ export default function (in: Input): Output {
         return {
             ...in.state,
             context: value.state,
-            body: {
-                tags: [],
-                offsets: []
-            },
-            nodes: in.state.nodes.with(in.node, {
-                ...frame,
-                outer: body
-            })
+            body: { tags: [], offsets: [] },
+            nodes: in.state.nodes.with(in.node, { ...frame, outer: body })
         }
     }
 

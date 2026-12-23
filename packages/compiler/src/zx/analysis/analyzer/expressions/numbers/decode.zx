@@ -12,11 +12,7 @@ import target from "./target"
 
 import type { Value } from "./model"
 
-export type Input = {
-    source: u8[],
-    expected?: u32,
-    negative: bool
-}
+export type Input = { source: u8[], expected?: u32, negative: bool }
 
 export type Output = Value
 
@@ -43,10 +39,7 @@ export default function (in: Input): Output {
         const precision: u64 = selected.single ? 24 : 53
 
         if (!source.floating && isBinaryOrOctal(bytes)) {
-            const checked = exact({
-                bytes,
-                precision
-            })
+            const checked = exact({ bytes, precision })
 
             if (checked.message.is_not_empty) {
                 return {
@@ -65,11 +58,7 @@ export default function (in: Input): Output {
             }
         }
 
-        const value = floating({
-            bytes,
-            single: selected.single,
-            negative: in.negative
-        })
+        const value = floating({ bytes, single: selected.single, negative: in.negative })
 
         const message = match {
             value.message.is_empty && !source.floating => exact({
@@ -107,10 +96,8 @@ export default function (in: Input): Output {
         }
     }
 
-    const invalid = value > maximum({
-        id: selected.id,
-        negative: in.negative
-    }) || (in.negative && !selected.signed)
+    const invalid = value > maximum({ id: selected.id, negative: in.negative }) ||
+        (in.negative && !selected.signed)
 
     return {
         target: selected,

@@ -98,26 +98,25 @@ function hasAnyDecl(decls: DeclRow[]): bool {
     })
 }
 
-function resolveCapability(req: Input, decl: DeclRow, initial: CapabilityState):
-    CapabilityState {
-        return loop(initial, {
-            while: s => s.diagnostic.is_null && s.index < decl.count,
-            next: s => {
-                const next = stepCapability({
-                    request: req,
-                    decl,
-                    state: s
-                })
+function resolveCapability(
+    req: Input,
+    decl: DeclRow,
+    initial: CapabilityState
+): CapabilityState {
+    return loop(initial, {
+        while: s => s.diagnostic.is_null && s.index < decl.count,
+        next: s => {
+            const next = stepCapability({ request: req, decl, state: s })
 
-                s.seen = next.seen
-                s.capability_members = next.capability_members
-                s.file_updates = next.file_updates
-                s.diagnostic = next.diagnostic
-                s.index += 1
-            },
-            return: s => s
-        })
-    }
+            s.seen = next.seen
+            s.capability_members = next.capability_members
+            s.file_updates = next.file_updates
+            s.diagnostic = next.diagnostic
+            s.index += 1
+        },
+        return: s => s
+    })
+}
 
 function resolveHook(req: Input, decl: DeclRow): HookResult {
     const no_member: HookMember? = null
@@ -135,11 +134,7 @@ function resolveHook(req: Input, decl: DeclRow): HookResult {
 
         return {
             member: no_member,
-            diagnostic: {
-                code: DiagnosticCode.Contract,
-                span: decl.name,
-                message: msg
-            }
+            diagnostic: { code: DiagnosticCode.Contract, span: decl.name, message: msg }
         }
     }
 
@@ -161,10 +156,7 @@ function resolveHook(req: Input, decl: DeclRow): HookResult {
     if (
         tid.is_null ||
             !isCapability({
-                tables: {
-                    base: req.type_table,
-                    delta: empty_table
-                },
+                tables: { base: req.type_table, delta: empty_table },
                 id: tid
             })
     ) {

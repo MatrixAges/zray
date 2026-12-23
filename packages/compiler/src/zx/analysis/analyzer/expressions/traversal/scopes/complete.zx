@@ -40,19 +40,15 @@ export default function (in: Input): Output {
         frame.gen_symbol.is_not_null && frame.gen_symbol != frame.state_symbol
 
     if (pair_block && has_gen_state) {
-        const paired = pairState({
-            state: work.state,
-            frame,
-            span
-        })
+        const paired = pairState({ state: work.state, frame, span })
 
         const result = finish({
             scopes: {
                 ...work.scopes,
-                frames: work.scopes.frames.with(position, {
-                    ...frame,
-                    result: paired.value
-                })
+                frames: work.scopes.frames.with(
+                    position,
+                    { ...frame, result: paired.value }
+                )
             },
             local: paired.state.local,
             span
@@ -61,20 +57,13 @@ export default function (in: Input): Output {
         return {
             ...work,
             scopes: result.scopes,
-            state: {
-                ...paired.state,
-                local: result.local
-            },
+            state: { ...paired.state, local: result.local },
             value: result.value,
             phase: Phase.Complete
         }
     }
 
-    const result = finish({
-        scopes: work.scopes,
-        local: work.state.local,
-        span
-    })
+    const result = finish({ scopes: work.scopes, local: work.state.local, span })
 
     return {
         ...work,

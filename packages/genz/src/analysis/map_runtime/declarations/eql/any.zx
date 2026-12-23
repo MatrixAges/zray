@@ -13,15 +13,8 @@ export type Output = State
 export default function (in: Input): Output {
     const syms = in.symbols
 
-    const a_id = identifier({
-        state: in.context,
-        name: "a"
-    })
-
-    const b_id = identifier({
-        state: a_id.state,
-        name: "b"
-    })
+    const a_id = identifier({ state: in.context, name: "a" })
+    const b_id = identifier({ state: a_id.state, name: "b" })
 
     const t_expr = builtin({
         state: b_id.state,
@@ -36,11 +29,7 @@ export default function (in: Input): Output {
     })
 
     const parts = anyParts({
-        state: {
-            ...in,
-            context: ti.state,
-            valid: in.valid && ti.state.valid
-        },
+        state: { ...in, context: ti.state, valid: in.valid && ti.state.valid },
         a_id: a_id.id,
         b_id: b_id.id,
         t_expr: t_expr.id,
@@ -62,10 +51,7 @@ export default function (in: Input): Output {
 
     const fb_start = stmtPos(s_fb_pre)
 
-    const fb_ctx = result({
-        state: s_fb_pre.context,
-        value: fb_eq.id
-    })
+    const fb_ctx = result({ state: s_fb_pre.context, value: fb_eq.id })
 
     const s_fb_done: State = {
         ...s_fb_pre,
@@ -103,14 +89,8 @@ export default function (in: Input): Output {
         state: chained.state,
         name: "eqlAny",
         params: [
-            {
-                name: "a",
-                value: syms.anytype_prim
-            },
-            {
-                name: "b",
-                value: t_expr.id
-            }
+            { name: "a", value: syms.anytype_prim },
+            { name: "b", value: t_expr.id }
         ],
         return_type: syms.bool_prim,
         body_start: chained.else_start,

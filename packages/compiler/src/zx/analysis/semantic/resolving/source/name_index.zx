@@ -15,30 +15,17 @@ export type Output = Index
 export default function (in: Input): Output {
     const length = count(in)
 
-    const empty: Index = {
-        keys: [],
-        values: [],
-        buckets: []
-    }
+    const empty: Index = { keys: [], values: [], buckets: [] }
 
-    return loop({
-        row: 0,
-        index: empty
-    }, {
+    return loop({ row: 0, index: empty }, {
         while: state => state.row < length,
         next: state => {
-            const entry = declaration({
-                source: in,
-                index: state.row
-            })
+            const entry = declaration({ source: in, index: state.row })
 
             if (!entry.hook) {
                 const key = entry.name.text.bytes
 
-                if (get({
-                    index: state.index,
-                    key
-                }).is_null) {
+                if (get({ index: state.index, key }).is_null) {
                     state.index = insert({
                         index: state.index,
                         key,

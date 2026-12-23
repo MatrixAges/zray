@@ -7,22 +7,12 @@
     <If on={$in.source.array.is_not_null && $in.conversion.is_not_null}>
         <Call
             module="@/analysis/collections/workflow/bind_operand"
-            in={{
-                emit: $in.source.emit,
-                spans: {
-                    parts: [],
-                    last: 0
-                },
-                value: $in.left
-            }}
+            in={{ emit: $in.source.emit, spans: { parts: [], last: 0 }, value: $in.left }}
         />
 
         <Call
             fn="@/analysis/aggregate/execute/publish_operand"
-            in={{
-                emit: $ctx.bind_operand.emit,
-                value: $in.right
-            }}
+            in={{ emit: $ctx.bind_operand.emit, value: $in.right }}
         />
 
         <Call
@@ -42,11 +32,7 @@
             fn="@/analysis/collections/workflow/append_spans"
             in={[
                 $ctx.bind_operand.spans,
-                [
-                    $ctx.publish_operand.span,
-                    $ctx.execute.binding,
-                    $ctx.execute.body
-                ]
+                [$ctx.publish_operand.span, $ctx.execute.binding, $ctx.execute.body]
             ]}
         />
 
@@ -79,10 +65,7 @@
     <Call
         fn="request"
         in={[
-            {
-                ...$in.source,
-                emit: $ctx.type_expression.state
-            },
+            { ...$in.source, emit: $ctx.type_expression.state },
             $in.left,
             $in.right,
             $ctx.type_expression.id
@@ -95,10 +78,7 @@
 
     <Call
         fn="publish"
-        in={[
-            $ctx.type_expression.state,
-            $ctx.run
-        ]}
+        in={[$ctx.type_expression.state, $ctx.run]}
     />
 
     <Return value={$ctx.publish} />

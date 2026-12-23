@@ -267,11 +267,7 @@ function buildListenerPayloadArgs(
     return { buf: ar.buf, args: [ar.id] }
 }
 
-function prepareSharedArg(
-    buf: AstBuf,
-    calls: WriteCall[],
-    ver: u64
-): {
+function prepareSharedArg(buf: AstBuf, calls: WriteCall[], ver: u64): {
     buf: AstBuf,
     stmts: u64[],
     var_name: string,
@@ -340,10 +336,7 @@ function prepareSharedArg(
 }
 
 function hasLaterSameSlice(calls: WriteCall[], start_pos: u64, used_idx: u64): bool {
-    return loop({
-        pos: start_pos + 1,
-        found: false
-    }, {
+    return loop({ pos: start_pos + 1, found: false }, {
         while: it => it.pos < calls.length && !it.found,
         next: it => {
             if (calls[it.pos].used_idx == used_idx) {

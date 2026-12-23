@@ -5,9 +5,7 @@
 
     <Call
         fn="read_request"
-        in={{
-            path: $in.physical
-        }}
+        in={{ path: $in.physical }}
     />
 
     <Call fn="ops.readPackageFile" />
@@ -19,16 +17,11 @@
 
         <Call
             fn="read_diagnostic"
-            in={[
-                $in.logical,
-                $ctx.readPackageFile.error_name
-            ]}
+            in={[$in.logical, $ctx.readPackageFile.error_name]}
         />
 
         <Return
-            value={{
-                diagnostic: $ctx.read_diagnostic
-            }}
+            value={{ diagnostic: $ctx.read_diagnostic }}
         />
     </If>
 
@@ -48,22 +41,15 @@
     <If on={$ctx.parseBytes.diagnostic.is_not_null}>
         <Call
             fn="diagnostic"
-            in={{
-                path: $in.logical,
-                detail: $ctx.parseBytes.diagnostic
-            }}
+            in={{ path: $in.logical, detail: $ctx.parseBytes.diagnostic }}
         />
 
         <Return
-            value={{
-                diagnostic: $ctx.diagnostic
-            }}
+            value={{ diagnostic: $ctx.diagnostic }}
         />
     </If>
 
     <Return
-        value={{
-            data: $ctx.parseBytes.data
-        }}
+        value={{ data: $ctx.parseBytes.data }}
     />
 </Module>

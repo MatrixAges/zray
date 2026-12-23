@@ -14,10 +14,7 @@ export type Input = {
     span: Span
 }
 
-export type Output = {
-    buf: AstBuf,
-    id: u64
-}
+export type Output = { buf: AstBuf, id: u64 }
 
 export default function (in: Input): Output {
     const start = pushNode(in.buf, {
@@ -37,11 +34,7 @@ export default function (in: Input): Output {
         _ => start
     }
 
-    return loop({
-        pos: 0,
-        buf: after_field.buf,
-        cur: after_field.id
-    }, {
+    return loop({ pos: 0, buf: after_field.buf, cur: after_field.id }, {
         while: st => st.pos < in.path.length,
         next: st => {
             const step = pushNode(st.buf, {
@@ -55,10 +48,7 @@ export default function (in: Input): Output {
             st.cur = step.id
             st.pos += 1
         },
-        return: st => ({
-            buf: st.buf,
-            id: st.cur
-        })
+        return: st => ({ buf: st.buf, id: st.cur })
     })
 }
 

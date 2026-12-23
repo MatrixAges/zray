@@ -24,82 +24,38 @@ import type {
 import type { CapacityPlan, FieldPlan, Snapshot } from "./spans"
 import type { Evaluate, EvaluateState } from "./update_model"
 
-export type Assembly = {
-    source: Finish,
-    spans: Snapshot
-}
+export type Assembly = { source: Finish, spans: Snapshot }
 
-export type AssemblyState = {
-    source: FinishState,
-    spans: Snapshot
-}
+export type AssemblyState = { source: FinishState, spans: Snapshot }
 
-export type Drain = {
-    source: Emit,
-    growth: u64
-}
+export type Drain = { source: Emit, growth: u64 }
 
-export type DrainState = {
-    source: EmitState,
-    growth: u64
-}
+export type DrainState = { source: EmitState, growth: u64 }
 
-export type AssemblyPrepared = {
-    emit: LowerEmit,
-    assembly: AssemblyState
-}
+export type AssemblyPrepared = { emit: LowerEmit, assembly: AssemblyState }
 
 export enum EmissionState {
     Finish(AssemblyState),
     Drain(DrainState)
 }
 
-export type Emission = {
-    emit: LowerEmit,
-    state: EmissionState
-}
+export type Emission = { emit: LowerEmit, state: EmissionState }
 
-export type InitialGuard = {
-    body: Body,
-    root: u32,
-    name: u8[]
-}
+export type InitialGuard = { body: Body, root: u32, name: u8[] }
 
-export type InitialGuardState = {
-    body: BodyState,
-    root: u32,
-    name: u8[]
-}
+export type InitialGuardState = { body: BodyState, root: u32, name: u8[] }
 
-export type GuardResult = {
-    source: InitialGuard,
-    span: u64
-}
+export type GuardResult = { source: InitialGuard, span: u64 }
 
-export type GuardResultState = {
-    source: InitialGuardState,
-    span: u64
-}
+export type GuardResultState = { source: InitialGuardState, span: u64 }
 
-export type GuardFinish = GuardResult & {
-    condition: u32,
-    cached: Cache
-}
+export type GuardFinish = GuardResult & { condition: u32, cached: Cache }
 
-export type GuardFinishState = GuardResultState & {
-    condition: u32,
-    cached: Cache
-}
+export type GuardFinishState = GuardResultState & { condition: u32, cached: Cache }
 
-export type Initialized = {
-    body: Body,
-    initial: InitialValue
-}
+export type Initialized = { body: Body, initial: InitialValue }
 
-export type InitializedState = {
-    body: BodyState,
-    initial: InitialValue
-}
+export type InitializedState = { body: BodyState, initial: InitialValue }
 
 export type Prepared = {
     body: Body,
@@ -133,35 +89,15 @@ export type StepState = {
     mark?: Tracker
 }
 
-export type FinishResult = {
-    source: Finish,
-    value: u32,
-    history: History
-}
+export type FinishResult = { source: Finish, value: u32, history: History }
 
-export type FinishResultState = {
-    source: FinishState,
-    value: u32,
-    history: History
-}
+export type FinishResultState = { source: FinishState, value: u32, history: History }
 
-export type FinishOuter = {
-    source: Finish,
-    value: u32,
-    skipped?: u32
-}
+export type FinishOuter = { source: Finish, value: u32, skipped?: u32 }
 
-export type FinishOuterState = {
-    source: FinishState,
-    value: u32,
-    skipped?: u32
-}
+export type FinishOuterState = { source: FinishState, value: u32, skipped?: u32 }
 
-export type AwaitResult = {
-    source: Finish,
-    value: ResultValue,
-    history: History
-}
+export type AwaitResult = { source: Finish, value: ResultValue, history: History }
 
 export type AwaitResultState = {
     source: FinishState,
@@ -174,15 +110,9 @@ export enum InitPhase {
     Seed
 }
 
-export type InitStep = {
-    phase: InitPhase,
-    body: Body
-}
+export type InitStep = { phase: InitPhase, body: Body }
 
-export type InitContinuation = {
-    phase: InitPhase,
-    body: BodyState
-}
+export type InitContinuation = { phase: InitPhase, body: BodyState }
 
 export enum GuardContinuation {
     Start(InitialGuardState),
@@ -201,15 +131,9 @@ export enum StepPhase {
     EmitValue
 }
 
-export type StepRequest = {
-    phase: StepPhase,
-    step: Step
-}
+export type StepRequest = { phase: StepPhase, step: Step }
 
-export type StepContinuation = {
-    phase: StepPhase,
-    step: StepState
-}
+export type StepContinuation = { phase: StepPhase, step: StepState }
 
 export enum EmitContinuation {
     Emit(DrainState),
@@ -255,10 +179,7 @@ export enum Continuation {
     Exit(ExitContinuation)
 }
 
-export type Scope = {
-    projected?: bool,
-    delayed: bool
-}
+export type Scope = { projected?: bool, delayed: bool }
 
 export type Request = {
     begin?: InitialPlan,
@@ -277,11 +198,7 @@ export type Request = {
     continuation: Continuation
 }
 
-export type Reply = {
-    expression?: u32,
-    in_place?: bool,
-    spans?: Snapshot
-}
+export type Reply = { expression?: u32, in_place?: bool, spans?: Snapshot }
 
 export type Outcome = {
     emit: LowerEmit,
@@ -290,16 +207,9 @@ export type Outcome = {
     next?: Request
 }
 
-export type Input = PlanInput & {
-    continuation?: Continuation,
-    reply?: Reply
-}
+export type Input = PlanInput & { continuation?: Continuation, reply?: Reply }
 
-export type Advance = {
-    source: BaseInput,
-    continuation: Continuation,
-    receipt: Reply
-}
+export type Advance = { source: BaseInput, continuation: Continuation, receipt: Reply }
 
 export type ProjectionDelivery = {
     source: BaseInput.Omit("emit"),
@@ -308,31 +218,20 @@ export type ProjectionDelivery = {
 }
 
 export type GuardFinishMeta = {
-    source: {
-        body: Body.Omit("emit"),
-        root: u32,
-        name: u8[]
-    },
+    source: { body: Body.Omit("emit"), root: u32, name: u8[] },
     span: u64,
     condition: u32,
     cached: Cache
 }
 
 export type ProjectionFinishMeta = {
-    assembly: {
-        source: FinishMeta,
-        spans: Snapshot
-    },
+    assembly: { source: FinishMeta, spans: Snapshot },
     plan: FinishPlan,
     cached: Cache
 }
 
 export type ProjectionSkippedMeta = {
-    finish: {
-        source: FinishMeta,
-        value: u32,
-        history: History
-    },
+    finish: { source: FinishMeta, value: u32, history: History },
     plan: FinishPlan,
     cached: Cache
 }

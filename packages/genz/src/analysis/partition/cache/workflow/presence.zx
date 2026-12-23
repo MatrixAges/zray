@@ -1,16 +1,9 @@
 import type { Presence as Output } from "./model"
 
-export type Input = {
-    state: Output,
-    present: bool
-}
+export type Input = { state: Output, present: bool }
 
 export default function (in: Input): Output {
     const { state, present } = in
 
-    return {
-        ...state,
-        present: state.present.push(present).value,
-        row: state.row + 1
-    }
+    return { ...state, present: state.present.push(present).value, row: state.row + 1 }
 }

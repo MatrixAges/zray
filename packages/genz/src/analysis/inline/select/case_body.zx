@@ -52,15 +52,8 @@ export default function (in: Input): Output {
     return {
         ...state,
         frames: state.frames.concat([
-            {
-                ...in.frame,
-                op: InlineOp.SwitchCaseCondition
-            },
-            frame({
-                op: InlineOp.Map,
-                mapping: in.frame.mapping,
-                id: target
-            })
+            { ...in.frame, op: InlineOp.SwitchCaseCondition },
+            frame({ op: InlineOp.Map, mapping: in.frame.mapping, id: target })
         ]).value
     }
 }

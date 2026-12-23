@@ -1,10 +1,6 @@
 import { ExpressionsKind } from "../../printer/model"
 
-export type Input = {
-    values: u32[],
-    element: u32,
-    base: u32
-}
+export type Input = { values: u32[], element: u32, base: u32 }
 
 export type Output = {
     tags: ExpressionsKind[],
@@ -16,14 +12,8 @@ export type Output = {
 
 export default function (in: Input): Output {
     return {
-        tags: [
-            ExpressionsKind.Array,
-            ExpressionsKind.AddressOf
-        ],
-        offsets: [
-            0,
-            0
-        ],
+        tags: [ExpressionsKind.Array, ExpressionsKind.AddressOf],
+        offsets: [0, 0],
         array_element_type: [in.element],
         array_values: [in.values],
         address_of: [in.base]

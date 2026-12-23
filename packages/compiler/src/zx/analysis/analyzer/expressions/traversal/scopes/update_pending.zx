@@ -23,11 +23,7 @@ export default function (in: Input): Output {
     const bound = bindPending({
         scopes: work.scopes,
         local: in.state.local,
-        name: {
-            text: "$state_field",
-            start: in.span.start,
-            end: in.span.end
-        },
+        name: { text: "$state_field", start: in.span.start, end: in.span.end },
         value: in.value
     })
 
@@ -40,11 +36,7 @@ export default function (in: Input): Output {
 
     return {
         ...work,
-        state: {
-            ...in.state,
-            local: bound.local,
-            diagnostic: bound.diagnostic
-        },
+        state: { ...in.state, local: bound.local, diagnostic: bound.diagnostic },
         scopes: bound.scopes,
         phase: Phase.ScopeNext,
         frames.updates: work.frames.updates.pop().value,
@@ -52,10 +44,7 @@ export default function (in: Input): Output {
     }
 }
 
-function upsertPending(
-    pending: PendingField[],
-    entry: PendingField
-): PendingField[] {
+function upsertPending(pending: PendingField[], entry: PendingField): PendingField[] {
     const found = loop({
         pending,
         entry,

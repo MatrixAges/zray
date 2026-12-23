@@ -23,21 +23,11 @@ export default function (in: Input): Output {
     const { ast } = in
 
     if (in.selected_in_place) {
-        const raw = publishOperand({
-            emit: ast.emit,
-            value: in.value
-        })
+        const raw = publishOperand({ emit: ast.emit, value: in.value })
 
-        const items = readList([
-            raw.emit,
-            in.source_type,
-            raw.root
-        ])
+        const items = readList([raw.emit, in.source_type, raw.root])
 
-        const bound = publishOperand({
-            emit: items.emit,
-            value: items.value
-        })
+        const bound = publishOperand({ emit: items.emit, value: items.value })
 
         return {
             emit: bound.emit,
@@ -48,16 +38,9 @@ export default function (in: Input): Output {
         }
     }
 
-    const items = readList([
-        ast.emit,
-        in.source_type,
-        in.value
-    ])
+    const items = readList([ast.emit, in.source_type, in.value])
 
-    const bound = publishOperand({
-        emit: items.emit,
-        value: items.value
-    })
+    const bound = publishOperand({ emit: items.emit, value: items.value })
 
     return {
         emit: bound.emit,

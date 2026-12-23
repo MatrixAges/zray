@@ -27,15 +27,8 @@ export default function (in: Input): Output {
         name: tx_effects_field_name.bytes
     })
 
-    const zero = integer({
-        state: tx_effects.state,
-        value: 0
-    })
-
-    const one = integer({
-        state: zero.state,
-        value: 1
-    })
+    const zero = integer({ state: tx_effects.state, value: 0 })
+    const one = integer({ state: zero.state, value: 1 })
 
     const is_outer = binary({
         state: one.state,
@@ -68,10 +61,7 @@ export default function (in: Input): Output {
         })
 
         const ro_if = branch({
-            scope: {
-                ...ro_scope,
-                state: ro_clear
-            },
+            scope: { ...ro_scope, state: ro_clear },
             condition: is_outer.id,
             capture: null
         })
@@ -83,11 +73,7 @@ export default function (in: Input): Output {
         })
 
         return method({
-            state: {
-                ...in,
-                context: clear_effects.state,
-                statements: ro_inc
-            },
+            state: { ...in, context: clear_effects.state, statements: ro_inc },
             name: begin_tx_name.bytes,
             names: [self_name.bytes],
             types: [in.request_pointer],
@@ -101,11 +87,7 @@ export default function (in: Input): Output {
         name: tx_log_field_name.bytes
     })
 
-    const claim = field({
-        state: tx_log.state,
-        target: in.self,
-        name: claim_field.bytes
-    })
+    const claim = field({ state: tx_log.state, target: in.self, name: claim_field.bytes })
 
     const clear_log = invoke({
         state: claim.state,
@@ -135,26 +117,15 @@ export default function (in: Input): Output {
     })
 
     const outer_if = branch({
-        scope: {
-            ...scope,
-            state: cleared.statements
-        },
+        scope: { ...scope, state: cleared.statements },
         condition: is_outer.id,
         capture: null
     })
 
-    const inc = assignment({
-        state: outer_if,
-        target: depth.id,
-        value: next_depth.id
-    })
+    const inc = assignment({ state: outer_if, target: depth.id, value: next_depth.id })
 
     return method({
-        state: {
-            ...in,
-            context: cleared.context,
-            statements: inc
-        },
+        state: { ...in, context: cleared.context, statements: inc },
         name: begin_tx_name.bytes,
         names: [self_name.bytes],
         types: [in.request_pointer],

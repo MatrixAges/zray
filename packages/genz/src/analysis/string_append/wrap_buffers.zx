@@ -46,16 +46,10 @@ export type Output = {
 export default function (in: Input): Output {
     const start = initialize(in.origin)
 
-    const wrap_label = fresh({
-        serial: start.serial,
-        prefix: "zx_str_wrap_"
-    })
+    const wrap_label = fresh({ serial: start.serial, prefix: "zx_str_wrap_" })
 
     const u8_prim = primitive({
-        state: {
-            ...start,
-            serial: wrap_label.serial
-        },
+        state: { ...start, serial: wrap_label.serial },
         value: ExpressionsPrimitive.U8
     })
 
@@ -77,10 +71,7 @@ export default function (in: Input): Output {
         fallible: false
     })
 
-    const const_u8 = constSlice({
-        state: slice_ctor.state,
-        value: u8_prim.id
-    })
+    const const_u8 = constSlice({ state: slice_ctor.state, value: u8_prim.id })
 
     const empty_str = text({
         state: const_u8.state,
@@ -91,36 +82,21 @@ export default function (in: Input): Output {
     const empty_cast = builtin({
         state: empty_str.state,
         name: ExpressionsBuiltinName.As,
-        arguments: [
-            const_u8.id,
-            empty_str.id
-        ]
+        arguments: [const_u8.id, empty_str.id]
     })
 
-    const zero = integer({
-        state: empty_cast.state,
-        value: 0
-    })
+    const zero = integer({ state: empty_cast.state, value: 0 })
 
     const empty_slice = method({
         state: zero.state,
         target: slice_ctor.id,
         path: ["fromSlice"],
-        arguments: [
-            empty_cast.id,
-            zero.id
-        ]
+        arguments: [empty_cast.id, zero.id]
     })
 
-    const false_lit = boolean({
-        state: empty_slice.state,
-        value: false
-    })
+    const false_lit = boolean({ state: empty_slice.state, value: false })
 
-    const declared = loop({
-        state: false_lit.state,
-        pos: 0
-    }, {
+    const declared = loop({ state: false_lit.state, pos: 0 }, {
         while: s => s.pos < in.buf_names.length && s.state.valid,
         next: s => {
             const with_buf = variable({

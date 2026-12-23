@@ -21,11 +21,7 @@ export default function (in: Input): Output {
         enabled: info.has_unsync
     })
 
-    const arena = field({
-        state: prep.context,
-        target: in.self,
-        name: arena_name.bytes
-    })
+    const arena = field({ state: prep.context, target: in.self, name: arena_name.bytes })
 
     const release = invoke({
         state: arena.state,
@@ -34,18 +30,10 @@ export default function (in: Input): Output {
         arguments: []
     })
 
-    const freed = evaluate({
-        state: prep.statements,
-        value: release.id,
-        discard: false
-    })
+    const freed = evaluate({ state: prep.statements, value: release.id, discard: false })
 
     if (in.policy == Policy.ReadOnly) {
-        return {
-            ...in,
-            context: release.state,
-            statements: freed
-        }
+        return { ...in, context: release.state, statements: freed }
     }
 
     const parent = field({
@@ -70,11 +58,7 @@ export default function (in: Input): Output {
     return {
         ...in,
         context: unpinned.state,
-        statements: evaluate({
-            state: freed,
-            value: unpinned.id,
-            discard: false
-        })
+        statements: evaluate({ state: freed, value: unpinned.id, discard: false })
     }
 }
 
@@ -83,15 +67,9 @@ function releaseBeforeDeinit(req: {
     statements: Statements,
     self: u32,
     enabled: bool
-}): {
-    context: Context,
-    statements: Statements
-} {
+}): { context: Context, statements: Statements } {
     if (!req.enabled) {
-        return {
-            context: req.context,
-            statements: req.statements
-        }
+        return { context: req.context, statements: req.statements }
     }
 
     const rel_call = invoke({

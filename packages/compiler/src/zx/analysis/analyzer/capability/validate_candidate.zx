@@ -5,10 +5,7 @@ import containsCapability from "./contains"
 import type { Tables } from "core/type_table/model"
 import type { Candidate } from "../../semantic/types"
 
-export type Input = {
-    tables: Tables,
-    candidate: Candidate
-}
+export type Input = { tables: Tables, candidate: Candidate }
 
 export type Output = bool
 
@@ -36,22 +33,13 @@ export default function (in: Input): Output {
     }
 
     if (is_single_wrapper) {
-        return containsCapability({
-            tables,
-            id: candidate.first
-        }).has_capability
+        return containsCapability({ tables, id: candidate.first }).has_capability
     }
 
     if (candidate.kind == Kind.Map || candidate.kind == Kind.Task) {
         return (
-            containsCapability({
-                tables,
-                id: candidate.first
-            }).has_capability ||
-                containsCapability({
-                    tables,
-                    id: candidate.second
-                }).has_capability
+            containsCapability({ tables, id: candidate.first }).has_capability ||
+                containsCapability({ tables, id: candidate.second }).has_capability
         )
     }
 
@@ -71,10 +59,7 @@ export default function (in: Input): Output {
 }
 
 function anyContains(tables: Tables, ids: u32[], invalid_only: bool): bool {
-    return loop({
-        pos: 0,
-        bad: false
-    }, {
+    return loop({ pos: 0, bad: false }, {
         while: cur => !cur.bad && cur.pos < ids.length,
         next: cur => {
             const check = containsCapability({

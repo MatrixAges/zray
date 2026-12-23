@@ -22,21 +22,12 @@ export default function (in: Input): Output {
     const [pushed, lhs] = in.table.extra.append(encodeOptional(in.subject))
 
     const extra = pushed
-        .push(
-            in.fallback
-        ).value
-        .concat(
-            in.conditions
-        ).value
-        .concat(
-            in.results
-        ).value
+        .push(in.fallback).value
+        .concat(in.conditions).value
+        .concat(in.results).value
 
     return header({
-        table: {
-            ...in.table,
-            extra
-        },
+        table: { ...in.table, extra },
         metadata: in.metadata,
         kind: ExpressionKind.Match,
         lhs,

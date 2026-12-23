@@ -36,10 +36,7 @@ export default function (in: Input): Output {
 
     const stamp_mode: u32 = 292
 
-    const [chmod_err, _] = try fs.chmod({
-        path: stamp_path,
-        mode: stamp_mode
-    })
+    const [chmod_err, _] = try fs.chmod({ path: stamp_path, mode: stamp_mode })
 
     if (chmod_err.is_not_null) {
         return Status.InvalidPackageReceipt

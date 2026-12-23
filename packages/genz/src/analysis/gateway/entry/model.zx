@@ -37,40 +37,21 @@ export type Input = {
     uses_standard: bool
 }
 
-export type Status = {
-    valid: bool,
-    invalid_route: bool
-}
+export type Status = { valid: bool, invalid_route: bool }
 
-export type Section = Status & {
-    chunks: u8[][]
-}
+export type Section = Status & { chunks: u8[][] }
 
-export type Output = Status & {
-    groups: u8[][][]
-}
+export type Output = Status & { groups: u8[][][] }
 
-export type Prelude = {
-    config: PreludeInput
-}
+export type Prelude = { config: PreludeInput }
 
-export type Dispatch = {
-    config: DispatchInput
-}
+export type Dispatch = { config: DispatchInput }
 
-export type Services = Input.Pick("services", "bound", "uses_standard") & {
-    bases: Bases
-}
+export type Services = Input.Pick("services", "bound", "uses_standard") & { bases: Bases }
 
-export type Visit = Service & {
-    bases: Bases,
-    index: u64,
-    uses_standard: bool
-}
+export type Visit = Service & { bases: Bases, index: u64, uses_standard: bool }
 
-export type Invoke = {
-    config: InvokeInput
-}
+export type Invoke = { config: InvokeInput }
 
 export type Traversal = Services & {
     groups: u8[][][],

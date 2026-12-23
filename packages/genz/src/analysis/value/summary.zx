@@ -21,9 +21,7 @@ export type Output = Values
 export default function (in: Input): Output {
     const initial_values: bool[] = []
 
-    const pure = purity({
-        program: in.program
-    })
+    const pure = purity({ program: in.program })
 
     const values = loop({
         program: in.program,
@@ -57,11 +55,7 @@ export default function (in: Input): Output {
             })
             const types = current.program.types
             const input_idx: u64 = input
-            const flat_list_input = isFlatListInput(
-                types,
-                current.queries,
-                input_idx
-            )
+            const flat_list_input = isFlatListInput(types, current.queries, input_idx)
             const non_growing =
                 index < current.grows.length && !current.grows[index]
             const is_pure =
@@ -85,18 +79,10 @@ export default function (in: Input): Output {
         return: current => current.values
     })
 
-    return {
-        pure,
-        local: in.local,
-        values
-    }
+    return { pure, local: in.local, values }
 }
 
-function isFlatListInput(
-    types: Table,
-    queries: Query[],
-    input_idx: u64
-): bool {
+function isFlatListInput(types: Table, queries: Query[], input_idx: u64): bool {
     if (kind(types.kinds[input_idx]) != Kind.List) {
         return false
     }
@@ -120,18 +106,10 @@ function isFlatListInput(
     return !elem_represented && !elem_inline
 }
 
-function isScalarOutput(
-    types: Table,
-    output: u32,
-    output_state: bool
-): bool {
+function isScalarOutput(types: Table, output: u32, output_state: bool): bool {
     if (output_state) {
         return false
     }
 
-    return scalar({
-        kinds: types.kinds,
-        first: types.first,
-        type_id: output
-    })
+    return scalar({ kinds: types.kinds, first: types.first, type_id: output })
 }

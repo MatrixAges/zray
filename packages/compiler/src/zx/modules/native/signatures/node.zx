@@ -2,29 +2,16 @@ import { frame, Operation, run } from "@/zx/analysis/semantic/resolving"
 
 import type { State } from "@/zx/analysis/semantic/resolving"
 
-export type Input = {
-    state: State,
-    index: u64
-}
+export type Input = { state: State, index: u64 }
 
 export type Output = State
 
 export default function (in: Input): Output {
     const next = frame({
         operation: Operation.Node,
-        name: {
-            text: "",
-            start: 0,
-            end: 0
-        },
-        reference: {
-            enumeration: false,
-            index: in.index
-        }
+        name: { text: "", start: 0, end: 0 },
+        reference: { enumeration: false, index: in.index }
     })
 
-    return run({
-        ...in.state,
-        frames: in.state.frames.push(next).value
-    })
+    return run({ ...in.state, frames: in.state.frames.push(next).value })
 }

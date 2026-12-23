@@ -47,38 +47,21 @@ import type { State as Input, State as Output } from "./model"
 export default function (in: Input): Output {
     const with_cleanup = requestArena(in)
 
-    const scope_ref = address({
-        state: with_cleanup.context,
-        value: in.symbols.scope
-    })
+    const scope_ref = address({ state: with_cleanup.context, value: in.symbols.scope })
 
     const ctx_io = path({
-        state: {
-            ...with_cleanup,
-            context: scope_ref.state
-        },
-        path: [
-            ctx_name,
-            init_name,
-            io_name
-        ]
+        state: { ...with_cleanup, context: scope_ref.state },
+        path: [ctx_name, init_name, io_name]
     })
 
     const ctx_minimal = path({
         state: ctx_io.state,
-        path: [
-            ctx_name,
-            init_name,
-            minimal_name
-        ]
+        path: [ctx_name, init_name, minimal_name]
     })
 
     const dispatched = call({
         state: ctx_minimal.state,
-        path: [
-            application_name,
-            dispatch_name
-        ],
+        path: [application_name, dispatch_name],
         arguments: [
             scope_ref.id,
             ctx_io.id,
@@ -92,23 +75,14 @@ export default function (in: Input): Output {
     const failure_scope = open(dispatched.state.statements)
 
     const is_unavail = anyError({
-        state: {
-            ...dispatched.state,
-            statements: failure_scope.state
-        },
-        names: [
-            out_of_memory_name,
-            too_many_reader_slots_name
-        ]
+        state: { ...dispatched.state, statements: failure_scope.state },
+        names: [out_of_memory_name, too_many_reader_slots_name]
     })
 
     const unavail_scope = open(is_unavail.state.statements)
 
     const unavail_sent = respondError({
-        state: {
-            ...is_unavail.state,
-            statements: unavail_scope.state
-        },
+        state: { ...is_unavail.state, statements: unavail_scope.state },
         status: service_unavailable_name,
         message: service_unavailable_message
     })
@@ -118,10 +92,7 @@ export default function (in: Input): Output {
         statements: branch({
             scope: {
                 ...unavail_scope,
-                state: result({
-                    state: unavail_sent.statements,
-                    value: null
-                })
+                state: result({ state: unavail_sent.statements, value: null })
             },
             condition: is_unavail.id
         })
@@ -148,10 +119,7 @@ export default function (in: Input): Output {
             context: is_canceled.state,
             statements: canceled_scope.state
         },
-        path: [
-            response_name,
-            close_after_send_name
-        ],
+        path: [response_name, close_after_send_name],
         arguments: [],
         fallible: false
     }))
@@ -161,10 +129,7 @@ export default function (in: Input): Output {
         statements: branch({
             scope: {
                 ...canceled_scope,
-                state: result({
-                    state: closed_send.statements,
-                    value: null
-                })
+                state: result({ state: closed_send.statements, value: null })
             },
             condition: is_canceled.id
         })
@@ -182,35 +147,16 @@ export default function (in: Input): Output {
         arguments: [in.symbols.err]
     })
 
-    const log_args = tuple({
-        state: err_name_node.state,
-        values: [err_name_node.id]
-    })
+    const log_args = tuple({ state: err_name_node.state, values: [err_name_node.id] })
 
     const logged = evaluate(call({
-        state: {
-            ...after_canceled,
-            context: log_args.state
-        },
-        path: [
-            std_name,
-            log_name,
-            err_name
-        ],
-        arguments: [
-            format.id,
-            log_args.id
-        ],
+        state: { ...after_canceled, context: log_args.state },
+        path: [std_name, log_name, err_name],
+        arguments: [format.id, log_args.id],
         fallible: false
     }))
 
-    const res_sent = path({
-        state: logged,
-        path: [
-            response_name,
-            sent_name
-        ]
-    })
+    const res_sent = path({ state: logged, path: [response_name, sent_name] })
 
     const not_sent = unary({
         state: res_sent.state.context,
@@ -233,19 +179,14 @@ export default function (in: Input): Output {
     const after_fallback: Input = {
         ...fallback_sent,
         statements: branch({
-            scope: {
-                ...fallback_scope,
-                state: fallback_sent.statements
-            },
+            scope: { ...fallback_scope, state: fallback_sent.statements },
             condition: not_sent.id
         })
     }
 
-    const handled = evaluate(caught({
-        state: after_fallback,
-        value: dispatched.id,
-        scope: failure_scope
-    }))
+    const handled = evaluate(
+        caught({ state: after_fallback, value: dispatched.id, scope: failure_scope })
+    )
 
     return complete({
         state: handled,

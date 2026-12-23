@@ -36,16 +36,14 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const keep_privs = computeEffectPrivates(in.hooks, in.orig_program, {
-        stmts: in.stmts,
-        buf: in.buf
-    })
+    const keep_privs = computeEffectPrivates(
+        in.hooks,
+        in.orig_program,
+        { stmts: in.stmts, buf: in.buf }
+    )
 
     const helper_aliases = collectHelperAliases(in.analyzed.effect_helpers).concat(
-        collectListenerAliases(
-            in.hooks,
-            in.analyzed.effect_used_listeners
-        )
+        collectListenerAliases(in.hooks, in.analyzed.effect_used_listeners)
     ).value
 
     const eff_analyzed = buildEffectAnalyzed(in.analyzed, in.writes, in.emits)
@@ -64,10 +62,7 @@ export default function (in: Input): Output {
 function computeEffectPrivates(
     hooks: HooksInput,
     orig_program: Program,
-    req: {
-        stmts: u64[],
-        buf: AstBuf
-    }
+    req: { stmts: u64[], buf: AstBuf }
 ): bool[] {
     const empty_b: bool[] = []
     const empty_s: string[] = []
@@ -77,10 +72,7 @@ function computeEffectPrivates(
         return empty_b
     }
 
-    const p_names = loop({
-        pos: 0,
-        arr: empty_s
-    }, {
+    const p_names = loop({ pos: 0, arr: empty_s }, {
         while: c => c.pos < orig_program.private_functions.length,
         next: c => {
             const sp = orig_program.private_functions[c.pos].name
@@ -91,10 +83,7 @@ function computeEffectPrivates(
         return: c => c.arr
     })
 
-    const work = loop({
-        pos: 0,
-        items: empty_w
-    }, {
+    const work = loop({ pos: 0, items: empty_w }, {
         while: c => c.pos < req.stmts.length,
         next: c => {
             c.items = c.items.push({
@@ -115,11 +104,7 @@ function computeEffectPrivates(
         blocks: req.buf.blocks
     }
 
-    const idents = collectIdents({
-        source: hooks.source,
-        program: scan_prog,
-        work
-    })
+    const idents = collectIdents({ source: hooks.source, program: scan_prog, work })
 
     return propagateReach({
         source: hooks.source,
@@ -133,10 +118,7 @@ function computeEffectPrivates(
 function collectHelperAliases(helpers: HelperOut[]): string[] {
     const empty_s: string[] = []
 
-    return loop({
-        pos: 0,
-        out: empty_s
-    }, {
+    return loop({ pos: 0, out: empty_s }, {
         while: st => st.pos < helpers.length,
         next: st => {
             st.out = st.out.push(helpers[st.pos].alias).value
@@ -149,10 +131,7 @@ function collectHelperAliases(helpers: HelperOut[]): string[] {
 function collectListenerAliases(hooks: HooksInput, used: u64[]): string[] {
     const empty_s: string[] = []
 
-    return loop({
-        pos: 0,
-        out: empty_s
-    }, {
+    return loop({ pos: 0, out: empty_s }, {
         while: st => st.pos < used.length,
         next: st => {
             st.out =
@@ -183,11 +162,10 @@ function buildEffectAnalyzed(
     }
 }
 
-function initEffRootLists(used: UsedSlice[]): {
-    draft_targets: ExprRef[],
-    cur_exprs: ExprRef[],
-    later_slices: bool[]
-} {
+function initEffRootLists(
+    used:
+        UsedSlice[]
+): { draft_targets: ExprRef[], cur_exprs: ExprRef[], later_slices: bool[] } {
     const empty_refs: ExprRef[] = []
     const empty_curs: ExprRef[] = []
     const empty_bools: bool[] = []

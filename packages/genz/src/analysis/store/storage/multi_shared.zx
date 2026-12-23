@@ -35,53 +35,27 @@ import type { State as Input, State as Output } from "./model"
 export default function (in: Input): Output {
     const objects = in.source.objects
 
-    const yes = boolean({
-        state: in.context,
-        value: true
-    })
+    const yes = boolean({ state: in.context, value: true })
+    const no = boolean({ state: yes.state, value: false })
 
-    const no = boolean({
-        state: yes.state,
-        value: false
-    })
+    const usize_t = primitive({ state: no.state, value: ExpressionsPrimitive.Usize })
 
-    const usize_t = primitive({
-        state: no.state,
-        value: ExpressionsPrimitive.Usize
-    })
-
-    const max_slots_lit = integer({
-        state: usize_t.state,
-        value: max_reader_slots_value
-    })
+    const max_slots_lit = integer({ state: usize_t.state, value: max_reader_slots_value })
 
     const unpinned_val = standard({
         state: max_slots_lit.state,
-        path: [
-            math_name,
-            max_int_name
-        ],
+        path: [math_name, max_int_name],
         arguments: [usize_t.id],
         fallible: false
     })
 
     const arena_type = standardField({
         state: unpinned_val.state,
-        path: [
-            heap_name,
-            arena_allocator_name
-        ]
+        path: [heap_name, arena_allocator_name]
     })
 
-    const arena_ptr = pointer({
-        state: arena_type.state,
-        value: arena_type.id
-    })
-
-    const root_count_lit = integer({
-        state: arena_ptr.state,
-        value: objects.root_count
-    })
+    const arena_ptr = pointer({ state: arena_type.state, value: arena_type.id })
+    const root_count_lit = integer({ state: arena_ptr.state, value: objects.root_count })
 
     const root_cell_ref = identifier({
         state: root_count_lit.state,
@@ -103,11 +77,7 @@ export default function (in: Input): Output {
 
     const empty_ids: u32[] = []
 
-    const packed_roots = loop({
-        pos: 0,
-        st: undef.state,
-        ids: empty_ids
-    }, {
+    const packed_roots = loop({ pos: 0, st: undef.state, ids: empty_ids }, {
         while: c => c.pos < objects.roots.length,
         next: c => {
             const lit = integer({
@@ -119,10 +89,7 @@ export default function (in: Input): Output {
             c.ids = c.ids.push(lit.id).value
             c.pos += 1
         },
-        return: c => ({
-            state: c.st,
-            ids: c.ids
-        })
+        return: c => ({ state: c.st, ids: c.ids })
     })
 
     const slot_roots_arr = array({
@@ -211,9 +178,5 @@ export default function (in: Input): Output {
         comptime_parameter: false
     })
 
-    return addSliceArenasField({
-        ...in,
-        context: bool_t.state,
-        declarations: d7
-    })
+    return addSliceArenasField({ ...in, context: bool_t.state, declarations: d7 })
 }

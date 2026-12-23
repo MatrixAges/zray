@@ -34,10 +34,7 @@ export default function (in: Input): Output {
     const raw = invoke({
         state: s.context,
         target: in.self_id,
-        path: [
-            "child",
-            in.raw_name
-        ],
+        path: ["child", in.raw_name],
         arguments: [
             in.mem_id,
             in.align_id,
@@ -46,10 +43,7 @@ export default function (in: Input): Output {
         ]
     })
 
-    const res_id = identifier({
-        state: raw.state,
-        name: "res"
-    })
+    const res_id = identifier({ state: raw.state, name: "res" })
 
     const fail_cond = match {
         in.is_bool => binary({
@@ -106,13 +100,7 @@ export default function (in: Input): Output {
     const sc1 = open(b1)
 
     const b2 = branch({
-        scope: {
-            ...sc1,
-            state: result({
-                state: sc1.state,
-                value: in.fail_val
-            })
-        },
+        scope: { ...sc1, state: result({ state: sc1.state, value: in.fail_val }) },
         condition: fail_cond.id
     })
 
@@ -130,17 +118,10 @@ export default function (in: Input): Output {
         condition: grew.id
     })
 
-    const st = result({
-        state: b3,
-        value: res_id.id
-    })
+    const st = result({ state: b3, value: res_id.id })
 
     return addFunction({
-        state: {
-            ...s,
-            context: added.state,
-            statements: st
-        },
+        state: { ...s, context: added.state, statements: st },
         name: in.fn_name,
         names: [
             "ctx",

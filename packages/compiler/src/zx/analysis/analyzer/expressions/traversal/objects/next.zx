@@ -67,16 +67,10 @@ export default function (in: Input): Output {
         })
 
         if (nested.diagnostic.message.is_not_empty) {
-            return {
-                ...work,
-                state.diagnostic: nested.diagnostic
-            }
+            return { ...work, state.diagnostic: nested.diagnostic }
         }
 
-        return {
-            ...work,
-            expected: nested.expected
-        }
+        return { ...work, expected: nested.expected }
     }
 
     if (hint.is_null) {
@@ -103,15 +97,9 @@ export default function (in: Input): Output {
         return work
     }
 
-    const tables = {
-        base: in.state.types.context.base,
-        delta: in.state.types.delta
-    }
+    const tables = { base: in.state.types.context.base, delta: in.state.types.delta }
 
-    const target = row({
-        tables,
-        id: hint
-    })
+    const target = row({ tables, id: hint })
 
     const table = target.delta ? tables.delta : tables.base
     const first: u64 = target.first

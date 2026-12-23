@@ -9,10 +9,7 @@ export default function (in: Input): Output {
     const entry = in.entries[in.position]
     const declaration = in.declarations.imports[entry.row]
 
-    const names = importNames([
-        in.declarations,
-        declaration
-    ])
+    const names = importNames([in.declarations, declaration])
 
     const id = entry.function_id
 
@@ -62,14 +59,8 @@ export default function (in: Input): Output {
             end: declaration.span.end,
             names,
             type_kinds: in.type_kinds,
-            exports: {
-                rows: entry.exports,
-                length: entry.exports.count
-            },
-            constants: {
-                rows: entry.constants,
-                length: entry.constants.count
-            },
+            exports: { rows: entry.exports, length: entry.exports.count },
+            constants: { rows: entry.constants, length: entry.constants.count },
             members: {
                 rows: entry.members.name,
                 length: member_count,

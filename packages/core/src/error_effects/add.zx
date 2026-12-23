@@ -1,20 +1,13 @@
 import bytes from "std:bytes"
 
-export type Input = {
-    names: string[],
-    name: string
-}
+export type Input = { names: string[], name: string }
 
 export type Output = string[]
 
 export default function (in: Input): Output {
     const target = in.name.bytes
 
-    const search = loop({
-        low: 0,
-        high: in.names.length,
-        found: false
-    }, {
+    const search = loop({ low: 0, high: in.names.length, found: false }, {
         while: current => !current.found && current.low < current.high,
         next: current => {
             const mid = current.low + (current.high - current.low) / 2

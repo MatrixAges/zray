@@ -6,14 +6,9 @@ import { invoke, publish } from "../../vector_runtime"
 import type { EmitState } from "@/analysis/lower_state/emit"
 import type { TargetInput } from "./model"
 
-export type Input = TargetInput.Pick("emit", "value") & {
-    shared: bool
-}
+export type Input = TargetInput.Pick("emit", "value") & { shared: bool }
 
-export type Output = {
-    emit: EmitState,
-    root: u32
-}
+export type Output = { emit: EmitState, root: u32 }
 
 export default function (in: Input): Output {
     const node = invoke({
@@ -23,8 +18,5 @@ export default function (in: Input): Output {
         args: [in.value]
     })
 
-    return publish({
-        emit: in.emit,
-        node
-    })
+    return publish({ emit: in.emit, node })
 }

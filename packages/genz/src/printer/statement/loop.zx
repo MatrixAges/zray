@@ -26,10 +26,7 @@ export default function (in: Input): Output {
         const indexed = tree.for_loop_index_capture[row].is_not_null
 
         const opening: Frame[] = [
-            {
-                ...frame,
-                token: Token.ForOpen
-            },
+            { ...frame, token: Token.ForOpen },
             {
                 ...frame,
                 action: Action.Expression,
@@ -38,17 +35,11 @@ export default function (in: Input): Output {
         ]
 
         const range = match {
-            indexed => opening.push({
-                ...frame,
-                token: Token.IndexRange
-            }).value,
+            indexed => opening.push({ ...frame, token: Token.IndexRange }).value,
             _ => opening
         }
 
-        const capture = range.push({
-            ...frame,
-            token: Token.ForCapture
-        }).value
+        const capture = range.push({ ...frame, token: Token.ForCapture }).value
 
         const referenced = match {
             tree.for_loop_capture_reference[row] => capture.push({
@@ -66,10 +57,7 @@ export default function (in: Input): Output {
 
         const bound = match {
             indexed => named.concat([
-                {
-                    ...frame,
-                    token: Token.CommaSpace
-                },
+                { ...frame, token: Token.CommaSpace },
                 {
                     ...frame,
                     action: Action.Identifier,
@@ -80,55 +68,33 @@ export default function (in: Input): Output {
         }
 
         return bound.concat([
-            {
-                ...frame,
-                token: Token.CaptureClose
-            },
+            { ...frame, token: Token.CaptureClose },
             {
                 ...frame,
                 action: Action.Block,
                 id: tree.for_loop_body_start[row],
                 count: tree.for_loop_body_len[row]
             },
-            {
-                ...frame,
-                token: Token.Newline
-            }
+            { ...frame, token: Token.Newline }
         ]).value
     }
 
     const opening: Frame[] = [
-        {
-            ...frame,
-            token: Token.WhileOpen
-        },
+        { ...frame, token: Token.WhileOpen },
         {
             ...frame,
             action: Action.Expression,
             id: tree.while_loop_condition[row]
         },
-        {
-            ...frame,
-            token: Token.CloseSpace
-        }
+        { ...frame, token: Token.CloseSpace }
     ]
 
     const captured = match {
         tree.while_loop_capture[row].is_null => opening,
         _ => opening.concat([
-            {
-                ...frame,
-                token: Token.CaptureOpen
-            },
-            {
-                ...frame,
-                action: Action.Identifier,
-                bytes: ByteSource.WhileCapture
-            },
-            {
-                ...frame,
-                token: Token.CaptureClose
-            }
+            { ...frame, token: Token.CaptureOpen },
+            { ...frame, action: Action.Identifier, bytes: ByteSource.WhileCapture },
+            { ...frame, token: Token.CaptureClose }
         ]).value
     }
 
@@ -139,9 +105,6 @@ export default function (in: Input): Output {
             id: tree.while_loop_body_start[row],
             count: tree.while_loop_body_len[row]
         },
-        {
-            ...frame,
-            token: Token.Newline
-        }
+        { ...frame, token: Token.Newline }
     ]).value
 }

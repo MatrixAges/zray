@@ -9,25 +9,11 @@ import { self_name, self_type_name } from "../lifecycle"
 import type { Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const self = identifier({
-        state: context(in.bases),
-        name: self_name.bytes
-    })
+    const self = identifier({ state: context(in.bases), name: self_name.bytes })
 
-    const parent = identifier({
-        state: self.state,
-        name: self_type_name.bytes
-    })
-
-    const address = pointer({
-        state: parent.state,
-        value: parent.id
-    })
-
-    const unit = primitive({
-        state: address.state,
-        value: ExpressionsPrimitive.Void
-    })
+    const parent = identifier({ state: self.state, name: self_type_name.bytes })
+    const address = pointer({ state: parent.state, value: parent.id })
+    const unit = primitive({ state: address.state, value: ExpressionsPrimitive.Void })
 
     return {
         source: in,
@@ -39,10 +25,7 @@ export default function (in: Input): Output {
             while_loop_body_len: [],
             while_loop_capture: []
         },
-        extra_statements: {
-            defer_expression: [],
-            discard_error: []
-        },
+        extra_statements: { defer_expression: [], discard_error: [] },
         fields: fields({}),
         declarations: declarations({}),
         roots: [],

@@ -10,10 +10,7 @@ export default function utf16LeToUtf8(in: Input): Output {
     const out: u8[] = Array.withCapacity(in.length * 3)
     const base: Vec<u16, 8> = Vec.splat(55296)
 
-    return loop({
-        pos: 0,
-        out
-    }, {
+    return loop({ pos: 0, out }, {
         while: s => s.pos < in.length,
         next: s => {
             const start = s.pos

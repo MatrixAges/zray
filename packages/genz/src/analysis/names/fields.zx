@@ -43,11 +43,7 @@ export type Input = {
     digests: u8[][]
 }
 
-export type Output = {
-    fields: u8[][],
-    digests: u8[][],
-    has_forward: bool
-}
+export type Output = { fields: u8[][], digests: u8[][], has_forward: bool }
 
 export default function (in: Input): Output {
     const types = in.source.types
@@ -74,10 +70,7 @@ export default function (in: Input): Output {
         _ => native_reference_kind_tag
     }
 
-    const fields: u8[][] = [
-        type_domain.bytes,
-        type_tag.bytes
-    ]
+    const fields: u8[][] = [type_domain.bytes, type_tag.bytes]
 
     if (tag == Kind.Scalar) {
         const tags: string[] = [
@@ -103,12 +96,10 @@ export default function (in: Input): Output {
 
     if (tag == Kind.Task || tag == Kind.Map) {
         return {
-            fields: fields.concat(
-                [
-                    in.digests[first],
-                    in.digests[types.second[in.index]]
-                ]
-            ).value,
+            fields: fields.concat([
+                in.digests[first],
+                in.digests[types.second[in.index]]
+            ]).value,
             digests: in.digests,
             has_forward: false
         }
@@ -133,11 +124,7 @@ export default function (in: Input): Output {
     }
 
     if (tag == Kind.PageRegion) {
-        return {
-            fields,
-            digests: in.digests,
-            has_forward: false
-        }
+        return { fields, digests: in.digests, has_forward: false }
     }
 
     const unary = match tag {
@@ -178,21 +165,13 @@ export default function (in: Input): Output {
             position: in.position,
             fields
         }),
-        tag == Kind.TaggedUnion => fields.push(
-            label.bytes
-        ).value,
-        is_c_object || is_aligned_object => fields.push(
-            label.bytes
-        ).value,
+        tag == Kind.TaggedUnion => fields.push(label.bytes).value,
+        is_c_object || is_aligned_object => fields.push(label.bytes).value,
         _ => fields
     }
 
     if (tag == Kind.Enumeration || tag == Kind.NativeReference) {
-        return {
-            fields: base_fields,
-            digests: in.digests,
-            has_forward: false
-        }
+        return { fields: base_fields, digests: in.digests, has_forward: false }
     }
 
     return loop({
@@ -230,11 +209,9 @@ export default function (in: Input): Output {
                     current.has_forward = true
                     current.fields = current.fields
                         .push("forward").value
-                        .push(
-                            [
-                                current.types.kinds[child_idx]
-                            ]
-                        ).value
+                        .push([
+                            current.types.kinds[child_idx]
+                        ]).value
                         .push(
                             current.types.labels[child_idx].bytes
                         ).value

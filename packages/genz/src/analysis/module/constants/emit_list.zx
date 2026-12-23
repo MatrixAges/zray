@@ -19,42 +19,33 @@ export type Input = {
     items: Literal[]
 }
 
-export type Output = {
-    emit: EmitState,
-    root: u32
-}
+export type Output = { emit: EmitState, root: u32 }
 
 export default function (in: Input): Output {
     const { type_id, elem_type, items } = in
 
     const values: u32[] = []
 
-    const collected = loop({
-        index: 0,
-        emit: in.emit,
-        values
-    }, {
+    const collected = loop({ index: 0, emit: in.emit, values }, {
         while: state => state.index < items.length,
         next: state => {
-            const v = emitValue([state.emit, items[state.index]])
+            const v = emitValue([
+                state.emit,
+                items[state.index]
+            ])
 
             requireAllocation(v.valid)
 
             const published = emitPublish({
                 state: state.emit,
-                publication: {
-                    expression: v.expression
-                }
+                publication: { expression: v.expression }
             })
 
             state.emit = published.state
             state.values = state.values.push(v.root).value
             state.index += 1
         },
-        return: state => {
-            emit: state.emit,
-            values: state.values
-        }
+        return: state => { emit: state.emit, values: state.values }
     })
 
     const element = emitMaterialize({
@@ -104,8 +95,5 @@ export default function (in: Input): Output {
         }
     })
 
-    return {
-        emit: published.state,
-        root: output.root
-    }
+    return { emit: published.state, root: output.root }
 }

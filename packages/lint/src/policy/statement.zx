@@ -4,11 +4,7 @@ import { Kind } from "./model"
 import type { BlockTree } from "../../zx/frontend/parser/body"
 import type { Visit } from "./model"
 
-export type Input = {
-    rows: BlockTree,
-    visit: Visit,
-    work: Visit[]
-}
+export type Input = { rows: BlockTree, visit: Visit, work: Visit[] }
 
 export type Output = Visit[]
 
@@ -18,10 +14,7 @@ export default function (in: Input): Output {
     if (visit.kind == Kind.Block) {
         const block = rows.blocks[visit.row]
 
-        return loop({
-            work,
-            remaining: block.count
-        }, {
+        return loop({ work, remaining: block.count }, {
             while: state => state.remaining.is_not_zero,
             next: state => {
                 state.remaining -= 1
@@ -38,10 +31,7 @@ export default function (in: Input): Output {
     const node = rows.statements[visit.row]
     const kind = node.kind
 
-    const first: Visit = {
-        kind: Kind.Expression,
-        row: node.first
-    }
+    const first: Visit = { kind: Kind.Expression, row: node.first }
 
     const tail = match kind {
         StatementKind.Result => true,
@@ -56,32 +46,20 @@ export default function (in: Input): Output {
             return work
         }
 
-        return work.push({
-            ...first,
-            row: node.first - 1
-        }).value
+        return work.push({ ...first, row: node.first - 1 }).value
     }
 
     if (kind == StatementKind.Branch) {
         const rest = match {
             node.third.is_zero => work,
-            _ => work.push({
-                kind: Kind.Block,
-                row: node.third - 1
-            }).value
+            _ => work.push({ kind: Kind.Block, row: node.third - 1 }).value
         }
 
-        return rest.push({
-            kind: Kind.Block,
-            row: node.second
-        }).value.push(first).value
+        return rest.push({ kind: Kind.Block, row: node.second }).value.push(first).value
     }
 
     if (kind == StatementKind.Switch) {
-        const cases = loop({
-            work,
-            remaining: node.count
-        }, {
+        const cases = loop({ work, remaining: node.count }, {
             while: state => state.remaining.is_not_zero,
             next: state => {
                 state.remaining -= 1
@@ -89,16 +67,10 @@ export default function (in: Input): Output {
                 const edge = rows.extra_data[node.head + state.remaining]
                 const item = rows.cases[edge]
 
-                state.work = state.work.push({
-                    kind: Kind.Block,
-                    row: item.body
-                }).value
+                state.work = state.work.push({ kind: Kind.Block, row: item.body }).value
 
                 if (item.value.is_not_zero) {
-                    state.work = state.work.push({
-                        ...first,
-                        row: item.value - 1
-                    }).value
+                    state.work = state.work.push({ ...first, row: item.value - 1 }).value
                 }
             },
             return: state => state.work
@@ -108,10 +80,7 @@ export default function (in: Input): Output {
     }
 
     if (kind == StatementKind.StateUpdate || kind == StatementKind.StoreSet) {
-        return work.push({
-            ...first,
-            row: node.second
-        }).value.push(first).value
+        return work.push({ ...first, row: node.second }).value.push(first).value
     }
 
     return work.push(first).value

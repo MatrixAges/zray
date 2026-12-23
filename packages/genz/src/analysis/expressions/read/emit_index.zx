@@ -26,10 +26,7 @@ export type Input = {
     proven?: bool
 }
 
-export type Output = {
-    emit: EmitState,
-    value: u32
-}
+export type Output = { emit: EmitState, value: u32 }
 
 export default function (in: Input): Output {
     const { emit, values, position } = in
@@ -49,21 +46,14 @@ export default function (in: Input): Output {
             arguments: [position]
         })
 
-        const indexed = subscript({
-            state: cast.state,
-            target: ptr.id,
-            index: cast.id
-        })
+        const indexed = subscript({ state: cast.state, target: ptr.id, index: cast.id })
 
         requireAllocation(indexed.state.valid)
 
         const published = emitPublish({
             state: emit,
             publication: {
-                effects: effects([
-                    indexed.state.serial,
-                    false
-                ]),
+                effects: effects([indexed.state.serial, false]),
                 expression: {
                     source: indexed.state.expressions,
                     forms: indexed.state.forms,
@@ -72,10 +62,7 @@ export default function (in: Input): Output {
             }
         })
 
-        return {
-            emit: published.state,
-            value: indexed.id
-        }
+        return { emit: published.state, value: indexed.id }
     }
 
     const bound = bind({
@@ -89,15 +76,9 @@ export default function (in: Input): Output {
 
     const checked = check(bound)
 
-    const failed = failure({
-        context: checked.context,
-        name: checked.error_name
-    })
+    const failed = failure({ context: checked.context, name: checked.error_name })
 
-    const indexed = indexValue({
-        state: checked,
-        failure: failed
-    })
+    const indexed = indexValue({ state: checked, failure: failed })
 
     const output = finish(indexed)
 
@@ -117,10 +98,7 @@ export default function (in: Input): Output {
     const published_statements = emitPublish({
         state: published_expressions.state,
         publication: {
-            effects: effects([
-                output.serial,
-                false
-            ]),
+            effects: effects([output.serial, false]),
             statement: {
                 source: output.statements,
                 ownership: AstPayloadOwnership.Owned
@@ -128,8 +106,5 @@ export default function (in: Input): Output {
         }
     })
 
-    return {
-        emit: published_statements.state,
-        value: output.root
-    }
+    return { emit: published_statements.state, value: output.root }
 }

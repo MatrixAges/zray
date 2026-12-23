@@ -1,0 +1,178 @@
+import bytes from "std:bytes"
+import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
+import decodeU64 from "core/expression_table/decode/u64"
+import { BinaryOperator, ExpressionKind } from "core/expression_table/kinds"
+import kindOf from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import type { Span } from "@/source"
+import type { ShortcutIssue } from "../../syntax/style/shortcut/model"
+import type { Input as Request } from "./model"
+
+export type Input = { req: Request, row: u64, span: Span }
+
+export type Output = ShortcutIssue?
+
+export default function (in: Input): Output {
+    const { req, row, span } = in
+
+    if (!bytes.startsWith(req.source, span.start, "match")) {
+        return null
+    }
+
+    if (sameChain(req, row + 1, span) || !sameChain(req, otherwise(req, row), span)) {
+        return null
+    }
+
+    const pair = equality(req, row)
+
+    if (pair.is_null) {
+        return null
+    }
+
+    const left = req.expr_extra[pair]
+    const right = req.expr_extra[pair + 1]
+
+    if (!commonSubject(in, left) && !commonSubject(in, right)) {
+        return null
+    }
+
+    return {
+        span,
+        message:
+            "prefer 'match <subject> { ... }' when every arm compares the same value with '=='"
+    }
+}
+
+function sameChain(req: Request, row: u64, span: Span): bool {
+    if (
+        row >= req.expr_kinds.length ||
+            req.expr_kinds[row] != ExpressionKind.Conditional
+    ) {
+        return false
+    }
+
+    return req.expr_spans[row * 2] == span.start &&
+        req.expr_spans[row * 2 + 1] == span.end
+}
+
+function otherwise(req: Request, row: u64): u64 {
+    const first: u64 = req.expr_lhs[row]
+
+    return req.expr_extra[first + 1]
+}
+
+function equality(req: Request, row: u64): u64? {
+    const guard = req.expr_rhs[row]
+
+    if (req.expr_kinds[guard] != ExpressionKind.Binary) {
+        return null
+    }
+
+    if (decodeBinaryOperator(req.expr_rhs[guard]) != BinaryOperator.Equal) {
+        return null
+    }
+
+    const first: u64 = req.expr_lhs[guard]
+
+    return first
+}
+
+function commonSubject(input: Input, subject: u32): bool {
+    const { req, row, span } = input
+
+    const tid = req.expr_types[subject]
+
+    if (tid.is_zero || tid >= req.type_kinds.length) {
+        return false
+    }
+
+    const supported = match kindOf(req.type_kinds[tid]) {
+        Kind.Scalar => true,
+        Kind.Enumeration => true,
+        Kind.ErrorSet => true,
+        Kind.TaggedUnion => true,
+        _ => false
+    }
+
+    if (!supported || !samePureExpr(req, subject, subject)) {
+        return false
+    }
+
+    const seen: Set<u64> = Set.empty()
+
+    return loop({ row, seen, valid: true }, {
+        while: s => s.valid && sameChain(req, s.row, span),
+        next: s => {
+            const pair = equality(req, s.row)
+
+            if (pair.is_null) {
+                s.valid = false
+            } else {
+                const a = req.expr_extra[pair]
+                const b = req.expr_extra[pair + 1]
+                const left = samePureExpr(req, subject, a)
+                const right = samePureExpr(req, subject, b)
+                const pattern = left ? b : a
+                const kind = req.expr_kinds[pattern]
+                const integer = kind == ExpressionKind.Integer ||
+                    kind == ExpressionKind.NegativeInteger
+
+                s.valid = left != right && req.expr_types[pattern] == tid
+
+                if (s.valid && integer) {
+                    const magnitude = decodeU64({
+                        lo: req.expr_lhs[pattern],
+                        hi: req.expr_rhs[pattern]
+                    })
+                    const negative = kind == ExpressionKind.NegativeInteger
+                    const key = negative ? 0 -% magnitude : magnitude
+
+                    s.valid = !s.seen.has(key)
+                    s.seen = s.seen.add(key).value
+                }
+            }
+
+            s.row = otherwise(req, s.row)
+        },
+        return: s => s.valid
+    })
+}
+
+function samePureExpr(req: Request, left: u32, right: u32): bool {
+    return loop({
+        left,
+        right,
+        equal: true,
+        done: false
+    }, {
+        while: s => s.equal && !s.done,
+        next: s => {
+            const a = s.left
+            const b = s.right
+            const kind = req.expr_kinds[a]
+
+            const same = kind == req.expr_kinds[b] &&
+                req.expr_types[a] == req.expr_types[b] &&
+                req.expr_rhs[a] == req.expr_rhs[b]
+
+            if (!same) {
+                s.equal = false
+            } else if (kind == ExpressionKind.Reference) {
+                s.equal = req.expr_lhs[a] == req.expr_lhs[b]
+                s.done = true
+            } else {
+                s.equal = match kind {
+                    ExpressionKind.Field => true,
+                    ExpressionKind.TupleField => true,
+                    ExpressionKind.OptionalValue => true,
+                    _ => false
+                }
+
+                s.left = req.expr_lhs[a]
+                s.right = req.expr_lhs[b]
+            }
+        },
+        return: s => s.equal
+    })
+}

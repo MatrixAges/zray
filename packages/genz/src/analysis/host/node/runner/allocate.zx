@@ -23,21 +23,11 @@ import { context_name, context_type, init_name, deferValue } from "../task"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const context_type_node = path({
-        state: in.tree.ast.context,
-        path: [context_type]
-    })
+    const context_type_node = path({ state: in.tree.ast.context, path: [context_type] })
 
     const allocated = invoke({
-        state: {
-            ...in.tree,
-            ast.context: context_type_node.state
-        },
-        path: [
-            api_name,
-            host_allocator_name,
-            create_name
-        ],
+        state: { ...in.tree, ast.context: context_type_node.state },
+        path: [api_name, host_allocator_name, create_name],
         arguments: [context_type_node.id],
         fallible: true
     })
@@ -49,30 +39,14 @@ export default function (in: Input): Output {
         mutable: false
     })
 
-    const context = path({
-        state: allocated.state.ast.context,
-        path: [context_name]
-    })
+    const context = path({ state: allocated.state.ast.context, path: [context_name] })
 
-    const target = dereference({
-        state: context.state,
-        value: context.id
-    })
+    const target = dereference({ state: context.state, value: context.id })
 
-    const allocator = path({
-        state: target.state,
-        path: [
-            api_name,
-            host_allocator_name
-        ]
-    })
+    const allocator = path({ state: target.state, path: [api_name, host_allocator_name] })
 
     const arena = invoke({
-        state: {
-            ...in.tree,
-            ast.context: allocator.state,
-            ast.statements: declared
-        },
+        state: { ...in.tree, ast.context: allocator.state, ast.statements: declared },
         path: [
             std_name,
             heap_name,
@@ -97,10 +71,7 @@ export default function (in: Input): Output {
         comptime_parameter: false
     })
 
-    const environment = path({
-        state: arena.state.ast.context,
-        path: [env_name]
-    })
+    const environment = path({ state: arena.state.ast.context, path: [env_name] })
 
     const env_field = field({
         table: sync_arena_field,
@@ -128,10 +99,7 @@ export default function (in: Input): Output {
             ast.statements: stored,
             ast.fields: env_field
         },
-        path: [
-            context_name,
-            release_name
-        ],
+        path: [context_name, release_name],
         arguments: [],
         fallible: false
     })
@@ -148,11 +116,7 @@ export default function (in: Input): Output {
 
     const cache_init = invoke({
         state: deferred,
-        path: [
-            context_name,
-            cache_name,
-            init_name
-        ],
+        path: [context_name, cache_name, init_name],
         arguments: [environment.id],
         fallible: true
     })

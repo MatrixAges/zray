@@ -33,33 +33,17 @@ export default function (in: Input): Output {
             parent: null
         }
 
-        return {
-            collect,
-            flow: {
-                ...flow,
-                opened: seq_opened
-            }
-        }
+        return { collect, flow: { ...flow, opened: seq_opened } }
     }
 
-    const span: Span = {
-        start: spec.span_start,
-        end: spec.span_start
-    }
+    const span: Span = { start: spec.span_start, end: spec.span_start }
 
     const empty_u32: u32[] = []
 
     const added = appendNode([
         collect.state,
-        {
-            kind: Kind.Unknown,
-            argument: 0,
-            members: empty_u32
-        },
-        {
-            source: SpanSource.Node,
-            row: collect.state.buf.core.parents.length
-        }
+        { kind: Kind.Unknown, argument: 0, members: empty_u32 },
+        { source: SpanSource.Node, row: collect.state.buf.core.parents.length }
     ])
 
     const next_spans = syncSpans({
@@ -76,19 +60,11 @@ export default function (in: Input): Output {
         target_first: 0,
         labels: mod.opened.labels,
         label_kinds: null,
-        parent: {
-            output: flow.output,
-            returned: flow.returned,
-            child_returned: false
-        }
+        parent: { output: flow.output, returned: flow.returned, child_returned: false }
     }
 
     return {
-        collect: {
-            ...collect,
-            state: added.state,
-            spans: next_spans
-        },
+        collect: { ...collect, state: added.state, spans: next_spans },
         flow: {
             ...flow,
             output: added.id,

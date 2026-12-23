@@ -49,8 +49,9 @@ export default function (in: Input): Output {
 
         const known_base = in.known_capabilities.includes(norm_cap)
 
-        const known_extra = extra.is_not_null && extra.some(item =>
-            pascalToSnake(item) == norm_cap
+        const known_extra = extra.is_not_null && extra.some(
+            item =>
+                pascalToSnake(item) == norm_cap
         )
 
         if (!known_base && !known_extra) {
@@ -85,16 +86,10 @@ function fail(norm_cap: string, code: string, message: string): Output {
     }
 }
 
-function findMember(
-    members: ProviderMember[],
-    method: string
-): ProviderMember? {
+function findMember(members: ProviderMember[], method: string): ProviderMember? {
     const none_mem: ProviderMember? = null
 
-    return loop({
-        pos: 0,
-        found: none_mem
-    }, {
+    return loop({ pos: 0, found: none_mem }, {
         while: c => c.pos < members.length && c.found.is_null,
         next: c => {
             if (members[c.pos].name == method) {
@@ -107,11 +102,7 @@ function findMember(
     })
 }
 
-function buildPairs(
-    req: Input,
-    norm_cap: string,
-    matched: MatchSpec[]
-): Output {
+function buildPairs(req: Input, norm_cap: string, matched: MatchSpec[]): Output {
     const empty_pairs: FnRemap[] = []
     const decl = req.decl
 

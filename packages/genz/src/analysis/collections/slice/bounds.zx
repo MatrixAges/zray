@@ -33,16 +33,10 @@ export default function (in: Input): Output {
         right: past_end.id
     })
 
-    const failed = failure({
-        context: outside.state,
-        name: bounds_error.bytes
-    })
+    const failed = failure({ context: outside.state, name: bounds_error.bytes })
 
     const selected = branch({
-        table: {
-            ...failed.context.statements,
-            ...in.body
-        },
+        table: { ...failed.context.statements, ...in.body },
         base: 0,
         condition: outside.id,
         yes_start: failed.first,

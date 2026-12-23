@@ -11,11 +11,7 @@ import type { EffectHook } from "./effect_model"
 import type { LocalStateHook, LocalStateSpec } from "./local_state_model"
 import type { LocalRefHook, LocalRefSpec, RefHook, RefImportMeta } from "./ref_model"
 
-export type SliceMeta = {
-    identity: string,
-    first_reducer: u64,
-    reducer_count: u64
-}
+export type SliceMeta = { identity: string, first_reducer: u64, reducer_count: u64 }
 
 export type ReducerMeta = {
     name: string,
@@ -24,10 +20,7 @@ export type ReducerMeta = {
     payload_type?: u32
 }
 
-export type StateImportMeta = {
-    local_name: string,
-    slice_index: u64
-}
+export type StateImportMeta = { local_name: string, slice_index: u64 }
 
 export type SelectorImportMeta = {
     local_name: string,
@@ -43,16 +36,9 @@ export type ActionImportMeta = {
     payload_type?: u32
 }
 
-export type ListenedEventMeta = {
-    key: string,
-    alias: string,
-    takes_payload: bool
-}
+export type ListenedEventMeta = { key: string, alias: string, takes_payload: bool }
 
-export type EmitVar = {
-    local_name: string,
-    stmt_idx: u64
-}
+export type EmitVar = { local_name: string, stmt_idx: u64 }
 
 export type EmitCall = {
     stmt_idx: u64,
@@ -87,23 +73,11 @@ export type Input = {
     ref_imports: RefImportMeta[]
 }
 
-export type UsedSliceOut = {
-    slice_index: u64,
-    has_read: bool,
-    has_write: bool
-}
+export type UsedSliceOut = { slice_index: u64, has_read: bool, has_write: bool }
 
-export type HelperOut = {
-    is_selector: bool,
-    target_index: u64,
-    alias: string
-}
+export type HelperOut = { is_selector: bool, target_index: u64, alias: string }
 
-export type DiagnosticOut = {
-    code: string,
-    offset: u64,
-    message: string
-}
+export type DiagnosticOut = { code: string, offset: u64, message: string }
 
 export type Output = {
     lowered_program?: Program,
@@ -168,10 +142,7 @@ export type BoundDispatcher = {
     stmt_idx: u64
 }
 
-export type DispatchVar = {
-    local_name: string,
-    stmt_idx: u64
-}
+export type DispatchVar = { local_name: string, stmt_idx: u64 }
 
 export type WriteCall = {
     stmt_idx: u64,
@@ -204,10 +175,7 @@ export type Extracted = {
     diagnostic?: DiagnosticOut
 }
 
-export type ExtractCursor = Extracted & {
-    pos: u64,
-    shadows: string[]
-}
+export type ExtractCursor = Extracted & { pos: u64, shadows: string[] }
 
 export type Analyzed = Extracted & {
     write_calls: WriteCall[],
@@ -265,11 +233,7 @@ export type ControlFacts = {
     block_ends_return: bool[]
 }
 
-export type DfsNode = {
-    is_stmt: bool,
-    index: u64,
-    post: bool
-}
+export type DfsNode = { is_stmt: bool, index: u64, post: bool }
 
 export type FlowState = ControlFacts & {
     stack: DfsNode[],
@@ -277,7 +241,4 @@ export type FlowState = ControlFacts & {
     block_done: bool[]
 }
 
-export type ExtraTarget = {
-    slice_index: u64,
-    reducer_idx: u64
-}
+export type ExtraTarget = { slice_index: u64, reducer_idx: u64 }

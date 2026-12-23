@@ -94,11 +94,7 @@ export default function (in: Input): Output {
 function emitAlignedSlice(state: State, p: Prepared, name: string): State {
     const start = stmtPos(state)
 
-    const ptr_fld = field({
-        state: state.context,
-        target: p.self_id,
-        name: "ptr".bytes
-    })
+    const ptr_fld = field({ state: state.context, target: p.self_id, name: "ptr".bytes })
 
     const len_fld = field({
         state: ptr_fld.state,

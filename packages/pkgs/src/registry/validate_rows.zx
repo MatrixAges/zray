@@ -12,24 +12,15 @@ export default function (in: Input): Output {
         return Status.UnsupportedIndexVersion
     }
 
-    return loop({
-        row: 0,
-        status: Status.Valid
-    }, {
+    return loop({ row: 0, status: Status.Valid }, {
         while: s => s.status == Status.Valid && s.row < in.count,
         next: s => {
             const row = s.row
             s.status = validatePackage({
                 rows: in,
-                name: name([
-                    in,
-                    row
-                ]),
+                name: name([in, row]),
                 row,
-                length: count([
-                    in,
-                    row
-                ])
+                length: count([in, row])
             })
             s.row += 1
         },

@@ -35,10 +35,7 @@ export default function (in: Input): Output {
         ownership: Ownership.Copy
     })
 
-    const next_local: Local = {
-        ...in.local,
-        symbols: appended.table
-    }
+    const next_local: Local = { ...in.local, symbols: appended.table }
 
     const local = match {
         type_id == scalar_bool => {
@@ -62,10 +59,7 @@ export default function (in: Input): Output {
     }
 
     return {
-        scopes: {
-            ...in.scopes,
-            bindings
-        },
+        scopes: { ...in.scopes, bindings },
         local,
         symbol: appended.id,
         diagnostic: {

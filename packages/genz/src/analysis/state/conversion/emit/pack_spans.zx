@@ -7,21 +7,9 @@ export type Input = Published
 export default function (in: Input): Output {
     const parts: u64[] = []
 
-    const binding = record([
-        parts,
-        0,
-        in.binding
-    ])
+    const binding = record([parts, 0, in.binding])
 
-    const sequence = record([
-        binding.parts,
-        binding.last,
-        in.body
-    ])
+    const sequence = record([binding.parts, binding.last, in.body])
 
-    return {
-        state: in.state,
-        root: in.root,
-        ...sequence
-    }
+    return { state: in.state, root: in.root, ...sequence }
 }

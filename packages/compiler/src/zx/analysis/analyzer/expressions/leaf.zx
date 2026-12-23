@@ -21,20 +21,12 @@ import type { Request } from "./request"
 
 export type Input = Request
 
-export type Output = {
-    handled: bool,
-    result: Result,
-    memory_order?: MemoryOrderMember
-}
+export type Output = { handled: bool, result: Result, memory_order?: MemoryOrderMember }
 
 export default function (in: Input): Output {
     const node = in.source.tree.nodes[in.node]
 
-    const binding = injected({
-        local: in.state.local,
-        source: in.source,
-        node: in.node
-    })
+    const binding = injected({ local: in.state.local, source: in.source, node: in.node })
 
     if (binding.unit) {
         const value = append({
@@ -50,10 +42,7 @@ export default function (in: Input): Output {
         return {
             handled: true,
             result: {
-                state: {
-                    ...in.state,
-                    local.expressions: value.table
-                },
+                state: { ...in.state, local.expressions: value.table },
                 value: value.id
             }
         }
@@ -98,22 +87,14 @@ export default function (in: Input): Output {
     if (node.kind == ExprKind.Boolean) {
         return {
             handled: true,
-            result: boolean({
-                state: in.state,
-                value: node.flag,
-                span: node.span
-            })
+            result: boolean({ state: in.state, value: node.flag, span: node.span })
         }
     }
 
     if (node.kind == ExprKind.Null) {
         return {
             handled: true,
-            result: none({
-                state: in.state,
-                expected: in.expected,
-                span: node.span
-            })
+            result: none({ state: in.state, expected: in.expected, span: node.span })
         }
     }
 
@@ -122,11 +103,7 @@ export default function (in: Input): Output {
             handled: true,
             result: string({
                 state: in.state,
-                source: literal({
-                    source: in.source,
-                    index: in.node,
-                    template: false
-                }),
+                source: literal({ source: in.source, index: in.node, template: false }),
                 template: false,
                 span: node.span
             })
@@ -135,11 +112,7 @@ export default function (in: Input): Output {
 
     if (node.kind == ExprKind.Char) {
         const decoded = decodeChar({
-            source: literal({
-                source: in.source,
-                index: in.node,
-                template: false
-            })
+            source: literal({ source: in.source, index: in.node, template: false })
         })
 
         if (decoded.message.is_not_empty) {
@@ -174,10 +147,7 @@ export default function (in: Input): Output {
         return {
             handled: true,
             result: {
-                state: {
-                    ...in.state,
-                    local.expressions: char_expr.table
-                },
+                state: { ...in.state, local.expressions: char_expr.table },
                 value: char_expr.id
             }
         }
@@ -207,11 +177,7 @@ export default function (in: Input): Output {
             handled: true,
             result: number({
                 state: in.state,
-                source: literal({
-                    source: in.source,
-                    index: in.node,
-                    template: false
-                }),
+                source: literal({ source: in.source, index: in.node, template: false }),
                 expected: in.expected,
                 negative: false,
                 span: node.span
@@ -268,11 +234,5 @@ export default function (in: Input): Output {
         }
     }
 
-    return {
-        handled: false,
-        result: {
-            state: in.state,
-            value: 0
-        }
-    }
+    return { handled: false, result: { state: in.state, value: 0 } }
 }

@@ -20,34 +20,16 @@ export type Input = {
     usize_t: u32
 }
 
-export type Output = {
-    state: State,
-    f0: u32,
-    f1: u32
-}
+export type Output = { state: State, f0: u32, f1: u32 }
 
 export default function (in: Input): Output {
-    const n_f0 = fresh({
-        state: in.state,
-        prefix: var_prefix
-    })
-
-    const n_f1 = fresh({
-        state: n_f0.state,
-        prefix: var_prefix
-    })
+    const n_f0 = fresh({ state: in.state, prefix: var_prefix })
+    const n_f1 = fresh({ state: n_f0.state, prefix: var_prefix })
 
     const st0 = n_f1.state
 
-    const f0_id = identifier({
-        state: st0.context,
-        name: n_f0.name
-    })
-
-    const f1_id = identifier({
-        state: f0_id.state,
-        name: n_f1.name
-    })
+    const f0_id = identifier({ state: st0.context, name: n_f0.name })
+    const f1_id = identifier({ state: f0_id.state, name: n_f1.name })
 
     const is_dt = binary({
         state: f1_id.state,
@@ -81,24 +63,12 @@ export default function (in: Input): Output {
 
     const dt_sc = open(b_f1)
 
-    const dt_adv = assignment({
-        state: dt_sc.state,
-        target: in.idx,
-        value: in.idx_plus1
-    })
+    const dt_adv = assignment({ state: dt_sc.state, target: in.idx, value: in.idx_plus1 })
 
-    const dt_f0 = assignment({
-        state: dt_adv,
-        target: f0_id.id,
-        value: in.idx
-    })
+    const dt_f0 = assignment({ state: dt_adv, target: f0_id.id, value: in.idx })
 
     const st_frac = scanDigits({
-        state: {
-            ...st0,
-            context: has_dt.state,
-            statements: dt_f0
-        },
+        state: { ...st0, context: has_dt.state, statements: dt_f0 },
         sl: in.sl,
         sl_len: in.sl_len,
         idx: in.idx
@@ -118,11 +88,7 @@ export default function (in: Input): Output {
     })
 
     const dt_chk = failIf({
-        state: {
-            ...st_frac,
-            context: no_fr.state,
-            statements: dt_f1
-        },
+        state: { ...st_frac, context: no_fr.state, statements: dt_f1 },
         condition: no_fr.id,
         error: err_number
     })
@@ -131,10 +97,7 @@ export default function (in: Input): Output {
         state: {
             ...dt_chk,
             statements: branch({
-                scope: {
-                    ...dt_sc,
-                    state: dt_chk.statements
-                },
+                scope: { ...dt_sc, state: dt_chk.statements },
                 condition: has_dt.id
             })
         },

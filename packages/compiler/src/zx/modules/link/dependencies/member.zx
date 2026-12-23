@@ -18,20 +18,18 @@ export default function (in: Input): Output {
 
     const member = provider.members
 
-    if (memory.readTextColumn(member.namespaces, row, true).is_not_null || !valid({
-        bindings: member,
-        row
-    })) {
+    if (
+        memory.readTextColumn(member.namespaces, row, true).is_not_null || !valid({
+            bindings: member,
+            row
+        })
+    ) {
         return Status.Invalid
     }
 
     const bindings = consumer.members
 
-    const local = find({
-        bindings,
-        include_namespaced: false,
-        name: in.local
-    })
+    const local = find({ bindings, include_namespaced: false, name: in.local })
 
     if (local.is_null) {
         return Status.Conflict
@@ -39,10 +37,12 @@ export default function (in: Input): Output {
 
     const intrinsic = memory.readColumnOptionalU8(member.intrinsics, row)
 
-    if (intrinsic != memory.readColumnOptionalU8(bindings.intrinsics, local) || !valid({
-        bindings,
-        row: local
-    })) {
+    if (
+        intrinsic != memory.readColumnOptionalU8(bindings.intrinsics, local) || !valid({
+            bindings,
+            row: local
+        })
+    ) {
         return Status.Conflict
     }
 
@@ -72,15 +72,8 @@ export default function (in: Input): Output {
 
     const actual: u64 = mapped
 
-    const input_id: u64 = readU32({
-        ...declarations.input_types,
-        row: expected
-    })
-
-    const output_id: u64 = readU32({
-        ...declarations.output_types,
-        row: expected
-    })
+    const input_id: u64 = readU32({ ...declarations.input_types, row: expected })
+    const output_id: u64 = readU32({ ...declarations.output_types, row: expected })
 
     const types = provider.types
 
@@ -96,10 +89,7 @@ export default function (in: Input): Output {
     const same_output = types[output_id] == linked.output_types[actual]
 
     const same_ownership =
-        readByte({
-            column: declarations.ownership,
-            row: expected
-        }) ==
+        readByte({ column: declarations.ownership, row: expected }) ==
         linked.ownership[actual]
 
     const compatible = (

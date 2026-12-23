@@ -8,14 +8,9 @@ import type { Result } from "@/analysis/aggregate/operands/lowering/evaluation"
 import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Observed } from "./model"
 
-export type Input = {
-    emit: EmitState,
-    evaluated: Result
-}
+export type Input = { emit: EmitState, evaluated: Result }
 
-export type Output = Observed & {
-    emit: EmitState
-}
+export type Output = Observed & { emit: EmitState }
 
 export default function (in: Input): Output {
     const { evaluated, emit } = in
@@ -24,10 +19,7 @@ export default function (in: Input): Output {
 
     const spanned = publishSpan({
         emit,
-        rows: {
-            ...empty({}),
-            ...bound
-        },
+        rows: { ...empty({}), ...bound },
         ownership: AstPayloadOwnership.BorrowingText
     })
 

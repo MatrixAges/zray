@@ -38,10 +38,7 @@ export default function (in: Input): Output {
 
     const first = in.source.bases.field_base + integers.narrow(in.fields.name.length)
 
-    const fields = loop({
-        fields: in.fields,
-        index: 0
-    }, {
+    const fields = loop({ fields: in.fields, index: 0 }, {
         while: current => current.index < names.length,
         next: current => {
             current.fields = field({
@@ -95,10 +92,7 @@ export default function (in: Input): Output {
         statements: body.state,
         fields,
         declarations: declarations.state,
-        extra: {
-            ...returned.table,
-            const_pointer: in.extra.const_pointer
-        },
+        extra: { ...returned.table, const_pointer: in.extra.const_pointer },
         root,
         valid: in.valid && declaration.valid && declarations.valid
     }

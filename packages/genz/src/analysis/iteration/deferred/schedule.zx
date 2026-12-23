@@ -15,10 +15,7 @@ export default function (in: Input): Output {
         while: state => state.index < in.range.end,
         next: state => {
             const selected = in.paths[state.index]
-            const delay = in.classify && path({
-                source: in.facts,
-                path: selected
-            })
+            const delay = in.classify && path({ source: in.facts, path: selected })
 
             const skip = delay || buffered({
                 types: in.facts.types,

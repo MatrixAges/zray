@@ -21,10 +21,7 @@ export default function (in: Input): Output {
 
     const found: u64? = null
 
-    return loop({
-        head: in.head,
-        found
-    }, {
+    return loop({ head: in.head, found }, {
         while: state => state.head.is_not_zero && !(any && state.found.is_not_null),
         next: state => {
             const row = state.head - 1

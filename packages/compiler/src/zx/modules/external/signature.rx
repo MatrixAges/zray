@@ -3,20 +3,14 @@
     <Type from="../../frontend/parser/syntax/model" as="SyntaxModel" />
 
     <Args
-        in={{
-            input: Model.ExternalInput,
-            syntax: SyntaxModel.Program
-        }}
+        in={{ input: Model.ExternalInput, syntax: SyntaxModel.Program }}
         out={Model.Analysis}
     />
 
     <Task name="declarations" out={$ctx.initialized}>
         <Call
             fn="signature/declaration_input"
-            in={[
-                $in.input,
-                $in.syntax
-            ]}
+            in={[$in.input, $in.syntax]}
         />
 
         <Call fn="../../analysis/analyzer/declarations/request" />

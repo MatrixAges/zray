@@ -31,15 +31,8 @@ import type { SlotRange, State as Input, State as Output } from "./model"
 export default function (in: Input): Output {
     const mapping = collectMapping(in.source.slots)
 
-    const slots_id = identifier({
-        state: in.context,
-        name: slots_param_name.bytes
-    })
-
-    const any_t = primitive({
-        state: slots_id.state,
-        value: P.Anytype
-    })
+    const slots_id = identifier({ state: in.context, name: slots_param_name.bytes })
+    const any_t = primitive({ state: slots_id.state, value: P.Anytype })
 
     const ret_t = builtin({
         state: any_t.state,
@@ -47,36 +40,16 @@ export default function (in: Input): Output {
         arguments: [slots_id.id]
     })
 
-    const selected_id = identifier({
-        state: ret_t.state,
-        name: "selected"
-    })
+    const selected_id = identifier({ state: ret_t.state, name: "selected" })
 
-    const selected_addr = address({
-        state: selected_id.state,
-        value: selected_id.id
-    })
+    const selected_addr = address({ state: selected_id.state, value: selected_id.id })
 
-    const tbl = mappingArray({
-        state: selected_addr.state,
-        slots: mapping
-    })
+    const tbl = mappingArray({ state: selected_addr.state, slots: mapping })
+    const cap_ptr = identifier({ state: tbl.state, name: "slot" })
 
-    const cap_ptr = identifier({
-        state: tbl.state,
-        name: "slot"
-    })
+    const cap_val = dereference({ state: cap_ptr.state, value: cap_ptr.id })
 
-    const cap_val = dereference({
-        state: cap_ptr.state,
-        value: cap_ptr.id
-    })
-
-    const mapped_elem = index({
-        state: cap_val.state,
-        target: tbl.id,
-        index: cap_val.id
-    })
+    const mapped_elem = index({ state: cap_val.state, target: tbl.id, index: cap_val.id })
 
     const bound = binding({
         state: in.statements,
@@ -94,20 +67,14 @@ export default function (in: Input): Output {
     })
 
     const looped = forLoop({
-        scope: {
-            ...loop_scope,
-            state: assigned
-        },
+        scope: { ...loop_scope, state: assigned },
         columns: in.fors,
         iterable: selected_addr.id,
         capture: "slot",
         capture_reference: true
     })
 
-    const returned = result({
-        state: looped.state,
-        value: selected_id.id
-    })
+    const returned = result({ state: looped.state, value: selected_id.id })
 
     const body = close(returned)
 
@@ -132,16 +99,10 @@ export default function (in: Input): Output {
 function collectMapping(slots: SlotRange): u32[] {
     const empty: u32[] = []
 
-    return loop({
-        idx: 0,
-        mapping: empty
-    }, {
+    return loop({ idx: 0, mapping: empty }, {
         while: c => c.idx < slots.count,
         next: c => {
-            const slot = readSlot([
-                slots,
-                slots.first + c.idx
-            ])
+            const slot = readSlot([slots, slots.first + c.idx])
 
             c.mapping = c.mapping.push(integers.narrow(slot.index)).value
             c.idx += 1

@@ -8,10 +8,7 @@ import parseRunLambda from "./parse_listener_run"
 import type { Diagnostic, Span, Token } from "@/zx/frontend/lexer"
 import type { PreparedInput } from "@/zx/frontend/parser/expressions/prepare"
 
-export type Input = {
-    prepared: PreparedInput,
-    index: u64
-}
+export type Input = { prepared: PreparedInput, index: u64 }
 
 export type Output = {
     index: u64,
@@ -160,11 +157,7 @@ export default function (in: Input): Output {
     }
 }
 
-function parseOnTarget(
-    source: u8[],
-    tokens: Token[],
-    start: u64
-): {
+function parseOnTarget(source: u8[], tokens: Token[], start: u64): {
     kind: ListenerTargetKind,
     root: Span,
     member?: Span,
@@ -281,10 +274,7 @@ function checkSep(tokens: Token[], index: u64): { next: u64, diag: Diagnostic } 
         return { next: index, diag: diagAt("syntax", sep.span, "expected }") }
     }
 
-    return {
-        next: index,
-        diag: diagAt("syntax", sep.span, "expected ',', newline or }")
-    }
+    return { next: index, diag: diagAt("syntax", sep.span, "expected ',', newline or }") }
 }
 
 function tokenAt(tokens: Token[], index: u64): Token {

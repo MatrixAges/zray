@@ -10,21 +10,13 @@ import { bindingColumns } from "@/ast/statements"
 import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Bound } from "./lowering/execute_model"
 
-export type Input = {
-    state: EmitState,
-    value: u32,
-    bind: bool
-}
+export type Input = { state: EmitState, value: u32, bind: bool }
 
 export type Output = Bound
 
 export default function (in: Input): Output {
     if (!in.bind) {
-        return {
-            state: in.state,
-            root: in.value,
-            span: 0
-        }
+        return { state: in.state, root: in.value, span: 0 }
     }
 
     const current = emitOrigin(in.state)
@@ -38,17 +30,10 @@ export default function (in: Input): Output {
 
     const retained = emitPublish({
         state: in.state,
-        publication: {
-            fresh_name: {
-                text: bound.name
-            }
-        }
+        publication: { fresh_name: { text: bound.name } }
     })
 
-    const rows = operandRows({
-        name: retained.name,
-        value: in.value
-    })
+    const rows = operandRows({ name: retained.name, value: in.value })
 
     const stmt_cols = bindingColumns(rows.statements)
     const start = retained.state.log.stmt_count
@@ -71,10 +56,7 @@ export default function (in: Input): Output {
     const final_state = emitPublish({
         state: with_stmt,
         publication: {
-            effects: effects([
-                bound.serial,
-                false
-            ]),
+            effects: effects([bound.serial, false]),
             expression: {
                 source: rows.expressions,
                 ownership: AstPayloadOwnership.Borrowed
@@ -84,9 +66,5 @@ export default function (in: Input): Output {
 
     const start_u64: u64 = start
 
-    return {
-        state: final_state,
-        root: bound.root,
-        span: start_u64 * word_radix + count
-    }
+    return { state: final_state, root: bound.root, span: start_u64 * word_radix + count }
 }

@@ -3,17 +3,10 @@ import { Outcome } from "../step_model"
 import type { EmitState } from "@/analysis/lower_state/emit"
 import type { ExpressionResult, RunResult } from "../step_model"
 
-export type Input = ExpressionResult & {
-    emit: EmitState
-}
+export type Input = ExpressionResult & { emit: EmitState }
 
 export type Output = RunResult
 
 export default function (in: Input): Output {
-    return {
-        emit: in.emit,
-        outcome: Outcome.Expression({
-            value: in.value
-        })
-    }
+    return { emit: in.emit, outcome: Outcome.Expression({ value: in.value }) }
 }

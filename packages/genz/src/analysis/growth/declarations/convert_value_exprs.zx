@@ -41,15 +41,9 @@ export default function (in: Input): Output {
 
     const { symbols } = st
 
-    const cap_v = identifier({
-        state: st.context,
-        name: "v"
-    })
+    const cap_v = identifier({ state: st.context, name: "v" })
 
-    const cap_v_addr = address({
-        state: cap_v.state,
-        value: cap_v.id
-    })
+    const cap_v_addr = address({ state: cap_v.state, value: cap_v.id })
 
     const conv_fn = identifier({
         state: cap_v_addr.state,
@@ -59,20 +53,14 @@ export default function (in: Input): Output {
     const call_ptr = call({
         state: conv_fn.state,
         callee: conv_fn.id,
-        arguments: [
-            p.dst,
-            p.src_deref
-        ],
+        arguments: [p.dst, p.src_deref],
         fallible: false
     })
 
     const call_opt = call({
         state: call_ptr.state,
         callee: conv_fn.id,
-        arguments: [
-            p.opt_child,
-            cap_v_addr.id
-        ],
+        arguments: [p.opt_child, cap_v_addr.id],
         fallible: false
     })
 
@@ -82,21 +70,11 @@ export default function (in: Input): Output {
         state: opt_null.state,
         target: p.dst,
         path: ["fromSlice"],
-        arguments: [
-            p.src_deref,
-            symbols.zero
-        ]
+        arguments: [p.src_deref, symbols.zero]
     })
 
-    const out_id = identifier({
-        state: from_slice.state,
-        name: out_name.bytes
-    })
-
-    const out_addr = address({
-        state: out_id.state,
-        value: out_id.id
-    })
+    const out_id = identifier({ state: from_slice.state, name: out_name.bytes })
+    const out_addr = address({ state: out_id.state, value: out_id.id })
 
     const fields_fn = identifier({
         state: out_addr.state,
@@ -125,10 +103,7 @@ export default function (in: Input): Output {
     })
 
     return {
-        state: {
-            ...st,
-            context: view_call.state
-        },
+        state: { ...st, context: view_call.state },
         dst: p.dst,
         src: p.src,
         src_deref: p.src_deref,

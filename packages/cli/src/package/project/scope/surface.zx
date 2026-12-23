@@ -1,11 +1,7 @@
 import type { ManifestData } from "package_workspace_host"
 import type { Surface as Output } from "./model"
 
-export type Input = {
-    manifest: ManifestData,
-    path: string,
-    root: string
-}
+export type Input = { manifest: ManifestData, path: string, root: string }
 
 export default function (in: Input): Output {
     const { manifest, path, root } = in
@@ -15,10 +11,12 @@ export default function (in: Input): Output {
         root,
         entry: manifest.entry,
         library: manifest.library,
-        exports: manifest.exports.map(item => ({
-            specifier: item.path,
-            source: item.source,
-            module: item.module
-        })).value
+        exports: manifest.exports.map(
+            item => ({
+                specifier: item.path,
+                source: item.source,
+                module: item.module
+            })
+        ).value
     }
 }

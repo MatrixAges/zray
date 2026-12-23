@@ -9,42 +9,24 @@ import type { Input as Bases, Node } from "@/ast/context"
 import type { ModelColumns as Declarations } from "@/ast/declarations"
 import type { ModelColumns as Expressions } from "@/ast/expressions"
 
-export type Input = {
-    state: bool,
-    target?: u32,
-    bases: Bases
-}
+export type Input = { state: bool, target?: u32, bases: Bases }
 
-export type Output = {
-    expressions: Expressions,
-    declarations: Declarations,
-    valid: bool
-}
+export type Output = { expressions: Expressions, declarations: Declarations, valid: bool }
 
 export default function (in: Input): Output {
     const target = in.target
     const state = initialize(in.bases)
 
     const reference: Node = match {
-        target.is_not_null => {
-            state,
-            id: target
-        },
-        _ => identifier({
-            state,
-            name: allocator_entry_name.bytes
-        })
+        target.is_not_null => { state, id: target },
+        _ => identifier({ state, name: allocator_entry_name.bytes })
     }
 
     const name = in.state ? state_entry_name : value_entry_name
 
     const declarations = constants({
         base: 0,
-        values: [{
-            name: name.bytes,
-            value: reference.id,
-            exported: true
-        }]
+        values: [{ name: name.bytes, value: reference.id, exported: true }]
     })
 
     requireAllocation(reference.state.valid && declarations.valid)

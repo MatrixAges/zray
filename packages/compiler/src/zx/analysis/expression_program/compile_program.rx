@@ -8,52 +8,34 @@
 
     <Call
         module="types"
-        in={{
-            input: $in,
-            analysis: $ctx.initial
-        }}
+        in={{ input: $in, analysis: $ctx.initial }}
     />
 
     <Call
         module="environment"
-        in={{
-            input: $in,
-            analysis: $ctx.types
-        }}
+        in={{ input: $in, analysis: $ctx.types }}
     />
 
     <Call
         module="bindings"
-        in={{
-            input: $in,
-            analysis: $ctx.environment
-        }}
+        in={{ input: $in, analysis: $ctx.environment }}
     />
 
     <Call
         module="facts"
-        in={{
-            input: $in,
-            analysis: $ctx.bindings
-        }}
+        in={{ input: $in, analysis: $ctx.bindings }}
     />
 
     <Call
         module="evaluate"
-        in={{
-            input: $in,
-            analysis: $ctx.facts
-        }}
+        in={{ input: $in, analysis: $ctx.facts }}
     />
 
     <Call module="finish" />
 
     <Call
         module="ownership"
-        in={{
-            analysis: $ctx.finish,
-            complete_functions: $in.complete_functions
-        }}
+        in={{ analysis: $ctx.finish, complete_functions: $in.complete_functions }}
     />
 
     <Call fn="publish" />

@@ -23,17 +23,11 @@ export default function (in: Input): Output {
     const name = value.identity ?? value.specifier
     const count = additions.length
 
-    const position = loop({
-        index: 0,
-        found: false
-    }, {
+    const position = loop({ index: 0, found: false }, {
         while: state => !state.found && state.index < count,
         next: state => {
             const index = additions[state.index]
-            const candidate = key({
-                modules: source,
-                index
-            })
+            const candidate = key({ modules: source, index })
 
             state.found = candidate == name &&
                 source.import_names[index] == value.import_name
@@ -48,10 +42,7 @@ export default function (in: Input): Output {
     if (position == count) {
         const row = first + count
 
-        return {
-            status: row < maximum ? Status.Insert : Status.Full,
-            row
-        }
+        return { status: row < maximum ? Status.Insert : Status.Full, row }
     }
 
     const valid = compatible({
@@ -62,8 +53,5 @@ export default function (in: Input): Output {
         index: additions[position]
     })
 
-    return {
-        status: valid ? Status.Reuse : Status.Conflict,
-        row: first + position
-    }
+    return { status: valid ? Status.Reuse : Status.Conflict, row: first + position }
 }

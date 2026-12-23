@@ -27,15 +27,8 @@ export default function (in: Input): Output {
     const slice_view =
         op == CollectionKind.Slice && in.arg_count == 2
 
-    const key_ref = referenceType({
-        types,
-        id: target_row.first
-    })
-
-    const val_ref = referenceType({
-        types,
-        id: target_row.second
-    })
+    const key_ref = referenceType({ types, id: target_row.first })
+    const val_ref = referenceType({ types, id: target_row.second })
 
     const list_ref = target_row.kind == Kind.List && key_ref
     const is_map = target_row.kind == Kind.Map

@@ -3,10 +3,7 @@ import memory from "memory"
 
 import type { Slot, Source } from "./model"
 
-export type Input = {
-    source: Source,
-    index: u64
-}
+export type Input = { source: Source, index: u64 }
 
 export type Output = Slot
 
@@ -18,10 +15,7 @@ export default function (in: Input): Output {
     if (getters.is_not_null) {
         return {
             path: (memory.readTextColumn(getters.paths, index, false).or_empty),
-            type_id: readU32({
-                ...getters.types,
-                row: index
-            }),
+            type_id: readU32({ ...getters.types, row: index }),
             readable: true,
             writable: false
         }

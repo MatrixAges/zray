@@ -14,27 +14,15 @@ export type Input = {
     index: u64
 }
 
-export type Output = {
-    state: State,
-    natives: NativePlan
-}
+export type Output = { state: State, natives: NativePlan }
 
 export default function (in: Input): Output {
     if (in.index >= in.modules.specifiers.length) {
-        return {
-            state: {
-                ...in.state,
-                status: Status.Invalid
-            },
-            natives: in.natives
-        }
+        return { state: { ...in.state, status: Status.Invalid }, natives: in.natives }
     }
 
     if (in.natives.mapping[in.index].is_not_zero) {
-        return {
-            state: in.state,
-            natives: in.natives
-        }
+        return { state: in.state, natives: in.natives }
     }
 
     const result = loop({
@@ -58,9 +46,7 @@ export default function (in: Input): Output {
             } else {
                 current.natives.mapping[current.index] = current.natives.count + 1
                 current.natives.order[current.natives.count] =
-                    integers.narrow(
-                        current.index
-                    )
+                    integers.narrow(current.index)
                 current.natives.count += 1
             }
 
@@ -68,8 +54,5 @@ export default function (in: Input): Output {
         }
     })
 
-    return {
-        state: result.plan,
-        natives: result.natives
-    }
+    return { state: result.plan, natives: result.natives }
 }

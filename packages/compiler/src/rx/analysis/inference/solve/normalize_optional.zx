@@ -14,20 +14,13 @@ export default function (in: Input): Output {
     const [cursor, maybe_optionals] = in
 
     if (maybe_optionals.is_null) {
-        return {
-            running: true,
-            action: Action.Step,
-            cursor
-        }
+        return { running: true, action: Action.Step, cursor }
     }
 
     const optionals = maybe_optionals
     const empty: UnifyItem[] = []
 
-    const items = loop({
-        idx: 0,
-        items: empty
-    }, {
+    const items = loop({ idx: 0, items: empty }, {
         while: state => state.idx < optionals.length,
         next: state => {
             const opt = optionals[state.idx]
@@ -39,10 +32,7 @@ export default function (in: Input): Output {
                 left_wrap: WrapLeft.None,
                 right_wrap: WrapRight.OptionalLayers,
                 layers: opt.layers,
-                site: {
-                    source: SpanSource.Node,
-                    row: opt.node
-                },
+                site: { source: SpanSource.Node, row: opt.node },
                 unify: true
             }).value
             state.idx += 1
@@ -54,8 +44,6 @@ export default function (in: Input): Output {
         running: false,
         action: Action.Unify,
         cursor,
-        unify: {
-            items
-        }
+        unify: { items }
     }
 }

@@ -7,10 +7,7 @@ import type { Span } from "@/zx/frontend/lexer"
 import type { Source } from "../../request"
 import type { GeneratorInfo, PendingExpr, Stage, Terminal } from "./state/model"
 
-export type RawChain = {
-    stage_nodes: u64[],
-    root_node: u64
-}
+export type RawChain = { stage_nodes: u64[], root_node: u64 }
 
 export type Input = {
     source: Source,
@@ -54,10 +51,7 @@ export default function (in: Input): Output {
         return argCountFail(dummy_terminal, root.span)
     }
 
-    const parsed_args = loop({
-        idx: 0,
-        pending: empty_pending
-    }, {
+    const parsed_args = loop({ idx: 0, pending: empty_pending }, {
         while: cur => cur.idx < root.count,
         next: cur => {
             const arg = in.source.tree.extra_data[root.head + cur.idx]

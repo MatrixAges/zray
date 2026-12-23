@@ -3,10 +3,7 @@ import encoding from "std:encoding"
 
 export type Input = string
 
-export type Output = {
-    mod_ref: string,
-    member: string?
-}
+export type Output = { mod_ref: string, member: string? }
 
 export default function (in: Input): Output {
     const raw_bytes = in.bytes
@@ -21,10 +18,7 @@ export default function (in: Input): Output {
     const dot_rel = bytes.lastIndexOfScalar(tail, 46)
 
     if (dot_rel.is_null) {
-        return {
-            mod_ref: in,
-            member: null
-        }
+        return { mod_ref: in, member: null }
     }
 
     const split_at = tail_start + dot_rel

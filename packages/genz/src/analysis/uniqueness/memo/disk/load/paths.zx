@@ -15,18 +15,10 @@ export default function (in: Input): Output {
     const empty: u32[] = []
     const paths = rows.map(row => empty).value
 
-    return loop({
-        paths,
-        offset: start,
-        index: 0
-    }, {
+    return loop({ paths, offset: start, index: 0 }, {
         while: state => state.index < state.paths.length,
         next: state => {
-            const path = vector({
-                source,
-                start: state.offset,
-                width: word_width
-            })
+            const path = vector({ source, start: state.offset, width: word_width })
 
             state.paths[state.index] = bytes.readU32sLe(source, path.start, path.end)
             state.offset = path.end

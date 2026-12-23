@@ -5,30 +5,20 @@
 
     <If on={$in.header.is_not_null || $in.tree.is_not_null}>
         <Return
-            value={{
-                header: $in.header,
-                tree: $in.tree
-            }}
+            value={{ header: $in.header, tree: $in.tree }}
         />
     </If>
 
     <Call
         fn="../../zx/frontend/parser/source_request"
-        in={[
-            $in.source,
-            true,
-            false
-        ]}
+        in={[$in.source, true, false]}
     />
 
     <Call module="../../zx/frontend/parser/program" />
 
     <If on={$ctx.program.diagnostic.is_not_null}>
         <Return
-            value={{
-                header: null,
-                tree: null
-            }}
+            value={{ header: null, tree: null }}
         />
     </If>
 
@@ -45,9 +35,6 @@
     />
 
     <Return
-        value={{
-            header: $ctx.program,
-            tree: $ctx.body_view
-        }}
+        value={{ header: $ctx.program, tree: $ctx.body_view }}
     />
 </Module>

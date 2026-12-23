@@ -2,10 +2,7 @@ import type { Complete } from "core/function_table/complete"
 import type { Program } from "@/zx/ownership/ir"
 import type { Analysis } from "../model"
 
-export type Input = {
-    analysis: Analysis,
-    complete_functions?: Complete
-}
+export type Input = { analysis: Analysis, complete_functions?: Complete }
 
 export type Output = Program
 
@@ -13,10 +10,7 @@ export default function (in: Input): Output {
     const base_fns = match {
         in.complete_functions.is_not_null =>
             in.complete_functions.pick("ownership", "stores"),
-        _ => {
-            ownership: [],
-            stores: []
-        }
+        _ => { ownership: [], stores: [] }
     }
 
     return {
@@ -28,9 +22,7 @@ export default function (in: Input): Output {
         expressions: in.analysis.state.local.expressions,
         control: in.analysis.state.local.control,
         body: in.analysis.root,
-        functions: {
-            base: base_fns
-        },
+        functions: { base: base_fns },
         type_only: false
     }
 }

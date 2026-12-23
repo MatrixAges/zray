@@ -1,16 +1,9 @@
 import type { Facts } from "@/analysis/state/ownership"
 import type { ExpressionsKind } from "@/printer/model"
 
-export type Requests = {
-    fields: u32[],
-    types: u32[],
-    slots: u32[]
-}
+export type Requests = { fields: u32[], types: u32[], slots: u32[] }
 
-export type Selection = {
-    reads: u64,
-    requests: Requests
-}
+export type Selection = { reads: u64, requests: Requests }
 
 export type Prepare = {
     facts: Facts,
@@ -34,10 +27,7 @@ export type Query = Prepare.Pick(
     "initial_clipped"
 )
 
-export type Read = {
-    source: Prepare,
-    selection: Selection
-}
+export type Read = { source: Prepare, selection: Selection }
 
 export type Expressions = {
     tags: ExpressionsKind[],

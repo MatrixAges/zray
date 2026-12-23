@@ -114,15 +114,19 @@ export default function (in: Input): Output {
                     fact: current.value
                 })
             } else if (frame.action == WorkAction.Result) {
-                if (current.returned == State.Borrowed || summary({
-                    forest: current.memory.forest,
-                    fact: current.value
-                }) == State.Borrowed) {
+                if (
+                    current.returned == State.Borrowed || summary({
+                        forest: current.memory.forest,
+                        fact: current.value
+                    }) == State.Borrowed
+                ) {
                     current.returned = State.Borrowed
-                } else if (current.returned == State.Owned || summary({
-                    forest: current.memory.forest,
-                    fact: current.value
-                }) == State.Owned) {
+                } else if (
+                    current.returned == State.Owned || summary({
+                        forest: current.memory.forest,
+                        fact: current.value
+                    }) == State.Owned
+                ) {
                     current.returned = State.Owned
                 } else {
                     current.returned = summary({
@@ -131,13 +135,13 @@ export default function (in: Input): Output {
                     })
                 }
             } else if (frame.action == WorkAction.Store) {
-                current.stores_owned = current.stores_owned && (summary({
-                    forest: current.memory.forest,
-                    fact: current.value
-                }) == State.Owned || summary({
-                    forest: current.memory.forest,
-                    fact: current.value
-                }) == State.Copy)
+                current.stores_owned = current.stores_owned && (
+                    summary({ forest: current.memory.forest, fact: current.value }) ==
+                        State.Owned || summary({
+                            forest: current.memory.forest,
+                            fact: current.value
+                        }) == State.Copy
+                )
                 current.memory = borrow({
                     types: current.program.types,
                     expressions: current.program.expressions,
@@ -151,10 +155,7 @@ export default function (in: Input): Output {
                     current.program.control.destructure_first[frame.subject]
                 const count: u64 =
                     current.program.control.destructure_count[frame.subject]
-                const symbols = {
-                    first,
-                    count
-                }
+                const symbols = { first, count }
 
                 if (frame.index < symbols.count) {
                     const symbol =

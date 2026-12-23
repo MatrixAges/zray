@@ -5,10 +5,7 @@ import type { Span } from "@/zx/frontend/lexer"
 import type { ModuleInput } from "../context"
 import type { Analysis } from "./model"
 
-export type Input = {
-    analysis: Analysis,
-    module: ModuleInput
-}
+export type Input = { analysis: Analysis, module: ModuleInput }
 
 export type Output = Analysis
 
@@ -37,10 +34,7 @@ export default function (in: Input): Output {
     const base_count = module.context.functions.input_types.length
     const empty_bools: bool[] = []
 
-    const visited_init = loop({
-        idx: 0,
-        items: empty_bools
-    }, {
+    const visited_init = loop({ idx: 0, items: empty_bools }, {
         while: cur => cur.idx < count,
         next: cur => {
             cur.items = cur.items.push(false).value
@@ -53,22 +47,12 @@ export default function (in: Input): Output {
 
     const root_calls = match {
         analysis.type_only => empty_u32s,
-        _ => calls(
-            analysis.state.local.expressions.pick(
-                "kinds",
-                "lhs",
-                "extra"
-            )
-        )
+        _ => calls(analysis.state.local.expressions.pick("kinds", "lhs", "extra"))
     }
 
     const empty_u64s: u64[] = []
 
-    const seeded = loop({
-        pos: 0,
-        visited: visited_init,
-        work: empty_u64s
-    }, {
+    const seeded = loop({ pos: 0, visited: visited_init, work: empty_u64s }, {
         while: cur => cur.pos < root_calls.length,
         next: cur => {
             const target: u64 = root_calls[cur.pos]
@@ -87,11 +71,7 @@ export default function (in: Input): Output {
         return: cur => cur
     })
 
-    const seeded_c = loop({
-        pos: 0,
-        visited: seeded.visited,
-        work: seeded.work
-    }, {
+    const seeded_c = loop({ pos: 0, visited: seeded.visited, work: seeded.work }, {
         while: cur => cur.pos < analysis.c_exports.length,
         next: cur => {
             const target: u64 = analysis.c_exports[cur.pos].function_id
@@ -130,10 +110,7 @@ export default function (in: Input): Output {
         return: cur => cur
     })
 
-    const reachable = loop({
-        visited: seeded_cursors.visited,
-        work: seeded_cursors.work
-    }, {
+    const reachable = loop({ visited: seeded_cursors.visited, work: seeded_cursors.work }, {
         while: cur => cur.work.is_not_empty,
         next: cur => {
             const popped = cur.work.pop()
@@ -147,18 +124,12 @@ export default function (in: Input): Output {
                     "extra"
                 ))
 
-                const expanded = loop({
-                    pos: 0,
-                    visited: cur.visited,
-                    work: cur.work
-                }, {
+                const expanded = loop({ pos: 0, visited: cur.visited, work: cur.work }, {
                     while: s => s.pos < sub_calls.length,
                     next: s => {
                         const target: u64 = sub_calls[s.pos]
 
-                        if (
-                            target >= base_count && target < base_count + count
-                        ) {
+                        if (target >= base_count && target < base_count + count) {
                             const rel = target - base_count
 
                             if (!s.visited[rel]) {
@@ -181,10 +152,7 @@ export default function (in: Input): Output {
 
     const empty_span: Span? = null
 
-    const unused_span = loop({
-        idx: 0,
-        best: empty_span
-    }, {
+    const unused_span = loop({ idx: 0, best: empty_span }, {
         while: cur => cur.idx < count,
         next: cur => {
             const internal_cursor = strings.startsWith(

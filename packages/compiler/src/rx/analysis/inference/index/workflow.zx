@@ -1,16 +1,9 @@
 import type { SpanSource, Site } from "../projections"
 import type { EffectInput, Input } from "./model"
 
-export type Replay = Input.Omit("start") & {
-    spans: SpanSource,
-    index_spans: SpanSource
-}
+export type Replay = Input.Omit("start") & { spans: SpanSource, index_spans: SpanSource }
 
-export type Cursor = {
-    request: Replay,
-    row: u64,
-    single?: bool
-}
+export type Cursor = { request: Replay, row: u64, single?: bool }
 
 export type Application = EffectInput & {
     site: Site,
@@ -26,11 +19,7 @@ export type ApplicationOutcome = {
     message?: string
 }
 
-export type StepInput = {
-    request: Replay,
-    row: u64,
-    single?: bool
-}
+export type StepInput = { request: Replay, row: u64, single?: bool }
 
 export type StepOutcome = {
     done: bool,
@@ -39,8 +28,4 @@ export type StepOutcome = {
     application?: ApplicationOutcome
 }
 
-export type DefaultCandidate = {
-    site: Site,
-    target: u32,
-    value: u32
-}
+export type DefaultCandidate = { site: Site, target: u32, value: u32 }

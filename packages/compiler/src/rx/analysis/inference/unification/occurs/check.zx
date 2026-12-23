@@ -9,15 +9,8 @@ export type Input = EpochQuery
 export type Output = Result
 
 export default function (in: Input): Output {
-    const source_has_children = hasChildren({
-        graph: in.graph,
-        index: in.source
-    })
-
-    const target_has_children = hasChildren({
-        graph: in.graph,
-        index: in.target
-    })
+    const source_has_children = hasChildren({ graph: in.graph, index: in.source })
+    const target_has_children = hasChildren({ graph: in.graph, index: in.target })
 
     if (!source_has_children && !target_has_children) {
         return {

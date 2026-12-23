@@ -10,11 +10,7 @@ import { Method } from "./invoke"
 import type { State as Context } from "@/ast/context"
 import type { ModelColumns as Expressions } from "@/ast/expressions"
 
-export type Input = {
-    name: u8[],
-    value: u32,
-    context: Context
-}
+export type Input = { name: u8[], value: u32, context: Context }
 
 export type Statements = {
     tags: StatementsKind[],
@@ -37,10 +33,7 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const future = identifier({
-        state: in.context,
-        name: in.name
-    })
+    const future = identifier({ state: in.context, name: in.name })
 
     const cleanup = invoke({
         state: future.state,
@@ -57,11 +50,7 @@ export default function (in: Input): Output {
             StatementsKind.Variable,
             StatementsKind.DeferScope
         ],
-        offsets: [
-            0,
-            0,
-            0
-        ],
+        offsets: [0, 0, 0],
         variable_name: [in.name],
         variable_type_expr: [null],
         variable_value: [in.value],

@@ -11,10 +11,7 @@ import type { Stream } from "./model"
 
 export type Input = Stream
 
-export type Output = {
-    stream: Stream,
-    expressions: Expressions
-}
+export type Output = { stream: Stream, expressions: Expressions }
 
 export default function (in: Input): Output {
     const raw_kinds = readU8s(in)
@@ -26,11 +23,7 @@ export default function (in: Input): Output {
     const strings = readStrs(spans.stream)
     const empty_kinds: ExpressionKind[] = []
 
-    const parsed = loop({
-        index: 0,
-        ok: strings.stream.valid,
-        kinds: empty_kinds
-    }, {
+    const parsed = loop({ index: 0, ok: strings.stream.valid, kinds: empty_kinds }, {
         while: state => state.ok && state.index < raw_kinds.values.length,
         next: state => {
             const decoded = decodeKind(raw_kinds.values[state.index])
@@ -45,10 +38,7 @@ export default function (in: Input): Output {
     })
 
     return {
-        stream: {
-            ...strings.stream,
-            valid: parsed.ok
-        },
+        stream: { ...strings.stream, valid: parsed.ok },
         expressions: {
             kinds: parsed.kinds,
             types: types.values,

@@ -4,16 +4,9 @@ import pushScalar from "./push_scalar"
 
 import type { State } from "../model"
 
-export type Input = {
-    state: State,
-    width: u64,
-    members: u64
-}
+export type Input = { state: State, width: u64, members: u64 }
 
-export type Output = {
-    state: State,
-    id: u32
-}
+export type Output = { state: State, id: u32 }
 
 export default function (in: Input): Output {
     const { state, width, members } = in
@@ -21,25 +14,15 @@ export default function (in: Input): Output {
     const index = state.skolem_counter
     const name = templateFile("./skolem_name.tpl")
 
-    const decl = declaration({
-        name,
-        width
-    })
+    const decl = declaration({ name, width })
 
     const decls0 = state.extra_decls.push(decl).value
 
-    const dom = domain({
-        name,
-        width,
-        members
-    })
+    const dom = domain({ name, width, members })
 
     const decls = dom.is_not_null ? decls0.push(dom).value : decls0
 
-    const res = pushScalar({
-        pool: state.pool,
-        text: name
-    })
+    const res = pushScalar({ pool: state.pool, text: name })
 
     return {
         state: {

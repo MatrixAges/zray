@@ -40,24 +40,15 @@ export default function (in: Input): Output {
             - and reference
         )
 
-        return {
-            ...binding,
-            action: skip ? Action.Skip : Action.Iteration
-        }
+        return { ...binding, action: skip ? Action.Skip : Action.Iteration }
     }
 
     if (position < data.borrowed.length && data.borrowed[position]) {
-        return {
-            ...binding,
-            action: Action.Skip
-        }
+        return { ...binding, action: Action.Skip }
     }
 
     if (position < data.changes.length && data.changes[position].is_not_null) {
-        return {
-            ...binding,
-            action: Action.Reuse
-        }
+        return { ...binding, action: Action.Reuse }
     }
 
     const type_id: u64 = data.types[row]
@@ -71,17 +62,11 @@ export default function (in: Input): Output {
     })
 
     if (route == Route.Skip || route == Route.Task) {
-        return {
-            ...binding,
-            action: route == Route.Skip ? Action.Skip : Action.Task
-        }
+        return { ...binding, action: route == Route.Skip ? Action.Skip : Action.Task }
     }
 
     if (symbol.is_null) {
-        return {
-            ...binding,
-            action: Action.Discard
-        }
+        return { ...binding, action: Action.Discard }
     }
 
     return {

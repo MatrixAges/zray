@@ -21,11 +21,7 @@ export default function zstdDecompress(in: Input): Output {
     const max_win: u64 = in.max_window_length
     const empty: u8[] = []
 
-    return loop({
-        offset: 0,
-        combined: empty,
-        has_prior: false
-    }, {
+    return loop({ offset: 0, combined: empty, has_prior: false }, {
         while: s => s.offset < data.length,
         next: s => {
             const frame = readFrame({
@@ -44,9 +40,7 @@ export default function zstdDecompress(in: Input): Output {
 
                 const frame_out = decodeFrameBlocks(data, frame, remaining)
 
-                if (
-                    frame.has_content_size && frame_out.length != frame.content_size
-                ) {
+                if (frame.has_content_size && frame_out.length != frame.content_size) {
                     throw error.MalformedFrame
                 }
 
@@ -66,12 +60,8 @@ export default function zstdDecompress(in: Input): Output {
                     )
 
                     s.combined = merged
-                        .appendSliceAssumeCapacity(
-                            s.combined
-                        )
-                        .appendSliceAssumeCapacity(
-                            frame_out
-                        )
+                        .appendSliceAssumeCapacity(s.combined)
+                        .appendSliceAssumeCapacity(frame_out)
                 }
 
                 s.has_prior = true
@@ -83,19 +73,11 @@ export default function zstdDecompress(in: Input): Output {
     })
 }
 
-function decodeFrameBlocks(
-    data: u8[],
-    frame: FrameInfo,
-    max_output_length: u64
-): u8[] {
+function decodeFrameBlocks(data: u8[], frame: FrameInfo, max_output_length: u64): u8[] {
     const empty_u8: u8[] = []
     const empty_u16: u16[] = []
 
-    const empty_huff: HuffTable = {
-        max_bits: 0,
-        symbols: empty_u8,
-        num_bits: empty_u8
-    }
+    const empty_huff: HuffTable = { max_bits: 0, symbols: empty_u8, num_bits: empty_u8 }
 
     const empty_fse: FseTable = {
         accuracy_log: 0,
@@ -142,15 +124,8 @@ function decodeFrameBlocks(
                     const grown: u8[] = Array.withCapacity(s.out.length + bsize)
 
                     s.out = grown
-                        .appendSliceAssumeCapacity(
-                            s.out
-                        )
-                        .appendSliceAssumeCapacity(
-                            data.slice(
-                                payload_start,
-                                payload_end
-                            )
-                        )
+                        .appendSliceAssumeCapacity(s.out)
+                        .appendSliceAssumeCapacity(data.slice(payload_start, payload_end))
                 }
 
                 s.pos = payload_end
@@ -165,12 +140,8 @@ function decodeFrameBlocks(
                     const grown: u8[] = Array.withCapacity(s.out.length + bsize)
 
                     s.out = grown
-                        .appendSliceAssumeCapacity(
-                            s.out
-                        )
-                        .appendSliceAssumeCapacity(
-                            run
-                        )
+                        .appendSliceAssumeCapacity(s.out)
+                        .appendSliceAssumeCapacity(run)
                 }
 
                 s.pos = payload_start + 1

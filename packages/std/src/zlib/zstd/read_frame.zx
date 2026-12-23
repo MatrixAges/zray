@@ -118,11 +118,7 @@ export default function readFrame(in: Input): Output {
     }
 }
 
-function readWindowDescriptor(
-    data: u8[],
-    pos: u64,
-    single_segment: bool
-): WindowResult {
+function readWindowDescriptor(data: u8[], pos: u64, single_segment: bool): WindowResult {
     if (single_segment) {
         return { window_size: 0, pos }
     }
@@ -177,11 +173,7 @@ function readContentSize(req: {
         const lo: u64 = data[pos]
         const hi: u64 = data[pos + 1]
 
-        return {
-            present: true,
-            content_size: (lo | (hi << 8)) + 256,
-            pos: pos + 2
-        }
+        return { present: true, content_size: (lo | (hi << 8)) + 256, pos: pos + 2 }
     }
 
     if (fcs_flag == 2) {

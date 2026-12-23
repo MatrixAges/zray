@@ -9,10 +9,7 @@ import type { Body as Input, Update as Output } from "./model"
 export default function (in: Input): Output {
     const source = in.source
 
-    const write_index = identifier({
-        state: in.context,
-        name: source.name
-    })
+    const write_index = identifier({ state: in.context, name: source.name })
 
     const slot = subscript({
         state: write_index.state,
@@ -20,15 +17,9 @@ export default function (in: Input): Output {
         index: write_index.id
     })
 
-    const one = integer({
-        state: slot.state,
-        value: 1
-    })
+    const one = integer({ state: slot.state, value: 1 })
 
-    const read_index = identifier({
-        state: one.state,
-        name: source.name
-    })
+    const read_index = identifier({ state: one.state, name: source.name })
 
     const next_index = binary({
         state: read_index.state,
@@ -37,20 +28,11 @@ export default function (in: Input): Output {
         right: one.id
     })
 
-    const write_target = identifier({
-        state: next_index.state,
-        name: source.name
-    })
+    const write_target = identifier({ state: next_index.state, name: source.name })
 
-    const zero = integer({
-        state: write_target.state,
-        value: 0
-    })
+    const zero = integer({ state: write_target.state, value: 0 })
 
-    const end_index = identifier({
-        state: zero.state,
-        name: source.name
-    })
+    const end_index = identifier({ state: zero.state, name: source.name })
 
     const result = slice({
         state: end_index.state,

@@ -5,37 +5,23 @@
 
     <Call
         module="execute"
-        in={{
-            target: $in.target,
-            expression_base: $in.emit.log.expr_count
-        }}
+        in={{ target: $in.target, expression_base: $in.emit.log.expr_count }}
     />
 
     <If on={$ctx.execute.request}>
         <Call
             fn="../enqueue"
-            in={{
-                id: $in.target.id,
-                variant: $in.target.variant
-            }}
+            in={{ id: $in.target.id, variant: $in.target.variant }}
         />
 
         <Call
             fn="../enqueue.emitPublish"
-            in={{
-                state: $in.emit,
-                publication: {
-                    function_request: $ctx.enqueue
-                }
-            }}
+            in={{ state: $in.emit, publication: { function_request: $ctx.enqueue } }}
         />
 
         <Call
             fn="publish"
-            in={{
-                emit: $ctx.emitPublish.state,
-                output: $ctx.execute
-            }}
+            in={{ emit: $ctx.emitPublish.state, output: $ctx.execute }}
         />
 
         <Return value={$ctx.publish} />
@@ -43,10 +29,7 @@
 
     <Call
         fn="publish"
-        in={{
-            emit: $in.emit,
-            output: $ctx.execute
-        }}
+        in={{ emit: $in.emit, output: $ctx.execute }}
     />
 
     <Return value={$ctx.publish} />

@@ -14,19 +14,11 @@ export type Bodies = Functions.Pick(
     "symbols"
 )
 
-export type Entry = Body.Omit("first", "count") & {
-    root?: u32
-}
+export type Entry = Body.Omit("first", "count") & { root?: u32 }
 
-export type Program = {
-    functions: Bodies,
-    entry: Entry
-}
+export type Program = { functions: Bodies, entry: Entry }
 
-export type Input = {
-    program: Program,
-    index: u64
-}
+export type Input = { program: Program, index: u64 }
 
 export type Output = Body
 
@@ -53,19 +45,11 @@ export default function (in: Input): Output {
         const first: u64 = control.block_first[root]
         const count: u64 = control.block_count[root]
 
-        return {
-            ...body.omit("root"),
-            first,
-            count
-        }
+        return { ...body.omit("root"), first, count }
     }
 
     const first: u64 = 0
     const count: u64 = 0
 
-    return {
-        ...body.omit("root"),
-        first,
-        count
-    }
+    return { ...body.omit("root"), first, count }
 }

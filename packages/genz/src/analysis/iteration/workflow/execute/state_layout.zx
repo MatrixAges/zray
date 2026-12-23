@@ -9,10 +9,7 @@ import type { Declaration } from "./update_model"
 
 export type Input = Declaration.Pick("emit", "type_id", "layout")
 
-export type Output = {
-    emit: LowerEmit,
-    id: u32
-}
+export type Output = { emit: LowerEmit, id: u32 }
 
 export default function (in: Input): Output {
     if (in.layout == Layout.Plain) {
@@ -22,10 +19,7 @@ export default function (in: Input): Output {
             iteration: false
         })
 
-        return {
-            emit: lowered.state,
-            id: lowered.id
-        }
+        return { emit: lowered.state, id: lowered.id }
     }
 
     const representation = match {
@@ -33,14 +27,7 @@ export default function (in: Input): Output {
         _ => Representation.Layout
     }
 
-    const mat = emitMaterialize({
-        state: in.emit,
-        type_id: in.type_id,
-        representation
-    })
+    const mat = emitMaterialize({ state: in.emit, type_id: in.type_id, representation })
 
-    return {
-        emit: mat.state,
-        id: mat.id
-    }
+    return { emit: mat.state, id: mat.id }
 }

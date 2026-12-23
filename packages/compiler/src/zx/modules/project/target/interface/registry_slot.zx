@@ -3,11 +3,7 @@ import { max_u32 } from "core/const"
 
 export type Input = [u64?, u64]
 
-export type Output = {
-    valid: bool,
-    existing: bool,
-    id?: u32
-}
+export type Output = { valid: bool, existing: bool, id?: u32 }
 
 export default function (in: Input): Output {
     const [index, count] = in
@@ -19,9 +15,5 @@ export default function (in: Input): Output {
         _ => null
     }
 
-    return {
-        valid: true,
-        existing: index.is_not_null,
-        id
-    }
+    return { valid: true, existing: index.is_not_null, id }
 }

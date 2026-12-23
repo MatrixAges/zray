@@ -29,10 +29,7 @@ export default function (in: Input): Output {
         const block =
             has_body && (updating || declarations)
 
-        const frames = taken.state.frames.push({
-            ...taken.frame,
-            flag: block
-        }).value
+        const frames = taken.state.frames.push({ ...taken.frame, flag: block }).value
 
         return {
             prepared: taken.state.prepared,
@@ -48,11 +45,7 @@ export default function (in: Input): Output {
 
     if (in.control.phase == Phase.LambdaArrow) {
         if (in.control.token.symbol != Symbol.Arrow) {
-            return fail({
-                state: in,
-                code: "syntax",
-                message: "=>"
-            })
+            return fail({ state: in, code: "syntax", message: "=>" })
         }
 
         const control: ExprControl = {
@@ -75,33 +68,19 @@ export default function (in: Input): Output {
     }
 
     if (in.control.token.symbol == Symbol.CloseParen) {
-        return consume({
-            state: in,
-            phase: Phase.LambdaArrow
-        })
+        return consume({ state: in, phase: Phase.LambdaArrow })
     }
 
     if (in.control.phase == Phase.LambdaSeparator) {
         if (in.control.token.symbol != Symbol.Comma) {
-            return fail({
-                state: in,
-                code: "syntax",
-                message: ","
-            })
+            return fail({ state: in, code: "syntax", message: "," })
         }
 
-        return consume({
-            state: in,
-            phase: Phase.LambdaParameter
-        })
+        return consume({ state: in, phase: Phase.LambdaParameter })
     }
 
     if (in.control.token.kind != Kind.Identifier) {
-        return fail({
-            state: in,
-            code: "syntax",
-            message: "expected an identifier"
-        })
+        return fail({ state: in, code: "syntax", message: "expected an identifier" })
     }
 
     const taken = takeFrame(in)
@@ -118,10 +97,7 @@ export default function (in: Input): Output {
 
     const scratch = taken.state.control.scratch.push(row).value
 
-    const frames = taken.state.frames.push({
-        ...taken.frame,
-        count
-    }).value
+    const frames = taken.state.frames.push({ ...taken.frame, count }).value
 
     const tree = {
         nodes: taken.state.tree.nodes,
@@ -138,10 +114,7 @@ export default function (in: Input): Output {
             tree: tree,
             types: taken.state.types,
             frames,
-            control: {
-                ...taken.state.control,
-                scratch
-            }
+            control: { ...taken.state.control, scratch }
         },
         phase: Phase.LambdaSeparator
     })

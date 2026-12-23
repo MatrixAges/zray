@@ -9,32 +9,15 @@ import { string_name, free_name } from "./const"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const allocator = path({
-        state: in.tree.ast.context,
-        path: [allocator_name]
-    })
+    const allocator = path({ state: in.tree.ast.context, path: [allocator_name] })
 
-    const env = path({
-        state: allocator.state,
-        path: [env_name]
-    })
-
-    const value = path({
-        state: env.state,
-        path: [value_name]
-    })
+    const env = path({ state: allocator.state, path: [env_name] })
+    const value = path({ state: env.state, path: [value_name] })
 
     const name = invoke({
-        state: {
-            ...in.tree,
-            ast.context: value.state
-        },
+        state: { ...in.tree, ast.context: value.state },
         path: [string_name],
-        arguments: [
-            allocator.id,
-            env.id,
-            value.id
-        ],
+        arguments: [allocator.id, env.id, value.id],
         fallible: true
     })
 
@@ -45,21 +28,11 @@ export default function (in: Input): Output {
         mutable: false
     })
 
-    const name_value = path({
-        state: name.state.ast.context,
-        path: [name_name]
-    })
+    const name_value = path({ state: name.state.ast.context, path: [name_name] })
 
     const free = invoke({
-        state: {
-            ...in.tree,
-            ast.context: name_value.state,
-            ast.statements: declared
-        },
-        path: [
-            allocator_name,
-            free_name
-        ],
+        state: { ...in.tree, ast.context: name_value.state, ast.statements: declared },
+        path: [allocator_name, free_name],
         arguments: [name_value.id],
         fallible: false
     })

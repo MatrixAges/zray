@@ -12,25 +12,14 @@ export type Input = [string, u64]
 export default function (in: Input): Output {
     const [source, pos] = in
 
-    const start = skipWhitespace([
-        source,
-        pos
-    ])
+    const start = skipWhitespace([source, pos])
 
     if (start >= source.length) {
-        return {
-            status: Status.UnexpectedEndOfInput,
-            pos: start,
-            value: ""
-        }
+        return { status: Status.UnexpectedEndOfInput, pos: start, value: "" }
     }
 
     if (source[start] != ascii_double_quote) {
-        return {
-            status: Status.UnexpectedToken,
-            pos: start,
-            value: ""
-        }
+        return { status: Status.UnexpectedToken, pos: start, value: "" }
     }
 
     const body = start + 1
@@ -63,27 +52,15 @@ export default function (in: Input): Output {
     })
 
     if (scan.status != Status.Valid) {
-        return {
-            status: scan.status,
-            pos: scan.pos,
-            value: ""
-        }
+        return { status: scan.status, pos: scan.pos, value: "" }
     }
 
     if (scan.escaped) {
-        return unescapeString({
-            source,
-            start: body,
-            first_escape: scan.pos
-        })
+        return unescapeString({ source, start: body, first_escape: scan.pos })
     }
 
     if (!scan.done) {
-        return {
-            status: Status.UnexpectedEndOfInput,
-            pos: scan.pos,
-            value: ""
-        }
+        return { status: Status.UnexpectedEndOfInput, pos: scan.pos, value: "" }
     }
 
     const raw = source.bytes.slice(body, scan.pos)
@@ -91,16 +68,8 @@ export default function (in: Input): Output {
     const [failure, decoded] = try encoding.decodeUtf8(raw)
 
     if (failure.is_not_null) {
-        return {
-            status: Status.SyntaxError,
-            pos: scan.pos,
-            value: ""
-        }
+        return { status: Status.SyntaxError, pos: scan.pos, value: "" }
     }
 
-    return {
-        status: Status.Valid,
-        pos: scan.pos + 1,
-        value: decoded
-    }
+    return { status: Status.Valid, pos: scan.pos + 1, value: decoded }
 }

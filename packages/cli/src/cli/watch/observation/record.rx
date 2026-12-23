@@ -6,18 +6,12 @@
     <If on={$in.physical_path.is_not_null}>
         <Call
             fn="record_fact"
-            in={{
-                bytes: $in.bytes,
-                physical_path: $in.physical_path
-            }}
+            in={{ bytes: $in.bytes, physical_path: $in.physical_path }}
         />
 
         <Call
             fn="same"
-            in={{
-                left: $in.prior ?? $ctx.record_fact,
-                right: $ctx.record_fact
-            }}
+            in={{ left: $in.prior ?? $ctx.record_fact, right: $ctx.record_fact }}
         />
 
         <Return

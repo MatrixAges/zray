@@ -9,11 +9,7 @@ import type { Cursor } from "@/rx/dependency_graph/reference/tree"
 import type { Scan, Xml } from "./model"
 import type { ReferenceDelivery } from "./send"
 
-export type Input = {
-    scan: Scan,
-    xml: Xml,
-    cursor: Cursor
-}
+export type Input = { scan: Scan, xml: Xml, cursor: Cursor }
 
 export type Output = ReferenceDelivery[]
 
@@ -22,18 +18,11 @@ export default function (in: Input): Output {
 
     const deliveries: ReferenceDelivery[] = []
 
-    return loop({
-        pending: cursor.pending,
-        done: false,
-        deliveries
-    }, {
+    return loop({ pending: cursor.pending, done: false, deliveries }, {
         while: state => !state.done,
         next: state => {
             const step = next({
-                cursor: {
-                    ...cursor,
-                    pending: state.pending
-                },
+                cursor: { ...cursor, pending: state.pending },
                 graph_only: false,
                 skip: 0
             })

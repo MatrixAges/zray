@@ -28,11 +28,7 @@ export type Plan = {
     origins: u8[][]
 }
 
-export type Record = {
-    owner: u64,
-    view: bool,
-    start: u32
-}
+export type Record = { owner: u64, view: bool, start: u32 }
 
 export type Types = {
     expressions: Expressions,
@@ -49,10 +45,7 @@ export type Published = Types.Omit("expressions", "definitions", "records") & {
     expressions: Expressions & Definitions
 }
 
-export type Output = {
-    types: Published,
-    fields: FieldColumns
-}
+export type Output = { types: Published, fields: FieldColumns }
 
 export type Build = {
     source: Plan,
@@ -84,17 +77,9 @@ export type Build = {
     views: u32[]
 }
 
-export type BuildState = {
-    build: Build,
-    state_claimed: bool[],
-    view_claimed: bool[]
-}
+export type BuildState = { build: Build, state_claimed: bool[], view_claimed: bool[] }
 
-export type StepInput = {
-    state: Build,
-    fresh: bool,
-    fresh_view: bool
-}
+export type StepInput = { state: Build, fresh: bool, fresh_view: bool }
 
 export type Selection = {
     state: Build,
@@ -105,8 +90,4 @@ export type Selection = {
     fresh_view: bool
 }
 
-export type Aggregate = {
-    state: Build,
-    start: u32,
-    view: bool
-}
+export type Aggregate = { state: Build, start: u32, view: bool }

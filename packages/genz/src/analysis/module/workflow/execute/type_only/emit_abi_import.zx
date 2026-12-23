@@ -33,11 +33,7 @@ export default function (in: Input): Output {
     const abi_rows = abiImport(astOrigin(in.ast))
 
     if (!abi_rows.valid) {
-        return {
-            ast: in.ast,
-            cache,
-            valid: false
-        }
+        return { ast: in.ast, cache, valid: false }
     }
 
     const with_expr = commitModuleImportExpressions({
@@ -51,9 +47,5 @@ export default function (in: Input): Output {
         constants: abi_rows.declarations
     })
 
-    return {
-        ast,
-        cache,
-        valid: true
-    }
+    return { ast, cache, valid: true }
 }

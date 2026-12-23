@@ -14,16 +14,9 @@ import type { State as Statements } from "@/ast/statements/builder"
 import type { Output as Exprs } from "./copy_value_exprs"
 import type { Loops } from "./model"
 
-export type Input = {
-    stmts: Statements,
-    scopes: Loops,
-    e: Exprs
-}
+export type Input = { stmts: Statements, scopes: Loops, e: Exprs }
 
-export type Output = {
-    stmts: Statements,
-    scopes: Loops
-}
+export type Output = { stmts: Statements, scopes: Loops }
 
 export default function (in: Input): Output {
     const { e } = in
@@ -61,10 +54,7 @@ export default function (in: Input): Output {
     })
 
     const built_loop = whileLoop({
-        scope: {
-            ...loop_scope,
-            state: step_idx
-        },
+        scope: { ...loop_scope, state: step_idx },
         columns: in.scopes.pick(
             "while_loop_condition",
             "while_loop_body_start",
@@ -74,34 +64,19 @@ export default function (in: Input): Output {
         condition: e.arr_lt_len
     })
 
-    const yes_closed = close(result({
-        state: built_loop.state,
-        value: e.out_id
-    }))
+    const yes_closed = close(result({ state: built_loop.state, value: e.out_id }))
 
-    const no_scope = {
-        ...yes_scope,
-        state: yes_closed.state
-    }
+    const no_scope = { ...yes_scope, state: yes_closed.state }
 
     const stmts = elseBranch({
         scope: {
             ...no_scope,
-            state: result({
-                state: no_scope.state,
-                value: e.fallback_as
-            })
+            state: result({ state: no_scope.state, value: e.fallback_as })
         },
         condition: e.c_arr,
         yes_first: yes_closed.first,
         yes_count: yes_closed.count
     })
 
-    return {
-        stmts,
-        scopes: {
-            ...in.scopes,
-            ...built_loop.columns
-        }
-    }
+    return { stmts, scopes: { ...in.scopes, ...built_loop.columns } }
 }

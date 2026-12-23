@@ -6,11 +6,7 @@ import type { BlockTree } from "../../../../zx/frontend/parser/body/model"
 import type { ExprTree } from "../../../../zx/frontend/parser/expressions/state/model"
 import type { ScopeWalk as Output } from "./model"
 
-export type Input = {
-    blocks: BlockTree,
-    exprs: ExprTree,
-    root_block: u64
-}
+export type Input = { blocks: BlockTree, exprs: ExprTree, root_block: u64 }
 
 export default function (in: Input): Output {
     const { blocks, exprs, root_block } = in
@@ -40,12 +36,7 @@ export default function (in: Input): Output {
                     } else {
                         st.expr_work =
                             st.expr_work.concat(
-                                directChildExprs(
-                                    {
-                                        exprs,
-                                        row: e_row
-                                    }
-                                )
+                                directChildExprs({ exprs, row: e_row })
                             ).value
                     }
                 }
@@ -74,10 +65,7 @@ export default function (in: Input): Output {
                 }
             }
         },
-        return: st => {
-            stmts: st.stmts,
-            exprs: st.exprs
-        }
+        return: st => { stmts: st.stmts, exprs: st.exprs }
     })
 }
 
@@ -88,11 +76,7 @@ function pushBlockStmts(arg: {
     stmts: u64[],
     block_work: u64[],
     expr_work: u64[]
-}): {
-    stmts: u64[],
-    block_work: u64[],
-    expr_work: u64[]
-} {
+}): { stmts: u64[], block_work: u64[], expr_work: u64[] } {
     return loop({
         i: 0,
         stmts: arg.stmts,
@@ -175,11 +159,7 @@ function pushSwitchCases(arg: {
         return { block_work, expr_work }
     }
 
-    return loop({
-        k: 0,
-        block_work,
-        expr_work
-    }, {
+    return loop({ k: 0, block_work, expr_work }, {
         while: st => st.k < count,
         next: st => {
             const c_idx: u64 = blocks.extra_data[head + st.k]
@@ -196,9 +176,6 @@ function pushSwitchCases(arg: {
 
             st.k += 1
         },
-        return: st => {
-            block_work: st.block_work,
-            expr_work: st.expr_work
-        }
+        return: st => { block_work: st.block_work, expr_work: st.expr_work }
     })
 }

@@ -4,15 +4,9 @@ import { attribute, children, name, next } from "../../tree"
 
 import type { Cursor, ModelInput as Input } from "../../tree"
 
-export type Frame = {
-    next: Cursor,
-    sequential: bool,
-    available: bool
-}
+export type Frame = { next: Cursor, sequential: bool, available: bool }
 
-export type Finding = Cursor & {
-    message: string
-}
+export type Finding = Cursor & { message: string }
 
 export type Output = Finding?
 
@@ -23,11 +17,7 @@ export default function (in: Input): Output {
     const finding: Cursor? = null
 
     return loop({
-        frame: {
-            next: in.first,
-            sequential: true,
-            available: false
-        },
+        frame: { next: in.first, sequential: true, available: false },
         parents,
         finding,
         done: false
@@ -44,10 +34,7 @@ export default function (in: Input): Output {
                     state.parents = state.parents.pop().value
                 }
             } else {
-                const visit = {
-                    tree,
-                    node
-                }
+                const visit = { tree, node }
 
                 const tag = name(visit)
                 const is_loop = tag == loop_tag
@@ -64,11 +51,13 @@ export default function (in: Input): Output {
                             key: argument_attribute
                         }).is_not_null
 
-                        if (!has_input && attribute({
-                            tree,
-                            node: call,
-                            key: function_attribute
-                        }).is_not_null) {
+                        if (
+                            !has_input && attribute({
+                                tree,
+                                node: call,
+                                key: function_attribute
+                            }).is_not_null
+                        ) {
                             state.finding = call
                         }
                     }
@@ -76,19 +65,14 @@ export default function (in: Input): Output {
                     state.frame.available = state.frame.sequential
                 } else {
                     state.frame.available = state.frame.sequential && tag == task_tag &&
-                        attribute({
-                            ...visit,
-                            key: output_attribute
-                        }).is_not_null
+                        attribute({ ...visit, key: output_attribute }).is_not_null
 
                     const nested = children(visit)
 
                     if (nested.rows.is_not_empty || nested.head.is_not_zero) {
                         const remaining = state.frame.next
 
-                        if (
-                            remaining.rows.is_not_empty || remaining.head.is_not_zero
-                        ) {
+                        if (remaining.rows.is_not_empty || remaining.head.is_not_zero) {
                             state.parents = state.parents.push(state.frame).value
                         }
 

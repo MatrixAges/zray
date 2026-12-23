@@ -19,43 +19,24 @@ import pipelineSymbol from "./symbol"
 
 import type { Context } from "./model"
 
-export type Input = {
-    context: Context,
-    node: u64,
-    declared: bool
-}
+export type Input = { context: Context, node: u64, declared: bool }
 
-export type Output = {
-    handled: bool,
-    type_id?: u32,
-    list_depth: u32
-}
+export type Output = { handled: bool, type_id?: u32, list_depth: u32 }
 
 export default function (in: Input): Output {
     const state = in.context.state
     const source = in.context.source
     const node = source.tree.nodes[in.node]
 
-    const binding = injected({
-        local: state.local,
-        source,
-        node: in.node
-    })
+    const binding = injected({ local: state.local, source, node: in.node })
 
     if (binding.unit) {
-        return {
-            handled: true,
-            type_id: scalar_void,
-            list_depth: 0
-        }
+        return { handled: true, type_id: scalar_void, list_depth: 0 }
     }
 
     const symbol = match {
         in.context.pipeline.is_not_null && node.kind == ExprKind.Identifier =>
-            pipelineSymbol({
-                context: in.context,
-                node: in.node
-            }),
+            pipelineSymbol({ context: in.context, node: in.node }),
         _ => match {
             binding.symbol.is_not_null => binding.symbol,
             node.kind == ExprKind.Identifier => lookup({
@@ -79,10 +60,7 @@ export default function (in: Input): Output {
                 in.declared => state.local.symbols.types[symbol],
                 _ => typeOf({
                     facts: state.local.refinement.facts,
-                    tables: {
-                        base: state.types.context.base,
-                        delta: state.types.delta
-                    },
+                    tables: { base: state.types.context.base, delta: state.types.delta },
                     type_id: state.local.symbols.types[symbol],
                     symbol
                 })
@@ -122,20 +100,13 @@ export default function (in: Input): Output {
     }
 
     if (node.kind == ExprKind.Char) {
-        return {
-            handled: true,
-            type_id: scalar_u8,
-            list_depth: 0
-        }
+        return { handled: true, type_id: scalar_u8, list_depth: 0 }
     }
 
     if (node.kind == ExprKind.Call) {
         return {
             handled: true,
-            type_id: call({
-                context: in.context,
-                callee: node.first
-            }),
+            type_id: call({ context: in.context, callee: node.first }),
             list_depth: 0
         }
     }
@@ -160,11 +131,7 @@ export default function (in: Input): Output {
         })
 
         if (type_id.found) {
-            return {
-                handled: true,
-                type_id: type_id.id,
-                list_depth: 0
-            }
+            return { handled: true, type_id: type_id.id, list_depth: 0 }
         }
     }
 
@@ -178,11 +145,7 @@ export default function (in: Input): Output {
             index: node.first
         }).text
 
-        const name = readName({
-            source,
-            kind: NameKind.Expression,
-            index: in.node
-        }).text
+        const name = readName({ source, kind: NameKind.Expression, index: in.node }).text
 
         const missing: u32? = null
 
@@ -209,17 +172,9 @@ export default function (in: Input): Output {
         })
 
         if (found.type_id.is_not_null) {
-            return {
-                handled: true,
-                type_id: found.type_id,
-                list_depth: 0
-            }
+            return { handled: true, type_id: found.type_id, list_depth: 0 }
         }
     }
 
-    return {
-        handled: false,
-        type_id: null,
-        list_depth: 0
-    }
+    return { handled: false, type_id: null, list_depth: 0 }
 }

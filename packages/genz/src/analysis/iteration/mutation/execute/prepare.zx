@@ -26,19 +26,10 @@ export default function (in: Input): Output {
     }
 
     if (value.is_null) {
-        return {
-            emit,
-            request: {
-                cursor,
-                child: target_id
-            }
-        }
+        return { emit, request: { cursor, child: target_id } }
     }
 
-    const bound_res = bindOperand({
-        emit,
-        value
-    })
+    const bound_res = bindOperand({ emit, value })
 
     const bound = bound_res.binding
 
@@ -80,13 +71,7 @@ export default function (in: Input): Output {
 
         return {
             emit: bound_res.emit,
-            request: {
-                cursor: {
-                    ...cursor,
-                    target: bound
-                },
-                child
-            }
+            request: { cursor: { ...cursor, target: bound }, child }
         }
     }
 
@@ -94,20 +79,13 @@ export default function (in: Input): Output {
         return {
             emit: bound_res.emit,
             request: {
-                cursor: {
-                    ...cursor,
-                    index: bound
-                },
+                cursor: { ...cursor, index: bound },
                 child: extraSecond(expressions, row)
             }
         }
     }
 
-    const blank: Binding = {
-        name: [],
-        value: 0,
-        reference: 0
-    }
+    const blank: Binding = { name: [], value: 0, reference: 0 }
 
     const list_type = expressions.types[target_id]
 
@@ -118,10 +96,7 @@ export default function (in: Input): Output {
     })
 
     const result_res = match mode {
-        Mode.Update => ({
-            state: list_res.state,
-            id: 0
-        }),
+        Mode.Update => ({ state: list_res.state, id: 0 }),
         _ => lowerType({
             state: list_res.state,
             type_id: expressions.types[row],

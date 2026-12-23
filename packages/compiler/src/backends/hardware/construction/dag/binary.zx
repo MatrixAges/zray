@@ -58,11 +58,7 @@ export default function (in: Input): Output {
     const res_width: u16 = is_bool ? 1 : l_entry.node.width
 
     if (l_entry.wide.is_not_null && r_entry.wide.is_not_null) {
-        const folded = fold({
-            op,
-            left: l_entry.wide,
-            right: r_entry.wide
-        })
+        const folded = fold({ op, left: l_entry.wide, right: r_entry.wide })
 
         if (folded.is_not_null) {
             return constant({
@@ -123,10 +119,7 @@ export default function (in: Input): Output {
     const existing = cur_builder.table.get(key)
 
     if (existing.is_not_null) {
-        return {
-            builder: cur_builder,
-            id: existing
-        }
+        return { builder: cur_builder, id: existing }
     }
 
     const [nodes, id] = cur_builder.nodes.append({
@@ -146,11 +139,7 @@ export default function (in: Input): Output {
     })
 
     return {
-        builder: {
-            ...cur_builder,
-            nodes,
-            table: cur_builder.table.set(key, id).value
-        },
+        builder: { ...cur_builder, nodes, table: cur_builder.table.set(key, id).value },
         id
     }
 }

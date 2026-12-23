@@ -6,26 +6,16 @@
     <If on={$in.target.unchecked_load16}>
         <Call
             fn="load16"
-            in={{
-                emit: $in.emit,
-                shared: $in.target.shared,
-                value: $in.value
-            }}
+            in={{ emit: $in.emit, shared: $in.target.shared, value: $in.value }}
         />
 
         <Call
             fn="@/ast/statements/published"
-            in={[
-                $ctx.load16.root,
-                0
-            ]}
+            in={[$ctx.load16.root, 0]}
         />
 
         <Return
-            value={{
-                ...$ctx.published,
-                emit: $ctx.load16.emit
-            }}
+            value={{ ...$ctx.published, emit: $ctx.load16.emit }}
         />
     </If>
 
@@ -63,16 +53,10 @@
 
     <Call
         fn="@/ast/statements/published"
-        in={[
-            $ctx.execute.root,
-            0
-        ]}
+        in={[$ctx.execute.root, 0]}
     />
 
     <Return
-        value={{
-            ...$ctx.published,
-            emit: $ctx.execute.emit
-        }}
+        value={{ ...$ctx.published, emit: $ctx.execute.emit }}
     />
 </Module>

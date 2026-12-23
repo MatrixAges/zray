@@ -29,20 +29,13 @@ export type Input = {
     span: Span
 }
 
-export type Output = {
-    expressions: Expressions,
-    diagnostic: Diagnostic,
-    value: u32
-}
+export type Output = { expressions: Expressions, diagnostic: Diagnostic, value: u32 }
 
 export default function (in: Input): Output {
     const type_id = in.expressions.types[in.target]
     const tables = in.tables
 
-    const target = row({
-        tables,
-        id: type_id
-    })
+    const target = row({ tables, id: type_id })
 
     const is_system_len =
         target.kind == Kind.AlignedSlice || target.kind == Kind.PageRegion
@@ -77,11 +70,7 @@ export default function (in: Input): Output {
             value: in.target
         })
 
-        return {
-            expressions: result.table,
-            diagnostic: in.diagnostic,
-            value: result.id
-        }
+        return { expressions: result.table, diagnostic: in.diagnostic, value: result.id }
     }
 
     if (target.kind != Kind.Object && target.kind != Kind.TaggedUnion) {
@@ -203,9 +192,5 @@ export default function (in: Input): Output {
         _ => result
     }
 
-    return {
-        expressions: refined.table,
-        diagnostic: in.diagnostic,
-        value: refined.id
-    }
+    return { expressions: refined.table, diagnostic: in.diagnostic, value: refined.id }
 }

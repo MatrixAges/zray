@@ -4,10 +4,7 @@ import { Kind } from "core/type_table/model"
 
 import type { Layout, Types } from "./model"
 
-export type Input = {
-    types: Types,
-    counts: u32[]
-}
+export type Input = { types: Types, counts: u32[] }
 
 export type Output = Layout
 
@@ -76,9 +73,7 @@ export default function (in: Input): Output {
             current.unwrapped[current.index] =
                 match {
                     target == Kind.Optional => current.unwrapped[first],
-                    _ => integers.narrow(
-                        current.index
-                    )
+                    _ => integers.narrow(current.index)
                 }
             current.index += 1
         }

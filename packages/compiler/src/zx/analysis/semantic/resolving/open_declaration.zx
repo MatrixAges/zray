@@ -29,10 +29,7 @@ export type Output = State
 export default function (in: Input): Output {
     const { declared, name, head } = in
 
-    const value = node({
-        source: in.state.context.source,
-        reference: declared.value
-    })
+    const value = node({ source: in.state.context.source, reference: declared.value })
 
     const is_c_extern = declared.c_extern
     const is_enum = value.kind == NodeKind.Enumeration
@@ -50,10 +47,7 @@ export default function (in: Input): Output {
     }
 
     const c_label = match {
-        is_c_extern => strings.join("", [
-            c_abi_label_prefix,
-            declared.name.text
-        ]),
+        is_c_extern => strings.join("", [c_abi_label_prefix, declared.name.text]),
         _ => ""
     }
 
@@ -85,10 +79,7 @@ export default function (in: Input): Output {
             kind: is_tagged ? Kind.TaggedUnion : Kind.Object,
             label: is_tagged ? declared.name.text : ""
         }),
-        _ => {
-            state: in.state,
-            id: 0
-        }
+        _ => { state: in.state, id: 0 }
     }
 
     const shell_id: u32? = is_shell ? reserved.id : null
@@ -146,10 +137,7 @@ export default function (in: Input): Output {
                 second: 0,
                 label: declared.name.text,
                 children: [],
-                fields: {
-                    names: [],
-                    types: []
-                },
+                fields: { names: [], types: [] },
                 names: []
             }
         })
@@ -162,11 +150,7 @@ export default function (in: Input): Output {
     if (is_tagged || is_recursive_object) {
         const body_frame = frame({
             operation: is_tagged ? Operation.TaggedUnion : Operation.Object,
-            name: {
-                text: "",
-                start: 0,
-                end: 0
-            },
+            name: { text: "", start: 0, end: 0 },
             reference: declared.value
         })
 
@@ -207,11 +191,7 @@ export default function (in: Input): Output {
 
     const child = frame({
         operation: Operation.Node,
-        name: {
-            text: "",
-            start: 0,
-            end: 0
-        },
+        name: { text: "", start: 0, end: 0 },
         reference: target_ref
     })
 

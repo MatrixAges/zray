@@ -1,7 +1,4 @@
-export type Input = {
-    left: u64[],
-    right: u64[]
-}
+export type Input = { left: u64[], right: u64[] }
 
 export type Output = bool
 
@@ -10,10 +7,7 @@ export default function (in: Input): Output {
         return false
     }
 
-    return loop({
-        index: 0,
-        equal: true
-    }, {
+    return loop({ index: 0, equal: true }, {
         while: state => state.equal && state.index < in.left.length,
         next: state => {
             state.equal = in.left[state.index] == in.right[state.index]

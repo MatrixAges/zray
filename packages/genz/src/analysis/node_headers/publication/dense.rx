@@ -4,9 +4,7 @@
 
     <Args
         in={Dense.Publication}
-        out={{
-            emit: Emit.EmitState
-        }}
+        out={{ emit: Emit.EmitState }}
     />
 
     <Task name="publish_expr" out={$ctx.emitPublish}>
@@ -40,10 +38,7 @@
 
     <Call
         fn="@/ast/rows/effects"
-        in={[
-            $in.serial,
-            $in.uses_allocator
-        ]}
+        in={[$in.serial, $in.uses_allocator]}
     />
 
     <Task name="publish_effects" out={$ctx.emitPublish}>
@@ -51,16 +46,12 @@
             fn="@/analysis/lower_state/emit.emitPublish"
             in={{
                 state: $ctx.statement_row.emit,
-                publication: {
-                    effects: $ctx.effects
-                }
+                publication: { effects: $ctx.effects }
             }}
         />
     </Task>
 
     <Return
-        value={{
-            emit: $ctx.task.publish_effects.state
-        }}
+        value={{ emit: $ctx.task.publish_effects.state }}
     />
 </Module>

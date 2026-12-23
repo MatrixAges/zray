@@ -15,15 +15,9 @@ export type Input = {
 export type Output = Diagnostic
 
 export default function (in: Input): Output {
-    const tables = {
-        base: in.types.context.base,
-        delta: in.types.delta
-    }
+    const tables = { base: in.types.context.base, delta: in.types.delta }
 
-    const input_check = containsCapability({
-        tables,
-        id: in.input_type
-    })
+    const input_check = containsCapability({ tables, id: in.input_type })
 
     if (input_check.invalid_container) {
         return {
@@ -35,10 +29,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const output_check = containsCapability({
-        tables,
-        id: in.output_type
-    })
+    const output_check = containsCapability({ tables, id: in.output_type })
 
     if (output_check.invalid_container) {
         return {

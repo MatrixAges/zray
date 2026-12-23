@@ -8,56 +8,24 @@ import { tail_capture } from "./const"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const tail = path({
-        state: in.tree.ast.context,
-        path: [
-            context_name,
-            tail_name
-        ]
-    })
+    const tail = path({ state: in.tree.ast.context, path: [context_name, tail_name] })
 
-    const next = path({
-        state: tail.state,
-        path: [
-            tail_capture,
-            next_name
-        ]
-    })
+    const next = path({ state: tail.state, path: [tail_capture, next_name] })
 
-    const task = path({
-        state: next.state,
-        path: [task_capture]
-    })
+    const task = path({ state: next.state, path: [task_capture] })
 
     const scope = open(in.tree.ast.statements)
 
-    const assigned = assignment({
-        state: scope.state,
-        target: next.id,
-        value: task.id
-    })
+    const assigned = assignment({ state: scope.state, target: next.id, value: task.id })
 
     const yes = close(assigned)
 
-    const head = path({
-        state: task.state,
-        path: [
-            context_name,
-            head_name
-        ]
-    })
+    const head = path({ state: task.state, path: [context_name, head_name] })
 
-    const empty = assignment({
-        state: yes.state,
-        target: head.id,
-        value: task.id
-    })
+    const empty = assignment({ state: yes.state, target: head.id, value: task.id })
 
     const linked = elseBranch({
-        scope: {
-            ...scope,
-            state: empty
-        },
+        scope: { ...scope, state: empty },
         condition: tail.id,
         capture: tail_capture.bytes,
         yes_first: yes.first,

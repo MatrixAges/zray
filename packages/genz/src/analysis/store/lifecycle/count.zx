@@ -20,15 +20,9 @@ export default function (in: Input): Output {
         _ => in.statements
     }
 
-    const count_type = primitive({
-        state: in.context,
-        value: Primitive.Usize
-    })
+    const count_type = primitive({ state: in.context, value: Primitive.Usize })
 
-    const zero = integer({
-        state: count_type.state,
-        value: 0
-    })
+    const zero = integer({ state: count_type.state, value: 0 })
 
     const declared = binding({
         state: prepared,
@@ -38,24 +32,13 @@ export default function (in: Input): Output {
         mutable: count.is_not_zero
     })
 
-    const work: Work = {
-        context: zero.state,
-        statements: declared,
-        index: 0
-    }
+    const work: Work = { context: zero.state, statements: declared, index: 0 }
 
     const result = loop(work, {
         while: current =>
             current.index < count && current.context.valid && current.statements.valid,
-        next: current => { current = item({
-            work: current,
-            changes
-        }) }
+        next: current => { current = item({ work: current, changes }) }
     })
 
-    return {
-        ...in,
-        context: result.context,
-        statements: result.statements
-    }
+    return { ...in, context: result.context, statements: result.statements }
 }

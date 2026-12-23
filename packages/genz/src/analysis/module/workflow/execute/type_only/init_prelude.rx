@@ -8,19 +8,13 @@
 
     <If on={!$ctx.emit_standard.valid}>
         <Return
-            value={{
-                ast: $ctx.emit_standard.ast,
-                valid: false
-            }}
+            value={{ ast: $ctx.emit_standard.ast, valid: false }}
         />
     </If>
 
     <If on={!$in.local || $in.native_modules.is_empty}>
         <Return
-            value={{
-                ast: $ctx.emit_standard.ast,
-                valid: true
-            }}
+            value={{ ast: $ctx.emit_standard.ast, valid: true }}
         />
     </If>
 
@@ -37,10 +31,7 @@
 
     <Call
         fn="commit_imports"
-        in={{
-            ast: $ctx.emit_standard.ast,
-            imports: $ctx.build
-        }}
+        in={{ ast: $ctx.emit_standard.ast, imports: $ctx.build }}
     />
 
     <Return value={$ctx.commit_imports} />

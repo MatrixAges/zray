@@ -6,9 +6,7 @@ import { Status } from "./model"
 
 import type { Input, Result } from "./model"
 
-export type Output = Result & {
-    completed: u64
-}
+export type Output = Result & { completed: u64 }
 
 export default function (in: Input): Output {
     const { ranked, targets, initial_marks } = in
@@ -57,10 +55,7 @@ export default function (in: Input): Output {
                 const frame = s.nodes.length - 1
                 const owner = s.nodes[frame]
                 const edge = s.cursors[frame]
-                const length = count([
-                    targets,
-                    owner
-                ])
+                const length = count([targets, owner])
 
                 if (edge == length) {
                     s.marks = s.marks.with(owner, finished)
@@ -77,11 +72,7 @@ export default function (in: Input): Output {
                         }
                     }
                 } else {
-                    const target = edgeTarget([
-                        targets,
-                        owner,
-                        edge
-                    ])
+                    const target = edgeTarget([targets, owner, edge])
                     const mark = s.marks[target]
                     const revisit = mark == finished
                     const check_depth = ranked || !revisit

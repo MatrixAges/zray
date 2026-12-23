@@ -27,10 +27,7 @@ export default function (in: Input): Output {
     })
 
     const executed = evaluate({
-        state: {
-            context: appended.state,
-            body: in.body
-        },
+        state: { context: appended.state, body: in.body },
         value: appended.id,
         discard: false
     })
@@ -41,27 +38,17 @@ export default function (in: Input): Output {
         name: items_field.bytes
     })
 
-    const owned = boolean({
-        state: items.state,
-        value: true
-    })
+    const owned = boolean({ state: items.state, value: true })
 
     const list = view({
-        state: {
-            ...in,
-            context: owned.state,
-            body: executed.body
-        },
+        state: { ...in, context: owned.state, body: executed.body },
         owner: in.owner,
         items: items.id,
         owned: owned.id
     })
 
     if (in.source.mode == Mode.Append) {
-        const u32_type = primitive({
-            state: list.context,
-            value: Primitive.U32
-        })
+        const u32_type = primitive({ state: list.context, value: Primitive.U32 })
 
         const casted = builtin({
             state: u32_type.state,
@@ -72,40 +59,20 @@ export default function (in: Input): Output {
         const typed_index = builtin({
             state: casted.state,
             name: Builtin.As,
-            arguments: [
-                u32_type.id,
-                casted.id
-            ]
+            arguments: [u32_type.id, casted.id]
         })
 
         const result = tuple({
             state: typed_index.state,
-            values: [
-                list.root,
-                typed_index.id
-            ]
+            values: [list.root, typed_index.id]
         })
 
-        return {
-            ...list,
-            context: result.state,
-            root: result.id
-        }
+        return { ...list, context: result.state, root: result.id }
     }
 
     const empty = unit(list.context)
 
-    const result = tuple({
-        state: empty.state,
-        values: [
-            list.root,
-            empty.id
-        ]
-    })
+    const result = tuple({ state: empty.state, values: [list.root, empty.id] })
 
-    return {
-        ...list,
-        context: result.state,
-        root: result.id
-    }
+    return { ...list, context: result.state, root: result.id }
 }

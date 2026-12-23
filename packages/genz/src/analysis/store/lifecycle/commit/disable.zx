@@ -12,10 +12,7 @@ export default function (in: Input): Output {
         name: release_disabled_name.bytes
     })
 
-    const value = boolean({
-        state: target.state,
-        value: true
-    })
+    const value = boolean({ state: target.state, value: true })
 
     const disabled = assignment({
         state: in.statements,
@@ -23,9 +20,5 @@ export default function (in: Input): Output {
         value: value.id
     })
 
-    return {
-        ...in,
-        context: value.state,
-        statements: disabled
-    }
+    return { ...in, context: value.state, statements: disabled }
 }

@@ -35,10 +35,7 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const dst_id = identifier({
-        state: in.context,
-        name: "dst"
-    })
+    const dst_id = identifier({ state: in.context, name: "dst" })
 
     const ft = builtin({
         state: dst_id.state,
@@ -46,17 +43,9 @@ export default function (in: Input): Output {
         arguments: [in.f_id]
     })
 
-    const ti_f = builtin({
-        state: ft.state,
-        name: Builtin.TypeInfo,
-        arguments: [ft.id]
-    })
+    const ti_f = builtin({ state: ft.state, name: Builtin.TypeInfo, arguments: [ft.id] })
 
-    const fn_info = field({
-        state: ti_f.state,
-        target: ti_f.id,
-        name: "fn"
-    })
+    const fn_info = field({ state: ti_f.state, target: ti_f.id, name: "fn" })
 
     const pt_arr = field({
         state: fn_info.state,
@@ -64,50 +53,20 @@ export default function (in: Input): Output {
         name: "param_types"
     })
 
-    const sub0 = subscript({
-        state: pt_arr.state,
-        target: pt_arr.id,
-        index: in.zero
-    })
+    const sub0 = subscript({ state: pt_arr.state, target: pt_arr.id, index: in.zero })
 
-    const p0 = optionalUnwrap({
-        state: sub0.state,
-        value: sub0.id
-    })
+    const p0 = optionalUnwrap({ state: sub0.state, value: sub0.id })
 
-    const sub1 = subscript({
-        state: p0.state,
-        target: pt_arr.id,
-        index: in.one
-    })
+    const sub1 = subscript({ state: p0.state, target: pt_arr.id, index: in.one })
 
-    const p1 = optionalUnwrap({
-        state: sub1.state,
-        value: sub1.id
-    })
+    const p1 = optionalUnwrap({ state: sub1.state, value: sub1.id })
 
-    const rt_raw = field({
-        state: p1.state,
-        target: fn_info.id,
-        name: "return_type"
-    })
+    const rt_raw = field({ state: p1.state, target: fn_info.id, name: "return_type" })
 
-    const rt = optionalUnwrap({
-        state: rt_raw.state,
-        value: rt_raw.id
-    })
+    const rt = optionalUnwrap({ state: rt_raw.state, value: rt_raw.id })
 
-    const l_ptr = text({
-        state: rt.state,
-        kind: K.EnumLiteral,
-        value: "pointer"
-    })
-
-    const l_eu = text({
-        state: l_ptr.state,
-        kind: K.EnumLiteral,
-        value: "error_union"
-    })
+    const l_ptr = text({ state: rt.state, kind: K.EnumLiteral, value: "pointer" })
+    const l_eu = text({ state: l_ptr.state, kind: K.EnumLiteral, value: "error_union" })
 
     const ti_p1 = builtin({
         state: l_eu.state,
@@ -122,22 +81,10 @@ export default function (in: Input): Output {
         right: l_ptr.id
     })
 
-    const is_ptr_ct = comptime({
-        state: is_ptr_raw.state,
-        value: is_ptr_raw.id
-    })
+    const is_ptr_ct = comptime({ state: is_ptr_raw.state, value: is_ptr_raw.id })
 
-    const p1_ptr_f = field({
-        state: is_ptr_ct.state,
-        target: ti_p1.id,
-        name: "pointer"
-    })
-
-    const p1_child = field({
-        state: p1_ptr_f.state,
-        target: p1_ptr_f.id,
-        name: "child"
-    })
+    const p1_ptr_f = field({ state: is_ptr_ct.state, target: ti_p1.id, name: "pointer" })
+    const p1_child = field({ state: p1_ptr_f.state, target: p1_ptr_f.id, name: "child" })
 
     const arg_t_expr = conditional({
         state: p1_child.state,
@@ -159,10 +106,7 @@ export default function (in: Input): Output {
         right: l_eu.id
     })
 
-    const is_err_ct = comptime({
-        state: is_err_raw.state,
-        value: is_err_raw.id
-    })
+    const is_err_ct = comptime({ state: is_err_raw.state, value: is_err_raw.id })
 
     const is_arena_raw = binary({
         state: is_err_ct.state,
@@ -171,10 +115,7 @@ export default function (in: Input): Output {
         right: in.alloc_t
     })
 
-    const is_arena_ct = comptime({
-        state: is_arena_raw.state,
-        value: is_arena_raw.id
-    })
+    const is_arena_ct = comptime({ state: is_arena_raw.state, value: is_arena_raw.id })
 
     return {
         context: is_arena_ct.state,

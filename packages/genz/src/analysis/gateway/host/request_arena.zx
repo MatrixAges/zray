@@ -31,10 +31,7 @@ import path from "./path"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const raw_ctx_val = optionalUnwrap({
-        state: in.context,
-        value: in.symbols.raw_ctx
-    })
+    const raw_ctx_val = optionalUnwrap({ state: in.context, value: in.symbols.raw_ctx })
 
     const aligned_ctx = builtin({
         state: raw_ctx_val.state,
@@ -49,28 +46,16 @@ export default function (in: Input): Output {
     })
 
     const with_ctx = binding({
-        node: {
-            state: {
-                ...in,
-                context: casted_ctx.state
-            },
-            id: casted_ctx.id
-        },
+        node: { state: { ...in, context: casted_ctx.state }, id: casted_ctx.id },
         name: ctx_name,
         type_expr: in.types.host_context_ptr,
         mutable: false
     })
 
-    const mem_limit = integer({
-        state: with_ctx.context,
-        value: max_request_memory
-    })
+    const mem_limit = integer({ state: with_ctx.context, value: max_request_memory })
 
     const quota_call = call({
-        state: {
-            ...with_ctx,
-            context: mem_limit.state
-        },
+        state: { ...with_ctx, context: mem_limit.state },
         path: [
             application_name,
             zxc_standard_name,
@@ -78,48 +63,27 @@ export default function (in: Input): Output {
             limited_allocator_name,
             init_name
         ],
-        arguments: [
-            in.symbols.scratch_allocator,
-            mem_limit.id
-        ],
+        arguments: [in.symbols.scratch_allocator, mem_limit.id],
         fallible: false
     })
 
-    const with_quota = binding({
-        node: quota_call,
-        name: quota_name,
-        mutable: true
-    })
+    const with_quota = binding({ node: quota_call, name: quota_name, mutable: true })
 
     const release_scope = open(with_quota.statements)
 
     const release_call = evaluate(call({
-        state: {
-            ...with_quota,
-            statements: release_scope.state
-        },
-        path: [
-            ctx_name,
-            state_name,
-            release_retired_name
-        ],
+        state: { ...with_quota, statements: release_scope.state },
+        path: [ctx_name, state_name, release_retired_name],
         arguments: [],
         fallible: false
     }))
 
-    const with_release_defer = deferScope({
-        state: release_call,
-        scope: release_scope
-    })
+    const with_release_defer = deferScope({ state: release_call, scope: release_scope })
 
     const scope_bound = binding({
         node: call({
             state: with_release_defer,
-            path: [
-                ctx_name,
-                state_name,
-                request_name
-            ],
+            path: [ctx_name, state_name, request_name],
             arguments: [],
             fallible: false
         }),
@@ -129,10 +93,7 @@ export default function (in: Input): Output {
 
     const quota_alloc = call({
         state: scope_bound,
-        path: [
-            quota_name,
-            allocator_fn_name
-        ],
+        path: [quota_name, allocator_fn_name],
         arguments: [],
         fallible: false
     })
@@ -149,13 +110,7 @@ export default function (in: Input): Output {
         fallible: false
     })
 
-    const scope_arena = path({
-        state: req_arena.state,
-        path: [
-            scope_name,
-            arena_name
-        ]
-    })
+    const scope_arena = path({ state: req_arena.state, path: [scope_name, arena_name] })
 
     const assigned_arena: Input = {
         ...scope_arena.state,
@@ -169,15 +124,8 @@ export default function (in: Input): Output {
     const cleanup_scope = open(assigned_arena.statements)
 
     const gpa_val = path({
-        state: {
-            ...assigned_arena,
-            statements: cleanup_scope.state
-        },
-        path: [
-            ctx_name,
-            init_name,
-            gpa_name
-        ]
+        state: { ...assigned_arena, statements: cleanup_scope.state },
+        path: [ctx_name, init_name, gpa_name]
     })
 
     const empty_arena = call({
@@ -194,10 +142,7 @@ export default function (in: Input): Output {
 
     const cleanup_arena = path({
         state: empty_arena.state,
-        path: [
-            scope_name,
-            arena_name
-        ]
+        path: [scope_name, arena_name]
     })
 
     const reset_arena: Input = {
@@ -211,16 +156,10 @@ export default function (in: Input): Output {
 
     const scope_deinit = evaluate(call({
         state: reset_arena,
-        path: [
-            scope_name,
-            deinit_name
-        ],
+        path: [scope_name, deinit_name],
         arguments: [],
         fallible: false
     }))
 
-    return deferScope({
-        state: scope_deinit,
-        scope: cleanup_scope
-    })
+    return deferScope({ state: scope_deinit, scope: cleanup_scope })
 }

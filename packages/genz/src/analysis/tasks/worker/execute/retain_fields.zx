@@ -2,20 +2,14 @@ import type { Columns } from "@/ast/fields"
 
 export type Input = [Columns, u64]
 
-export type Output = {
-    fields: Columns,
-    captures: u8[][]
-}
+export type Output = { fields: Columns, captures: u8[][] }
 
 export default function (in: Input): Output {
     const [fields, capture_offset] = in
 
     const captures: u8[][] = []
 
-    const retained = loop({
-        row: capture_offset,
-        captures
-    }, {
+    const retained = loop({ row: capture_offset, captures }, {
         while: state => state.row < fields.name.length,
         next: state => {
             state.captures = state.captures.push(fields.name[state.row]).value
@@ -23,8 +17,5 @@ export default function (in: Input): Output {
         }
     })
 
-    return {
-        fields,
-        captures: retained.captures
-    }
+    return { fields, captures: retained.captures }
 }

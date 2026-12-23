@@ -30,20 +30,11 @@ import failure from "./failure"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const returned_type = primitive({
-        state: in.tree.ast.context,
-        value: P.U32
-    })
+    const returned_type = primitive({ state: in.tree.ast.context, value: P.U32 })
 
-    const running = path({
-        state: returned_type.state,
-        path: [executing_name]
-    })
+    const running = path({ state: returned_type.state, path: [executing_name] })
 
-    const busy = integer({
-        state: running.state,
-        value: busy_code
-    })
+    const busy = integer({ state: running.state, value: busy_code })
 
     const busy_guard = guard({
         state: in.tree.ast.statements,
@@ -51,16 +42,9 @@ export default function (in: Input): Output {
         value: busy.id
     })
 
-    const ready = path({
-        state: busy.state,
-        path: [ready_name]
-    })
+    const ready = path({ state: busy.state, path: [ready_name] })
 
-    const missing = unary({
-        state: ready.state,
-        operator: U.Not,
-        operand: ready.id
-    })
+    const missing = unary({ state: ready.state, operator: U.Not, operand: ready.id })
 
     const missing_scope_opened = open(busy_guard)
 
@@ -72,10 +56,7 @@ export default function (in: Input): Output {
         value: input_not_prepared.bytes
     })
 
-    const result_value = path({
-        state: message.state,
-        path: [result_name]
-    })
+    const result_value = path({ state: message.state, path: [result_name] })
 
     const message_assigned = assignment({
         state: missing_scope_opened.state,
@@ -83,10 +64,7 @@ export default function (in: Input): Output {
         value: message.id
     })
 
-    const failure_code_node = integer({
-        state: result_value.state,
-        value: failure_code
-    })
+    const failure_code_node = integer({ state: result_value.state, value: failure_code })
 
     const missing_return = result({
         state: message_assigned,
@@ -94,34 +72,15 @@ export default function (in: Input): Output {
     })
 
     const missing_guard = branch({
-        scope: {
-            ...missing_scope,
-            state: missing_return
-        },
+        scope: { ...missing_scope, state: missing_return },
         condition: missing.id
     })
 
-    const no = boolean({
-        state: failure_code_node.state,
-        value: false
-    })
+    const no = boolean({ state: failure_code_node.state, value: false })
+    const yes = boolean({ state: no.state, value: true })
 
-    const yes = boolean({
-        state: no.state,
-        value: true
-    })
-
-    const consumed = assignment({
-        state: missing_guard,
-        target: ready.id,
-        value: no.id
-    })
-
-    const entered = assignment({
-        state: consumed,
-        target: running.id,
-        value: yes.id
-    })
+    const consumed = assignment({ state: missing_guard, target: ready.id, value: no.id })
+    const entered = assignment({ state: consumed, target: running.id, value: yes.id })
 
     const executing_scope_opened = open(entered)
 
@@ -179,15 +138,9 @@ export default function (in: Input): Output {
         discard: false
     })
 
-    const success = integer({
-        state: caught.state.tree.ast.context,
-        value: success_code
-    })
+    const success = integer({ state: caught.state.tree.ast.context, value: success_code })
 
-    const returned = result({
-        state: executed,
-        value: success.id
-    })
+    const returned = result({ state: executed, value: success.id })
 
     const declared = method({
         state: {
@@ -203,8 +156,5 @@ export default function (in: Input): Output {
         abi_export: true
     })
 
-    return {
-        ...caught.state,
-        tree: declared
-    }
+    return { ...caught.state, tree: declared }
 }

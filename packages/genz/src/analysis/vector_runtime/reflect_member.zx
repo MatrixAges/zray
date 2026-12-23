@@ -26,11 +26,7 @@ export default function (in: Input): Output {
         name: in.field_name.bytes
     })
 
-    const no = field({
-        state: yes.state,
-        target: in.array,
-        name: in.field_name.bytes
-    })
+    const no = field({ state: yes.state, target: in.array, name: in.field_name.bytes })
 
     const value = conditional({
         state: no.state,
@@ -44,11 +40,7 @@ export default function (in: Input): Output {
     return addFn({
         state: { ...in.rows, context: body },
         name: in.name,
-        params: [{
-            name: "V",
-            value: parameter,
-            comptime_parameter: true
-        }],
+        params: [{ name: "V", value: parameter, comptime_parameter: true }],
         return_type: in.return_type,
         body_start: start,
         body_count: 1,

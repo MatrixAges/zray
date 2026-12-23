@@ -21,11 +21,7 @@ export type Input = {
     state: State
 }
 
-export type Output = {
-    state: State,
-    adapter?: ResolvedAdapter,
-    diagnostic?: Diagnostic
-}
+export type Output = { state: State, adapter?: ResolvedAdapter, diagnostic?: Diagnostic }
 
 export default function (in: Input): Output {
     const { source, decl, name, state } = in
@@ -46,13 +42,12 @@ export default function (in: Input): Output {
         })
     }
 
-    if (containsCapability({
-        tables: {
-            base: state.context.base,
-            delta: state.delta
-        },
-        id: entity_type
-    }).has_capability) {
+    if (
+        containsCapability({
+            tables: { base: state.context.base, delta: state.delta },
+            id: entity_type
+        }).has_capability
+    ) {
         return err(state, {
             code: "capability",
             start: decl.span.start,
@@ -63,10 +58,7 @@ export default function (in: Input): Output {
 
     if (
         containsNativeRef({
-            tables: {
-                base: state.context.base,
-                delta: state.delta
-            },
+            tables: { base: state.context.base, delta: state.delta },
             id: entity_type,
             native_references: true
         })

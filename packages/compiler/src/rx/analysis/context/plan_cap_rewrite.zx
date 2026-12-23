@@ -17,19 +17,14 @@ export type Input = PlanInput
 
 export type Output = PlanOutput
 
-export type CapStepTarget = {
-    kind: Kind,
-    item: u32
-}
+export type CapStepTarget = { kind: Kind, item: u32 }
 
 export default function (in: Input): Output {
-    const init_frames: CapFrame[] = [
-        {
-            next_idx: in.root.first,
-            end_idx: in.root.first + in.root.count,
-            saved_providers: 0
-        }
-    ]
+    const init_frames: CapFrame[] = [{
+        next_idx: in.root.first,
+        end_idx: in.root.first + in.root.count,
+        saved_providers: 0
+    }]
 
     const empty_active: ActiveProvider[] = []
     const empty_clones: CloneSpec[] = []
@@ -72,10 +67,7 @@ export default function (in: Input): Output {
                         saved_providers: top.saved_providers
                     }).value
 
-                    st = stepCapItem(in, st, {
-                        kind,
-                        item
-                    })
+                    st = stepCapItem(in, st, { kind, item })
                 }
             }
         },
@@ -90,17 +82,9 @@ export default function (in: Input): Output {
     })
 }
 
-function stepCapItem(
-    src: Input,
-    st: CapScanState,
-    target: CapStepTarget
-): CapScanState {
+function stepCapItem(src: Input, st: CapScanState, target: CapStepTarget): CapScanState {
     return match target.kind {
-        Kind.Call => stepCapCall({
-            src,
-            st,
-            item: target.item
-        }),
+        Kind.Call => stepCapCall({ src, st, item: target.item }),
         Kind.Task => {
             ...st,
             frames: pushUnitFrame(
@@ -139,13 +123,8 @@ function stepCapItem(
     }
 }
 
-function truncateProviders(
-    items: ActiveProvider[],
-    target_len: u64
-): ActiveProvider[] {
-    return loop({
-        arr: items
-    }, {
+function truncateProviders(items: ActiveProvider[], target_len: u64): ActiveProvider[] {
+    return loop({ arr: items }, {
         while: c => c.arr.length > target_len,
         next: c => {
             c.arr = c.arr.pop().value
@@ -154,11 +133,7 @@ function truncateProviders(
     })
 }
 
-function pushUnitFrame(
-    frames: CapFrame[],
-    body: Unit,
-    saved_providers: u64
-): CapFrame[] {
+function pushUnitFrame(frames: CapFrame[], body: Unit, saved_providers: u64): CapFrame[] {
     return frames.push({
         next_idx: body.first,
         end_idx: body.first + body.count,
@@ -167,10 +142,7 @@ function pushUnitFrame(
 }
 
 function pushSelectionCases(args: PushCapCasesArgs): CapFrame[] {
-    return loop({
-        frames: args.frames,
-        rem: args.count
-    }, {
+    return loop({ frames: args.frames, rem: args.count }, {
         while: c => c.rem.is_positive,
         next: c => {
             const idx = args.start + c.rem - 1

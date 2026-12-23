@@ -16,11 +16,7 @@ export type TypeEdges = {
     field_types: u32[]
 }
 
-export type Signature = {
-    types: TypeEdges,
-    input: u32,
-    output: u32
-}
+export type Signature = { types: TypeEdges, input: u32, output: u32 }
 
 export type Input = Signature?
 
@@ -45,10 +41,7 @@ export default function (in: Input): Output {
 
     const last = input > output ? input : output
 
-    const reference = loop({
-        index: 0,
-        found: false
-    }, {
+    const reference = loop({ index: 0, found: false }, {
         while: state => !state.found && state.index <= last,
         next: state => {
             state.found = types.kinds[state.index] == kind_native_reference
@@ -63,11 +56,7 @@ export default function (in: Input): Output {
 
     const empty: bool[] = []
 
-    return loop({
-        index: 0,
-        marked: empty,
-        found: false
-    }, {
+    return loop({ index: 0, marked: empty, found: false }, {
         while: state => !state.found && state.index <= last,
         next: state => {
             const row = state.index

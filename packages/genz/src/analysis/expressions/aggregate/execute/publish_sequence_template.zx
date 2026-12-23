@@ -11,10 +11,7 @@ import type { Output as Template } from "@/analysis/templates"
 
 export type Input = [EmitState, Template]
 
-export type Output = {
-    emit: EmitState,
-    value: u32
-}
+export type Output = { emit: EmitState, value: u32 }
 
 export default function (in: Input): Output {
     const [emit, output] = in
@@ -35,10 +32,7 @@ export default function (in: Input): Output {
     const published_statements = emitPublish({
         state: published_expressions.state,
         publication: {
-            effects: effects([
-                output.serial,
-                output.uses_allocator
-            ]),
+            effects: effects([output.serial, output.uses_allocator]),
             statement: {
                 source: output.statements,
                 variables: output.variables,
@@ -47,8 +41,5 @@ export default function (in: Input): Output {
         }
     })
 
-    return {
-        emit: published_statements.state,
-        value: output.root
-    }
+    return { emit: published_statements.state, value: output.root }
 }

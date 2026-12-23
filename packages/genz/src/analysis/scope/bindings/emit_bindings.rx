@@ -16,19 +16,12 @@
     <If on={!$in.source.selection.iteration}>
         <Call
             fn="collect"
-            in={[
-                $in.source,
-                $in.selection,
-                $in.prepared
-            ]}
+            in={[$in.source, $in.selection, $in.prepared]}
         />
 
         <Call
             module="collect_bindings"
-            in={{
-                emit: $in.emit,
-                cursor: $ctx.collect
-            }}
+            in={{ emit: $in.emit, cursor: $ctx.collect }}
         />
 
         <Return value={$ctx.collect_bindings} />
@@ -36,19 +29,12 @@
 
     <Call
         fn="iteration"
-        in={[
-            $in.source,
-            $in.selection,
-            $in.prepared
-        ]}
+        in={[$in.source, $in.selection, $in.prepared]}
     />
 
     <Call
         module="iteration_bindings"
-        in={{
-            emit: $in.emit,
-            cursor: $ctx.iteration
-        }}
+        in={{ emit: $in.emit, cursor: $ctx.iteration }}
     />
 
     <Return value={$ctx.iteration_bindings} />

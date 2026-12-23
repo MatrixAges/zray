@@ -3,16 +3,9 @@ import type { EmitState } from "@/analysis/lower_state/emit"
 import type { ExpressionsKind, StatementsKind } from "@/printer/model"
 import type { OriginOutput as Name } from "../../types/state"
 
-export type Facts = {
-    types: Table,
-    selected: bool[],
-    element_storage: bool[]
-}
+export type Facts = { types: Table, selected: bool[], element_storage: bool[] }
 
-export type Write = {
-    target: u32,
-    value: u32
-}
+export type Write = { target: u32, value: u32 }
 
 export type Input = Write & {
     emit: EmitState,
@@ -58,11 +51,7 @@ export type State = {
     valid: bool
 }
 
-export type Prepared = {
-    source: Input,
-    state: State,
-    split: bool
-}
+export type Prepared = { source: Input, state: State, split: bool }
 
 export type Field = {
     state: State,
@@ -73,28 +62,12 @@ export type Field = {
 
 export type Pair = Field.Omit("name")
 
-export type Step = Pair & {
-    type_id: u32,
-    source: Facts
-}
+export type Step = Pair & { type_id: u32, source: Facts }
 
-export type Snapshot = {
-    state: State,
-    value: u32
-}
+export type Snapshot = { state: State, value: u32 }
 
-export type Bound = {
-    state: State,
-    id: u32
-}
+export type Bound = { state: State, id: u32 }
 
-export type Publication = {
-    emit: EmitState,
-    state: State,
-    mark?: Write
-}
+export type Publication = { emit: EmitState, state: State, mark?: Write }
 
-export type Output = {
-    emit: EmitState,
-    count: u32
-}
+export type Output = { emit: EmitState, count: u32 }

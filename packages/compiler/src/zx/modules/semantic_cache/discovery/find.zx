@@ -11,10 +11,7 @@ export type Registry = {
     identities: ReadColumn
 }
 
-export type Input = {
-    registry: Registry,
-    name: string
-}
+export type Input = { registry: Registry, name: string }
 
 export type Output = string?
 
@@ -22,10 +19,7 @@ export default function (in: Input): Output {
     const { registry, name } = in
 
     const selected = select({
-        specifiers: {
-            items: registry.names,
-            length: registry.length
-        },
+        specifiers: { items: registry.names, length: registry.length },
         name,
         check_duplicates: false
     }).first

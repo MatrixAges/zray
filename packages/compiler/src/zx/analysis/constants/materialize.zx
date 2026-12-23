@@ -15,11 +15,7 @@ import type { Span } from "../../frontend/lexer"
 import type { Prepared } from "../analyzer"
 import type { Result } from "../analyzer/expressions"
 
-export type Input = {
-    state: Prepared,
-    value: Literal,
-    span: Span
-}
+export type Input = { state: Prepared, value: Literal, span: Span }
 
 export type Output = Result
 
@@ -28,10 +24,7 @@ export default function (in: Input): Output {
 
     if (value.kind == ExpressionKind.List) {
         const type_row = row({
-            tables: {
-                base: in.state.types.context.base,
-                delta: in.state.types.delta
-            },
+            tables: { base: in.state.types.context.base, delta: in.state.types.delta },
             id: value.type_id
         })
 
@@ -70,10 +63,7 @@ export default function (in: Input): Output {
         })
 
         return {
-            state: {
-                ...in.state,
-                local.expressions: list_appended.table
-            },
+            state: { ...in.state, local.expressions: list_appended.table },
             value: list_appended.id
         }
     }
@@ -86,10 +76,7 @@ export default function (in: Input): Output {
     })
 
     return {
-        state: {
-            ...in.state,
-            local.expressions: appended.table
-        },
+        state: { ...in.state, local.expressions: appended.table },
         value: appended.id
     }
 }
@@ -102,11 +89,7 @@ function appendScalar(spec: {
 }): AppendResult {
     const { table, type_id, span, value } = spec
 
-    const metadata = {
-        type_id,
-        span_start: span.start,
-        span_end: span.end
-    }
+    const metadata = { type_id, span_start: span.start, span_end: span.end }
 
     return match value.kind {
         ExpressionKind.Integer => appendInteger({
@@ -115,21 +98,13 @@ function appendScalar(spec: {
             value: value.integer,
             negative: value.negative
         }),
-        ExpressionKind.Float => appendFloat({
-            table,
-            metadata,
-            value: value.floating
-        }),
+        ExpressionKind.Float => appendFloat({ table, metadata, value: value.floating }),
         ExpressionKind.Boolean => appendBoolean({
             table,
             metadata,
             value: value.boolean
         }),
-        ExpressionKind.String => appendString({
-            table,
-            metadata,
-            value: value.text
-        }),
+        ExpressionKind.String => appendString({ table, metadata, value: value.text }),
         _ => appendEnum({
             table,
             metadata,

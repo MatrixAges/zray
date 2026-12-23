@@ -6,10 +6,7 @@ import type { PopScopeOutput as Output } from "./model"
 
 export default function (in: Input): Output {
     if (in.scope_stack.is_empty) {
-        return {
-            state: in,
-            frame: null
-        }
+        return { state: in, frame: null }
     }
 
     const top = in.scope_stack.length - 1
@@ -41,10 +38,7 @@ export default function (in: Input): Output {
         ScopeKind.Iteration => ({
             ...in,
             scope_stack: next_stack,
-            iteration_stack: trimIterations(
-                in.iteration_stack,
-                frame.iteration_depth
-            )
+            iteration_stack: trimIterations(in.iteration_stack, frame.iteration_depth)
         }),
         ScopeKind.Projected => ({
             ...in,
@@ -65,19 +59,11 @@ export default function (in: Input): Output {
         })
     }
 
-    return {
-        state: next_state,
-        frame: { ...frame, cache: null }
-    }
+    return { state: next_state, frame: { ...frame, cache: null } }
 }
 
-function trimIterations(
-    stack: IterationContext[],
-    depth: u64
-): IterationContext[] {
-    return loop({
-        items: stack
-    }, {
+function trimIterations(stack: IterationContext[], depth: u64): IterationContext[] {
+    return loop({ items: stack }, {
         while: s => s.items.length > depth,
         next: s => {
             s.items = s.items.pop().value

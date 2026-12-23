@@ -8,25 +8,15 @@
     <If on={$ctx.read_purity.is_not_null}>
         <Call
             module="@/zx/ir/canonical/program_pure_check"
-            in={{
-                ...$ctx.read_purity,
-                allow_state_writes: true
-            }}
+            in={{ ...$ctx.read_purity, allow_state_writes: true }}
         />
 
         <Return
-            value={{
-                ...$in,
-                row: $in.row + 1,
-                pure: $ctx.program_pure_check
-            }}
+            value={{ ...$in, row: $in.row + 1, pure: $ctx.program_pure_check }}
         />
     </If>
 
     <Return
-        value={{
-            ...$in,
-            pure: false
-        }}
+        value={{ ...$in, pure: false }}
     />
 </Module>

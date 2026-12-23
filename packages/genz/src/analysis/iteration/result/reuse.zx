@@ -2,11 +2,7 @@ import samePath from "./same_path"
 
 import type { Walk } from "./model"
 
-export type Input = {
-    paths: Walk,
-    owners: u64[],
-    position: u64
-}
+export type Input = { paths: Walk, owners: u64[], position: u64 }
 
 export type Output = u64?
 
@@ -16,10 +12,7 @@ export default function (in: Input): Output {
     const first = paths.path_first[in.position]
     const count = paths.path_count[in.position]
 
-    return loop({
-        index: 0,
-        found
-    }, {
+    return loop({ index: 0, found }, {
         while: current => current.found.is_null && current.index < in.owners.length,
         next: current => {
             const owner = in.owners[current.index]

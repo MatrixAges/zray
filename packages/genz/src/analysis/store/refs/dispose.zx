@@ -47,31 +47,13 @@ export default function (in: Input): Output {
 
     const objects = in.source.objects
 
-    const usize_t = primitive({
-        state: in.context,
-        value: P.Usize
-    })
+    const usize_t = primitive({ state: in.context, value: P.Usize })
 
-    const zero = integer({
-        state: usize_t.state,
-        value: 0
-    })
+    const zero = integer({ state: usize_t.state, value: 0 })
+    const one = integer({ state: zero.state, value: 1 })
+    const no = boolean({ state: one.state, value: false })
 
-    const one = integer({
-        state: zero.state,
-        value: 1
-    })
-
-    const no = boolean({
-        state: one.state,
-        value: false
-    })
-
-    const mono = text({
-        state: no.state,
-        kind: K.EnumLiteral,
-        value: "monotonic"
-    })
+    const mono = text({ state: no.state, kind: K.EnumLiteral, value: "monotonic" })
 
     const count_field = field({
         state: mono.state,
@@ -91,15 +73,8 @@ export default function (in: Input): Output {
         name: arena_name.bytes
     })
 
-    const idx_id = identifier({
-        state: arena.state,
-        name: "idx"
-    })
-
-    const slot_id_node = identifier({
-        state: idx_id.state,
-        name: "slot_id"
-    })
+    const idx_id = identifier({ state: arena.state, name: "idx" })
+    const slot_id_node = identifier({ state: idx_id.state, name: "slot_id" })
 
     const gt_zero = binary({
         state: slot_id_node.state,
@@ -146,11 +121,7 @@ export default function (in: Input): Output {
     })
 
     const cases = loop({
-        state: {
-            ...in,
-            context: ord_at.state,
-            statements: s_slot
-        },
+        state: { ...in, context: ord_at.state, statements: s_slot },
         i: 0
     }, {
         while: c => c.i < objects.count && c.i < objects.ref_kinds.length,
@@ -171,10 +142,7 @@ export default function (in: Input): Output {
     })
 
     const wh = whileLoop({
-        scope: {
-            ...wh_scope,
-            state: cases.statements
-        },
+        scope: { ...wh_scope, state: cases.statements },
         columns: cases.loops,
         condition: gt_zero.id
     })
@@ -186,11 +154,7 @@ export default function (in: Input): Output {
     })
 
     return addFunction({
-        state: {
-            ...cases,
-            loops: wh.columns,
-            statements: reset_cnt
-        },
+        state: { ...cases, loops: wh.columns, statements: reset_cnt },
         name: dispose_refs_name.bytes,
         names: [self_name.bytes],
         types: [in.self_type],
@@ -215,10 +179,7 @@ function emitDisposeCase(req: {
         return req.state
     }
 
-    const slot_lit = integer({
-        state: req.state.context,
-        value: req.index
-    })
+    const slot_lit = integer({ state: req.state.context, value: req.index })
 
     const is_slot = binary({
         state: slot_lit.state,
@@ -230,10 +191,7 @@ function emitDisposeCase(req: {
     const rdy_field = field({
         state: is_slot.state,
         target: req.self,
-        name: name({
-            prefix: ref_ready_prefix.bytes,
-            index: req.index
-        })
+        name: name({ prefix: ref_ready_prefix.bytes, index: req.index })
     })
 
     const load_rdy = invoke({
@@ -247,10 +205,7 @@ function emitDisposeCase(req: {
         state: load_rdy.state,
         target: rdy_field.id,
         path: ["store"],
-        arguments: [
-            req.no,
-            req.mono
-        ]
+        arguments: [req.no, req.mono]
     })
 
     const sc_slot = open(req.state.statements)
@@ -261,11 +216,7 @@ function emitDisposeCase(req: {
         objects.dispose_modules[req.index].is_not_empty
 
     const after_disp = emitMaybeDispose({
-        state: {
-            ...req.state,
-            context: store_false.state,
-            statements: sc_rdy.state
-        },
+        state: { ...req.state, context: store_false.state, statements: sc_rdy.state },
         has_disp,
         index: req.index,
         arena: req.arena,
@@ -279,20 +230,14 @@ function emitDisposeCase(req: {
     })
 
     const br_rdy = branch({
-        scope: {
-            ...sc_rdy,
-            state: rdy_false
-        },
+        scope: { ...sc_rdy, state: rdy_false },
         condition: load_rdy.id
     })
 
     return {
         ...after_disp,
         statements: branch({
-            scope: {
-                ...sc_slot,
-                state: br_rdy
-            },
+            scope: { ...sc_slot, state: br_rdy },
             condition: is_slot.id
         })
     }
@@ -311,36 +256,24 @@ function emitMaybeDispose(req: {
 
     const disp_mod = identifier({
         state: req.state.context,
-        name: name({
-            prefix: dispose_prefix.bytes,
-            index: req.index
-        })
+        name: name({ prefix: dispose_prefix.bytes, index: req.index })
     })
 
     const val_field = field({
         state: disp_mod.state,
         target: req.self,
-        name: name({
-            prefix: value_prefix.bytes,
-            index: req.index
-        })
+        name: name({ prefix: value_prefix.bytes, index: req.index })
     })
 
     const disp_call = invoke({
         state: val_field.state,
         target: disp_mod.id,
         path: [execute_name],
-        arguments: [
-            req.arena,
-            val_field.id
-        ]
+        arguments: [req.arena, val_field.id]
     })
 
     return discardError({
-        state: {
-            ...req.state,
-            context: disp_call.state
-        },
+        state: { ...req.state, context: disp_call.state },
         value: disp_call.id
     })
 }

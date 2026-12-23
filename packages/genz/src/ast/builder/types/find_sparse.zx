@@ -1,18 +1,11 @@
 import { max_u32 } from "core/const"
 
-export type Input = {
-    ids: u32[],
-    values: u32[],
-    target: u32
-}
+export type Input = { ids: u32[], values: u32[], target: u32 }
 
 export type Output = u32
 
 export default function (in: Input): Output {
-    return loop({
-        index: 0,
-        found: max_u32
-    }, {
+    return loop({ index: 0, found: max_u32 }, {
         while: s => s.found == max_u32 && s.index < in.ids.length,
         next: s => {
             if (in.ids[s.index] == in.target) {

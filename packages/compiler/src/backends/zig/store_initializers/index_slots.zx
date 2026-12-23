@@ -6,25 +6,17 @@ import probe from "./index_slots/probe"
 
 import type { TextColumn } from "memory"
 
-export type Input = {
-    keys: TextColumn,
-    count: u64
-}
+export type Input = { keys: TextColumn, count: u64 }
 
 export type Output = u64[]
 
 export default function (in: Input): Output {
-    const capacity = capacityFor({
-        count: in.count,
-        limit: max_u64
-    })
+    const capacity = capacityFor({ count: in.count, limit: max_u64 })
 
     const zero: u64 = 0
     const empty: Output = []
 
-    const buckets = loop({
-        items: empty
-    }, {
+    const buckets = loop({ items: empty }, {
         while: state => state.items.length < capacity,
         next: state => {
             state.items = state.items.push(zero).value
@@ -32,18 +24,11 @@ export default function (in: Input): Output {
         return: state => state.items
     })
 
-    return loop({
-        row: 0,
-        buckets
-    }, {
+    return loop({ row: 0, buckets }, {
         while: state => state.row < in.count,
         next: state => {
             const key = (memory.readTextColumn(in.keys, state.row, false).or_empty)
-            const slot = probe({
-                keys: in.keys,
-                buckets: state.buckets,
-                key
-            })
+            const slot = probe({ keys: in.keys, buckets: state.buckets, key })
 
             if (slot.row.is_null) {
                 state.buckets[slot.index] = state.row + 1

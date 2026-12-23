@@ -9,11 +9,7 @@ import { export_name } from "./const"
 
 import type { State, State as Output } from "./model"
 
-export type Input = {
-    state: State,
-    target: u32,
-    name: string
-}
+export type Input = { state: State, target: u32, name: string }
 
 export default function (in: Input): Output {
     const name_value = text({
@@ -41,10 +37,7 @@ export default function (in: Input): Output {
     const exported_value = builtin({
         state: attributes.state,
         name: Builtin.Export,
-        arguments: [
-            in.target,
-            attributes.id
-        ]
+        arguments: [in.target, attributes.id]
     })
 
     const exported = evaluate({

@@ -51,10 +51,7 @@ export default function (in: Input): Output {
         }
     }
 
-    return {
-        ...state,
-        work: pushExpr(state.work, expr_idx, item.in_lambda)
-    }
+    return { ...state, work: pushExpr(state.work, expr_idx, item.in_lambda) }
 }
 
 function handleIdentCall(req: {
@@ -91,11 +88,7 @@ function handleIdentCall(req: {
     if (err_msg.is_not_empty) {
         return {
             ...state,
-            diagnostic: {
-                code: "contract",
-                offset: node.span.start,
-                message: err_msg
-            }
+            diagnostic: { code: "contract", offset: node.span.start, message: err_msg }
         }
     }
 

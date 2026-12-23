@@ -6,19 +6,12 @@
     <If on={$in.source.target.is_not_null}>
         <Call
             module="@/analysis/functions/requests/reference/build"
-            in={[
-                $in.source.target,
-                $in.context.source.expression_base,
-                0
-            ]}
+            in={[$in.source.target, $in.context.source.expression_base, 0]}
         />
 
         <Call
             fn="link"
-            in={[
-                $in,
-                $ctx.build
-            ]}
+            in={[$in, $ctx.build]}
         />
 
         <Call module="invocation" />
@@ -28,10 +21,7 @@
 
     <Call
         fn="unary"
-        in={[
-            $in,
-            false
-        ]}
+        in={[$in, false]}
     />
 
     <Return value={$ctx.unary} />

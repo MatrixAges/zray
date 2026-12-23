@@ -9,14 +9,9 @@ import traverse from "./traverse"
 
 import type { Aliases, Finding, Parsed, Visit } from "./model"
 
-export type WrapperCandidate = {
-    candidate?: Finding,
-    target?: u8[]
-}
+export type WrapperCandidate = { candidate?: Finding, target?: u8[] }
 
-export type Input = Parsed & {
-    wrapper?: WrapperCandidate
-}
+export type Input = Parsed & { wrapper?: WrapperCandidate }
 
 export type Output = Finding[]
 
@@ -25,10 +20,7 @@ export default function (in: Input): Output {
 
     const empty: Finding[] = []
 
-    const aliases: Aliases = {
-        memory: ["memory"],
-        bytes: ["bytes"]
-    }
+    const aliases: Aliases = { memory: ["memory"], bytes: ["bytes"] }
 
     const wrapper_target: u8[]? = match {
         wrapper.is_not_null => wrapper.target,
@@ -98,8 +90,9 @@ export default function (in: Input): Output {
                             prefix_rel || bytes.startsWithText(raw, 0, "@/")
 
                         if (local_pref) {
-                            const matched = spans.some(s =>
-                                bytes.equals(source.slice(s.start, s.end), target)
+                            const matched = spans.some(
+                                s =>
+                                    bytes.equals(source.slice(s.start, s.end), target)
                             )
 
                             if (matched) {
@@ -123,10 +116,7 @@ export default function (in: Input): Output {
         _ => imports.items
     }
 
-    const constants = loop({
-        row: 0,
-        items: with_wrapper
-    }, {
+    const constants = loop({ row: 0, items: with_wrapper }, {
         while: state => state.row < header.constants.length,
         next: state => {
             const item = header.constants[state.row]
@@ -136,10 +126,7 @@ export default function (in: Input): Output {
                 aliases: targets,
                 tables: item.pick("blocks", "expressions"),
                 items: state.items,
-                work: [{
-                    kind: Kind.Expression,
-                    row: item.value
-                }]
+                work: [{ kind: Kind.Expression, row: item.value }]
             })
 
             state.row += 1
@@ -150,17 +137,11 @@ export default function (in: Input): Output {
     const body = header.body
 
     const initial: Visit[] = match {
-        body.is_not_null => [{
-            kind: Kind.Block,
-            row: body
-        }],
+        body.is_not_null => [{ kind: Kind.Block, row: body }],
         _ => []
     }
 
-    const work = loop({
-        remaining: header.private_functions.length,
-        work: initial
-    }, {
+    const work = loop({ remaining: header.private_functions.length, work: initial }, {
         while: state => state.remaining.is_not_zero,
         next: state => {
             state.remaining -= 1

@@ -28,18 +28,11 @@ export default function (in: Input): Output {
     const constructed = match {
         unboxed => state,
         target == Kind.List => list(in),
-        _ => aggregate({
-            state,
-            start: in.start,
-            view: false
-        })
+        _ => aggregate({ state, start: in.start, view: false })
     }
 
     const child = match {
-        unboxed => scalarWrapper({
-            types: source.types,
-            id: integers.narrow(index)
-        }),
+        unboxed => scalarWrapper({ types: source.types, id: integers.narrow(index) }),
         _ => null
     }
 
@@ -58,10 +51,7 @@ export default function (in: Input): Output {
                 exported: source.exported
             }
         }),
-        _ => {
-            table: constructed.declarations,
-            valid: true
-        }
+        _ => { table: constructed.declarations, valid: true }
     }
 
     const [ident1, ident_off1] = constructed.identifier.append(name.bytes)
@@ -84,11 +74,7 @@ export default function (in: Input): Output {
     const view_name = viewName(name)
 
     const viewed = match {
-        changed => aggregate({
-            state: named,
-            start: in.value + 1,
-            view: true
-        }),
+        changed => aggregate({ state: named, start: in.value + 1, view: true }),
         _ => named
     }
 
@@ -104,10 +90,7 @@ export default function (in: Input): Output {
                 exported: source.exported
             }
         }),
-        _ => {
-            table: viewed.declarations,
-            valid: true
-        }
+        _ => { table: viewed.declarations, valid: true }
     }
 
     const published = {

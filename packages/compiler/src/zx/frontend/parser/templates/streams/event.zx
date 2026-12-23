@@ -23,17 +23,11 @@ export default function (in: Input): Output {
 
     const index = in.event_index + 1
 
-    const state = {
-        ...in,
-        event_index: index
-    }
+    const state = { ...in, event_index: index }
 
     switch (kind) {
         case EventKind.TemplateOpen: return openTemplate(state)
-        case EventKind.TemplateClose: return closeTemplate({
-            state,
-            template: reference
-        })
+        case EventKind.TemplateClose: return closeTemplate({ state, template: reference })
         case EventKind.InterpolationOpen: return openInterpolation(state)
         default: return closeInterpolation(state)
     }

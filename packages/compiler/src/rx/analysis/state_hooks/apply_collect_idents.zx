@@ -11,21 +11,14 @@ import pushExprChildren from "./push_expr_children"
 import type { Program } from "@/zx/frontend/parser/syntax/model"
 import type { WorkItem } from "./model"
 
-export type Input = {
-    source: string,
-    program: Program,
-    work: WorkItem[]
-}
+export type Input = { source: string, program: Program, work: WorkItem[] }
 
 export type Output = string[]
 
 export default function (in: Input): Output {
     const empty_s: string[] = []
 
-    return loop({
-        work: copy(in.work),
-        idents: empty_s
-    }, {
+    return loop({ work: copy(in.work), idents: empty_s }, {
         while: st => st.work.is_not_empty,
         next: st => {
             const [rest, item] = st.work.pop()

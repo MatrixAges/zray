@@ -6,10 +6,7 @@ import { Operation } from "./model"
 
 import type { State, Frame } from "./model"
 
-export type Input = {
-    state: State,
-    frame: Frame
-}
+export type Input = { state: State, frame: Frame }
 
 export type Output = State
 
@@ -43,10 +40,7 @@ export default function (in: Input): Output {
     const first: u64 = control.parallel_first[payload]
     const count: u64 = control.parallel_count[payload]
 
-    const pending = loop({
-        frames,
-        index: count
-    }, {
+    const pending = loop({ frames, index: count }, {
         while: current => current.index.is_not_zero,
         next: current => {
             current.index -= 1

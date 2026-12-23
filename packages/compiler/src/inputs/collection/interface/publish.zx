@@ -4,38 +4,22 @@ import type { Document } from "../../fingerprint/model"
 import type { GenerationInterface } from "../../generation/request/paths"
 import type { GenerationPath } from "../../generation/request/paths"
 
-export type Input = {
-    declarations: GenerationInterface[],
-    sources: Document[]
-}
+export type Input = { declarations: GenerationInterface[], sources: Document[] }
 
-export type Row = {
-    declaration: GenerationInterface,
-    source?: string
-}
+export type Row = { declaration: GenerationInterface, source?: string }
 
-export type Output = {
-    rows: Row[],
-    files: GenerationPath[]
-}
+export type Output = { rows: Row[], files: GenerationPath[] }
 
 export default function (in: Input): Output {
     const rows: Row[] = []
     const files: GenerationPath[] = []
 
-    return loop({
-        row: 0,
-        rows,
-        files
-    }, {
+    return loop({ row: 0, rows, files }, {
         while: state => state.row < in.declarations.length,
         next: state => {
             const declaration = in.declarations[state.row]
             const needle = declaration.path.bytes
-            const position = loop({
-                first: 0,
-                last: in.sources.length
-            }, {
+            const position = loop({ first: 0, last: in.sources.length }, {
                 while: state => state.first < state.last,
                 next: state => {
                     const middle = state.first + (state.last - state.first) / 2
@@ -57,10 +41,7 @@ export default function (in: Input): Output {
                 _ => null
             }
 
-            state.rows = state.rows.push({
-                declaration,
-                source
-            }).value
+            state.rows = state.rows.push({ declaration, source }).value
 
             if (source.is_null) {
                 state.files = state.files.push({

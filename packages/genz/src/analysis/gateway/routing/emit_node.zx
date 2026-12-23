@@ -30,25 +30,15 @@ export default function emitNode(in: Input): Output {
             offset: in.offset,
             prefix
         }),
-        _ => {
-            state: in.state,
-            id: zero_id
-        }
+        _ => { state: in.state, id: zero_id }
     }
 
     const outer = match {
         prefix.is_not_empty => open(cond.state.statements),
-        _ => ({
-            state: cond.state.statements,
-            parent_tags: [],
-            parent_offsets: []
-        })
+        _ => ({ state: cond.state.statements, parent_tags: [], parent_offsets: [] })
     }
 
-    const body_start: State = {
-        ...cond.state,
-        statements: outer.state
-    }
+    const body_start: State = { ...cond.state, statements: outer.state }
 
     const after_term = match {
         terminal.is_not_null => emitTerminal({
@@ -59,20 +49,14 @@ export default function emitNode(in: Input): Output {
         _ => body_start
     }
 
-    const after_body = loop({
-        state: after_term,
-        done: false
-    }, {
+    const after_body = loop({ state: after_term, done: false }, {
         while: current =>
             !current.done && !current.state.invalid_route && children.is_not_empty,
         next: current => {
             const child_scope = open(current.state.statements)
 
             const after_children = loop({
-                state: {
-                    ...current.state,
-                    statements: child_scope.state
-                },
+                state: { ...current.state, statements: child_scope.state },
                 index: 0
             }, {
                 while: inner =>
@@ -95,10 +79,7 @@ export default function emitNode(in: Input): Output {
                 name: length_name.bytes
             })
 
-            const min_len = integer({
-                state: path_len.state,
-                value: next_off
-            })
+            const min_len = integer({ state: path_len.state, value: next_off })
 
             const has_more = binary({
                 state: min_len.state,
@@ -111,10 +92,7 @@ export default function emitNode(in: Input): Output {
                 ...after_children,
                 context: has_more.state,
                 statements: branch({
-                    scope: {
-                        ...child_scope,
-                        state: after_children.statements
-                    },
+                    scope: { ...child_scope, state: after_children.statements },
                     condition: has_more.id
                 })
             }
@@ -130,10 +108,7 @@ export default function emitNode(in: Input): Output {
     return {
         ...after_body,
         statements: branch({
-            scope: {
-                ...outer,
-                state: after_body.statements
-            },
+            scope: { ...outer, state: after_body.statements },
             condition: cond.id
         })
     }

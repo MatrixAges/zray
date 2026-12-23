@@ -22,19 +22,10 @@ export type Input = {
 
 export default function (in: Input): Output {
     const paths = [
-        [
-            init_name,
-            arena_name
-        ],
+        [init_name, arena_name],
         [input_name],
-        [
-            init_name,
-            io_name
-        ],
-        [
-            init_name,
-            minimal_name
-        ]
+        [init_name, io_name],
+        [init_name, minimal_name]
     ]
 
     const enabled = [
@@ -46,11 +37,7 @@ export default function (in: Input): Output {
 
     const arguments: u32[] = []
 
-    const values = loop({
-        state: in.state,
-        arguments,
-        index: 0
-    }, {
+    const values = loop({ state: in.state, arguments, index: 0 }, {
         while: current => current.index < paths.length,
         next: current => {
             if (enabled[current.index]) {
@@ -71,10 +58,7 @@ export default function (in: Input): Output {
 
     return invoke({
         state: values.state,
-        path: [
-            owner,
-            execute_name
-        ],
+        path: [owner, execute_name],
         arguments: values.arguments,
         fallible: true
     })

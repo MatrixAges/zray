@@ -59,19 +59,11 @@ export default function (in: Input): Output {
     })
 
     const start_exprs = match {
-        in.orig_input_void => {
-            table: emptyExpressions(),
-            id: zero_u32,
-            has_ref: false
-        },
+        in.orig_input_void => { table: emptyExpressions(), id: zero_u32, has_ref: false },
         _ => {
             ...valueExpr({
                 table: emptyExpressions(),
-                metadata: {
-                    type_id: in.orig_input_type,
-                    span_start: 0,
-                    span_end: 0
-                },
+                metadata: { type_id: in.orig_input_type, span_start: 0, span_end: 0 },
                 kind: ValueKind.Reference,
                 value: in_sym.id
             }),
@@ -85,11 +77,7 @@ export default function (in: Input): Output {
         optional: false
     })
 
-    const defs = loop({
-        pos: 0,
-        table: unit.table,
-        ids: empty_u
-    }, {
+    const defs = loop({ pos: 0, table: unit.table, ids: empty_u }, {
         while: c => c.pos < in.def_fn_ids.length,
         next: c => {
             const call = callExpr({
@@ -111,11 +99,7 @@ export default function (in: Input): Output {
         return: c => c
     })
 
-    const mapped = loop({
-        pos: 0,
-        indices: empty_u,
-        values: empty_u
-    }, {
+    const mapped = loop({ pos: 0, indices: empty_u, values: empty_u }, {
         while: c => c.pos < in.inner_input_field_names.length,
         next: c => {
             const fname = in.inner_input_field_names[c.pos]
@@ -177,7 +161,10 @@ export default function (in: Input): Output {
 }
 
 function matchDefCall(fname: string, ids: u32[]): u32 {
-    return loop({ pos: 0, found: ids[0] }, {
+    return loop({
+        pos: 0,
+        found: ids[0]
+    }, {
         while: c => c.pos < ids.length,
         next: c => {
             if (fname == `__zx_ctx_${c.pos}`) {

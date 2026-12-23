@@ -37,18 +37,12 @@ export type Output = Work
 
 export default function (in: Input): Output {
     if (in.frames.actions.is_empty) {
-        return {
-            ...in,
-            phase: Phase.Done
-        }
+        return { ...in, phase: Phase.Done }
     }
 
     const action = in.frames.actions[in.frames.actions.length - 1]
 
-    const work = {
-        ...in,
-        frames.actions: in.frames.actions.pop().value
-    }
+    const work = { ...in, frames.actions: in.frames.actions.pop().value }
 
     if (action == Action.CursorReply) {
         return cursorReply(work)
@@ -60,10 +54,10 @@ export default function (in: Input): Output {
 
         return {
             ...work,
-            scopes.frames: work.scopes.frames.with(position, {
-                ...frame,
-                result: work.value
-            }),
+            scopes.frames: work.scopes.frames.with(
+                position,
+                { ...frame, result: work.value }
+            ),
             phase: Phase.ScopeNext
         }
     }

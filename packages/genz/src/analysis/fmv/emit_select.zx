@@ -38,10 +38,7 @@ export type Input = {
     arm_names: u8[][]
 }
 
-export type Output = {
-    emit: EmitState,
-    functions: FunctionColumns
-}
+export type Output = { emit: EmitState, functions: FunctionColumns }
 
 export default function (in: Input): Output {
     const { arms, arm_names } = in
@@ -72,10 +69,7 @@ export default function (in: Input): Output {
         name: arm_names[0]
     })
 
-    const arm0_addr = address({
-        state: arm0_ref.state,
-        value: arm0_ref.id
-    })
+    const arm0_addr = address({ state: arm0_ref.state, value: arm0_ref.id })
 
     const fn_ptr_type = builtin({
         state: arm0_addr.state,
@@ -83,10 +77,7 @@ export default function (in: Input): Output {
         arguments: [arm0_addr.id]
     })
 
-    const tier_ref = identifier({
-        state: fn_ptr_type.state,
-        name: "tier".bytes
-    })
+    const tier_ref = identifier({ state: fn_ptr_type.state, name: "tier".bytes })
 
     const val_init: u32?[] = []
     const cap_init: u8[]?[] = []
@@ -220,10 +211,7 @@ export default function (in: Input): Output {
         state: e2,
         publication: {
             expression: {
-                source: {
-                    ...emptyExpressions({}),
-                    ...sel.table.pick("tags", "offsets")
-                },
+                source: { ...emptyExpressions({}), ...sel.table.pick("tags", "offsets") },
                 ownership: AstPayloadOwnership.BorrowingText,
                 details: {
                     selection: {
@@ -239,10 +227,7 @@ export default function (in: Input): Output {
         }
     }).state
 
-    const body_ctx = result({
-        state: initialize(emitOrigin(e3)),
-        value: sel.id
-    })
+    const body_ctx = result({ state: initialize(emitOrigin(e3)), value: sel.id })
 
     requireAllocation(body_ctx.valid)
 
@@ -275,10 +260,7 @@ export default function (in: Input): Output {
 
     requireAllocation(appended.valid)
 
-    return {
-        emit: body.emit,
-        functions: appended.table
-    }
+    return { emit: body.emit, functions: appended.table }
 }
 
 function appendFallbackArm(spec: {
@@ -303,10 +285,7 @@ function appendFallbackArm(spec: {
             name: spec.arm_names[spec.fallback_arm]
         })
 
-        const fb_addr = address({
-            state: fb_ref.state,
-            value: fb_ref.id
-        })
+        const fb_addr = address({ state: fb_ref.state, value: fb_ref.id })
 
         return {
             state: fb_addr.state,

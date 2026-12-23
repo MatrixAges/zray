@@ -4,23 +4,13 @@ import { subscript as index } from "@/ast/context"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const target = index({
-        state: in.context,
-        target: in.root,
-        index: in.source.length
-    })
+    const target = index({ state: in.context, target: in.root, index: in.source.length })
 
     const state = assignment({
-        state: {
-            context: target.state,
-            body: in.body
-        },
+        state: { context: target.state, body: in.body },
         target: target.id,
         value: in.source.argument
     })
 
-    return {
-        ...in,
-        ...state
-    }
+    return { ...in, ...state }
 }

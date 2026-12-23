@@ -29,10 +29,7 @@ import type { State as Input, State as Output } from "./model"
 export default function (in: Input): Output {
     const target = identifier({
         state: in.tree.ast.context,
-        name: typeName({
-            prefix: type_prefix,
-            id: in.source.id
-        })
+        name: typeName({ prefix: type_prefix, id: in.source.id })
     })
 
     const missing = undefinedValue(target.state)
@@ -45,10 +42,7 @@ export default function (in: Input): Output {
         type_expr: target.id
     })
 
-    const no = boolean({
-        state: missing.state,
-        value: false
-    })
+    const no = boolean({ state: missing.state, value: false })
 
     const lossless = binding({
         state: declared,
@@ -57,30 +51,13 @@ export default function (in: Input): Output {
         mutable: true
     })
 
-    const env = path({
-        state: no.state,
-        path: [env_name]
-    })
+    const env = path({ state: no.state, path: [env_name] })
+    const value = path({ state: env.state, path: [value_name] })
+    const result_value = path({ state: value.state, path: [result_name] })
 
-    const value = path({
-        state: env.state,
-        path: [value_name]
-    })
+    const pointer = address({ state: result_value.state, value: result_value.id })
 
-    const result_value = path({
-        state: value.state,
-        path: [result_name]
-    })
-
-    const pointer = address({
-        state: result_value.state,
-        value: result_value.id
-    })
-
-    const lossless_value = path({
-        state: pointer.state,
-        path: [lossless_name]
-    })
+    const lossless_value = path({ state: pointer.state, path: [lossless_name] })
 
     const lossless_pointer = address({
         state: lossless_value.state,

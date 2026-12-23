@@ -79,9 +79,11 @@ export default function (in: Input): Output {
     const vn = name({ prefix: version_prefix.bytes, index: req.i })
     const idx_l = integer({ state: req.ctx, value: req.i })
 
-    const dirty_at = subscript(
-        { state: idx_l.state, target: req.dirty_id, index: idx_l.id }
-    )
+    const dirty_at = subscript({
+        state: idx_l.state,
+        target: req.dirty_id,
+        index: idx_l.id
+    })
 
     const arg_info = makeArgs({
         state: dirty_at.state,
@@ -96,13 +98,11 @@ export default function (in: Input): Output {
         nil: req.nil
     })
 
-    const add_at = subscript(
-        {
-            state: arg_info.state,
-            target: req.sa_added_id,
-            index: idx_l.id
-        }
-    )
+    const add_at = subscript({
+        state: arg_info.state,
+        target: req.sa_added_id,
+        index: idx_l.id
+    })
 
     const map_clr = invoke({
         state: add_at.state,
@@ -111,21 +111,25 @@ export default function (in: Input): Output {
         arguments: []
     })
 
-    const sa_at = subscript(
-        { state: map_clr.state, target: req.sa_arr, index: idx_l.id }
-    )
+    const sa_at = subscript({ state: map_clr.state, target: req.sa_arr, index: idx_l.id })
 
-    const sa_regs = field(
-        { state: sa_at.state, target: sa_at.id, name: regions_name.bytes }
-    )
+    const sa_regs = field({
+        state: sa_at.state,
+        target: sa_at.id,
+        name: regions_name.bytes
+    })
 
-    const sa_act = field(
-        { state: sa_regs.state, target: sa_at.id, name: active_name.bytes }
-    )
+    const sa_act = field({
+        state: sa_regs.state,
+        target: sa_at.id,
+        name: active_name.bytes
+    })
 
-    const reg_at = subscript(
-        { state: sa_act.state, target: sa_regs.id, index: sa_act.id }
-    )
+    const reg_at = subscript({
+        state: sa_act.state,
+        target: sa_regs.id,
+        index: sa_act.id
+    })
 
     const reg_al = invoke({
         state: reg_at.state,
@@ -141,9 +145,11 @@ export default function (in: Input): Output {
 
     const f_start = req.field_base + integers.narrow(req.fields.name.length)
 
-    const ca_fields = appendFields(
-        { table: req.fields, names: ["child"], values: [reg_al.id] }
-    )
+    const ca_fields = appendFields({
+        table: req.fields,
+        names: ["child"],
+        values: [reg_al.id]
+    })
 
     const ca_obj = object({
         state: dst_id.state,
@@ -173,16 +179,16 @@ export default function (in: Input): Output {
         fallible: false
     })
 
-    const init_m = identifier(
-        {
-            state: ssrc_c.state,
-            name: name({ prefix: initial_prefix.bytes, index: req.i })
-        }
-    )
+    const init_m = identifier({
+        state: ssrc_c.state,
+        name: name({ prefix: initial_prefix.bytes, index: req.i })
+    })
 
-    const out_t = field(
-        { state: init_m.state, target: init_m.id, name: output_name.bytes }
-    )
+    const out_t = field({
+        state: init_m.state,
+        target: init_m.id,
+        name: output_name.bytes
+    })
 
     const src_s = field({ state: out_t.state, target: req.src_root_id, name: sn })
     const src_d = dereference({ state: src_s.state, value: src_s.id })
@@ -281,12 +287,10 @@ export default function (in: Input): Output {
         ctx: bump.ctx,
         fields: ca_fields,
         errdefs,
-        stmts: branch(
-            {
-                scope: { ...sc, state: bump.stmts },
-                condition: arg_info.cond_id
-            }
-        )
+        stmts: branch({
+            scope: { ...sc, state: bump.stmts },
+            condition: arg_info.cond_id
+        })
     }
 }
 
@@ -312,9 +316,7 @@ function makeBump(args: {
 
         return {
             ctx: inc.state,
-            stmts: assignment(
-                { state: args.stmts, target: nr_v.id, value: inc.id }
-            )
+            stmts: assignment({ state: args.stmts, target: nr_v.id, value: inc.id })
         }
     }
 

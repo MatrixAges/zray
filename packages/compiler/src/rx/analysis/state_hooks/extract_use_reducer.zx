@@ -51,10 +51,11 @@ export default function (in: Input): Output {
     const red_idx: u64 = in.program.expressions.extra_data[in.init_node.head]
     const red_node = in.program.expressions.nodes[red_idx]
 
-    const validated = validateReducer(in.source, in.program, {
-        shadows: in.shadows,
-        red_node
-    })
+    const validated = validateReducer(
+        in.source,
+        in.program,
+        { shadows: in.shadows, red_node }
+    )
 
     if (validated.message.is_not_empty) {
         return {
@@ -91,14 +92,8 @@ export default function (in: Input): Output {
 function validateReducer(
     source: string,
     program: Program,
-    req: {
-        shadows: string[],
-        red_node: ExprNode
-    }
-): {
-    is_ident: bool,
-    message: string
-} {
+    req: { shadows: string[], red_node: ExprNode }
+): { is_ident: bool, message: string } {
     const node = req.red_node
 
     if (node.kind == ExprKind.Lambda) {
@@ -109,10 +104,7 @@ function validateReducer(
             }
         }
 
-        return {
-            is_ident: false,
-            message: ""
-        }
+        return { is_ident: false, message: "" }
     }
 
     if (node.kind == ExprKind.Identifier) {
@@ -135,10 +127,7 @@ function validateReducer(
             }
         }
 
-        return {
-            is_ident: true,
-            message: ""
-        }
+        return { is_ident: true, message: "" }
     }
 
     return {

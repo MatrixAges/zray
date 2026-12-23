@@ -27,24 +27,14 @@ export type Input = {
     span: Span
 }
 
-export type Output = {
-    state: Prepared,
-    callback: Callback,
-    result_type: u32
-}
+export type Output = { state: Prepared, callback: Callback, result_type: u32 }
 
 export default function (in: Input): Output {
-    const captures = gather({
-        captures: in.state.local.captures,
-        frame: in.frame
-    })
+    const captures = gather({ captures: in.state.local.captures, frame: in.frame })
 
     const state = {
         ...in.state,
-        local: leave({
-            local: in.state.local,
-            frame: in.frame
-        })
+        local: leave({ local: in.state.local, frame: in.frame })
     }
 
     const body_type = state.local.expressions.types[in.body]
@@ -67,11 +57,7 @@ export default function (in: Input): Output {
                     end: in.span.end
                 }
             },
-            callback: {
-                parameters: in.parameters,
-                captures,
-                body: in.body
-            },
+            callback: { parameters: in.parameters, captures, body: in.body },
             result_type: in.result_type
         }
     }
@@ -90,15 +76,8 @@ export default function (in: Input): Output {
 
         if (parallel_diag.message.is_not_empty) {
             return {
-                state: {
-                    ...state,
-                    diagnostic: parallel_diag
-                },
-                callback: {
-                    parameters: in.parameters,
-                    captures,
-                    body: in.body
-                },
+                state: { ...state, diagnostic: parallel_diag },
+                callback: { parameters: in.parameters, captures, body: in.body },
                 result_type: in.result_type
             }
         }
@@ -113,10 +92,7 @@ export default function (in: Input): Output {
                 second: 0,
                 label: "",
                 children: [],
-                fields: {
-                    names: [],
-                    types: []
-                },
+                fields: { names: [], types: [] },
                 names: []
             },
             span: in.span
@@ -129,27 +105,17 @@ export default function (in: Input): Output {
                 second: 0,
                 label: "",
                 children: [],
-                fields: {
-                    names: [],
-                    types: []
-                },
+                fields: { names: [], types: [] },
                 names: []
             },
             span: in.span
         }),
-        _ => {
-            state,
-            id: in.result_type
-        }
+        _ => { state, id: in.result_type }
     }
 
     return {
         state: result.state,
-        callback: {
-            parameters: in.parameters,
-            captures,
-            body: in.body
-        },
+        callback: { parameters: in.parameters, captures, body: in.body },
         result_type: result.id
     }
 }

@@ -15,10 +15,7 @@ export type Input = {
     slot_offset: u32
 }
 
-export type Output = {
-    expr_id: u32,
-    slot: u32
-}
+export type Output = { expr_id: u32, slot: u32 }
 
 export default function (in: Input): Output {
     const empty_u32: u32 = 0
@@ -38,10 +35,7 @@ export default function (in: Input): Output {
             } else {
                 const kind = in.expressions.kinds[id]
 
-                if (
-                    kind == ExpressionKind.Some ||
-                        kind == ExpressionKind.OptionalValue
-                ) {
+                if (kind == ExpressionKind.Some || kind == ExpressionKind.OptionalValue) {
                     state.expr_id = in.expressions.lhs[id]
                     state.depth += 1
                 } else if (kind == ExpressionKind.Scope) {
@@ -63,10 +57,7 @@ export default function (in: Input): Output {
                     ) {
                         state.done = true
                     } else {
-                        const member_index = locate({
-                            offsets,
-                            slot: state.slot
-                        })
+                        const member_index = locate({ offsets, slot: state.slot })
                         const mi: u64 = member_index
                         const member_offset = offsets[mi]
                         const member_type: u64 = in.layout.members[owner][mi]
@@ -136,9 +127,6 @@ export default function (in: Input): Output {
                 }
             }
         },
-        return: state => ({
-            expr_id: state.expr_id,
-            slot: state.slot
-        })
+        return: state => ({ expr_id: state.expr_id, slot: state.slot })
     })
 }

@@ -27,10 +27,7 @@ export default function (in: Input): Output {
     if (kind == ExprKind.Lambda) {
         const empty: Issue? = null
 
-        const inspected = loop({
-            row: 0,
-            issue: empty
-        }, {
+        const inspected = loop({ row: 0, issue: empty }, {
             while: names => names.row < count && names.issue.is_null,
             next: names => {
                 const edge: u64 = tree.extra_data[first_edge + names.row]
@@ -46,52 +43,32 @@ export default function (in: Input): Output {
         })
 
         return {
-            work: in.work.push({
-                ...visit,
-                row: node.first,
-                nested: false
-            }).value,
+            work: in.work.push({ ...visit, row: node.first, nested: false }).value,
             issue: inspected
         }
     }
 
     if (kind == ExprKind.StateBlock) {
         return {
-            work: in.work.push({
-                ...visit,
-                kind: Kind.Block,
-                row: node.first
-            }).value
+            work: in.work.push({ ...visit, kind: Kind.Block, row: node.first }).value
         }
     }
 
     if (kind == ExprKind.Conditional) {
-        const child = {
-            ...visit,
-            nested: true
-        }
+        const child = { ...visit, nested: true }
 
         return {
-            work: in.work.push({
-                ...child,
-                row: node.third
-            }).value.push({
+            work: in.work.push({ ...child, row: node.third }).value.push({
                 ...child,
                 row: node.second
-            }).value.push({
-                ...child,
-                row: node.first
-            }).value
+            }).value.push({ ...child, row: node.first }).value
         }
     }
 
     const match_value = kind == ExprKind.Match
 
     const initial = match {
-        match_value && node.flag => in.work.push({
-            ...visit,
-            row: node.second
-        }).value,
+        match_value && node.flag => in.work.push({ ...visit, row: node.second }).value,
         _ => in.work
     }
 
@@ -108,10 +85,7 @@ export default function (in: Input): Output {
             if (match_value) {
                 const arm = tree.arms[edge]
 
-                state.work = state.work.push({
-                    ...visit,
-                    row: arm.result
-                }).value.push({
+                state.work = state.work.push({ ...visit, row: arm.result }).value.push({
                     ...visit,
                     row: arm.condition
                 }).value
@@ -127,10 +101,7 @@ export default function (in: Input): Output {
                 }
 
                 if (row.is_not_null) {
-                    state.work = state.work.push({
-                        ...visit,
-                        row
-                    }).value
+                    state.work = state.work.push({ ...visit, row }).value
                 }
             }
         },
@@ -138,12 +109,7 @@ export default function (in: Input): Output {
     })
 
     if (match_value && node.first.is_not_zero) {
-        return {
-            work: work.push({
-                ...visit,
-                row: node.first - 1
-            }).value
-        }
+        return { work: work.push({ ...visit, row: node.first - 1 }).value }
     }
 
     const arity = match kind {
@@ -165,23 +131,13 @@ export default function (in: Input): Output {
     }
 
     const children = match {
-        arity == 2 => work.push({
-            ...visit,
-            row: node.second
-        }).value,
+        arity == 2 => work.push({ ...visit, row: node.second }).value,
         _ => work
     }
 
     if (arity.is_zero) {
-        return {
-            work: children
-        }
+        return { work: children }
     }
 
-    return {
-        work: children.push({
-            ...visit,
-            row: node.first
-        }).value
-    }
+    return { work: children.push({ ...visit, row: node.first }).value }
 }

@@ -4,15 +4,9 @@ import position from "./position"
 import type { AtomicRows } from "memory"
 import type { Address, Cell, Pending } from "../state/model"
 
-export type Input = Address & {
-    pending: Pending,
-    rows: AtomicRows
-}
+export type Input = Address & { pending: Pending, rows: AtomicRows }
 
-export type Output = {
-    before: u8,
-    bucket: u64
-}
+export type Output = { before: u8, bucket: u64 }
 
 export default function (in: Input): Output {
     const { row, slot, output, rows } = in
@@ -47,9 +41,6 @@ export default function (in: Input): Output {
         _ => updates[index - 1].value
     }
 
-    return {
-        before,
-        bucket
-    }
+    return { before, bucket }
 }
 

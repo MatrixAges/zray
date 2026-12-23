@@ -12,11 +12,7 @@ export default function (in: Input): Output {
     const start = in.frame.start
 
     if (in.state.control.token.symbol != Symbol.CloseParen) {
-        return fail({
-            state: in.state,
-            code: "syntax",
-            message: ")"
-        })
+        return fail({ state: in.state, code: "syntax", message: ")" })
     }
 
     const depth = in.frame.depth
@@ -27,11 +23,7 @@ export default function (in: Input): Output {
             tree: in.state.tree,
             types: in.state.types,
             frames: in.state.frames,
-            control: {
-                ...in.state.control,
-                depth: depth,
-                primary_start: start
-            }
+            control: { ...in.state.control, depth: depth, primary_start: start }
         },
         phase: Phase.Postfix
     })

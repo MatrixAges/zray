@@ -122,10 +122,7 @@ function handleBuffered(req: Input): Output {
     if (buf.cond_step == 3) {
         return cont(
             with_ptr,
-            pushBufferedFrame({
-                frames: rest,
-                buf: { ...buf, cond_step: 0 }
-            }),
+            pushBufferedFrame({ frames: rest, buf: { ...buf, cond_step: 0 } }),
             NextAction.ResumeBuffered({
                 receipt: null,
                 prior: null,

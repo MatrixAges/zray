@@ -12,59 +12,24 @@ export enum Requirement {
     Unsupported
 }
 
-export type Facts = {
-    active: bool,
-    selected: bool[],
-    borrowed: bool[]
-}
+export type Facts = { active: bool, selected: bool[], borrowed: bool[] }
 
-export type Prepare = {
-    source: PlanInput,
-    facts: Facts
-}
+export type Prepare = { source: PlanInput, facts: Facts }
 
-export type Prepared = {
-    plan: Plan,
-    requirements: Requirement[]
-}
+export type Prepared = { plan: Plan, requirements: Requirement[] }
 
-export type Input = {
-    source: Conversion,
-    requirements: Requirement[],
-    operands: u32[]
-}
+export type Input = { source: Conversion, requirements: Requirement[], operands: u32[] }
 
-export type State = {
-    emitted: Emission,
-    storage: Statements
-}
+export type State = { emitted: Emission, storage: Statements }
 
-export type Step = {
-    source: Input,
-    state: State,
-    node: u64
-}
+export type Step = { source: Input, state: State, node: u64 }
 
-export type Output = {
-    result: Result,
-    storage: Statements
-}
+export type Output = { result: Result, storage: Statements }
 
-export type Walk = {
-    source: Input,
-    state: State
-}
+export type Walk = { source: Input, state: State }
 
-export type Traversal = Walk & {
-    running: bool
-}
+export type Traversal = Walk & { running: bool }
 
-export type Event = {
-    step: Step,
-    construct: bool
-}
+export type Event = { step: Step, construct: bool }
 
-export type Publish = {
-    step: Step,
-    result: Construction
-}
+export type Publish = { step: Step, result: Construction }

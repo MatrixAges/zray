@@ -17,10 +17,7 @@ import emitPiece from "./emit_piece"
 
 import type { State } from "../../ast/context"
 
-export type SuffixItem = {
-    expr_id: u32,
-    scalar: u32
-}
+export type SuffixItem = { expr_id: u32, scalar: u32 }
 
 export type Input = {
     state: State,
@@ -53,30 +50,17 @@ export default function (in: Input): Output {
                 scalar: item.scalar
             })
 
-            const p_name = fresh({
-                serial: piece.state.serial,
-                prefix: "zx_str_piece_"
-            })
+            const p_name = fresh({ serial: piece.state.serial, prefix: "zx_str_piece_" })
 
             const bound = binding({
-                state: {
-                    ...piece.state,
-                    serial: p_name.serial
-                },
+                state: { ...piece.state, serial: p_name.serial },
                 name: p_name.name,
                 value: piece.id
             })
 
-            const p_ident = identifier({
-                state: bound,
-                name: p_name.name
-            })
+            const p_ident = identifier({ state: bound, name: p_name.name })
 
-            const p_len = field({
-                state: p_ident.state,
-                target: p_ident.id,
-                name: "len"
-            })
+            const p_len = field({ state: p_ident.state, target: p_ident.id, name: "len" })
 
             s.state = p_len.state
             s.idents = s.idents.push(p_ident.id).value
@@ -85,16 +69,10 @@ export default function (in: Input): Output {
         }
     })
 
-    const old_len_name = fresh({
-        serial: pieces.state.serial,
-        prefix: "zx_str_old_"
-    })
+    const old_len_name = fresh({ serial: pieces.state.serial, prefix: "zx_str_old_" })
 
     const buf_len = field({
-        state: {
-            ...pieces.state,
-            serial: old_len_name.serial
-        },
+        state: { ...pieces.state, serial: old_len_name.serial },
         target: in.buf_ident,
         name: "len"
     })
@@ -105,16 +83,9 @@ export default function (in: Input): Output {
         value: buf_len.id
     })
 
-    const old_ident = identifier({
-        state: old_bound,
-        name: old_len_name.name
-    })
+    const old_ident = identifier({ state: old_bound, name: old_len_name.name })
 
-    const total = loop({
-        state: old_ident.state,
-        id: old_ident.id,
-        pos: 0
-    }, {
+    const total = loop({ state: old_ident.state, id: old_ident.id, pos: 0 }, {
         while: s => s.pos < pieces.lens.length && s.state.valid,
         next: s => {
             const added = binary({
@@ -130,24 +101,15 @@ export default function (in: Input): Output {
         }
     })
 
-    const new_len_name = fresh({
-        serial: total.state.serial,
-        prefix: "zx_str_new_"
-    })
+    const new_len_name = fresh({ serial: total.state.serial, prefix: "zx_str_new_" })
 
     const new_bound = binding({
-        state: {
-            ...total.state,
-            serial: new_len_name.serial
-        },
+        state: { ...total.state, serial: new_len_name.serial },
         name: new_len_name.name,
         value: total.id
     })
 
-    const new_ident = identifier({
-        state: new_bound,
-        name: new_len_name.name
-    })
+    const new_ident = identifier({ state: new_bound, name: new_len_name.name })
 
     const reserve_ref = runtimeRef({
         state: new_ident.state,
@@ -155,10 +117,7 @@ export default function (in: Input): Output {
         name: reserve_exclusive_name
     })
 
-    const alloc_ident = identifier({
-        state: reserve_ref.state,
-        name: "allocator"
-    })
+    const alloc_ident = identifier({ state: reserve_ref.state, name: "allocator" })
 
     const grown = call({
         state: alloc_ident.state,
@@ -180,17 +139,9 @@ export default function (in: Input): Output {
         value: grown.id
     })
 
-    const buf_ptr = field({
-        state: assign_buf,
-        target: in.buf_ident,
-        name: "ptr"
-    })
+    const buf_ptr = field({ state: assign_buf, target: in.buf_ident, name: "ptr" })
 
-    return loop({
-        state: buf_ptr.state,
-        cursor: old_ident.id,
-        pos: 0
-    }, {
+    return loop({ state: buf_ptr.state, cursor: old_ident.id, pos: 0 }, {
         while: s => s.pos < pieces.idents.length && s.state.valid,
         next: s => {
             const end_expr = binary({
@@ -217,10 +168,7 @@ export default function (in: Input): Output {
                 ]
             })
 
-            s.state = expressionStatement({
-                state: copy.state,
-                value: copy.id
-            })
+            s.state = expressionStatement({ state: copy.state, value: copy.id })
             s.cursor = end_expr.id
             s.pos += 1
         },

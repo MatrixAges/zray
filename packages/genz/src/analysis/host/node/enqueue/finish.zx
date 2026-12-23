@@ -9,54 +9,17 @@ import { info_name, info_type, undefined_name, enqueue_name } from "./const"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const value = path({
-        state: in.tree.ast.context,
-        path: [undefined_name]
-    })
+    const value = path({ state: in.tree.ast.context, path: [undefined_name] })
 
-    const returned = result({
-        state: in.tree.ast.statements,
-        value: value.id
-    })
+    const returned = result({ state: in.tree.ast.statements, value: value.id })
 
-    const env = path({
-        state: value.state,
-        path: [
-            api_name,
-            env_type
-        ]
-    })
-
-    const info = path({
-        state: env.state,
-        path: [
-            api_name,
-            info_type
-        ]
-    })
-
-    const deferred = path({
-        state: info.state,
-        path: [
-            api_name,
-            deferred_type
-        ]
-    })
-
-    const payload = path({
-        state: deferred.state,
-        path: [
-            api_name,
-            value_type
-        ]
-    })
+    const env = path({ state: value.state, path: [api_name, env_type] })
+    const info = path({ state: env.state, path: [api_name, info_type] })
+    const deferred = path({ state: info.state, path: [api_name, deferred_type] })
+    const payload = path({ state: deferred.state, path: [api_name, value_type] })
 
     const returned_type = errorUnion({
-        state: {
-            ...in.tree,
-            ast.context: payload.state,
-            ast.statements: returned
-        },
+        state: { ...in.tree, ast.context: payload.state, ast.statements: returned },
         payload: payload.id,
         inferred: true
     })
@@ -65,25 +28,13 @@ export default function (in: Input): Output {
         state: returned_type.state,
         name: enqueue_name,
         parameters: [
-            {
-                name: env_name,
-                value: env.id
-            },
-            {
-                name: info_name,
-                value: info.id
-            },
-            {
-                name: deferred_name,
-                value: deferred.id
-            }
+            { name: env_name, value: env.id },
+            { name: info_name, value: info.id },
+            { name: deferred_name, value: deferred.id }
         ],
         return_type: returned_type.id,
         exported: false
     })
 
-    return {
-        ...in,
-        tree
-    }
+    return { ...in, tree }
 }

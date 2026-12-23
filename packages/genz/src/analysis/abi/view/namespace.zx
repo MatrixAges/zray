@@ -13,10 +13,7 @@ import {
 
 import type { Expressions, State } from "./model"
 
-export type Input = {
-    state: State,
-    layouts: bool
-}
+export type Input = { state: State, layouts: bool }
 
 export type Output = State
 
@@ -27,17 +24,10 @@ export default function (in: Input): Output {
     const member_start = in.state.members.length
 
     if (start >= max_u32) {
-        return {
-            ...in.state,
-            valid: false
-        }
+        return { ...in.state, valid: false }
     }
 
-    const target = buildTarget(
-        in.state.expressions,
-        in.state.source.imported,
-        scoped
-    )
+    const target = buildTarget(in.state.expressions, in.state.source.imported, scoped)
 
     const members = loop({
         ...in.state,
@@ -90,10 +80,7 @@ export default function (in: Input): Output {
 
     return {
         source: in.state.source,
-        expressions: {
-            ...members.expressions,
-            ...value.table
-        },
+        expressions: { ...members.expressions, ...value.table },
         members: members.members,
         roots: members.roots.push({
             name: name.bytes,

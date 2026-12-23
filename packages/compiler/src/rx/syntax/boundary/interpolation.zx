@@ -42,11 +42,7 @@ export default function (in: Input): Output {
         const start = in.offset
 
         if (depth > max_nesting_depth) {
-            return fail({
-                state: in,
-                offset: start,
-                message: template_nesting_limit
-            })
+            return fail({ state: in, offset: start, message: template_nesting_limit })
         }
 
         return open({

@@ -5,57 +5,39 @@
 
     <Call
         fn="lookup"
-        in={{
-            ...$in.omit("requested", "root"),
-            check_duplicates: $in.root.is_not_null
-        }}
+        in={{ ...$in.omit("requested", "root"), check_duplicates: $in.root.is_not_null }}
     />
 
     <If on={$ctx.lookup.path.is_not_null}>
         <If on={$in.root.is_not_null}>
             <Call
                 fn="../../path/resolve"
-                in={{
-                    root: $in.root,
-                    path: $ctx.lookup.path
-                }}
+                in={{ root: $in.root, path: $ctx.lookup.path }}
             />
 
             <If on={$ctx.resolve == $in.requested}>
                 <Return
-                    value={{
-                        row: $ctx.lookup.row,
-                        conflict: false
-                    }}
+                    value={{ row: $ctx.lookup.row, conflict: false }}
                 />
             </If>
 
             <Return
-                value={{
-                    conflict: true
-                }}
+                value={{ conflict: true }}
             />
         </If>
 
         <If on={$ctx.lookup.path == $in.requested}>
             <Return
-                value={{
-                    row: $ctx.lookup.row,
-                    conflict: false
-                }}
+                value={{ row: $ctx.lookup.row, conflict: false }}
             />
         </If>
 
         <Return
-            value={{
-                conflict: true
-            }}
+            value={{ conflict: true }}
         />
     </If>
 
     <Return
-        value={{
-            conflict: $ctx.lookup.conflict
-        }}
+        value={{ conflict: $ctx.lookup.conflict }}
     />
 </Module>

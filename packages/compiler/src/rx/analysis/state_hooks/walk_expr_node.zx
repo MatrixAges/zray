@@ -28,11 +28,7 @@ export default function (in: Input): Output {
     const node = expressions.nodes[item.index]
 
     if (node.kind == ExprKind.Identifier) {
-        return walkExprIdent(state, node, {
-            hooks,
-            extracted,
-            expr_idx: item.index
-        })
+        return walkExprIdent(state, node, { hooks, extracted, expr_idx: item.index })
     }
 
     if (node.kind == ExprKind.Call) {
@@ -114,21 +110,14 @@ export default function (in: Input): Output {
             mark: state.shadows.length
         }).value
 
-        const next_sh = loop({
-            pos: 0,
-            sh: copy(state.shadows)
-        }, {
+        const next_sh = loop({ pos: 0, sh: copy(state.shadows) }, {
             while: c => c.pos < node.count,
             next: c => {
                 const p_idx: u64 = expressions.extra_data[node.head + c.pos]
                 const sp = expressions.parameters[p_idx].name
 
                 c.sh =
-                    c.sh.push(encoding.sliceBytes(
-                        hooks.source,
-                        sp.start,
-                        sp.end
-                    )).value
+                    c.sh.push(encoding.sliceBytes(hooks.source, sp.start, sp.end)).value
                 c.pos += 1
             },
             return: c => c.sh
@@ -161,11 +150,7 @@ export default function (in: Input): Output {
 function walkExprIdent(
     state: WalkState,
     node: ExprNode,
-    req: {
-        hooks: HooksInput,
-        extracted: Extracted,
-        expr_idx: u64
-    }
+    req: { hooks: HooksInput, extracted: Extracted, expr_idx: u64 }
 ): WalkState {
     const { hooks, extracted, expr_idx } = req
 
@@ -240,11 +225,7 @@ function walkExprIdent(
     if (msg.is_not_empty) {
         return {
             ...state,
-            diagnostic: {
-                code: "contract",
-                offset: node.span.start,
-                message: msg
-            }
+            diagnostic: { code: "contract", offset: node.span.start, message: msg }
         }
     }
 

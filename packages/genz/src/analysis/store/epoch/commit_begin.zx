@@ -6,11 +6,7 @@ import buildBeginIds from "./commit_begin_ids"
 
 import type { State } from "./model"
 
-export type Input = {
-    state: State,
-    req_id: u32,
-    root_t: u32
-}
+export type Input = { state: State, req_id: u32, root_t: u32 }
 
 export type Output = {
     state: State,
@@ -34,10 +30,7 @@ export default function (in: Input): Output {
     const ids = buildBeginIds(s.context)
 
     const calls = buildBeginCalls({
-        state: {
-            ...s,
-            context: ids.context
-        },
+        state: { ...s, context: ids.context },
         req_id: in.req_id,
         no: ids.no,
         mono_l: ids.mono_l,
@@ -57,18 +50,11 @@ export default function (in: Input): Output {
     })
 
     const st1 = deferExpr({
-        state: {
-            ...calls.state,
-            statements: st0
-        },
+        state: { ...calls.state, statements: st0 },
         value: calls.unlock_c
     })
 
-    const st2 = evaluate({
-        state: st1.statements,
-        value: calls.drain_c,
-        discard: false
-    })
+    const st2 = evaluate({ state: st1.statements, value: calls.drain_c, discard: false })
 
     const st2b = binding({
         state: st2,
@@ -79,10 +65,7 @@ export default function (in: Input): Output {
     })
 
     const st2c = deferExpr({
-        state: {
-            ...st1,
-            statements: st2b
-        },
+        state: { ...st1, statements: st2b },
         value: calls.cs_deinit
     })
 
@@ -102,13 +85,7 @@ export default function (in: Input): Output {
         mutable: false
     })
 
-    const st5 = errdeferExpr({
-        state: {
-            ...st2c,
-            statements: st4
-        },
-        value: calls.adb_c
-    })
+    const st5 = errdeferExpr({ state: { ...st2c, statements: st4 }, value: calls.adb_c })
 
     const st6 = binding({
         state: st5.statements,
@@ -135,10 +112,7 @@ export default function (in: Input): Output {
     })
 
     return {
-        state: {
-            ...st5,
-            statements: st8
-        },
+        state: { ...st5, statements: st8 },
         dst_id: ids.dst_id,
         scr_id: ids.scr_id,
         map_addr: ids.map_addr,

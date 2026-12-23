@@ -18,25 +18,13 @@ import path from "./path"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const arena = path({
-        state: in,
-        path: [arena_name]
-    })
+    const arena = path({ state: in, path: [arena_name] })
 
-    const arena_ref = address({
-        state: arena.state.context,
-        value: arena.id
-    })
+    const arena_ref = address({ state: arena.state.context, value: arena.id })
 
     const state_type = path({
-        state: {
-            ...arena.state,
-            context: arena_ref.state
-        },
-        path: [
-            application_name,
-            state_type_name
-        ]
+        state: { ...arena.state, context: arena_ref.state },
+        path: [application_name, state_type_name]
     })
 
     const initial = object({
@@ -46,18 +34,11 @@ export default function (in: Input): Output {
         type_expr: state_type.id
     })
 
-    const state = binding({
-        node: initial,
-        name: state_name,
-        mutable: true
-    })
+    const state = binding({ node: initial, name: state_name, mutable: true })
 
     const release = call({
         state,
-        path: [
-            state_name,
-            deinit_name
-        ],
+        path: [state_name, deinit_name],
         arguments: [],
         fallible: false
     })
@@ -70,10 +51,7 @@ export default function (in: Input): Output {
 
     return evaluate(call({
         state: deferred,
-        path: [
-            state_name,
-            initialize_name
-        ],
+        path: [state_name, initialize_name],
         arguments: [],
         fallible: true
     }))

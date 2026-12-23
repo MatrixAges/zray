@@ -2,22 +2,14 @@ import { constant as append } from "@/ast/declarations/table"
 
 import type { State, State as Output } from "./model"
 
-export type Input = {
-    state: State,
-    name: string,
-    value: u32
-}
+export type Input = { state: State, name: string, value: u32 }
 
 export default function (in: Input): Output {
     const tree = in.state.tree
 
     const declared = append({
         state: tree.ast.declarations,
-        value: {
-            name: in.name.bytes,
-            value: in.value,
-            exported: false
-        }
+        value: { name: in.name.bytes, value: in.value, exported: false }
     })
 
     return {

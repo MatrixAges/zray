@@ -29,10 +29,7 @@ export default function (in: Input): Output {
 
     const first = request.first - request.source_first
 
-    const initial = {
-        ...state,
-        mapping
-    }
+    const initial = { ...state, mapping }
 
     if (state.status != Status.Ready || first >= request.source.kinds.length) {
         return initial
@@ -45,11 +42,7 @@ export default function (in: Input): Output {
         merge.base_index
     ])
 
-    if (hasForward({
-        table: request.source,
-        first,
-        base_offset: request.source_first
-    })) {
+    if (hasForward({ table: request.source, first, base_offset: request.source_first })) {
         return appendRecursive({
             merge,
             initial,
@@ -108,16 +101,9 @@ export default function (in: Input): Output {
                         owner: request.origins.owners[origin_index],
                         member: request.origins.members[origin_index]
                     },
-                    _ => {
-                        kind: 0,
-                        owner: "",
-                        member: ""
-                    }
+                    _ => { kind: 0, owner: "", member: "" }
                 }
-                const tables = {
-                    base: request.base,
-                    delta: current.state.delta
-                }
+                const tables = { base: request.base, delta: current.state.delta }
                 const base_index = current.base_index
                 const delta_index = current.delta_index
                 const nominal_index = current.nominal_index
@@ -167,9 +153,7 @@ export default function (in: Input): Output {
                                 request.base.kinds.length +
                                     current.state.delta.kinds.length
                             ),
-                            _ => integers.narrow(
-                                result - 2
-                            )
+                            _ => integers.narrow(result - 2)
                         }
                     const added = match {
                         result.is_zero => delta({
@@ -188,17 +172,11 @@ export default function (in: Input): Output {
                     }
                     if (result.is_zero) {
                         if (delta_index.is_not_null) {
-                            current.delta_index = insert([
-                                delta_index,
-                                key
-                            ])
+                            current.delta_index = insert([delta_index, key])
                         }
 
                         if (is_nominal && nominal_index.is_not_null) {
-                            current.nominal_index = insert([
-                                nominal_index,
-                                identity_hash
-                            ])
+                            current.nominal_index = insert([nominal_index, identity_hash])
                         }
                     }
 

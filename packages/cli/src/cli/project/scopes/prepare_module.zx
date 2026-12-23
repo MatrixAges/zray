@@ -16,10 +16,7 @@ export default function (in: Input): Output {
     const original = module.path
 
     const path: string? = match {
-        original.is_not_null => resolve([
-            root,
-            original
-        ]),
+        original.is_not_null => resolve([root, original]),
         _ => null
     }
 
@@ -37,9 +34,5 @@ export default function (in: Input): Output {
         source: module.include_paths ?? manifest.include_paths
     })
 
-    return {
-        path,
-        dependencies,
-        includes
-    }
+    return { path, dependencies, includes }
 }

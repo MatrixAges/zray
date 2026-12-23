@@ -2,10 +2,7 @@ import { decimal_radix } from "core/const"
 
 import { decimal_digits } from "../../const"
 
-export type Input = {
-    output: u8[],
-    value: u64
-}
+export type Input = { output: u8[], value: u64 }
 
 export type Output = u8[]
 
@@ -16,10 +13,7 @@ export default function (in: Input): Output {
 
     const start = in.output.length
 
-    const written = loop({
-        output: in.output,
-        value: in.value
-    }, {
+    const written = loop({ output: in.output, value: in.value }, {
         while: state => state.value.is_not_zero,
         next: state => {
             state.output =
@@ -29,11 +23,7 @@ export default function (in: Input): Output {
         return: state => state.output
     })
 
-    return loop({
-        output: written,
-        left: start,
-        right: written.length - 1
-    }, {
+    return loop({ output: written, left: start, right: written.length - 1 }, {
         while: state => state.left < state.right,
         next: state => {
             const saved = state.output[state.left]

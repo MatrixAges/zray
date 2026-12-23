@@ -3,27 +3,16 @@ import { ExpressionsBuiltinName as Builtin, ExpressionsKind as K } from "@/print
 
 import type { State, Node } from "@/ast/context"
 
-export type Input = {
-    state: State,
-    target: u32,
-    name: u8[]
-}
+export type Input = { state: State, target: u32, name: u8[] }
 
 export type Output = Node
 
 export default function (in: Input): Output {
-    const field_name = text({
-        state: in.state,
-        kind: K.String,
-        value: in.name
-    })
+    const field_name = text({ state: in.state, kind: K.String, value: in.name })
 
     return builtin({
         state: field_name.state,
         name: Builtin.FieldType,
-        arguments: [
-            in.target,
-            field_name.id
-        ]
+        arguments: [in.target, field_name.id]
     })
 }

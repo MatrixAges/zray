@@ -42,10 +42,7 @@ export default function (in: Input): Output {
 
     const contract_exprs = in.contracts.expressions
 
-    return loop({
-        plan: after_body,
-        ci: 0
-    }, {
+    return loop({ plan: after_body, ci: 0 }, {
         while: state =>
             state.plan.state.status == Status.Ready &&
             state.ci < contract_exprs.length,
@@ -74,10 +71,7 @@ function scanExpressions(req: {
 }): Plan {
     const { kinds, lhs, extra } = req.expressions
 
-    return loop({
-        plan: req.plan,
-        row: 0
-    }, {
+    return loop({ plan: req.plan, row: 0 }, {
         while: state =>
             state.plan.state.status == Status.Ready &&
             state.row < kinds.length,
@@ -122,10 +116,7 @@ function includeFunction(req: {
     const index: u64 = fn_id
 
     if (index >= req.plan.functions.mapping.length) {
-        return {
-            ...req.plan,
-            state.status: Status.Invalid
-        }
+        return { ...req.plan, state.status: Status.Invalid }
     }
 
     if (req.plan.functions.mapping[index].is_not_zero) {

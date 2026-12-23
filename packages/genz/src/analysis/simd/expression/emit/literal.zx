@@ -16,11 +16,7 @@ export default function (in: Input): Output {
     const vector_type = in.vector_type
 
     if (vector_type.is_null) {
-        return {
-            table: in.table,
-            id: in.value,
-            valid: true
-        }
+        return { table: in.table, id: in.value, valid: true }
     }
 
     const splat = builtin({
@@ -38,9 +34,6 @@ export default function (in: Input): Output {
         table: splat.table,
         base: in.base,
         name: ExpressionsBuiltinName.As,
-        arguments: [
-            vector_type,
-            splat.id
-        ]
+        arguments: [vector_type, splat.id]
     })
 }

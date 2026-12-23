@@ -49,11 +49,7 @@ export default function (in: Input): Output {
         })
     }
 
-    const generic = parseType({
-        tokens,
-        types: in.types,
-        index: after_callee + 1
-    })
+    const generic = parseType({ tokens, types: in.types, index: after_callee + 1 })
 
     if (generic.diagnostic.message.is_not_empty) {
         return {
@@ -103,10 +99,7 @@ export default function (in: Input): Output {
         })
     }
 
-    const expr = parseExprSpan({
-        prepared: in.prepared,
-        start: arg_index
-    })
+    const expr = parseExprSpan({ prepared: in.prepared, start: arg_index })
 
     if (expr.diagnostic.message.is_not_empty) {
         return {
@@ -183,10 +176,7 @@ function finish(req: {
 
     return {
         context: {
-            span: {
-                start: src.opening,
-                end: close_paren.span.end
-            },
+            span: { start: src.opening, end: close_paren.span.end },
             is_default: src.is_default,
             export_name: src.export_name,
             callee,

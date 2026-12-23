@@ -14,20 +14,14 @@ export type Input = {
     read_value: bool
 }
 
-export type Output = {
-    frames: Frame[],
-    diagnostic: Diagnostic
-}
+export type Output = { frames: Frame[], diagnostic: Diagnostic }
 
 export default function (in: Input): Output {
     const frames: Frame[] = []
 
     const result = loop({
         expressions: in.state.local.expressions,
-        tables: {
-            base: in.state.types.context.base,
-            delta: in.state.types.delta
-        },
+        tables: { base: in.state.types.context.base, delta: in.state.types.delta },
         symbol: in.state_symbol,
         target: in.target,
         read_value: in.read_value,
@@ -113,8 +107,5 @@ export default function (in: Input): Output {
         }
     })
 
-    return {
-        frames: result.frames,
-        diagnostic: result.diagnostic
-    }
+    return { frames: result.frames, diagnostic: result.diagnostic }
 }

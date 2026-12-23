@@ -8,21 +8,14 @@
     <Task name="source" out={$ctx.transport}>
         <Call
             fn="transport"
-            in={{
-                types: $in.types,
-                selection: $ctx.positions
-            }}
+            in={{ types: $in.types, selection: $ctx.positions }}
         />
     </Task>
 
     <If on={$ctx.positions.optional_count.is_zero}>
         <Call
             fn="arranged"
-            in={[
-                $ctx.positions,
-                $ctx.task.source,
-                $ctx.task.source
-            ]}
+            in={[$ctx.positions, $ctx.task.source, $ctx.task.source]}
         />
 
         <Return value={$ctx.arranged} />
@@ -31,20 +24,13 @@
     <Task name="parameters" out={$ctx.transport}>
         <Call
             fn="transport"
-            in={{
-                types: $in.parameters,
-                selection: $ctx.positions
-            }}
+            in={{ types: $in.parameters, selection: $ctx.positions }}
         />
     </Task>
 
     <Call
         fn="arranged"
-        in={[
-            $ctx.positions,
-            $ctx.task.source,
-            $ctx.task.parameters
-        ]}
+        in={[$ctx.positions, $ctx.task.source, $ctx.task.parameters]}
     />
 
     <Return value={$ctx.arranged} />

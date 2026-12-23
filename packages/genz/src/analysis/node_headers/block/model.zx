@@ -5,33 +5,16 @@ export type Blocks = {
     last: u64
 }
 
-export type LayoutRequest = Blocks & {
-    end: u64,
-    at_tail: bool
-}
+export type LayoutRequest = Blocks & { end: u64, at_tail: bool }
 
-export type Layout = {
-    start: u64,
-    count: u64,
-    append: bool
-}
+export type Layout = { start: u64, count: u64, append: bool }
 
-export type Sources = {
-    source_tags: u8[],
-    source_offsets: u32[]
-}
+export type Sources = { source_tags: u8[], source_offsets: u32[] }
 
-export type Published = {
-    tags: u8[],
-    offsets: u32[]
-}
+export type Published = { tags: u8[], offsets: u32[] }
 
-export type Input = LayoutRequest & Sources & {
-    append_count?: u64
-}
+export type Input = LayoutRequest & Sources & { append_count?: u64 }
 
-export type Output = Layout.Omit("append") & {
-    rows?: Published
-}
+export type Output = Layout.Omit("append") & { rows?: Published }
 
 export type Destination = Blocks & Sources

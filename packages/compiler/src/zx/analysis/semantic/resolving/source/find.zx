@@ -2,16 +2,9 @@ import declaration from "./declaration"
 
 import type { Source } from "./model"
 
-export type Input = {
-    source: Source,
-    name: string,
-    limit: u64
-}
+export type Input = { source: Source, name: string, limit: u64 }
 
-export type Output = {
-    found: bool,
-    index: u64
-}
+export type Output = { found: bool, index: u64 }
 
 export default function (in: Input): Output {
     const state = loop({
@@ -24,10 +17,7 @@ export default function (in: Input): Output {
     }, {
         while: current => !current.found && current.index < current.limit,
         next: current => {
-            const item = declaration({
-                source: current.source,
-                index: current.index
-            })
+            const item = declaration({ source: current.source, index: current.index })
 
             current.found = !item.hook && item.name.text == current.name
             current.selected = current.index
@@ -35,8 +25,5 @@ export default function (in: Input): Output {
         }
     })
 
-    return {
-        found: state.found,
-        index: state.selected
-    }
+    return { found: state.found, index: state.selected }
 }

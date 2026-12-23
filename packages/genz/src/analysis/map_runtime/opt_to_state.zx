@@ -16,10 +16,7 @@ export type Output = Node
 
 export default function (in: Input): Output {
     if (in.elem_type_expr.is_null) {
-        return {
-            state: in.state,
-            id: in.opt_expr
-        }
+        return { state: in.state, id: in.opt_expr }
     }
 
     const slice_ref = runtimeRef({
@@ -35,16 +32,10 @@ export default function (in: Input): Output {
         fallible: false
     })
 
-    const cap = fresh({
-        serial: slice_ctor.state.serial,
-        prefix: "zx_map_slice_"
-    })
+    const cap = fresh({ serial: slice_ctor.state.serial, prefix: "zx_map_slice_" })
 
     const cap_ident = identifier({
-        state: {
-            ...slice_ctor.state,
-            serial: cap.serial
-        },
+        state: { ...slice_ctor.state, serial: cap.serial },
         name: cap.name
     })
 
@@ -54,10 +45,7 @@ export default function (in: Input): Output {
         state: null_cap.state,
         target: slice_ctor.id,
         path: ["fromSlice"],
-        arguments: [
-            cap_ident.id,
-            null_cap.id
-        ]
+        arguments: [cap_ident.id, null_cap.id]
     })
 
     const null_else = nullValue(converted.state)

@@ -15,11 +15,7 @@ import type { LockCursor } from "./model"
 
 export type Input = LockCursor
 
-export type Output = {
-    value?: Row,
-    after: u64,
-    error_name?: string
-}
+export type Output = { value?: Row, after: u64, error_name?: string }
 
 export type Fields = {
     name?: string,
@@ -31,16 +27,10 @@ export type Fields = {
 export default function (in: Input): Output {
     const cursor = in
 
-    const open = readNext({
-        source: cursor.source,
-        offset: cursor.offset
-    })
+    const open = readNext({ source: cursor.source, offset: cursor.offset })
 
     if (open.kind != Kind.OpenObject) {
-        return {
-            after: open.after,
-            error_name: tokenProblem(open.kind)
-        }
+        return { after: open.after, error_name: tokenProblem(open.kind) }
     }
 
     const names: string[] = [
@@ -75,10 +65,7 @@ export default function (in: Input): Output {
             state.error_name = next.error_name
 
             if (!next.done) {
-                const value_cursor = {
-                    ...cursor,
-                    offset: next.offset
-                }
+                const value_cursor = { ...cursor, offset: next.offset }
 
                 switch (next.index ?? names.length) {
                     case 0:
@@ -124,10 +111,7 @@ export default function (in: Input): Output {
     }
 
     if (problem.is_not_null) {
-        return {
-            after: parsed.offset,
-            error_name: problem
-        }
+        return { after: parsed.offset, error_name: problem }
     }
 
     return {

@@ -26,13 +26,7 @@ import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
     const prepare = invoke({
-        state: {
-            ...in.tree,
-            ast: {
-                ...in.tree.ast,
-            },
-            extra: in.tree.extra
-        },
+        state: { ...in.tree, ast: { ...in.tree.ast }, extra: in.tree.extra },
         path: [prepare_name],
         arguments: [],
         fallible: false
@@ -59,23 +53,14 @@ export default function (in: Input): Output {
         value: P.U8
     })
 
-    const length = path({
-        state: byte_type.state,
-        path: [length_name]
-    })
+    const length = path({ state: byte_type.state, path: [length_name] })
 
-    const one = integer({
-        state: length.state,
-        value: 1
-    })
+    const one = integer({ state: length.state, value: 1 })
 
     const amount = builtin({
         state: one.state,
         name: Builtin.Max,
-        arguments: [
-            length.id,
-            one.id
-        ]
+        arguments: [length.id, one.id]
     })
 
     const allocated = invoke({
@@ -91,10 +76,7 @@ export default function (in: Input): Output {
             wasm_allocator,
             alloc_name
         ],
-        arguments: [
-            byte_type.id,
-            amount.id
-        ],
+        arguments: [byte_type.id, amount.id],
         fallible: false
     })
 
@@ -120,10 +102,7 @@ export default function (in: Input): Output {
         value: checked_allocation.id
     })
 
-    const zero = integer({
-        state: storage.state,
-        value: 0
-    })
+    const zero = integer({ state: storage.state, value: 0 })
 
     const input_slice = slice({
         state: zero.state,
@@ -132,10 +111,7 @@ export default function (in: Input): Output {
         end: length.id
     })
 
-    const input_target = path({
-        state: input_slice.state,
-        path: [input_name]
-    })
+    const input_target = path({ state: input_slice.state, path: [input_name] })
 
     const input_assigned = assignment({
         state: storage_assigned,
@@ -143,15 +119,9 @@ export default function (in: Input): Output {
         value: input_slice.id
     })
 
-    const yes = boolean({
-        state: input_target.state,
-        value: true
-    })
+    const yes = boolean({ state: input_target.state, value: true })
 
-    const ready_target = path({
-        state: yes.state,
-        path: [ready_name]
-    })
+    const ready_target = path({ state: yes.state, path: [ready_name] })
 
     const ready_assigned = assignment({
         state: input_assigned,
@@ -171,15 +141,9 @@ export default function (in: Input): Output {
         arguments: [input_pointer.id]
     })
 
-    const returned = result({
-        state: ready_assigned,
-        value: returned_pointer.id
-    })
+    const returned = result({ state: ready_assigned, value: returned_pointer.id })
 
-    const result_type = primitive({
-        state: returned_pointer.state,
-        value: P.U32
-    })
+    const result_type = primitive({ state: returned_pointer.state, value: P.U32 })
 
     const declared = method({
         state: {
@@ -189,17 +153,11 @@ export default function (in: Input): Output {
             extra: checked_allocation.state.tree.extra
         },
         name: zxc_alloc,
-        parameters: [{
-            name: length_name,
-            value: result_type.id
-        }],
+        parameters: [{ name: length_name, value: result_type.id }],
         return_type: result_type.id,
         exported: false,
         abi_export: true
     })
 
-    return {
-        ...checked_allocation.state,
-        tree: declared
-    }
+    return { ...checked_allocation.state, tree: declared }
 }

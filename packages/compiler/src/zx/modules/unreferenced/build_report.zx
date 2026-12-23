@@ -29,10 +29,7 @@ export default function (in: Input): Output {
     const zero: u8[] = [0]
     const separator = encoding.decodeUtf8(zero)
 
-    const referenced = loop({
-        i: 0,
-        keys: empty
-    }, {
+    const referenced = loop({ i: 0, keys: empty }, {
         while: s => s.i < in.ref_paths.length,
         next: s => {
             const path = in.ref_paths[s.i]
@@ -44,10 +41,7 @@ export default function (in: Input): Output {
         return: s => s.keys
     })
 
-    const rows = loop({
-        i: 0,
-        findings: files
-    }, {
+    const rows = loop({ i: 0, findings: files }, {
         while: s => s.i < in.exports.length,
         next: s => {
             const item = in.exports[s.i]
@@ -80,15 +74,8 @@ function collectFileFindings(req: {
     reachable: Set<string>,
     seen: Set<string>,
     findings: Finding[]
-}): {
-    seen: Set<string>,
-    findings: Finding[]
-} {
-    return loop({
-        i: 0,
-        seen: req.seen,
-        findings: req.findings
-    }, {
+}): { seen: Set<string>, findings: Finding[] } {
+    return loop({ i: 0, seen: req.seen, findings: req.findings }, {
         while: s => s.i < req.paths.length,
         next: s => {
             const path = req.paths[s.i]
@@ -108,10 +95,7 @@ function collectFileFindings(req: {
 
             s.i += 1
         },
-        return: s => ({
-            seen: s.seen,
-            findings: s.findings
-        })
+        return: s => ({ seen: s.seen, findings: s.findings })
     })
 }
 

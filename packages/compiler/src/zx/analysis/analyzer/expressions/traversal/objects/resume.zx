@@ -29,10 +29,7 @@ export default function (in: Input): Output {
         })
 
         if (spreaded.state.diagnostic.message.is_not_empty) {
-            return {
-                ...in,
-                state: spreaded.state
-            }
+            return { ...in, state: spreaded.state }
         }
 
         const spread_type = spreaded.state.local.expressions.types[in.value]
@@ -65,11 +62,7 @@ export default function (in: Input): Output {
             evaluation: frame.evaluation.push(in.value).value
         })
 
-        return next({
-            ...in,
-            state: spreaded.state,
-            frames.objects: spread_objects
-        })
+        return next({ ...in, state: spreaded.state, frames.objects: spread_objects })
     }
 
     const name = readName({
@@ -78,11 +71,7 @@ export default function (in: Input): Output {
         index: frame.fields[frame.index]
     })
 
-    const is_dotted = bytes.indexOfScalar(
-        name.text.bytes,
-        0,
-        ascii_dot
-    ).is_not_null
+    const is_dotted = bytes.indexOfScalar(name.text.bytes, 0, ascii_dot).is_not_null
 
     const result = match {
         is_dotted => updateNested({
@@ -104,10 +93,7 @@ export default function (in: Input): Output {
     }
 
     if (result.state.diagnostic.message.is_not_empty) {
-        return {
-            ...in,
-            state: result.state
-        }
+        return { ...in, state: result.state }
     }
 
     const objects = in.frames.objects.with(position, {
@@ -117,9 +103,5 @@ export default function (in: Input): Output {
         evaluation: frame.evaluation.push(in.value).value
     })
 
-    return next({
-        ...in,
-        state: result.state,
-        frames.objects: objects
-    })
+    return next({ ...in, state: result.state, frames.objects: objects })
 }

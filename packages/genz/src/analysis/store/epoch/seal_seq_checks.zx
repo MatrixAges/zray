@@ -51,73 +51,49 @@ export default function (in: Input): Output {
     const h_ptr = builtin({
         state: in.context,
         name: Builtin.HasField,
-        arguments: [
-            t_id,
-            in.s_ptr
-        ]
+        arguments: [t_id, in.s_ptr]
     })
 
     const h_len = builtin({
         state: h_ptr.state,
         name: Builtin.HasField,
-        arguments: [
-            t_id,
-            in.s_len
-        ]
+        arguments: [t_id, in.s_len]
     })
 
     const h_cap = builtin({
         state: h_len.state,
         name: Builtin.HasField,
-        arguments: [
-            t_id,
-            in.s_cap
-        ]
+        arguments: [t_id, in.s_cap]
     })
 
     const h_ent = builtin({
         state: h_cap.state,
         name: Builtin.HasField,
-        arguments: [
-            t_id,
-            in.s_ent
-        ]
+        arguments: [t_id, in.s_ent]
     })
 
     const h_ctrl = builtin({
         state: h_ent.state,
         name: Builtin.HasField,
-        arguments: [
-            t_id,
-            in.s_ctrl
-        ]
+        arguments: [t_id, in.s_ctrl]
     })
 
     const h_slots = builtin({
         state: h_ctrl.state,
         name: Builtin.HasField,
-        arguments: [
-            t_id,
-            in.s_slots
-        ]
+        arguments: [t_id, in.s_slots]
     })
 
     const h_mask = builtin({
         state: h_slots.state,
         name: Builtin.HasField,
-        arguments: [
-            t_id,
-            in.s_mask
-        ]
+        arguments: [t_id, in.s_mask]
     })
 
     const ptr_ft = builtin({
         state: h_mask.state,
         name: Builtin.FieldType,
-        arguments: [
-            t_id,
-            in.s_ptr
-        ]
+        arguments: [t_id, in.s_ptr]
     })
 
     const ptr_ti = builtin({
@@ -154,10 +130,7 @@ export default function (in: Input): Output {
         right: ptr_ok.id
     })
 
-    const ct_slice = comptime({
-        state: sl_all.state,
-        value: sl_all.id
-    })
+    const ct_slice = comptime({ state: sl_all.state, value: sl_all.id })
 
     const mp1 = binary({
         state: ct_slice.state,
@@ -180,10 +153,7 @@ export default function (in: Input): Output {
         right: mp2.id
     })
 
-    const ct_map = comptime({
-        state: mp_all.state,
-        value: mp_all.id
-    })
+    const ct_map = comptime({ state: mp_all.state, value: mp_all.id })
 
     const slice_checks = buildSliceChecks({
         context: ct_map.state,

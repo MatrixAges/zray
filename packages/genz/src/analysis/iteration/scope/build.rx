@@ -8,19 +8,13 @@
 
     <If on={$ctx.collect.tags.is_empty}>
         <Return
-            value={{
-                emit: $in.emit,
-                value: $in.result
-            }}
+            value={{ emit: $in.emit, value: $in.result }}
         />
     </If>
 
     <Call
         fn="plan"
-        in={[
-            $in,
-            $ctx.collect.tags.length
-        ]}
+        in={[$in, $ctx.collect.tags.length]}
     />
 
     <Call fn="../../aggregate/binding/rows.requireAllocation" in={$ctx.plan.valid} />

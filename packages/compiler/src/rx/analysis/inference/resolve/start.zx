@@ -11,10 +11,7 @@ export type Output = Request
 export default function (in: Input): Output {
     const { resolver } = in
 
-    const node = representative({
-        parents: resolver.parents,
-        value: in.node
-    })
+    const node = representative({ parents: resolver.parents, value: in.node })
 
     const index: u64 = node
     const known = resolver.graph.kinds[index] == Kind.Known

@@ -7,28 +7,17 @@ import { release, version } from "./validation"
 
 import type { ValidationRows } from "./model"
 
-export type Input = {
-    rows: ValidationRows,
-    row: u64,
-    length: u64
-}
+export type Input = { rows: ValidationRows, row: u64, length: u64 }
 
 export type Output = Status
 
 export default function (in: Input): Output {
     const { rows, row, length } = in
 
-    return loop({
-        i: 0,
-        status: Status.Valid
-    }, {
+    return loop({ i: 0, status: Status.Valid }, {
         while: s => s.status == Status.Valid && s.i < length,
         next: s => {
-            const text = version([
-                rows,
-                row,
-                s.i
-            ])
+            const text = version([rows, row, s.i])
             const parsed = parse({
                 text,
                 start: 0,
@@ -43,11 +32,7 @@ export default function (in: Input): Output {
                     _ => Status.InvalidVersion
                 }
             } else {
-                const current = release([
-                    rows,
-                    row,
-                    s.i
-                ])
+                const current = release([rows, row, s.i])
                 const source = archive({
                     archive: current.archive,
                     digest: current.sha256,
@@ -65,11 +50,7 @@ export default function (in: Input): Output {
                     const duplicate = loop(0, {
                         while: i => i < last && !identity({
                             left: text,
-                            right: version([
-                                rows,
-                                row,
-                                i
-                            ])
+                            right: version([rows, row, i])
                         }),
                         next: i => {
                             i += 1

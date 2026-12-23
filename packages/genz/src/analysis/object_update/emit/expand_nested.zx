@@ -72,10 +72,7 @@ export default function (in: Input): Output {
             }
         },
         return: cur => match {
-            cur.did_expand => {
-                leaves: cur.leaves,
-                origin_clears: cur.origin_clears
-            },
+            cur.did_expand => { leaves: cur.leaves, origin_clears: cur.origin_clears },
             _ => null
         }
     })
@@ -100,10 +97,7 @@ function initialStack(req: Input, types: Table): ExpandItem[] {
 
     const total = positions.length
 
-    return loop({
-        stack: empty,
-        index: 0
-    }, {
+    return loop({ stack: empty, index: 0 }, {
         while: cur => cur.index < total,
         next: cur => {
             const pos: u64 = positions[total - 1 - cur.index]
@@ -132,10 +126,7 @@ function pushExpanded(req: {
 }): ExpandItem[] {
     const total = req.children.length
 
-    return loop({
-        stack: req.stack,
-        index: 0
-    }, {
+    return loop({ stack: req.stack, index: 0 }, {
         while: cur => cur.index < total,
         next: cur => {
             const child = req.children[total - 1 - cur.index]

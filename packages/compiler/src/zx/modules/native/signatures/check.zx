@@ -21,16 +21,9 @@ export default function (in: Input): Output {
         return in.state
     }
 
-    const tables = {
-        base: in.state.context.base,
-        delta: in.state.delta
-    }
+    const tables = { base: in.state.context.base, delta: in.state.delta }
 
-    const input_reference = contains({
-        tables,
-        id: in.input,
-        native_references: true
-    })
+    const input_reference = contains({ tables, id: in.input, native_references: true })
 
     const output_reference = contains({
         tables,
@@ -46,19 +39,11 @@ export default function (in: Input): Output {
 
     const unsync_in =
         input_reference &&
-        hasUnownedRef({
-            tables,
-            id: in.input,
-            owned_ref_ids: in.sync_ref_ids
-        })
+        hasUnownedRef({ tables, id: in.input, owned_ref_ids: in.sync_ref_ids })
 
     const unsync_out =
         output_reference &&
-        hasUnownedRef({
-            tables,
-            id: in.state.result,
-            owned_ref_ids: in.sync_ref_ids
-        })
+        hasUnownedRef({ tables, id: in.state.result, owned_ref_ids: in.sync_ref_ids })
 
     const condition = (
         - in.declaration.concurrent
@@ -77,11 +62,7 @@ export default function (in: Input): Output {
     const unowned =
         output_reference &&
         !input_reference &&
-        hasUnownedRef({
-            tables,
-            id: in.state.result,
-            owned_ref_ids: in.owned_ref_ids
-        })
+        hasUnownedRef({ tables, id: in.state.result, owned_ref_ids: in.owned_ref_ids })
 
     if (unowned) {
         return fail({

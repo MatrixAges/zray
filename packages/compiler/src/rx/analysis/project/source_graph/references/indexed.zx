@@ -11,11 +11,7 @@ import deliver from "./xml"
 import type { References, Scan, Xml } from "./model"
 import type { ReferenceDelivery } from "./send"
 
-export type Input = {
-    scan: Scan,
-    xml: Xml,
-    references: References
-}
+export type Input = { scan: Scan, xml: Xml, references: References }
 
 export type Output = ReferenceDelivery[]
 
@@ -24,11 +20,7 @@ export default function (in: Input): Output {
 
     const deliveries: ReferenceDelivery[] = []
 
-    return loop({
-        remaining: references.count,
-        done: false,
-        deliveries
-    }, {
+    return loop({ remaining: references.count, done: false, deliveries }, {
         while: state => state.remaining.is_not_zero && !state.done,
         next: state => {
             const row_index = state.remaining - 1

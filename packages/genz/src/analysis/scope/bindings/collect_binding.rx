@@ -6,11 +6,7 @@
     <If on={$in.cursor.binding.is_not_null}>
         <Call
             module="execute_binding"
-            in={{
-                emit: $in.emit,
-                cursor: $in.cursor,
-                request: $in.cursor.binding
-            }}
+            in={{ emit: $in.emit, cursor: $in.cursor, request: $in.cursor.binding }}
         />
 
         <Return value={$ctx.execute_binding} />
@@ -18,48 +14,31 @@
 
     <Call
         fn="next"
-        in={[
-            $in.cursor.selection,
-            $in.cursor.remaining,
-            $in.cursor.aliased_used
-        ]}
+        in={[$in.cursor.selection, $in.cursor.remaining, $in.cursor.aliased_used]}
     />
 
     <If on={$ctx.next.action == Collect.Action.Skip}>
         <Call
             fn="skip_binding"
-            in={[
-                $in.cursor,
-                $ctx.next
-            ]}
+            in={[$in.cursor, $ctx.next]}
         />
 
         <Return
-            value={{
-                emit: $in.emit,
-                cursor: $ctx.skip_binding
-            }}
+            value={{ emit: $in.emit, cursor: $ctx.skip_binding }}
         />
     </If>
 
     <If on={$ctx.next.action == Collect.Action.Reuse}>
         <Call
             fn="select_reuse"
-            in={{
-                source: $in.cursor.source,
-                binding: $ctx.next
-            }}
+            in={{ source: $in.cursor.source, binding: $ctx.next }}
         />
 
         <If on={$ctx.select_reuse.is_not_null}>
             <If on={$ctx.select_reuse.branches.is_not_empty}>
                 <Call
                     module="collect_branch"
-                    in={{
-                        emit: $in.emit,
-                        cursor: $in.cursor,
-                        change: $ctx.select_reuse
-                    }}
+                    in={{ emit: $in.emit, cursor: $in.cursor, change: $ctx.select_reuse }}
                 />
 
                 <Return value={$ctx.collect_branch} />
@@ -67,10 +46,7 @@
 
             <Call
                 fn="reuse_step"
-                in={{
-                    cursor: $in.cursor,
-                    change: $ctx.select_reuse
-                }}
+                in={{ cursor: $in.cursor, change: $ctx.select_reuse }}
             />
 
             <If on={$ctx.reuse_step.values.is_not_null}>
@@ -86,29 +62,19 @@
 
                 <Call
                     fn="advance"
-                    in={[
-                        $ctx.reuse_step.cursor,
-                        $ctx.next.position,
-                        $ctx.reuse.span
-                    ]}
+                    in={[$ctx.reuse_step.cursor, $ctx.next.position, $ctx.reuse.span]}
                 />
 
                 <Return
                     value={{
                         emit: $ctx.reuse.emit,
-                        cursor: {
-                            ...$ctx.advance,
-                            reused: $ctx.select_reuse.previous
-                        }
+                        cursor: { ...$ctx.advance, reused: $ctx.select_reuse.previous }
                     }}
                 />
             </If>
 
             <Return
-                value={{
-                    emit: $in.emit,
-                    cursor: $ctx.reuse_step.cursor
-                }}
+                value={{ emit: $in.emit, cursor: $ctx.reuse_step.cursor }}
             />
         </If>
     </If>
@@ -116,10 +82,7 @@
     <If on={$ctx.next.action == Collect.Action.Task}>
         <Call
             fn="task_input"
-            in={[
-                $in.cursor.source,
-                $ctx.next
-            ]}
+            in={[$in.cursor.source, $ctx.next]}
         />
 
         <If on={$in.cursor.receipt.is_not_null && $in.cursor.receipt.task.is_not_null}>
@@ -138,39 +101,23 @@
             />
 
             <Return
-                value={{
-                    emit: $in.emit,
-                    cursor: $ctx.advance
-                }}
+                value={{ emit: $in.emit, cursor: $ctx.advance }}
             />
         </If>
 
         <Return
-            value={{
-                emit: $in.emit,
-                cursor: {
-                    ...$in.cursor,
-                    task: $ctx.task_input
-                }
-            }}
+            value={{ emit: $in.emit, cursor: { ...$in.cursor, task: $ctx.task_input } }}
         />
     </If>
 
     <Call
         fn="binding_request"
-        in={[
-            $in.cursor,
-            $ctx.next
-        ]}
+        in={[$in.cursor, $ctx.next]}
     />
 
     <Call
         module="execute_binding"
-        in={{
-            emit: $in.emit,
-            cursor: $in.cursor,
-            request: $ctx.binding_request
-        }}
+        in={{ emit: $in.emit, cursor: $in.cursor, request: $ctx.binding_request }}
     />
 
     <Return value={$ctx.execute_binding} />

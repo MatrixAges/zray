@@ -1,11 +1,7 @@
 import type { Port } from "../../collection/model"
 import type { CollectState } from "../model"
 
-export type Input = {
-    collect: CollectState,
-    port?: Port,
-    next_shortcut: bool
-}
+export type Input = { collect: CollectState, port?: Port, next_shortcut: bool }
 
 export type Output = CollectState
 
@@ -16,11 +12,7 @@ export default function (in: Input): Output {
     const ports = collect.ports
 
     if (port.is_null) {
-        return {
-            ...collect,
-            row: row + 1,
-            shortcut: next_shortcut
-        }
+        return { ...collect, row: row + 1, shortcut: next_shortcut }
     }
 
     const newly_fixed = !ports.fixed[row] && port.fixed

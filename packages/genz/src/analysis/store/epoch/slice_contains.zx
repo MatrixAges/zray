@@ -32,10 +32,7 @@ import sliceSrc from "./slice_src"
 
 import type { State } from "./model"
 
-export type Input = {
-    state: State,
-    arena_cptr: u32
-}
+export type Input = { state: State, arena_cptr: u32 }
 
 export type Output = State
 
@@ -59,13 +56,11 @@ export default function (in: Input): Output {
 
     const s_arena_mut = pointer({ state: arena2_t.state, value: arena2_t.id })
 
-    const s_src_t = builtin(
-        {
-            state: s_arena_mut.state,
-            name: Builtin.TypeOf,
-            arguments: [src_p.id]
-        }
-    )
+    const s_src_t = builtin({
+        state: s_arena_mut.state,
+        name: Builtin.TypeOf,
+        arguments: [src_p.id]
+    })
 
     const eq_cptr = binary({
         state: s_src_t.state,
@@ -99,9 +94,7 @@ export default function (in: Input): Output {
         fallible: false
     })
 
-    const prim_f = field(
-        { state: ac1_direct.state, target: src_p.id, name: "primary" }
-    )
+    const prim_f = field({ state: ac1_direct.state, target: src_p.id, name: "primary" })
 
     const ac1_prim = call({
         state: prim_f.state,
@@ -110,15 +103,14 @@ export default function (in: Input): Output {
         fallible: false
     })
 
-    const ext_len = field(
-        { state: ac1_prim.state, target: src_p.id, name: "extra_len" }
-    )
-
+    const ext_len = field({ state: ac1_prim.state, target: src_p.id, name: "extra_len" })
     const ext_arr = field({ state: ext_len.state, target: src_p.id, name: "extra" })
 
-    const ext_at = subscript(
-        { state: ext_arr.state, target: ext_arr.id, index: idx_id.id }
-    )
+    const ext_at = subscript({
+        state: ext_arr.state,
+        target: ext_arr.id,
+        index: idx_id.id
+    })
 
     const ac1_ext = call({
         state: ext_at.state,

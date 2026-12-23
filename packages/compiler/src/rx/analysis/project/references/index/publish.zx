@@ -12,11 +12,7 @@ export default function (in: Input): Output {
     const indices = zeroes(in.source_count)
     const forwards: u64[] = []
 
-    return loop({
-        row: 0,
-        indices,
-        forwards
-    }, {
+    return loop({ row: 0, indices, forwards }, {
         while: state => state.row < modules.count,
         next: state => {
             const row = state.row
@@ -36,11 +32,7 @@ export default function (in: Input): Output {
                     const target = forward({
                         ...forwarding,
                         path: (
-                            memory.readTextColumn(
-                                modules.paths,
-                                row,
-                                false
-                            ).or_empty
+                            memory.readTextColumn(modules.paths, row, false).or_empty
                         )
                     })
 
@@ -50,9 +42,6 @@ export default function (in: Input): Output {
 
             state.row += 1
         },
-        return: state => ({
-            indices: state.indices,
-            forwards: state.forwards
-        })
+        return: state => ({ indices: state.indices, forwards: state.forwards })
     })
 }

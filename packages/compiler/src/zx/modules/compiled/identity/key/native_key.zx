@@ -5,11 +5,7 @@ import standard from "../standard"
 
 import type { Modules } from "core/native_module_table/model"
 
-export type Input = {
-    instance: string,
-    value: string,
-    modules: Modules
-}
+export type Input = { instance: string, value: string, modules: Modules }
 
 export type Output = string
 
@@ -23,10 +19,8 @@ export default function (in: Input): Output {
         while: current =>
             !current.found && current.index < current.modules.specifiers.length,
         next: current => {
-            current.found = key({
-                modules: current.modules,
-                index: current.index
-            }) == current.value &&
+            current.found = key({ modules: current.modules, index: current.index }) ==
+                current.value &&
                 standard(
                     current.modules.specifiers[current.index]
                 )
@@ -37,9 +31,6 @@ export default function (in: Input): Output {
 
     return match {
         shared => in.value,
-        _ => scope({
-            instance: in.instance,
-            value: in.value
-        })
+        _ => scope({ instance: in.instance, value: in.value })
     }
 }

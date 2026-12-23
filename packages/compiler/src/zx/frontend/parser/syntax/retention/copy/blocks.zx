@@ -8,24 +8,22 @@ export type Output = BlockTree
 
 export default function (in: Input): Output {
     return {
-        statements: in.statements.map(statement => ({
-            ...statement,
-            span: copySpan(statement.span),
-            name: copySpan(statement.name)
-        })).value,
-        blocks: in.blocks.map(block => ({
-            ...block,
-            span: copySpan(block.span)
-        })).value,
-        names: in.names.map(name => ({
-            ...name,
-            span: copySpan(name.span),
-            key: copySpan(name.key)
-        })).value,
-        cases: in.cases.map(item => ({
-            ...item,
-            span: copySpan(item.span)
-        })).value,
+        statements: in.statements.map(
+            statement => ({
+                ...statement,
+                span: copySpan(statement.span),
+                name: copySpan(statement.name)
+            })
+        ).value,
+        blocks: in.blocks.map(block => ({ ...block, span: copySpan(block.span) })).value,
+        names: in.names.map(
+            name => ({
+                ...name,
+                span: copySpan(name.span),
+                key: copySpan(name.key)
+            })
+        ).value,
+        cases: in.cases.map(item => ({ ...item, span: copySpan(item.span) })).value,
         extra_data: in.extra_data.slice()
     }
 }

@@ -6,9 +6,7 @@ import { Kind } from "./model"
 
 import type { Cursor, Read as Output } from "./model"
 
-export type Input = Cursor & {
-    first_part: bool
-}
+export type Input = Cursor & { first_part: bool }
 
 export default function (in: Input): Output {
     const { source } = in
@@ -38,10 +36,7 @@ export default function (in: Input): Output {
                 if (in.first_part && state.offset != state.start) {
                     state.partial = true
                 } else {
-                    const decoded = escape({
-                        source,
-                        offset: state.offset + 1
-                    })
+                    const decoded = escape({ source, offset: state.offset + 1 })
 
                     if (decoded.value.is_null) {
                         state.offset = decoded.after
@@ -69,11 +64,7 @@ export default function (in: Input): Output {
     })
 
     if (scanned.partial) {
-        return {
-            kind: Kind.Text,
-            text: "",
-            after: scanned.offset
-        }
+        return { kind: Kind.Text, text: "", after: scanned.offset }
     }
 
     if (!scanned.valid || scanned.offset == source.length) {

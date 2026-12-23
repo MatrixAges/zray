@@ -7,24 +7,11 @@ import type { State as Input, Output } from "./model"
 
 export default function (in: Input): Output {
     return {
-        expressions: {
-            ...expressions(in.context),
-            ...in.extra
-        },
+        expressions: { ...expressions(in.context), ...in.extra },
         statements: emptyStatements({}),
-        declarations: {
-            ...emptyDeclarations({}),
-            ...declarations(in.declarations)
-        },
-        fields: {
-            ...emptyFields({}),
-            alignment: []
-        },
-        next: advance({
-            context: in.context,
-            statement_count: 0,
-            field_count: 0
-        }),
+        declarations: { ...emptyDeclarations({}), ...declarations(in.declarations) },
+        fields: { ...emptyFields({}), alignment: [] },
+        next: advance({ context: in.context, statement_count: 0, field_count: 0 }),
         roots: [],
         valid: in.context.valid && in.declarations.valid
     }

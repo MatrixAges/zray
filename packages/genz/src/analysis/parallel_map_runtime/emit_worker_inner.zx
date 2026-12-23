@@ -60,29 +60,23 @@ export default function (in: Input): Output {
     const res_id = local_ids.ids[2]
     const e_id = local_ids.ids[3]
 
-    const acq_lit = text(
-        {
-            state: local_ids.state,
-            kind: ExpressionsKind.EnumLiteral,
-            value: "acquire".bytes
-        }
-    )
+    const acq_lit = text({
+        state: local_ids.state,
+        kind: ExpressionsKind.EnumLiteral,
+        value: "acquire".bytes
+    })
 
-    const mono_lit = text(
-        {
-            state: acq_lit.state,
-            kind: ExpressionsKind.EnumLiteral,
-            value: "monotonic".bytes
-        }
-    )
+    const mono_lit = text({
+        state: acq_lit.state,
+        kind: ExpressionsKind.EnumLiteral,
+        value: "monotonic".bytes
+    })
 
-    const rel_lit = text(
-        {
-            state: mono_lit.state,
-            kind: ExpressionsKind.EnumLiteral,
-            value: "release".bytes
-        }
-    )
+    const rel_lit = text({
+        state: mono_lit.state,
+        kind: ExpressionsKind.EnumLiteral,
+        value: "release".bytes
+    })
 
     const s_fields_a = fieldsOf({
         state: rel_lit.state,
@@ -100,9 +94,11 @@ export default function (in: Input): Output {
     const s_chunk_id = s_fields_a.ids[2]
     const s_items_id = s_fields_a.ids[3]
 
-    const s_items_len = field(
-        { state: s_fields_a.state, target: s_items_id, name: "len".bytes }
-    )
+    const s_items_len = field({
+        state: s_fields_a.state,
+        target: s_items_id,
+        name: "len".bytes
+    })
 
     const s_fields_b = fieldsOf({
         state: s_items_len.state,
@@ -132,13 +128,17 @@ export default function (in: Input): Output {
 
     const ok_start = stmtPos(after_brk)
 
-    const out_slot = subscript(
-        { state: after_brk.context, target: s_out_id, index: p.i_id }
-    )
+    const out_slot = subscript({
+        state: after_brk.context,
+        target: s_out_id,
+        index: p.i_id
+    })
 
-    const ok_assign = assignment(
-        { state: out_slot.state, target: out_slot.id, value: res_id }
-    )
+    const ok_assign = assignment({
+        state: out_slot.state,
+        target: out_slot.id,
+        value: res_id
+    })
 
     const reset_m = methodCall({
         state: { ...after_brk, context: ok_assign },
@@ -147,22 +147,27 @@ export default function (in: Input): Output {
         arguments: [p.reset_limit_val]
     })
 
-    const reset_stmt = expressionStatement(
-        { state: reset_m.state.context, value: reset_m.id }
-    )
+    const reset_stmt = expressionStatement({
+        state: reset_m.state.context,
+        value: reset_m.id
+    })
 
     const ok_end = { ...reset_m.state, context: reset_stmt }
     const ok_count = stmtPos(ok_end) - ok_start
 
     const err_start = stmtPos(ok_end)
 
-    const err_slot = subscript(
-        { state: ok_end.context, target: s_errs_id, index: p.wid_id }
-    )
+    const err_slot = subscript({
+        state: ok_end.context,
+        target: s_errs_id,
+        index: p.wid_id
+    })
 
-    const err_assign = assignment(
-        { state: err_slot.state, target: err_slot.id, value: e_id }
-    )
+    const err_assign = assignment({
+        state: err_slot.state,
+        target: err_slot.id,
+        value: e_id
+    })
 
     const fail_store = methodCall({
         state: { ...ok_end, context: err_assign },
@@ -171,9 +176,10 @@ export default function (in: Input): Output {
         arguments: [syms.yes, rel_lit.id]
     })
 
-    const fail_stmt = expressionStatement(
-        { state: fail_store.state.context, value: fail_store.id }
-    )
+    const fail_stmt = expressionStatement({
+        state: fail_store.state.context,
+        value: fail_store.id
+    })
 
     const after_err = breakStmt({ ...fail_store.state, context: fail_stmt })
     const err_count = stmtPos(after_err) - err_start
@@ -196,17 +202,17 @@ export default function (in: Input): Output {
         arguments: []
     })
 
-    const item_at = subscript(
-        {
-            state: scr_alloc.state.context,
-            target: s_items_id,
-            index: p.i_id
-        }
-    )
+    const item_at = subscript({
+        state: scr_alloc.state.context,
+        target: s_items_id,
+        index: p.i_id
+    })
 
-    const idx_cast = builtin(
-        { state: item_at.state, name: B.IntCast, arguments: [p.i_id] }
-    )
+    const idx_cast = builtin({
+        state: item_at.state,
+        name: B.IntCast,
+        arguments: [p.i_id]
+    })
 
     const work_call = call({
         state: idx_cast.state,

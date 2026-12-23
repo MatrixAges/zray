@@ -9,16 +9,9 @@ import { effects } from "@/ast/rows"
 import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Output as Prepared } from "./prepare"
 
-export type Input = {
-    emit: EmitState,
-    prepared: Prepared
-}
+export type Input = { emit: EmitState, prepared: Prepared }
 
-export type Output = {
-    emit: EmitState,
-    name: u8[],
-    label: u8[]
-}
+export type Output = { emit: EmitState, name: u8[], label: u8[] }
 
 export default function (in: Input): Output {
     const { emit, prepared } = in
@@ -30,12 +23,7 @@ export default function (in: Input): Output {
 
     const published_effects = emitPublish({
         state: emit,
-        publication: {
-            effects: effects([
-                prepared.serial,
-                false
-            ])
-        }
+        publication: { effects: effects([prepared.serial, false]) }
     })
 
     const published_expression = emitPublish({
@@ -47,18 +35,11 @@ export default function (in: Input): Output {
                     ...prepared.nodes.omit("tuple", "identifier"),
                     identifier: [name]
                 },
-                forms: {
-                    ...emptyForms({}),
-                    tuple: prepared.nodes.tuple
-                },
+                forms: { ...emptyForms({}), tuple: prepared.nodes.tuple },
                 ownership: AstPayloadOwnership.BorrowingText
             }
         }
     })
 
-    return {
-        emit: published_expression.state,
-        name,
-        label
-    }
+    return { emit: published_expression.state, name, label }
 }

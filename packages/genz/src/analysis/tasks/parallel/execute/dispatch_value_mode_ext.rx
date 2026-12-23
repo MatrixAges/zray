@@ -3,10 +3,7 @@
     <Type from="value_run" as="ValueRun" />
 
     <Args
-        in={{
-            eval: Parallel.Evaluation.Omit("emit"),
-            value_run: ValueRun.Output
-        }}
+        in={{ eval: Parallel.Evaluation.Omit("emit"), value_run: ValueRun.Output }}
         out={Parallel.Dispatch}
     />
 
@@ -81,11 +78,7 @@
                                 ...$in.eval.omit("resume"),
                                 emit: $in.value_run.emit
                             },
-                            cursor: {
-                                ...$ctx.check,
-                                pos: 0,
-                                lowered: []
-                            }
+                            cursor: { ...$ctx.check, pos: 0, lowered: [] }
                         }}
                     />
 
@@ -153,10 +146,7 @@
 
                         <Call
                             fn="with_scratch"
-                            in={[
-                                $ctx.dispatch,
-                                $in.eval.scratch
-                            ]}
+                            in={[$ctx.dispatch, $in.eval.scratch]}
                         />
 
                         <Return value={$ctx.with_scratch} />

@@ -22,17 +22,11 @@ export default function (in: Input): Output {
         index: state.mappings.units[mapping]
     })
 
-    const count = children({
-        table: source,
-        id: in.frame.id
-    }).length
+    const count = children({ table: source, id: in.frame.id }).length
 
     const start = state.stack.length - count
 
-    const values = mapped({
-        stack: state.stack,
-        start
-    })
+    const values = mapped({ stack: state.stack, start })
 
     const folded = fold({
         target_table: state.tables.expressions,
@@ -44,10 +38,7 @@ export default function (in: Input): Output {
     if (folded.is_not_null) {
         const updated_folded = {
             ...state,
-            stack: truncate({
-                items: state.stack,
-                length: start
-            }),
+            stack: truncate({ items: state.stack, length: start }),
             depth: state.depth - 1
         }
 
@@ -70,18 +61,12 @@ export default function (in: Input): Output {
     const updated = {
         ...state,
         tables.expressions: made.table,
-        stack: truncate({
-            items: state.stack,
-            length: start
-        }),
+        stack: truncate({ items: state.stack, length: start }),
         depth: state.depth - 1
     }
 
     return memo({
-        state: append({
-            state: updated,
-            id: made.id
-        }),
+        state: append({ state: updated, id: made.id }),
         mapping,
         id: in.frame.id,
         value: made.id

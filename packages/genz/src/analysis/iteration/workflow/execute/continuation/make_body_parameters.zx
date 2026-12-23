@@ -3,18 +3,12 @@ import packBody from "./pack_body"
 
 import type { Body, InitialValue } from "../model"
 
-export type Input = {
-    body: Body.Omit("emit"),
-    initial: InitialValue
-}
+export type Input = { body: Body.Omit("emit"), initial: InitialValue }
 
 export type Output = Continuation
 
 export default function (in: Input): Output {
     return Continuation.Body(
-        BodyContinuation.Parameters({
-            body: packBody(in.body),
-            initial: in.initial
-        })
+        BodyContinuation.Parameters({ body: packBody(in.body), initial: in.initial })
     )
 }

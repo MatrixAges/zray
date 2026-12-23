@@ -8,10 +8,7 @@ import type { Request as Input } from "./model"
 export type Output = u8[]
 
 export default function (in: Input): Output {
-    const name = integer({
-        output: copy(function_prefix.bytes),
-        value: in.id
-    })
+    const name = integer({ output: copy(function_prefix.bytes), value: in.id })
 
     if (in.variant == Variant.Regular) {
         return name

@@ -20,14 +20,8 @@ export default function (in: Input): Output {
         "    output wire input_ready,\n",
         "    output reg output_valid,\n",
         "    input wire output_ready,\n",
-        ports({
-            ports: inputs,
-            prefix: wire_input
-        }),
-        ports({
-            ports: outputs,
-            prefix: reg_output
-        }),
+        ports({ ports: inputs, prefix: wire_input }),
+        ports({ ports: outputs, prefix: reg_output }),
         "    output reg fault\n);\n\n",
         "localparam [1:0] ST_IDLE = 2'd0;\n",
         "localparam [1:0] ST_BUSY = 2'd1;\n",
@@ -37,16 +31,10 @@ export default function (in: Input): Output {
         "wire core_fault;\n"
     ])
 
-    const with_in_regs = loop({
-        row: 0,
-        parts: [head]
-    }, {
+    const with_in_regs = loop({ row: 0, parts: [head] }, {
         while: s => s.row < inputs.count,
         next: s => {
-            const w: u64 = readU16({
-                ...inputs.widths,
-                row: s.row
-            })
+            const w: u64 = readU16({ ...inputs.widths, row: s.row })
             const name = (memory.readTextColumn(inputs.names, s.row, false).or_empty)
 
             s.parts = s.parts.push(`reg [${w - 1}:0] latched_${name};\n`).value
@@ -55,16 +43,10 @@ export default function (in: Input): Output {
         return: s => s.parts
     })
 
-    const with_out_wires = loop({
-        row: 0,
-        parts: with_in_regs
-    }, {
+    const with_out_wires = loop({ row: 0, parts: with_in_regs }, {
         while: s => s.row < outputs.count,
         next: s => {
-            const w: u64 = readU16({
-                ...outputs.widths,
-                row: s.row
-            })
+            const w: u64 = readU16({ ...outputs.widths, row: s.row })
             const name = (memory.readTextColumn(outputs.names, s.row, false).or_empty)
 
             s.parts = s.parts.push(`wire [${w - 1}:0] core_${name};\n`).value
@@ -87,10 +69,7 @@ export default function (in: Input): Output {
         return: s => s.parts
     })
 
-    const with_inst_out = loop({
-        row: 0,
-        parts: with_inst_in
-    }, {
+    const with_inst_out = loop({ row: 0, parts: with_inst_in }, {
         while: s => s.row < outputs.count,
         next: s => {
             const name = (memory.readTextColumn(outputs.names, s.row, false).or_empty)
@@ -112,16 +91,10 @@ export default function (in: Input): Output {
         "        fault <= 1'b0;\n"
     ])
 
-    const with_reset_in = loop({
-        row: 0,
-        parts: with_inst_out.push(reset_head).value
-    }, {
+    const with_reset_in = loop({ row: 0, parts: with_inst_out.push(reset_head).value }, {
         while: s => s.row < inputs.count,
         next: s => {
-            const w: u64 = readU16({
-                ...inputs.widths,
-                row: s.row
-            })
+            const w: u64 = readU16({ ...inputs.widths, row: s.row })
             const name = (memory.readTextColumn(inputs.names, s.row, false).or_empty)
 
             s.parts = s.parts.push(`        latched_${name} <= ${w}'d0;\n`).value
@@ -130,16 +103,10 @@ export default function (in: Input): Output {
         return: s => s.parts
     })
 
-    const with_reset_out = loop({
-        row: 0,
-        parts: with_reset_in
-    }, {
+    const with_reset_out = loop({ row: 0, parts: with_reset_in }, {
         while: s => s.row < outputs.count,
         next: s => {
-            const w: u64 = readU16({
-                ...outputs.widths,
-                row: s.row
-            })
+            const w: u64 = readU16({ ...outputs.widths, row: s.row })
             const name = (memory.readTextColumn(outputs.names, s.row, false).or_empty)
 
             s.parts = s.parts.push(`        ${name} <= ${w}'d0;\n`).value
@@ -158,10 +125,7 @@ export default function (in: Input): Output {
         "                    radix4_step <= 6'd31;\n"
     ])
 
-    const with_latch = loop({
-        row: 0,
-        parts: with_reset_out.push(idle_head).value
-    }, {
+    const with_latch = loop({ row: 0, parts: with_reset_out.push(idle_head).value }, {
         while: s => s.row < inputs.count,
         next: s => {
             const name = (memory.readTextColumn(inputs.names, s.row, false).or_empty)
@@ -184,10 +148,7 @@ export default function (in: Input): Output {
         "                    if (!core_fault) begin\n"
     ])
 
-    const with_done = loop({
-        row: 0,
-        parts: with_latch.push(busy_head).value
-    }, {
+    const with_done = loop({ row: 0, parts: with_latch.push(busy_head).value }, {
         while: s => s.row < outputs.count,
         next: s => {
             const name = (memory.readTextColumn(outputs.names, s.row, false).or_empty)

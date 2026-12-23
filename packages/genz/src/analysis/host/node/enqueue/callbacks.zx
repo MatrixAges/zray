@@ -33,20 +33,10 @@ import guard from "./guard"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const arguments = path({
-        state: in.tree.ast.context,
-        path: [arguments_name]
-    })
+    const arguments = path({ state: in.tree.ast.context, path: [arguments_name] })
 
-    const first = path({
-        state: arguments.state,
-        path: [input_count_name]
-    })
-
-    const end = path({
-        state: first.state,
-        path: [count_name]
-    })
+    const first = path({ state: arguments.state, path: [input_count_name] })
+    const end = path({ state: first.state, path: [count_name] })
 
     const values = slice({
         state: end.state,
@@ -55,20 +45,11 @@ export default function (in: Input): Output {
         end: end.id
     })
 
-    const kind_type_node = path({
-        state: values.state,
-        path: [
-            api_name,
-            kind_type
-        ]
-    })
+    const kind_type_node = path({ state: values.state, path: [api_name, kind_type] })
 
     const missing = undefinedValue(kind_type_node.state)
 
-    const is_deferred = path({
-        state: missing.state,
-        path: [is_deferred_name]
-    })
+    const is_deferred = path({ state: missing.state, path: [is_deferred_name] })
 
     const not_deferred = unary({
         state: is_deferred.state,
@@ -87,38 +68,16 @@ export default function (in: Input): Output {
         mutable: true
     })
 
-    const env = path({
-        state: not_deferred.state,
-        path: [env_name]
-    })
+    const env = path({ state: not_deferred.state, path: [env_name] })
+    const callback = path({ state: env.state, path: [callback_value] })
+    const kind = path({ state: callback.state, path: [kind_name] })
 
-    const callback = path({
-        state: env.state,
-        path: [callback_value]
-    })
-
-    const kind = path({
-        state: callback.state,
-        path: [kind_name]
-    })
-
-    const pointer = address({
-        state: kind.state,
-        value: kind.id
-    })
+    const pointer = address({ state: kind.state, value: kind.id })
 
     const checked = check({
-        state: {
-            ...in.tree,
-            ast.context: pointer.state,
-            ast.statements: declared
-        },
+        state: { ...in.tree, ast.context: pointer.state, ast.statements: declared },
         name: typeof_name,
-        arguments: [
-            env.id,
-            callback.id,
-            pointer.id
-        ]
+        arguments: [env.id, callback.id, pointer.id]
     })
 
     const function_kind = text({
@@ -135,38 +94,22 @@ export default function (in: Input): Output {
     })
 
     const guarded = guard({
-        state: {
-            ...in,
-            tree: {
-                ...checked,
-                ast.context: condition.state
-            }
-        },
+        state: { ...in, tree: { ...checked, ast.context: condition.state } },
         condition: condition.id,
         error: expected_function
     })
 
     const loop = forLoop({
-        scope: {
-            ...scope,
-            state: guarded.tree.ast.statements
-        },
+        scope: { ...scope, state: guarded.tree.ast.statements },
         columns: in.loops,
         iterable: values.id,
         capture: callback_value.bytes
     })
 
     const branched = branch({
-        scope: {
-            ...outer,
-            state: loop.state
-        },
+        scope: { ...outer, state: loop.state },
         condition: not_deferred.id
     })
 
-    return {
-        ...guarded,
-        tree.ast.statements: branched,
-        loops: loop.columns
-    }
+    return { ...guarded, tree.ast.statements: branched, loops: loop.columns }
 }

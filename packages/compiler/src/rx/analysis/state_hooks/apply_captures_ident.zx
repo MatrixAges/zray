@@ -97,10 +97,7 @@ export default function (in: Input): Output {
 function findLastLocal(locals: LocalEntry[], name: string): LocalEntry? {
     const empty_l: LocalEntry? = null
 
-    return loop({
-        rem: locals.length,
-        found: empty_l
-    }, {
+    return loop({ rem: locals.length, found: empty_l }, {
         while: c => c.rem.is_positive && c.found.is_null,
         next: c => {
             const p = c.rem - 1
@@ -118,29 +115,17 @@ function findLastLocal(locals: LocalEntry[], name: string): LocalEntry? {
 function ensureCapture(
     captures: CaptureEntry[],
     loc: LocalEntry
-): {
-    ok: bool,
-    captures: CaptureEntry[],
-    field: string
-} {
+): { ok: bool, captures: CaptureEntry[], field: string } {
     const existing = captures.find(c => c.local_name == loc.name)
 
     if (existing.is_not_null) {
-        return {
-            ok: true,
-            captures: copy(captures),
-            field: existing.field_name
-        }
+        return { ok: true, captures: copy(captures), field: existing.field_name }
     }
 
     const idx = captures.length
 
     if (idx >= 100) {
-        return {
-            ok: false,
-            captures: copy(captures),
-            field: ""
-        }
+        return { ok: false, captures: copy(captures), field: "" }
     }
 
     const field = `__c_${padTwo(idx)}`
@@ -158,10 +143,7 @@ function ensureCapture(
 }
 
 function mergeTaints(dst: u64[], src: u64[]): u64[] {
-    return loop({
-        pos: 0,
-        out: copy(dst)
-    }, {
+    return loop({ pos: 0, out: copy(dst) }, {
         while: c => c.pos < src.length,
         next: c => {
             if (!c.out.includes(src[c.pos])) {

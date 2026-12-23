@@ -3,11 +3,7 @@ import { Kind } from "core/type_table/model"
 
 import type { Table } from "core/type_table/model"
 
-export type Input = {
-    types: Table,
-    type_id: u32,
-    limit: u64
-}
+export type Input = { types: Table, type_id: u32, limit: u64 }
 
 export type Output = u64
 
@@ -39,10 +35,7 @@ export default function fields(in: Input): Output {
         return in.limit + 1
     }
 
-    return loop({
-        index: 0,
-        count: 0
-    }, {
+    return loop({ index: 0, count: 0 }, {
         while: current => current.index < count && current.count <= in.limit,
         next: current => {
             const position = first + current.index

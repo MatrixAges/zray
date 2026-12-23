@@ -7,11 +7,7 @@ import parseExpr from "./parse_expr"
 
 import type { ContainerState } from "./model"
 
-export type Input = {
-    src: u8[],
-    top_idx: u64,
-    state: ContainerState
-}
+export type Input = { src: u8[], top_idx: u64, state: ContainerState }
 
 export type Output = ContainerState
 
@@ -19,33 +15,17 @@ export default function (in: Input): Output {
     const { src, top_idx, state } = in
 
     if (src[state.pos] == ']') {
-        return closeContainer({
-            src,
-            close_pos: state.pos,
-            state
-        })
+        return closeContainer({ src, close_pos: state.pos, state })
     }
 
     if (src[state.pos] == '[' || src[state.pos] == '{') {
-        return openChild({
-            src,
-            open_pos: state.pos,
-            state
-        })
+        return openChild({ src, open_pos: state.pos, state })
     }
 
-    const expr = parseExpr({
-        src,
-        start: state.pos,
-        nodes: state.nodes
-    })
+    const expr = parseExpr({ src, start: state.pos, nodes: state.nodes })
 
     if (!expr.ok) {
-        return {
-            ...state,
-            ok: false,
-            nodes: expr.nodes
-        }
+        return { ...state, ok: false, nodes: expr.nodes }
     }
 
     const top = state.frames[top_idx]

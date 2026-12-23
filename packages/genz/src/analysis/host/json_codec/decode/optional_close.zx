@@ -3,11 +3,7 @@ import { assignment, elseBranch } from "@/ast/statements/builder"
 import type { State, Result } from "./model"
 import type { Output as Opened } from "./optional_open"
 
-export type Input = {
-    opened: Opened,
-    state: State,
-    value: u32
-}
+export type Input = { opened: Opened, state: State, value: u32 }
 
 export type Output = Result
 
@@ -22,10 +18,7 @@ export default function (in: Input): Output {
         state: {
             ...in.state,
             statements: elseBranch({
-                scope: {
-                    ...in.opened.scope,
-                    state: set_val
-                },
+                scope: { ...in.opened.scope, state: set_val },
                 condition: in.opened.is_null,
                 yes_first: in.opened.yes_first,
                 yes_count: in.opened.yes_count

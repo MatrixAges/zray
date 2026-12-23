@@ -28,10 +28,7 @@ import fsChecks from "./fs_checks"
 import type { Output as Check } from "./fs_checks"
 import type { Finding, Paths, PolicyOutput, PolicyRequest } from "./model"
 
-export type Input = {
-    request: PolicyRequest,
-    paths: Paths
-}
+export type Input = { request: PolicyRequest, paths: Paths }
 
 export type Output = PolicyOutput
 
@@ -56,14 +53,8 @@ export default function (in: Input): Output {
             const check_import = kind == zx_import && request.parsed && !paths.is_index
             const check_fs = check_import || kind == zx_syntax || kind == zig_import
             const result: Check = match {
-                check_fs => fsChecks({
-                    item,
-                    paths,
-                    source: request.source
-                }),
-                _ => {
-                    message: messageFor(item, paths)
-                }
+                check_fs => fsChecks({ item, paths, source: request.source }),
+                _ => { message: messageFor(item, paths) }
             }
             const target = result.target
             const message = result.message
@@ -104,10 +95,7 @@ export default function (in: Input): Output {
 
             s.index += 1
         },
-        return: s => ({
-            output: strings.join("", s.lines),
-            has_errors: s.has_errors
-        })
+        return: s => ({ output: strings.join("", s.lines), has_errors: s.has_errors })
     })
 }
 

@@ -18,10 +18,7 @@ export type Output = Result
 
 export default function (in: Input): Output {
     const target = row({
-        tables: {
-            base: in.state.types.context.base,
-            delta: in.state.types.delta
-        },
+        tables: { base: in.state.types.context.base, delta: in.state.types.delta },
         id: in.state.local.expressions.types[in.operand]
     })
 
@@ -54,11 +51,5 @@ export default function (in: Input): Output {
         value: in.operand
     })
 
-    return {
-        state: {
-            ...in.state,
-            local.expressions: result.table
-        },
-        value: result.id
-    }
+    return { state: { ...in.state, local.expressions: result.table }, value: result.id }
 }

@@ -25,10 +25,7 @@ import {
 import type { Scope } from "@/ast/statements/builder"
 import type { State } from "./model"
 
-export type Input = {
-    state: State,
-    type_expr: u32
-}
+export type Input = { state: State, type_expr: u32 }
 
 export type SavedScope = Scope.Omit("state")
 
@@ -49,47 +46,22 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const opened = expectStarter({
-        state: in.state,
-        byte: byte_open_bracket
-    })
+    const opened = expectStarter({ state: in.state, byte: byte_open_bracket })
 
-    const cb = integer({
-        state: opened.state.context,
-        value: byte_close_bracket
-    })
+    const cb = integer({ state: opened.state.context, value: byte_close_bracket })
 
-    const cm = integer({
-        state: cb.state,
-        value: byte_comma
-    })
+    const cm = integer({ state: cb.state, value: byte_comma })
 
-    const st_open = expectEof(skipWs({
-        ...opened.state,
-        context: cm.state
-    }))
+    const st_open = expectEof(skipWs({ ...opened.state, context: cm.state }))
 
-    const n_buf = fresh({
-        state: st_open,
-        prefix: var_prefix
-    })
+    const n_buf = fresh({ state: st_open, prefix: var_prefix })
 
-    const n_lp = fresh({
-        state: n_buf.state,
-        prefix: loop_prefix
-    })
+    const n_lp = fresh({ state: n_buf.state, prefix: loop_prefix })
 
     const st0 = n_lp.state
 
-    const elem_t = childType({
-        state: st0.context,
-        target: in.type_expr
-    })
-
-    const list_t = arrayListType({
-        state: elem_t.state,
-        target: elem_t.id
-    })
+    const elem_t = childType({ state: st0.context, target: in.type_expr })
+    const list_t = arrayListType({ state: elem_t.state, target: elem_t.id })
 
     const empty_lit = text({
         state: list_t.state,
@@ -97,10 +69,7 @@ export default function (in: Input): Output {
         value: empty_name.bytes
     })
 
-    const buf_id = identifier({
-        state: empty_lit.state,
-        name: n_buf.name
-    })
+    const buf_id = identifier({ state: empty_lit.state, name: n_buf.name })
 
     const b_buf = binding({
         state: st0.statements,
@@ -136,27 +105,16 @@ export default function (in: Input): Output {
         name: len_name.bytes
     })
 
-    const zero = integer({
-        state: len.state,
-        value: 0
-    })
+    const zero = integer({ state: len.state, value: 0 })
 
-    const iter = range({
-        state: zero.state,
-        start: zero.id,
-        end: len.id
-    })
+    const iter = range({ state: zero.state, start: zero.id, end: len.id })
 
     const void_val = unit(iter.state)
 
     const emp_sc = open(b_buf)
 
     const emp_adv = advancePos({
-        state: {
-            ...st0,
-            context: void_val.state,
-            statements: emp_sc.state
-        },
+        state: { ...st0, context: void_val.state, statements: emp_sc.state },
         delta: 1
     })
 
@@ -165,24 +123,15 @@ export default function (in: Input): Output {
     const lp_sc = open(outer.state)
 
     return {
-        state: {
-            ...emp_adv,
-            statements: lp_sc.state
-        },
+        state: { ...emp_adv, statements: lp_sc.state },
         emp_sc: {
             parent_tags: emp_sc.parent_tags,
             parent_offsets: emp_sc.parent_offsets
         },
         emp_first: emp_cl.first,
         emp_count: emp_cl.count,
-        outer: {
-            parent_tags: outer.parent_tags,
-            parent_offsets: outer.parent_offsets
-        },
-        lp_sc: {
-            parent_tags: lp_sc.parent_tags,
-            parent_offsets: lp_sc.parent_offsets
-        },
+        outer: { parent_tags: outer.parent_tags, parent_offsets: outer.parent_offsets },
+        lp_sc: { parent_tags: lp_sc.parent_tags, parent_offsets: lp_sc.parent_offsets },
         lp_name: n_lp.name,
         buf_id: buf_id.id,
         elem_type_expr: elem_t.id,

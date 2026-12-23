@@ -14,23 +14,13 @@ export default function (in: Input): Output {
             ExpressionsKind.Builtin,
             ExpressionsKind.Identifier
         ],
-        object.is_not_null => [
-            ExpressionsKind.Object,
-            ExpressionsKind.Identifier
-        ],
+        object.is_not_null => [ExpressionsKind.Object, ExpressionsKind.Identifier],
         _ => [ExpressionsKind.Identifier]
     }
 
     const offsets: u32[] = match {
-        tuple => [
-            0,
-            0,
-            0
-        ],
-        object.is_not_null => [
-            0,
-            0
-        ],
+        tuple => [0, 0, 0],
+        object.is_not_null => [0, 0],
         _ => [0]
     }
 
@@ -40,20 +30,12 @@ export default function (in: Input): Output {
             builtin_name: [ExpressionsBuiltinName.As],
             builtin_arguments: [cast_arguments]
         },
-        _ => {
-            tuple: [],
-            builtin_name: [],
-            builtin_arguments: []
-        }
+        _ => { tuple: [], builtin_name: [], builtin_arguments: [] }
     }
 
     const fields = match {
         object.is_not_null => object.expression.omit("tags", "offsets"),
-        _ => {
-            object_type_expr: [],
-            object_fields_start: [],
-            object_fields_len: []
-        }
+        _ => { object_type_expr: [], object_fields_start: [], object_fields_len: [] }
     }
 
     return {

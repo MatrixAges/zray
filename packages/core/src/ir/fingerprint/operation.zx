@@ -28,13 +28,7 @@ export default function (in: Input): Output {
     const out: u8[] = []
 
     if (projection) {
-        return writeU64({
-            output: writeU64({
-                output: out,
-                value: first
-            }),
-            value: count
-        })
+        return writeU64({ output: writeU64({ output: out, value: first }), value: count })
     }
 
     switch (kind) {
@@ -95,27 +89,18 @@ export default function (in: Input): Output {
             })
         case ExpressionKind.Unary:
             return writeU64({
-                output: writeU64({
-                    output: out,
-                    value: count
-                }),
+                output: writeU64({ output: out, value: count }),
                 value: first
             })
         case ExpressionKind.UnionValue:
             return writeOptionalWord({
-                output: writeU64({
-                    output: out,
-                    value: first
-                }),
+                output: writeU64({ output: out, value: first }),
                 value: decodeOptional(expressions.rhs[payload])
             })
         default:
             return writeU64({
                 output: writeU64({
-                    output: writeU64({
-                        output: out,
-                        value: count
-                    }),
+                    output: writeU64({ output: out, value: count }),
                     value: extra[first]
                 }),
                 value: extra[first + 1]

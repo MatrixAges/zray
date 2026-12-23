@@ -13,15 +13,9 @@ import {
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const length = path({
-        state: in.tree.ast.context,
-        path: [length_name]
-    })
+    const length = path({ state: in.tree.ast.context, path: [length_name] })
 
-    const limit = integer({
-        state: length.state,
-        value: max_allocation_bytes
-    })
+    const limit = integer({ state: length.state, value: max_allocation_bytes })
 
     const overflow = binary({
         state: limit.state,
@@ -40,10 +34,7 @@ export default function (in: Input): Output {
         value: out_of_memory.bytes
     })
 
-    const result_target = path({
-        state: message.state,
-        path: [result_name]
-    })
+    const result_target = path({ state: message.state, path: [result_name] })
 
     const message_assigned = assignment({
         state: overflow_scope_opened.state,
@@ -51,10 +42,7 @@ export default function (in: Input): Output {
         value: message.id
     })
 
-    const null_pointer_node = integer({
-        state: result_target.state,
-        value: null_pointer
-    })
+    const null_pointer_node = integer({ state: result_target.state, value: null_pointer })
 
     const overflow_return = result({
         state: message_assigned,
@@ -62,10 +50,7 @@ export default function (in: Input): Output {
     })
 
     const checked = branch({
-        scope: {
-            ...overflow_scope,
-            state: overflow_return
-        },
+        scope: { ...overflow_scope, state: overflow_return },
         condition: overflow.id
     })
 

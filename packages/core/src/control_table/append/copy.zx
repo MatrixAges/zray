@@ -10,11 +10,7 @@ import setter from "./setter"
 
 import type { Control } from "../model"
 
-export type Input = {
-    source: Control,
-    target: Control,
-    index: u64
-}
+export type Input = { source: Control, target: Control, index: u64 }
 
 export type Output = Control
 
@@ -40,10 +36,7 @@ export default function (in: Input): Output {
         return destructure({
             table: in.target,
             value: in.source.destructure_values[payload],
-            symbols: in.source.destructure_symbols.slice(
-                first,
-                first + return_input
-            )
+            symbols: in.source.destructure_symbols.slice(first, first + return_input)
         })
     }
 

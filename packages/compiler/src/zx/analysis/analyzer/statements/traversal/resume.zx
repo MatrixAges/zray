@@ -12,10 +12,7 @@ export type Output = Body
 export default function (in: Input): Output {
     const action = in.actions[in.actions.length - 1]
 
-    const body = {
-        ...in,
-        actions: in.actions.pop().value
-    }
+    const body = { ...in, actions: in.actions.pop().value }
 
     const condition = (
         match action {
@@ -27,10 +24,7 @@ export default function (in: Input): Output {
     )
 
     if (condition) {
-        return branch({
-            body,
-            action
-        })
+        return branch({ body, action })
     }
 
     const condition_2 = (
@@ -45,14 +39,8 @@ export default function (in: Input): Output {
     )
 
     if (condition_2) {
-        return selection({
-            body,
-            action
-        })
+        return selection({ body, action })
     }
 
-    return binding({
-        body,
-        action
-    })
+    return binding({ body, action })
 }

@@ -9,22 +9,12 @@ export type Output = Work
 export default function (in: Input): Output {
     const local = in.state.local
 
-    const facts = restore({
-        facts: local.refinement.facts,
-        mark: in.context.facts
-    })
+    const facts = restore({ facts: local.refinement.facts, mark: in.context.facts })
 
     return {
         ...in,
         frames.pending_fields: [],
-        scopes: {
-            bindings: {
-                symbols: [],
-                values: [],
-                borrows: []
-            },
-            frames: []
-        },
+        scopes: { bindings: { symbols: [], values: [], borrows: [] }, frames: [] },
         state.local: {
             ...local,
             active: local.active.splice(0, in.context.active, []).part,

@@ -33,10 +33,7 @@ export default function decompressGzip(in: Input): Output {
     const empty_chunks: u8[][] = []
     const init_chunks = empty_chunks.push(step0.bytes).value
 
-    const multi = loop({
-        pos: next0,
-        chunks: init_chunks
-    }, {
+    const multi = loop({ pos: next0, chunks: init_chunks }, {
         while: s => s.pos < in.length,
         next: s => {
             const hdr = parseGzipHeader({ data: in, offset: s.pos })

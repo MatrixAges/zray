@@ -29,10 +29,7 @@ export default function (in: Input): Output {
     if (
         first_node.kind == ExprKind.StateBlock && in.state.local.draft_symbol.is_not_null
     ) {
-        return {
-            ...flushPending(in),
-            phase: Phase.StateBlock
-        }
+        return { ...flushPending(in), phase: Phase.StateBlock }
     }
 
     if (first_node.kind == ExprKind.Pipeline) {
@@ -143,9 +140,5 @@ function enterWork(input: Work): Output {
         }
     }
 
-    return dispatch({
-        ...current,
-        frames,
-        state: result.result.state
-    })
+    return dispatch({ ...current, frames, state: result.result.state })
 }

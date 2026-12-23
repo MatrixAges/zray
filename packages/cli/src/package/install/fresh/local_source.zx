@@ -7,15 +7,9 @@ import type { Archive as Input } from "../model"
 export type Output = string
 
 export default function (in: Input): Output {
-    const absolute = resolvePathParts([
-        in.catalog.index_base,
-        in.release.archive
-    ])
+    const absolute = resolvePathParts([in.catalog.index_base, in.release.archive])
 
-    const relative = relativeFrom([
-        in.root,
-        absolute
-    ])
+    const relative = relativeFrom([in.root, absolute])
 
     return strings.replaceAll(relative, "\\", "/")
 }

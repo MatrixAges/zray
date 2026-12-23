@@ -3,10 +3,7 @@ import token from "./token"
 
 import type { Cursor } from "./model"
 
-export type Input = Cursor & {
-    first: bool,
-    closing: Kind
-}
+export type Input = Cursor & { first: bool, closing: Kind }
 
 export type Output = {
     done: bool,
@@ -16,24 +13,15 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const next = token({
-        source: in.source,
-        offset: in.offset
-    })
+    const next = token({ source: in.source, offset: in.offset })
 
     if (next.kind == in.closing) {
-        return {
-            done: true,
-            offset: next.after
-        }
+        return { done: true, offset: next.after }
     }
 
     const entry = match {
         in.first => next,
-        next.kind == Kind.Comma => token({
-            source: in.source,
-            offset: next.after
-        }),
+        next.kind == Kind.Comma => token({ source: in.source, offset: next.after }),
         _ => next
     }
 
@@ -51,10 +39,7 @@ export default function (in: Input): Output {
     }
 
     if (named) {
-        const colon = token({
-            source: in.source,
-            offset: entry.after
-        })
+        const colon = token({ source: in.source, offset: entry.after })
 
         if (colon.kind != Kind.Colon) {
             const error_name = match colon.kind {
@@ -62,22 +47,11 @@ export default function (in: Input): Output {
                 _ => "SyntaxError"
             }
 
-            return {
-                done: true,
-                offset: colon.after,
-                error_name
-            }
+            return { done: true, offset: colon.after, error_name }
         }
 
-        return {
-            done: false,
-            offset: colon.after,
-            name: entry.text
-        }
+        return { done: false, offset: colon.after, name: entry.text }
     }
 
-    return {
-        done: false,
-        offset: in.first ? in.offset : next.after
-    }
+    return { done: false, offset: in.first ? in.offset : next.after }
 }

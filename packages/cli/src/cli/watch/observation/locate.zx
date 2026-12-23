@@ -18,20 +18,14 @@ export default function (in: Input): Output {
     const path = match {
         exact_entry.is_not_null => exact_entry.path,
         _ => resolve([
-            [
-                request.registration.cwd,
-                request.path
-            ],
+            [request.registration.cwd, request.path],
             request.registration.windows
         ])
     }
 
     const row: u64? = match {
         exact_entry.is_not_null => exact,
-        _ => index({
-            observation_index: registry.observation_index,
-            path
-        })
+        _ => index({ observation_index: registry.observation_index, path })
     }
 
     const entry: Entry? = row.is_null ? null : registry.entries[row]
@@ -48,10 +42,7 @@ export default function (in: Input): Output {
 
     const reusable: Prior? = match {
         old.is_not_null && verified.is_not_null => {
-            request: {
-                previous: verified,
-                physical_path: old.fact.physical_path
-            },
+            request: { previous: verified, physical_path: old.fact.physical_path },
             fact: old.fact
         },
         _ => null

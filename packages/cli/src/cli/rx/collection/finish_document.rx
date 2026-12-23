@@ -8,26 +8,15 @@
     <If on={$in.kind.is_not_null}>
         <Call
             fn="record"
-            in={{
-                records: $state.records,
-                kind: $in.kind,
-                index: $in.index
-            }}
+            in={{ records: $state.records, kind: $in.kind, index: $in.index }}
         />
 
         <Return
-            value={{
-                ...$in,
-                phase: Collection.Phase.Next,
-                index: $in.index + 1
-            }}
+            value={{ ...$in, phase: Collection.Phase.Next, index: $in.index + 1 }}
         />
     </If>
 
     <Return
-        value={{
-            ...$in,
-            phase: Collection.Phase.Done
-        }}
+        value={{ ...$in, phase: Collection.Phase.Done }}
     />
 </Module>

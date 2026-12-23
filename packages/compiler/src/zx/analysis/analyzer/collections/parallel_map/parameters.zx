@@ -16,18 +16,11 @@ export type Input = {
     span: Span
 }
 
-export type Output = {
-    state: Prepared,
-    parameters: u32[],
-    context: u32
-}
+export type Output = { state: Prepared, parameters: u32[], context: u32 }
 
 export default function (in: Input): Output {
     const element = row({
-        tables: {
-            base: in.state.types.context.base,
-            delta: in.state.types.delta
-        },
+        tables: { base: in.state.types.context.base, delta: in.state.types.delta },
         id: in.state.local.expressions.types[in.target]
     }).first
 
@@ -72,10 +65,7 @@ function ensureElement(req: {
     span: Span
 }): { state: Prepared, parameters: u32[] } {
     if (req.parameters.is_not_empty) {
-        return {
-            state: req.state,
-            parameters: req.parameters
-        }
+        return { state: req.state, parameters: req.parameters }
     }
 
     const added = symbol({
@@ -86,22 +76,18 @@ function ensureElement(req: {
         span: req.span
     })
 
-    return {
-        state: added.state,
-        parameters: [added.symbol]
-    }
+    return { state: added.state, parameters: [added.symbol] }
 }
 
-function ensureIndex(req: {
-    state: Prepared,
-    parameters: u32[],
-    span: Span
-}): { state: Prepared, parameters: u32[] } {
+function ensureIndex(
+    req: {
+        state: Prepared,
+        parameters: u32[],
+        span: Span
+    }
+): { state: Prepared, parameters: u32[] } {
     if (req.parameters.length >= 2) {
-        return {
-            state: req.state,
-            parameters: req.parameters
-        }
+        return { state: req.state, parameters: req.parameters }
     }
 
     const added = symbol({
@@ -112,8 +98,5 @@ function ensureIndex(req: {
         span: req.span
     })
 
-    return {
-        state: added.state,
-        parameters: req.parameters.push(added.symbol).value
-    }
+    return { state: added.state, parameters: req.parameters.push(added.symbol).value }
 }

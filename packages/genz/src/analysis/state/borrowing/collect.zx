@@ -41,10 +41,7 @@ export default function (in: Input): Output {
     const exported_outputs = collectExportedPorts(
         in.boundaries.exported,
         program.functions.output_types,
-        [
-            program.output_type,
-            in.boundaries.output_type
-        ]
+        [program.output_type, in.boundaries.output_type]
     )
 
     const store_roots = loop({
@@ -60,11 +57,7 @@ export default function (in: Input): Output {
         return: state => state.roots
     })
 
-    const container_roots = loop({
-        types: program.types,
-        roots: empty_u32,
-        index: 0
-    }, {
+    const container_roots = loop({ types: program.types, roots: empty_u32, index: 0 }, {
         while: state => state.index < state.types.kinds.length,
         next: state => {
             const target = kind(state.types.kinds[state.index])
@@ -98,12 +91,8 @@ export default function (in: Input): Output {
 
     const initial = [program.output_type]
         .concat(program.functions.output_types).value
-        .concat(
-            public_inputs
-        ).value
-        .concat(
-            store_roots
-        ).value
+        .concat(public_inputs).value
+        .concat(store_roots).value
 
     const roots = initial.concat(container_roots).value
 

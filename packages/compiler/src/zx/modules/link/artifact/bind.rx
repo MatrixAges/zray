@@ -10,9 +10,7 @@
 
     <If on={!$ctx.check}>
         <Return
-            value={{
-                status: Binding.Status.Invalid
-            }}
+            value={{ status: Binding.Status.Invalid }}
         />
     </If>
 
@@ -29,25 +27,19 @@
         <Switch on={$ctx.bind_native.failure}>
             <Case value={Native.Status.Conflict}>
                 <Return
-                    value={{
-                        status: Binding.Status.Conflict
-                    }}
+                    value={{ status: Binding.Status.Conflict }}
                 />
             </Case>
 
             <Case value={Native.Status.Full}>
                 <Return
-                    value={{
-                        status: Binding.Status.Full
-                    }}
+                    value={{ status: Binding.Status.Full }}
                 />
             </Case>
 
             <Default>
                 <Return
-                    value={{
-                        status: Binding.Status.Invalid
-                    }}
+                    value={{ status: Binding.Status.Invalid }}
                 />
             </Default>
         </Switch>
@@ -55,18 +47,12 @@
 
     <Call
         fn="extend_native_base"
-        in={{
-            base: $in.native_base,
-            added: $ctx.bind_native.published
-        }}
+        in={{ base: $in.native_base, added: $ctx.bind_native.published }}
     />
 
     <Call
         fn="signatures"
-        in={{
-            binding: $in,
-            native_base: $ctx.extend_native_base
-        }}
+        in={{ binding: $in, native_base: $ctx.extend_native_base }}
     />
 
     <Call
@@ -84,9 +70,7 @@
 
     <If on={$ctx.signature_batch.status != Binding.Status.Ready}>
         <Return
-            value={{
-                status: $ctx.signature_batch.status
-            }}
+            value={{ status: $ctx.signature_batch.status }}
         />
     </If>
 
@@ -118,17 +102,13 @@
 
     <If on={$ctx.walk == Dependencies.Status.Conflict}>
         <Return
-            value={{
-                status: Binding.Status.Conflict
-            }}
+            value={{ status: Binding.Status.Conflict }}
         />
     </If>
 
     <If on={$ctx.walk != Dependencies.Status.Ready}>
         <Return
-            value={{
-                status: Binding.Status.Invalid
-            }}
+            value={{ status: Binding.Status.Invalid }}
         />
     </If>
 
@@ -177,10 +157,7 @@
 
             <Call
                 module="body/publish"
-                in={{
-                    request: $ctx.request,
-                    empty: $in.empty
-                }}
+                in={{ request: $ctx.request, empty: $in.empty }}
             />
 
             <If on={$ctx.publish.is_not_null}>
@@ -199,8 +176,6 @@
     </If>
 
     <Return
-        value={{
-            status: Binding.Status.Invalid
-        }}
+        value={{ status: Binding.Status.Invalid }}
     />
 </Module>

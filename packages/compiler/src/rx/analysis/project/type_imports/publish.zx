@@ -35,10 +35,7 @@ export default function (in: Input): Output {
                         row: group.module,
                         member: row
                     }),
-                rows.is_not_null => readRowId({
-                    rows,
-                    index: row
-                }),
+                rows.is_not_null => readRowId({ rows, index: row }),
                 _ => 0
             }
             const index: u64 = id
@@ -48,19 +45,13 @@ export default function (in: Input): Output {
                 const original = match {
                     group.is_not_null =>
                         memory.readListText(group.exports.names, group.module, row),
-                    rows.is_not_null => readRowName({
-                        rows,
-                        index: row
-                    }),
+                    rows.is_not_null => readRowName({ rows, index: row }),
                     _ => ""
                 }
 
                 if (alias.is_not_null) {
                     state.qualified = state.qualified.push({
-                        name: qualify({
-                            alias,
-                            member: original
-                        }),
+                        name: qualify({ alias, member: original }),
                         id,
                         visible
                     }).value

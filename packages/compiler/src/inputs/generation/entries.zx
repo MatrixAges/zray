@@ -2,35 +2,22 @@ import memory from "memory"
 
 import type { TextColumn } from "memory"
 
-export type Row = {
-    path: string,
-    name: string
-}
+export type Row = { path: string, name: string }
 
-export type Input = {
-    paths: TextColumn,
-    names: TextColumn,
-    count: u64
-}
+export type Input = { paths: TextColumn, names: TextColumn, count: u64 }
 
 export type Output = Row[]
 
 export default function (in: Input): Output {
     const empty: Row[] = []
 
-    return loop({
-        index: 0,
-        rows: empty
-    }, {
+    return loop({ index: 0, rows: empty }, {
         while: state => state.index < in.count,
         next: state => {
             const path = (memory.readTextColumn(in.paths, state.index, false).or_empty)
             const name = (memory.readTextColumn(in.names, state.index, false).or_empty)
 
-            state.rows = state.rows.push({
-                path,
-                name
-            }).value
+            state.rows = state.rows.push({ path, name }).value
             state.index += 1
         },
         return: state => state.rows

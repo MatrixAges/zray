@@ -19,103 +19,32 @@ export type Output = State
 export default function (in: Input): Output {
     const start = initialize(in.bases)
 
-    const k = identifier({
-        state: start,
-        name: "K"
-    })
+    const k = identifier({ state: start, name: "K" })
 
-    const v = identifier({
-        state: k.state,
-        name: "V"
-    })
+    const v = identifier({ state: k.state, name: "V" })
+    const entry = identifier({ state: v.state, name: "Entry" })
 
-    const entry = identifier({
-        state: v.state,
-        name: "Entry"
-    })
+    const u8_prim = primitive({ state: entry.state, value: P.U8 })
+    const u32_prim = primitive({ state: u8_prim.state, value: P.U32 })
+    const u64_prim = primitive({ state: u32_prim.state, value: P.U64 })
+    const usize_prim = primitive({ state: u64_prim.state, value: P.Usize })
+    const bool_prim = primitive({ state: usize_prim.state, value: P.Bool })
+    const type_prim = primitive({ state: bool_prim.state, value: P.Type })
+    const void_prim = primitive({ state: type_prim.state, value: P.Void })
+    const anytype_prim = primitive({ state: void_prim.state, value: P.Anytype })
 
-    const u8_prim = primitive({
-        state: entry.state,
-        value: P.U8
-    })
-
-    const u32_prim = primitive({
-        state: u8_prim.state,
-        value: P.U32
-    })
-
-    const u64_prim = primitive({
-        state: u32_prim.state,
-        value: P.U64
-    })
-
-    const usize_prim = primitive({
-        state: u64_prim.state,
-        value: P.Usize
-    })
-
-    const bool_prim = primitive({
-        state: usize_prim.state,
-        value: P.Bool
-    })
-
-    const type_prim = primitive({
-        state: bool_prim.state,
-        value: P.Type
-    })
-
-    const void_prim = primitive({
-        state: type_prim.state,
-        value: P.Void
-    })
-
-    const anytype_prim = primitive({
-        state: void_prim.state,
-        value: P.Anytype
-    })
-
-    const zero = integer({
-        state: anytype_prim.state,
-        value: 0
-    })
-
-    const one = integer({
-        state: zero.state,
-        value: 1
-    })
-
-    const two = integer({
-        state: one.state,
-        value: 2
-    })
-
-    const three = integer({
-        state: two.state,
-        value: 3
-    })
-
-    const yes = boolean({
-        state: three.state,
-        value: true
-    })
-
-    const no = boolean({
-        state: yes.state,
-        value: false
-    })
+    const zero = integer({ state: anytype_prim.state, value: 0 })
+    const one = integer({ state: zero.state, value: 1 })
+    const two = integer({ state: one.state, value: 2 })
+    const three = integer({ state: two.state, value: 3 })
+    const yes = boolean({ state: three.state, value: true })
+    const no = boolean({ state: yes.state, value: false })
 
     const null_val = nullValue(no.state)
     const unit_val = unit(null_val.state)
 
-    const allocator = identifier({
-        state: unit_val.state,
-        name: "allocator"
-    })
-
-    const self_id = identifier({
-        state: allocator.state,
-        name: "self"
-    })
+    const allocator = identifier({ state: unit_val.state, name: "allocator" })
+    const self_id = identifier({ state: allocator.state, name: "self" })
 
     const this_type = builtin({
         state: self_id.state,

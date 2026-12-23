@@ -14,10 +14,7 @@ import {
     c_abi_label_prefix
 } from "./const"
 
-export type Input = {
-    label: u8[],
-    field_count: u64
-}
+export type Input = { label: u8[], field_count: u64 }
 
 export type Output = bool
 
@@ -43,11 +40,7 @@ export default function (in: Input): Output {
         return false
     }
 
-    return validPairs(
-        label,
-        sep_pos + align_label_separator.length,
-        in.field_count
-    )
+    return validPairs(label, sep_pos + align_label_separator.length, in.field_count)
 }
 
 function validPairs(label: u8[], start: u64, field_count: u64): bool {
@@ -57,18 +50,10 @@ function validPairs(label: u8[], start: u64, field_count: u64): bool {
 
     const max_alignment: u64 = 536870912
 
-    return loop({
-        pos: start,
-        valid: true,
-        done: false
-    }, {
+    return loop({ pos: start, valid: true, done: false }, {
         while: state => state.valid && !state.done,
         next: state => {
-            const [idx_val, eq_pos, has_idx] = scanDecimal(
-                label,
-                state.pos,
-                max_u64
-            )
+            const [idx_val, eq_pos, has_idx] = scanDecimal(label, state.pos, max_u64)
 
             const valid_idx = (
                 - has_idx

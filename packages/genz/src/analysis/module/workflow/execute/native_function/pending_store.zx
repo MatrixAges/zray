@@ -23,11 +23,7 @@ export type Input = {
 
 export default function (in: Input): Output {
     if (in.ids.is_empty) {
-        return {
-            ast: in.ast,
-            cache: in.cache,
-            valid: true
-        }
+        return { ast: in.ast, cache: in.cache, valid: true }
     }
 
     const empty_ids: u32[] = []
@@ -58,11 +54,7 @@ export default function (in: Input): Output {
     })
 
     if (!resolved.valid) {
-        return {
-            ast: resolved.ast,
-            cache: resolved.cache,
-            valid: false
-        }
+        return { ast: resolved.ast, cache: resolved.cache, valid: false }
     }
 
     const origin = astOrigin(resolved.ast)
@@ -77,11 +69,7 @@ export default function (in: Input): Output {
     })
 
     if (!declared.valid) {
-        return {
-            ast: resolved.ast,
-            cache: resolved.cache,
-            valid: false
-        }
+        return { ast: resolved.ast, cache: resolved.cache, valid: false }
     }
 
     const expanded = expandTypes(declared.expressions)
@@ -100,19 +88,12 @@ export default function (in: Input): Output {
         }
     })
 
-    const with_fields = commitFields({
-        state: with_exprs,
-        fields: declared.fields
-    })
+    const with_fields = commitFields({ state: with_exprs, fields: declared.fields })
 
     const with_decls = commitModuleDeclarations({
         state: with_fields,
         constants: declared.declarations
     })
 
-    return {
-        ast: with_decls,
-        cache: resolved.cache,
-        valid: true
-    }
+    return { ast: with_decls, cache: resolved.cache, valid: true }
 }

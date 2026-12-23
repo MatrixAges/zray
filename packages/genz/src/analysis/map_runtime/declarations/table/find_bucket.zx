@@ -19,13 +19,7 @@ export default function (in: Input): Output {
         value: in.symbols.u32_prim
     })
 
-    const kh = makeIdents({
-        state: opt_u32.state,
-        names: [
-            "key",
-            "h"
-        ]
-    })
+    const kh = makeIdents({ state: opt_u32.state, names: ["key", "h"] })
 
     const key_id = kh.ids[0]
     const h_id = kh.ids[1]
@@ -51,16 +45,9 @@ export default function (in: Input): Output {
 
     const ret_null_start = stmtPos(s1)
 
-    const ret_null_ctx = result({
-        state: s1.context,
-        value: in.symbols.null_val
-    })
+    const ret_null_ctx = result({ state: s1.context, value: in.symbols.null_val })
 
-    const s2 = {
-        ...s1,
-        context: ret_null_ctx,
-        valid: s1.valid && ret_null_ctx.valid
-    }
+    const s2 = { ...s1, context: ret_null_ctx, valid: s1.valid && ret_null_ctx.valid }
 
     const ret_null_count = stmtPos(s2) - ret_null_start
 
@@ -83,11 +70,7 @@ export default function (in: Input): Output {
     const c_id = locals.ids[4]
     const slot_id = locals.ids[5]
 
-    const init_idx = probeInit({
-        state: locals.state,
-        h: h_id,
-        bcount: bcount_id
-    })
+    const init_idx = probeInit({ state: locals.state, h: h_id, bcount: bcount_id })
 
     const lp = findBucketLoop({
         state: init_idx.state,
@@ -99,11 +82,7 @@ export default function (in: Input): Output {
         slot: slot_id
     })
 
-    const h2_call = callId({
-        state: lp.state,
-        name: "h2",
-        arguments: [h_id]
-    })
+    const h2_call = callId({ state: lp.state, name: "h2", arguments: [h_id] })
 
     const mask_fld = field({
         state: h2_call.state.context,
@@ -135,17 +114,9 @@ export default function (in: Input): Output {
         no_count: 0
     })
 
-    const tag_bind = binding({
-        state: s5.context,
-        name: "tag",
-        value: h2_call.id
-    })
+    const tag_bind = binding({ state: s5.context, name: "tag", value: h2_call.id })
 
-    const mask_bind = binding({
-        state: tag_bind,
-        name: "mask",
-        value: mask_fld.id
-    })
+    const mask_bind = binding({ state: tag_bind, name: "mask", value: mask_fld.id })
 
     const bcount_bind = binding({
         state: mask_bind,
@@ -161,11 +132,7 @@ export default function (in: Input): Output {
     })
 
     const s6 = whileLoop({
-        state: {
-            ...s5,
-            context: idx_var,
-            valid: s5.valid && idx_var.valid
-        },
+        state: { ...s5, context: idx_var, valid: s5.valid && idx_var.valid },
         condition: in.symbols.yes,
         body_start: lp.start,
         body_count: lp.count
@@ -175,18 +142,9 @@ export default function (in: Input): Output {
         state: s6,
         name: "findBucket",
         params: [
-            {
-                name: "self",
-                value: in.symbols.this_type
-            },
-            {
-                name: "key",
-                value: in.symbols.k
-            },
-            {
-                name: "h",
-                value: in.symbols.u64_prim
-            }
+            { name: "self", value: in.symbols.this_type },
+            { name: "key", value: in.symbols.k },
+            { name: "h", value: in.symbols.u64_prim }
         ],
         return_type: opt_u32.id,
         body_start,

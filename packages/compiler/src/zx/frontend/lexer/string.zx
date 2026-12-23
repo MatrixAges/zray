@@ -29,10 +29,7 @@ export type Output = LexerState
 export default function (in: Input): Output {
     if (in.state.mode == Mode.StringEscape) {
         if (in.byte == ascii_lower_x) {
-            return {
-                ...in.state,
-                mode: Mode.StringHex1
-            }
+            return { ...in.state, mode: Mode.StringHex1 }
         }
 
         if (in.byte == ascii_digit_first) {
@@ -46,10 +43,7 @@ export default function (in: Input): Output {
                 })
             }
 
-            return {
-                ...in.state,
-                mode: Mode.String
-            }
+            return { ...in.state, mode: Mode.String }
         }
 
         const is_quote_or_slash =
@@ -72,10 +66,7 @@ export default function (in: Input): Output {
             })
         }
 
-        return {
-            ...in.state,
-            mode: Mode.String
-        }
+        return { ...in.state, mode: Mode.String }
     }
 
     if (in.state.mode == Mode.StringHex1 || in.state.mode == Mode.StringHex2) {
@@ -109,10 +100,7 @@ export default function (in: Input): Output {
             start: in.state.start,
             end: in.state.offset + 1,
             comment: false,
-            state: {
-                ...in.state,
-                mode: Mode.Idle
-            }
+            state: { ...in.state, mode: Mode.Idle }
         })
     }
 

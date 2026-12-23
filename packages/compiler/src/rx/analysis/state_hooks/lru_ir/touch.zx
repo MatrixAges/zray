@@ -118,11 +118,7 @@ export default function (in: Input): Output {
         no: f_lit.id
     })
 
-    const moved_ord = filterOrder({
-        spec: in,
-        syms: env.syms,
-        exprs: need_move.table
-    })
+    const moved_ord = filterOrder({ spec: in, syms: env.syms, exprs: need_move.table })
 
     const st_yes = refNode(moved_ord.exprs, 1, in.slice_type)
 
@@ -158,10 +154,11 @@ export default function (in: Input): Output {
     })
 }
 
-function refNode(table: Expressions, sym_id: u32, type_id: u32): {
+function refNode(
     table: Expressions,
-    id: u32
-} {
+    sym_id: u32,
+    type_id: u32
+): { table: Expressions, id: u32 } {
     return valueExpr({
         table,
         metadata: { type_id, span_start: 0, span_end: 0 },

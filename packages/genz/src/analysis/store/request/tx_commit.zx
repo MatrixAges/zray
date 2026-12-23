@@ -33,10 +33,7 @@ export default function (in: Input): Output {
         return emitNoopCommit(in)
     }
 
-    const ret_t = fallible({
-        state: in,
-        payload: in.unit
-    })
+    const ret_t = fallible({ state: in, payload: in.unit })
 
     const depth = field({
         state: ret_t.state.context,
@@ -50,21 +47,10 @@ export default function (in: Input): Output {
         name: tx_log_field_name.bytes
     })
 
-    const claim = field({
-        state: tx_log.state,
-        target: in.self,
-        name: claim_field.bytes
-    })
+    const claim = field({ state: tx_log.state, target: in.self, name: claim_field.bytes })
 
-    const zero = integer({
-        state: claim.state,
-        value: 0
-    })
-
-    const one = integer({
-        state: zero.state,
-        value: 1
-    })
+    const zero = integer({ state: claim.state, value: 0 })
+    const one = integer({ state: zero.state, value: 1 })
 
     const is_zero = binary({
         state: one.state,
@@ -93,11 +79,7 @@ export default function (in: Input): Output {
         name: "items"
     })
 
-    const log_len = field({
-        state: log_items.state,
-        target: log_items.id,
-        name: "len"
-    })
+    const log_len = field({ state: log_items.state, target: log_items.id, name: "len" })
 
     const has_ops = binary({
         state: log_len.state,
@@ -118,20 +100,13 @@ export default function (in: Input): Output {
         name: arena_name.bytes
     })
 
-    const arena_addr = address({
-        state: self_arena.state,
-        value: self_arena.id
-    })
+    const arena_addr = address({ state: self_arena.state, value: self_arena.id })
 
     const commit_call = checked(invoke({
         state: arena_addr.state,
         target: parent.id,
         path: [commit_tx_log_name],
-        arguments: [
-            arena_addr.id,
-            in.self,
-            log_items.id
-        ]
+        arguments: [arena_addr.id, in.self, log_items.id]
     }))
 
     const clear_log = invoke({
@@ -153,10 +128,7 @@ export default function (in: Input): Output {
         fallible: true
     })
 
-    const s0 = guard({
-        state: ret_t.state.statements,
-        condition: is_zero.id
-    })
+    const s0 = guard({ state: ret_t.state.statements, condition: is_zero.id })
 
     const s1 = guardReturn({
         statements: s0,
@@ -179,39 +151,20 @@ export default function (in: Input): Output {
         discard: false
     })
 
-    const ops_clr = evaluate({
-        state: ops_c,
-        value: clear_log.id,
-        discard: false
-    })
+    const ops_clr = evaluate({ state: ops_c, value: clear_log.id, discard: false })
 
     const s2 = branch({
-        scope: {
-            ...ops_scope,
-            state: ops_clr
-        },
+        scope: { ...ops_scope, state: ops_clr },
         condition: has_ops.id,
         capture: null
     })
 
-    const s3 = assignment({
-        state: s2,
-        target: depth.id,
-        value: next_depth.id
-    })
+    const s3 = assignment({ state: s2, target: depth.id, value: next_depth.id })
 
-    const s4 = evaluate({
-        state: s3,
-        value: drain_call.id,
-        discard: false
-    })
+    const s4 = evaluate({ state: s3, value: drain_call.id, discard: false })
 
     return method({
-        state: {
-            ...ret_t.state,
-            context: cleared.context,
-            statements: s4
-        },
+        state: { ...ret_t.state, context: cleared.context, statements: s4 },
         name: commit_tx_name.bytes,
         names: [self_name.bytes],
         types: [ret_t.state.request_pointer],

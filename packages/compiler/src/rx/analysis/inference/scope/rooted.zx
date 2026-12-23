@@ -1,11 +1,7 @@
 import { implicit_input_name } from "./const"
 import startsAtRoot from "./path_root"
 
-export type Input = {
-    names: string[],
-    path: u8[],
-    implicit_input: bool
-}
+export type Input = { names: string[], path: u8[], implicit_input: bool }
 
 export type Output = bool
 
@@ -14,20 +10,12 @@ export default function (in: Input): Output {
     const names = in.names
 
     if (in.implicit_input) {
-        const input_path = startsAtRoot({
-            root: implicit_input_name.bytes,
-            path
-        })
+        const input_path = startsAtRoot({ root: implicit_input_name.bytes, path })
 
         if (input_path) {
             return true
         }
     }
 
-    return names.some(
-        name => startsAtRoot({
-            path,
-            root: name.bytes
-        })
-    )
+    return names.some(name => startsAtRoot({ path, root: name.bytes }))
 }

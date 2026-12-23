@@ -24,10 +24,7 @@ export default function (in: Input): Output {
     const first = in.state.context.source.field_base +
         integers.narrow(in.state.fields.name.length)
 
-    const fields = loop({
-        values: in.state.fields,
-        index: 0
-    }, {
+    const fields = loop({ values: in.state.fields, index: 0 }, {
         while: current => current.index < in.names.length,
         next: current => {
             current.values = field({

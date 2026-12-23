@@ -5,10 +5,7 @@ import { scalarWrapper } from "../../types"
 
 import type { Facts } from "./model"
 
-export type Input = {
-    facts: Facts,
-    type_id: u32
-}
+export type Input = { facts: Facts, type_id: u32 }
 
 export type Output = bool
 
@@ -54,10 +51,7 @@ export default function needsSplit(in: Input): Output {
                 _ => types.children[cur.pos]
             }
 
-            cur.hit = needsSplit({
-                facts: in.facts,
-                type_id: child
-            })
+            cur.hit = needsSplit({ facts: in.facts, type_id: child })
             cur.pos += 1
         },
         return: cur => cur.hit

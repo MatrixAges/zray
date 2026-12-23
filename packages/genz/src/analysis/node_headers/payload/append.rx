@@ -11,38 +11,26 @@
     <If on={$in.layout == Payload.Layout.Selected}>
         <Call
             fn="../selected"
-            in={[
-                $in.pick("tags", "mask"),
-                $ctx.prepare
-            ]}
+            in={[$in.pick("tags", "mask"), $ctx.prepare]}
         />
 
         <Call fn="copy_selected" in={$in} />
 
         <Return
-            value={{
-                count: $ctx.copy_selected,
-                offsets: $ctx.selected
-            }}
+            value={{ count: $ctx.copy_selected, offsets: $ctx.selected }}
         />
     </If>
 
     <Call
         fn="../rebase"
-        in={[
-            $in.pick("tags", "offsets", "mask"),
-            $ctx.prepare
-        ]}
+        in={[$in.pick("tags", "offsets", "mask"), $ctx.prepare]}
     />
 
     <Call fn="dense" in={$in} />
 
     <If on={!$ctx.dense}>
         <Return
-            value={{
-                count: 0,
-                offsets: []
-            }}
+            value={{ count: 0, offsets: [] }}
         />
     </If>
 
@@ -59,9 +47,6 @@
     </Loop>
 
     <Return
-        value={{
-            count: $in.tags.length,
-            offsets: $ctx.rebase
-        }}
+        value={{ count: $in.tags.length, offsets: $ctx.rebase }}
     />
 </Module>

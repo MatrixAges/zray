@@ -13,51 +13,25 @@ export type Input = {
 export default function (in: Input): Output {
     const { source, open, close } = in
 
-    const start = skipWhitespace([
-        source,
-        in.pos
-    ])
+    const start = skipWhitespace([source, in.pos])
 
     if (start >= source.length) {
-        return {
-            status: Status.UnexpectedEndOfInput,
-            pos: start,
-            done: false
-        }
+        return { status: Status.UnexpectedEndOfInput, pos: start, done: false }
     }
 
     if (source[start] != open) {
-        return {
-            status: Status.UnexpectedToken,
-            pos: start,
-            done: false
-        }
+        return { status: Status.UnexpectedToken, pos: start, done: false }
     }
 
-    const pos = skipWhitespace([
-        source,
-        start + 1
-    ])
+    const pos = skipWhitespace([source, start + 1])
 
     if (pos >= source.length) {
-        return {
-            status: Status.UnexpectedEndOfInput,
-            pos,
-            done: false
-        }
+        return { status: Status.UnexpectedEndOfInput, pos, done: false }
     }
 
     if (source[pos] == close) {
-        return {
-            status: Status.Valid,
-            pos: pos + 1,
-            done: true
-        }
+        return { status: Status.Valid, pos: pos + 1, done: true }
     }
 
-    return {
-        status: Status.Valid,
-        pos,
-        done: false
-    }
+    return { status: Status.Valid, pos, done: false }
 }

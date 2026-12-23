@@ -15,10 +15,7 @@ export default function (in: Input): Output {
     const expression_count = expressions.kinds.length
     const symbol_count = symbols.names.length
 
-    return loop({
-        row: 0,
-        valid: true
-    }, {
+    return loop({ row: 0, valid: true }, {
         while: state => state.valid && state.row < expression_count,
         next: state => {
             const kind = expressions.kinds[state.row]
@@ -55,27 +52,16 @@ export default function (in: Input): Output {
                 ExpressionKind.Object => expressions.extra[first],
                 _ => 0
             }
-            const width = segmentWidth({
-                kind,
-                count,
-                evaluation
-            })
+            const width = segmentWidth({ kind, count, evaluation })
 
             if (state.valid && width.is_not_null) {
-                state.valid = loop({
-                    index: 0,
-                    valid: true
-                }, {
+                state.valid = loop({ index: 0, valid: true }, {
                     while: cell => cell.valid && cell.index < width,
                     next: cell => {
                         const value = expressions.extra[first + cell.index]
                         const id: u64 = value
 
-                        const role = segmentRole({
-                            kind,
-                            count,
-                            index: cell.index
-                        })
+                        const role = segmentRole({ kind, count, index: cell.index })
 
                         cell.valid = match role {
                             Role.Expression => id < expression_count,

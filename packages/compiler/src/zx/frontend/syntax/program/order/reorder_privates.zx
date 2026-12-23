@@ -95,10 +95,7 @@ export default function (in: Input): Output {
                 state.chunks = state.chunks.push(sep).value
                 state.chunks = state.chunks.push(slice).value
 
-                const back = loop({
-                    pos: span.start,
-                    active: span.start.is_not_zero
-                }, {
+                const back = loop({ pos: span.start, active: span.start.is_not_zero }, {
                     while: cur => cur.active,
                     next: cur => {
                         const b = in.source[cur.pos - 1]
@@ -176,8 +173,5 @@ export default function (in: Input): Output {
         replacement: bytes.concatAll(collected.chunks)
     }).value
 
-    return applyEdits([
-        in.source,
-        all_edits
-    ])
+    return applyEdits([in.source, all_edits])
 }

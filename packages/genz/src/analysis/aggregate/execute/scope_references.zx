@@ -10,10 +10,7 @@ export type Input = {
     result_id?: u32
 }
 
-export type Output = {
-    emit: EmitState,
-    value: u32
-}
+export type Output = { emit: EmitState, value: u32 }
 
 export default function (in: Input): Output {
     const { emit, value, reference_base, result_id } = in
@@ -21,10 +18,7 @@ export default function (in: Input): Output {
     const refs = emit.lower.reference_storage
 
     if (refs.length <= reference_base) {
-        return {
-            emit,
-            value
-        }
+        return { emit, value }
     }
 
     if (result_id.is_not_null && containsBorrowed({
@@ -32,10 +26,7 @@ export default function (in: Input): Output {
         borrowed: emit.cache.borrowed,
         id: emit.lower.env.expression_types[result_id]
     })) {
-        return {
-            emit,
-            value
-        }
+        return { emit, value }
     }
 
     const scoped_refs = refs.slice(reference_base, refs.length)
@@ -46,10 +37,7 @@ export default function (in: Input): Output {
     }
 
     return finishSpans({
-        emit: {
-            ...emit,
-            lower.reference_storage: kept_refs
-        },
+        emit: { ...emit, lower.reference_storage: kept_refs },
         value,
         spans: scoped_refs
     })

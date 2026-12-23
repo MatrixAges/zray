@@ -8,10 +8,7 @@ import type { Output as Rows } from "@/analysis/operators/model"
 
 export type Input = [EmitState, Rows]
 
-export type Output = {
-    emit: EmitState,
-    value: u32
-}
+export type Output = { emit: EmitState, value: u32 }
 
 export default function (in: Input): Output {
     const [emit, output] = in
@@ -29,15 +26,9 @@ export default function (in: Input): Output {
                 variables: output.variables,
                 ownership: AstPayloadOwnership.Owned
             },
-            effects: effects([
-                output.serial,
-                false
-            ])
+            effects: effects([output.serial, false])
         }
     })
 
-    return {
-        emit: published.state,
-        value: output.root
-    }
+    return { emit: published.state, value: output.root }
 }

@@ -11,20 +11,14 @@
             ($ctx.lookup.value.is_not_null && $ctx.lookup.refined)}
     >
         <Return
-            value={{
-                ...$ctx.lookup,
-                require_pending: true
-            }}
+            value={{ ...$ctx.lookup, require_pending: true }}
         />
     </If>
 
     <If on={$ctx.lookup.value.is_not_null}>
         <Call
             module="../bindings/require"
-            in={{
-                topology: $in.topology,
-                value: $ctx.lookup.value
-            }}
+            in={{ topology: $in.topology, value: $ctx.lookup.value }}
         />
 
         <Return
@@ -37,9 +31,6 @@
     </If>
 
     <Return
-        value={{
-            ...$ctx.lookup,
-            require_pending: false
-        }}
+        value={{ ...$ctx.lookup, require_pending: false }}
     />
 </Module>

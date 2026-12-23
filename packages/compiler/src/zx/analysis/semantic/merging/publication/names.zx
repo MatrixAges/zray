@@ -2,25 +2,16 @@ import bindNames from "@/zx/modules/nominal_origins/bind_names"
 
 import type { Input as Names } from "@/zx/modules/nominal_origins/bind_names"
 
-export type Input = Names & {
-    own_labels: bool
-}
+export type Input = Names & { own_labels: bool }
 
-export type Output = {
-    values: string[],
-    label_rows: u64?[]
-}
+export type Output = { values: string[], label_rows: u64?[] }
 
 export default function (in: Input): Output {
     const { origin_ids, base_labels, delta_labels, own_labels } = in
 
     const count = base_labels.length
 
-    const values = bindNames({
-        origin_ids,
-        base_labels,
-        delta_labels
-    })
+    const values = bindNames({ origin_ids, base_labels, delta_labels })
 
     const label_rows = match {
         own_labels => origin_ids.map(
@@ -34,8 +25,5 @@ export default function (in: Input): Output {
         _ => []
     }
 
-    return {
-        values,
-        label_rows
-    }
+    return { values, label_rows }
 }

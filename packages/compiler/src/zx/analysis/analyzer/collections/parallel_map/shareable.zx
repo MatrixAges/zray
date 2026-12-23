@@ -3,10 +3,7 @@ import { Kind } from "core/type_table/model"
 
 import type { Tables } from "core/type_table/model"
 
-export type Input = {
-    tables: Tables,
-    ids: u32[]
-}
+export type Input = { tables: Tables, ids: u32[] }
 
 export type Output = bool
 
@@ -15,11 +12,7 @@ export default function (in: Input): Output {
     const total = base_count + in.tables.delta.kinds.length
     const visited: bool[] = Array.filled(total, false)
 
-    return loop({
-        stack: in.ids,
-        visited,
-        ok: true
-    }, {
+    return loop({ stack: in.ids, visited, ok: true }, {
         while: state => state.ok && state.stack.is_not_empty,
         next: state => {
             const popped = state.stack.pop()
@@ -98,10 +91,7 @@ function pushSlice(req: {
     start: u64,
     end: u64
 }): u32[] {
-    return loop({
-        stack: req.stack,
-        pos: req.start
-    }, {
+    return loop({ stack: req.stack, pos: req.start }, {
         while: cur => cur.pos < req.end,
         next: cur => {
             cur.stack = cur.stack.push(req.items[cur.pos]).value

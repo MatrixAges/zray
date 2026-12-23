@@ -10,19 +10,13 @@
 
     <If on={$ctx.length.row == $in.request.targets.length}>
         <Return
-            value={{
-                done: true,
-                next_row: $ctx.length.cursor.row
-            }}
+            value={{ done: true, next_row: $ctx.length.cursor.row }}
         />
     </If>
 
     <Call
         fn="site"
-        in={[
-            $in.request.spans,
-            $ctx.length.row
-        ]}
+        in={[$in.request.spans, $ctx.length.row]}
     />
 
     <Call
@@ -38,10 +32,6 @@
     />
 
     <Return
-        value={{
-            done: false,
-            next_row: $ctx.length.cursor.row,
-            application: $ctx.apply
-        }}
+        value={{ done: false, next_row: $ctx.length.cursor.row, application: $ctx.apply }}
     />
 </Module>

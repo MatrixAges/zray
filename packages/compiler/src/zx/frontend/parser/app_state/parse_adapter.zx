@@ -30,28 +30,32 @@ export default function (in: Input): Output {
     const callee_tok = tokenAt(tokens, in.index)
 
     if (callee_tok.kind != Kind.Identifier) {
-        return fail(in.types, in.index, {
-            code: "syntax",
-            span: callee_tok.span,
-            message: "expected createAdapter(...) call"
-        })
+        return fail(
+            in.types,
+            in.index,
+            {
+                code: "syntax",
+                span: callee_tok.span,
+                message: "expected createAdapter(...) call"
+            }
+        )
     }
 
     const maybe_angle = tokenAt(tokens, in.index + 1)
 
     if (maybe_angle.symbol != Symbol.Less) {
-        return fail(in.types, in.index + 1, {
-            code: "contract",
-            span: callee_tok.span,
-            message: "createAdapter requires an entity type argument"
-        })
+        return fail(
+            in.types,
+            in.index + 1,
+            {
+                code: "contract",
+                span: callee_tok.span,
+                message: "createAdapter requires an entity type argument"
+            }
+        )
     }
 
-    const generic = parseType({
-        tokens,
-        types: in.types,
-        index: in.index + 2
-    })
+    const generic = parseType({ tokens, types: in.types, index: in.index + 2 })
 
     if (generic.diagnostic.message.is_not_empty) {
         return {
@@ -65,39 +69,35 @@ export default function (in: Input): Output {
     const gt = generic.terminator
 
     if (gt.symbol != Symbol.Greater) {
-        return fail(generic.types, generic.index, {
-            code: "syntax",
-            span: gt.span,
-            message: "expected >"
-        })
+        return fail(
+            generic.types,
+            generic.index,
+            { code: "syntax", span: gt.span, message: "expected >" }
+        )
     }
 
     const open_paren = tokenAt(tokens, generic.index + 1)
 
     if (open_paren.symbol != Symbol.OpenParen) {
-        return fail(generic.types, generic.index + 1, {
-            code: "syntax",
-            span: open_paren.span,
-            message: "expected ("
-        })
+        return fail(
+            generic.types,
+            generic.index + 1,
+            { code: "syntax", span: open_paren.span, message: "expected (" }
+        )
     }
 
     const after_open = generic.index + 2
     const tok0 = tokenAt(tokens, after_open)
     const no_field: Span? = null
 
-    const opts = match {
-        tok0.symbol == Symbol.CloseParen => {
+    const opts = match tok0.symbol {
+        Symbol.CloseParen => {
             index: after_open + 1,
             end: tok0.span.end,
             id_field: no_field,
             diagnostic: emptyDiag(0)
         },
-        tok0.symbol == Symbol.OpenBrace => parseOptions({
-            tokens,
-            source,
-            start: after_open + 1
-        }),
+        Symbol.OpenBrace => parseOptions({ tokens, source, start: after_open + 1 }),
         _ => {
             index: after_open,
             end: tok0.span.end,
@@ -123,27 +123,32 @@ export default function (in: Input): Output {
     const next_tok = tokenAt(tokens, opts.index)
 
     if (next_tok.symbol == Symbol.Semicolon) {
-        return fail(generic.types, opts.index, {
-            code: "syntax",
-            span: next_tok.span,
-            message: "semicolons are not allowed in ZX"
-        })
+        return fail(
+            generic.types,
+            opts.index,
+            {
+                code: "syntax",
+                span: next_tok.span,
+                message: "semicolons are not allowed in ZX"
+            }
+        )
     }
 
     if (next_tok.kind != Kind.Eof && !next_tok.line_break) {
-        return fail(generic.types, opts.index, {
-            code: "syntax",
-            span: next_tok.span,
-            message: "expected a newline or end of source"
-        })
+        return fail(
+            generic.types,
+            opts.index,
+            {
+                code: "syntax",
+                span: next_tok.span,
+                message: "expected a newline or end of source"
+            }
+        )
     }
 
     return {
         adapter: {
-            span: {
-                start: in.opening,
-                end: opts.end
-            },
+            span: { start: in.opening, end: opts.end },
             name: in.export_name,
             exported: in.exported,
             callee: callee_tok.span,
@@ -169,11 +174,11 @@ function emptyDiag(start: u64): Diagnostic {
     }
 }
 
-function fail(types: TypeTree, index: u64, info: {
-    code: string,
-    span: Span,
-    message: string
-}): Output {
+function fail(
+    types: TypeTree,
+    index: u64,
+    info: { code: string, span: Span, message: string }
+): Output {
     return {
         adapter: null,
         types,

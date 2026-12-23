@@ -17,19 +17,11 @@ export default function (in: Input): Output {
             return {
                 emit: in.emit,
                 tuple: in.tuple.work.cursor,
-                work: {
-                    expression: {
-                        id: in.tuple.work.child,
-                        layout: false
-                    }
-                }
+                work: { expression: { id: in.tuple.work.child, layout: false } }
             }
         }
 
-        return {
-            emit: in.emit,
-            expression: in.tuple.expression
-        }
+        return { emit: in.emit, expression: in.tuple.expression }
     }
 
     if (in.conditional.is_not_null) {
@@ -37,16 +29,11 @@ export default function (in: Input): Output {
             return {
                 emit: in.emit,
                 conditional: in.conditional.pending,
-                work: {
-                    expression: in.conditional.operand
-                }
+                work: { expression: in.conditional.operand }
             }
         }
 
-        return {
-            emit: in.emit,
-            expression: in.conditional.expression
-        }
+        return { emit: in.emit, expression: in.conditional.expression }
     }
 
     if (in.capture.is_not_null) {
@@ -63,7 +50,5 @@ export default function (in: Input): Output {
         }
     }
 
-    return {
-        emit: in.emit
-    }
+    return { emit: in.emit }
 }

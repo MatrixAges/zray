@@ -3,11 +3,7 @@
     <Type from="@/analysis/lower_state/emit" as="Emit" />
 
     <Args
-        in={{
-            emit: Emit.EmitState,
-            cursor: Update.Cursor,
-            value?: u32
-        }}
+        in={{ emit: Emit.EmitState, cursor: Update.Cursor, value?: u32 }}
         out={Update.Step}
     />
 
@@ -30,18 +26,13 @@
     <If on={$ctx.finish_input.is_not_null}>
         <Call
             module="finish_update"
-            in={{
-                emit: $in.emit,
-                finish: $ctx.finish_input
-            }}
+            in={{ emit: $in.emit, finish: $ctx.finish_input }}
         />
 
         <Return value={$ctx.finish_update} />
     </If>
 
     <Return
-        value={{
-            emit: $in.emit
-        }}
+        value={{ emit: $in.emit }}
     />
 </Module>

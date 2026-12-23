@@ -2,10 +2,7 @@ import bytes from "std:bytes"
 
 import decodeUtf8OrReplace from "./utf8"
 
-export type Input = {
-    raw: u8[],
-    plus_space: bool
-}
+export type Input = { raw: u8[], plus_space: bool }
 
 export type Output = string
 
@@ -20,10 +17,7 @@ export default function (in: Input): Output {
 
     const output: u8[] = []
 
-    const decoded = loop({
-        index: 0,
-        output
-    }, {
+    const decoded = loop({ index: 0, output }, {
         while: s => s.index < raw.length,
         next: s => {
             const decoded_byte = percentByte(raw, s.index)

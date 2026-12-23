@@ -20,11 +20,7 @@ export type Input = {
     span: Span
 }
 
-export type Output = {
-    state: Prepared,
-    acc_type: u32,
-    value: u32
-}
+export type Output = { state: Prepared, acc_type: u32, value: u32 }
 
 export default function (in: Input): Output {
     const init_val = in.init_value
@@ -44,11 +40,7 @@ export default function (in: Input): Output {
             span: in.span
         })
 
-        return {
-            state: res.state,
-            acc_type: scalar_bool,
-            value: res.value
-        }
+        return { state: res.state, acc_type: scalar_bool, value: res.value }
     }
 
     if (in.kind == TerminalKind.Collect) {
@@ -71,10 +63,7 @@ export default function (in: Input): Output {
         })
 
         return {
-            state: {
-                ...ty.state,
-                local.expressions: seq.table
-            },
+            state: { ...ty.state, local.expressions: seq.table },
             acc_type: ty.id,
             value: seq.id
         }
@@ -92,19 +81,12 @@ export default function (in: Input): Output {
 
     const empty = emptyExpr({
         table: ty.state.local.expressions,
-        metadata: {
-            type_id: ty.id,
-            span_start: in.span.start,
-            span_end: in.span.end
-        },
+        metadata: { type_id: ty.id, span_start: in.span.start, span_end: in.span.end },
         optional: true
     })
 
     return {
-        state: {
-            ...ty.state,
-            local.expressions: empty.table
-        },
+        state: { ...ty.state, local.expressions: empty.table },
         acc_type: ty.id,
         value: empty.id
     }
@@ -124,10 +106,7 @@ function constructSingle(arg: {
             second: 0,
             label: "",
             children: [],
-            fields: {
-                names: [],
-                types: []
-            },
+            fields: { names: [], types: [] },
             names: []
         },
         span: arg.span

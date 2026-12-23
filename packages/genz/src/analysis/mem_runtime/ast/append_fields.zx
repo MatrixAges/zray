@@ -2,16 +2,9 @@ import integers from "std:integer"
 
 import type { State, FieldSpec } from "../model"
 
-export type Input = {
-    state: State,
-    fields: FieldSpec[]
-}
+export type Input = { state: State, fields: FieldSpec[] }
 
-export type Output = {
-    state: State,
-    start: u32,
-    count: u32
-}
+export type Output = { state: State, start: u32, count: u32 }
 
 export default function (in: Input): Output {
     const start =
@@ -19,10 +12,7 @@ export default function (in: Input): Output {
 
     const count = integers.narrow(in.fields.length)
 
-    return loop({
-        state: in.state,
-        index: 0
-    }, {
+    return loop({ state: in.state, index: 0 }, {
         while: s => s.index < in.fields.length,
         next: s => {
             const spec = in.fields[s.index]
@@ -41,10 +31,6 @@ export default function (in: Input): Output {
             }
             s.index += 1
         },
-        return: s => {
-            state: s.state,
-            start,
-            count
-        }
+        return: s => { state: s.state, start, count }
     })
 }

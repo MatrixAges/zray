@@ -6,26 +6,15 @@ import validVersion from "./version/valid"
 import type { Output } from "./text"
 import type { Input as Value } from "./value"
 
-export type Input = Value & {
-    limit: u64
-}
+export type Input = Value & { limit: u64 }
 
 export default function (in: Input): Output {
     const parsed = text(in.omit("limit"))
 
     const [value, problem] = parsed
 
-    if (problem.is_null && !validVersion({
-        text: value,
-        limit: in.limit
-    })) {
-        return [
-            value,
-            issue([
-                in.node,
-                bad_version
-            ])
-        ]
+    if (problem.is_null && !validVersion({ text: value, limit: in.limit })) {
+        return [value, issue([in.node, bad_version])]
     }
 
     return parsed

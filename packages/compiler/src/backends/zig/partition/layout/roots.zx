@@ -7,10 +7,7 @@ export type Output = Root[]
 export default function (in: Input): Output {
     const initial: Root[] = []
 
-    return loop({
-        values: initial,
-        scope: 0
-    }, {
+    return loop({ values: initial, scope: 0 }, {
         while: current => current.scope < in.count,
         next: current => {
             const selected = root({

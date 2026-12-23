@@ -17,10 +17,7 @@ export default function (in: Input): Output {
 
     const ref_origin = emitOrigin(emit)
 
-    const ref = switchReference({
-        name,
-        bases: ref_origin
-    })
+    const ref = switchReference({ name, bases: ref_origin })
 
     requireAllocation(ref.valid)
 
@@ -40,10 +37,7 @@ export default function (in: Input): Output {
         emit: published.state,
         ok: true,
         child,
-        binding: {
-            subject: subject_ir,
-            reference: ref.root
-        },
+        binding: { subject: subject_ir, reference: ref.root },
         state: {
             ...state,
             selection_payloads: state.selection_payloads.with(placement, payload),

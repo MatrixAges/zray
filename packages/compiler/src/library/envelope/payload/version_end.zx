@@ -1,10 +1,6 @@
 import { ascii_digit_first, ascii_digit_last, decimal_radix } from "core/const"
 
-export type Input = {
-    source: u8[],
-    start: u64,
-    expected: u32
-}
+export type Input = { source: u8[], start: u64, expected: u32 }
 
 export type Output = u64?
 
@@ -22,11 +18,7 @@ export default function (in: Input): Output {
         return expected.is_zero ? start + 1 : null
     }
 
-    const scanned = loop({
-        end: start,
-        value: zero,
-        digit: true
-    }, {
+    const scanned = loop({ end: start, value: zero, digit: true }, {
         while: state =>
             state.digit && state.end < source.length && state.value <= version,
         next: state => {

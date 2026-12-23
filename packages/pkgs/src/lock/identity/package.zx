@@ -17,10 +17,7 @@ export type Input = {
     capacity: u64
 }
 
-export type Output = {
-    slots: u32[],
-    status: Status
-}
+export type Output = { slots: u32[], status: Status }
 
 export default function (in: Input): Output {
     const { packages, row, capacity } = in
@@ -31,44 +28,26 @@ export default function (in: Input): Output {
     if (local) {
         const valid = validPath({
             owner: "",
-            path: readText([
-                paths,
-                row
-            ]),
+            path: readText([paths, row]),
             kind: Kind.Stored
         })
 
         if (!valid) {
-            return {
-                slots: in.slots,
-                status: Status.InvalidLockWorkspacePath
-            }
+            return { slots: in.slots, status: Status.InvalidLockWorkspacePath }
         }
     } else {
         const archive = validateArchive({
-            archive: readText([
-                archives,
-                row
-            ]),
-            digest: readText([
-                digests,
-                row
-            ]),
+            archive: readText([archives, row]),
+            digest: readText([digests, row]),
             lowercase: true
         })
 
         if (archive == Archive.InvalidArchiveSource) {
-            return {
-                slots: in.slots,
-                status: Status.InvalidArchiveSource
-            }
+            return { slots: in.slots, status: Status.InvalidArchiveSource }
         }
 
         if (archive == Archive.InvalidArchiveDigest) {
-            return {
-                slots: in.slots,
-                status: Status.InvalidArchiveDigest
-            }
+            return { slots: in.slots, status: Status.InvalidArchiveDigest }
         }
     }
 
@@ -89,10 +68,7 @@ export default function (in: Input): Output {
             _ => Status.DuplicateLockArchive
         }
 
-        return {
-            slots: unique.slots,
-            status
-        }
+        return { slots: unique.slots, status }
     }
 
     const named = claim({
@@ -112,14 +88,8 @@ export default function (in: Input): Output {
             _ => Status.DuplicateLockPackage
         }
 
-        return {
-            slots: named.slots,
-            status
-        }
+        return { slots: named.slots, status }
     }
 
-    return {
-        slots: named.slots,
-        status: Status.Valid
-    }
+    return { slots: named.slots, status: Status.Valid }
 }

@@ -12,10 +12,7 @@ export default function (in: Input): Output {
     const [full_state, batch] = in
     const { step, expectations } = batch
 
-    const restored: State = {
-        ...full_state,
-        ...step.state
-    }
+    const restored: State = { ...full_state, ...step.state }
 
     const result: StepOutcome = {
         done: step.done,
@@ -42,9 +39,6 @@ export default function (in: Input): Output {
     return {
         ...result,
         done: false,
-        outcome: {
-            ...(step.outcome ?? flush),
-            expectations
-        }
+        outcome: { ...(step.outcome ?? flush), expectations }
     }
 }

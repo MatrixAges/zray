@@ -17,10 +17,7 @@ export type Input = {
 
 export type Output = bool
 
-export type Pending = {
-    id: u32,
-    projected: bool
-}
+export type Pending = { id: u32, projected: bool }
 
 export default function (in: Input): Output {
     const { expressions, body, param, field, length_only } = in
@@ -28,10 +25,7 @@ export default function (in: Input): Output {
     const seen: u64[] = []
     const aliases: Alias[] = []
 
-    const initial: Pending = {
-        id: body,
-        projected: false
-    }
+    const initial: Pending = { id: body, projected: false }
 
     return loop({
         stack: [initial],
@@ -43,11 +37,7 @@ export default function (in: Input): Output {
         while: s => s.valid && s.stack.is_not_empty,
         next: s => {
             const step = s.stack[s.stack.length - 1]
-            const resolved = source({
-                expressions,
-                aliases: s.aliases,
-                id: step.id
-            })
+            const resolved = source({ expressions, aliases: s.aliases, id: step.id })
 
             const id = resolved.value
             const key_id: u64 = id
@@ -72,10 +62,7 @@ export default function (in: Input): Output {
                         step.projected && length_only && kind == ExpressionKind.ListUpdate
 
                     if (kind == ExpressionKind.Scope) {
-                        s.aliases = loop({
-                            list: s.aliases,
-                            i: 0
-                        }, {
+                        s.aliases = loop({ list: s.aliases, i: 0 }, {
                             while: a => a.i < count,
                             next: a => {
                                 const sym =
@@ -109,11 +96,7 @@ export default function (in: Input): Output {
                             id: expressions.extra[first + 1]
                         }).value
                     } else if (!step.projected && aggregate) {
-                        const selected = member({
-                            expressions,
-                            id,
-                            field
-                        })
+                        const selected = member({ expressions, id, field })
 
                         if (selected.is_not_null) {
                             s.stack = s.stack.push({

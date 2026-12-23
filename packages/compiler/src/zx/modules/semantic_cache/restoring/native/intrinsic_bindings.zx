@@ -20,17 +20,11 @@ export default function (in: Input): Output {
 
     const ports = imports.omit("name", "namespace")
 
-    return loop({
-        index: start,
-        members: copy(in.existing)
-    }, {
+    return loop({ index: start, members: copy(in.existing) }, {
         while: state => state.index < imports.count,
         next: state => {
             const index = state.index
-            const port = readPorts({
-                source: ports,
-                row: index
-            })
+            const port = readPorts({ source: ports, row: index })
 
             if (port.intrinsic.is_not_null) {
                 const name = memory.readTextColumn(imports.name, index, false).or_empty

@@ -63,16 +63,12 @@ export default function gunzip(in: Input): Output {
                 s.out = res.bytes
                 s.first = false
             } else if (res.bytes.length.is_not_zero) {
-                const combined: u8[] = Array.withCapacity(
-                    s.out.length + res.bytes.length
-                )
+                const combined: u8[] = Array.withCapacity(s.out.length + res.bytes.length)
 
                 s.out = combined.appendSliceAssumeCapacity(
                     s.out
                 )
-                    .appendSliceAssumeCapacity(
-                        res.bytes
-                    )
+                    .appendSliceAssumeCapacity(res.bytes)
             }
 
             s.offset = next_offset

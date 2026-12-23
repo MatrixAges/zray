@@ -44,13 +44,7 @@ export default function (in: Input): Output {
     }
 
     if (in.type_id < type_id_u8 || in.type_id > type_id_f64) {
-        return {
-            handled: false,
-            result: {
-                state: in.state,
-                value: 0
-            }
-        }
+        return { handled: false, result: { state: in.state, value: 0 } }
     }
 
     const is_float = in.type_id == type_id_f32 || in.type_id == type_id_f64
@@ -65,11 +59,7 @@ export default function (in: Input): Output {
     }
 
     if (zero_check) {
-        const z = zero({
-            state: in.state,
-            span: in.span,
-            type_id: in.type_id
-        })
+        const z = zero({ state: in.state, span: in.span, type_id: in.type_id })
 
         const operator = match in.name.text {
             "is_zero" => BinaryOperator.Equal,
@@ -107,11 +97,7 @@ export default function (in: Input): Output {
             })
         }
 
-        const z = zero({
-            state: in.state,
-            span: in.span,
-            type_id: in.type_id
-        })
+        const z = zero({ state: in.state, span: in.span, type_id: in.type_id })
 
         const operator = match in.name.text {
             "is_negative" => BinaryOperator.Less,
@@ -151,11 +137,7 @@ export default function (in: Input): Output {
             span: in.span
         })
 
-        const z = zero({
-            state: rem.state,
-            span: in.span,
-            type_id: in.type_id
-        })
+        const z = zero({ state: rem.state, span: in.span, type_id: in.type_id })
 
         return {
             handled: true,
@@ -197,11 +179,7 @@ export default function (in: Input): Output {
 
         return {
             handled: true,
-            result: finish({
-                result: cmp,
-                bindings: bound.bindings,
-                span: in.span
-            })
+            result: finish({ result: cmp, bindings: bound.bindings, span: in.span })
         }
     }
 

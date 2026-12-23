@@ -4,10 +4,7 @@
     <Type from="selection_root" as="Root" />
 
     <Args
-        in={{
-            sources: Edges.Sources,
-            selection: Root.Entry?
-        }}
+        in={{ sources: Edges.Sources, selection: Root.Entry? }}
         out={Selection.Result}
     />
 
@@ -32,10 +29,7 @@
     <If on={$in.selection.is_not_null}>
         <Call
             fn="selection_root"
-            in={[
-                $in.sources.registry,
-                $in.selection
-            ]}
+            in={[$in.sources.registry, $in.selection]}
         />
 
         <If on={$ctx.selection_root.is_not_null}>
@@ -50,11 +44,7 @@
             />
 
             <Return
-                value={{
-                    ...$ctx.validate,
-                    ...$ctx.reachable,
-                    reference: null
-                }}
+                value={{ ...$ctx.validate, ...$ctx.reachable, reference: null }}
             />
         </If>
     </If>

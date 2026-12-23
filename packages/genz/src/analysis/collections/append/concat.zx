@@ -12,17 +12,11 @@ export default function (in: Input): Output {
     })
 
     const state = copy({
-        state: {
-            context: tail.state,
-            body: in.body
-        },
+        state: { context: tail.state, body: in.body },
         target: tail.id,
         source: in.source.argument,
         mem_shared: in.source.shared
     })
 
-    return {
-        ...in,
-        ...state
-    }
+    return { ...in, ...state }
 }

@@ -7,11 +7,7 @@ export type Output = u64
 export default function (in: Input): Output {
     const bytes = encoding.encodeUtf8(in)
 
-    return loop({
-        bytes,
-        index: 0,
-        value: 0
-    }, {
+    return loop({ bytes, index: 0, value: 0 }, {
         while: current => current.index < current.bytes.length,
         next: current => {
             current.value =

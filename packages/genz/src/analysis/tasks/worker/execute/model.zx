@@ -13,39 +13,20 @@ export type Input = {
     process: bool
 }
 
-export type Output = {
-    emit: EmitState,
-    worker: u32,
-    captures: u32[]
-}
+export type Output = { emit: EmitState, worker: u32, captures: u32[] }
 
 export type Slot = [EmitState, u64]
 
-export type Reservation = {
-    emit: EmitState,
-    slot: u64
-}
+export type Reservation = { emit: EmitState, slot: u64 }
 
-export type ReserveOutput = {
-    emit: EmitState,
-    name: u8[]
-}
+export type ReserveOutput = { emit: EmitState, name: u8[] }
 
-export type DiscardOutput = {
-    emit: EmitState,
-    count: u32
-}
+export type DiscardOutput = { emit: EmitState, count: u32 }
 
-export type PublishOutput = {
-    emit: EmitState,
-    worker: u32
-}
+export type PublishOutput = { emit: EmitState, worker: u32 }
 
-export type Finish = WorkerFinish.Omit("declaration_base", "bases") & Reservation & {
-}
+export type Finish = WorkerFinish.Omit("declaration_base", "bases") & Reservation & {}
 
 export type Publication = [Finish, Final]
 
-export type Discard = Input.Pick("emit", "process", "captures") & {
-    body: WorkerState
-}
+export type Discard = Input.Pick("emit", "process", "captures") & { body: WorkerState }

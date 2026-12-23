@@ -181,10 +181,7 @@ export default function (in: Input): Output {
 
     const condition = match {
         !optional_equality => false,
-        comparable({
-            table: context.table,
-            type_id: left
-        }) => false,
+        comparable({ table: context.table, type_id: left }) => false,
         expressions.kinds[left_index] == ExpressionKind.None => false,
         _ => expressions.kinds[right_index] != ExpressionKind.None
     }

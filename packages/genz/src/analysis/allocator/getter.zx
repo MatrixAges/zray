@@ -17,10 +17,7 @@ export default function (in: Input): Output {
         arguments: []
     })
 
-    const self = pointer({
-        state: this_type.state,
-        value: this_type.id
-    })
+    const self = pointer({ state: this_type.state, value: this_type.id })
 
     const fields = appendField({
         table: in.state.fields,
@@ -32,10 +29,7 @@ export default function (in: Input): Output {
 
     const type_node = standardField({
         state: self.state,
-        path: [
-            memory_name,
-            allocator_type_name
-        ]
+        path: [memory_name, allocator_type_name]
     })
 
     const body = integers.narrow(
@@ -43,10 +37,7 @@ export default function (in: Input): Output {
             type_node.state.statements.tags.length
     )
 
-    const context = result({
-        state: type_node.state,
-        value: in.id
-    })
+    const context = result({ state: type_node.state, value: in.id })
 
     const declaration = appendFunction({
         table: in.state.declarations,
@@ -73,10 +64,7 @@ export default function (in: Input): Output {
 
     return {
         ...in.state,
-        context: {
-            ...context,
-            valid: context.valid && declaration.valid
-        },
+        context: { ...context, valid: context.valid && declaration.valid },
         fields,
         declarations: declaration.table
     }

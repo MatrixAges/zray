@@ -10,11 +10,7 @@ import classifyCall from "./classify_call"
 
 import type { Input as Source } from "./model"
 
-export type Input = {
-    input: Source,
-    target_type: u32,
-    other: u32
-}
+export type Input = { input: Source, target_type: u32, other: u32 }
 
 export type Output = bool
 
@@ -29,10 +25,7 @@ export default function (in: Input): Output {
         return false
     }
 
-    if (classifyCall({
-        input,
-        row: other
-    }).is_not_zero) {
+    if (classifyCall({ input, row: other }).is_not_zero) {
         return false
     }
 
@@ -98,10 +91,7 @@ function isUntypedLiteralExpr(source_in: Source, root: u32): bool {
     const empty: u32[] = []
     const pending = empty.push(root).value
 
-    return loop({
-        pending,
-        untyped: true
-    }, {
+    return loop({ pending, untyped: true }, {
         while: state => state.untyped && state.pending.is_not_empty,
         next: state => {
             const top = state.pending[state.pending.length - 1]

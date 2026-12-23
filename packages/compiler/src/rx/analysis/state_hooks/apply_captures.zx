@@ -50,10 +50,7 @@ export default function (in: Input): Output {
         ok: true
     }
 
-    const scan = loop({
-        iter: 0,
-        st: init_scan
-    }, {
+    const scan = loop({ iter: 0, st: init_scan }, {
         while: c => c.st.ok && c.st.work.is_not_empty,
         next: c => {
             c.st = stepWork({
@@ -112,22 +109,13 @@ function stepWork(req: {
     const [rest, item] = copy(req.st.work).pop()
 
     if (item.is_null) {
-        return {
-            ...req.st,
-            work: rest
-        }
+        return { ...req.st, work: rest }
     }
 
-    const st = {
-        ...req.st,
-        work: rest
-    }
+    const st = { ...req.st, work: rest }
 
     if (item.kind == WorkKind.PopShadows) {
-        return {
-            ...st,
-            shadows: copy(st.shadows).slice(0, item.mark)
-        }
+        return { ...st, shadows: copy(st.shadows).slice(0, item.mark) }
     }
 
     if (item.kind == WorkKind.PushStmtShadows) {
@@ -153,11 +141,7 @@ function stepWork(req: {
             shadows: st.shadows
         })
 
-        return {
-            ...st,
-            work: res.work,
-            shadows: res.shadows
-        }
+        return { ...st, work: res.work, shadows: res.shadows }
     }
 
     const node = program.expressions.nodes[item.index]
@@ -167,10 +151,7 @@ function stepWork(req: {
         skip_name.is_not_null && (k == ExprKind.StateBlock || k == ExprKind.Match)
 
     if (deny_rw) {
-        return {
-            ...st,
-            ok: false
-        }
+        return { ...st, ok: false }
     }
 
     if (k == ExprKind.Identifier) {
@@ -206,11 +187,7 @@ function stepWork(req: {
             shadows: st.shadows
         })
 
-        return {
-            ...st,
-            work: res.work,
-            shadows: res.shadows
-        }
+        return { ...st, work: res.work, shadows: res.shadows }
     }
 
     if (k == ExprKind.StateBlock) {

@@ -11,10 +11,7 @@ export type Input = [Request, Plan]
 export default function (in: Input): Output {
     const [request, plan] = in
 
-    const resources = resolve({
-        state: request.state,
-        plan
-    })
+    const resources = resolve({ state: request.state, plan })
 
     const bases = emitOrigin(resources.state)
     const operands = emitReadProjections(resources.state)
@@ -38,8 +35,5 @@ export default function (in: Input): Output {
         shared
     }
 
-    return {
-        state: resources.state,
-        emission
-    }
+    return { state: resources.state, emission }
 }

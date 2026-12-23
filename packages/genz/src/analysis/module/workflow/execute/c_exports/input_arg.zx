@@ -29,21 +29,14 @@ export default function (in: Input): Output {
         })
 
         return match {
-            in.takes_ptr => address({
-                state: ident.state,
-                value: ident.id
-            }),
+            in.takes_ptr => address({ state: ident.state, value: ident.id }),
             _ => ident
         }
     }
 
     const empty_items: u32[] = []
 
-    const collected = loop({
-        index: 0,
-        state: in.state,
-        items: empty_items
-    }, {
+    const collected = loop({ index: 0, state: in.state, items: empty_items }, {
         while: cur => cur.index < in.param_names.length,
         next: cur => {
             const ident = identifier({
@@ -55,16 +48,10 @@ export default function (in: Input): Output {
             cur.items = cur.items.push(ident.id).value
             cur.index += 1
         },
-        return: cur => ({
-            state: cur.state,
-            items: cur.items
-        })
+        return: cur => ({ state: cur.state, items: cur.items })
     })
 
-    const tuple_expr = tuple({
-        state: collected.state,
-        values: collected.items
-    })
+    const tuple_expr = tuple({ state: collected.state, values: collected.items })
 
     if (!in.takes_ptr) {
         return tuple_expr
@@ -77,13 +64,7 @@ export default function (in: Input): Output {
         value: tuple_expr.id
     })
 
-    const in_ident = identifier({
-        state: with_const,
-        name: "zx_c_in"
-    })
+    const in_ident = identifier({ state: with_const, name: "zx_c_in" })
 
-    return address({
-        state: in_ident.state,
-        value: in_ident.id
-    })
+    return address({ state: in_ident.state, value: in_ident.id })
 }

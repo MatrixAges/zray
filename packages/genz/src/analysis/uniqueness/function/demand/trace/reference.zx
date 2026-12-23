@@ -56,21 +56,11 @@ export default function (in: Input): Output {
             _ => request.slot
         }
 
-        return {
-            working,
-            request: {
-                ...request,
-                node: target,
-                slot
-            }
-        }
+        return { working, request: { ...request, node: target, slot } }
     }
 
     if (definition == Definition.Carried || definition == Definition.Condition) {
-        return carry({
-            trace: in,
-            owner: target
-        })
+        return carry({ trace: in, owner: target })
     }
 
     return {

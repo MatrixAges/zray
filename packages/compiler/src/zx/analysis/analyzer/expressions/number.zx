@@ -21,10 +21,7 @@ export type Output = Result
 export default function (in: Input): Output {
     const value = decode({
         source: in.source,
-        expected: payload({
-            types: in.state.types,
-            expected: in.expected
-        }),
+        expected: payload({ types: in.state.types, expected: in.expected }),
         negative: in.negative
     })
 
@@ -63,11 +60,5 @@ export default function (in: Input): Output {
         })
     }
 
-    return {
-        state: {
-            ...in.state,
-            local.expressions: result.table
-        },
-        value: result.id
-    }
+    return { state: { ...in.state, local.expressions: result.table }, value: result.id }
 }

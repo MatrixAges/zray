@@ -7,20 +7,12 @@
     <If on={$in.scalars.is_not_null}>
         <Call
             fn="@/zx/modules/compiled/loading/type_delta"
-            in={{
-                base: $in.scalars,
-                delta: $in.plan.delta,
-                existing_count: 0
-            }}
+            in={{ base: $in.scalars, delta: $in.plan.delta, existing_count: 0 }}
         />
 
         <Call
             module="@/zx/analysis/semantic/merging/publication/write"
-            in={{
-                ...$in.target,
-                delta: $ctx.type_delta,
-                origins: $in.plan.origins
-            }}
+            in={{ ...$in.target, delta: $ctx.type_delta, origins: $in.plan.origins }}
         />
 
         <Return value={$ctx.write} />
@@ -28,11 +20,7 @@
 
     <Call
         module="@/zx/analysis/semantic/merging/publication/write"
-        in={{
-            ...$in.target,
-            delta: $in.plan.delta,
-            origins: $in.plan.origins
-        }}
+        in={{ ...$in.target, delta: $in.plan.delta, origins: $in.plan.origins }}
     />
 
     <Return value={$ctx.write} />

@@ -46,17 +46,9 @@ export type Output = {
 export default function (in: Input): Output {
     const { symbols } = in.state
 
-    const src_ctrl = field({
-        state: in.state.context,
-        target: in.src,
-        name: "ctrl"
-    })
+    const src_ctrl = field({ state: in.state.context, target: in.src, name: "ctrl" })
 
-    const src_slots = field({
-        state: src_ctrl.state,
-        target: in.src,
-        name: "slots"
-    })
+    const src_slots = field({ state: src_ctrl.state, target: in.src, name: "slots" })
 
     const ctrl_slice = slice({
         state: src_slots.state,
@@ -75,17 +67,11 @@ export default function (in: Input): Output {
     const call_ctrl = call({
         state: slots_slice.state,
         callee: in.dupe_fn,
-        arguments: [
-            symbols.byte_type,
-            ctrl_slice.id
-        ],
+        arguments: [symbols.byte_type, ctrl_slice.id],
         fallible: false
     })
 
-    const try_ctrl = tryValue({
-        state: call_ctrl.state,
-        value: call_ctrl.id
-    })
+    const try_ctrl = tryValue({ state: call_ctrl.state, value: call_ctrl.id })
 
     const u32_ty = builtin({
         state: try_ctrl.state,
@@ -96,17 +82,11 @@ export default function (in: Input): Output {
     const call_slots = call({
         state: u32_ty.state,
         callee: in.dupe_fn,
-        arguments: [
-            u32_ty.id,
-            slots_slice.id
-        ],
+        arguments: [u32_ty.id, slots_slice.id],
         fallible: false
     })
 
-    const try_slots = tryValue({
-        state: call_slots.state,
-        value: call_slots.id
-    })
+    const try_slots = tryValue({ state: call_slots.state, value: call_slots.id })
 
     const entries_ptr = field({
         state: try_slots.state,
@@ -114,17 +94,8 @@ export default function (in: Input): Output {
         name: "ptr"
     })
 
-    const ctrl_ptr = field({
-        state: entries_ptr.state,
-        target: in.ctrl_id,
-        name: "ptr"
-    })
-
-    const slots_ptr = field({
-        state: ctrl_ptr.state,
-        target: in.slots_id,
-        name: "ptr"
-    })
+    const ctrl_ptr = field({ state: entries_ptr.state, target: in.ctrl_id, name: "ptr" })
+    const slots_ptr = field({ state: ctrl_ptr.state, target: in.slots_id, name: "ptr" })
 
     const cap_expr = conditional({
         state: slots_ptr.state,
@@ -209,11 +180,7 @@ export default function (in: Input): Output {
     })
 
     return {
-        state: {
-            ...in.state,
-            context: res_obj.state,
-            fields: f6
-        },
+        state: { ...in.state, context: res_obj.state, fields: f6 },
         try_ctrl: try_ctrl.id,
         try_slots: try_slots.id,
         copied_entry: copied_entry.id,

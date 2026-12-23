@@ -1,20 +1,13 @@
 import type { Span } from "@/zx/frontend/lexer"
 import type { Block } from "../model"
 
-export type Input = Span & {
-    blocks: Block[],
-    head: u64,
-    count: u64
-}
+export type Input = Span & { blocks: Block[], head: u64, count: u64 }
 
 export type Output = Block[]
 
 export default function (in: Input): Output {
     const block: Block = {
-        span: {
-            start: in.start,
-            end: in.end
-        },
+        span: { start: in.start, end: in.end },
         head: in.head,
         count: in.count
     }

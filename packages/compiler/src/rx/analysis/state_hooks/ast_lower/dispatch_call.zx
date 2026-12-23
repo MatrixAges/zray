@@ -14,10 +14,7 @@ export type Input = {
     span: Span
 }
 
-export type Output = {
-    buf: AstBuf,
-    id: u64
-}
+export type Output = { buf: AstBuf, id: u64 }
 
 export default function (in: Input): Output {
     const empty_s: string[] = []
@@ -31,19 +28,12 @@ export default function (in: Input): Output {
     })
 
     const prep_args = match {
-        in.arg_node.is_null => {
-            buf: cur_ref.buf,
-            items: [cur_ref.id]
-        },
-        in.shared_var.is_not_empty => wrapSharedArg(cur_ref.buf, {
-            cur_id: cur_ref.id,
-            var_name: in.shared_var,
-            span: in.span
-        }),
-        _ => {
-            buf: cur_ref.buf,
-            items: [cur_ref.id, in.arg_node]
-        }
+        in.arg_node.is_null => { buf: cur_ref.buf, items: [cur_ref.id] },
+        in.shared_var.is_not_empty => wrapSharedArg(
+            cur_ref.buf,
+            { cur_id: cur_ref.id, var_name: in.shared_var, span: in.span }
+        ),
+        _ => { buf: cur_ref.buf, items: [cur_ref.id, in.arg_node] }
     }
 
     return exprCall({
@@ -57,15 +47,8 @@ export default function (in: Input): Output {
 
 function wrapSharedArg(
     buf: AstBuf,
-    spec: {
-        cur_id: u64,
-        var_name: string,
-        span: Span
-    }
-): {
-    buf: AstBuf,
-    items: u64[]
-} {
+    spec: { cur_id: u64, var_name: string, span: Span }
+): { buf: AstBuf, items: u64[] } {
     const empty_s: string[] = []
 
     const id = exprRef({
@@ -84,8 +67,5 @@ function wrapSharedArg(
         span: spec.span
     })
 
-    return {
-        buf: cp.buf,
-        items: [spec.cur_id, cp.id]
-    }
+    return { buf: cp.buf, items: [spec.cur_id, cp.id] }
 }

@@ -8,11 +8,7 @@ export default function (in: Input): Output {
     const header = declaration.length + assignment.length
     const initial: u64 = 0
 
-    return loop({
-        ends: in.names.map(name => initial).value,
-        offset: initial,
-        index: 0
-    }, {
+    return loop({ ends: in.names.map(name => initial).value, offset: initial, index: 0 }, {
         while: state => state.index < in.names.length,
         next: state => {
             const index = state.index

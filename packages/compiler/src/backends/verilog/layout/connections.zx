@@ -21,16 +21,10 @@ export default function (in: Input): Output {
 
     const initial: string[] = []
 
-    const with_wires = loop({
-        row: 0,
-        parts: initial
-    }, {
+    const with_wires = loop({ row: 0, parts: initial }, {
         while: state => state.row < outputs.count,
         next: state => {
-            const width: u64 = readU16({
-                ...outputs.widths,
-                row: state.row
-            })
+            const width: u64 = readU16({ ...outputs.widths, row: state.row })
             const name =
                 (memory.readTextColumn(outputs.names, state.row, false).or_empty)
             const line = `${wire_range}${width - 1}${core_range}${name}${statement_end}`
@@ -43,10 +37,7 @@ export default function (in: Input): Output {
 
     const with_instance = with_wires.push(`\n${core_name} core(\n`).value
 
-    const with_inputs = loop({
-        row: 0,
-        parts: with_instance
-    }, {
+    const with_inputs = loop({ row: 0, parts: with_instance }, {
         while: state => state.row < inputs.count,
         next: state => {
             const name = (memory.readTextColumn(inputs.names, state.row, false).or_empty)
@@ -58,10 +49,7 @@ export default function (in: Input): Output {
         return: state => state.parts
     })
 
-    const with_outputs = loop({
-        row: 0,
-        parts: with_inputs
-    }, {
+    const with_outputs = loop({ row: 0, parts: with_inputs }, {
         while: state => state.row < outputs.count,
         next: state => {
             const name =

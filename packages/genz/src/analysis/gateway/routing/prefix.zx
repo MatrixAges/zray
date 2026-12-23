@@ -5,11 +5,7 @@ import { equal_name, length_name, memory_name } from "../dispatch"
 
 import type { Node as Output, State } from "../dispatch"
 
-export type Input = {
-    state: State,
-    offset: u64,
-    prefix: u8[]
-}
+export type Input = { state: State, offset: u64, prefix: u8[] }
 
 export default function (in: Input): Output {
     const state = in.state
@@ -23,10 +19,7 @@ export default function (in: Input): Output {
         name: length_name.bytes
     })
 
-    const min_len = integer({
-        state: path_len.state,
-        value: next_off
-    })
+    const min_len = integer({ state: path_len.state, value: next_off })
 
     const has_len = binary({
         state: min_len.state,
@@ -35,10 +28,7 @@ export default function (in: Input): Output {
         right: min_len.id
     })
 
-    const start_lit = integer({
-        state: has_len.state,
-        value: offset
-    })
+    const start_lit = integer({ state: has_len.state, value: offset })
 
     if (prefix.is_single) {
         const elem = subscript({
@@ -66,13 +56,7 @@ export default function (in: Input): Output {
             right: byte_eq.id
         })
 
-        return {
-            state: {
-                ...state,
-                context: combined.state
-            },
-            id: combined.id
-        }
+        return { state: { ...state, context: combined.state }, id: combined.id }
     }
 
     const segment = slice({
@@ -82,23 +66,12 @@ export default function (in: Input): Output {
         end: min_len.id
     })
 
-    const lit = text({
-        state: segment.state,
-        kind: K.String,
-        value: prefix
-    })
+    const lit = text({ state: segment.state, kind: K.String, value: prefix })
 
     const eq = standard({
         state: lit.state,
-        path: [
-            memory_name,
-            equal_name
-        ],
-        arguments: [
-            state.byte,
-            segment.id,
-            lit.id
-        ],
+        path: [memory_name, equal_name],
+        arguments: [state.byte, segment.id, lit.id],
         fallible: false
     })
 
@@ -109,11 +82,5 @@ export default function (in: Input): Output {
         right: eq.id
     })
 
-    return {
-        state: {
-            ...state,
-            context: combined.state
-        },
-        id: combined.id
-    }
+    return { state: { ...state, context: combined.state }, id: combined.id }
 }

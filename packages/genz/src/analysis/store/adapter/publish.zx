@@ -6,10 +6,7 @@ import { emptyExtensions } from "@/ast/expressions"
 import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Output as Finish } from "./model"
 
-export type Input = {
-    emit: EmitState,
-    finish: Finish
-}
+export type Input = { emit: EmitState, finish: Finish }
 
 export type Output = EmitState
 
@@ -23,37 +20,21 @@ export default function (in: Input): Output {
                 source: finish.expressions,
                 forms: finish.forms,
                 ownership: AstPayloadOwnership.BorrowingText,
-                details: {
-                    extensions: {
-                        ...emptyExtensions({}),
-                        ...finish.extra
-                    }
-                }
+                details: { extensions: { ...emptyExtensions({}), ...finish.extra } }
             },
             statement: {
                 source: finish.statements,
                 variables: finish.variables,
                 ownership: AstPayloadOwnership.Borrowed
             },
-            field: {
-                source: finish.fields,
-                borrow_text: true
-            },
-            declaration: {
-                functions: finish.declarations
-            },
-            effects: {
-                serial: finish.serial
-            }
+            field: { source: finish.fields, borrow_text: true },
+            declaration: { functions: finish.declarations },
+            effects: { serial: finish.serial }
         }
     })
 
     return emitPublish({
         state: body.state,
-        publication: {
-            declaration: {
-                module_constants: finish.zx_namespace
-            }
-        }
+        publication: { declaration: { module_constants: finish.zx_namespace } }
     }).state
 }

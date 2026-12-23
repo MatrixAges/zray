@@ -30,21 +30,12 @@ export default function (in: Input): Output {
     const type_id = in.state.local.expressions.types[in.target]
 
     const type_row = row({
-        tables: {
-            base: in.state.types.context.base,
-            delta: in.state.types.delta
-        },
+        tables: { base: in.state.types.context.base, delta: in.state.types.delta },
         id: type_id
     })
 
     if (type_row.kind == Kind.Object) {
-        return {
-            handled: false,
-            result: {
-                state: in.state,
-                value: 0
-            }
-        }
+        return { handled: false, result: { state: in.state, value: 0 } }
     }
 
     const is_null_prop = in.name.text == "is_null" || in.name.text == "is_not_null"

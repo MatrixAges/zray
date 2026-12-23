@@ -2,19 +2,12 @@ import check from "./check"
 
 import type { Analysis } from "../model"
 
-export type Input = {
-    analysis: Analysis,
-    names: string[]
-}
+export type Input = { analysis: Analysis, names: string[] }
 
 export type Output = Analysis
 
 export default function (in: Input): Output {
-    return loop({
-        analysis: in.analysis,
-        names: in.names,
-        index: 0
-    }, {
+    return loop({ analysis: in.analysis, names: in.names, index: 0 }, {
         while: current =>
             current.analysis.state.diagnostic.message.is_empty &&
             current.index < current.names.length,
@@ -30,9 +23,7 @@ export default function (in: Input): Output {
 
             if (diagnostic.message.is_empty) {
                 current.analysis.state.local.expression_units =
-                    current.analysis.state.local.expression_units.push(
-                        name
-                    ).value
+                    current.analysis.state.local.expression_units.push(name).value
             }
 
             current.index += 1

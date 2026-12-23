@@ -6,10 +6,7 @@ import select from "./select"
 import type { ReadColumn } from "memory"
 import type { Cursor, Reference } from "./model"
 
-export type Indexed = {
-    graph: ReadColumn,
-    count: u64
-}
+export type Indexed = { graph: ReadColumn, count: u64 }
 
 export type Input = {
     cursor?: Cursor,
@@ -18,11 +15,7 @@ export type Input = {
     skip: u64
 }
 
-export type Output = {
-    pending: u8[][],
-    reference?: Reference,
-    index?: u64
-}
+export type Output = { pending: u8[][], reference?: Reference, index?: u64 }
 
 export default function (in: Input): Output {
     const { indexed, cursor, graph_only } = in
@@ -30,25 +23,17 @@ export default function (in: Input): Output {
     if (indexed.is_not_null) {
         const end = loop(indexed.count, {
             while: end => graph_only && end.is_not_zero &&
-                !readBool({
-                    column: indexed.graph,
-                    row: end - 1
-                }),
+                !readBool({ column: indexed.graph, row: end - 1 }),
             next: end => {
                 end -= 1
             }
         })
 
-        return {
-            pending: [],
-            index: end.is_zero ? null : end - 1
-        }
+        return { pending: [], index: end.is_zero ? null : end - 1 }
     }
 
     if (cursor.is_null) {
-        return {
-            pending: []
-        }
+        return { pending: [] }
     }
 
     const { layout } = cursor
@@ -63,10 +48,7 @@ export default function (in: Input): Output {
     }, {
         while: state => !state.done && state.reference.is_null,
         next: state => {
-            const step = nextNode({
-                ...cursor,
-                pending: state.pending
-            })
+            const step = nextNode({ ...cursor, pending: state.pending })
 
             state.pending = step.pending
             const node = step.node
@@ -74,11 +56,7 @@ export default function (in: Input): Output {
             if (node.is_null) {
                 state.done = true
             } else {
-                const reference = select({
-                    node,
-                    layout,
-                    graph_only
-                })
+                const reference = select({ node, layout, graph_only })
 
                 if (reference.is_not_null) {
                     if (state.remaining.is_not_zero) {

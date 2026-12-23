@@ -57,35 +57,22 @@ export default function (in: Input): Output {
 
     if (kind == DeclarationsKind.ComptimeScope) {
         return [
-            {
-                ...frame,
-                token: Token.ComptimePrefix
-            },
+            { ...frame, token: Token.ComptimePrefix },
             {
                 ...frame,
                 action: Action.Block,
                 id: tree.comptime_scope_start[row],
                 count: tree.comptime_scope_len[row]
             },
-            {
-                ...frame,
-                token: Token.Newline
-            }
+            { ...frame, token: Token.Newline }
         ]
     }
 
     const initial = tree.field_default_value[row]
 
     const typed: Frame[] = [
-        {
-            ...frame,
-            action: Action.Identifier,
-            bytes: ByteSource.DeclarationField
-        },
-        {
-            ...frame,
-            token: Token.Colon
-        },
+        { ...frame, action: Action.Identifier, bytes: ByteSource.DeclarationField },
+        { ...frame, token: Token.Colon },
         {
             ...frame,
             action: Action.Expression,
@@ -96,20 +83,10 @@ export default function (in: Input): Output {
     const initialized = match {
         initial.is_null => typed,
         _ => typed.concat([
-            {
-                ...frame,
-                token: Token.Assignment
-            },
-            {
-                ...frame,
-                action: Action.Expression,
-                id: initial
-            }
+            { ...frame, token: Token.Assignment },
+            { ...frame, action: Action.Expression, id: initial }
         ]).value
     }
 
-    return initialized.push({
-        ...frame,
-        token: Token.FieldEnd
-    }).value
+    return initialized.push({ ...frame, token: Token.FieldEnd }).value
 }

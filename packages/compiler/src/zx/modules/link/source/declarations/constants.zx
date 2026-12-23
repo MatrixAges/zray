@@ -11,17 +11,9 @@ export default function (in: Input): Output {
     const { rows, prefix } = in
     const { constants, types } = rows
 
-    if (shared([
-        constants.types,
-        constants.count,
-        prefix
-    ])) {
+    if (shared([constants.types, constants.count, prefix])) {
         return null
     }
 
-    return ownConstants({
-        source: constants,
-        types,
-        own_text: true
-    })
+    return ownConstants({ source: constants, types, own_text: true })
 }

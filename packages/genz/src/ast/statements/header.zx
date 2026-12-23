@@ -11,21 +11,13 @@ export type Input = {
     offset: u64
 }
 
-export type Output = {
-    tags: StatementsKind[],
-    offsets: u32[],
-    valid: bool
-}
+export type Output = { tags: StatementsKind[], offsets: u32[], valid: bool }
 
 export default function (in: Input): Output {
     const id = in.base + in.tags.length
 
     if (id >= max_u32) {
-        return {
-            tags: in.tags,
-            offsets: in.offsets,
-            valid: false
-        }
+        return { tags: in.tags, offsets: in.offsets, valid: false }
     }
 
     return {

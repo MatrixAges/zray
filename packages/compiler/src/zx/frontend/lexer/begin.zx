@@ -43,10 +43,7 @@ export default function (in: Input): Output {
     )
 
     if (condition) {
-        return {
-            ...in.state,
-            line_break
-        }
+        return { ...in.state, line_break }
     }
 
     if (in.byte == ascii_slash && in.has_next) {
@@ -98,19 +95,11 @@ export default function (in: Input): Output {
     }
 
     if (in.byte == ascii_double_quote) {
-        return {
-            ...in.state,
-            mode: Mode.String,
-            start: offset
-        }
+        return { ...in.state, mode: Mode.String, start: offset }
     }
 
     if (in.byte == '\'') {
-        return {
-            ...in.state,
-            mode: Mode.Char,
-            start: offset
-        }
+        return { ...in.state, mode: Mode.Char, start: offset }
     }
 
     if (in.byte == ascii_backtick) {
@@ -135,11 +124,7 @@ export default function (in: Input): Output {
         has_after: in.has_after
     })
 
-    const symbol = punctuationSymbol({
-        byte: in.byte,
-        next: in.next,
-        length
-    })
+    const symbol = punctuationSymbol({ byte: in.byte, next: in.next, length })
 
     const return_input = offset + length
 
@@ -148,10 +133,6 @@ export default function (in: Input): Output {
         start: offset,
         end: offset + length,
         comment: false,
-        state: {
-            ...in.state,
-            symbol,
-            skip_until: return_input
-        }
+        state: { ...in.state, symbol, skip_until: return_input }
     })
 }

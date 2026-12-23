@@ -5,10 +5,7 @@ import negate from "./negate"
 
 import type { ExprState, ExprFrame } from "../../state"
 
-export type Input = {
-    state: ExprState,
-    frame: ExprFrame
-}
+export type Input = { state: ExprState, frame: ExprFrame }
 
 export type Output = ExprState
 
@@ -21,10 +18,7 @@ export default function (in: Input): Output {
     const right = xor ? negate(in.state) : in.state
 
     const left = match {
-        xor => negate({
-            ...right,
-            control.result: in.frame.first
-        }),
+        xor => negate({ ...right, control.result: in.frame.first }),
         _ => right
     }
 

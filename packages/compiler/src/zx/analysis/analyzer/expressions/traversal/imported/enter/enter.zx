@@ -19,10 +19,7 @@ import next from "../next"
 import type { Diagnostic } from "@/zx/analysis/semantic/resolving"
 import type { Work, Imported } from "../../model"
 
-export type Input = {
-    work: Work,
-    index: u64
-}
+export type Input = { work: Work, index: u64 }
 
 export type Output = Work
 
@@ -30,10 +27,7 @@ export default function (in: Input): Output {
     const work = in.work
     const node = work.source.tree.nodes[work.node]
 
-    const imported = readBinding({
-        imports: work.imports,
-        index: in.index
-    })
+    const imported = readBinding({ imports: work.imports, index: in.index })
 
     if (imported.intrinsic.is_not_null) {
         return intrinsic(in)
@@ -43,10 +37,7 @@ export default function (in: Input): Output {
     const input = imported.input_type
 
     if (id.is_null || input.is_null) {
-        return invalid({
-            work,
-            node: work.node
-        })
+        return invalid({ work, node: work.node })
     }
 
     const self_call = work.state.local.self_function == id
@@ -93,10 +84,7 @@ export default function (in: Input): Output {
         work.functions.external.tuples[external_slot]
 
     const target = row({
-        tables: {
-            base: work.state.types.context.base,
-            delta: work.state.types.delta
-        },
+        tables: { base: work.state.types.context.base, delta: work.state.types.delta },
         id: input
     })
 
@@ -132,10 +120,7 @@ export default function (in: Input): Output {
     const is_hook_call = returns_capability || isHookName(imported.name)
 
     if (is_hook_call) {
-        const hook_diag = checkHookContext({
-            work,
-            span: node.span
-        })
+        const hook_diag = checkHookContext({ work, span: node.span })
 
         if (hook_diag.message.is_not_empty) {
             return fail(work, hook_diag)
@@ -189,9 +174,7 @@ export default function (in: Input): Output {
     const valid = match {
         tuple => node.count == target.second,
         zero_local_private => node.count.is_zero,
-        _ => node.count == 1 || (
-            input.is_zero && node.count.is_zero
-        )
+        _ => node.count == 1 || (input.is_zero && node.count.is_zero)
     }
 
     if (!valid) {
@@ -224,27 +207,15 @@ export default function (in: Input): Output {
         values: []
     }
 
-    return next({
-        ...work,
-        frames.imported: work.frames.imported.push(frame).value
-    })
+    return next({ ...work, frames.imported: work.frames.imported.push(frame).value })
 }
 
 function fail(work: Work, diag: Diagnostic): Work {
-    return {
-        ...work,
-        state.diagnostic: diag
-    }
+    return { ...work, state.diagnostic: diag }
 }
 
-function allStorePathsBound(
-    needed: string[],
-    available: string[]
-): bool {
-    return loop({
-        pos: 0,
-        ok: true
-    }, {
+function allStorePathsBound(needed: string[], available: string[]): bool {
+    return loop({ pos: 0, ok: true }, {
         while: cur => cur.ok && cur.pos < needed.length,
         next: cur => {
             cur.ok = available.includes(needed[cur.pos])

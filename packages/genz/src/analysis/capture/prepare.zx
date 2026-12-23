@@ -34,9 +34,7 @@ export default function (in: Input): Output {
     const is_void =
         kind(in.payload_kind) == Kind.Scalar && in.payload_scalar == scalar_void
 
-    const generated_names = names({
-        serial: in.serial
-    })
+    const generated_names = names({ serial: in.serial })
 
     const base = in.expression_base
 
@@ -67,16 +65,9 @@ export default function (in: Input): Output {
                 ExpressionsKind.Identifier,
                 ExpressionsKind.Tuple
             ],
-            offsets: [
-                0,
-                0,
-                0
-            ],
+            offsets: [0, 0, 0],
             identifier: [generated_names.name],
-            tuple: [[
-                base + 1,
-                base
-            ]]
+            tuple: [[base + 1, base]]
         },
         root: base + 2,
         is_void,

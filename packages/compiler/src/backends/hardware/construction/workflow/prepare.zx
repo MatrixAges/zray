@@ -17,10 +17,7 @@ export default function (in: Input): Output {
     const init_env: u32[] = []
     const target: u64 = in.symbol_count
 
-    const env = loop({
-        count: 0,
-        arr: init_env
-    }, {
+    const env = loop({ count: 0, arr: init_env }, {
         while: s => s.count < target,
         next: s => {
             s.arr = s.arr.push(unset_binding).value
@@ -30,11 +27,7 @@ export default function (in: Input): Output {
     })
 
     const base: State = {
-        builder: {
-            nodes: empty_nodes,
-            inputs: empty_ports,
-            table: empty_table
-        },
+        builder: { nodes: empty_nodes, inputs: empty_ports, table: empty_table },
         values,
         children,
         env,
@@ -59,11 +52,7 @@ export default function (in: Input): Output {
     }
 
     if (in.root_block.is_null) {
-        return {
-            ...base,
-            valid: false,
-            message: "hardware entry function has no body"
-        }
+        return { ...base, valid: false, message: "hardware entry function has no body" }
     }
 
     const built = buildInput({
@@ -77,10 +66,7 @@ export default function (in: Input): Output {
         return built.state
     }
 
-    const bound_env = loop({
-        i: 0,
-        arr: init_env
-    }, {
+    const bound_env = loop({ i: 0, arr: init_env }, {
         while: s => s.i < built.state.env.length,
         next: s => {
             s.arr = s.arr.push(s.i.is_zero ? built.value : built.state.env[s.i]).value
@@ -89,8 +75,5 @@ export default function (in: Input): Output {
         return: s => s.arr
     })
 
-    return {
-        ...built.state,
-        env: bound_env
-    }
+    return { ...built.state, env: bound_env }
 }

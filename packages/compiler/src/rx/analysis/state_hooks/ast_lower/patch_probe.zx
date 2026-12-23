@@ -23,10 +23,7 @@ export type Input = {
     orig_output_void: bool
 }
 
-export type Output = {
-    program: Program,
-    atoms: string
-}
+export type Output = { program: Program, atoms: string }
 
 export default function (in: Input): Output {
     const { source, lowered_atoms, program, kind } = in
@@ -95,9 +92,7 @@ export default function (in: Input): Output {
         next: c => {
             const d = program.declarations[c.pos]
 
-            if (
-                !d.enumeration && spanText(source, lowered_atoms, d.name) == "Output"
-            ) {
+            if (!d.enumeration && spanText(source, lowered_atoms, d.name) == "Output") {
                 c.nodes = c.nodes.with(d.value, {
                     kind: TypeKind.Named,
                     name: repl_span,
@@ -113,10 +108,7 @@ export default function (in: Input): Output {
     })
 
     return {
-        program: {
-            ...probe,
-            types: { ...program.types, nodes: patched_nodes }
-        },
+        program: { ...probe, types: { ...program.types, nodes: patched_nodes } },
         atoms: probe_atoms
     }
 }

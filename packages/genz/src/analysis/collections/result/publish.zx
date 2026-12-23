@@ -3,10 +3,7 @@ import { tuple } from "@/ast/context"
 import type { Members as Input, Output } from "./model"
 
 export default function (in: Input): Output {
-    const result = tuple({
-        state: in.state.context,
-        values: in.values
-    })
+    const result = tuple({ state: in.state.context, values: in.values })
 
     const state = in.state
 
@@ -14,18 +11,9 @@ export default function (in: Input): Output {
         expressions: result.state.expressions,
         forms: result.state.forms,
         statements: result.state.statements,
-        body: {
-            ...result.state.statements,
-            ...state.body
-        },
-        storage: {
-            ...result.state.statements,
-            ...state.storage
-        },
-        borrow_storage: {
-            ...result.state.statements,
-            ...state.borrow_storage
-        },
+        body: { ...result.state.statements, ...state.body },
+        storage: { ...result.state.statements, ...state.storage },
+        borrow_storage: { ...result.state.statements, ...state.borrow_storage },
         variables: result.state.variables,
         fields: state.fields,
         root: result.id,

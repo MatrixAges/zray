@@ -6,10 +6,7 @@ import type { State } from "../graph"
 
 export type Input = State
 
-export type Output = {
-    request: Validation,
-    state: State
-}
+export type Output = { request: Validation, state: State }
 
 export default function (in: Input): Output {
     const { core, meta } = in.buf
@@ -27,10 +24,7 @@ export default function (in: Input): Output {
         names: []
     }
 
-    const empty_tables: Tables = {
-        base: empty_table,
-        delta: empty_table
-    }
+    const empty_tables: Tables = { base: empty_table, delta: empty_table }
 
     const graph_kinds = copy(tables.base.kinds)
     const graph_children = copy(tables.base.first)
@@ -60,10 +54,7 @@ export default function (in: Input): Output {
                 graph: {
                     kinds: col_kinds,
                     arguments: col_args,
-                    types: {
-                        kinds: graph_kinds,
-                        children: graph_children
-                    }
+                    types: { kinds: graph_kinds, children: graph_children }
                 },
                 parents: col_parents
             }
@@ -77,15 +68,8 @@ export default function (in: Input): Output {
                 members: [],
                 fields: []
             },
-            buf.meta: {
-                ...meta,
-                allowed: [],
-                fallback: []
-            },
-            pending.assignments: {
-                left: [],
-                right: []
-            },
+            buf.meta: { ...meta, allowed: [], fallback: [] },
+            pending.assignments: { left: [], right: [] },
             meta.env.tables: empty_tables,
             meta.env.base_index: null
         }

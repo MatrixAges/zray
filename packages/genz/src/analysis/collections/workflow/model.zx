@@ -23,27 +23,15 @@ export type SavedAst = Ast.Omit("emit")
 
 export type SavedConversion = Preparation.Omit("first", "count", "resources")
 
-export type BoundOperand = {
-    emit: EmitState,
-    value: u32
-}
+export type BoundOperand = { emit: EmitState, value: u32 }
 
-export type Spans = {
-    spans: Sequence
-}
+export type Spans = { spans: Sequence }
 
-export type BoundValue = Spans & {
-    root: u32
-}
+export type BoundValue = Spans & { root: u32 }
 
-export type BoundValueOutput = BoundValue & {
-    emit: EmitState
-}
+export type BoundValueOutput = BoundValue & { emit: EmitState }
 
-export type ValueOutput = {
-    emit: EmitState,
-    value: u32
-}
+export type ValueOutput = { emit: EmitState, value: u32 }
 
 export type Capacity = Minimum.Omit("emit", "operation")
 
@@ -75,15 +63,9 @@ export type Input = {
     layout?: u32
 }
 
-export type BoundTarget = Spans & {
-    value: u32,
-    items: u32,
-    represented: bool
-}
+export type BoundTarget = Spans & { value: u32, items: u32, represented: bool }
 
-export type BoundTargetOutput = BoundTarget & {
-    emit: EmitState
-}
+export type BoundTargetOutput = BoundTarget & { emit: EmitState }
 
 export type TargetRequest = {
     emit: EmitState,
@@ -96,27 +78,15 @@ export type TargetRequest = {
 
 export type Arguments = Spans & ArgumentRows
 
-export type Argument = Spans & {
-    emit: EmitState,
-    ast: SavedAst,
-    value: u32
-}
+export type Argument = Spans & { emit: EmitState, ast: SavedAst, value: u32 }
 
-export type Operation = Input & BoundTarget & {
-    detached: bool
-}
+export type Operation = Input & BoundTarget & { detached: bool }
 
-export type OperationInput = Operation & {
-    emit: EmitState
-}
+export type OperationInput = Operation & { emit: EmitState }
 
-export type PublishedOperation = BoundValue & {
-    comparison?: u32
-}
+export type PublishedOperation = BoundValue & { comparison?: u32 }
 
-export type PublishedOperationOutput = PublishedOperation & {
-    emit: EmitState
-}
+export type PublishedOperationOutput = PublishedOperation & { emit: EmitState }
 
 export type Rows = Spans & Input.Pick(
     "id",
@@ -134,16 +104,9 @@ export type Rows = Spans & Input.Pick(
     "retract",
     "shared",
     "scratch"
-) & {
-    emit: EmitState,
-    detached: bool,
-    rows: CollectionRows
-}
+) & { emit: EmitState, detached: bool, rows: CollectionRows }
 
-export type RowEmission = Rows & {
-    minimum?: u32,
-    compare: u8[]
-}
+export type RowEmission = Rows & { minimum?: u32, compare: u8[] }
 
 export type RowLayout = Rows.Pick(
     "emit",
@@ -161,10 +124,7 @@ export type Outcome = Spans &
         "result_type",
         "conversion",
         "layout"
-    ) & {
-        emit: EmitState,
-        result: u32
-    }
+    ) & { emit: EmitState, result: u32 }
 
 export type TargetBinding = Spans & TargetRequest.Pick("emit", "ast", "target") & {
     evaluated: u32,

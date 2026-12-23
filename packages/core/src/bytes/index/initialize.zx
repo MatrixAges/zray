@@ -18,9 +18,7 @@ export default function (in: Input): Output {
 
     const initial: u32?[] = []
 
-    const buckets = loop({
-        values: initial
-    }, {
+    const buckets = loop({ values: initial }, {
         while: current => current.values.length < capacity,
         next: current => {
             current.values = current.values.push(null).value
@@ -28,9 +26,5 @@ export default function (in: Input): Output {
         return: current => current.values
     })
 
-    return {
-        keys: [],
-        values: [],
-        buckets
-    }
+    return { keys: [], values: [], buckets }
 }

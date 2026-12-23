@@ -6,59 +6,21 @@ import { allocator_name } from "./const"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const empty = array({
-        state: in.context,
-        element: in.source.element,
-        values: []
-    })
+    const empty = array({ state: in.context, element: in.source.element, values: [] })
 
-    const address_value = address({
-        state: empty.state,
-        value: empty.id
-    })
+    const address_value = address({ state: empty.state, value: empty.id })
 
-    const result = identifier({
-        state: address_value.state,
-        name: in.names.result
-    })
+    const result = identifier({ state: address_value.state, name: in.names.result })
+    const cleanup = identifier({ state: result.state, name: in.names.cleanup })
+    const ready = identifier({ state: cleanup.state, name: in.names.ready })
 
-    const cleanup = identifier({
-        state: result.state,
-        name: in.names.cleanup
-    })
+    const allocator = identifier({ state: ready.state, name: allocator_name.bytes })
 
-    const ready = identifier({
-        state: cleanup.state,
-        name: in.names.ready
-    })
+    const value = identifier({ state: allocator.state, name: in.names.operand })
 
-    const allocator = identifier({
-        state: ready.state,
-        name: allocator_name.bytes
-    })
-
-    const value = identifier({
-        state: allocator.state,
-        name: in.names.operand
-    })
-
-    const owner = field({
-        state: value.state,
-        target: value.id,
-        name: owner_field.bytes
-    })
-
-    const items = field({
-        state: owner.state,
-        target: value.id,
-        name: items_field.bytes
-    })
-
-    const owned = field({
-        state: items.state,
-        target: value.id,
-        name: owned_field.bytes
-    })
+    const owner = field({ state: value.state, target: value.id, name: owner_field.bytes })
+    const items = field({ state: owner.state, target: value.id, name: items_field.bytes })
+    const owned = field({ state: items.state, target: value.id, name: owned_field.bytes })
 
     return {
         ...in,

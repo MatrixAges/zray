@@ -1,16 +1,8 @@
 import type { Span } from "../model"
 
-export type Input = {
-    spans: Span[],
-    end: u64,
-    at_tail: bool
-}
+export type Input = { spans: Span[], end: u64, at_tail: bool }
 
-export type Output = {
-    start: u64,
-    count: u64,
-    append: bool
-}
+export type Output = { start: u64, count: u64, append: bool }
 
 export default function (in: Input): Output {
     const info = loop({
@@ -38,26 +30,14 @@ export default function (in: Input): Output {
 
             s.index += 1
         },
-        return: s => ({
-            start: s.start,
-            count: s.count,
-            contiguous: s.contiguous
-        })
+        return: s => ({ start: s.start, count: s.count, contiguous: s.contiguous })
     })
 
     if (info.count.is_zero) {
-        return {
-            start: in.end,
-            count: 0,
-            append: false
-        }
+        return { start: in.end, count: 0, append: false }
     }
 
     const append = !info.contiguous || (in.at_tail && info.start + info.count != in.end)
 
-    return {
-        start: append ? in.end : info.start,
-        count: info.count,
-        append
-    }
+    return { start: append ? in.end : info.start, count: info.count, append }
 }

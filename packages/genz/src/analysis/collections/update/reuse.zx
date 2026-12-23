@@ -11,14 +11,9 @@ import type { Candidate as Output, State as Input } from "./model"
 
 export default function (in: Input): Output {
     if (in.source.fixed_array) {
-        const name = fresh({
-            serial: in.context.serial,
-            prefix: operand_prefix
-        })
+        const name = fresh({ serial: in.context.serial, prefix: operand_prefix })
 
-        const offset = integers.narrow(
-            in.context.variables.variable_name.length
-        )
+        const offset = integers.narrow(in.context.variables.variable_name.length)
 
         const none: u32? = null
 
@@ -34,20 +29,13 @@ export default function (in: Input): Output {
         }
 
         const value = identifier({
-            state: {
-                ...in.context,
-                serial: name.serial,
-                variables
-            },
+            state: { ...in.context, serial: name.serial, variables },
             name: name.name
         })
 
         return {
             context: value.state,
-            body: {
-                tags: [StatementsKind.Variable],
-                offsets: [offset]
-            },
+            body: { tags: [StatementsKind.Variable], offsets: [offset] },
             id: value.id
         }
     }
@@ -66,22 +54,13 @@ export default function (in: Input): Output {
             arguments: [msg.id]
         })
 
-        return {
-            context: err.state,
-            body: {
-                tags: [],
-                offsets: []
-            },
-            id: err.id
-        }
+        return { context: err.state, body: { tags: [], offsets: [] }, id: err.id }
     }
 
     if (in.source.direct) {
-        return candidate(field({
-            state: in.context,
-            target: in.source.target,
-            name: ptr_field.bytes
-        }))
+        return candidate(
+            field({ state: in.context, target: in.source.target, name: ptr_field.bytes })
+        )
     }
 
     const value = builtin({

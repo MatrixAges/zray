@@ -10,10 +10,7 @@ import type { Input as Request } from "../model"
 
 export type Input = [Request, Completion]
 
-export type Output = {
-    emit: EmitState,
-    condition?: u32
-}
+export type Output = { emit: EmitState, condition?: u32 }
 
 export default function (in: Input): Output {
     const [request, completion] = in
@@ -25,10 +22,7 @@ export default function (in: Input): Output {
         changed_name.is_empty
 
     if (skip) {
-        return {
-            emit,
-            condition: null
-        }
+        return { emit, condition: null }
     }
 
     const condition = emit.log.expr_count
@@ -43,8 +37,5 @@ export default function (in: Input): Output {
         }
     }).state
 
-    return {
-        emit: next_emit,
-        condition
-    }
+    return { emit: next_emit, condition }
 }

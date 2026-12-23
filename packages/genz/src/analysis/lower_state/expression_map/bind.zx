@@ -4,16 +4,7 @@ import put from "./put"
 import type { BindResult as Output, PutInput as Input } from "./model"
 
 export default function (in: Input): Output {
-    const previous = get({
-        map: in.map,
-        key: in.key
-    })
+    const previous = get({ map: in.map, key: in.key })
 
-    return {
-        map: put(in),
-        binding: {
-            key: in.key,
-            previous
-        }
-    }
+    return { map: put(in), binding: { key: in.key, previous } }
 }

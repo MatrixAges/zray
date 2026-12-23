@@ -22,10 +22,7 @@ export default function (in: Input): Output {
 
     if (token.symbol == Symbol.Spread && in.frame.statement != StatementKind.YieldAll) {
         return consume({
-            state: {
-                ...in,
-                frame.statement: StatementKind.YieldAll
-            },
+            state: { ...in, frame.statement: StatementKind.YieldAll },
             phase: Phase.YieldValue
         })
     }
@@ -48,9 +45,5 @@ export default function (in: Input): Output {
         })
     }
 
-    return expression({
-        state: in,
-        resume: Phase.Value,
-        minimum: 0
-    })
+    return expression({ state: in, resume: Phase.Value, minimum: 0 })
 }

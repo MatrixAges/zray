@@ -6,10 +6,7 @@ import pascalToSnake from "./pascal_to_snake"
 
 import type { Tables } from "core/type_table/model"
 
-export type Input = {
-    tables: Tables,
-    id: u32
-}
+export type Input = { tables: Tables, id: u32 }
 
 export type Output = string[]
 
@@ -52,11 +49,7 @@ export default function (in: Input): Output {
     const empty_effects: string[] = []
     const visited: bool[] = Array.filled(total, false)
 
-    return loop({
-        stack: [in.id],
-        visited,
-        effects: empty_effects
-    }, {
+    return loop({ stack: [in.id], visited, effects: empty_effects }, {
         while: st => st.stack.is_not_empty,
         next: st => {
             const popped = st.stack.pop()
@@ -90,10 +83,7 @@ export default function (in: Input): Output {
                         tag == Kind.Tuple
 
                     if (tag == Kind.Enumeration) {
-                        if (isCapability({
-                            tables: in.tables,
-                            id: item
-                        })) {
+                        if (isCapability({ tables: in.tables, id: item })) {
                             const eff = pascalToSnake(tbl.labels[local])
 
                             if (!st.effects.includes(eff)) {

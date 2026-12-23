@@ -24,34 +24,15 @@ export default function (in: Input): Output {
         span: in.span
     })
 
-    const names = [
-        "source",
-        "index",
-        "result"
-    ]
+    const names = ["source", "index", "result"]
 
-    const values = [
-        in.source,
-        index.value,
-        in.result
-    ]
+    const values = [in.source, index.value, in.result]
 
     if (in.captures.is_empty) {
-        return object({
-            state: index.state,
-            fields: {
-                names,
-                values
-            },
-            span: in.span
-        })
+        return object({ state: index.state, fields: { names, values }, span: in.span })
     }
 
-    const captures = tuple({
-        state: index.state,
-        values: in.captures,
-        span: in.span
-    })
+    const captures = tuple({ state: index.state, values: in.captures, span: in.span })
 
     if (captures.state.diagnostic.message.is_not_empty) {
         return captures

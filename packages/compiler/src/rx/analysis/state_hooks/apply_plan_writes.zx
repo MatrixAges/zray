@@ -32,10 +32,7 @@ export type Output = {
 export default function (in: Input): Output {
     const { hooks, program, analyzed, stmt_calls, locals } = in
 
-    const d_args = loop({
-        pos: 0,
-        count: 0
-    }, {
+    const d_args = loop({ pos: 0, count: 0 }, {
         while: c => c.pos < stmt_calls.length,
         next: c => {
             if (
@@ -233,10 +230,7 @@ function selectCaptureSpec(req: {
 }
 
 function markConflicts(dst: bool[], tainted: u64[]): bool[] {
-    return loop({
-        pos: 0,
-        out: copy(dst)
-    }, {
+    return loop({ pos: 0, out: copy(dst) }, {
         while: c => c.pos < tainted.length,
         next: c => {
             c.out[tainted[c.pos]] = true

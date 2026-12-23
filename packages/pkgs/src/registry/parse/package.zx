@@ -48,10 +48,7 @@ export default function (in: Input): Output {
     }, {
         while: s => s.status == Status.Valid && !s.done,
         next: s => {
-            const key = nextKey([
-                source,
-                s.pos
-            ])
+            const key = nextKey([source, s.pos])
 
             if (key.status != Status.Valid) {
                 s.status = key.status
@@ -61,10 +58,7 @@ export default function (in: Input): Output {
                     if (s.has_name) {
                         s.status = Status.DuplicateField
                     } else {
-                        const value = readString([
-                            source,
-                            key.pos
-                        ])
+                        const value = readString([source, key.pos])
 
                         if (value.status != Status.Valid) {
                             s.status = value.status
@@ -118,10 +112,7 @@ export default function (in: Input): Output {
                 Status.Valid => {
                     status: Status.Valid,
                     pos: s.pos,
-                    value: {
-                        name: s.name,
-                        versions: s.versions
-                    }
+                    value: { name: s.name, versions: s.versions }
                 },
                 _ => empty(status, s.pos)
             }
@@ -130,21 +121,13 @@ export default function (in: Input): Output {
 }
 
 function empty(status: Status, pos: u64): Output {
-    return {
-        status,
-        pos,
-        value: {
-            name: "",
-            versions: []
-        }
-    }
+    return { status, pos, value: { name: "", versions: [] } }
 }
 
-function readVersions(source: string, start: u64): {
-    status: Status,
-    pos: u64,
-    items: Release[]
-} {
+function readVersions(
+    source: string,
+    start: u64
+): { status: Status, pos: u64, items: Release[] } {
     const opened = beginContainer({
         source,
         pos: start,
@@ -153,11 +136,7 @@ function readVersions(source: string, start: u64): {
     })
 
     if (opened.status != Status.Valid || opened.done) {
-        return {
-            status: opened.status,
-            pos: opened.pos,
-            items: []
-        }
+        return { status: opened.status, pos: opened.pos, items: [] }
     }
 
     const initial_items: Release[] = []
@@ -170,10 +149,7 @@ function readVersions(source: string, start: u64): {
     }, {
         while: s => s.status == Status.Valid && !s.done,
         next: s => {
-            const item = parseRelease({
-                source,
-                pos: s.pos
-            })
+            const item = parseRelease({ source, pos: s.pos })
 
             if (item.status != Status.Valid) {
                 s.status = item.status
@@ -192,11 +168,7 @@ function readVersions(source: string, start: u64): {
             }
         },
         return: s => {
-            return {
-                status: s.status,
-                pos: s.pos,
-                items: s.items
-            }
+            return { status: s.status, pos: s.pos, items: s.items }
         }
     })
 }

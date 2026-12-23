@@ -9,18 +9,11 @@ export type Input = ModuleNames
 export type Output = bool
 
 export default function (in: Input): Output {
-    return loop({
-        index: 0,
-        found: false
-    }, {
+    return loop({ index: 0, found: false }, {
         while: current => !current.found && current.index < in.count,
         next: current => {
             current.found = (
-                memory.readTextColumn(
-                    in.names,
-                    current.index,
-                    false
-                ).or_empty
+                memory.readTextColumn(in.names, current.index, false).or_empty
             ) == state_name
             current.index += 1
         },

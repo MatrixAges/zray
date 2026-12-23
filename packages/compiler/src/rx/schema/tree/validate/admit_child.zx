@@ -1,16 +1,9 @@
 import { admit, Scope, Tag } from "../../execution"
 import { ChildScope } from "./model"
 
-export type Input = {
-    scope: ChildScope,
-    tag: string
-}
+export type Input = { scope: ChildScope, tag: string }
 
-export type Output = {
-    allowed: bool,
-    expected?: string,
-    message: string
-}
+export type Output = { allowed: bool, expected?: string, message: string }
 
 export default function (in: Input): Output {
     const { scope, tag } = in
@@ -68,10 +61,7 @@ export default function (in: Input): Output {
     }
 
     return {
-        allowed: admit({
-            name: tag,
-            scope: exec_scope
-        }) != Tag.Unknown,
+        allowed: admit({ name: tag, scope: exec_scope }) != Tag.Unknown,
         expected: null,
         message: "Element is not allowed in this RX execution scope"
     }

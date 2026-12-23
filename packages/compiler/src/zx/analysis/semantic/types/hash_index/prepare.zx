@@ -20,19 +20,9 @@ export default function (in: Input): Output {
         return previous
     }
 
-    const hashes = extend([
-        table,
-        copy(previous.hashes),
-        previous.hashes.length
-    ])
+    const hashes = extend([table, copy(previous.hashes), previous.hashes.length])
 
-    const capacity = capacityFor({
-        count: count + 1,
-        limit: max_u64
-    })
+    const capacity = capacityFor({ count: count + 1, limit: max_u64 })
 
-    return rechain([
-        hashes,
-        capacity
-    ])
+    return rechain([hashes, capacity])
 }

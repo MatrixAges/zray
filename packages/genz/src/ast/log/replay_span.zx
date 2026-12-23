@@ -4,10 +4,7 @@ import type { SpanPublication } from "ast_rows"
 import type { AstState } from "@/ast/builder/state"
 import type { DeclarationsKind, StatementsKind } from "@/printer/model"
 
-export type Input = {
-    state: AstState,
-    span: SpanPublication
-}
+export type Input = { state: AstState, span: SpanPublication }
 
 export type Output = AstState
 
@@ -37,11 +34,7 @@ function replayStatementSpan(state: AstState, span: SpanPublication): AstState {
     const init_tags: StatementsKind[] = []
     const init_offsets: u32[] = []
 
-    const written = loop({
-        index: 0,
-        tags: init_tags,
-        offsets: init_offsets
-    }, {
+    const written = loop({ index: 0, tags: init_tags, offsets: init_offsets }, {
         while: s => s.index < total,
         next: s => {
             const word = blockWord(span, s.index)
@@ -51,11 +44,7 @@ function replayStatementSpan(state: AstState, span: SpanPublication): AstState {
                 const start = word / word_radix
                 const end = start + count
 
-                const copied = loop({
-                    pos: start,
-                    tags: s.tags,
-                    offsets: s.offsets
-                }, {
+                const copied = loop({ pos: start, tags: s.tags, offsets: s.offsets }, {
                     while: inner => inner.pos < end,
                     next: inner => {
                         inner.tags = inner.tags.push(src_tags[inner.pos]).value
@@ -63,10 +52,7 @@ function replayStatementSpan(state: AstState, span: SpanPublication): AstState {
                             inner.offsets.push(src_offsets[inner.pos]).value
                         inner.pos += 1
                     },
-                    return: inner => ({
-                        tags: inner.tags,
-                        offsets: inner.offsets
-                    })
+                    return: inner => ({ tags: inner.tags, offsets: inner.offsets })
                 })
 
                 s.tags = copied.tags
@@ -75,10 +61,7 @@ function replayStatementSpan(state: AstState, span: SpanPublication): AstState {
 
             s.index += 1
         },
-        return: s => ({
-            tags: s.tags,
-            offsets: s.offsets
-        })
+        return: s => ({ tags: s.tags, offsets: s.offsets })
     })
 
     const tail_count = span.last % word_radix
@@ -97,10 +80,7 @@ function replayStatementSpan(state: AstState, span: SpanPublication): AstState {
                 inner.offsets = inner.offsets.push(src_offsets[inner.pos]).value
                 inner.pos += 1
             },
-            return: inner => ({
-                tags: inner.tags,
-                offsets: inner.offsets
-            })
+            return: inner => ({ tags: inner.tags, offsets: inner.offsets })
         })
     }
 
@@ -119,11 +99,7 @@ function replayDeclarationSpan(state: AstState, span: SpanPublication): AstState
     const init_tags: DeclarationsKind[] = []
     const init_offsets: u32[] = []
 
-    const written = loop({
-        index: 0,
-        tags: init_tags,
-        offsets: init_offsets
-    }, {
+    const written = loop({ index: 0, tags: init_tags, offsets: init_offsets }, {
         while: s => s.index < total,
         next: s => {
             const word = blockWord(span, s.index)
@@ -133,11 +109,7 @@ function replayDeclarationSpan(state: AstState, span: SpanPublication): AstState
                 const start = word / word_radix
                 const end = start + count
 
-                const copied = loop({
-                    pos: start,
-                    tags: s.tags,
-                    offsets: s.offsets
-                }, {
+                const copied = loop({ pos: start, tags: s.tags, offsets: s.offsets }, {
                     while: inner => inner.pos < end,
                     next: inner => {
                         inner.tags = inner.tags.push(src_tags[inner.pos]).value
@@ -145,10 +117,7 @@ function replayDeclarationSpan(state: AstState, span: SpanPublication): AstState
                             inner.offsets.push(src_offsets[inner.pos]).value
                         inner.pos += 1
                     },
-                    return: inner => ({
-                        tags: inner.tags,
-                        offsets: inner.offsets
-                    })
+                    return: inner => ({ tags: inner.tags, offsets: inner.offsets })
                 })
 
                 s.tags = copied.tags
@@ -157,10 +126,7 @@ function replayDeclarationSpan(state: AstState, span: SpanPublication): AstState
 
             s.index += 1
         },
-        return: s => ({
-            tags: s.tags,
-            offsets: s.offsets
-        })
+        return: s => ({ tags: s.tags, offsets: s.offsets })
     })
 
     const tail_count = span.last % word_radix
@@ -179,10 +145,7 @@ function replayDeclarationSpan(state: AstState, span: SpanPublication): AstState
                 inner.offsets = inner.offsets.push(src_offsets[inner.pos]).value
                 inner.pos += 1
             },
-            return: inner => ({
-                tags: inner.tags,
-                offsets: inner.offsets
-            })
+            return: inner => ({ tags: inner.tags, offsets: inner.offsets })
         })
     }
 

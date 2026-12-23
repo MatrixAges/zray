@@ -33,7 +33,10 @@ function addSmall(bitmap: RoaringBitmap, values: u32[]): RoaringBitmap {
     return loop({ i: 0, bm: bitmap }, {
         while: s => s.i < values.length,
         next: s => {
-            s.bm = add({ bitmap: s.bm, value: values[s.i] })
+            s.bm = add({
+                bitmap: s.bm,
+                value: values[s.i]
+            })
             s.i += 1
         },
         return: s => s.bm

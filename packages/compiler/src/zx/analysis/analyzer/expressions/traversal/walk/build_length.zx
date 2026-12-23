@@ -5,16 +5,9 @@ import { scalar_u64 } from "core/type_table/const"
 import type { Prepared } from "@/zx/analysis/analyzer/model"
 import type { Span } from "@/zx/frontend/lexer"
 
-export type Input = {
-    state: Prepared,
-    target: u32,
-    span: Span
-}
+export type Input = { state: Prepared, target: u32, span: Span }
 
-export type Output = {
-    state: Prepared,
-    value: u32
-}
+export type Output = { state: Prepared, value: u32 }
 
 export default function (in: Input): Output {
     const built = appendValue({
@@ -28,11 +21,5 @@ export default function (in: Input): Output {
         value: in.target
     })
 
-    return {
-        state: {
-            ...in.state,
-            local.expressions: built.table
-        },
-        value: built.id
-    }
+    return { state: { ...in.state, local.expressions: built.table }, value: built.id }
 }

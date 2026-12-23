@@ -23,9 +23,7 @@ export type Output = Request
 
 export default function (in: Input): Output {
     if (in.is_empty) {
-        return {
-            action: Action.Compilation
-        }
+        return { action: Action.Compilation }
     }
 
     if (in.is_single && in[0] == "--commands-json") {
@@ -50,36 +48,25 @@ export default function (in: Input): Output {
     }
 
     if (!hasHelpFlag(in)) {
-        return {
-            action: Action.Compilation
-        }
+        return { action: Action.Compilation }
     }
 
     const spec = buildCliSpec(0)
 
-    const parsed = parse({
-        spec,
-        argv: prepareArgv(in)
-    })
+    const parsed = parse({ spec, argv: prepareArgv(in) })
 
     return match parsed {
         ParseResult.Help(cid) => ({
             action: Action.Help,
             diagnostic: strings.concatAll([
-                formatHelp({
-                    spec,
-                    command_id: cid
-                }),
+                formatHelp({ spec, command_id: cid }),
                 "\n"
             ])
         }),
         _ => ({
             action: Action.Help,
             diagnostic: strings.concatAll([
-                formatHelp({
-                    spec,
-                    command_id: cmd_root
-                }),
+                formatHelp({ spec, command_id: cmd_root }),
                 "\n"
             ])
         })
@@ -87,11 +74,7 @@ export default function (in: Input): Output {
 }
 
 function hasHelpFlag(args: string[]): bool {
-    return loop({
-        index: 0,
-        found: false,
-        done: false
-    }, {
+    return loop({ index: 0, found: false, done: false }, {
         while: s => !s.found && !s.done && s.index < args.length,
         next: s => {
             const token = args[s.index]
@@ -128,10 +111,7 @@ function isValueFlag(token: string): bool {
         "--max-lines"
     ]
 
-    return loop({
-        index: 0,
-        found: false
-    }, {
+    return loop({ index: 0, found: false }, {
         while: s => !s.found && s.index < flags.length,
         next: s => {
             if (flags[s.index] == token) {

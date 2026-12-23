@@ -2,11 +2,7 @@ import { max_u32 } from "core/const"
 
 import type { State } from "./model"
 
-export type Input = {
-    state: State,
-    name: u8[],
-    value: u32
-}
+export type Input = { state: State, name: u8[], value: u32 }
 
 export type Output = State
 
@@ -15,10 +11,7 @@ export default function (in: Input): Output {
         in.state.fields.name.length
 
     if (count >= max_u32) {
-        return {
-            ...in.state,
-            valid: false
-        }
+        return { ...in.state, valid: false }
     }
 
     return {

@@ -6,16 +6,9 @@ import type { Span } from "@/zx/frontend/lexer"
 import type { Name as Pattern } from "../../body"
 import type { Name } from "./names"
 
-export type Input = {
-    source: string,
-    patterns: Pattern[],
-    extra_data: u32[]
-}
+export type Input = { source: string, patterns: Pattern[], extra_data: u32[] }
 
-export type Field = {
-    key: Name,
-    pattern: u64
-}
+export type Field = { key: Name, pattern: u64 }
 
 export enum Kind {
     name,
@@ -30,10 +23,7 @@ export type Value = {
     sequence?: u64?[]
 }
 
-export type Row = {
-    span: Span,
-    value: Value
-}
+export type Row = { span: Span, value: Value }
 
 export type Output = Row[]
 
@@ -44,11 +34,7 @@ export default function (in: Input): Output {
         const fields: Field[] = []
         const items: u64?[] = []
 
-        const parts = loop({
-            index: 0,
-            fields,
-            items
-        }, {
+        const parts = loop({ index: 0, fields, items }, {
             while: state => state.index < node.count,
             next: state => {
                 const id: u64 = extra_data[node.head + state.index]
@@ -59,11 +45,7 @@ export default function (in: Input): Output {
                     state.fields = state.fields.push({
                         key: {
                             span,
-                            text: encoding.sliceBytes(
-                                source,
-                                span.start,
-                                span.end
-                            )
+                            text: encoding.sliceBytes(source, span.start, span.end)
                         },
                         pattern: id
                     }).value
@@ -84,26 +66,11 @@ export default function (in: Input): Output {
         }
 
         const value: Value = match node.kind {
-            PatternKind.Object => {
-                kind: Kind.object,
-                object: parts.fields
-            },
-            PatternKind.Sequence => {
-                kind: Kind.sequence,
-                sequence: parts.items
-            },
-            _ => {
-                kind: Kind.name,
-                name: {
-                    text,
-                    span
-                }
-            }
+            PatternKind.Object => { kind: Kind.object, object: parts.fields },
+            PatternKind.Sequence => { kind: Kind.sequence, sequence: parts.items },
+            _ => { kind: Kind.name, name: { text, span } }
         }
 
-        return {
-            span,
-            value
-        }
+        return { span, value }
     }).value
 }

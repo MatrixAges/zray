@@ -38,17 +38,10 @@ export default function (in: Input): Output {
 
     const right = paired ? in.right : fact_copy
 
-    const condition = preserved({
-        left: in.left,
-        right,
-        action
-    })
+    const condition = preserved({ left: in.left, right, action })
 
     if (condition) {
-        return {
-            forest: in.forest,
-            fact: in.left
-        }
+        return { forest: in.forest, fact: in.left }
     }
 
     if (in.left < first_product_fact && right < first_product_fact) {
@@ -59,10 +52,7 @@ export default function (in: Input): Output {
             action
         })
 
-        return {
-            forest: in.forest,
-            fact
-        }
+        return { forest: in.forest, fact }
     }
 
     return loop({
@@ -86,16 +76,8 @@ export default function (in: Input): Output {
             const left = current.left[top]
             const right = current.right[top]
             const first = current.first[top]
-            const saved = find({
-                cache: current.cache,
-                left,
-                right
-            })
-            const unchanged = preserved({
-                left,
-                right,
-                action
-            })
+            const saved = find({ cache: current.cache, left, right })
+            const unchanged = preserved({ left, right, action })
 
             const uniform_pair = left < first_product_fact && right < first_product_fact
 
@@ -121,10 +103,7 @@ export default function (in: Input): Output {
                 current.right = current.right.pop().value
                 current.indices = current.indices.pop().value
                 current.first = current.first.pop().value
-                current.children = rewind({
-                    values: current.children,
-                    count: first
-                })
+                current.children = rewind({ values: current.children, count: first })
 
                 if (current.left.is_not_empty) {
                     current.children = current.children.push(current.value).value
@@ -137,16 +116,9 @@ export default function (in: Input): Output {
                 const index = current.indices[top]
 
                 if (index < count) {
-                    const child_type = fieldType({
-                        types,
-                        type_id,
-                        index
-                    })
+                    const child_type = fieldType({ types, type_id, index })
 
-                    const reference = referenceType({
-                        types,
-                        id: child_type
-                    })
+                    const reference = referenceType({ types, id: child_type })
                     const child_left = project({
                         forest: current.forest,
                         fact: left,
@@ -184,11 +156,7 @@ export default function (in: Input): Output {
                         _ => current.forest.shells[right - first_product_fact]
                     }
 
-                    const shell = state({
-                        left: left_shell,
-                        right: right_shell,
-                        action
-                    })
+                    const shell = state({ left: left_shell, right: right_shell, action })
                     const unchanged = same({
                         types,
                         forest: current.forest,
@@ -225,9 +193,6 @@ export default function (in: Input): Output {
                 }
             }
         },
-        return: state => ({
-            forest: state.forest,
-            fact: state.value
-        })
+        return: state => ({ forest: state.forest, fact: state.value })
     })
 }

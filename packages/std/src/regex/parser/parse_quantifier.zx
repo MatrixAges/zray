@@ -238,11 +238,7 @@ function parseRepeatNumber(pattern: u8[], pos: u64): { val: u32, pos: u64, err: 
         return { val: 0, pos, err: err_invalid_quantifier }
     }
 
-    const res = loop({
-        pos,
-        val: 0,
-        err: err_none
-    }, {
+    const res = loop({ pos, val: 0, err: err_none }, {
         while: s =>
             s.err == err_none && s.pos < pattern.length && isAsciiDigit(pattern[s.pos]),
         next: s => {

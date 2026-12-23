@@ -5,10 +5,7 @@ import wrapFromSlice from "./copy_value_from_slice"
 import type { State as Statements } from "@/ast/statements/builder"
 import type { Output as Exprs } from "./copy_value_exprs"
 
-export type Input = {
-    stmts: Statements,
-    e: Exprs
-}
+export type Input = { stmts: Statements, e: Exprs }
 
 export type Output = Statements
 
@@ -34,10 +31,7 @@ export default function (in: Input): Output {
     })
 
     return elseBranch({
-        scope: {
-            ...v_no_scope,
-            state: v_no_stmts
-        },
+        scope: { ...v_no_scope, state: v_no_stmts },
         condition: e.c_src_view,
         yes_first: v_yes.first,
         yes_count: v_yes.count

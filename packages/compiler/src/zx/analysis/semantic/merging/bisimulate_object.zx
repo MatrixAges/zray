@@ -43,10 +43,7 @@ export default function (in: Input): Output {
             s.stack_left = s.stack_left.pop().value
             s.stack_right = s.stack_right.pop().value
 
-            const seen = loop({
-                pos: 0,
-                hit: false
-            }, {
+            const seen = loop({ pos: 0, hit: false }, {
                 while: it => !it.hit && it.pos < s.seen_left.length,
                 next: it => {
                     it.hit =
@@ -96,10 +93,7 @@ export default function (in: Input): Output {
                     } else if (lk == Kind.Vector) {
                         s.ok = in.source.first[l_local] == r_tbl.first[r_local] &&
                             in.source.second[l_local] == r_tbl.second[r_local]
-                    } else if (
-                        lk == Kind.FixedArray ||
-                            lk == Kind.AlignedSlice
-                    ) {
+                    } else if (lk == Kind.FixedArray || lk == Kind.AlignedSlice) {
                         if (in.source.second[l_local] != r_tbl.second[r_local]) {
                             s.ok = false
                         } else {
@@ -159,10 +153,7 @@ export default function (in: Input): Output {
                         } else if (s.ok && l_cnt != r_cnt) {
                             s.ok = false
                         } else if (s.ok && is_named_list) {
-                            s.ok = loop({
-                                k: 0,
-                                same: true
-                            }, {
+                            s.ok = loop({ k: 0, same: true }, {
                                 while: it => it.same && it.k < l_cnt,
                                 next: it => {
                                     it.same =
@@ -173,10 +164,7 @@ export default function (in: Input): Output {
                                 return: it => it.same
                             })
                         } else if (s.ok && lk == Kind.Tuple) {
-                            s = loop({
-                                ...s,
-                                k: 0
-                            }, {
+                            s = loop({ ...s, k: 0 }, {
                                 while: it => it.k < l_cnt,
                                 next: it => {
                                     it.stack_left =
@@ -208,10 +196,7 @@ export default function (in: Input): Output {
                         if (s.ok && is_rec_kind) {
                             const is_union = lk == Kind.TaggedUnion
 
-                            s = loop({
-                                ...s,
-                                k: 0
-                            }, {
+                            s = loop({ ...s, k: 0 }, {
                                 while: it => it.ok && it.k < l_cnt,
                                 next: it => {
                                     const ln = in.source.field_names[l_fst + it.k]

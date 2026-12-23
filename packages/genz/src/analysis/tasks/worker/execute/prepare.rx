@@ -8,10 +8,7 @@
 
     <Call
         module="reserve_slot"
-        in={[
-            $ctx.task_source.emit,
-            $ctx.task_source.auxiliary_base
-        ]}
+        in={[$ctx.task_source.emit, $ctx.task_source.auxiliary_base]}
     />
 
     <Call
@@ -39,10 +36,7 @@
 
     <Call
         fn="retain_fields"
-        in={[
-            $ctx.prepare.fields,
-            $ctx.prepare.capture_offset
-        ]}
+        in={[$ctx.prepare.fields, $ctx.prepare.capture_offset]}
     />
 
     <Call
@@ -54,20 +48,14 @@
                     source: $ctx.prepare.expressions,
                     ownership: AST.AstPayloadOwnership.BorrowingText
                 },
-                field: {
-                    source: $ctx.retain_fields.fields,
-                    borrow_text: true
-                }
+                field: { source: $ctx.retain_fields.fields, borrow_text: true }
             }
         }}
     />
 
     <Call
         fn="@/analysis/scope/capture_names"
-        in={[
-            $ctx.task_source.captures,
-            $in.names
-        ]}
+        in={[$ctx.task_source.captures, $in.names]}
     />
 
     <Return

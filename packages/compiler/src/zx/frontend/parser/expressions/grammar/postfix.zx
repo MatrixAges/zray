@@ -19,11 +19,7 @@ export default function (in: Input): Output {
             in.control.token.kind != Kind.Identifier &&
                 in.control.token.kind != Kind.Keyword
         ) {
-            return fail({
-                state: in,
-                code: "syntax",
-                message: "expected an identifier"
-            })
+            return fail({ state: in, code: "syntax", message: "expected an identifier" })
         }
 
         const value = {
@@ -34,27 +30,15 @@ export default function (in: Input): Output {
                 depth: in.tree.nodes[in.control.result].depth + 1
             }),
             first: in.control.result,
-            name: {
-                start: in.control.token.span.start,
-                end: in.control.token.span.end
-            },
+            name: { start: in.control.token.span.start, end: in.control.token.span.end },
             flag: isGeneric(in.control.token.word)
         }
 
-        return emit({
-            state: consume({
-                state: in,
-                phase: Phase.Postfix
-            }),
-            node: value
-        })
+        return emit({ state: consume({ state: in, phase: Phase.Postfix }), node: value })
     }
 
     if (in.control.token.symbol == Symbol.Dot) {
-        return consume({
-            state: in,
-            phase: Phase.FieldName
-        })
+        return consume({ state: in, phase: Phase.FieldName })
     }
 
     if (in.control.token.symbol == Symbol.OpenBracket) {
@@ -101,18 +85,12 @@ export default function (in: Input): Output {
     if (condition) {
         const index = in.control.index + 1
 
-        const initial = typeInitial({
-            start: index,
-            depth: in.control.depth
-        })
+        const initial = typeInitial({ start: index, depth: in.control.depth })
 
         const types = {
             tree: in.types.tree,
             frames: initial.frames,
-            control: {
-                ...initial.control,
-                index
-            }
+            control: { ...initial.control, index }
         }
 
         return consume({
@@ -128,10 +106,7 @@ export default function (in: Input): Output {
     }
 
     if (in.control.token.symbol == Symbol.OpenParen) {
-        return startArguments({
-            state: in,
-            type_argument: 0
-        })
+        return startArguments({ state: in, type_argument: 0 })
     }
 
     const return_input = in.control.depth - 1
@@ -141,11 +116,7 @@ export default function (in: Input): Output {
         tree: in.tree,
         types: in.types,
         frames: in.frames,
-        control: {
-            ...in.control,
-            depth: return_input,
-            phase: Phase.Returning
-        }
+        control: { ...in.control, depth: return_input, phase: Phase.Returning }
     })
 }
 
@@ -185,11 +156,7 @@ function stepGenericToken(req: {
     angle: u64,
     nest: u64,
     tokens: Token[]
-}): {
-    angle: u64,
-    nest: u64,
-    status: u8
-} {
+}): { angle: u64, nest: u64, status: u8 } {
     const tok = req.tokens[req.pos]
 
     if (tok.kind == Kind.Eof) {
@@ -213,11 +180,7 @@ function stepGenericToken(req: {
 
             const ok_close = req.nest.is_zero && next_open
 
-            return {
-                angle: 0,
-                nest: req.nest,
-                status: ok_close ? 1 : 2
-            }
+            return { angle: 0, nest: req.nest, status: ok_close ? 1 : 2 }
         }
 
         return { angle: req.angle - closing, nest: req.nest, status: 0 }

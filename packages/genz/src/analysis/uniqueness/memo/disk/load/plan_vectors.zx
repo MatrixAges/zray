@@ -3,13 +3,9 @@ import bytes from "std:bytes"
 import type { Planned } from "@/analysis/uniqueness/replay/ordered"
 import type { Input as Source, Planned as Shape } from "../model"
 
-export type Input = Source.Pick("source") & {
-    shape: Shape
-}
+export type Input = Source.Pick("source") & { shape: Shape }
 
-export type Output = Planned.Omit("renewals") & {
-    keys: u64[]
-}
+export type Output = Planned.Omit("renewals") & { keys: u64[] }
 
 export default function (in: Input): Output {
     const { source, shape } = in

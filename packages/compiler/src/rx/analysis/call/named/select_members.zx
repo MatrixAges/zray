@@ -10,10 +10,7 @@ export type Output = Availability?
 
 export default function (in: Input): Output {
     const row = publicPosition({
-        names: {
-            rows: in.paths,
-            length: in.paths.count
-        },
+        names: { rows: in.paths, length: in.paths.count },
         name: in.path
     })
 
@@ -21,31 +18,19 @@ export default function (in: Input): Output {
         return null
     }
 
-    const names = selectColumn({
-        source: in.names,
-        row
-    })
+    const names = selectColumn({ source: in.names, row })
 
     const signatures = in.signatures
 
-    const values = selectColumn({
-        source: in.values,
-        row
-    })
+    const values = selectColumn({ source: in.values, row })
 
     return {
-        names: {
-            rows: names,
-            length: names.count
-        },
+        names: { rows: names, length: names.count },
         signature: match {
             signatures.is_null => null,
             _ => {
                 kinds: values,
-                stores: selectColumn({
-                    source: signatures.stores,
-                    row
-                }),
+                stores: selectColumn({ source: signatures.stores, row }),
                 callable: signatures.callable
             }
         },

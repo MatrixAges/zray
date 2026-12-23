@@ -47,10 +47,7 @@ export default function (in: Input): Output {
                 document,
                 id: pairs[pair.index + 1]
             })
-            const value = {
-                document,
-                node: item
-            }
+            const value = { document, node: item }
             const selected = field({
                 mapping: Mapping.External,
                 key: (key.scalar ?? empty_text)
@@ -78,10 +75,7 @@ export default function (in: Input): Output {
                     pair.implementation = parsed
                     pair.problem = field_issue
                 default:
-                    pair.problem = issue([
-                        key,
-                        unknown_external_field
-                    ])
+                    pair.problem = issue([key, unknown_external_field])
             }
 
             pair.index += mapping_size
@@ -89,10 +83,7 @@ export default function (in: Input): Output {
     })
 
     if (data.problem.is_not_null) {
-        return [
-            null,
-            data.problem
-        ]
+        return [null, data.problem]
     }
 
     const parsed = data.implementation
@@ -100,13 +91,7 @@ export default function (in: Input): Output {
     const missing = data.specifier == empty_text || data.signature == empty_text
 
     if (missing || parsed.is_null) {
-        return [
-            null,
-            issue([
-                node,
-                missing_external
-            ])
-        ]
+        return [null, issue([node, missing_external])]
     }
 
     return [

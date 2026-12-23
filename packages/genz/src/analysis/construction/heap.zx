@@ -19,10 +19,7 @@ import type { State as Input, State as Output } from "./model"
 export default function (in: Input): Output {
     const first = in.context.statements.tags.length
 
-    const allocator = identifier({
-        state: in.context,
-        name: allocator_name.bytes
-    })
+    const allocator = identifier({ state: in.context, name: allocator_name.bytes })
 
     const target = field({
         state: allocator.state,
@@ -37,37 +34,22 @@ export default function (in: Input): Output {
         fallible: true
     })
 
-    const name = fresh({
-        serial: allocated.state.serial,
-        prefix: operand_prefix
-    })
+    const name = fresh({ serial: allocated.state.serial, prefix: operand_prefix })
 
     const bound = binding({
-        state: {
-            ...allocated.state,
-            serial: name.serial
-        },
+        state: { ...allocated.state, serial: name.serial },
         name: name.name,
         value: allocated.id
     })
 
-    const pointer = identifier({
-        state: bound,
-        name: name.name
-    })
+    const pointer = identifier({ state: bound, name: name.name })
 
-    const address = dereference({
-        state: pointer.state,
-        value: pointer.id
-    })
+    const address = dereference({ state: pointer.state, value: pointer.id })
 
     const value = builtin({
         state: address.state,
         name: ExpressionsBuiltinName.As,
-        arguments: [
-            in.source.layout,
-            in.root
-        ]
+        arguments: [in.source.layout, in.root]
     })
 
     const assigned = assignment({
@@ -79,22 +61,13 @@ export default function (in: Input): Output {
     const result = builtin({
         state: assigned,
         name: ExpressionsBuiltinName.As,
-        arguments: [
-            in.source.type_expr,
-            pointer.id
-        ]
+        arguments: [in.source.type_expr, pointer.id]
     })
 
-    const label = fresh({
-        serial: result.state.serial,
-        prefix: block_prefix
-    })
+    const label = fresh({ serial: result.state.serial, prefix: block_prefix })
 
     const output = block({
-        state: {
-            ...result.state,
-            serial: label.serial
-        },
+        state: { ...result.state, serial: label.serial },
         label: label.name,
         first,
         value: result.id

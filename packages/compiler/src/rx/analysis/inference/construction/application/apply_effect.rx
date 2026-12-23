@@ -12,10 +12,7 @@
             value={{
                 done: false,
                 running: false,
-                state: {
-                    ...$in.state,
-                    replay_register: null
-                },
+                state: { ...$in.state, replay_register: null },
                 outcome: {
                     action: Objects.ObjectAction.RegisterSource,
                     row: $in.state.replay_part,
@@ -44,11 +41,7 @@
         <Case value={Application.Effect.Bind}>
             <Call
                 fn="../../assignment/registration/contains"
-                in={[
-                    $in.request.graph.assignments,
-                    $ctx.source,
-                    $in.state.target
-                ]}
+                in={[$in.request.graph.assignments, $ctx.source, $in.state.target]}
             />
 
             <If on={$ctx.contains}>
@@ -115,10 +108,7 @@
                 value={{
                     done: false,
                     running: true,
-                    state: {
-                        ...$in.state,
-                        phase: Workflow.Phase.ApplicationRequire
-                    }
+                    state: { ...$in.state, phase: Workflow.Phase.ApplicationRequire }
                 }}
             />
         </Case>

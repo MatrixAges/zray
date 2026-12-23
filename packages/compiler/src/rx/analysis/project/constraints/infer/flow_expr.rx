@@ -38,10 +38,7 @@
         <Case value={M.ExprTarget.Selection}>
             <Call
                 fn="flow/push_selection"
-                in={[
-                    $in.flow.selections,
-                    $in.res.outcome.value
-                ]}
+                in={[$in.flow.selections, $in.res.outcome.value]}
             />
 
             <Return
@@ -65,10 +62,7 @@
         <Case value={M.ExprTarget.CaseLabel}>
             <Call
                 fn="flow/case_truth"
-                in={{
-                    mod: $in.mod,
-                    case_row: $in.req.row
-                }}
+                in={{ mod: $in.mod, case_row: $in.req.row }}
             />
 
             <Return
@@ -83,11 +77,7 @@
                         nonnull: $in.res.nonnull,
                         input_used: $in.flow.input_used || $in.res.outcome.input_used,
                         eval_req: null,
-                        reply: {
-                            label: {
-                                truth: $ctx.case_truth
-                            }
-                        }
+                        reply: { label: { truth: $ctx.case_truth } }
                     }
                 }}
             />
@@ -96,10 +86,7 @@
         <Case value={M.ExprTarget.CallArg}>
             <Call
                 fn="flow/truncate_bindings"
-                in={[
-                    $in.flow.bindings,
-                    $in.req.commit_bindings
-                ]}
+                in={[$in.flow.bindings, $in.req.commit_bindings]}
             />
 
             <Call
@@ -134,10 +121,7 @@
 
             <Call
                 fn="flow/call_spec"
-                in={[
-                    $in.mod,
-                    $in.req.row
-                ]}
+                in={[$in.mod, $in.req.row]}
             />
 
             <If on={$ctx.call_spec.callee_module.is_not_null}>
@@ -179,9 +163,7 @@
                                     $in.flow.input_used || $in.res.outcome.input_used,
                                 eval_req: null,
                                 parallels: $ctx.push_parallel,
-                                reply: {
-                                    call_committed: {}
-                                }
+                                reply: { call_committed: {} }
                             }
                         }}
                     />
@@ -194,26 +176,18 @@
                         collision_base: $in.res.spans.binding_collisions.length,
                         active_names: $ctx.truncate_bindings.names,
                         active_values: $ctx.truncate_bindings.values,
-                        in_names: [
-                            $ctx.validate_name.path
-                        ],
+                        in_names: [$ctx.validate_name.path],
                         in_values: [
                             $ctx.append_port.outputs[$ctx.call_spec.callee_module]
                         ],
-                        in_spans: [
-                            $ctx.call_spec.result_span
-                        ],
+                        in_spans: [$ctx.call_spec.result_span],
                         parallel: false
                     }}
                 />
 
                 <Call
                     fn="bind/resolve_reject"
-                    in={[
-                        $in.res.spans,
-                        $ctx.bind_result,
-                        $ctx.call_spec.result_span
-                    ]}
+                    in={[$in.res.spans, $ctx.bind_result, $ctx.call_spec.result_span]}
                 />
 
                 <Call
@@ -244,9 +218,7 @@
                                 $in.flow.input_used || $in.res.outcome.input_used,
                             eval_req: null,
                             bindings: $ctx.push_seq,
-                            reply: {
-                                call_committed: {}
-                            }
+                            reply: { call_committed: {} }
                         }
                     }}
                 />
@@ -259,10 +231,7 @@
                     types: [
                         $in.mod.calls[$in.req.row].sig_output
                     ],
-                    site: {
-                        source: Site.SpanSource.Node,
-                        row: 0
-                    }
+                    site: { source: Site.SpanSource.Node, row: 0 }
                 }}
             />
 
@@ -333,9 +302,7 @@
                                 $in.flow.input_used || $in.res.outcome.input_used,
                             eval_req: null,
                             parallels: $ctx.push_parallel,
-                            reply: {
-                                call_committed: {}
-                            }
+                            reply: { call_committed: {} }
                         }
                     }}
                 />
@@ -349,12 +316,8 @@
                         $ctx.resolve_graph_reject.spans.binding_collisions.length,
                     active_names: $ctx.truncate_bindings.names,
                     active_values: $ctx.truncate_bindings.values,
-                    in_names: [
-                        $ctx.validate_name.path
-                    ],
-                    in_values: [
-                        $ctx.known.value
-                    ],
+                    in_names: [$ctx.validate_name.path],
+                    in_values: [$ctx.known.value],
                     in_spans: [
                         $in.mod.calls[$in.req.row].result_span
                     ],
@@ -397,9 +360,7 @@
                         input_used: $in.flow.input_used || $in.res.outcome.input_used,
                         eval_req: null,
                         bindings: $ctx.push_seq,
-                        reply: {
-                            call_committed: {}
-                        }
+                        reply: { call_committed: {} }
                     }
                 }}
             />
@@ -418,11 +379,7 @@
                         nonnull: $in.res.nonnull,
                         input_used: $in.flow.input_used || $in.res.outcome.input_used,
                         eval_req: null,
-                        reply: {
-                            task_output: {
-                                id: $in.res.outcome.value
-                            }
-                        }
+                        reply: { task_output: { id: $in.res.outcome.value } }
                     }
                 }}
             />

@@ -21,11 +21,7 @@ export default function (in: Input): Output {
 
     const nil = nullValue(type_node.state)
 
-    const claim = field({
-        state: nil.state,
-        target: in.self,
-        name: claim_field.bytes
-    })
+    const claim = field({ state: nil.state, target: in.self, name: claim_field.bytes })
 
     return method({
         state: {
@@ -39,10 +35,7 @@ export default function (in: Input): Output {
                 default_value: nil.id,
                 comptime_parameter: false
             }),
-            statements: result({
-                state: in.statements,
-                value: claim.id
-            })
+            statements: result({ state: in.statements, value: claim.id })
         },
         name: claim_method.bytes,
         names: [self_name.bytes],

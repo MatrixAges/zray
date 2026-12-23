@@ -9,10 +9,7 @@ import type {
     EmitState
 } from "@/analysis/lower_state/emit"
 
-export type Input = {
-    emit: EmitState,
-    rows: BindingRows
-}
+export type Input = { emit: EmitState, rows: BindingRows }
 
 export default function (in: Input): Output {
     if (in.rows.discard.is_single) {
@@ -23,10 +20,7 @@ export default function (in: Input): Output {
 
         return publishSpan({
             emit: prepared.emit,
-            ...bindingColumns({
-                ...in.rows,
-                discard: [prepared.value]
-            }),
+            ...bindingColumns({ ...in.rows, discard: [prepared.value] }),
             ownership: AstPayloadOwnership.BorrowingText
         })
     }

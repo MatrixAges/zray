@@ -34,11 +34,7 @@ export default function (in: Input): Output {
         tree: in.tree,
         types: in.types,
         frames: in.frames,
-        control: {
-            ...in.control,
-            token: at.token,
-            template: at.template
-        }
+        control: { ...in.control, token: at.token, template: at.template }
     }
 
     const is_begin_binary = state.control.phase == Phase.BeginBinary
@@ -83,16 +79,10 @@ export default function (in: Input): Output {
                         1].lexed.tokens
             }
 
-            const callback_lambda = isLambda({
-                tokens,
-                index: state.control.index
-            })
+            const callback_lambda = isLambda({ tokens, index: state.control.index })
 
             return match {
-                callback_lambda => startLambda({
-                    state,
-                    updating: true
-                }),
+                callback_lambda => startLambda({ state, updating: true }),
                 _ => beginBinary(state)
             }
         case Phase.StateBlock: return fail({

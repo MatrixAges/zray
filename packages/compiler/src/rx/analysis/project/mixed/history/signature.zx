@@ -8,10 +8,7 @@ export type Signature = {
     bindings: string[]
 }
 
-export type Input = {
-    previous: Signature,
-    current: Signature
-}
+export type Input = { previous: Signature, current: Signature }
 
 export type Output = bool
 
@@ -39,10 +36,7 @@ export default function (in: Input): Output {
         return false
     }
 
-    return loop({
-        index: 0,
-        equal: true
-    }, {
+    return loop({ index: 0, equal: true }, {
         while: state => state.equal && state.index < count,
         next: state => {
             const index = state.index

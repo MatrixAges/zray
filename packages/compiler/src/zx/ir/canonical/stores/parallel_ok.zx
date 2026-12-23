@@ -5,10 +5,7 @@ import slotKind from "core/store_table/slot_kind"
 
 import type { Stores } from "core/store_table/model"
 
-export type Input = {
-    stores: Stores,
-    allow_state_writes: bool
-}
+export type Input = { stores: Stores, allow_state_writes: bool }
 
 export type Output = bool
 
@@ -17,10 +14,7 @@ export default function (in: Input): Output {
         return !in.stores.writable.some(flag => flag)
     }
 
-    return loop({
-        index: 0,
-        ok: true
-    }, {
+    return loop({ index: 0, ok: true }, {
         while: state => state.ok && state.index < in.stores.writable.length,
         next: state => {
             if (in.stores.writable[state.index]) {

@@ -4,11 +4,7 @@ import { inputLeaf, outputLeaf } from "../types"
 
 import type { Program } from "../model"
 
-export type Input = {
-    program: Program,
-    position: u64,
-    borrowed: bool
-}
+export type Input = { program: Program, position: u64, borrowed: bool }
 
 export type Output = bool
 
@@ -45,11 +41,7 @@ export default function (in: Input): Output {
     const borrowed = in.borrowed || (!effects && output.value_only)
 
     if (!expand_tuple) {
-        return inputLeaf({
-            types,
-            id: input,
-            borrowed
-        })
+        return inputLeaf({ types, id: input, borrowed })
     }
 
     const type_index: u64 = input

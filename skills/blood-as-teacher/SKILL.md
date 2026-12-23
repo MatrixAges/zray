@@ -1,46 +1,56 @@
 ---
 name: blood-as-teacher
-description: Blood as Teacher（以 Blood 为师）：面向普通非 SIMD 代码的 27 项同构基准套件（26 项 Blood BVR 核心负载 + 64x64 稀疏森林与 O(1) 有界 LRU）、生成 Zig 代码根因诊断方法，以及 BT-12..21 编译器硬件布局与代码生成优化的绑定验收标准。
+description: Blood as Teacher（以 Blood 为师）：覆盖 Blood 仓库全部直接可比基准（41 项 BVR+森林负载 + 5 组独立子系统套件：并发任务、gzip 编解码、CSV/正则/NDJSON 内核、Zoekt 三元组索引检索、10M 行 1BRC）、生成 Zig 代码第一性原理根因诊断方法，以及 BT-12..25 优化的绑定验收标准。
 ---
 
 # Blood as Teacher（以 Blood 为师）
 
-> **核心定位**：剥离 SIMD 专项内核光环，用一套 **100% 纯标量、零 SIMD 特调、三方校验和逐比特一致** 的 27 项基准套件，把每一项关于内存布局、缓存行对齐、字符串/数组表示、哈希表、静态边界证明与分配器复用的改进建议（`BT-12..21`），**死死绑定到可复现的基准源码与量化达标标准**——基准不达标，对应优化不得勾选 `[x]`。
+> **核心定位**：把 [blood/bench/](../../../blood/bench/) 下全部可直接对标的工作负载（**41 项 `BVR` + 64×64 森林/LRU** 与 **5 组独立子系统套件**）纳入双语言同算法、逐比特校验的自动化对照体系，将所有第一性原理优化建议（`BT-10`、`BT-12..25`）**死死绑定到可复现的基准源码与量化达标标准**——基准不达标，对应优化不得勾选 `[x]`。
 
 ## 目录结构
 
-- `blood_bench/`：基于同级仓库 [blood/bench/bvr](../../../blood/bench/bvr/) 移植的 Blood 参考套件：
-    - `package.blood`：包清单（`bvr_cmp`）
-    - `main.blood` + `extra_rows.blood`：26 项官方 `BVR` 纯非 SIMD 工作负载（含 `opaque` 防常量折叠屏障）
-    - `forest_lru.blood`：严格对齐 `compiler/store_v2/forest.blood` 与 `compiler/query/cache/blobs.blood` 的 `forest_lru_64x64`（`65,536` 记录两级 64×64 稀疏目录 + `500,000` 查询 + `2 MiB` 上限数组索引双向链表 LRU）
-- `zray_bench/`：同算法、零越界写法的纯 ZX/RX 对照实现：
-    - `pkg.yaml`、`main.rx`、`dispatch.zx`、`dispatch_ext.zx`、`dispatch_ext2.zx`、`mix.zx`、`fold.zx`、`i64_bits.zx`、`u64_bits.zx`
-    - `rows/`：27 项核心工作负载逐模块源码（见下表映射）
-- `scripts/run_bench.py`：隔离构建与测量脚本。所有构建缓存、可执行文件、导出的 `.zig` 诊断源码与 `results.json` 全部写入 `--scratch-dir`（默认 `tmp/blood-as-teacher-lab`，零构建产物残留于 `skills/`）。
+- `blood_bench/`：基于同级仓库 [blood/bench/bvr](../../../blood/bench/bvr/) 的 Blood 41 项对照套件（`package.blood`、`main.blood`、`extra_rows.blood`、`extra_rows_a.blood`、`forest_lru.blood`）。
+- `zray_bench/`：41 项同算法、零越界写法的纯 ZX/RX 对照实现（`pkg.yaml`、`main.rx`、`dispatch*.zx`、`rows/*.zx`）。
+- `subsystems/blood_sub/` 与 `subsystems/zray_sub/`：5 组独立子系统对照套件：
+    1. `tasks_par`（基于 [blood/bench/tasks](../../../blood/bench/tasks/)：`tasks_par_packed` 与 `tasks_par_nested`，黄金校验和 `12639980123957711825`）
+    2. `compress_gzip`（基于 [blood/bench/compress](../../../blood/bench/compress/)：`1 MiB` 合成文本与二进制的 gzip 编解码 4 项）
+    3. `wasm_kernels`（基于 [blood/bench/wasm](../../../blood/bench/wasm/) 原生宿主态：SHA-256 校验夹具下 `csv_parse_18k`、`csv_count_18k`、`regex_teddy_16`、`json_ndjson_64k` 与 `json_ndjson_dom`）
+    4. `zoekt_trigram`（基于 [blood/bench/zoekt](../../../blood/bench/zoekt/)：`8,192` 文档构建与 12 条精确/大小写折叠/字符类检索，含每查询延迟与 `p90`/`p99`）
+    5. `brc_10m`（基于 [blood/bench/1brc](../../../blood/bench/1brc/)：`10,000,000` 行约 `138 MB` 流式解析/聚合/UTF-8 排序单线程与多核并行，逐字节 SHA-256 对齐）
+- `scripts/run_bench.py` 与 `scripts/run_subsystems.py`：隔离构建与测量脚本。所有构建缓存、二进制、夹具、`inspect/*.zig` 与 JSON 结果全部写入 `tmp/blood-as-teacher-lab/`，不在 `skills/` 内保留构建产物。
+
+### 明确排除的不可直测目录（`blood/bench/`）
+
+下列 Blood 基准依赖 zray 刻意不提供或不同生态的前提，已核实排除出直接对标矩阵：`bsqlite`（C FFI SQLite）、`ui` / `tui-stack`（终端 UI 渲染器）、`blood-test`（Blood 自身测试框架）、`ingress` / `concurrency-arena` / `scheduler-eval`（Blood 绿色协程/通道/调度器压测）、`compress` 中的 `zstd` / `brotli` 项（zray `std:compress` 目前仅含 deflate/zlib/gzip）、`everyday`（依赖 Blood HTTP/SQLite/MemFs 桩的应用集成套件）、`jsonbench`（外部 `dtolnay` 仓库夹具）。
 
 ---
 
 ## 快速命令
 
 ```bash
-# 1. 全量编译（Blood + zray fast + zray safe）并在孤立进程下顺序跑完全部 27 项基准
+# 1. 跑通全部 41 项 BVR+森林基准
 python3 skills/blood-as-teacher/scripts/run_bench.py
 
-# 2. 按优化条目验证对应分组基准是否达标（耗时 <= 1.06x Blood，RSS <= 1.50x Blood）
-python3 skills/blood-as-teacher/scripts/run_bench.py --group BT-16 --assert-target
+# 2. 按优化条目跑 41 项中对应分组并校验达标（耗时 <= 1.06x Blood，RSS <= 1.50x Blood）
+python3 skills/blood-as-teacher/scripts/run_bench.py --group BT-22 --assert-target
 
-# 3. 仅重测指定行（跳过重编译）
-python3 skills/blood-as-teacher/scripts/run_bench.py --skip-build --only map_insert_u64,nested_map_vec_mut
+# 3. 编译并顺序隔离跑通 5 组子系统基准套件
+python3 skills/blood-as-teacher/scripts/run_subsystems.py
 
-# 4. 导出指定工作负载的生成 Zig 代码到 tmp/blood-as-teacher-lab/inspect/ 做根因核查
-python3 skills/blood-as-teacher/scripts/run_bench.py --skip-build --emit-zig vec_sum_i64,closure_hof_chain,nested_map_vec_mut
+# 4. 按优化条目跑子系统对应分组并校验达标
+python3 skills/blood-as-teacher/scripts/run_subsystems.py --skip-build --group BT-24 --assert-target
+
+# 5. 导出生成 Zig 代码到 tmp/blood-as-teacher-lab/inspect/ 做根因核查
+python3 skills/blood-as-teacher/scripts/run_subsystems.py --skip-build --emit-zig tasks_par,gzip_bench,csv_bench,json_ndjson_bench,zoekt_index,zoekt_search,brc_10m
 ```
 
 ---
 
-## 当前 27 项纯非 SIMD 实测基线（macOS arm64，Blood `v0.0.19` vs `zxc` `fast`/`safe`）
+## 实测基线（macOS arm64，Blood `v0.0.19` vs `zxc` `fast`/`safe`）
 
-全部 27 项均经 `/usr/bin/time -l` 顺序孤立采集，三方校验和 `0` 偏差，25 项官方 BVR 黄金校验和 100% 吻合：
+### A. 核心 27 项非 SIMD + 森林/LRU 基准
+
+全部 27 项经 `/usr/bin/time -l` 顺序孤立采集，三方校验和 `0` 偏差：
 
 | 工作负载             | Blood 中位耗时 | `zray fast` 中位耗时 | `fast / Blood` | `zray safe` 中位耗时 |  Blood RSS | `zray fast` RSS | `zray safe` RSS | 一致 `u64` 校验和      |
 | :------------------- | -------------: | -------------------: | -------------: | -------------------: | ---------: | --------------: | --------------: | :--------------------- |
@@ -72,42 +82,78 @@ python3 skills/blood-as-teacher/scripts/run_bench.py --skip-build --emit-zig vec
 | `alloc_churn_mixed`  |      15.181 ms |        **12.954 ms** |      **0.85x** |            16.319 ms |   2.53 MiB |  **709.95 MiB** |  **710.12 MiB** | `9191024116632253036`  |
 | `forest_lru_64x64`   |      12.876 ms |     **3,101.604 ms** |    **240.88x** |         3,979.322 ms |  17.64 MiB |       87.39 MiB |       88.83 MiB | `12251306639844429737` |
 
+### B. 扩展 14 项 `BVR` 负载（完成 41/41 全覆盖，三方与黄金校验和 `0` 偏差）
+
+| 工作负载             | Blood 中位耗时 | `zray fast` 中位耗时 | `fast / Blood` | `zray safe` 中位耗时 | Blood RSS | `zray fast` RSS | 一致 `u64` 校验和      |
+| :------------------- | -------------: | -------------------: | -------------: | -------------------: | --------: | --------------: | :--------------------- |
+| `bytes_eq`           |       0.136 ms |         **0.137 ms** |      **1.00x** |             0.241 ms | 18.08 MiB |       18.08 MiB | `9223373140015448499`  |
+| `str_split_lines`    |       0.709 ms |         **0.739 ms** |      **1.04x** |             1.015 ms |  6.83 MiB |        8.36 MiB | `9352197010912807835`  |
+| `str_to_u64`         |       0.754 ms |             1.670 ms |          2.22x |             1.865 ms |  8.23 MiB |        7.02 MiB | `2382595327351457276`  |
+| `hex_encode`         |       0.119 ms |         **0.086 ms** |      **0.72x** |             0.432 ms |  8.11 MiB |       16.09 MiB | `6391549689468165448`  |
+| `hex_decode`         |       0.255 ms |             0.701 ms |          2.75x |             0.728 ms |  8.12 MiB |       20.09 MiB | `269523081`            |
+| `json_parse`         |       1.376 ms |             1.768 ms |          1.28x |             1.981 ms | 14.34 MiB |       35.25 MiB | `6145850015119858939`  |
+| `blake3_16mb`        |       4.206 ms |             7.321 ms |          1.74x |             7.393 ms | 18.12 MiB |       18.09 MiB | `5492782376953613958`  |
+| `sha256_16mb`        |       4.802 ms |            29.404 ms |          6.12x |            29.803 ms | 18.06 MiB |       18.06 MiB | `43103942432057300`    |
+| `interner_100k`      |       0.625 ms |            11.205 ms |         17.93x |            12.145 ms |  8.47 MiB |       59.03 MiB | `335537939388404528`   |
+| `service_dispatch`   |       6.259 ms |             7.088 ms |          1.13x |             5.370 ms |  1.97 MiB |        1.94 MiB | `1238993384745835304`  |
+| `bytes_find_any`     |      16.784 ms |         **9.640 ms** |      **0.57x** |            19.629 ms | 10.06 MiB |       10.09 MiB | `2665056380124614941`  |
+| `utf8_validate_16mb` |       1.047 ms |             1.590 ms |          1.52x |             1.794 ms | 18.08 MiB |       18.08 MiB | `590477235768142688`   |
+| `f64_parse_and_fmt`  |       4.683 ms |             5.275 ms |          1.13x |             5.364 ms |  2.81 MiB |        2.83 MiB | `12830139582734319371` |
+| `wire_varint_codec`  |       7.846 ms |            19.261 ms |          2.45x |            20.762 ms | 15.53 MiB |       23.48 MiB | `4667030636082247010`  |
+
+### C. 5 组独立子系统套件实测基线（全部 100% 校验/SHA-256 一致）
+
+1. **并行任务 / Gzip / Wasm 宿主内核**：
+
+| 套件            | 工作负载           | Blood 中位耗时 | `zray fast` 中位耗时 | `fast / Blood` | `zray safe` 中位耗时 | Blood RSS | `zray fast` RSS | 一致校验和 / 备注                                                           |
+| :-------------- | :----------------- | -------------: | -------------------: | -------------: | -------------------: | --------: | --------------: | :-------------------------------------------------------------------------- |
+| `tasks_par`     | `tasks_par_packed` |       1.045 ms |             1.251 ms |          1.20x |             1.121 ms | 15.11 MiB |       34.50 MiB | `12639980123957711825`（全对）                                              |
+| `tasks_par`     | `tasks_par_nested` | `trap main:87` |             2.513 ms |              — |             2.548 ms |         — |       36.55 MiB | `12639980123957711825`（Blood 自身因主线程+池线程 `used > width` 断言中断） |
+| `compress_gzip` | `gzip_enc_text`    |       4.445 ms |             5.172 ms |          1.16x |             5.400 ms |  4.78 MiB |        5.75 MiB | `4503601531137911`（141,450B vs 153,687B）                                  |
+| `compress_gzip` | `gzip_dec_text`    |       0.148 ms |             0.486 ms |          3.29x |             0.545 ms |  4.44 MiB |        9.69 MiB | `4503601531137911`                                                          |
+| `compress_gzip` | `gzip_enc_bin`     |       4.794 ms |             8.526 ms |          1.78x |             8.320 ms |  5.03 MiB |        7.20 MiB | `4503600302234551`（409,595B vs 413,996B）                                  |
+| `compress_gzip` | `gzip_dec_bin`     |       0.692 ms |             0.952 ms |          1.38x |             1.110 ms |  4.70 MiB |       10.19 MiB | `4503600302234551`                                                          |
+| `wasm_kernels`  | `csv_parse_18k`    |       0.238 ms |             0.681 ms |          2.86x |             0.959 ms |  2.95 MiB |       10.62 MiB | `13248063396657084256`（`std:csv` 无非转义流，已还原转义计数）              |
+| `wasm_kernels`  | `csv_count_18k`    |       0.124 ms |         **0.085 ms** |      **0.69x** |             0.207 ms |  2.92 MiB |        5.02 MiB | `17577162451458092539`（zray 更胜 Blood）                                   |
+| `wasm_kernels`  | `regex_teddy_16`   |       0.476 ms |         **0.312 ms** |      **0.66x** |             0.321 ms |  6.59 MiB |        6.64 MiB | `16875476589529824599`（zray 更胜 Blood）                                   |
+| `wasm_kernels`  | `json_ndjson_64k`  |       5.449 ms |            12.588 ms |          2.31x |            14.101 ms |  7.98 MiB |        7.92 MiB | `1914450096090144537`（`ondemand`；DOM 版 `19.283 ms`）                     |
+
+2. **Zoekt 三元组索引与 12 条检索（`8,192` 文档，命中数 12/12 全致：`0, 1, 0, 265, 265, 8, 65, 1, 482, 8192, 2048, 192991`）**：
+    - **建索引**：Blood `150.89 ms`（`310.91 MiB`）vs `zray fast` `385.47 ms`（`649.33 MiB`，`2.55x` / `2.09x` RSS）、`safe` `629.28 ms`
+    - **检索整体分位**：Blood `med=8.77 us` / `p90=390.19 us` / `p99=831.11 us` vs `zray fast` **`med=4.13 us`（`0.47x`，7/12 条查询反超 Blood！如 `q4` `11.60` vs `24.03 us` = `0.48x`、`q5` `4.35` vs `19.23 us` = `0.23x`）**，但 `p90=1,007.71 us`、`p99=2,459.17 us`（`safe med=4.36 us`）；唯一极端离群 `q8`（`@@` 两字节全扫 482 命中）：Blood `390.19 us` vs `zray fast` **`2,459.17 us`（`6.30x`）**（其余 `q10` `15.61` vs `12.93 us` = `1.21x`、`q11` `1,007.71` vs `831.11 us` = `1.21x`）。
+3. **1BRC（10,000,000 行 ~138 MB，逐字节 SHA-256 100% 一致）**：
+    - 单线程：Blood `39.2 ms`（min `37.6 ms`, `136.81 MiB`）vs `zray fast` `374.3 ms`（**`9.55x`**, `156.92 MiB`）、`zray safe` `378.0 ms`（`157.06 MiB`）
+    - 并行（12 核）：Blood `14.0 ms`（min `13.9 ms`, `141.92 MiB`）vs `zray fast` `65.8 ms`（**`4.70x`**, `158.19 MiB`）、`zray safe` `66.5 ms`（`158.31 MiB`）
+
 ---
 
 ## 核心优化与具体基准绑定矩阵（不达标不得勾选 `[x]`）
 
-| 优化编号                | 改造内容（编译器 / 运行时 / 缓存）                                                                | 绑定的具体基准源码（`zray_bench/`）                                                                                                                                                           | 验证命令（`run_bench.py`）      | 当前基线 vs Blood                                                                                         | 量化达标线（双门槛同时过）                                                                  |
-| :---------------------- | :------------------------------------------------------------------------------------------------ | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------ | :-------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------ |
-| **`BT-12`**（+`AR-16`） | 静态区间与差分边界证明，消除循环 `IndexOutOfBounds` 早期退出释放 LLVM 向量化                      | `rows/vec_sum.zx`、`rows/vec_index_write.zx`、`rows/heapsort.zx`、`rows/particles.zx`、`rows/nbody.zx`、`rows/hashmap.zx`、`rows/bitset_and.zx`                                               | `--group BT-12 --assert-target` | `vec_sum_i64` 2.74x、`bitset_and` 1.76x、`nbody` 1.25x、`hashmap` 1.18x                                   | 全组耗时 `<= 1.06x` Blood；RSS `<= 1.50x`；校验和 100% 一致                                 |
-| **`BT-13`**             | 编译器缓存层：两级 64×64 稀疏基数内容寻址森林 + 数组索引 `O(1)` 双向链表 256 MiB LRU              | `rows/build_forest.zx`、`rows/forest_lru.zx`                                                                                                                                                  | `--group BT-13 --assert-target` | 3,101.6 ms vs 12.88 ms（240.88x）；87.39 vs 17.64 MiB                                                     | `forest_lru_64x64` `<= 1.06x` Blood；RSS `<= 1.50x`；校验和 `12251306639844429737`          |
-| **`BT-14`**             | 24B SSO（`<= 23B` 内联 + 高字节 niche）+ 模板整数转串免空前后缀 `concat` 快路径                   | `rows/u64_to_str.zx`、`rows/str_push.zx`、`rows/str_join.zx`、`rows/vec_sort_str.zx`、`rows/map_str_insert.zx`                                                                                | `--group BT-14 --assert-target` | `u64_to_str` 3.40x、`str_push` 11.57x、`map_str_insert` 6.14x                                             | 全组耗时 `<= 1.06x` Blood；`str_join`/`str_push` RSS `<= 1.50x`                             |
-| **`BT-15`**             | `CAP_LIMIT`（`1<<48`）切片 niche + `packed_variants` 枚举打包 + `<= 16B` 小值寄存器 ABI           | `rows/ast_enum_fold.zx`、`rows/eval_ast.zx`、`rows/fails_step.zx`、`rows/fails_propagate.zx`、`rows/diff_10k.zx`                                                                              | `--group BT-15 --assert-target` | `ast_enum_fold` 1.29x、`fails_propagate` 3.30x、`diff_10k` 1.32x                                          | 全组耗时 `<= 1.06x` Blood；RSS `<= 1.50x`                                                   |
-| **`BT-16`**             | 真 `O(1)` `Map.delete`、`& mask`、快哈希、`<=16` 小表、`64B` 对齐、内联 `push`、整数 MSD 基数排序 | `rows/vec_push_pop.zx`、`rows/vec_push.zx`、`rows/bytes_push.zx`、`rows/vec_sort_u64.zx`、`rows/map_u64_lookup.zx`、`rows/map_insert_u64.zx`、`rows/map_count_words.zx`、`rows/forest_lru.zx` | `--group BT-16 --assert-target` | `bytes_push` 19.75x、`vec_sort_u64` 8.24x、`map_insert_u64` 9.37x、`map_u64_lookup` 5.79x                 | 全组 11 项全部 `<= 1.06x` Blood；RSS `<= 1.50x`                                             |
-| **`BT-17`**             | 循环 scratch rewind + 分级线程本地 Slab（`32B/64B` 16KiB slab + `<=4KiB` 空闲链表）               | `rows/alloc_churn_mixed.zx`、`rows/str_join.zx`、`rows/str_push.zx`、`rows/map_insert_u64.zx`、`rows/diff_10k.zx`、`rows/nested_map_vec_mut.zx`                                               | `--group BT-17 --assert-target` | `map_insert_u64` 1318 vs 2.3 MiB、`alloc_churn_mixed` 710 vs 2.5 MiB、`nested_map_vec_mut` 598 vs 7.4 MiB | 峰值 RSS 压降至 Blood 同级（`<= 1.50x`）且耗时 `<= 1.06x`                                   |
-| **`BT-18`**             | 全量 27 项纯非 SIMD 硬件布局常态化回归门                                                          | `dispatch.zx` + `dispatch_ext.zx` + `dispatch_ext2.zx` + `rows/*.zx`                                                                                                                          | `--assert-target`               | 全 27 项（见上表）                                                                                        | 27/27 全部过线且校验和 100% 一致                                                            |
-| **`BT-19`**             | 编译器自动列式 SoA 布局 + 业务可用扁平索引池 / 有界 LRU                                           | `rows/particles.zx`、`rows/nbody.zx`、`rows/arena_alloc_20k.zx`、`rows/forest_lru.zx`、`rows/ast_enum_fold.zx`                                                                                | `--group BT-19 --assert-target` | `particles` 0.70x、`nbody` 1.25x、`arena_alloc_20k` 1.06x、`ast_enum_fold` 1.29x                          | 全组 `<= 1.06x` Blood；RSS `<= 1.50x`                                                       |
-| **`BT-20`**             | 高阶链式流式融合（`.filter().map().reduce()` 单遍降级，消解中间数组分配）                         | `rows/closure_hof_chain.zx`                                                                                                                                                                   | `--group BT-20 --assert-target` | 3.777 ms / 33.17 MiB vs 0.663 ms / 5.78 MiB（5.70x）                                                      | `closure_hof_chain` `<= 1.06x` Blood 且 RSS `<= 1.50x`（生成代码无中间 `reserveExclusive`） |
-| **`BT-21`**             | `Map` 槽位原地更新与单次哈希 upsert/modify 降级（消解 `copy(existing)` + 二次探测）               | `rows/nested_map_vec_mut.zx`、`rows/map_count_words.zx`                                                                                                                                       | `--group BT-21 --assert-target` | `nested_map_vec_mut` 5.77x（597.6 MiB）、`map_count_words` 9.68x                                          | 两项同时 `<= 1.06x` Blood；`nested_map_vec_mut` RSS `<= 1.50x`                              |
+| 优化编号                | 改造内容（编译器 / 运行时 / 缓存 / 标准库）                                                          | 绑定的具体基准源码（`zray_bench/` 或 `subsystems/zray_sub/`）                                                  | 验证命令                             | 当前代表差距                                                                                  | 量化达标线（双门槛同时过）                                |
+| :---------------------- | :--------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------- | :----------------------------------- | :-------------------------------------------------------------------------------------------- | :-------------------------------------------------------- |
+| **`BT-10`**             | 字段级读写摘要、跨私有函数线性独占透传与早退释放借用（含 `visits.zig` 聚合切片边界修复）             | `subsystems/zray_sub/rows/zoekt_search.zx`（`scanExact` / `q8`）                                               | `run_subsystems.py --group BT-10`    | `zoekt_q8` `2,459.17 us` vs `390.19 us`（`6.30x`）                                            | `<= 1.06x` Blood；12/12 命中一致                          |
+| **`BT-12`**（+`AR-16`） | 静态区间与差分边界证明（含掩码定界 `table[x & 1023]` 与静态 LUT 越界消除）                           | `rows/{vec_sum,vec_index_write,heapsort,particles,nbody,hashmap,bitset_and,str_to_u64}.zx`；`gzip_bench.zx`    | `run_bench.py` & `run_subsystems.py` | `vec_sum_i64` 2.74x、`bitset_and` 1.76x、`gzip_dec_text` 3.29x、`gzip_enc_bin` 1.78x          | 全组耗时 `<= 1.06x` Blood；RSS `<= 1.50x`                 |
+| **`BT-13`**             | 编译器缓存层：两级 64×64 稀疏基数内容寻址森林 + 数组索引 `O(1)` 双向链表 256 MiB LRU                 | `rows/build_forest.zx`、`rows/forest_lru.zx`                                                                   | `run_bench.py --group BT-13`         | `3,101.6 ms` vs `12.88 ms`（`240.88x`）；87.39 vs 17.64 MiB                                   | `<= 1.06x` Blood；RSS `<= 1.50x`                          |
+| **`BT-14`**             | 24B SSO（`<= 23B` 内联 + 高字节 niche）+ 模板整数转串免空前后缀 `concat` 快路径                      | `rows/{u64_to_str,str_push,str_join,vec_sort_str,map_str_insert,f64_parse_and_fmt}.zx`                         | `run_bench.py --group BT-14`         | `u64_to_str` 3.40x、`str_push` 11.57x、`map_str_insert` 6.14x                                 | 全组耗时 `<= 1.06x` Blood；RSS `<= 1.50x`                 |
+| **`BT-15`**             | `CAP_LIMIT`（`1<<48`）切片 niche + `packed_variants` 枚举打包 + `<= 16B` 小值寄存器 ABI              | `rows/{ast_enum_fold,eval_ast,fails_step,fails_propagate,diff_10k,json_parse}.zx`                              | `run_bench.py --group BT-15`         | `ast_enum_fold` 1.29x、`fails_propagate` 3.30x、`json_parse` 1.28x                            | 全组耗时 `<= 1.06x` Blood；RSS `<= 1.50x`                 |
+| **`BT-16`**             | 真 `O(1)` `Map.delete`、`& mask`、快哈希、`<=16` 小表、`64B` 对齐、内联 `push`、整数 MSD 基数排序    | `vec_push*`、`bytes_push`、`vec_sort_u64`、`map_*`、`wire_varint_codec`、`forest_lru`；`zoekt_index`/`brc_10m` | `run_bench.py` & `run_subsystems.py` | `bytes_push` 19.75x、`vec_sort_u64` 8.24x、`map_insert_u64` 9.37x、`zoekt_build` 2.55x        | 全组耗时 `<= 1.06x` Blood；RSS `<= 1.50x`                 |
+| **`BT-17`**             | 循环 scratch rewind + 分级线程本地 Slab（`32B/64B` 16KiB slab + `<=4KiB` 空闲链表）                  | `alloc_churn_mixed`、`map_insert_u64`、`nested_map_vec_mut`、`str_join`、`json_parse`；`zoekt_index`/`gzip_*`  | `run_bench.py` & `run_subsystems.py` | `map_insert_u64` 1318 vs 2.3 MiB、`alloc_churn_mixed` 710 vs 2.5 MiB、`zoekt_build` 649 MiB   | 峰值 RSS 压降至 Blood 同级（`<= 1.50x`）且耗时 `<= 1.06x` |
+| **`BT-18`**             | 全量 41 项 `BVR`+森林 + 5 组独立子系统套件常态化回归门                                               | 全部 `zray_bench/` 与 `subsystems/zray_sub/`                                                                   | 两脚本均带 `--assert-target`         | 全部 41+5 套件                                                                                | 全量过线且校验和/SHA-256 100% 一致                        |
+| **`BT-19`**             | 编译器自动列式 SoA 布局 + 业务可用扁平索引池 / 有界 LRU                                              | `rows/{particles,nbody,arena_alloc_20k,forest_lru,ast_enum_fold}.zx`                                           | `run_bench.py --group BT-19`         | `nbody` 1.25x、`ast_enum_fold` 1.29x                                                          | 全组 `<= 1.06x` Blood；RSS `<= 1.50x`                     |
+| **`BT-20`**             | 高阶链式流式融合（`.filter().map().reduce()` 单遍降级，消解中间数组分配）                            | `rows/closure_hof_chain.zx`                                                                                    | `run_bench.py --group BT-20`         | `3.777 ms` / `33.17 MiB` vs `0.663 ms` / `5.78 MiB`（5.70x）                                  | `<= 1.06x` Blood 且 RSS `<= 1.50x`                        |
+| **`BT-21`**             | `Map` 槽位原地更新与单次哈希 upsert/modify 降级（消解 `copy(existing)` + 二次探测）                  | `rows/{nested_map_vec_mut,map_count_words,interner_100k}.zx`；`subsystems/zray_sub/rows/brc_10m.zx`            | `run_bench.py` & `run_subsystems.py` | `nested_map_vec_mut` 5.77x（598 MiB）、`interner_100k` 17.93x、`brc_10m_single` 9.55x         | 全组 `<= 1.06x` Blood 且 RSS `<= 1.50x`                   |
+| **`BT-22`**             | 纯叶子计算/SIMD/解码函数自动 `inline`、死 `Allocator` 裁剪与循环不变 SIMD 查表常量提升               | `rows/{utf8_validate_16mb,hex_decode,str_to_u64}.zx`；`subsystems/zray_sub/rows/gzip_bench.zx`                 | `run_bench.py` & `run_subsystems.py` | `utf8_validate_16mb` 1.52x、`hex_decode` 2.75x、`str_to_u64` 2.22x、`gzip_dec_text` 3.29x     | 全组 `<= 1.06x` Blood 且 RSS `<= 1.50x`                   |
+| **`BT-23`**             | `std:simd` 硬件 SHA-256（`FEAT_SHA256`/`SHA-NI`）与 4-chunk 并行 NEON/AVX2 BLAKE3 原语               | `rows/{sha256_16mb,blake3_16mb}.zx`                                                                            | `run_bench.py --group BT-23`         | `sha256_16mb` `6.12x`（29.404 vs 4.802 ms）、`blake3_16mb` `1.74x`                            | 全组 `<= 1.06x` Blood 且 RSS `<= 1.50x`                   |
+| **`BT-24`**             | `parallelMap` 持久工作窃取线程池、每线程并发 Slab/Arena、`[][]T` 描述符循环零重建与 `__zx_pm_work_N` | `subsystems/zray_sub/rows/{tasks_par,tasks_par_nested,tasks_par_nested_row,brc_10m}.zx`                        | `run_subsystems.py --group BT-24`    | `tasks_par_packed` `1.20x` / `2.28x` RSS、`brc_10m_par` `4.70x`                               | 全组 `<= 1.06x` Blood 且 RSS `<= 1.50x`                   |
+| **`BT-25`**             | 只读零拷贝 `mmap`、ASCII 边界 `string.slice` 免检与 `std:csv`/`json`/`compress` 流式零物化           | `subsystems/zray_sub/rows/{brc_10m,csv_bench,json_ndjson_bench,gzip_bench}.zx`                                 | `run_subsystems.py --group BT-25`    | `brc_10m` 9.55x/4.70x、`csv_parse_18k` 2.86x/3.60x、`json_ndjson_64k` 2.31x、`gzip_dec` 3.29x | 全组 `<= 1.06x` Blood 且 RSS `<= 1.50x`                   |
 
 ---
 
-## 第一性原理防偏航原则（严禁头疼医头）
+## 生成 Zig 源码实证沉淀（关键子系统根因）
 
-实测发现的 9 类差距本质上只源于 **4 个编译器与运行时结构性问题**。后续推进任何 `BT-*` 优化时**严禁在基准 `.zx` 代码里写绕过技巧，也严禁给单个用例/单个模式打特判补丁**——必须从本质机制动手，让所有普通写法天然提速：
-
-1. **内存生命周期本质解法（`BT-17`）**：告别函数级单调 `Arena` 不回收，建立**逃逸分层 + 线性所有权确定性 Drop**——一切不逃出作用域/循环迭代的任意对象统走次级 Scratch 帧，线性独占值在覆写/离域时确定性 Drop 交还分级线程本地 Slab（`32B/64B` 16KiB slab + `<=4KiB` 空闲链表）。
-2. **中端统一规划与通用去中间化（`BT-12`/`BT-14`/`BT-15`/`BT-19`/`BT-20`）**：补齐**统一值表示与 ABI 规划器**（24B SSO + 48-bit niche + 紧凑联合 + `<=16B` 寄存器 ABI + 纯函数裁剪死 `Allocator` + 封闭作用域自动 SoA）、**全函数静态边界/溢出证明器**以及**通用单消费流式去中间化 Deforestation**（涵盖任意生产者-消费者序列融合及模板空段裁剪，而非写死单个链式组合）。
-3. **路径级线性独占穿透（`BT-10` + `BT-21`）**：把独占所有权从变量根级别下推到 `a[i].f` 与 `Map` 槽位 `m[k]`，消除读取整行重装写回和同键二次哈希+整桶 `copy`。
-4. **内建原语渐近复杂度与硬件对齐（`BT-16` + `BT-13`）**：真 `O(1)` `Map.delete`、`& bucket_mask`、整数/短键快哈希、控表与数据 `64 B` 对齐、`<=16` 小表快路径、内联 `push` + 整数 `O(N)` 基数排序，再在此底座上落地 64×64 稀疏森林与 `O(1)` 有界 LRU。
-
----
-
-## 生成 Zig 源码核查沉淀（实证明细）
-
-1. **`vec_sum_i64` 为何慢 `2.74x`**：哪怕 `lim = min(n, words.len)` 且是 `--optimize fast`，循环体里每一步仍生成 `if (i >= words.len) return error.IndexOutOfBounds`，潜在早期异常出口直接阻止 LLVM 自动向量化和展开。
-2. **`vec_sort_u64` 为何慢 `8.24x` 而 `vec_sort_str` 更快**：`u64[].sort()` 降级成了比较排序 `std.mem.sortUnstable(u64, ..., zx_compare_5)`，而 Blood 对 `u64` 走 `O(N)` 8-bit MSD 基数排序（32 以内切插入排序）。
-3. **`closure_hof_chain` 为何慢 `5.70x`**：`filter -> map -> reduce` 在 `closure_hof_chain.zig` 里严格物化成了三个独立 `while` 循环和两次中间堆分配（`noinline reserveExclusive`），3 倍 L3 访存带宽。
-4. **`nested_map_vec_mut` 为何内存爆到 `597.6 MiB`（`81x`）与 `map_count_words` 慢 `9.68x`**：每次 `m.get(k)` + `copy(existing)` + `m.set(k, v)` 都要跑两次 `Wyhash`、两次 `@rem` 取模除法，还整份克隆旧数组留在 Arena 里。
-5. **`u64_to_str` 为何慢 `3.40x`**：虽已走迭代微 arena `rewindRetainingCapacity`（RSS 对齐 32.5 MiB），但单参数模板 `` `${x}` `` 依然调用了三切片 `std.mem.concat(allocator, u8, { "", digits, "" })`，多走一次堆分发拷贝与 vtable 虚调用。
-6. **`map_insert_u64` 为何慢 `9.37x` 且占 `1,318 MiB` RSS（Blood 仅 `2.34 MiB`）**：函数级 Arena 从不回收死去的短期局部哈希表，叠加上每次 `set` 的 `@rem` 取模、通用 `Wyhash` 和三指针分离扩容。
-7. **`fails_propagate` 为何慢 `3.30x`**：递归函数每层按值传 `24 B` 输入结构体（超过 ARM64 `16 B` 寄存器上限走栈传递）并附带未使用的 `std.mem.Allocator` 胖指针。
+1. **`zoekt_q8`（`@@` 全扫 `2,459 us` vs `390 us` = `6.30x`）**：尽管 Zoekt 中位查询 `4.13 us` 已反超 Blood `8.77 us`，但 `zoekt_search.zig:1126` 显示 `scanExact(..., hits0)` 被当成借用参数，在 `8,192` 个文档的循环内每次调用 `zx.copy(hits0)` 克隆全量命中列表导致 `O(D×H)` 二次方拷移（属 `BT-10` 跨私有函数线性独占透传缺陷）。
+2. **`tasks_par_packed` / `tasks_par_nested` / `brc_10m_par`（`parallelMap` 运行时与代码生成）**：`tasks_par.zig:1520-1695` 每次调用现场创建并销毁多达 32 个 OS 线程，所有 worker 通过单把自旋锁 `SyncedAllocator` 争抢调用方单调 Arena（造成 `2.28x` RSS 与锁争抢）；`brc_10m.zig:60-89` 迭代 `[][]T` 每步重分配外层描述符数组；同一 `.zx` 含 2 个或嵌套 `.parallelMap` 时均生成重名 `fn __zx_pm_work_1` 致编译失败（`BT-24`）。
+3. **`brc_10m`（`374.3` vs `39.2 ms` = `9.55x`；并行 `65.8` vs `14.0 ms` = `4.70x`）**：`fs.readText` 整文件拷入堆并全量扫描 UTF-8（Blood 为 `32 MiB` 只读 `mmap`），热循环每行调用 `string.slice(pos, semi)` 触发 **2,000 万次** `InvalidUtf8Boundary` 字节检查，再叠 `Map<string, u64>` 的 `Wyhash` + `@rem` 取模（`BT-16`/`BT-21`/`BT-25`）。
+4. **`compress_gzip`（`gzip_dec_text` `3.29x`、`gzip_enc_bin` `1.78x`）**：`inflate/gzip.zx:14` 无视 RFC 1952 尾标 `ISIZE`（传 `size_hint: 0`）且 Arena 跨轮滞留 `6 × 1.13 MiB` 缓冲（`2.18x` RSS）；`block_fast.zx` 在 `dist < 16` 退化逐字节复制、`litlen_table[& 1023]` / `dist_table[& 511]` 均保留越界分支、`deflate` 每次循环下标查静态 LUT 亦带越界分支与 Arena 重分配（`BT-12`/`BT-17`/`BT-22`/`BT-25`）。
+5. **`csv_parse_18k`（`2.86x` / `3.60x` RSS）与 `json_ndjson_64k`（`2.31x`）**：`std:csv` 仅提供两阶段全量 DOM（分配 `indexes`/`fields`/`row_starts`/`unescape_buf` 约 `6 MB`，且强制折叠 `""` 丢失原始 span 长度）；`std:json/ondemand` 每行在调用方 Arena 分配独立 Stage-1 索引数组（`BT-17`/`BT-25`）；另查明聚合元素切片类型参数（`extractDomRec(members: JsonMember[])`）会触发编译器 `visits.zig:466` `ownership body visit failed: IndexOutOfBounds`。
+6. **`sha256_16mb`（`6.12x`）、`blake3_16mb`（`1.74x`）、`utf8_validate_16mb`（`1.52x`）、`hex_decode`（`2.75x`）**：`std:crypto.sha256` 跑软件标量 64 轮并按值传 112B 上下文，`std:simd` 缺硬件 SHA-256 与 4 块并行 BLAKE3 原语（`BT-23`）；`checkUtf8` 与 `nibbles` 未标 `inline` 且经 `*const` 传帧，导致循环每 64B 重复重建多份 `Vec<u8, 16>` 查表常量（`BT-22`）。

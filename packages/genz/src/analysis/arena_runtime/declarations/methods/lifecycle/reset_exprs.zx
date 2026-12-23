@@ -49,13 +49,7 @@ export default function (in: Input): Output {
     const sym = in.symbols
     const header_expr = headerConst(in)
 
-    const align_type = stdPath({
-        state: header_expr.state,
-        parts: [
-            "mem",
-            "Alignment"
-        ]
-    })
+    const align_type = stdPath({ state: header_expr.state, parts: ["mem", "Alignment"] })
 
     const chunk_align = methodCall({
         state: align_type.state,
@@ -116,10 +110,7 @@ export default function (in: Input): Output {
         right: sym.null_val
     })
 
-    const unwrap_cur = optionalUnwrap({
-        state: cur_ne_null.state,
-        value: cur_id
-    })
+    const unwrap_cur = optionalUnwrap({ state: cur_ne_null.state, value: cur_id })
 
     const chunk_fields = fieldsOf({
         state: unwrap_cur.state,
@@ -151,10 +142,7 @@ export default function (in: Input): Output {
         right: sym.null_val
     })
 
-    const unwrap_prev = optionalUnwrap({
-        state: prev_ne_null.state,
-        value: prev_id
-    })
+    const unwrap_prev = optionalUnwrap({ state: prev_ne_null.state, value: prev_id })
 
     const prev_next = field({
         state: unwrap_prev.state,
@@ -169,10 +157,7 @@ export default function (in: Input): Output {
         right: sym.null_val
     })
 
-    const unwrap_drop = optionalUnwrap({
-        state: drop_ne_null.state,
-        value: drop_id
-    })
+    const unwrap_drop = optionalUnwrap({ state: drop_ne_null.state, value: drop_id })
 
     const doomed_fields = fieldsOf({
         state: unwrap_drop.state,
@@ -213,11 +198,7 @@ export default function (in: Input): Output {
         state: reset_base,
         target: self_child,
         member: "rawFree",
-        arguments: [
-            raw_slice.id,
-            chunk_align.id,
-            sym.zero
-        ]
+        arguments: [raw_slice.id, chunk_align.id, sym.zero]
     })
 
     return {

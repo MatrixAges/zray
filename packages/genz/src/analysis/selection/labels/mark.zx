@@ -8,16 +8,13 @@ import type { Mark as Input, Marked as Output } from "./model"
 
 export default function (in: Input): Output {
     const slots = match {
-        in.count * load_factor >= in.slots.length => grow(in.pick(
-            "expressions",
-            "slots"
-        )),
+        in.count * load_factor >= in.slots.length => grow(
+            in.pick("expressions", "slots")
+        ),
         _ => in.slots
     }
 
-    const position = loop({
-        position: integers.hash(in.key.value) % slots.length
-    }, {
+    const position = loop({ position: integers.hash(in.key.value) % slots.length }, {
         while: state => slots[state.position].is_not_zero && !matches({
             expressions: in.expressions,
             id: integers.narrow(slots[state.position] - 1),

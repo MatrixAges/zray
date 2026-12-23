@@ -8,10 +8,7 @@ import evalRow from "./copy_shallow_row"
 import type { Expressions as FullExpressions } from "core/expression_table/model"
 import type { LoopTarget, Syms } from "./copy_shallow_row"
 
-export type Input = {
-    table: FullExpressions,
-    target: LoopTarget
-}
+export type Input = { table: FullExpressions, target: LoopTarget }
 
 export type Output = bool
 
@@ -30,10 +27,7 @@ export default function (in: Input): Output {
             table.extra[base + 1],
             table.extra[base + 2]
         ],
-        tags: [
-            init_tag,
-            init_tag
-        ],
+        tags: [init_tag, init_tag],
         changed: false
     }
 
@@ -51,10 +45,7 @@ export default function (in: Input): Output {
                 changed: false,
                 valid: true,
                 tags: p.tags,
-                syms: {
-                    ...p.syms,
-                    changed: false
-                }
+                syms: { ...p.syms, changed: false }
             }, {
                 while: s => s.valid && s.row < table.kinds.length,
                 next: s => {
@@ -98,10 +89,7 @@ export default function (in: Input): Output {
             p.syms = step.syms
             p.pass += 1
         },
-        return: p => ({
-            valid: p.valid,
-            changed: p.changed
-        })
+        return: p => ({ valid: p.valid, changed: p.changed })
     })
 
     return done.valid && !done.changed
@@ -128,10 +116,7 @@ function recordSym(syms: Syms, sym: u32, tag: u8): Syms {
         return syms
     }
 
-    const hit = loop({
-        i: 0,
-        pos: none_id
-    }, {
+    const hit = loop({ i: 0, pos: none_id }, {
         while: s => s.pos == none_id && s.i < syms.ids.length,
         next: s => {
             if (syms.ids[s.i] == sym) {
@@ -157,25 +142,15 @@ function recordSym(syms: Syms, sym: u32, tag: u8): Syms {
         return syms
     }
 
-    return {
-        ids: syms.ids,
-        tags: syms.tags.with(hit, joined),
-        changed: true
-    }
+    return { ids: syms.ids, tags: syms.tags.with(hit, joined), changed: true }
 }
 
 function collectLoopRows(table: FullExpressions, cond: u32, body: u32): bool[] {
-    const work: u32[] = [
-        cond,
-        body
-    ]
+    const work: u32[] = [cond, body]
 
     const seen = table.kinds.map(k => false).value
 
-    return loop({
-        work,
-        seen
-    }, {
+    return loop({ work, seen }, {
         while: s => s.work.is_not_empty,
         next: s => {
             const top: u64 = s.work[s.work.length - 1]
@@ -185,18 +160,10 @@ function collectLoopRows(table: FullExpressions, cond: u32, body: u32): bool[] {
             if (top < table.kinds.length && !s.seen[top]) {
                 s.seen = s.seen.with(top, true)
 
-                s.work = loop({
-                    idx: 0,
-                    done: false,
-                    work: s.work
-                }, {
+                s.work = loop({ idx: 0, done: false, work: s.work }, {
                     while: c => !c.done,
                     next: c => {
-                        const item = child({
-                            table,
-                            id: top,
-                            index: c.idx
-                        })
+                        const item = child({ table, id: top, index: c.idx })
 
                         if (item.is_null) {
                             c.done = true
@@ -226,10 +193,7 @@ function bindRowSyms(req: {
     const count: u64 = table.rhs[row]
 
     if (kind == ExpressionKind.Scope) {
-        return loop({
-            k: 0,
-            syms
-        }, {
+        return loop({ k: 0, syms }, {
             while: b => b.k < count,
             next: b => {
                 b.syms = recordSym(
@@ -244,10 +208,7 @@ function bindRowSyms(req: {
     }
 
     if (kind == ExpressionKind.UnionMatch && tags[table.extra[first]].is_not_zero) {
-        return loop({
-            k: 0,
-            syms
-        }, {
+        return loop({ k: 0, syms }, {
             while: u => u.k < count,
             next: u => {
                 u.syms = recordSym(

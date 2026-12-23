@@ -6,10 +6,7 @@
 
     <Call
         fn="function_reference"
-        in={[
-            $in.pending.active.cursor,
-            $in.emit
-        ]}
+        in={[$in.pending.active.cursor, $in.emit]}
     />
 
     <Call module="@/analysis/functions/requests/reference/apply" />
@@ -22,19 +19,13 @@
     <If on={$ctx.store_adapter_input.is_not_null}>
         <Call
             module="@/analysis/store/adapter/build"
-            in={{
-                ...$ctx.store_adapter_input,
-                emit: $ctx.apply.emit
-            }}
+            in={{ ...$ctx.store_adapter_input, emit: $ctx.apply.emit }}
         />
 
         <Task name="context_name" out={$ctx.name}>
             <Call
                 module="name"
-                in={{
-                    emit: $ctx.build.emit,
-                    kind: Label.Kind.Context
-                }}
+                in={{ emit: $ctx.build.emit, kind: Label.Kind.Context }}
             />
         </Task>
 
@@ -52,10 +43,7 @@
 
         <Call
             module="name"
-            in={{
-                emit: $ctx.run.emit,
-                kind: Label.Kind.Thread
-            }}
+            in={{ emit: $ctx.run.emit, kind: Label.Kind.Thread }}
         />
 
         <Call
@@ -72,10 +60,7 @@
         />
 
         <Return
-            value={{
-                emit: $ctx.name.emit,
-                cursor: $ctx.append_branch
-            }}
+            value={{ emit: $ctx.name.emit, cursor: $ctx.append_branch }}
         />
     </If>
 
@@ -93,10 +78,7 @@
 
     <Call
         module="name"
-        in={{
-            emit: $ctx.run.emit,
-            kind: Label.Kind.Thread
-        }}
+        in={{ emit: $ctx.run.emit, kind: Label.Kind.Thread }}
     />
 
     <Call
@@ -113,9 +95,6 @@
     />
 
     <Return
-        value={{
-            emit: $ctx.name.emit,
-            cursor: $ctx.append_branch
-        }}
+        value={{ emit: $ctx.name.emit, cursor: $ctx.append_branch }}
     />
 </Module>

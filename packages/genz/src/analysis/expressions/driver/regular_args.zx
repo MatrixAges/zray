@@ -283,11 +283,7 @@ export default function (in: Input): Output {
     }
 }
 
-function resolveCapTargetName(
-    seed_name: u8[]?,
-    state_symbol: u32,
-    names: u8[][]
-): u8[] {
+function resolveCapTargetName(seed_name: u8[]?, state_symbol: u32, names: u8[][]): u8[] {
     if (seed_name.is_not_null) {
         return seed_name
     }
@@ -311,10 +307,7 @@ function reverseStringAppends(
 
     const empty: ParallelStringAppendLoop[] = []
 
-    return loop({
-        idx: items.length,
-        out: empty
-    }, {
+    return loop({ idx: items.length, out: empty }, {
         while: s => s.idx.is_positive,
         next: s => {
             s.idx -= 1

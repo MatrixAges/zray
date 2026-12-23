@@ -4,10 +4,7 @@ import callback from "./callback"
 
 import type { Work } from "../model"
 
-export type Input = {
-    work: Work,
-    action: Action
-}
+export type Input = { work: Work, action: Action }
 
 export type Output = Work
 
@@ -19,15 +16,12 @@ export default function (in: Input): Output {
     if (in.action == Action.TransformSecond) {
         return callback({
             ...work,
-            frames.transforms: work.frames.transforms.with(position, {
-                ...frame,
-                second: work.value
-            })
+            frames.transforms: work.frames.transforms.with(
+                position,
+                { ...frame, second: work.value }
+            )
         })
     }
 
-    return {
-        ...work,
-        phase: Phase.Transform
-    }
+    return { ...work, phase: Phase.Transform }
 }

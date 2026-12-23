@@ -3,16 +3,9 @@ import { get } from "core/bytes/index"
 
 import type { Index } from "core/bytes/index"
 
-export type Input = {
-    imports: string[][],
-    variants: string[][],
-    index: Index
-}
+export type Input = { imports: string[][], variants: string[][], index: Index }
 
-export type Output = {
-    top_callees: u32[][],
-    top_variants: u8[][][]
-}
+export type Output = { top_callees: u32[][], top_variants: u8[][][] }
 
 export default function (in: Input): Output {
     const empty_callees: u32[][] = []
@@ -20,11 +13,7 @@ export default function (in: Input): Output {
     const empty_row_callees: u32[] = []
     const empty_row_variants: u8[][] = []
 
-    return loop({
-        row: 0,
-        top_callees: empty_callees,
-        top_variants: empty_variants
-    }, {
+    return loop({ row: 0, top_callees: empty_callees, top_variants: empty_variants }, {
         while: state => state.row < in.imports.length,
         next: state => {
             const row_imports = in.imports[state.row]

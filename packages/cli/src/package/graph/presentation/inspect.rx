@@ -5,10 +5,7 @@
 
     <Call
         fn="../../manifest/input/ops.readPackageFile"
-        in={[
-            $in,
-            4194304
-        ]}
+        in={[$in, 4194304]}
     />
 
     <If on={$ctx.readPackageFile.bytes.is_not_null}>
@@ -17,33 +14,21 @@
         <If on={$ctx.parse_bytes.data.is_not_null}>
             <Call
                 fn="../../manifest/presentation/render"
-                in={{
-                    manifest: $ctx.parse_bytes.data,
-                    indent: ""
-                }}
+                in={{ manifest: $ctx.parse_bytes.data, indent: "" }}
             />
 
             <Return
-                value={{
-                    row_count: 0,
-                    body: `${$ctx.render}\n`
-                }}
+                value={{ row_count: 0, body: `${$ctx.render}\n` }}
             />
         </If>
 
         <Call
             fn="../../manifest/input/diagnostic"
-            in={{
-                path: $in,
-                detail: $ctx.parse_bytes.diagnostic
-            }}
+            in={{ path: $in, detail: $ctx.parse_bytes.diagnostic }}
         />
 
         <Return
-            value={{
-                row_count: 0,
-                diagnostic: $ctx.diagnostic
-            }}
+            value={{ row_count: 0, diagnostic: $ctx.diagnostic }}
         />
     </If>
 

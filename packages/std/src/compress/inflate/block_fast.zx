@@ -132,9 +132,7 @@ export default function inflateBlockFast(in: Input): Output {
                             f.bitbuf = f.bitbuf >> (clen_sub & 63)
                             f.bitsleft -= clen_sub
                         } else if ((resolved & huffdec_exceptional).is_not_zero) {
-                            if ((
-                                resolved & huffdec_end_of_block
-                            ).is_not_zero) {
+                            if ((resolved & huffdec_end_of_block).is_not_zero) {
                                 const clen_eob: u64 = resolved & 63
 
                                 f.bitbuf = f.bitbuf >> (clen_eob & 63)
@@ -203,9 +201,7 @@ export default function inflateBlockFast(in: Input): Output {
                                                 )
 
                                                 m.out =
-                                                    m.out.appendSliceAssumeCapacity(
-                                                        chunk
-                                                    )
+                                                    m.out.appendSliceAssumeCapacity(chunk)
                                             },
                                             return: m => m.out
                                         })
@@ -218,9 +214,7 @@ export default function inflateBlockFast(in: Input): Output {
                                             while: m => m.out.length < target,
                                             next: m => {
                                                 m.out =
-                                                    m.out.appendSliceAssumeCapacity(
-                                                        fill
-                                                    )
+                                                    m.out.appendSliceAssumeCapacity(fill)
                                             },
                                             return: m => m.out
                                         })
@@ -250,16 +244,12 @@ export default function inflateBlockFast(in: Input): Output {
                                                 )
 
                                                 m.out =
-                                                    m.out.appendSliceAssumeCapacity(
-                                                        chunk
-                                                    )
+                                                    m.out.appendSliceAssumeCapacity(chunk)
                                             },
                                             return: m => m.out
                                         })
 
-                                        f.out = copied.assumeCapacitySlice(
-                                            target
-                                        )
+                                        f.out = copied.assumeCapacitySlice(target)
                                     }
                                 }
                             }

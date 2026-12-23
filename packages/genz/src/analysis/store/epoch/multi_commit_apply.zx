@@ -27,15 +27,17 @@ export default function (in: Input): Output {
     const s0 = emitMulti(emitSingle(in))
     const any_t = primitive({ state: s0.context, value: P.Anytype })
 
-    const arena_t = standardField(
-        { state: any_t.state, path: [heap_name, arena_allocator_name] }
-    )
+    const arena_t = standardField({
+        state: any_t.state,
+        path: [heap_name, arena_allocator_name]
+    })
 
     const arena_ptr = pointer({ state: arena_t.state, value: arena_t.id })
 
-    const s_ret = fallibleType(
-        { state: { ...s0, context: arena_ptr.state }, payload: s0.unit }
-    )
+    const s_ret = fallibleType({
+        state: { ...s0, context: arena_ptr.state },
+        payload: s0.unit
+    })
 
     const scr_id = identifier({ state: s_ret.state.context, name: "scratch" })
     const req_id = identifier({ state: scr_id.state, name: "zx_request" })

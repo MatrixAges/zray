@@ -23,11 +23,7 @@ export default function (in: Input): Output {
                     default_value: ".",
                     description: "Source files, directories, or pkg.yaml"
                 },
-                {
-                    name: "extra-paths",
-                    kind: OptionKind.StringList,
-                    hidden: true
-                },
+                { name: "extra-paths", kind: OptionKind.StringList, hidden: true },
                 {
                     name: "semantic",
                     kind: OptionKind.Flag,
@@ -99,26 +95,11 @@ export default function (in: Input): Output {
                 }
             ],
             rules: [
-                OptionRule.Conflicts({
-                    left: "no-comments",
-                    right: "allow-comments"
-                }),
-                OptionRule.Requires({
-                    option: "project",
-                    dependency: "semantic"
-                }),
-                OptionRule.Conflicts({
-                    left: "semantic",
-                    right: "kind"
-                }),
-                OptionRule.Conflicts({
-                    left: "workspace",
-                    right: "project"
-                }),
-                OptionRule.Conflicts({
-                    left: "workspace",
-                    right: "kind"
-                }),
+                OptionRule.Conflicts({ left: "no-comments", right: "allow-comments" }),
+                OptionRule.Requires({ option: "project", dependency: "semantic" }),
+                OptionRule.Conflicts({ left: "semantic", right: "kind" }),
+                OptionRule.Conflicts({ left: "workspace", right: "project" }),
+                OptionRule.Conflicts({ left: "workspace", right: "kind" }),
                 OptionRule.Requires({
                     option: "fail-on-findings",
                     dependency: "report-unreferenced"

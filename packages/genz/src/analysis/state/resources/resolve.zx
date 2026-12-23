@@ -8,10 +8,7 @@ import { Resource } from "./model"
 import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Plan } from "../conversion/spec"
 
-export type Input = {
-    state: EmitState,
-    plan: Plan
-}
+export type Input = { state: EmitState, plan: Plan }
 
 export type Output = {
     state: EmitState,
@@ -58,26 +55,15 @@ export default function (in: Input): Output {
                 has_origin
             })
 
-            const layout_res = resolve({
-                state: state.emit,
-                id,
-                kind: resource.layout
-            })
+            const layout_res = resolve({ state: state.emit, id, kind: resource.layout })
 
             const target_res = match resource.target {
                 Resource.None => layout_res,
-                _ => resolve({
-                    state: layout_res.state,
-                    id,
-                    kind: resource.target
-                }),
+                _ => resolve({ state: layout_res.state, id, kind: resource.target }),
             }
 
             const element_res = match resource.element {
-                Resource.None => {
-                    state: target_res.state,
-                    id: 0
-                },
+                Resource.None => { state: target_res.state, id: 0 },
                 _ => resolve({
                     state: target_res.state,
                     id: table.first[type_index],
@@ -86,19 +72,12 @@ export default function (in: Input): Output {
             }
 
             if (resource.origin) {
-                const origin = describeOrigin({
-                    types: table,
-                    id
-                })
+                const origin = describeOrigin({ types: table, id })
 
                 if (origin.owned) {
                     const retained = appendPublication({
                         log: element_res.state.log,
-                        publication: {
-                            fresh_name: {
-                                text: origin.name
-                            }
-                        }
+                        publication: { fresh_name: { text: origin.name } }
                     })
 
                     state.emit = {

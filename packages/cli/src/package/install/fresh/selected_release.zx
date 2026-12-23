@@ -4,11 +4,7 @@ import { Status } from "../model"
 import type { SelectedRelease } from "../../../package_rules/registry/model"
 import type { Advance as Output, Scan } from "./model"
 
-export type Input = {
-    scan: Scan,
-    name: string,
-    selected: SelectedRelease
-}
+export type Input = { scan: Scan, name: string, selected: SelectedRelease }
 
 export default function (in: Input): Output {
     const { scan, name, selected } = in
@@ -16,13 +12,7 @@ export default function (in: Input): Output {
     const value = selected.value
 
     if (value.is_not_null && selected.status == Registry.Valid) {
-        return {
-            ...scan.omit("pending"),
-            release: {
-                ...value,
-                name
-            }
-        }
+        return { ...scan.omit("pending"), release: { ...value, name } }
     }
 
     const status = match selected.status {
@@ -32,8 +22,5 @@ export default function (in: Input): Output {
         _ => Status.InvalidVersion
     }
 
-    return {
-        ...scan.omit("pending"),
-        status
-    }
+    return { ...scan.omit("pending"), status }
 }

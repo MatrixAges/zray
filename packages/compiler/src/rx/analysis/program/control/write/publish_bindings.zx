@@ -1,8 +1,4 @@
-export type Input = {
-    parallel_symbols: u32?[],
-    first: u32,
-    count: u32
-}
+export type Input = { parallel_symbols: u32?[], first: u32, count: u32 }
 
 export type Output = u32[]
 
@@ -13,10 +9,7 @@ export default function (in: Input): Output {
 
     const bindings: u32[] = []
 
-    return loop({
-        source: first,
-        bindings
-    }, {
+    return loop({ source: first, bindings }, {
         while: state => state.source < first + count,
         next: state => {
             const id = symbols[state.source]

@@ -46,9 +46,7 @@ export default function (in: Input): Output {
         tags: io.tags.push(ExpressionsKind.Field).value,
         offsets: io.offsets.push(fut_off).value,
         field_target: fut_ft,
-        field_name: io.field_name.push(
-            future_member.bytes
-        ).value
+        field_name: io.field_name.push(future_member.bytes).value
     }
 
     const [error_union_payload, eu_off] =
@@ -79,8 +77,5 @@ export default function (in: Input): Output {
 
     const arguments: u32[] = [start + 3]
 
-    return {
-        ...call,
-        call_arguments: call.call_arguments.push(arguments).value
-    }
+    return { ...call, call_arguments: call.call_arguments.push(arguments).value }
 }

@@ -37,11 +37,7 @@ export default function (in: Input): Output {
         mark: 0
     }]
 
-    return loop({
-        work: start_work,
-        shadows: empty_str,
-        taints: empty_u64
-    }, {
+    return loop({ work: start_work, shadows: empty_str, taints: empty_u64 }, {
         while: st => st.work.is_not_empty,
         next: st => {
             const [rest, item] = st.work.pop()
@@ -120,17 +116,10 @@ export default function (in: Input): Output {
     })
 }
 
-function addLocalTaints(
-    taints: u64[],
-    locals: LocalEntry[],
-    name: string
-): u64[] {
+function addLocalTaints(taints: u64[], locals: LocalEntry[], name: string): u64[] {
     const empty_idx: u64? = null
 
-    const found = loop({
-        rem: locals.length,
-        idx: empty_idx
-    }, {
+    const found = loop({ rem: locals.length, idx: empty_idx }, {
         while: c => c.rem.is_positive && c.idx.is_null,
         next: c => {
             const p = c.rem - 1
@@ -150,10 +139,7 @@ function addLocalTaints(
 
     const src = locals[found].taints
 
-    return loop({
-        pos: 0,
-        out: copy(taints)
-    }, {
+    return loop({ pos: 0, out: copy(taints) }, {
         while: c => c.pos < src.length,
         next: c => {
             if (!c.out.includes(src[c.pos])) {

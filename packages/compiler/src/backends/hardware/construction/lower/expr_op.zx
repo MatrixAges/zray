@@ -52,11 +52,7 @@ export default function (in: Input): Output {
 
         if (tv.kind != ValueKind.Aggregate) {
             return {
-                st: {
-                    ...st,
-                    valid: false,
-                    message: "projection on non-aggregate"
-                },
+                st: { ...st, valid: false, message: "projection on non-aggregate" },
                 stack: rest_stack,
                 res_vals,
                 res_safes
@@ -213,10 +209,7 @@ export default function (in: Input): Output {
     })
 
     return {
-        st: {
-            ...mv.state,
-            builder: total.builder
-        },
+        st: { ...mv.state, builder: total.builder },
         stack: rest_stack,
         res_vals: res_vals.push(mv.value).value,
         res_safes: res_safes.push(total.id).value

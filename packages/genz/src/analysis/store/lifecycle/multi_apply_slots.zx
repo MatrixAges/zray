@@ -33,25 +33,18 @@ export type Input = {
     next_id: u32
 }
 
-export type Output = {
-    context: Context,
-    statements: Statements
-}
+export type Output = { context: Context, statements: Statements }
 
 export default function (in: Input): Output {
     const objects = in.objects
 
-    const root_t = identifier(
-        { state: in.context, name: published_root_type_name.bytes }
-    )
+    const root_t = identifier({ state: in.context, name: published_root_type_name.bytes })
 
-    const cells = field(
-        {
-            state: root_t.state,
-            target: in.self,
-            name: root_cells_field_name.bytes
-        }
-    )
+    const cells = field({
+        state: root_t.state,
+        target: in.self,
+        name: root_cells_field_name.bytes
+    })
 
     const rel = text({ state: cells.state, kind: K.EnumLiteral, value: "release" })
 
@@ -66,13 +59,11 @@ export default function (in: Input): Output {
         while: c => c.r < objects.root_count,
         next: c => {
             const rl = integer({ state: c.ctx, value: c.r })
-            const prev_r = subscript(
-                {
-                    state: rl.state,
-                    target: in.prev_roots,
-                    index: rl.id
-                }
-            )
+            const prev_r = subscript({
+                state: rl.state,
+                target: in.prev_roots,
+                index: rl.id
+            })
             const prev_d = dereference({ state: prev_r.state, value: prev_r.id })
             const nr_create = checked(invoke({
                 state: prev_d.state,
@@ -96,28 +87,18 @@ export default function (in: Input): Output {
                 next: k => {
                     if (objects.writable[k.i] && objects.roots[k.i] == c.r) {
                         const sn = name({ prefix: store_prefix.bytes, index: k.i })
-                        const dst_f = field(
-                            {
-                                state: k.ctx,
-                                target: nr_id.id,
-                                name: sn
-                            }
-                        )
-                        const src_f = field(
-                            {
-                                state: dst_f.state,
-                                target: in.next_id,
-                                name: sn
-                            }
-                        )
+                        const dst_f = field({ state: k.ctx, target: nr_id.id, name: sn })
+                        const src_f = field({
+                            state: dst_f.state,
+                            target: in.next_id,
+                            name: sn
+                        })
                         k.ctx = src_f.state
-                        k.stmts = assignment(
-                            {
-                                state: k.stmts,
-                                target: dst_f.id,
-                                value: src_f.id
-                            }
-                        )
+                        k.stmts = assignment({
+                            state: k.stmts,
+                            target: dst_f.id,
+                            value: src_f.id
+                        })
                     }
                     k.i += 1
                 }
@@ -133,22 +114,20 @@ export default function (in: Input): Output {
         while: c => c.r < objects.root_count,
         next: c => {
             const rl = integer({ state: c.ctx, value: c.r })
-            const cell_r = subscript(
-                { state: rl.state, target: cells.id, index: rl.id }
-            )
+            const cell_r = subscript({ state: rl.state, target: cells.id, index: rl.id })
             const st_c = invoke({
                 state: cell_r.state,
                 target: cell_r.id,
                 path: [published_root_field_name, "store"],
-                arguments: [allocs.ids[c.r], rel.id]
+                arguments: [
+                    allocs.ids[c.r],
+                    rel.id
+                ]
             })
             c.ctx = st_c.state
             c.stmts = evaluate({ state: c.stmts, value: st_c.id, discard: false })
             c.r += 1
         },
-        return: c => ({
-            context: c.ctx,
-            statements: c.stmts
-        })
+        return: c => ({ context: c.ctx, statements: c.stmts })
     })
 }

@@ -47,20 +47,13 @@ export default function (in: Input): Output {
 
         const with_origins = source
             .push(",\n      \"template_origins\": ").value
-            .concat(
-                origins
-            ).value
+            .concat(origins).value
         const with_templates = with_origins
             .push(",\n      \"templates\": ").value
-            .concat(
-                templates
-            ).value
+            .concat(templates).value
 
         return with_templates.push("\n    }").value
     }).value
 
-    return array({
-        rows,
-        indent: "  "
-    })
+    return array({ rows, indent: "  " })
 }

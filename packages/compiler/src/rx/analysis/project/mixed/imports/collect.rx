@@ -19,44 +19,27 @@
         <If on={$in.rows.exported}>
             <Call
                 fn="publish"
-                in={[
-                    $ctx.bind,
-                    $in.rows,
-                    $in.published
-                ]}
+                in={[$ctx.bind, $in.rows, $in.published]}
             />
 
             <Return
-                value={{
-                    functions: $in.functions,
-                    published: $ctx.publish
-                }}
+                value={{ functions: $in.functions, published: $ctx.publish }}
             />
 
             <Else>
                 <Call
                     fn="publish"
-                    in={[
-                        $ctx.bind,
-                        $in.rows,
-                        $in.functions
-                    ]}
+                    in={[$ctx.bind, $in.rows, $in.functions]}
                 />
 
                 <Return
-                    value={{
-                        functions: $ctx.publish,
-                        published: $in.published
-                    }}
+                    value={{ functions: $ctx.publish, published: $in.published }}
                 />
             </Else>
         </If>
     </If>
 
     <Return
-        value={{
-            functions: $in.functions,
-            published: $in.published
-        }}
+        value={{ functions: $in.functions, published: $in.published }}
     />
 </Module>

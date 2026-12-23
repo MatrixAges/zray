@@ -7,15 +7,9 @@ import type { StateConversion } from "ast_rows"
 import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Existing } from "./model"
 
-export type Input = Existing & {
-    emit: EmitState,
-    value: u32
-}
+export type Input = Existing & { emit: EmitState, value: u32 }
 
-export type Output = {
-    emit: EmitState,
-    conversion: StateConversion
-}
+export type Output = { emit: EmitState, conversion: StateConversion }
 
 export default function (in: Input): Output {
     const { emit, type_id, state_active, queries, value } = in
@@ -24,14 +18,7 @@ export default function (in: Input): Output {
         value: queries[type_id],
         property: Property.Represented
     })) {
-        return {
-            emit,
-            conversion: {
-                root: value,
-                parts: [],
-                last: 0
-            }
-        }
+        return { emit, conversion: { root: value, parts: [], last: 0 } }
     }
 
     const res = convertStateValue({
@@ -43,8 +30,5 @@ export default function (in: Input): Output {
         ownership: null
     })
 
-    return {
-        emit: res.state,
-        conversion: res.conversion
-    }
+    return { emit: res.state, conversion: res.conversion }
 }

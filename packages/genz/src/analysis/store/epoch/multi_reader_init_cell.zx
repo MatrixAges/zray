@@ -50,31 +50,26 @@ export default function (in: Input): Output {
     const nil = nullValue(yes.state)
     const empty = emptyObject(nil.state)
 
-    const max_slots = identifier(
-        { state: empty.state, name: max_reader_slots_name.bytes }
-    )
+    const max_slots = identifier({
+        state: empty.state,
+        name: max_reader_slots_name.bytes
+    })
 
     const r_id = identifier({ state: max_slots.state, name: "r" })
     const i_id = identifier({ state: r_id.state, name: "i" })
 
-    const arena_f = field(
-        { state: i_id.state, target: in.self, name: arena_name.bytes }
-    )
+    const arena_f = field({ state: i_id.state, target: in.self, name: arena_name.bytes })
 
-    const child_a = field(
-        {
-            state: arena_f.state,
-            target: arena_f.id,
-            name: child_allocator_name.bytes
-        }
-    )
+    const child_a = field({
+        state: arena_f.state,
+        target: arena_f.id,
+        name: child_allocator_name.bytes
+    })
 
-    const arena_t = standardField(
-        {
-            state: child_a.state,
-            path: [heap_name, arena_allocator_name]
-        }
-    )
+    const arena_t = standardField({
+        state: child_a.state,
+        path: [heap_name, arena_allocator_name]
+    })
 
     const init_arena = invoke({
         state: arena_t.state,
@@ -97,23 +92,25 @@ export default function (in: Input): Output {
         arguments: [one.id]
     })
 
-    const cells = field(
-        {
-            state: init_ep.state,
-            target: in.self,
-            name: root_cells_field_name.bytes
-        }
-    )
+    const cells = field({
+        state: init_ep.state,
+        target: in.self,
+        name: root_cells_field_name.bytes
+    })
 
     const cell_r = subscript({ state: cells.state, target: cells.id, index: r_id.id })
 
-    const regs = field(
-        { state: cell_r.state, target: cell_r.id, name: regions_name.bytes }
-    )
+    const regs = field({
+        state: cell_r.state,
+        target: cell_r.id,
+        name: regions_name.bytes
+    })
 
-    const rslots = field(
-        { state: regs.state, target: cell_r.id, name: reader_slots_name.bytes }
-    )
+    const rslots = field({
+        state: regs.state,
+        target: cell_r.id,
+        name: reader_slots_name.bytes
+    })
 
     const rs_i = subscript({ state: rslots.state, target: rslots.id, index: i_id.id })
 
@@ -133,10 +130,7 @@ export default function (in: Input): Output {
 
     const reg0 = subscript({ state: i_next.state, target: regs.id, index: zero.id })
     const reg1 = subscript({ state: reg0.state, target: regs.id, index: one.id })
-
-    const w0 = assignment(
-        { state: in.statements, target: reg0.id, value: init_arena.id }
-    )
+    const w0 = assignment({ state: in.statements, target: reg0.id, value: init_arena.id })
 
     const w1 = assignment({ state: w0, target: reg1.id, value: init_arena.id })
 
@@ -183,9 +177,17 @@ export default function (in: Input): Output {
     const fin = loop({ ctx: reg1.state, stmts: lp_i.state, i: 0 }, {
         while: c => c.i < c_names.length,
         next: c => {
-            const f = field({ state: c.ctx, target: cell_r.id, name: c_names[c.i] })
+            const f = field({
+                state: c.ctx,
+                target: cell_r.id,
+                name: c_names[c.i]
+            })
             c.ctx = f.state
-            c.stmts = assignment({ state: c.stmts, target: f.id, value: c_vals[c.i] })
+            c.stmts = assignment({
+                state: c.stmts,
+                target: f.id,
+                value: c_vals[c.i]
+            })
             c.i += 1
         }
     })

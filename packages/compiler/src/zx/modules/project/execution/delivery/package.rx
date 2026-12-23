@@ -72,19 +72,12 @@
 
     <Call
         fn="../../target/select"
-        in={{
-            specifiers: $in.packages,
-            name: $in.file.path,
-            check_duplicates: true
-        }}
+        in={{ specifiers: $in.packages, name: $in.file.path, check_duplicates: true }}
     />
 
     <If on={$ctx.select.first.is_not_null && !$ctx.select.duplicate}>
         <Return
-            value={{
-                read_package: $ctx.select.first,
-                native: false
-            }}
+            value={{ read_package: $ctx.select.first, native: false }}
         />
     </If>
 

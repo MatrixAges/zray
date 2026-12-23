@@ -24,10 +24,7 @@ export default function (in: Input): Output {
         index: in.state.source.pos
     })
 
-    const qt = integer({
-        state: ch0.state,
-        value: byte_quote
-    })
+    const qt = integer({ state: ch0.state, value: byte_quote })
 
     const is_qt = binary({
         state: qt.state,
@@ -50,19 +47,12 @@ export default function (in: Input): Output {
         value: str_res.value
     })
 
-    const set_hf = assignment({
-        state: set_sl,
-        target: in.hf_id,
-        value: in.true_lit
-    })
+    const set_hf = assignment({ state: set_sl, target: in.hf_id, value: in.true_lit })
 
     const qt_cl = close(set_hf)
 
     const scan_done = scanUnquoted({
-        state: {
-            ...str_res.state,
-            statements: qt_cl.state
-        },
+        state: { ...str_res.state, statements: qt_cl.state },
         sl_id: in.sl_id,
         hf_id: in.hf_id
     })
@@ -70,10 +60,7 @@ export default function (in: Input): Output {
     return {
         ...scan_done,
         statements: elseBranch({
-            scope: {
-                ...qt_sc,
-                state: scan_done.statements
-            },
+            scope: { ...qt_sc, state: scan_done.statements },
             condition: is_qt.id,
             yes_first: qt_cl.first,
             yes_count: qt_cl.count

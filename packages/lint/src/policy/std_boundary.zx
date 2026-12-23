@@ -14,10 +14,7 @@ export type Output = Finding[]
 export default function (in: Input): Output {
     const empty: Finding[] = []
 
-    return loop({
-        pos: 0,
-        items: empty
-    }, {
+    return loop({ pos: 0, items: empty }, {
         while: state => state.pos < in.length,
         next: state => {
             const start = state.pos
@@ -40,10 +37,7 @@ export default function (in: Input): Output {
                 const ident = in.slice(start, end)
 
                 if (forbidden(ident)) {
-                    const position = locate({
-                        source: in,
-                        offset: start
-                    })
+                    const position = locate({ source: in, offset: start })
 
                     state.items = state.items.push({
                         ...position,
@@ -65,10 +59,7 @@ export default function (in: Input): Output {
 }
 
 function skipQuote(source: u8[], start: u64): u64 {
-    return loop({
-        pos: start + 1,
-        done: false
-    }, {
+    return loop({ pos: start + 1, done: false }, {
         while: state => !state.done && state.pos < source.length,
         next: state => {
             const ch = source[state.pos]

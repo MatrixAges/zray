@@ -11,35 +11,18 @@ export type Output = State
 export default function (in: Input): Output {
     const syms = in.symbols
 
-    const a_id = identifier({
-        state: in.context,
-        name: "a"
-    })
-
-    const b_id = identifier({
-        state: a_id.state,
-        name: "b"
-    })
+    const a_id = identifier({ state: in.context, name: "a" })
+    const b_id = identifier({ state: a_id.state, name: "b" })
 
     const call_eql = callId({
-        state: {
-            ...in,
-            context: b_id.state,
-            valid: in.valid && b_id.state.valid
-        },
+        state: { ...in, context: b_id.state, valid: in.valid && b_id.state.valid },
         name: "eqlAny",
-        arguments: [
-            a_id.id,
-            b_id.id
-        ]
+        arguments: [a_id.id, b_id.id]
     })
 
     const body_start = stmtPos(call_eql.state)
 
-    const body_ctx = result({
-        state: call_eql.state.context,
-        value: call_eql.id
-    })
+    const body_ctx = result({ state: call_eql.state.context, value: call_eql.id })
 
     const s_body: State = {
         ...call_eql.state,
@@ -50,16 +33,7 @@ export default function (in: Input): Output {
     return addFn({
         state: s_body,
         name: "eqlKey",
-        params: [
-            {
-                name: "a",
-                value: syms.k
-            },
-            {
-                name: "b",
-                value: syms.k
-            }
-        ],
+        params: [{ name: "a", value: syms.k }, { name: "b", value: syms.k }],
         return_type: syms.bool_prim,
         body_start,
         body_count: stmtPos(s_body) - body_start,

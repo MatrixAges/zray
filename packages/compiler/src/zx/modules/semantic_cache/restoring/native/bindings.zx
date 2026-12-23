@@ -16,11 +16,7 @@ import type { Declaration } from "./model"
 
 export type Rows = BindingColumns
 
-export type Input = {
-    signatures: Table,
-    imports: Rows,
-    declaration: Declaration
-}
+export type Input = { signatures: Table, imports: Rows, declaration: Declaration }
 
 export type Output = bool
 
@@ -35,17 +31,11 @@ export default function (in: Input): Output {
 
     const ports = imports.omit("name", "namespace")
 
-    const valid_functions = loop({
-        index: 0,
-        valid: true
-    }, {
+    const valid_functions = loop({ index: 0, valid: true }, {
         while: current => current.valid && current.index < count,
         next: current => {
             const index = current.index
-            const binding = readPorts({
-                source: ports,
-                row: index
-            })
+            const binding = readPorts({ source: ports, row: index })
 
             const ext_slot = signatures.externals[index]
             const namespace = declaration.namespace
@@ -128,17 +118,11 @@ export default function (in: Input): Output {
         return valid_functions
     }
 
-    return loop({
-        index: count,
-        valid: true
-    }, {
+    return loop({ index: count, valid: true }, {
         while: current => current.valid && current.index < imports.count,
         next: current => {
             const index = current.index
-            const binding = readPorts({
-                source: ports,
-                row: index
-            })
+            const binding = readPorts({ source: ports, row: index })
             const op = binding.intrinsic
             const ns = memory.readTextColumn(imports.namespace, index, true)
             const name = memory.readTextColumn(imports.name, index, false).or_empty
@@ -157,10 +141,7 @@ export default function (in: Input): Output {
             } else {
                 const expected = match {
                     op.is_null => null,
-                    _ => lookupState({
-                        specifier: declaration.specifier,
-                        name
-                    })
+                    _ => lookupState({ specifier: declaration.specifier, name })
                 }
 
                 current.valid = (

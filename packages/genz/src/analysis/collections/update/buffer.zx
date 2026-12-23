@@ -42,9 +42,11 @@ export default function (in: Input): Output {
 
     const transfer = eligible({ ...query, slot: 0, plane: null })
 
-    const guarded = in.represented && eligible(
-        { ...query, slot: 0, plane: loop_reuse_plane }
-    )
+    const guarded = in.represented && eligible({
+        ...query,
+        slot: 0,
+        plane: loop_reuse_plane
+    })
 
     const heap_index = in.table.kinds.length + in.target
     const heap = heap_index < in.store_backed.length && in.store_backed[heap_index]

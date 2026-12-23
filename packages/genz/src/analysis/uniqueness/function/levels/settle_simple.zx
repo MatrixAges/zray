@@ -49,10 +49,7 @@ export default function (in: Input): Output {
                     const slot = integers.narrow(item.slot)
                     const previous = item.carried_values[item.slot]
 
-                    if (
-                        slots_scope.first ||
-                            previous != Knowledge.Deferred
-                    ) {
+                    if (slots_scope.first || previous != Knowledge.Deferred) {
                         const before = queryReuse({
                             context: slots_scope.context,
                             state: {
@@ -81,15 +78,9 @@ export default function (in: Input): Output {
                             value: before_value
                         })
 
-                        const after_start = meet({
-                            left: previous,
-                            right: start
-                        })
+                        const after_start = meet({ left: previous, right: start })
 
-                        if (
-                            !slots_scope.first &&
-                                after_start == Knowledge.Deferred
-                        ) {
+                        if (!slots_scope.first && after_start == Knowledge.Deferred) {
                             item.known = before.known
                             item.reads = before.reads
                             item.frames = before.frames
@@ -115,10 +106,7 @@ export default function (in: Input): Output {
                                 }
                             })
 
-                            const next = meet({
-                                left: after_start,
-                                right: body.value
-                            })
+                            const next = meet({ left: after_start, right: body.value })
 
                             item.known = body.known
                             item.reads = body.reads
@@ -149,11 +137,7 @@ export default function (in: Input): Output {
 
     return {
         known: result.known,
-        carried: {
-            owners,
-            offsets,
-            values: result.carried_values
-        },
+        carried: { owners, offsets, values: result.carried_values },
         reads: result.reads
     }
 }

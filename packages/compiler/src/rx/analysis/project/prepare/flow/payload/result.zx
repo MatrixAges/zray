@@ -8,10 +8,7 @@ import type { Input, Result as Output } from "./model"
 export default function (in: Input): Output {
     const { tree, event } = in
 
-    const source = node([
-        tree,
-        event.slot
-    ])
+    const source = node([tree, event.slot])
 
     const implicit = event.implicit_item
 
@@ -21,8 +18,5 @@ export default function (in: Input): Output {
         key: implicit.is_null ? result_value : task_out
     })
 
-    return {
-        row: implicit ?? event.item,
-        attribute: value.or_empty
-    }
+    return { row: implicit ?? event.item, attribute: value.or_empty }
 }

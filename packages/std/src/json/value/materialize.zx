@@ -6,11 +6,7 @@ import type { Source as Input } from "./parse_node"
 export type Output = JsonValue
 
 export default function materialize(in: Input): Output {
-    const root = parseNode({
-        source: in,
-        pos: 0,
-        depth: 0
-    })
+    const root = parseNode({ source: in, pos: 0, depth: 0 })
 
     if (root.next != in.count) {
         throw error.UnexpectedToken

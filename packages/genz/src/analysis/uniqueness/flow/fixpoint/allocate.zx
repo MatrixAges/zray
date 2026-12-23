@@ -1,16 +1,9 @@
 import type { Graph as Output } from "./model"
 
-export type Input = {
-    first: u64[],
-    count: u64
-}
+export type Input = { first: u64[], count: u64 }
 
 export default function (in: Input): Output {
-    const prefix = loop({
-        row: 0,
-        total: 0,
-        first: in.first
-    }, {
+    const prefix = loop({ row: 0, total: 0, first: in.first }, {
         while: state => state.row <= in.count,
         next: state => {
             if (state.row < in.count) {
@@ -21,19 +14,13 @@ export default function (in: Input): Output {
             }
             state.row += 1
         },
-        return: state => ({
-            total: state.total,
-            first: state.first
-        })
+        return: state => ({ total: state.total, first: state.first })
     })
 
     const empty: u32[] = []
     const zero: u32 = 0
 
-    const items = loop({
-        row: 0,
-        values: empty
-    }, {
+    const items = loop({ row: 0, values: empty }, {
         while: state => state.row < prefix.total,
         next: state => {
             state.values = state.values.push(zero).value
@@ -42,8 +29,5 @@ export default function (in: Input): Output {
         return: state => state.values
     })
 
-    return {
-        first: prefix.first,
-        items
-    }
+    return { first: prefix.first, items }
 }

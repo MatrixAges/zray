@@ -37,16 +37,9 @@ export default function (in: Input): Output {
 
     const parents = order.graph.repeated.parent
 
-    const base_nested = nestedScopes({
-        available,
-        repeated,
-        parents
-    })
+    const base_nested = nestedScopes({ available, repeated, parents })
 
-    const nested = loop({
-        nested: base_nested,
-        rep: 0
-    }, {
+    const nested = loop({ nested: base_nested, rep: 0 }, {
         while: state => state.rep < thread_reps.length,
         next: state => {
             if (thread_reps[state.rep]) {
@@ -74,11 +67,7 @@ export default function (in: Input): Output {
     const sites = available.map(enabled => none).value
     const iterations: u32[] = []
 
-    const selected = loop({
-        sites,
-        iterations,
-        row: 0
-    }, {
+    const selected = loop({ sites, iterations, row: 0 }, {
         while: current => current.row < available.length,
         next: current => {
             const repetition = repeated[current.row]
@@ -92,11 +81,7 @@ export default function (in: Input): Output {
                     const row: u64 = repetition
                     const owner = order.graph.repeated.owner[row]
 
-                    if (
-                        !current.iterations.some(
-                            iteration => iteration == owner
-                        )
-                    ) {
+                    if (!current.iterations.some(iteration => iteration == owner)) {
                         current.iterations = current.iterations.push(owner).value
                     }
                 }
@@ -106,20 +91,13 @@ export default function (in: Input): Output {
         }
     })
 
-    const all_iterations = loop({
-        iterations: selected.iterations,
-        rep: 0
-    }, {
+    const all_iterations = loop({ iterations: selected.iterations, rep: 0 }, {
         while: current => current.rep < thread_reps.length,
         next: current => {
             if (thread_reps[current.rep] && !nested[current.rep]) {
                 const owner = order.graph.repeated.owner[current.rep]
 
-                if (
-                    !current.iterations.some(
-                        iteration => iteration == owner
-                    )
-                ) {
+                if (!current.iterations.some(iteration => iteration == owner)) {
                     current.iterations = current.iterations.push(owner).value
                 }
             }

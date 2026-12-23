@@ -2,10 +2,7 @@ import key from "core/native_module_table/key"
 
 import type { Context } from "./model"
 
-export type Input = {
-    context: Context,
-    type_id: u64
-}
+export type Input = { context: Context, type_id: u64 }
 
 export type Output = string?
 
@@ -48,10 +45,7 @@ export default function (in: Input): Output {
             })
 
             if (binding.found) {
-                const identity = key({
-                    modules: current.modules,
-                    index: current.index
-                })
+                const identity = key({ modules: current.modules, index: current.index })
                 const previous = current.owner
 
                 current.valid = previous.is_null || previous == identity

@@ -59,36 +59,18 @@ export type Output = {
 export default function (in: Input): Output {
     const label = in.state.source.label
 
-    const n_ec = fresh({
-        state: in.state,
-        prefix: var_prefix
-    })
-
-    const n_ok = fresh({
-        state: n_ec.state,
-        prefix: var_prefix
-    })
-
-    const n_eb = fresh({
-        state: n_ok.state,
-        prefix: var_prefix
-    })
+    const n_ec = fresh({ state: in.state, prefix: var_prefix })
+    const n_ok = fresh({ state: n_ec.state, prefix: var_prefix })
+    const n_eb = fresh({ state: n_ok.state, prefix: var_prefix })
 
     const st0 = n_eb.state
 
     const bs_sc = open(st0.statements)
 
-    const bs_adv = assignment({
-        state: bs_sc.state,
-        target: in.p,
-        value: in.p_plus1
-    })
+    const bs_adv = assignment({ state: bs_sc.state, target: in.p, value: in.p_plus1 })
 
     const s_eof2 = failIf({
-        state: {
-            ...st0,
-            statements: bs_adv
-        },
+        state: { ...st0, statements: bs_adv },
         condition: in.at_eof,
         error: err_eof
     })
@@ -99,20 +81,9 @@ export default function (in: Input): Output {
         index: in.p
     })
 
-    const ec_id = identifier({
-        state: ec_expr.state,
-        name: n_ec.name
-    })
-
-    const ok_id = identifier({
-        state: ec_id.state,
-        name: n_ok.name
-    })
-
-    const eb_id = identifier({
-        state: ok_id.state,
-        name: n_eb.name
-    })
+    const ec_id = identifier({ state: ec_expr.state, name: n_ec.name })
+    const ok_id = identifier({ state: ec_id.state, name: n_ok.name })
+    const eb_id = identifier({ state: ok_id.state, name: n_eb.name })
 
     const s_ec = binding({
         state: s_eof2.statements,
@@ -159,11 +130,7 @@ export default function (in: Input): Output {
     ]
 
     const matched_simple = loop({
-        state: {
-            ...s_eof2,
-            context: eb_id.state,
-            statements: s_eb
-        },
+        state: { ...s_eof2, context: eb_id.state, statements: s_eb },
         idx: 0
     }, {
         while: cur => cur.idx < simple_keys.length,
@@ -183,26 +150,12 @@ export default function (in: Input): Output {
                 right: kl.id
             })
             const sc = open(cur.state.statements)
-            const a1 = assignment({
-                state: sc.state,
-                target: eb_id.id,
-                value: vl.id
-            })
-            const a2 = assignment({
-                state: a1,
-                target: ok_id.id,
-                value: in.true_lit
-            })
+            const a1 = assignment({ state: sc.state, target: eb_id.id, value: vl.id })
+            const a2 = assignment({ state: a1, target: ok_id.id, value: in.true_lit })
             cur.state = {
                 ...cur.state,
                 context: eq.state,
-                statements: branch({
-                    scope: {
-                        ...sc,
-                        state: a2
-                    },
-                    condition: eq.id
-                })
+                statements: branch({ scope: { ...sc, state: a2 }, condition: eq.id })
             }
             cur.idx += 1
         },
@@ -212,10 +165,7 @@ export default function (in: Input): Output {
     const app_eb_raw = call({
         state: matched_simple.context,
         callee: in.app_fn,
-        arguments: [
-            st0.source.allocator,
-            eb_id.id
-        ],
+        arguments: [st0.source.allocator, eb_id.id],
         fallible: false
     })
 
@@ -226,10 +176,7 @@ export default function (in: Input): Output {
         error: err_oom
     })
 
-    const u_lit = integer({
-        state: app_eb.state,
-        value: byte_u
-    })
+    const u_lit = integer({ state: app_eb.state, value: byte_u })
 
     const is_u = binary({
         state: u_lit.state,
@@ -240,27 +187,15 @@ export default function (in: Input): Output {
 
     const ok_sc = open(matched_simple.statements)
 
-    const ok_s1 = evaluate({
-        state: ok_sc.state,
-        value: app_eb.id,
-        discard: false
-    })
+    const ok_s1 = evaluate({ state: ok_sc.state, value: app_eb.id, discard: false })
 
-    const ok_s2 = assignment({
-        state: ok_s1,
-        target: in.p,
-        value: in.p_plus1
-    })
+    const ok_s2 = assignment({ state: ok_s1, target: in.p, value: in.p_plus1 })
 
     const ok_cl = close(ok_s2)
     const u_sc = open(ok_cl.state)
 
     const u_done = stringUnicode({
-        state: {
-            ...matched_simple,
-            context: is_u.state,
-            statements: u_sc.state
-        },
+        state: { ...matched_simple, context: is_u.state, statements: u_sc.state },
         p: in.p,
         buf: in.buf
     })
@@ -268,28 +203,19 @@ export default function (in: Input): Output {
     const u_cl = close(u_done.statements)
 
     const bad_esc = fail({
-        state: {
-            ...u_done,
-            statements: u_cl.state
-        },
+        state: { ...u_done, statements: u_cl.state },
         error: err_syntax
     })
 
     const u_or_bad = elseBranch({
-        scope: {
-            ...u_sc,
-            state: bad_esc.statements
-        },
+        scope: { ...u_sc, state: bad_esc.statements },
         condition: is_u.id,
         yes_first: u_cl.first,
         yes_count: u_cl.count
     })
 
     const esc_done = elseBranch({
-        scope: {
-            ...ok_sc,
-            state: u_or_bad
-        },
+        scope: { ...ok_sc, state: u_or_bad },
         condition: ok_id.id,
         yes_first: ok_cl.first,
         yes_count: ok_cl.count
@@ -298,14 +224,8 @@ export default function (in: Input): Output {
     const bs_cl = close(esc_done)
 
     return {
-        state: {
-            ...bad_esc,
-            statements: bs_cl.state
-        },
-        bs_sc: {
-            parent_tags: bs_sc.parent_tags,
-            parent_offsets: bs_sc.parent_offsets
-        },
+        state: { ...bad_esc, statements: bs_cl.state },
+        bs_sc: { parent_tags: bs_sc.parent_tags, parent_offsets: bs_sc.parent_offsets },
         bs_first: bs_cl.first,
         bs_count: bs_cl.count
     }

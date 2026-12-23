@@ -30,29 +30,31 @@ export default function (in: Input): Output {
     const s_idx = identifier({ state: s_slot.state, name: "index" })
     const s_add = identifier({ state: s_idx.state, name: "added" })
 
-    const free_all_lit = text(
-        { state: s_add.state, kind: K.EnumLiteral, value: "free_all" }
-    )
+    const free_all_lit = text({
+        state: s_add.state,
+        kind: K.EnumLiteral,
+        value: "free_all"
+    })
 
-    const sa_arr = field(
-        {
-            state: free_all_lit.state,
-            target: in.self,
-            name: slice_arenas_field_name.bytes
-        }
-    )
+    const sa_arr = field({
+        state: free_all_lit.state,
+        target: in.self,
+        name: slice_arenas_field_name.bytes
+    })
 
-    const sa_at = subscript(
-        { state: sa_arr.state, target: sa_arr.id, index: s_slot.id }
-    )
+    const sa_at = subscript({ state: sa_arr.state, target: sa_arr.id, index: s_slot.id })
 
-    const sa_regs = field(
-        { state: sa_at.state, target: sa_at.id, name: regions_name.bytes }
-    )
+    const sa_regs = field({
+        state: sa_at.state,
+        target: sa_at.id,
+        name: regions_name.bytes
+    })
 
-    const sa_reg = subscript(
-        { state: sa_regs.state, target: sa_regs.id, index: s_idx.id }
-    )
+    const sa_reg = subscript({
+        state: sa_regs.state,
+        target: sa_regs.id,
+        index: s_idx.id
+    })
 
     const sa_rst = invoke({
         state: sa_reg.state,
@@ -65,13 +67,11 @@ export default function (in: Input): Output {
         state: {
             ...in,
             context: sa_rst.state,
-            statements: evaluate(
-                {
-                    state: in.statements,
-                    value: sa_rst.id,
-                    discard: true
-                }
-            )
+            statements: evaluate({
+                state: in.statements,
+                value: sa_rst.id,
+                discard: true
+            })
         },
         name: "resetSliceRegionFree",
         names: [self_name.bytes, "slot_idx", "index"],
@@ -81,21 +81,23 @@ export default function (in: Input): Output {
         root: true
     })
 
-    const sa_arr2 = field(
-        {
-            state: st_rst.context,
-            target: st_rst.self,
-            name: slice_arenas_field_name.bytes
-        }
-    )
+    const sa_arr2 = field({
+        state: st_rst.context,
+        target: st_rst.self,
+        name: slice_arenas_field_name.bytes
+    })
 
-    const sa_at2 = subscript(
-        { state: sa_arr2.state, target: sa_arr2.id, index: s_slot.id }
-    )
+    const sa_at2 = subscript({
+        state: sa_arr2.state,
+        target: sa_arr2.id,
+        index: s_slot.id
+    })
 
-    const sa_dead = field(
-        { state: sa_at2.state, target: sa_at2.id, name: dead_bytes_name.bytes }
-    )
+    const sa_dead = field({
+        state: sa_at2.state,
+        target: sa_at2.id,
+        name: dead_bytes_name.bytes
+    })
 
     const dead_sum = binary({
         state: sa_dead.state,
@@ -108,13 +110,11 @@ export default function (in: Input): Output {
         state: {
             ...st_rst,
             context: dead_sum.state,
-            statements: assignment(
-                {
-                    state: st_rst.statements,
-                    target: sa_dead.id,
-                    value: dead_sum.id
-                }
-            )
+            statements: assignment({
+                state: st_rst.statements,
+                target: sa_dead.id,
+                value: dead_sum.id
+            })
         },
         name: "accountSliceDeadBytes",
         names: [self_name.bytes, "slot_idx", "added"],

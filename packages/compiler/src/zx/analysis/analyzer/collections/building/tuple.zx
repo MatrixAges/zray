@@ -8,11 +8,7 @@ import type { Span } from "@/zx/frontend/lexer"
 import type { Result } from "../../expressions"
 import type { Prepared } from "../../model"
 
-export type Input = {
-    state: Prepared,
-    values: u32[],
-    span: Span
-}
+export type Input = { state: Prepared, values: u32[], span: Span }
 
 export type Output = Result
 
@@ -44,20 +40,14 @@ export default function (in: Input): Output {
             second: 0,
             label: "",
             children: fields,
-            fields: {
-                names: [],
-                types: []
-            },
+            fields: { names: [], types: [] },
             names: []
         },
         span: in.span
     })
 
     if (constructed.state.diagnostic.message.is_not_empty) {
-        return {
-            state: constructed.state,
-            value: 0
-        }
+        return { state: constructed.state, value: 0 }
     }
 
     const result = append({
@@ -72,10 +62,7 @@ export default function (in: Input): Output {
     })
 
     return {
-        state: {
-            ...constructed.state,
-            local.expressions: result.table
-        },
+        state: { ...constructed.state, local.expressions: result.table },
         value: result.id
     }
 }

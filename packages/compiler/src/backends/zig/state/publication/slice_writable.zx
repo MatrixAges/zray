@@ -1,7 +1,4 @@
-export type Input = {
-    writable: bool[],
-    ref_kinds: u8[]
-}
+export type Input = { writable: bool[], ref_kinds: u8[] }
 
 export type Output = bool[]
 
@@ -12,10 +9,7 @@ export default function (in: Input): Output {
 
     const out: bool[] = []
 
-    return loop({
-        out,
-        index: 0
-    }, {
+    return loop({ out, index: 0 }, {
         while: cur => cur.index < in.writable.length,
         next: cur => {
             const is_ref = cur.index < in.ref_kinds.length &&

@@ -15,10 +15,7 @@ export type Output = u32[]
 export default function (in: Input): Output {
     const empty: u32[] = []
 
-    return loop({
-        index: 0,
-        narrowed: empty
-    }, {
+    return loop({ index: 0, narrowed: empty }, {
         while: state => state.index < in.names.length,
         next: state => {
             const type_id = in.types[state.index]

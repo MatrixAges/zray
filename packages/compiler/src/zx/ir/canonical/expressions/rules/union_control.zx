@@ -95,10 +95,7 @@ export default function (in: Input): Output {
 
     const empty: bool[] = []
 
-    const initial_seen = loop({
-        seen: empty,
-        remaining: variant_count
-    }, {
+    const initial_seen = loop({ seen: empty, remaining: variant_count }, {
         while: current => current.remaining.is_not_zero,
         next: current => {
             current.seen = current.seen.push(false).value
@@ -163,11 +160,7 @@ export default function (in: Input): Output {
         return true
     }
 
-    return loop({
-        seen: arms.seen,
-        index: 0,
-        all: true
-    }, {
+    return loop({ seen: arms.seen, index: 0, all: true }, {
         while: current => current.all && current.index < current.seen.length,
         next: current => {
             current.all = current.seen[current.index]

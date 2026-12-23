@@ -14,10 +14,7 @@ export type Input = {
     span: Span
 }
 
-export type Output = {
-    buf: AstBuf,
-    id: u64
-}
+export type Output = { buf: AstBuf, id: u64 }
 
 export default function (in: Input): Output {
     const empty_s: string[] = []
@@ -69,10 +66,7 @@ function pushNode(buf: AstBuf, node: ExprNode): Output {
     const id = buf.expressions.nodes.length
 
     return {
-        buf: {
-            ...buf,
-            expressions.nodes: copy(buf.expressions.nodes).push(node).value
-        },
+        buf: { ...buf, expressions.nodes: copy(buf.expressions.nodes).push(node).value },
         id
     }
 }

@@ -8,9 +8,7 @@ import indexedText from "../../content/text/indexed"
 import type { Text } from "@/rx/syntax/document"
 import type { Visit } from "../model"
 
-export type Input = Visit & {
-    text: Text[]
-}
+export type Input = Visit & { text: Text[] }
 
 export type Output = u64?
 
@@ -34,10 +32,7 @@ export default function (in: Input): Output {
 
         const found: Output = null
 
-        return loop({
-            row: 0,
-            found
-        }, {
+        return loop({ row: 0, found }, {
             while: state => state.found.is_null && state.row < count,
             next: state => {
                 const entry = memory.borrowU8Range(

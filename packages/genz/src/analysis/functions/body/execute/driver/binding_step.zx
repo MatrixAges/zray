@@ -7,16 +7,9 @@ import type { Binding } from "@/analysis/lower_state"
 import type { EmitState } from "@/analysis/lower_state/emit"
 import type { SelectionBinding } from "@/analysis/statements/traversal/execute"
 
-export type Input = {
-    emit: EmitState,
-    selections: Binding[],
-    binding: SelectionBinding
-}
+export type Input = { emit: EmitState, selections: Binding[], binding: SelectionBinding }
 
-export type Output = {
-    emit: EmitState,
-    selections: Binding[]
-}
+export type Output = { emit: EmitState, selections: Binding[] }
 
 export default function (in: Input): Output {
     const ref_id = in.binding.reference
@@ -29,11 +22,7 @@ export default function (in: Input): Output {
         })
 
         return {
-            emit: {
-                log: in.emit.log,
-                cache: in.emit.cache,
-                lower: bound.state
-            },
+            emit: { log: in.emit.log, cache: in.emit.cache, lower: bound.state },
             selections: in.selections.push(bound.binding).value
         }
     }
@@ -41,17 +30,10 @@ export default function (in: Input): Output {
     const last_idx = in.selections.length - 1
     const popped = in.selections[last_idx]
 
-    const restored = restoreExpressionBinding({
-        state: in.emit.lower,
-        binding: popped
-    })
+    const restored = restoreExpressionBinding({ state: in.emit.lower, binding: popped })
 
     return {
-        emit: {
-            log: in.emit.log,
-            cache: in.emit.cache,
-            lower: restored
-        },
+        emit: { log: in.emit.log, cache: in.emit.cache, lower: restored },
         selections: in.selections.slice(0, last_idx)
     }
 }

@@ -5,10 +5,7 @@ import type { PopScopedBindingsOutput as Output } from "./model"
 
 export default function (in: Input): Output {
     if (in.scoped_bindings.is_empty) {
-        return {
-            state: in,
-            removed: []
-        }
+        return { state: in, removed: [] }
     }
 
     const top = in.scoped_bindings.length - 1
@@ -17,10 +14,7 @@ export default function (in: Input): Output {
     return {
         state: {
             ...in,
-            cache: removeKeys({
-                map: in.cache,
-                keys: removed
-            }),
+            cache: removeKeys({ map: in.cache, keys: removed }),
             scoped_bindings: in.scoped_bindings.pop().value
         },
         removed

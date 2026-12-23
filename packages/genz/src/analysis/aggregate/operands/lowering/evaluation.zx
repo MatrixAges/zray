@@ -1,11 +1,7 @@
 import type { Bindings } from "@/analysis/iteration/literals/model"
 import type { EmitState } from "@/analysis/lower_state/emit"
 
-export type Source = {
-    operands: u32[],
-    buffered: bool,
-    observe: bool
-}
+export type Source = { operands: u32[], buffered: bool, observe: bool }
 
 export type Cursor = Source & {
     row: u64,
@@ -21,15 +17,9 @@ export type Operand = {
     reference: u32
 }
 
-export type Result = {
-    bindings: Bindings,
-    prior: u64[]
-}
+export type Result = { bindings: Bindings, prior: u64[] }
 
-export type Prepared = {
-    key: u32,
-    name?: u8[]
-}
+export type Prepared = { key: u32, name?: u8[] }
 
 export type Progress = {
     cursor: Cursor,
@@ -39,9 +29,7 @@ export type Progress = {
     prior?: u64
 }
 
-export type Step = Progress & {
-    emit: EmitState
-}
+export type Step = Progress & { emit: EmitState }
 
 export type Exchange = {
     cursor?: Cursor,
@@ -50,12 +38,6 @@ export type Exchange = {
     complete?: Result
 }
 
-export type Outcome = Exchange & {
-    emit: EmitState
-}
+export type Outcome = Exchange & { emit: EmitState }
 
-export type Request = {
-    emit: EmitState,
-    source: Source,
-    progress?: Progress
-}
+export type Request = { emit: EmitState, source: Source, progress?: Progress }

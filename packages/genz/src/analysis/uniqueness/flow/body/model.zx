@@ -10,11 +10,7 @@ export type Prepared = {
     object_first: u64[]
 }
 
-export type Preparation = {
-    expressions: Expressions,
-    counts: u32[],
-    symbols: u64
-}
+export type Preparation = { expressions: Expressions, counts: u32[], symbols: u64 }
 
 export type DefinitionColumns = Definitions.Omit("repeated")
 
@@ -26,10 +22,7 @@ export type Facts = {
     prepared: Prepared
 }
 
-export type Build = {
-    source: Order,
-    counts: u32[]
-}
+export type Build = { source: Order, counts: u32[] }
 
 export type Environment = {
     type_kinds: u8[],
@@ -39,9 +32,7 @@ export type Environment = {
     counts: u32[]
 }
 
-export type Body = Facts & Environment & {
-    expressions: Expressions
-}
+export type Body = Facts & Environment & { expressions: Expressions }
 
 export type Summary = Flowed
 
@@ -56,9 +47,7 @@ export type Input = {
     current: Summary
 }
 
-export type Selection = Build & {
-    facts?: Facts
-}
+export type Selection = Build & { facts?: Facts }
 
 export type Visit = Input.Omit("body") & {
     source: Order,
@@ -68,18 +57,11 @@ export type Visit = Input.Omit("body") & {
     layered: bool
 }
 
-export type Output = Summary & {
-    changed: bool
-}
+export type Output = Summary & { changed: bool }
 
-export type Visited = Output & {
-    hit: bool
-}
+export type Visited = Output & { hit: bool }
 
-export type Point = {
-    node: u32,
-    slot: u32
-}
+export type Point = { node: u32, slot: u32 }
 
 export type Queue = {
     count: u64,
@@ -113,22 +95,11 @@ export type Context = {
     tracking: bool
 }
 
-export type Trace = {
-    context: Context,
-    roots: Point[],
-    reached: bool[]
-}
+export type Trace = { context: Context, roots: Point[], reached: bool[] }
 
-export type Result = {
-    reached: bool[],
-    changed: bool
-}
+export type Result = { reached: bool[], changed: bool }
 
-export type Step = {
-    state: State,
-    context: Context,
-    point: Point
-}
+export type Step = { state: State, context: Context, point: Point }
 
 export type SlotState = {
     slot: u64,

@@ -38,11 +38,7 @@ export default function (in: Input): Output {
     const empty_bools: bool[] = []
     const zero_u32: u32 = 0
 
-    const init = loop({
-        counts: empty_u32,
-        has_ret: empty_bools,
-        target: max_fork
-    }, {
+    const init = loop({ counts: empty_u32, has_ret: empty_bools, target: max_fork }, {
         while: s => s.counts.length < s.target,
         next: s => {
             s.counts = s.counts.push(zero_u32).value
@@ -76,11 +72,7 @@ export default function (in: Input): Output {
         }
     })
 
-    return loop({
-        counts: counted.counts,
-        has_ret: counted.has_ret,
-        idx: 0
-    }, {
+    return loop({ counts: counted.counts, has_ret: counted.has_ret, idx: 0 }, {
         while: s => s.idx < s.counts.length,
         next: s => {
             if (s.counts[s.idx] < 2 || s.has_ret[s.idx]) {

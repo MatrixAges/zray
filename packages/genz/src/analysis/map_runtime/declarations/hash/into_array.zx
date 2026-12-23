@@ -22,24 +22,14 @@ export type Input = {
     ti: u32
 }
 
-export type Output = {
-    state: State,
-    branch: HashCase
-}
+export type Output = { state: State, branch: HashCase }
 
 export default function (in: Input): Output {
     const syms = in.state.symbols
 
-    const arr_idx = identifier({
-        state: in.state.context,
-        name: "arr_i"
-    })
+    const arr_idx = identifier({ state: in.state.context, name: "arr_i" })
 
-    const arr_len = field({
-        state: arr_idx.state,
-        target: in.key_id,
-        name: "len"
-    })
+    const arr_len = field({ state: arr_idx.state, target: in.key_id, name: "len" })
 
     const arr_elem = subscript({
         state: arr_len.state,
@@ -54,10 +44,7 @@ export default function (in: Input): Output {
             valid: in.state.valid && arr_elem.state.valid
         },
         name: "hashInto",
-        arguments: [
-            in.hasher_id,
-            arr_elem.id
-        ]
+        arguments: [in.hasher_id, arr_elem.id]
     })
 
     const next_arr_i = binary({
@@ -75,16 +62,9 @@ export default function (in: Input): Output {
 
     const arr_body_start = stmtPos(s_arr_pre)
 
-    const ab1 = expressionStatement({
-        state: s_arr_pre.context,
-        value: call_arr_elem.id
-    })
+    const ab1 = expressionStatement({ state: s_arr_pre.context, value: call_arr_elem.id })
 
-    const ab2 = assignment({
-        state: ab1,
-        target: arr_idx.id,
-        value: next_arr_i.id
-    })
+    const ab2 = assignment({ state: ab1, target: arr_idx.id, value: next_arr_i.id })
 
     const s_arr_body: State = {
         ...s_arr_pre,
@@ -129,31 +109,16 @@ export default function (in: Input): Output {
         body_count: arr_body_count
     })
 
-    const ay3 = result({
-        state: s_ay2.context,
-        value: syms.unit_val
-    })
+    const ay3 = result({ state: s_ay2.context, value: syms.unit_val })
 
-    const s_arr_done: State = {
-        ...s_ay2,
-        context: ay3,
-        valid: s_ay2.valid && ay3.valid
-    }
+    const s_arr_done: State = { ...s_ay2, context: ay3, valid: s_ay2.valid && ay3.valid }
 
     const arr_yes_count = stmtPos(s_arr_done) - arr_yes_start
 
-    const is_arr = tiTag({
-        state: s_arr_done,
-        ti: in.ti,
-        tag: "array"
-    })
+    const is_arr = tiTag({ state: s_arr_done, ti: in.ti, tag: "array" })
 
     return {
         state: is_arr.state,
-        branch: {
-            cond: is_arr.id,
-            yes_start: arr_yes_start,
-            yes_count: arr_yes_count
-        }
+        branch: { cond: is_arr.id, yes_start: arr_yes_start, yes_count: arr_yes_count }
     }
 }

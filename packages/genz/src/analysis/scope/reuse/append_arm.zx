@@ -4,11 +4,7 @@ import type { Output as Arm } from "./arm"
 import type { Frame, Scan } from "./branches"
 import type { Change } from "./model"
 
-export type Input = {
-    scan: Scan,
-    arm: Arm,
-    change?: Change
-}
+export type Input = { scan: Scan, arm: Arm, change?: Change }
 
 export type Output = Scan
 
@@ -19,11 +15,7 @@ export default function (in: Input): Output {
     const kind = table.kinds[arm.id]
     const conditional = kind == ExpressionKind.Conditional
 
-    const invalid: Scan = {
-        ...scan,
-        running: false,
-        change: null
-    }
+    const invalid: Scan = { ...scan, running: false, change: null }
 
     if (!arm.valid) {
         return invalid
@@ -39,11 +31,7 @@ export default function (in: Input): Output {
         const fallback = conditional && arm.condition.is_null
 
         if (fallback && table.kinds[scan.id] == ExpressionKind.Conditional) {
-            return {
-                ...scan,
-                id: arm.id,
-                index: 0
-            }
+            return { ...scan, id: arm.id, index: 0 }
         }
 
         const parent: Frame = {

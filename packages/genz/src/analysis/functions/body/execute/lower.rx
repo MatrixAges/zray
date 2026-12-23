@@ -37,10 +37,7 @@
     <If on={$in.tx_plan.is_not_null}>
         <Call
             module="lower_with_plan"
-            in={{
-                ...$in,
-                tx_plan: $in.tx_plan
-            }}
+            in={{ ...$in, tx_plan: $in.tx_plan }}
         />
 
         <Return value={$ctx.lower_with_plan} />
@@ -70,10 +67,7 @@
             module="lower_with_plan"
             in={{
                 ...$in,
-                source: {
-                    ...$in.source,
-                    emit: $ctx.emitPublish.state
-                },
+                source: { ...$in.source, emit: $ctx.emitPublish.state },
                 tx_plan: $ctx.transaction_plan
             }}
         />
@@ -83,10 +77,7 @@
 
     <Call
         module="lower_with_plan"
-        in={{
-            ...$in,
-            tx_plan: $ctx.transaction_plan
-        }}
+        in={{ ...$in, tx_plan: $ctx.transaction_plan }}
     />
 
     <Return value={$ctx.lower_with_plan} />

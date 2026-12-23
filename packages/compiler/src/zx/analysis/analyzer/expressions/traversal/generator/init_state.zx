@@ -39,10 +39,7 @@ export default function (in: Input): Output {
     }
 
     const w0 = match need_swap {
-        true => switchModule({
-            work: in,
-            target: target_mod
-        }),
+        true => switchModule({ work: in, target: target_mod }),
         _ => in
     }
 
@@ -133,11 +130,7 @@ export default function (in: Input): Output {
             start: frame.span.start,
             end: frame.span.end
         }),
-        _ => {
-            state: done_init.state,
-            names: base_names,
-            values: base_values
-        }
+        _ => { state: done_init.state, names: base_names, values: base_values }
     }
 
     const fields_built = loop({
@@ -163,11 +156,7 @@ export default function (in: Input): Output {
                 cur.values = cur.values.push(ref.value).value
                 cur.take_pos += 1
             } else if (st.kind == StageKind.Enumerate) {
-                const z = integer({
-                    state: cur.state,
-                    value: 0,
-                    span: frame.span
-                })
+                const z = integer({ state: cur.state, value: 0, span: frame.span })
 
                 cur.state = z.state
                 cur.names = cur.names.push(st.field_name).value
@@ -217,10 +206,7 @@ function addIdxField(arg: {
     const z = integer({
         state: arg.state,
         value: 0,
-        span: {
-            start: arg.start,
-            end: arg.end
-        }
+        span: { start: arg.start, end: arg.end }
     })
 
     return {

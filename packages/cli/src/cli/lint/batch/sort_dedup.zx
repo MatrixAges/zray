@@ -9,19 +9,13 @@ export default function (in: Input): Output {
         return in
     }
 
-    const sorted = loop({
-        i: 1,
-        items: in
-    }, {
+    const sorted = loop({ i: 1, items: in }, {
         while: s => s.i < s.items.length,
         next: s => {
             const key = s.items[s.i]
             const key_bytes = key.bytes
 
-            const pos = loop({
-                j: s.i,
-                items: s.items
-            }, {
+            const pos = loop({ j: s.i, items: s.items }, {
                 while: it =>
                     it.j.is_positive &&
                     bytes.lessThan(
@@ -42,10 +36,7 @@ export default function (in: Input): Output {
 
     const empty_unique: string[] = []
 
-    return loop({
-        idx: 0,
-        items: empty_unique
-    }, {
+    return loop({ idx: 0, items: empty_unique }, {
         while: s => s.idx < sorted.length,
         next: s => {
             const candidate = sorted[s.idx]

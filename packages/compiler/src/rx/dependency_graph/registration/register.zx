@@ -17,30 +17,18 @@ export default function (in: Input): Output {
     const keys: u8[][] = []
     const issue: string? = null
 
-    return loop({
-        keys,
-        buckets: copy(buckets),
-        issue
-    }, {
+    return loop({ keys, buckets: copy(buckets), issue }, {
         while: state => state.keys.length < count && state.issue.is_null,
         next: state => {
             const row = state.keys.length
             const path =
-                memory.readTextColumn(
-                    source,
-                    row,
-                    false
-                ).or_empty.bytes
+                memory.readTextColumn(source, row, false).or_empty.bytes
             const key = normalize(path)
 
             if (key.is_null) {
                 state.issue = invalid_path
             } else {
-                const slot = probe({
-                    keys: state.keys,
-                    buckets: state.buckets,
-                    key
-                })
+                const slot = probe({ keys: state.keys, buckets: state.buckets, key })
 
                 if (state.buckets[slot].is_not_zero) {
                     state.issue = duplicate_path

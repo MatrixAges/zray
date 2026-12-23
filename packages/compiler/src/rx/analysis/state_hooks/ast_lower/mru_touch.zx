@@ -23,10 +23,7 @@ export type Input = {
     span: Span
 }
 
-export type Output = {
-    buf: AstBuf,
-    id: u64
-}
+export type Output = { buf: AstBuf, id: u64 }
 
 export default function (in: Input): Output {
     const empty_s: string[] = []
@@ -75,11 +72,10 @@ export default function (in: Input): Output {
         span: in.span
     })
 
-    const neq_key = lastKeyMismatch(b_set.buf, {
-        snap_name: in.snap_name,
-        key_name: in.key_name,
-        span: in.span
-    })
+    const neq_key = lastKeyMismatch(
+        b_set.buf,
+        { snap_name: in.snap_name, key_name: in.key_name, span: in.span }
+    )
 
     const br_neq = stmtCond({
         buf: neq_key.buf,
@@ -157,11 +153,7 @@ export default function (in: Input): Output {
 
 function lastKeyMismatch(
     buf: AstBuf,
-    req: {
-        snap_name: string,
-        key_name: string,
-        span: Span
-    }
+    req: { snap_name: string, key_name: string, span: Span }
 ): Output {
     const empty_s: string[] = []
 
@@ -190,11 +182,10 @@ function lastKeyMismatch(
         span: req.span
     })
 
-    const item = pushNode(last_i.buf, {
-        ...baseExpr(ExprKind.Index, req.span),
-        first: ord.id,
-        second: last_i.id
-    })
+    const item = pushNode(
+        last_i.buf,
+        { ...baseExpr(ExprKind.Index, req.span), first: ord.id, second: last_i.id }
+    )
 
     const k_ref = exprRef({
         buf: item.buf,
@@ -235,10 +226,7 @@ function pushNode(buf: AstBuf, node: ExprNode): Output {
     const id = buf.expressions.nodes.length
 
     return {
-        buf: {
-            ...buf,
-            expressions.nodes: copy(buf.expressions.nodes).push(node).value
-        },
+        buf: { ...buf, expressions.nodes: copy(buf.expressions.nodes).push(node).value },
         id
     }
 }
@@ -246,13 +234,7 @@ function pushNode(buf: AstBuf, node: ExprNode): Output {
 function numLit(buf: AstBuf, text: string, span: Span): Output {
     const r = intern({ pool: buf.pool, text })
 
-    return pushNode(
-        {
-            ...buf,
-            pool: r.pool
-        },
-        baseExpr(ExprKind.Number, r.span)
-    )
+    return pushNode({ ...buf, pool: r.pool }, baseExpr(ExprKind.Number, r.span))
 }
 
 function binNode(

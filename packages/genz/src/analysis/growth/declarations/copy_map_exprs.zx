@@ -59,11 +59,7 @@ export default function (in: Input): Output {
         index: s.idx_id
     })
 
-    const src_entries = field({
-        state: dest_slot.state,
-        target: s.src,
-        name: "entries"
-    })
+    const src_entries = field({ state: dest_slot.state, target: s.src, name: "entries" })
 
     const src_entry = subscript({
         state: src_entries.state,
@@ -71,52 +67,24 @@ export default function (in: Input): Output {
         index: s.idx_id
     })
 
-    const src_key = field({
-        state: src_entry.state,
-        target: src_entry.id,
-        name: "key"
-    })
-
-    const src_val = field({
-        state: src_key.state,
-        target: src_entry.id,
-        name: "val"
-    })
-
-    const key_str = text({
-        state: src_val.state,
-        kind: K.String,
-        value: "key"
-    })
-
-    const val_str = text({
-        state: key_str.state,
-        kind: K.String,
-        value: "val"
-    })
+    const src_key = field({ state: src_entry.state, target: src_entry.id, name: "key" })
+    const src_val = field({ state: src_key.state, target: src_entry.id, name: "val" })
+    const key_str = text({ state: src_val.state, kind: K.String, value: "key" })
+    const val_str = text({ state: key_str.state, kind: K.String, value: "val" })
 
     const key_ty = builtin({
         state: val_str.state,
         name: F.FieldType,
-        arguments: [
-            s.dst_entry,
-            key_str.id
-        ]
+        arguments: [s.dst_entry, key_str.id]
     })
 
     const val_ty = builtin({
         state: key_ty.state,
         name: F.FieldType,
-        arguments: [
-            s.dst_entry,
-            val_str.id
-        ]
+        arguments: [s.dst_entry, val_str.id]
     })
 
-    const copy_fn = identifier({
-        state: val_ty.state,
-        name: copy_name.bytes
-    })
+    const copy_fn = identifier({ state: val_ty.state, name: copy_name.bytes })
 
     const call_key = call({
         state: copy_fn.state,
@@ -130,10 +98,7 @@ export default function (in: Input): Output {
         fallible: false
     })
 
-    const try_key = tryValue({
-        state: call_key.state,
-        value: call_key.id
-    })
+    const try_key = tryValue({ state: call_key.state, value: call_key.id })
 
     const call_val = call({
         state: try_key.state,
@@ -147,10 +112,7 @@ export default function (in: Input): Output {
         fallible: false
     })
 
-    const try_val = tryValue({
-        state: call_val.state,
-        value: call_val.id
-    })
+    const try_val = tryValue({ state: call_val.state, value: call_val.id })
 
     const next_idx = binary({
         state: try_val.state,
@@ -160,10 +122,7 @@ export default function (in: Input): Output {
     })
 
     const finished = finishMap({
-        state: {
-            ...st,
-            context: next_idx.state
-        },
+        state: { ...st, context: next_idx.state },
         dst_entry: s.dst_entry,
         src: s.src,
         src_len: s.src_len,

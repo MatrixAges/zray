@@ -33,11 +33,7 @@ export default function (in: Input): Output {
                     program: current.program,
                     expression: current.index
                 })
-                const collected = loop({
-                    locals,
-                    symbols: current.symbols,
-                    index: 0
-                }, {
+                const collected = loop({ locals, symbols: current.symbols, index: 0 }, {
                     while: item => item.index < item.locals.length,
                     next: item => {
                         if (item.locals[item.index]) {
@@ -56,9 +52,5 @@ export default function (in: Input): Output {
         }
     })
 
-    return {
-        first: result.first,
-        count: result.count,
-        symbols: result.symbols
-    }
+    return { first: result.first, count: result.count, symbols: result.symbols }
 }

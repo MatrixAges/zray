@@ -9,26 +9,17 @@ import { native_prefix } from "./const"
 
 import type { State } from "./model"
 
-export type Input = {
-    state: State,
-    position: u64
-}
+export type Input = { state: State, position: u64 }
 
 export type Output = State
 
 export default function (in: Input): Output {
     const key = in.state.source.modules[in.position].bytes
 
-    const existing = get({
-        index: in.state.index,
-        key
-    })
+    const existing = get({ index: in.state.index, key })
 
     if (existing.is_not_null) {
-        return {
-            ...in.state,
-            aliases: in.state.aliases.push(existing).value
-        }
+        return { ...in.state, aliases: in.state.aliases.push(existing).value }
     }
 
     const alias = integers.narrow(
@@ -36,10 +27,7 @@ export default function (in: Input): Output {
             in.state.declarations.length
     )
 
-    const name = integer({
-        output: copy(native_prefix.bytes),
-        value: in.position
-    })
+    const name = integer({ output: copy(native_prefix.bytes), value: in.position })
 
     const path = text({
         state: in.state.context,
@@ -56,11 +44,7 @@ export default function (in: Input): Output {
     return {
         ...in.state,
         context: value.state,
-        index: put({
-            index: in.state.index,
-            key,
-            value: alias
-        }),
+        index: put({ index: in.state.index, key, value: alias }),
         declarations: in.state.declarations.push({
             name,
             type_expr: null,

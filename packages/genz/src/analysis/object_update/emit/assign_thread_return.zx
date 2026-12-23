@@ -9,15 +9,9 @@ import { finishStored } from "../../aggregate/execute"
 
 import type { EmitState } from "@/analysis/lower_state/emit"
 
-export type Input = {
-    emit: EmitState,
-    value: u32
-}
+export type Input = { emit: EmitState, value: u32 }
 
-export type Output = {
-    emit: EmitState,
-    value: u32
-}
+export type Output = { emit: EmitState, value: u32 }
 
 export default function (in: Input): Output {
     const { emit, value } = in
@@ -32,21 +26,11 @@ export default function (in: Input): Output {
         serial: 0
     })
 
-    const target_id = identifier({
-        state: base_state,
-        name: "in"
-    })
+    const target_id = identifier({ state: base_state, name: "in" })
 
-    const target = dereference({
-        state: target_id.state,
-        value: target_id.id
-    })
+    const target = dereference({ state: target_id.state, value: target_id.id })
 
-    const written = assignment({
-        state: target.state,
-        target: target.id,
-        value
-    })
+    const written = assignment({ state: target.state, target: target.id, value })
 
     const done = unit(written)
     const state = done.state
@@ -71,10 +55,7 @@ export default function (in: Input): Output {
         }
     })
 
-    const span = packSpan({
-        start: stmt_start,
-        len: stmt_count
-    })
+    const span = packSpan({ start: stmt_start, len: stmt_count })
 
     return finishStored([
         published.state,

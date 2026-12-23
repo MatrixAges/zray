@@ -14,25 +14,11 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const slot = identifier({
-        state: in,
-        name: slot_parameter.bytes
-    })
+    const slot = identifier({ state: in, name: slot_parameter.bytes })
 
-    const version = identifier({
-        state: slot.state,
-        name: version_parameter.bytes
-    })
-
-    const word = primitive({
-        state: version.state,
-        value: ExpressionsPrimitive.Usize
-    })
-
-    const any = primitive({
-        state: word.state,
-        value: ExpressionsPrimitive.Anytype
-    })
+    const version = identifier({ state: slot.state, name: version_parameter.bytes })
+    const word = primitive({ state: version.state, value: ExpressionsPrimitive.Usize })
+    const any = primitive({ state: word.state, value: ExpressionsPrimitive.Anytype })
 
     return {
         state: any.state,

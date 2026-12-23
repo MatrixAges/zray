@@ -48,7 +48,10 @@ export default function (in: Input): Output {
     }, {
         while: c => c.pos < aliases.length,
         next: c => {
-            const r = intern({ pool: c.pool, text: aliases[c.pos] })
+            const r = intern({
+                pool: c.pool,
+                text: aliases[c.pos]
+            })
 
             c.pool = r.pool
             c.names = c.names.push(r.span).value
@@ -101,11 +104,7 @@ function buildNamedType(
     pool_in: AtomPool,
     types: TypeTree,
     name: string
-): {
-    pool: AtomPool,
-    types: TypeTree,
-    id: u64
-} {
+): { pool: AtomPool, types: TypeTree, id: u64 } {
     const r = intern({ pool: pool_in, text: name })
     const id = types.nodes.length
 
@@ -128,11 +127,7 @@ function buildNamedType(
 function buildWrappedObjType(
     pool_in: AtomPool,
     types: TypeTree
-): {
-    pool: AtomPool,
-    types: TypeTree,
-    id: u64
-} {
+): { pool: AtomPool, types: TypeTree, id: u64 } {
     const flds: TypeFieldArg[] = [
         { name: "__out", type_name: "__ZxEffOut" },
         { name: "__env", type_name: "__ZxEffEnv" }
@@ -200,10 +195,7 @@ function buildWrappedObjType(
 function dropOutputDecl(source: string, decls: Declaration[]): Declaration[] {
     const empty_d: Declaration[] = []
 
-    return loop({
-        pos: 0,
-        out: empty_d
-    }, {
+    return loop({ pos: 0, out: empty_d }, {
         while: st => st.pos < decls.length,
         next: st => {
             const d = decls[st.pos]

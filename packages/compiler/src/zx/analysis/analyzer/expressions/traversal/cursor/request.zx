@@ -14,11 +14,7 @@ import type { ResolvedSignature } from "@/zx/analysis/analyzer/module/privates"
 import type { Action, Work } from "../model"
 import type { Arm, Plan, Point, Request } from "./model"
 
-export type Header = {
-    sig: ResolvedSignature,
-    points: Point[],
-    arms: Arm[]
-}
+export type Header = { sig: ResolvedSignature, points: Point[], arms: Arm[] }
 
 export type Input = Plan
 
@@ -74,11 +70,7 @@ export default function (in: Input): Output {
 
     const first_expr = work.state.local.expressions.kinds.length
 
-    const header: Header = {
-        sig,
-        points,
-        arms
-    }
+    const header: Header = { sig, points, arms }
 
     if (point.mode == Mode.Resume || point.delegate.is_not_null) {
         return makeBase({

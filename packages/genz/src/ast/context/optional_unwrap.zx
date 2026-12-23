@@ -3,10 +3,7 @@ import { header } from "../expressions"
 
 import type { State, Node } from "./model"
 
-export type Input = {
-    state: State,
-    value: u32
-}
+export type Input = { state: State, value: u32 }
 
 export type Output = Node
 
@@ -36,9 +33,7 @@ export default function (in: Input): Output {
             ...in.state,
             expressions.tags: result.tags,
             expressions.offsets: result.offsets,
-            forms.optional_unwrap: in.state.forms.optional_unwrap.push(
-                in.value
-            ).value
+            forms.optional_unwrap: in.state.forms.optional_unwrap.push(in.value).value
         }
     }
 }

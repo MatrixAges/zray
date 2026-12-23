@@ -19,10 +19,7 @@ export default function (in: Input): Output {
     const called = call({
         state: dupe.state,
         callee: dupe.id,
-        arguments: [
-            symbols.element,
-            symbols.items
-        ],
+        arguments: [symbols.element, symbols.items],
         fallible: false
     })
 
@@ -30,10 +27,7 @@ export default function (in: Input): Output {
         state: {
             ...in,
             context: called.state,
-            statements: result({
-                state: in.statements,
-                value: called.id
-            })
+            statements: result({ state: in.statements, value: called.id })
         },
         method: Method.Duplicate
     })

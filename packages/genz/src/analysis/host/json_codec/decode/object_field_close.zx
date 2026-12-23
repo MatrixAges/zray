@@ -3,11 +3,7 @@ import { assignment, branch } from "@/ast/statements/builder"
 import type { State } from "./model"
 import type { Output as FieldOpened } from "./object_field_open"
 
-export type Input = {
-    field: FieldOpened,
-    state: State,
-    value: u32
-}
+export type Input = { field: FieldOpened, state: State, value: u32 }
 
 export type Output = State
 
@@ -21,10 +17,7 @@ export default function (in: Input): Output {
     return {
         ...in.state,
         statements: branch({
-            scope: {
-                ...in.field.scope,
-                state: set_v
-            },
+            scope: { ...in.field.scope, state: set_v },
             condition: in.field.cond
         })
     }

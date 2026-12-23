@@ -188,37 +188,29 @@ export default function (in: Input): Output {
         valid: var_ids.state.valid
     }
 
-    const u8_mut = wrapper(
-        {
-            state: base_state,
-            kind: ExpressionsKind.MutableSlice,
-            value: u8_p.id
-        }
-    )
+    const u8_mut = wrapper({
+        state: base_state,
+        kind: ExpressionsKind.MutableSlice,
+        value: u8_p.id
+    })
 
-    const u8_many = wrapper(
-        {
-            state: u8_mut.state,
-            kind: ExpressionsKind.ManyPointer,
-            value: u8_p.id
-        }
-    )
+    const u8_many = wrapper({
+        state: u8_mut.state,
+        kind: ExpressionsKind.ManyPointer,
+        value: u8_p.id
+    })
 
-    const opt_u8_many = wrapper(
-        {
-            state: u8_many.state,
-            kind: ExpressionsKind.OptionalType,
-            value: u8_many.id
-        }
-    )
+    const opt_u8_many = wrapper({
+        state: u8_many.state,
+        kind: ExpressionsKind.OptionalType,
+        value: u8_many.id
+    })
 
-    const out_slice = wrapper(
-        {
-            state: opt_u8_many.state,
-            kind: ExpressionsKind.MutableSlice,
-            value: out_t
-        }
-    )
+    const out_slice = wrapper({
+        state: opt_u8_many.state,
+        kind: ExpressionsKind.MutableSlice,
+        value: out_t
+    })
 
     const alloc_t = stdPath({ state: out_slice.state, parts: ["mem", "Allocator"] })
     const align_t = stdPath({ state: alloc_t.state, parts: ["mem", "Alignment"] })

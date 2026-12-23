@@ -3,17 +3,9 @@ import encoding from "std:encoding"
 import { current_directory, parent_directory } from "../const"
 import isSeparator from "./separator"
 
-export type Segments = {
-    names: string[],
-    parents: u64,
-    absolute: bool
-}
+export type Segments = { names: string[], parents: u64, absolute: bool }
 
-export type Input = {
-    state: Segments,
-    path: string,
-    start: u64
-}
+export type Input = { state: Segments, path: string, start: u64 }
 
 export type Output = Segments
 
@@ -22,10 +14,7 @@ export default function (in: Input): Output {
 
     const source = path.bytes
 
-    return loop({
-        ...state,
-        cursor: start
-    }, {
+    return loop({ ...state, cursor: start }, {
         while: value => value.cursor < source.length,
         next: value => {
             const first = value.cursor

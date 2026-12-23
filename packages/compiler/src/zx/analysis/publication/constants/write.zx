@@ -18,10 +18,7 @@ export type Row = {
     items: ScalarLiteral[]
 }
 
-export type Output = {
-    valid: bool,
-    rows: Row[]
-}
+export type Output = { valid: bool, rows: Row[] }
 
 export default function (in: Input): Output {
     const [scope, first] = in
@@ -30,19 +27,12 @@ export default function (in: Input): Output {
     const empty_items: ScalarLiteral[] = []
 
     if (scope.is_null) {
-        return {
-            valid: true,
-            rows: empty
-        }
+        return { valid: true, rows: empty }
     }
 
     const count = scope.names.length - first
 
-    return loop({
-        row: 0,
-        valid: true,
-        rows: empty
-    }, {
+    return loop({ row: 0, valid: true, rows: empty }, {
         while: state => state.valid && state.row < count,
         next: state => {
             const index = first + state.row
@@ -83,20 +73,14 @@ export default function (in: Input): Output {
                 state.valid = false
             }
         },
-        return: state => ({
-            valid: state.valid,
-            rows: state.rows
-        })
+        return: state => ({ valid: state.valid, rows: state.rows })
     })
 }
 
 function copyItems(items: ScalarLiteral[]): ScalarLiteral[] {
     const empty: ScalarLiteral[] = []
 
-    return loop({
-        index: 0,
-        out: empty
-    }, {
+    return loop({ index: 0, out: empty }, {
         while: state => state.index < items.length,
         next: state => {
             const item = items[state.index]

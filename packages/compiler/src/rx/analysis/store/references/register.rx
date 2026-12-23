@@ -5,10 +5,7 @@
 
     <Call
         fn="@/rx/schema/identifier"
-        in={{
-            name: $in.explicit ?? $in.fallback,
-            allow_dollar: false
-        }}
+        in={{ name: $in.explicit ?? $in.fallback, allow_dollar: false }}
     />
 
     <If on={!$ctx.identifier}>
@@ -23,16 +20,10 @@
 
     <Call
         fn="claim"
-        in={{
-            index: $in.index,
-            name: $in.explicit ?? $in.fallback
-        }}
+        in={{ index: $in.index, name: $in.explicit ?? $in.fallback }}
     />
 
     <Return
-        value={{
-            ...$ctx.claim,
-            name: $in.explicit ?? $in.fallback
-        }}
+        value={{ ...$ctx.claim, name: $in.explicit ?? $in.fallback }}
     />
 </Module>

@@ -15,11 +15,7 @@ import stepUnionValue from "./step_union_val"
 
 import type { Frame, Vm } from "../model"
 
-export type Input = {
-    vm: Vm,
-    top: u64,
-    frame: Frame
-}
+export type Input = { vm: Vm, top: u64, frame: Frame }
 
 export type Output = Vm
 
@@ -35,10 +31,7 @@ export default function (in: Input): Output {
         return {
             ...vm,
             stack: vm.stack
-                .with(top, {
-                    ...f,
-                    stage: 1
-                })
+                .with(top, { ...f, stage: 1 })
                 .push(exprFrame({
                     active: f.active,
                     env: f.env,
@@ -64,26 +57,17 @@ export default function (in: Input): Output {
         if (total.is_zero) {
             const empty_u32: u32[] = []
 
-            const agg = pushAggregate({
-                pool: vm.state.pool,
-                items: empty_u32
-            })
+            const agg = pushAggregate({ pool: vm.state.pool, items: empty_u32 })
 
             return {
                 ...vm,
                 state.pool: agg.pool,
                 stack: vm.stack.pop().value,
-                evals: vm.evals.push({
-                    value: agg.id,
-                    safe: smt_true
-                }).value
+                evals: vm.evals.push({ value: agg.id, safe: smt_true }).value
             }
         }
 
-        const init_items = loop({
-            i: 0,
-            arr: f.items
-        }, {
+        const init_items = loop({ i: 0, arr: f.items }, {
             while: s => s.i < count,
             next: s => {
                 s.arr = s.arr.push(0).value
@@ -149,11 +133,7 @@ export default function (in: Input): Output {
         return {
             ...vm,
             stack: vm.stack
-                .with(top, {
-                    ...f,
-                    stage: 1,
-                    target
-                })
+                .with(top, { ...f, stage: 1, target })
                 .push(exprFrame({
                     active: f.active,
                     env: f.env,

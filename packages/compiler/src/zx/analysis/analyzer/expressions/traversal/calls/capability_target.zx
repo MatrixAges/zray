@@ -25,9 +25,7 @@ export default function (in: Input): Output {
 
     const node = work.source.tree.nodes[frame.node]
 
-    if (
-        work.frames.drafts.is_not_empty || work.state.local.draft_symbol.is_not_null
-    ) {
+    if (work.frames.drafts.is_not_empty || work.state.local.draft_symbol.is_not_null) {
         return fail(work, {
             code: "contract",
             message:
@@ -65,10 +63,7 @@ export default function (in: Input): Output {
     const input_type = work.functions.input_types[fn_row]
 
     const target_type = row({
-        tables: {
-            base: work.state.types.context.base,
-            delta: work.state.types.delta
-        },
+        tables: { base: work.state.types.context.base, delta: work.state.types.delta },
         id: input_type
     })
 
@@ -113,8 +108,5 @@ export default function (in: Input): Output {
 }
 
 function fail(work: Work, diag: Diagnostic): Work {
-    return {
-        ...work,
-        state.diagnostic: diag
-    }
+    return { ...work, state.diagnostic: diag }
 }

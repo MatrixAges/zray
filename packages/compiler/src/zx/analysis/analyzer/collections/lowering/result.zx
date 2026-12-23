@@ -10,11 +10,7 @@ import type { Prepared } from "../../model"
 
 export type Input = {
     state: Prepared,
-    tuple?: {
-        kind: TransformOp,
-        projection?: u64,
-        source: u32
-    },
+    tuple?: { kind: TransformOp, projection?: u64, source: u32 },
     value: u32,
     span: Span
 }
@@ -38,10 +34,7 @@ export default function (in: Input): Output {
 
         return tuple({
             state: in.state,
-            values: [
-                selected.source,
-                in.value
-            ],
+            values: [selected.source, in.value],
             span: in.span
         })
     }
@@ -60,24 +53,11 @@ export default function (in: Input): Output {
         optional: false
     })
 
-    const state = {
-        ...in.state,
-        local.expressions: unit.table
-    }
+    const state = { ...in.state, local.expressions: unit.table }
 
     if (selected.projection.is_not_null) {
-        return {
-            state,
-            value: unit.id
-        }
+        return { state, value: unit.id }
     }
 
-    return tuple({
-        state,
-        values: [
-            in.value,
-            unit.id
-        ],
-        span: in.span
-    })
+    return tuple({ state, values: [in.value, unit.id], span: in.span })
 }

@@ -9,30 +9,15 @@ import { register_name, exports_name } from "./const"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const exports = path({
-        state: in.tree.ast.context,
-        path: [exports_name]
-    })
+    const exports = path({ state: in.tree.ast.context, path: [exports_name] })
 
-    const returned = result({
-        state: in.tree.ast.statements,
-        value: exports.id
-    })
+    const returned = result({ state: in.tree.ast.statements, value: exports.id })
 
-    const environment_type = path({
-        state: exports.state,
-        path: [
-            api_name,
-            env_type
-        ]
-    })
+    const environment_type = path({ state: exports.state, path: [api_name, env_type] })
 
     const value_type_node = path({
         state: environment_type.state,
-        path: [
-            api_name,
-            value_type
-        ]
+        path: [api_name, value_type]
     })
 
     const returned_type = errorUnion({
@@ -54,22 +39,13 @@ export default function (in: Input): Output {
         },
         name: register_name,
         parameters: [
-            {
-                name: env_name,
-                value: environment_type.id
-            },
-            {
-                name: exports_name,
-                value: value_type_node.id
-            }
+            { name: env_name, value: environment_type.id },
+            { name: exports_name, value: value_type_node.id }
         ],
         return_type: returned_type.id,
         exported: false,
         abi_export: false
     })
 
-    return {
-        ...in,
-        tree
-    }
+    return { ...in, tree }
 }

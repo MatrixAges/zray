@@ -21,10 +21,7 @@ export default function (in: Input): Output {
     const aliases = match {
         configured.is_null => "null",
         _ => array([
-            configured.map(alias => renderAlias([
-                alias,
-                alias_indent
-            ])).value,
+            configured.map(alias => renderAlias([alias, alias_indent])).value,
             child
         ])
     }
@@ -39,8 +36,5 @@ export default function (in: Input): Output {
         `"abi_aliases": ${aliases}`
     ]
 
-    return object([
-        fields,
-        indent
-    ])
+    return object([fields, indent])
 }

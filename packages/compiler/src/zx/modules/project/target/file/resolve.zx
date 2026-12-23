@@ -36,10 +36,7 @@ export default function (in: Input): Output {
         base.kind == PathBase.Root &&
             escapesRoot(encoding.sliceBytes(stem.path, base.prefix, stem.path.length))
     ) {
-        return {
-            issue: invalid_path,
-            fallback: false
-        }
+        return { issue: invalid_path, fallback: false }
     }
 
     const anchor = match base.kind {
@@ -48,10 +45,7 @@ export default function (in: Input): Output {
     }
 
     if (directory) {
-        const leaf = path.join([
-            trim(stem.path),
-            stem.rx ? index_rx_file : index_file
-        ])
+        const leaf = path.join([trim(stem.path), stem.rx ? index_rx_file : index_file])
 
         return {
             path: resolve({
@@ -65,13 +59,7 @@ export default function (in: Input): Output {
     const spelling = encoding.sliceBytes(stem.path, base.prefix, stem.path.length)
 
     return {
-        path: resolve({
-            root: anchor,
-            path: strings.join("", [
-                spelling,
-                stem.suffix
-            ])
-        }),
+        path: resolve({ root: anchor, path: strings.join("", [spelling, stem.suffix]) }),
         fallback: !stem.rx
     }
 }
@@ -90,11 +78,7 @@ function escapesRoot(tail: string): bool {
         return true
     }
 
-    return loop({
-        offset: 0,
-        depth: 0,
-        escaped: false
-    }, {
+    return loop({ offset: 0, depth: 0, escaped: false }, {
         while: state => !state.escaped && state.offset < source.length,
         next: state => {
             const end =

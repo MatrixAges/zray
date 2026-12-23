@@ -8,17 +8,11 @@
     <If on={$in.settings.cache && $in.cache_error.is_not_null}>
         <Call
             fn="io_notice"
-            in={{
-                reading: true,
-                error_name: $in.cache_error
-            }}
+            in={{ reading: true, error_name: $in.cache_error }}
         />
 
         <Return
-            value={{
-                ...$ctx.application_mode,
-                notice: $ctx.io_notice
-            }}
+            value={{ ...$ctx.application_mode, notice: $ctx.io_notice }}
         />
     </If>
 
@@ -30,10 +24,7 @@
             <Call fn="cache_notice" in={true} />
 
             <Return
-                value={{
-                    ...$ctx.application_mode,
-                    notice: $ctx.cache_notice
-                }}
+                value={{ ...$ctx.application_mode, notice: $ctx.cache_notice }}
             />
         </If>
     </If>

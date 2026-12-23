@@ -67,18 +67,13 @@ function escape(cursor: Cursor): Escape {
     const { source, offset } = cursor
 
     if (offset == source.length) {
-        return {
-            after: offset
-        }
+        return { after: offset }
     }
 
     const escaped = source[offset]
 
     if (escaped == 'u') {
-        return unicode({
-            source,
-            offset: offset + 1
-        })
+        return unicode({ source, offset: offset + 1 })
     }
 
     const value: u8? = match escaped {

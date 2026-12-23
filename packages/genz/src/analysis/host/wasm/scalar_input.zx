@@ -31,23 +31,15 @@ import selection from "./selection"
 
 import type { State, Node as Output } from "./model"
 
-export type Input = {
-    state: State
-}
+export type Input = { state: State }
 
 export default function (in: Input): Output {
     const input_type_node = path({
         state: in.state.tree.ast.context,
-        path: [
-            application_name,
-            input_type
-        ]
+        path: [application_name, input_type]
     })
 
-    const parameter = path({
-        state: input_type_node.state,
-        path: [value_name]
-    })
+    const parameter = path({ state: input_type_node.state, path: [value_name] })
 
     const invalid = invoke({
         state: {
@@ -69,10 +61,7 @@ export default function (in: Input): Output {
         value: invalid.id
     })
 
-    const one = integer({
-        state: invalid_return.state.tree.ast.context,
-        value: 1
-    })
+    const one = integer({ state: invalid_return.state.tree.ast.context, value: 1 })
 
     const fits = binary({
         state: one.state,
@@ -101,15 +90,8 @@ export default function (in: Input): Output {
             ast.context: boolean_input.state,
             extra: invalid_return.state.tree.extra
         },
-        path: [
-            std_name,
-            math_name,
-            cast_name
-        ],
-        arguments: [
-            input_type_node.id,
-            parameter.id
-        ],
+        path: [std_name, math_name, cast_name],
+        arguments: [input_type_node.id, parameter.id],
         fallible: false
     })
 
@@ -189,9 +171,7 @@ export default function (in: Input): Output {
         id: input_value_node.id,
         state: {
             ...input_value_node.state,
-            tree.ast: {
-                ...input_value_node.state.tree.ast,
-            },
+            tree.ast: { ...input_value_node.state.tree.ast },
             tree.extra: input_value_node.state.tree.extra
         }
     }

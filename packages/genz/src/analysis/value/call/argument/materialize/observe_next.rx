@@ -9,19 +9,12 @@
             cursor: Argument.ObservationCursor,
             receipt: Borrow.BorrowedOperand
         }}
-        out={{
-            emit: Emit.EmitState,
-            cursor: Argument.ObservationCursor
-        }}
+        out={{ emit: Emit.EmitState, cursor: Argument.ObservationCursor }}
     />
 
     <Call
         fn="evaluation"
-        in={{
-            emit: $in.emit,
-            cursor: $in.cursor,
-            value: $in.receipt
-        }}
+        in={{ emit: $in.emit, cursor: $in.cursor, value: $in.receipt }}
     />
 
     <Call
@@ -35,16 +28,10 @@
 
     <Call
         fn="advance_observation"
-        in={{
-            cursor: $in.cursor,
-            operand: $ctx.evaluation.operand
-        }}
+        in={{ cursor: $in.cursor, operand: $ctx.evaluation.operand }}
     />
 
     <Return
-        value={{
-            emit: $ctx.emitBindExpression,
-            cursor: $ctx.advance_observation
-        }}
+        value={{ emit: $ctx.emitBindExpression, cursor: $ctx.advance_observation }}
     />
 </Module>

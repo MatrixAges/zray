@@ -13,11 +13,7 @@ import type {
     TargetRow
 } from "./model"
 
-export type Input = {
-    request: Request,
-    decl: DeclRow,
-    state: CapabilityState
-}
+export type Input = { request: Request, decl: DeclRow, state: CapabilityState }
 
 export type Output = CapabilityState
 
@@ -85,10 +81,10 @@ export default function (in: Input): Output {
 
     const target = req.targets[target_pos]
 
-    const kind_err = match {
-        target.kind == TargetKind.Intrinsic =>
+    const kind_err = match target.kind {
+        TargetKind.Intrinsic =>
             "capability member cannot reference an intrinsic",
-        target.kind == TargetKind.NonCallable =>
+        TargetKind.NonCallable =>
             "capability member must reference a concrete function",
         _ => ""
     }
@@ -109,12 +105,10 @@ export default function (in: Input): Output {
 
     const tag = `${capability_method_prefix}${cap_name}__${mem_name}`
 
-    const cap_members = cur_caps.push(
-        {
-            name: tag,
-            target_index: target.target_index
-        }
-    ).value
+    const cap_members = cur_caps.push({
+        name: tag,
+        target_index: target.target_index
+    }).value
 
     if (!req.check_function_files) {
         return {
@@ -160,10 +154,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const tagged = {
-        fn_id: target.fn_id,
-        tagged_file: `${existing}#${file_tag}`
-    }
+    const tagged = { fn_id: target.fn_id, tagged_file: `${existing}#${file_tag}` }
 
     return {
         index: idx,

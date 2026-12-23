@@ -12,10 +12,7 @@ export type Requested = {
     body: BodyRequest
 }
 
-export type ReadState = {
-    cursor: u64,
-    sigs: EmittedSignature[]
-}
+export type ReadState = { cursor: u64, sigs: EmittedSignature[] }
 
 export type OpenRequested = {
     cursor: u64,
@@ -45,66 +42,29 @@ export enum Stage {
     Auxiliary(EmittedSignature[])
 }
 
-export type State = {
-    aliases: u8[][],
-    stage: Stage
-}
+export type State = { aliases: u8[][], stage: Stage }
 
-export type Next = {
-    operation: Operation,
-    state: State
-}
+export type Next = { operation: Operation, state: State }
 
-export type StepResult = {
-    emit: EmitState,
-    next?: Next
-}
+export type StepResult = { emit: EmitState, next?: Next }
 
-export type Resume = {
-    reply: Operation,
-    state: State
-}
+export type Resume = { reply: Operation, state: State }
 
-export type Input = Source & {
-    resume?: Resume
-}
+export type Input = Source & { resume?: Resume }
 
-export type Output = {
-    emit: EmitState,
-    next?: Next,
-    valid: bool
-}
+export type Output = { emit: EmitState, next?: Next, valid: bool }
 
-export type Progress = {
-    source: Source,
-    resume: Resume
-}
+export type Progress = { source: Source, resume: Resume }
 
-export type Expose = {
-    tasks: bool,
-    aliases: u8[][]
-}
+export type Expose = { tasks: bool, aliases: u8[][] }
 
-export type Exposed = {
-    source: Entry,
-    aliases: u8[][],
-    body?: Body
-}
+export type Exposed = { source: Entry, aliases: u8[][], body?: Body }
 
-export type StateExposure = {
-    source: StateEntry,
-    aliases: u8[][]
-}
+export type StateExposure = { source: StateEntry, aliases: u8[][] }
 
-export type ValueExposure = {
-    source: ValueEntry,
-    aliases: u8[][]
-}
+export type ValueExposure = { source: ValueEntry, aliases: u8[][] }
 
-export type Queue = {
-    source: Requests,
-    reply: Operation
-}
+export type Queue = { source: Requests, reply: Operation }
 
 export type RequestedBody = {
     source: Source,

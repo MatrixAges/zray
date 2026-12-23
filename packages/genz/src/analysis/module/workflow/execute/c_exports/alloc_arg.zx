@@ -9,39 +9,23 @@ import {
 
 import type { Node, State as ContextState } from "@/ast/context"
 
-export type Input = {
-    state: ContextState,
-    needs_arena: bool
-}
+export type Input = { state: ContextState, needs_arena: bool }
 
 export type Output = Node
 
 export default function (in: Input): Output {
     if (!in.needs_arena) {
-        return standardField({
-            state: in.state,
-            path: [
-                "heap",
-                "page_allocator"
-            ]
-        })
+        return standardField({ state: in.state, path: ["heap", "page_allocator"] })
     }
 
     const init_fn = standardField({
         state: in.state,
-        path: [
-            "heap",
-            "ArenaAllocator",
-            "init"
-        ]
+        path: ["heap", "ArenaAllocator", "init"]
     })
 
     const page_alloc = standardField({
         state: init_fn.state,
-        path: [
-            "heap",
-            "page_allocator"
-        ]
+        path: ["heap", "page_allocator"]
     })
 
     const init_call = call({
@@ -58,10 +42,7 @@ export default function (in: Input): Output {
         value: init_call.id
     })
 
-    const arena_ref = identifier({
-        state: with_var,
-        name: "zx_c_arena"
-    })
+    const arena_ref = identifier({ state: with_var, name: "zx_c_arena" })
 
     const deinit_fn = field({
         state: arena_ref.state,
@@ -81,10 +62,7 @@ export default function (in: Input): Output {
         value: deinit_call.id
     })
 
-    const arena_ref2 = identifier({
-        state: with_defer,
-        name: "zx_c_arena"
-    })
+    const arena_ref2 = identifier({ state: with_defer, name: "zx_c_arena" })
 
     const alloc_fn = field({
         state: arena_ref2.state,

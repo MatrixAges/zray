@@ -3,20 +3,11 @@ import type { PopIterationSpansOutput as Output } from "./model"
 
 export default function (in: Input): Output {
     if (in.iteration_spans.is_empty) {
-        return {
-            state: in,
-            spans: []
-        }
+        return { state: in, spans: [] }
     }
 
     const top = in.iteration_spans.length - 1
     const spans = in.iteration_spans[top]
 
-    return {
-        state: {
-            ...in,
-            iteration_spans: in.iteration_spans.pop().value
-        },
-        spans
-    }
+    return { state: { ...in, iteration_spans: in.iteration_spans.pop().value }, spans }
 }

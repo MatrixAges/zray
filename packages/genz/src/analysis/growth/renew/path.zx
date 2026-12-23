@@ -34,13 +34,7 @@ export default function (in: Input): Output {
                 value: selected.origin
             })
 
-            const pair = tuple({
-                state: origin.state,
-                values: [
-                    name.id,
-                    origin.id
-                ]
-            })
+            const pair = tuple({ state: origin.state, values: [name.id, origin.id] })
 
             state.context = pair.state
             state.owner = selected.child
@@ -49,9 +43,5 @@ export default function (in: Input): Output {
         }
     })
 
-    return {
-        ...in,
-        growth.context: result.context,
-        steps: result.steps
-    }
+    return { ...in, growth.context: result.context, steps: result.steps }
 }

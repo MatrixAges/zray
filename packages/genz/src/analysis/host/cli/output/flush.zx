@@ -12,29 +12,18 @@ import {
 import type { Gated as Input, Gated as Output } from "../model"
 
 export default function (in: Input): Output {
-    const line = integer({
-        state: in.state.context,
-        value: newline
-    })
+    const line = integer({ state: in.state.context, value: newline })
 
     const written = invoke({
         state: line.state,
-        path: [
-            file_name,
-            interface_name,
-            write_byte_name
-        ],
+        path: [file_name, interface_name, write_byte_name],
         arguments: [line.id],
         fallible: true
     })
 
     const flushed = invoke({
         state: written.state,
-        path: [
-            file_name,
-            interface_name,
-            flush_name
-        ],
+        path: [file_name, interface_name, flush_name],
         arguments: [],
         fallible: true
     })

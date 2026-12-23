@@ -20,10 +20,7 @@ export default function (in: Input): Output {
 
     const tracked = in.pending.is_not_null
 
-    const pending: Output = in.pending ?? {
-        updates: [],
-        buckets: []
-    }
+    const pending: Output = in.pending ?? { updates: [], buckets: [] }
 
     if (levels.is_empty) {
         return pending
@@ -32,10 +29,7 @@ export default function (in: Input): Output {
     const row: u64 = in.row
     const empty: Cell[] = []
 
-    return loop({
-        index: 0,
-        pending
-    }, {
+    return loop({ index: 0, pending }, {
         while: state => state.index < levels.length,
         next: state => {
             const slot = state.index

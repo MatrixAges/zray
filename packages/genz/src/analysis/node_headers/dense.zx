@@ -8,10 +8,7 @@ export default function (in: Input): Output {
     const [headers, counts] = in
     const { tags, offsets, mask } = headers
 
-    return loop({
-        index: 0,
-        valid: true
-    }, {
+    return loop({ index: 0, valid: true }, {
         while: state => state.valid && state.index < tags.length,
         next: state => {
             const byte: u64 = tags[state.index]

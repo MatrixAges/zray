@@ -25,13 +25,7 @@ export default function (in: Input): Output {
 
     const offset = next.lexer.offset + 1
 
-    const advanced = {
-        lexer: {
-            ...next.lexer,
-            offset: offset
-        },
-        graph: next.graph
-    }
+    const advanced = { lexer: { ...next.lexer, offset: offset }, graph: next.graph }
 
     if (warmed == 1 || advanced.lexer.diagnostic.message.is_not_empty) {
         return advanced
@@ -48,11 +42,5 @@ export default function (in: Input): Output {
 
     const final_offset = final.lexer.offset + 1
 
-    return {
-        lexer: {
-            ...final.lexer,
-            offset: final_offset
-        },
-        graph: final.graph
-    }
+    return { lexer: { ...final.lexer, offset: final_offset }, graph: final.graph }
 }

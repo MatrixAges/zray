@@ -20,11 +20,7 @@ export type Input = Parsed
 
 export type Output = Finding[]
 
-export type Helper = {
-    name: u8[],
-    slot: u64,
-    complex: bool
-}
+export type Helper = { name: u8[], slot: u64, complex: bool }
 
 export default function (in: Input): Output {
     const { header, source } = in
@@ -113,10 +109,11 @@ export default function (in: Input): Output {
     })
 }
 
-function inspect(req: Parsed, fn_item: PrivateFunction, param: Span): {
-    updates: bool,
-    complex: bool
-} {
+function inspect(
+    req: Parsed,
+    fn_item: PrivateFunction,
+    param: Span
+): { updates: bool, complex: bool } {
     const { header, source } = req
 
     const tree = header.expressions
@@ -289,9 +286,10 @@ function selfUpdate(
         return false
     }
 
-    const assignment = header.blocks.statements.find(stmt =>
-        stmt.kind == StatementKind.StateUpdate && stmt.second == row &&
-        stmt.operator == Operator.None
+    const assignment = header.blocks.statements.find(
+        stmt =>
+            stmt.kind == StatementKind.StateUpdate && stmt.second == row &&
+            stmt.operator == Operator.None
     )
 
     if (assignment.is_null) {
@@ -301,8 +299,10 @@ function selfUpdate(
     const target = tree.nodes[assignment.first]
 
     return target.kind == ExprKind.Field &&
-        bytes.equals(source.slice(target.span.start, target.span.end),
-            source.slice(arg.span.start, arg.span.end))
+        bytes.equals(
+            source.slice(target.span.start, target.span.end),
+            source.slice(arg.span.start, arg.span.end)
+        )
 }
 
 function loopField(req: Parsed, field: ExprNode, name: u8[]): bool {

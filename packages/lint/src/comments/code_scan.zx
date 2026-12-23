@@ -15,11 +15,7 @@ import { Kind } from "./model"
 
 import type { CodeOutcome } from "./model"
 
-export type Input = {
-    source: u8[],
-    start: u64,
-    stop_on_closing_brace: bool
-}
+export type Input = { source: u8[], start: u64, stop_on_closing_brace: bool }
 
 export type Output = CodeOutcome
 
@@ -126,10 +122,7 @@ export default function (in: Input): Output {
     const comment_kind = final_state.found_kind
 
     if (comment_offset.is_not_null && comment_kind.is_not_null) {
-        const position = locate({
-            source,
-            offset: comment_offset
-        })
+        const position = locate({ source, offset: comment_offset })
 
         return {
             finding: {
@@ -142,7 +135,5 @@ export default function (in: Input): Output {
         }
     }
 
-    return {
-        resume_offset: final_state.offset
-    }
+    return { resume_offset: final_state.offset }
 }

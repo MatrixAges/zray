@@ -16,11 +16,7 @@ export type Output = State
 export default function (in: Input): Output {
     const [source, message, expressions] = in
 
-    const started = loop(initial({
-        source,
-        message,
-        expressions
-    }), {
+    const started = loop(initial({ source, message, expressions }), {
         while: state =>
             state.control.phase == Phase.Prelude ||
             state.control.phase == Phase.BeforeRoot,
@@ -39,10 +35,7 @@ export default function (in: Input): Output {
     const root_node: u64 = 0
     const root_context: u64 = 0
 
-    const root_local: ElementLocal = {
-        saved: emptyNode(0),
-        opened: false
-    }
+    const root_local: ElementLocal = { saved: emptyNode(0), opened: false }
 
     const res: { state: State, value: u64 } = walk({
         state: started,
@@ -65,16 +58,9 @@ export default function (in: Input): Output {
                 StepNext.Visit(v) => {
                     state,
                     local,
-                    next: Walk.Visit({
-                        node: v.previous_sibling,
-                        context: v.depth
-                    })
+                    next: Walk.Visit({ node: v.previous_sibling, context: v.depth })
                 },
-                StepNext.Done(head) => {
-                    state,
-                    local,
-                    next: Walk.Done(head)
-                }
+                StepNext.Done(head) => { state, local, next: Walk.Done(head) }
             }
         }
     })
@@ -87,11 +73,7 @@ export default function (in: Input): Output {
         source: res.state.source,
         tree: res.state.tree,
         frame: emptyNode(0),
-        control: {
-            ...res.state.control,
-            phase: Phase.AfterRoot,
-            result: res.value - 1
-        }
+        control: { ...res.state.control, phase: Phase.AfterRoot, result: res.value - 1 }
     }
 
     return loop(after_root, {
@@ -108,17 +90,9 @@ function stepElement(req: {
     previous_sibling: u64,
     local: ElementLocal,
     child_head: u64
-}): {
-    state: State,
-    local: ElementLocal,
-    next: StepNext
-} {
+}): { state: State, local: ElementLocal, next: StepNext } {
     if (req.local.opened && req.child_head.is_zero) {
-        return {
-            state: req.state,
-            local: req.local,
-            next: StepNext.Done(0)
-        }
+        return { state: req.state, local: req.local, next: StepNext.Done(0) }
     }
 
     const resumed: State = match {
@@ -135,19 +109,12 @@ function stepElement(req: {
                 children: req.child_head,
                 child_count: req.local.saved.child_count + 1
             },
-            control: {
-                ...req.state.control,
-                phase: Phase.Content
-            }
+            control: { ...req.state.control, phase: Phase.Content }
         }
     }
 
     if (resumed.control.phase == Phase.Done) {
-        return {
-            state: resumed,
-            local: req.local,
-            next: StepNext.Done(0)
-        }
+        return { state: resumed, local: req.local, next: StepNext.Done(0) }
     }
 
     const next_state = loop(resumed, {
@@ -170,10 +137,7 @@ function stepElement(req: {
     if (next_state.control.phase == Phase.Open) {
         return {
             state: next_state,
-            local: {
-                saved: next_state.frame,
-                opened: true
-            },
+            local: { saved: next_state.frame, opened: true },
             next: StepNext.Visit({
                 previous_sibling: next_state.frame.children,
                 depth: req.depth + 1
@@ -205,24 +169,13 @@ function stepElement(req: {
         }
     }
 
-    return {
-        state: next_state,
-        local: req.local,
-        next: StepNext.Done(0)
-    }
+    return { state: next_state, local: req.local, next: StepNext.Done(0) }
 }
 
 function emptyNode(zero: u64): Node {
     return {
-        name: {
-            start: zero,
-            end: zero
-        },
-        location: {
-            offset: zero,
-            line: zero,
-            column: zero
-        },
+        name: { start: zero, end: zero },
+        location: { offset: zero, line: zero, column: zero },
         attribute_start: zero,
         attribute_count: zero,
         children: zero,

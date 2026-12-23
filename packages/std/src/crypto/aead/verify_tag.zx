@@ -1,10 +1,6 @@
 import type { Block128 } from "./model"
 
-export type Input = {
-    expected: Block128,
-    actual: u8[],
-    little_endian: bool
-}
+export type Input = { expected: Block128, actual: u8[], little_endian: bool }
 
 export type Output = bool
 
@@ -17,10 +13,7 @@ export default function verifyTag16(in: Input): Output {
 
     const zero8: u8 = 0
 
-    const diff = loop({
-        j: 0,
-        acc: zero8
-    }, {
+    const diff = loop({ j: 0, acc: zero8 }, {
         while: s => s.j < 16,
         next: s => {
             const word = selectWord(in.expected, s.j >> 2)

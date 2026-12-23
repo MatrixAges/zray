@@ -34,9 +34,10 @@ export default function (in: Input): Output {
     const val_id = identifier({ state: alloc_id.state, name: "value" })
     const ti_id = identifier({ state: val_id.state, name: "ti" })
 
-    const clone_fn = identifier(
-        { state: ti_id.state, name: clone_effect_value_name.bytes }
-    )
+    const clone_fn = identifier({
+        state: ti_id.state,
+        name: clone_effect_value_name.bytes
+    })
 
     const ret_t = fallibleType({
         state: { ...in, context: clone_fn.state },

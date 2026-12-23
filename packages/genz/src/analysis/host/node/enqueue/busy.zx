@@ -8,18 +8,9 @@ import { context_name } from "../task"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const busy = path({
-        state: in.tree.ast.context,
-        path: [
-            context_name,
-            busy_name
-        ]
-    })
+    const busy = path({ state: in.tree.ast.context, path: [context_name, busy_name] })
 
-    const yes = boolean({
-        state: busy.state,
-        value: true
-    })
+    const yes = boolean({ state: busy.state, value: true })
 
     const marked = assignment({
         state: in.tree.ast.statements,
@@ -27,31 +18,17 @@ export default function (in: Input): Output {
         value: yes.id
     })
 
-    const no = boolean({
-        state: yes.state,
-        value: false
-    })
+    const no = boolean({ state: yes.state, value: false })
 
     const scope = open(marked)
 
-    const cleared = assignment({
-        state: scope.state,
-        target: busy.id,
-        value: no.id
-    })
+    const cleared = assignment({ state: scope.state, target: busy.id, value: no.id })
 
     const tree = deferred({
-        state: {
-            ...in.tree,
-            ast.context: no.state,
-            ast.statements: cleared
-        },
+        state: { ...in.tree, ast.context: no.state, ast.statements: cleared },
         parent_tags: scope.parent_tags,
         parent_offsets: scope.parent_offsets
     })
 
-    return {
-        ...in,
-        tree
-    }
+    return { ...in, tree }
 }

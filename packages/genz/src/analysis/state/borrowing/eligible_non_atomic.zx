@@ -18,10 +18,7 @@ import fixedArrayWords from "./fixed_array_words"
 
 import type { Table } from "core/type_table/model"
 
-export type Input = {
-    types: Table,
-    id: u32
-}
+export type Input = { types: Table, id: u32 }
 
 export type Output = bool
 
@@ -143,10 +140,7 @@ export default function (in: Input): Output {
                     st.accs = st.accs.pop().value
                     st.value = match {
                         mode == frame_optional => capWidth(child_width + 1),
-                        _ => fixedArrayWords({
-                            elem_words: child_width,
-                            count: end
-                        })
+                        _ => fixedArrayWords({ elem_words: child_width, count: end })
                     }
                 } else {
                     const is_union = mode == frame_union
@@ -242,11 +236,7 @@ function readChild(types: Table, mode: u8, pos: u64): u64 {
     return child_index
 }
 
-function tryDirectWidth(
-    types: Table,
-    parent_index: u64,
-    child_index: u64
-): u64 {
+function tryDirectWidth(types: Table, parent_index: u64, child_index: u64): u64 {
     if (child_index >= parent_index) {
         return 1
     }
@@ -263,10 +253,7 @@ function tryDirectWidth(
         const elem_width = tryLeafWidth(types, child_index, first)
 
         if (elem_width <= minimum_words) {
-            return fixedArrayWords({
-                elem_words: elem_width,
-                count
-            })
+            return fixedArrayWords({ elem_words: elem_width, count })
         }
 
         return unknown_width
@@ -285,11 +272,7 @@ function tryDirectWidth(
     return leafWidthOf(types, child_index)
 }
 
-function tryLeafWidth(
-    types: Table,
-    parent_index: u64,
-    child_index: u64
-): u64 {
+function tryLeafWidth(types: Table, parent_index: u64, child_index: u64): u64 {
     if (child_index >= parent_index) {
         return 1
     }
@@ -320,9 +303,10 @@ function leafWidthOf(types: Table, child_index: u64): u64 {
     }
 
     const raw = match {
-        current_kind == Kind.Vector => vectorWords(
-            { scalar: types.first[first], lanes: count }
-        ),
+        current_kind == Kind.Vector => vectorWords({
+            scalar: types.first[first],
+            lanes: count
+        }),
         current_kind == Kind.List => list_words,
         current_kind == Kind.Map || current_kind == Kind.Set => 6,
         current_kind == Kind.AlignedSlice => string_words,

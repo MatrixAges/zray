@@ -15,10 +15,7 @@ export default function (in: Input): Output {
     const declarations: Span[] = []
     const constants: Span[] = []
 
-    const import_rows = loop({
-        row: 0,
-        items: imports
-    }, {
+    const import_rows = loop({ row: 0, items: imports }, {
         while: state => state.row < header.imports.length,
         next: state => {
             const item = header.imports[state.row]
@@ -37,10 +34,7 @@ export default function (in: Input): Output {
         return: state => state.items
     })
 
-    const declaration_rows = loop({
-        row: 0,
-        items: declarations
-    }, {
+    const declaration_rows = loop({ row: 0, items: declarations }, {
         while: state => state.row < header.declarations.length,
         next: state => {
             state.items = state.items.push(header.declarations[state.row].span).value
@@ -49,10 +43,7 @@ export default function (in: Input): Output {
         return: state => state.items
     })
 
-    const constant_rows = loop({
-        row: 0,
-        items: constants
-    }, {
+    const constant_rows = loop({ row: 0, items: constants }, {
         while: state => state.row < header.constants.length,
         next: state => {
             state.items = state.items.push(header.constants[state.row].span).value
@@ -64,11 +55,7 @@ export default function (in: Input): Output {
     const empty_privates: Span[] = []
     const empty_before: bool[] = []
 
-    const private_state = loop({
-        row: 0,
-        spans: empty_privates,
-        before: empty_before
-    }, {
+    const private_state = loop({ row: 0, spans: empty_privates, before: empty_before }, {
         while: state => state.row < header.private_functions.length,
         next: state => {
             const item = header.private_functions[state.row]

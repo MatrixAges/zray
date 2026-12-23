@@ -10,27 +10,16 @@ import { isDigit } from "@/zx/frontend/lexer/number"
 import type { Source } from "@/zx/analysis/analyzer/expressions/request"
 import type { Prepared } from "@/zx/analysis/analyzer/model"
 
-export type Input = {
-    state: Prepared,
-    source: Source,
-    index: u64
-}
+export type Input = { state: Prepared, source: Source, index: u64 }
 
-export type Output = {
-    state: Prepared,
-    value: u32
-}
+export type Output = { state: Prepared, value: u32 }
 
 export default function (in: Input): Output {
     const { state, source, index } = in
 
     const node = source.tree.nodes[index]
 
-    const member = readName({
-        source,
-        kind: NameKind.Expression,
-        index
-    })
+    const member = readName({ source, kind: NameKind.Expression, index })
 
     if (!validMember(member.text)) {
         return {
@@ -55,20 +44,14 @@ export default function (in: Input): Output {
             second: 0,
             label: "",
             children: [],
-            fields: {
-                names: [],
-                types: []
-            },
+            fields: { names: [], types: [] },
             names: [member.text]
         },
         span: node.span
     })
 
     if (error_type.state.diagnostic.message.is_not_empty) {
-        return {
-            state: error_type.state,
-            value: 0
-        }
+        return { state: error_type.state, value: 0 }
     }
 
     const value = appendValue({
@@ -83,10 +66,7 @@ export default function (in: Input): Output {
     })
 
     return {
-        state: {
-            ...error_type.state,
-            local.expressions: value.table
-        },
+        state: { ...error_type.state, local.expressions: value.table },
         value: value.id
     }
 }
@@ -94,10 +74,7 @@ export default function (in: Input): Output {
 function validMember(name: string): bool {
     const bytes = name.bytes
 
-    return loop({
-        index: 0,
-        valid: bytes.is_not_empty
-    }, {
+    return loop({ index: 0, valid: bytes.is_not_empty }, {
         while: s => s.valid && s.index < bytes.length,
         next: s => {
             const byte = bytes[s.index]

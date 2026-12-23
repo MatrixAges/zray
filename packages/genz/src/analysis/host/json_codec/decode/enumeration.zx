@@ -23,10 +23,7 @@ import { expectEof, fresh, skipWs } from "./util"
 
 import type { State, Result } from "./model"
 
-export type Input = {
-    state: State,
-    type_expr: u32
-}
+export type Input = { state: State, type_expr: u32 }
 
 export type Output = Result
 
@@ -34,29 +31,16 @@ export default function (in: Input): Output {
     const ws = skipWs(in.state)
     const eof_ok = expectEof(ws)
 
-    const n_res = fresh({
-        state: eof_ok,
-        prefix: var_prefix
-    })
+    const n_res = fresh({ state: eof_ok, prefix: var_prefix })
 
-    const n_named = fresh({
-        state: n_res.state,
-        prefix: var_prefix
-    })
+    const n_named = fresh({ state: n_res.state, prefix: var_prefix })
 
     const st0 = n_named.state
 
     const undef = undefinedValue(st0.context)
 
-    const res_id = identifier({
-        state: undef.state,
-        name: n_res.name
-    })
-
-    const named_id = identifier({
-        state: res_id.state,
-        name: n_named.name
-    })
+    const res_id = identifier({ state: undef.state, name: n_res.name })
+    const named_id = identifier({ state: res_id.state, name: n_named.name })
 
     const ch0 = subscript({
         state: named_id.state,
@@ -64,10 +48,7 @@ export default function (in: Input): Output {
         index: st0.source.pos
     })
 
-    const qt = integer({
-        state: ch0.state,
-        value: byte_quote
-    })
+    const qt = integer({ state: ch0.state, value: byte_quote })
 
     const is_qt = binary({
         state: qt.state,
@@ -94,19 +75,13 @@ export default function (in: Input): Output {
 
     const s2e_fn = standardField({
         state: str_res.state.context,
-        path: [
-            meta_name,
-            string_to_enum_name
-        ]
+        path: [meta_name, string_to_enum_name]
     })
 
     const s2e_call = call({
         state: s2e_fn.state,
         callee: s2e_fn.id,
-        arguments: [
-            in.type_expr,
-            str_res.value
-        ],
+        arguments: [in.type_expr, str_res.value],
         fallible: false
     })
 
@@ -121,21 +96,14 @@ export default function (in: Input): Output {
     const hit_cl = close(set_hit)
 
     const num_str = assignFromNumeric({
-        state: {
-            ...str_res.state,
-            context: s2e_call.state,
-            statements: hit_cl.state
-        },
+        state: { ...str_res.state, context: s2e_call.state, statements: hit_cl.state },
         type_expr: in.type_expr,
         slice_id: str_res.value,
         result: res_id.id
     })
 
     const str_done = elseBranch({
-        scope: {
-            ...hit_sc,
-            state: num_str.statements
-        },
+        scope: { ...hit_sc, state: num_str.statements },
         condition: s2e_call.id,
         capture: n_named.name,
         yes_first: hit_cl.first,
@@ -145,10 +113,7 @@ export default function (in: Input): Output {
     const str_cl = close(str_done)
 
     const num_scan = numberScan({
-        state: {
-            ...num_str,
-            statements: str_cl.state
-        },
+        state: { ...num_str, statements: str_cl.state },
         allow_string: false
     })
 
@@ -163,10 +128,7 @@ export default function (in: Input): Output {
         state: {
             ...num_done,
             statements: elseBranch({
-                scope: {
-                    ...str_sc,
-                    state: num_done.statements
-                },
+                scope: { ...str_sc, state: num_done.statements },
                 condition: is_qt.id,
                 yes_first: str_cl.first,
                 yes_count: str_cl.count

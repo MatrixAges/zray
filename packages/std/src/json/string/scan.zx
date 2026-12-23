@@ -1,26 +1,14 @@
 import simd from "std:simd"
 
-export type Input = {
-    raw: u8[],
-    start: u64,
-    limit: u64
-}
+export type Input = { raw: u8[], start: u64, limit: u64 }
 
-export type Output = {
-    pos: u64,
-    has_backslash: bool,
-    found: bool
-}
+export type Output = { pos: u64, has_backslash: bool, found: bool }
 
 export default function findBackslashOrQuote(in: Input): Output {
     const bs: Vec<u8, 16> = Vec.splat(92)
     const qt: Vec<u8, 16> = Vec.splat(34)
 
-    const hit = loop({
-        pos: in.start,
-        found: false,
-        slash: false
-    }, {
+    const hit = loop({ pos: in.start, found: false, slash: false }, {
         while: s => !s.found && s.pos < in.limit,
         next: s => {
             if (s.pos + 32 <= in.raw.length) {
@@ -70,9 +58,5 @@ export default function findBackslashOrQuote(in: Input): Output {
 
     const found = hit.pos < in.limit
 
-    return {
-        pos: found ? hit.pos : in.limit,
-        has_backslash: found && hit.slash,
-        found
-    }
+    return { pos: found ? hit.pos : in.limit, has_backslash: found && hit.slash, found }
 }

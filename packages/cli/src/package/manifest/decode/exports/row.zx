@@ -9,11 +9,7 @@ import type { Export } from "../model"
 import type { Node } from "../node"
 import type { Diagnostic, Document } from "../value"
 
-export type Input = {
-    document: Document,
-    key: Node,
-    node: Node
-}
+export type Input = { document: Document, key: Node, node: Node }
 
 export type Output = [Export?, Diagnostic?]
 
@@ -23,60 +19,26 @@ export default function (in: Input): Output {
     const path = (key.scalar ?? empty_text)
 
     if (!exported(path)) {
-        return [
-            null,
-            issue([
-                key,
-                bad_export_key
-            ])
-        ]
+        return [null, issue([key, bad_export_key])]
     }
 
-    const input = {
-        document,
-        node
-    }
+    const input = { document, node }
 
     if (node.pairs.is_not_null) {
         const [module, problem] = compiled(input)
 
-        return [
-            {
-                path,
-                source: empty_text,
-                module
-            },
-            problem
-        ]
+        return [{ path, source: empty_text, module }, problem]
     }
 
     const [source, problem] = text(input)
 
     if (problem.is_not_null) {
-        return [
-            null,
-            problem
-        ]
+        return [null, problem]
     }
 
-    if (!relative({
-        text: source,
-        kind: Kind.Relative
-    })) {
-        return [
-            null,
-            issue([
-                node,
-                bad_export_source
-            ])
-        ]
+    if (!relative({ text: source, kind: Kind.Relative })) {
+        return [null, issue([node, bad_export_source])]
     }
 
-    return [
-        {
-            path,
-            source
-        },
-        null
-    ]
+    return [{ path, source }, null]
 }

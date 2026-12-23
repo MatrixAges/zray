@@ -25,40 +25,20 @@ import type { State as Input, State as Output } from "./model"
 export default function (in: Input): Output {
     const count = in.source.objects.count
 
-    const u64_t = primitive({
-        state: in.context,
-        value: P.U64
-    })
+    const u64_t = primitive({ state: in.context, value: P.U64 })
+    const bool_t = primitive({ state: u64_t.state, value: P.Bool })
+    const anyopaque_t = primitive({ state: bool_t.state, value: P.Anyopaque })
 
-    const bool_t = primitive({
-        state: u64_t.state,
-        value: P.Bool
-    })
-
-    const anyopaque_t = primitive({
-        state: bool_t.state,
-        value: P.Anyopaque
-    })
-
-    const zero = integer({
-        state: anyopaque_t.state,
-        value: 0
-    })
+    const zero = integer({ state: anyopaque_t.state, value: 0 })
 
     const vs_start = in.source.bases.field_base + integers.narrow(in.fields.name.length)
 
-    const vs_loop = loop({
-        fields: in.fields,
-        i: 0
-    }, {
+    const vs_loop = loop({ fields: in.fields, i: 0 }, {
         while: c => c.i < count,
         next: c => {
             c.fields = appendField({
                 table: c.fields,
-                name: name({
-                    prefix: version_prefix.bytes,
-                    index: c.i
-                }),
+                name: name({ prefix: version_prefix.bytes, index: c.i }),
                 value: u64_t.id,
                 default_value: zero.id,
                 comptime_parameter: false
@@ -104,18 +84,11 @@ export default function (in: Input): Output {
         valid: in.valid && vs_decl.valid
     }
 
-    const stub = emitOpStub({
-        state: s1,
-        bool_t: bool_t.id,
-        anyopaque_t: anyopaque_t.id
-    })
+    const stub = emitOpStub({ state: s1, bool_t: bool_t.id, anyopaque_t: anyopaque_t.id })
 
     const st2 = stub.state
 
-    const stub_ref = identifier({
-        state: st2.context,
-        name: tx_op_stub_name.bytes
-    })
+    const stub_ref = identifier({ state: st2.context, name: tx_op_stub_name.bytes })
 
     const stub_t = builtin({
         state: stub_ref.state,
@@ -124,10 +97,7 @@ export default function (in: Input): Output {
     })
 
     const s_fn_ptr = constPointer({
-        state: {
-            ...st2,
-            context: stub_t.state
-        },
+        state: { ...st2, context: stub_t.state },
         value: stub_t.id
     })
 

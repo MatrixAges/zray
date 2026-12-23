@@ -33,53 +33,17 @@ export default function (in: Input): Output {
     const sym = in.symbols
     const header_expr = headerConst(in)
 
-    const align_type = stdPath({
-        state: header_expr.state,
-        parts: [
-            "mem",
-            "Alignment"
-        ]
-    })
+    const align_type = stdPath({ state: header_expr.state, parts: ["mem", "Alignment"] })
 
-    const ctx_id = identifier({
-        state: align_type.state.context,
-        name: "context"
-    })
+    const ctx_id = identifier({ state: align_type.state.context, name: "context" })
 
-    const mem_id = identifier({
-        state: ctx_id.state,
-        name: "memory"
-    })
-
-    const align_id = identifier({
-        state: mem_id.state,
-        name: "alignment"
-    })
-
-    const ret_addr_id = identifier({
-        state: align_id.state,
-        name: "ret_addr"
-    })
-
-    const chunk_id = identifier({
-        state: ret_addr_id.state,
-        name: "chunk"
-    })
-
-    const raw_id = identifier({
-        state: chunk_id.state,
-        name: "raw"
-    })
-
-    const hdr_id = identifier({
-        state: raw_id.state,
-        name: "header"
-    })
-
-    const base_id = identifier({
-        state: hdr_id.state,
-        name: "base_addr"
-    })
+    const mem_id = identifier({ state: ctx_id.state, name: "memory" })
+    const align_id = identifier({ state: mem_id.state, name: "alignment" })
+    const ret_addr_id = identifier({ state: align_id.state, name: "ret_addr" })
+    const chunk_id = identifier({ state: ret_addr_id.state, name: "chunk" })
+    const raw_id = identifier({ state: chunk_id.state, name: "raw" })
+    const hdr_id = identifier({ state: raw_id.state, name: "header" })
+    const base_id = identifier({ state: hdr_id.state, name: "base_addr" })
 
     const align_cast_ctx = builtin({
         state: base_id.state,
@@ -99,11 +63,7 @@ export default function (in: Input): Output {
         name: "current"
     })
 
-    const self_end = field({
-        state: self_cur.state,
-        target: sym.self_id,
-        name: "end"
-    })
+    const self_end = field({ state: self_cur.state, target: sym.self_id, name: "end" })
 
     const cur_ne_null = binary({
         state: self_end.state,
@@ -112,10 +72,7 @@ export default function (in: Input): Output {
         right: sym.null_val
     })
 
-    const unwrap_cur = optionalUnwrap({
-        state: cur_ne_null.state,
-        value: self_cur.id
-    })
+    const unwrap_cur = optionalUnwrap({ state: cur_ne_null.state, value: self_cur.id })
 
     const cast_raw = builtin({
         state: unwrap_cur.state,
@@ -136,17 +93,8 @@ export default function (in: Input): Output {
         right: hdr_id.id
     })
 
-    const mem_ptr = field({
-        state: base_expr.state,
-        target: mem_id.id,
-        name: "ptr"
-    })
-
-    const mem_len = field({
-        state: mem_ptr.state,
-        target: mem_id.id,
-        name: "len"
-    })
+    const mem_ptr = field({ state: base_expr.state, target: mem_id.id, name: "ptr" })
+    const mem_len = field({ state: mem_ptr.state, target: mem_id.id, name: "len" })
 
     const mem_int = builtin({
         state: mem_len.state,

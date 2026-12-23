@@ -14,11 +14,7 @@ export default function (in: Input): Output {
 
     const eff_queued = match {
         in.dirty.is_empty => in.queued,
-        _ => loop({
-            idx: 0,
-            arr: in.queued.map(v => v).value,
-            dirty: in.dirty
-        }, {
+        _ => loop({ idx: 0, arr: in.queued.map(v => v).value, dirty: in.dirty }, {
             while: s => s.idx < s.dirty.length,
             next: s => {
                 s.arr[s.dirty[s.idx]] = queued_flag
@@ -77,11 +73,7 @@ export default function (in: Input): Output {
                 } else if (st.flipped) {
                     st.done = true
                 } else {
-                    const any_q = loop({
-                        k: 0,
-                        hit: false,
-                        q: eff_queued
-                    }, {
+                    const any_q = loop({ k: 0, hit: false, q: eff_queued }, {
                         while: q => !q.hit && q.k < q.q.length,
                         next: q => {
                             if (q.q[q.k] != clear_flag) {

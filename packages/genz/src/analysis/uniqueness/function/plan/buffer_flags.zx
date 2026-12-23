@@ -16,10 +16,7 @@ export type Input = {
 }
 
 export default function (in: Input): Output {
-    const flags = loop({
-        index: 0,
-        flags: in.stage.working.flags
-    }, {
+    const flags = loop({ index: 0, flags: in.stage.working.flags }, {
         while: state => state.index < in.owners.length,
         next: state => {
             const owner: u64 = in.owners[state.index]
@@ -81,11 +78,7 @@ export default function (in: Input): Output {
                         reads: state.reads
                     },
                     frames: state.frames,
-                    request: {
-                        node: target,
-                        slot: 0,
-                        raw: false
-                    }
+                    request: { node: target, slot: 0, raw: false }
                 })
 
                 state.known = result.known
@@ -104,10 +97,7 @@ export default function (in: Input): Output {
         }
     })
 
-    const reads_initial = {
-        reads: in.stage.working.reads,
-        index: 0
-    }
+    const reads_initial = { reads: in.stage.working.reads, index: 0 }
 
     const readonly_reads = result.reads
 
@@ -122,9 +112,5 @@ export default function (in: Input): Output {
         return: state => state.reads
     })
 
-    return {
-        known: in.stage.working.known,
-        reads,
-        flags: result.flags
-    }
+    return { known: in.stage.working.known, reads, flags: result.flags }
 }

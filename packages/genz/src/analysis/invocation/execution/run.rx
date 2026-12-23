@@ -10,10 +10,7 @@
         />
 
         <Return
-            value={{
-                emit: $ctx.run.emit,
-                materialized: $ctx.run.omit("emit")
-            }}
+            value={{ emit: $ctx.run.emit, materialized: $ctx.run.omit("emit") }}
         />
     </If>
 
@@ -21,10 +18,7 @@
         <Call
             module="prepare"
             in={{
-                plan: {
-                    ...$in.resume.plan,
-                    emit: $in.emit
-                },
+                plan: { ...$in.resume.plan, emit: $in.emit },
                 receipt: $in.resume.receipt,
                 local: $in.local.is_not_null
             }}
@@ -49,10 +43,7 @@
             <Call
                 fn="request"
                 in={{
-                    source: {
-                        ...$in.omit("emit"),
-                        emit: $ctx.bind_argument.emit
-                    },
+                    source: { ...$in.omit("emit"), emit: $ctx.bind_argument.emit },
                     operation: $ctx.resolve
                 }}
             />
@@ -61,10 +52,7 @@
 
             <Call
                 module="prepare"
-                in={{
-                    plan: $ctx.plan,
-                    local: $in.local.is_not_null
-                }}
+                in={{ plan: $ctx.plan, local: $in.local.is_not_null }}
             />
 
             <Return value={$ctx.prepare} />
@@ -72,28 +60,20 @@
 
         <Call
             fn="request"
-            in={{
-                source: $in,
-                operation: $ctx.resolve
-            }}
+            in={{ source: $in, operation: $ctx.resolve }}
         />
 
         <Call module="plan" />
 
         <Call
             module="prepare"
-            in={{
-                plan: $ctx.plan,
-                local: $in.local.is_not_null
-            }}
+            in={{ plan: $ctx.plan, local: $in.local.is_not_null }}
         />
 
         <Return value={$ctx.prepare} />
     </If>
 
     <Return
-        value={{
-            emit: $in.emit
-        }}
+        value={{ emit: $in.emit }}
     />
 </Module>

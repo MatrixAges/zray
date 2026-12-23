@@ -126,10 +126,7 @@ export default function (in: Input): Output {
                 return rejected(narrow_try_message)
             }
 
-            return {
-                route: Route.WrapKnownOptional,
-                value: try_inner
-            }
+            return { route: Route.WrapKnownOptional, value: try_inner }
         }
 
         const trunc_dst: u32? = match in.name {
@@ -219,10 +216,7 @@ export default function (in: Input): Output {
         }
 
         if (float_try_inner.is_not_null) {
-            return {
-                route: Route.WrapKnownOptional,
-                value: float_try_inner
-            }
+            return { route: Route.WrapKnownOptional, value: float_try_inner }
         }
 
         return null
@@ -256,16 +250,9 @@ export default function (in: Input): Output {
 }
 
 function known(value: u32): Plan {
-    return {
-        route: Route.KnownMember,
-        value
-    }
+    return { route: Route.KnownMember, value }
 }
 
 function rejected(message: string): Plan {
-    return {
-        route: Route.Reject,
-        value: 0,
-        message
-    }
+    return { route: Route.Reject, value: 0, message }
 }

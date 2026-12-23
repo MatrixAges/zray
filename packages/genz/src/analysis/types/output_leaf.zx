@@ -13,23 +13,14 @@ import {
 
 import type { Table } from "core/type_table/model"
 
-export type Input = {
-    types: Table,
-    id: u32
-}
+export type Input = { types: Table, id: u32 }
 
-export type Output = {
-    supported: bool,
-    value_only: bool
-}
+export type Output = { supported: bool, value_only: bool }
 
 export default function (in: Input): Output {
     const types = in.types
 
-    const root = loop({
-        id: in.id,
-        value_only: true
-    }, {
+    const root = loop({ id: in.id, value_only: true }, {
         while: state =>
             types.kinds[state.id] == kind_optional ||
             types.kinds[state.id] == kind_list,
@@ -55,11 +46,7 @@ export default function (in: Input): Output {
     const count: u64 = types.second[root.id]
     const end = first + count
 
-    return loop({
-        position: first,
-        supported: true,
-        value_only: root.value_only
-    }, {
+    return loop({ position: first, supported: true, value_only: root.value_only }, {
         while: state => state.supported && state.position < end,
         next: state => {
             const id = match {
@@ -79,10 +66,7 @@ export default function (in: Input): Output {
             state.value_only = state.value_only && member.value_only
             state.position += 1
         },
-        return: state => ({
-            supported: state.supported,
-            value_only: state.value_only
-        })
+        return: state => ({ supported: state.supported, value_only: state.value_only })
     })
 }
 

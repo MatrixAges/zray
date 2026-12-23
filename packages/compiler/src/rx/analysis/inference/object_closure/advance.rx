@@ -6,10 +6,7 @@
 
     <Call
         fn="query"
-        in={[
-            $in.query,
-            $in.context.cache
-        ]}
+        in={[$in.query, $in.context.cache]}
     />
 
     <If on={$ctx.query == Query.Action.Refresh}>
@@ -17,18 +14,12 @@
             value={{
                 done: false,
                 ready: false,
-                update: {
-                    key: $in.query.key.or_zero,
-                    spread: $in.query.spread
-                }
+                update: { key: $in.query.key.or_zero, spread: $in.query.spread }
             }}
         />
     </If>
 
     <Return
-        value={{
-            done: true,
-            ready: $ctx.query == Query.Action.Accept
-        }}
+        value={{ done: true, ready: $ctx.query == Query.Action.Accept }}
     />
 </Module>

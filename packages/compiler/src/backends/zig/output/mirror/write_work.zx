@@ -11,27 +11,16 @@ import type { Sections } from "../parallel"
 
 export type Input = [Sections, u32[]]
 
-export type Output = {
-    files: File[],
-    folders: u8[][]
-}
+export type Output = { files: File[], folders: u8[][] }
 
 export default function (in: Input): Output {
     const [sections, changed] = in
 
     const files: File[] = []
 
-    const seen: Index = {
-        keys: [],
-        values: [],
-        buckets: []
-    }
+    const seen: Index = { keys: [], values: [], buckets: [] }
 
-    const planned = loop({
-        row: 0,
-        files,
-        seen
-    }, {
+    const planned = loop({ row: 0, files, seen }, {
         while: state => state.row < changed.length,
         next: state => {
             const file = selectFile([
@@ -54,8 +43,5 @@ export default function (in: Input): Output {
         }
     })
 
-    return {
-        files: planned.files,
-        folders: planned.seen.keys
-    }
+    return { files: planned.files, folders: planned.seen.keys }
 }

@@ -15,10 +15,7 @@ import guardReturn from "./tx_commit_guard"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const ret_t = fallible({
-        state: in,
-        payload: in.unit
-    })
+    const ret_t = fallible({ state: in, payload: in.unit })
 
     const depth = field({
         state: ret_t.state.context,
@@ -26,15 +23,8 @@ export default function (in: Input): Output {
         name: tx_depth_field_name.bytes
     })
 
-    const zero = integer({
-        state: depth.state,
-        value: 0
-    })
-
-    const one = integer({
-        state: zero.state,
-        value: 1
-    })
+    const zero = integer({ state: depth.state, value: 0 })
+    const one = integer({ state: zero.state, value: 1 })
 
     const is_zero = binary({
         state: one.state,
@@ -69,10 +59,7 @@ export default function (in: Input): Output {
         fallible: true
     })
 
-    const s0 = guard({
-        state: ret_t.state.statements,
-        condition: is_zero.id
-    })
+    const s0 = guard({ state: ret_t.state.statements, condition: is_zero.id })
 
     const s1 = guardReturn({
         statements: s0,
@@ -81,24 +68,12 @@ export default function (in: Input): Output {
         depth_value: next_depth.id
     })
 
-    const s2 = assignment({
-        state: s1,
-        target: depth.id,
-        value: next_depth.id
-    })
+    const s2 = assignment({ state: s1, target: depth.id, value: next_depth.id })
 
-    const s3 = evaluate({
-        state: s2,
-        value: drain_call.id,
-        discard: false
-    })
+    const s3 = evaluate({ state: s2, value: drain_call.id, discard: false })
 
     return method({
-        state: {
-            ...ret_t.state,
-            context: drain_call.state,
-            statements: s3
-        },
+        state: { ...ret_t.state, context: drain_call.state, statements: s3 },
         name: commit_tx_name.bytes,
         names: [self_name.bytes],
         types: [ret_t.state.request_pointer],

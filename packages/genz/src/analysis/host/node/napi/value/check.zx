@@ -14,10 +14,7 @@ import guard from "./guard"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const status = path({
-        state: in.tree.ast.context,
-        path: [status_name]
-    })
+    const status = path({ state: in.tree.ast.context, path: [status_name] })
 
     const pending = text({
         state: status.state,
@@ -33,10 +30,7 @@ export default function (in: Input): Output {
     })
 
     const pending_guard = guard({
-        state: {
-            ...in,
-            tree.ast.context: pending_status.state
-        },
+        state: { ...in, tree.ast.context: pending_status.state },
         condition: pending_status.id,
         error: pending_exception
     })
@@ -66,16 +60,10 @@ export default function (in: Input): Output {
 
     const status_type_node = path({
         state: invalid_guard.tree.ast.context,
-        path: [
-            api_name,
-            status_type
-        ]
+        path: [api_name, status_type]
     })
 
-    const unit = primitive({
-        state: status_type_node.state,
-        value: P.Void
-    })
+    const unit = primitive({ state: status_type_node.state, value: P.Void })
 
     const return_type = errorUnion({
         state: {
@@ -95,17 +83,11 @@ export default function (in: Input): Output {
             extra: return_type.state.extra
         },
         name: check_name,
-        parameters: [{
-            name: status_name,
-            value: status_type_node.id
-        }],
+        parameters: [{ name: status_name, value: status_type_node.id }],
         return_type: return_type.id,
         exported: true,
         abi_export: false
     })
 
-    return {
-        ...in,
-        tree
-    }
+    return { ...in, tree }
 }

@@ -11,15 +11,9 @@ export type { Cursor, Resources, Values } from "./projection_model"
 
 import { Requirement } from "../projection/model"
 
-export type Input = {
-    cursor: Cursor,
-    value?: u32
-}
+export type Input = { cursor: Cursor, value?: u32 }
 
-export type Output = {
-    cursor: Cursor,
-    child?: u32
-}
+export type Output = { cursor: Cursor, child?: u32 }
 
 export default function (in: Input): Output {
     const cursor = applyPending(in.cursor, in.value)
@@ -27,15 +21,10 @@ export default function (in: Input): Output {
     const { plan } = cursor
 
     if (!plan.valid) {
-        return {
-            cursor
-        }
+        return { cursor }
     }
 
-    const ready = loop({
-        cursor,
-        running: true
-    }, {
+    const ready = loop({ cursor, running: true }, {
         while: state => state.running && state.cursor.row < plan.operations.length,
         next: state => {
             const { row } = state.cursor
@@ -54,10 +43,7 @@ export default function (in: Input): Output {
                     resources.emit: resolved.emit
                 }
 
-                state.cursor = record([
-                    updated_cursor,
-                    resolved.id
-                ])
+                state.cursor = record([updated_cursor, resolved.id])
             }
         },
         return: state => state.cursor
@@ -68,24 +54,15 @@ export default function (in: Input): Output {
         _ => null
     }
 
-    return {
-        cursor: ready,
-        child
-    }
+    return { cursor: ready, child }
 }
 
-function applyPending(
-    cursor: Cursor,
-    value: u32?
-): Cursor {
+function applyPending(cursor: Cursor, value: u32?): Cursor {
     if (value.is_null) {
         return cursor
     }
 
-    return record([
-        cursor,
-        value
-    ])
+    return record([cursor, value])
 }
 
 function resolveRequirement(
@@ -94,10 +71,7 @@ function resolveRequirement(
     id: u32
 ): { emit: EmitState, id: u32 } {
     if (requirement == Requirement.None) {
-        return {
-            emit,
-            id: 0
-        }
+        return { emit, id: 0 }
     }
 
     if (requirement == Requirement.IterationType) {
@@ -107,20 +81,10 @@ function resolveRequirement(
             representation: Representation.IterationType
         })
 
-        return {
-            emit: mat.state,
-            id: mat.id
-        }
+        return { emit: mat.state, id: mat.id }
     }
 
-    const lowered = lowerType({
-        state: emit,
-        type_id: id,
-        iteration: false
-    })
+    const lowered = lowerType({ state: emit, type_id: id, iteration: false })
 
-    return {
-        emit: lowered.state,
-        id: lowered.id
-    }
+    return { emit: lowered.state, id: lowered.id }
 }

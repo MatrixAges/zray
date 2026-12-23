@@ -12,16 +12,9 @@ import type { Body } from "@/ast/body"
 import type { Node } from "@/ast/context"
 import type { Step } from "./model"
 
-export type Input = {
-    step: Step,
-    value: Node,
-    absent_origin: bool
-}
+export type Input = { step: Step, value: Node, absent_origin: bool }
 
-export type Output = {
-    value: Node,
-    body: Body
-}
+export type Output = { value: Node, body: Body }
 
 export default function (in: Input): Output {
     const { source, state, node } = in.step
@@ -51,10 +44,7 @@ export default function (in: Input): Output {
     const needs_operand = aggregate || category == Operation.Optional
 
     if (!needs_operand || omits_source) {
-        return {
-            value,
-            body
-        }
+        return { value, body }
     }
 
     const base = state.context.source.expression_base
@@ -63,10 +53,7 @@ export default function (in: Input): Output {
 
     const published = match {
         current_batch => null,
-        _ => publishedRows([
-            source,
-            value.id
-        ])
+        _ => publishedRows([source, value.id])
     }
 
     const kind = match {
@@ -77,50 +64,29 @@ export default function (in: Input): Output {
     }
 
     if (kind == ExpressionsKind.Identifier) {
-        return {
-            value,
-            body
-        }
+        return { value, body }
     }
 
     const by_address = mode == Mode.ValueLayout
 
     const operand = match {
-        by_address => address({
-            state: value.state,
-            value: value.id
-        }),
+        by_address => address({ state: value.state, value: value.id }),
         _ => value
     }
 
-    const name = fresh({
-        serial: operand.state.serial,
-        prefix: operand_prefix
-    })
+    const name = fresh({ serial: operand.state.serial, prefix: operand_prefix })
 
     const bound = binding({
-        state: {
-            context: {
-                ...operand.state,
-                serial: name.serial
-            },
-            body
-        },
+        state: { context: { ...operand.state, serial: name.serial }, body },
         name: name.name,
         value: operand.id
     })
 
-    const local = identifier({
-        state: bound.context,
-        name: name.name
-    })
+    const local = identifier({ state: bound.context, name: name.name })
 
     return {
         value: match {
-            by_address => dereference({
-                state: local.state,
-                value: local.id
-            }),
+            by_address => dereference({ state: local.state, value: local.id }),
             _ => local
         },
         body: bound.body

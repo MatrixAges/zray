@@ -2,9 +2,7 @@ import renderRange from "../expand_chunks"
 
 import type { ChunkBatch, Destination } from "./model"
 
-export type Input = Destination & {
-    indices: u32[]
-}
+export type Input = Destination & { indices: u32[] }
 
 export type Output = ChunkBatch?
 
@@ -13,10 +11,7 @@ export default function (in: Input): Output {
 
     const count = ast[0].declarations.tags.length
 
-    const valid = loop({
-        position: 0,
-        valid: true
-    }, {
+    const valid = loop({ position: 0, valid: true }, {
         while: state => state.position < indices.length && state.valid,
         next: state => {
             state.valid = indices[state.position] < count
@@ -31,10 +26,7 @@ export default function (in: Input): Output {
 
     const output: u8[] = []
 
-    const rendered = loop({
-        position: 0,
-        output
-    }, {
+    const rendered = loop({ position: 0, output }, {
         while: state => state.position < indices.length,
         next: state => {
             state.output = renderRange({

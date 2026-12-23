@@ -7,9 +7,7 @@ import type { Table as TypeTable } from "core/type_table/model"
 import type { Expression } from "../../expressions/evaluate"
 import type { Input as Statement } from "./model"
 
-export type Input = Statement.Pick("context") & {
-    source?: u32
-}
+export type Input = Statement.Pick("context") & { source?: u32 }
 
 export type Output = Expression?
 
@@ -47,10 +45,7 @@ function pushRange(req: {
     first: u64,
     count: u64
 }): u32[] {
-    return loop({
-        items: req.stack,
-        index: 0
-    }, {
+    return loop({ items: req.stack, index: 0 }, {
         while: arm => arm.index < req.count,
         next: arm => {
             arm.items = arm.items.push(req.extra[req.first + arm.index]).value
@@ -60,20 +55,14 @@ function pushRange(req: {
     })
 }
 
-function isThreadReturn(req: {
-    expressions: Expressions,
-    types: TypeTable,
-    start: u32
-}): bool {
+function isThreadReturn(
+    req: { expressions: Expressions, types: TypeTable, start: u32 }
+): bool {
     const { expressions, types } = req
 
     const initial: u32[] = [req.start]
 
-    return loop({
-        stack: initial,
-        pos: 0,
-        valid: true
-    }, {
+    return loop({ stack: initial, pos: 0, valid: true }, {
         while: state => state.valid && state.pos < state.stack.length,
         next: state => {
             if (state.pos >= 256) {

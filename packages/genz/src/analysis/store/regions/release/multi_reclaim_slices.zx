@@ -48,13 +48,16 @@ export default function (in: Input): Output {
     const count_lit = integer({ state: usize_t.state, value: s.source.objects.count })
     const sa_idx_id = identifier({ state: count_lit.state, name: "sa_idx" })
 
-    const sroots = identifier(
-        { state: sa_idx_id.state, name: slot_roots_const_name.bytes }
-    )
+    const sroots = identifier({
+        state: sa_idx_id.state,
+        name: slot_roots_const_name.bytes
+    })
 
-    const sroot_at = subscript(
-        { state: sroots.state, target: sroots.id, index: sa_idx_id.id }
-    )
+    const sroot_at = subscript({
+        state: sroots.state,
+        target: sroots.id,
+        index: sa_idx_id.id
+    })
 
     const sa_match_r = binary({
         state: sroot_at.state,
@@ -63,33 +66,29 @@ export default function (in: Input): Output {
         right: in.r_id
     })
 
-    const sa_arr = field(
-        {
-            state: sa_match_r.state,
-            target: s.self,
-            name: slice_arenas_field_name.bytes
-        }
-    )
+    const sa_arr = field({
+        state: sa_match_r.state,
+        target: s.self,
+        name: slice_arenas_field_name.bytes
+    })
 
-    const sa_at = subscript(
-        { state: sa_arr.state, target: sa_arr.id, index: sa_idx_id.id }
-    )
+    const sa_at = subscript({
+        state: sa_arr.state,
+        target: sa_arr.id,
+        index: sa_idx_id.id
+    })
 
-    const sa_init = field(
-        {
-            state: sa_at.state,
-            target: sa_at.id,
-            name: regions_initialized_name.bytes
-        }
-    )
+    const sa_init = field({
+        state: sa_at.state,
+        target: sa_at.id,
+        name: regions_initialized_name.bytes
+    })
 
-    const sa_pend = field(
-        {
-            state: sa_init.state,
-            target: sa_at.id,
-            name: pending_reset_epoch_name.bytes
-        }
-    )
+    const sa_pend = field({
+        state: sa_init.state,
+        target: sa_at.id,
+        name: pending_reset_epoch_name.bytes
+    })
 
     const sa_pend_nil = binary({
         state: sa_pend.state,
@@ -98,13 +97,11 @@ export default function (in: Input): Output {
         right: in.nil
     })
 
-    const sa_dead = field(
-        {
-            state: sa_pend_nil.state,
-            target: sa_at.id,
-            name: dead_bytes_name.bytes
-        }
-    )
+    const sa_dead = field({
+        state: sa_pend_nil.state,
+        target: sa_at.id,
+        name: dead_bytes_name.bytes
+    })
 
     const sa_has_dead = binary({
         state: sa_dead.state,
@@ -169,13 +166,7 @@ export default function (in: Input): Output {
     const br_sa = branch({
         scope: {
             ...w_sa_b,
-            state: evaluate(
-                {
-                    state: w_sa_b.state,
-                    value: sa_evac.id,
-                    discard: false
-                }
-            )
+            state: evaluate({ state: w_sa_b.state, value: sa_evac.id, discard: false })
         },
         condition: sa_cond.id
     })
@@ -183,13 +174,11 @@ export default function (in: Input): Output {
     const lp_sa = whileLoop({
         scope: {
             ...w_sa,
-            state: assignment(
-                {
-                    state: br_sa,
-                    target: sa_idx_id.id,
-                    value: sa_next.id
-                }
-            )
+            state: assignment({
+                state: br_sa,
+                target: sa_idx_id.id,
+                value: sa_next.id
+            })
         },
         columns: s.loops,
         condition: sa_lt.id

@@ -62,9 +62,7 @@ export type Input = {
 
 export type SavedPlan = Input.Omit("emit")
 
-export type Policy = RegularPolicy.Omit("types") & {
-    types: Table
-}
+export type Policy = RegularPolicy.Omit("types") & { types: Table }
 
 export type Signatures = {
     input_types: u32[],
@@ -95,10 +93,7 @@ export type StoreSource = StoreAccess.Pick("mapping", "pending_name") & {
     paths: string[]
 }
 
-export type Request = Input.Pick(
-    "emit",
-    "operand"
-) & {
+export type Request = Input.Pick("emit", "operand") & {
     unchecked_load16: bool,
     shared: bool,
     source: Source,
@@ -122,9 +117,7 @@ export type Operation = {
     bind?: u8[]
 }
 
-export type CallColumns = SequenceColumns & Expressions.Pick(
-    "lhs", "extra", "rhs"
-)
+export type CallColumns = SequenceColumns & Expressions.Pick("lhs", "extra", "rhs")
 
 export type Local = {
     value: u32,
@@ -136,10 +129,7 @@ export type Local = {
     tasks: bool
 }
 
-export type Resume = {
-    plan: SavedPlan,
-    receipt: Receipt
-}
+export type Resume = { plan: SavedPlan, receipt: Receipt }
 
 export type Dispatch = Request.Omit(
     "unchecked_load16",
@@ -160,25 +150,13 @@ export type Dispatch = Request.Omit(
     materialize?: MaterializeRun
 }
 
-export type Selection = Request.Pick("pointer") & {
-    policy: Policy
-}
+export type Selection = Request.Pick("pointer") & { policy: Policy }
 
-export type Decision = {
-    regular?: RegularPlan,
-    pointer: bool
-}
+export type Decision = { regular?: RegularPlan, pointer: bool }
 
-export type Output = {
-    emit: EmitState,
-    conversion: StateConversion
-}
+export type Output = { emit: EmitState, conversion: StateConversion }
 
-export type Invocation = {
-    emit: EmitState,
-    value: StateConversion,
-    uses_context: bool
-}
+export type Invocation = { emit: EmitState, value: StateConversion, uses_context: bool }
 
 export type InvocationResult = Invocation.Omit("emit")
 
@@ -190,37 +168,17 @@ export type Emission =
         "convert",
         "finish",
         "unwrap_empty"
-    ) & {
-        uses_context: bool,
-        argument: StateConversion,
-        store?: u32
-    }
+    ) & { uses_context: bool, argument: StateConversion, store?: u32 }
 
-export type TargetInput = Emission.Pick(
-    "emit",
-    "target",
-    "store"
-) & {
-    value: u32
-}
+export type TargetInput = Emission.Pick("emit", "target", "store") & { value: u32 }
 
-export type TargetOutput = StatementValue & {
-    emit: EmitState
-}
+export type TargetOutput = StatementValue & { emit: EmitState }
 
-export type Finish = Emission & {
-    call: StatementValue
-}
+export type Finish = Emission & { call: StatementValue }
 
-export type Converted = Finish & {
-    converted: StateConversion
-}
+export type Converted = Finish & { converted: StateConversion }
 
-export type Prepare = {
-    plan: Input,
-    local: bool,
-    receipt?: Receipt
-}
+export type Prepare = { plan: Input, local: bool, receipt?: Receipt }
 
 export type Execution = {
     emit: EmitState,

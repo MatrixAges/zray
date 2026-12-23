@@ -16,11 +16,7 @@ export type RawAction = {
     span: Span
 }
 
-export type Input = {
-    source: u8[],
-    parsed: Parsed,
-    slices: ValidatedSlice[]
-}
+export type Input = { source: u8[], parsed: Parsed, slices: ValidatedSlice[] }
 
 export type Output = {
     selectors: PreparedSelector[],
@@ -35,18 +31,11 @@ export default function (in: Input): Output {
     const empty_acts: RawAction[] = []
     const no_diag: Diagnostic? = null
 
-    const sel_run = loop({
-        pos: 0,
-        selectors: empty_sels,
-        diagnostic: no_diag
-    }, {
+    const sel_run = loop({ pos: 0, selectors: empty_sels, diagnostic: no_diag }, {
         while: cur => cur.pos < parsed.selectors.length && cur.diagnostic.is_null,
         next: cur => {
             const s = parsed.selectors[cur.pos]
-            const sel_name = text({
-                source,
-                span: s.export_name
-            }).text
+            const sel_name = text({ source, span: s.export_name }).text
 
             const fallback = slices.is_single ? 0 : slices.length
 
@@ -72,10 +61,7 @@ export default function (in: Input): Output {
                 cur.selectors = cur.selectors.push({
                     name: sel_name,
                     slice_index: match_idx,
-                    param: text({
-                        source,
-                        span: s.param
-                    }).text,
+                    param: text({ source, span: s.param }).text,
                     body_span: s.body_span,
                     span: s.span
                 }).value
@@ -93,18 +79,11 @@ export default function (in: Input): Output {
         }
     }
 
-    const act_run = loop({
-        pos: 0,
-        actions: empty_acts,
-        diagnostic: no_diag
-    }, {
+    const act_run = loop({ pos: 0, actions: empty_acts, diagnostic: no_diag }, {
         while: cur => cur.pos < parsed.actions.length && cur.diagnostic.is_null,
         next: cur => {
             const a = parsed.actions[cur.pos]
-            const act_type = unquote({
-                source,
-                span: a.action_type
-            })
+            const act_type = unquote({ source, span: a.action_type })
 
             if (act_type.is_empty) {
                 cur.diagnostic = {
@@ -126,10 +105,7 @@ export default function (in: Input): Output {
                 }
             } else {
                 cur.actions = cur.actions.push({
-                    name: text({
-                        source,
-                        span: a.export_name
-                    }).text,
+                    name: text({ source, span: a.export_name }).text,
                     action_type: act_type,
                     payload_type: a.payload_type,
                     span: a.span
@@ -148,18 +124,11 @@ export default function (in: Input): Output {
         }
     }
 
-    return {
-        selectors: sel_run.selectors,
-        actions: act_run.actions,
-        diagnostic: null
-    }
+    return { selectors: sel_run.selectors, actions: act_run.actions, diagnostic: null }
 }
 
 function findSliceIndex(source: u8[], slices: ValidatedSlice[], slice_ref: Span): u64 {
-    const ref_name = text({
-        source,
-        span: slice_ref
-    }).text
+    const ref_name = text({ source, span: slice_ref }).text
 
     return slices.findIndex(
         sl => (sl.export_name ?? sl.name) == ref_name || sl.name == ref_name

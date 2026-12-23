@@ -11,16 +11,9 @@ import slotPointer from "./slot_pointer"
 
 import type { EmitState } from "@/analysis/lower_state/emit"
 
-export type Input = {
-    emit: EmitState,
-    slot: u32,
-    value: u32
-}
+export type Input = { emit: EmitState, slot: u32, value: u32 }
 
-export type Output = {
-    emit: EmitState,
-    value: u32
-}
+export type Output = { emit: EmitState, value: u32 }
 
 export default function (in: Input): Output {
     const context = identifier({
@@ -28,11 +21,7 @@ export default function (in: Input): Output {
         name: context_name.bytes
     })
 
-    const slot = slotPointer({
-        state: context.state,
-        context: context.id,
-        slot: in.slot
-    })
+    const slot = slotPointer({ state: context.state, context: context.id, slot: in.slot })
 
     const address = builtin({
         state: slot.state,
@@ -60,8 +49,5 @@ export default function (in: Input): Output {
         }
     })
 
-    return {
-        emit: published.state,
-        value: result.id
-    }
+    return { emit: published.state, value: result.id }
 }

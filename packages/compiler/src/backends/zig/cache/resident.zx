@@ -4,16 +4,9 @@ export enum Action {
     Replace
 }
 
-export type Input = {
-    existing?: string,
-    path: string,
-    resident: bool
-}
+export type Input = { existing?: string, path: string, resident: bool }
 
-export type Output = {
-    action: Action,
-    record_trace: bool
-}
+export type Output = { action: Action, record_trace: bool }
 
 export default function (in: Input): Output {
     const { existing, path, resident } = in
@@ -24,8 +17,5 @@ export default function (in: Input): Output {
         _ => Action.Replace
     }
 
-    return {
-        action,
-        record_trace: resident
-    }
+    return { action, record_trace: resident }
 }

@@ -9,10 +9,7 @@ import { placeholder_name } from "../traversal/pipeline"
 
 import type { Context } from "./model"
 
-export type Input = {
-    context: Context,
-    node: u64
-}
+export type Input = { context: Context, node: u64 }
 
 export type Output = u32?
 
@@ -20,11 +17,7 @@ export default function (in: Input): Output {
     const local = in.context.state.local
     const source = in.context.source
 
-    const binding = injected({
-        local,
-        source,
-        node: in.node
-    })
+    const binding = injected({ local, source, node: in.node })
 
     if (binding.unit) {
         return null
@@ -38,11 +31,7 @@ export default function (in: Input): Output {
         return null
     }
 
-    const name = readName({
-        source,
-        kind: NameKind.Expression,
-        index: in.node
-    }).text
+    const name = readName({ source, kind: NameKind.Expression, index: in.node }).text
 
     const frame = in.context.pipeline
 
@@ -50,15 +39,9 @@ export default function (in: Input): Output {
         if (frame.active) {
             const missing: u32? = null
 
-            const shadowed_initial = {
-                index: local.active.length,
-                symbol: missing
-            }
+            const shadowed_initial = { index: local.active.length, symbol: missing }
 
-            const shadowed_scope = {
-                local,
-                frame
-            }
+            const shadowed_scope = { local, frame }
 
             const shadowed = loop(shadowed_initial, {
                 while: state => state.symbol.is_null &&

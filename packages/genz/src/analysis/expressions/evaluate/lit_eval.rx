@@ -14,27 +14,18 @@
 
     <Call
         fn="lit_out"
-        in={{
-            prepare: $in.prepare,
-            output: $in.output.omit("emit")
-        }}
+        in={{ prepare: $in.prepare, output: $in.output.omit("emit") }}
     />
 
     <If on={$ctx.lit_out.work.is_not_null}>
         <Return
-            value={{
-                emit: $in.output.emit,
-                work: $ctx.lit_out.work
-            }}
+            value={{ emit: $in.output.emit, work: $ctx.lit_out.work }}
         />
     </If>
 
     <If on={$ctx.lit_out.ready.is_not_null}>
         <Return
-            value={{
-                emit: $in.output.emit,
-                ready: $ctx.lit_out.ready
-            }}
+            value={{ emit: $in.output.emit, ready: $ctx.lit_out.ready }}
         />
     </If>
 
@@ -52,10 +43,7 @@
         <Return
             value={{
                 emit: $ctx.build.emit,
-                ready: {
-                    expression: $ctx.build.root.or_zero,
-                    reused: false
-                }
+                ready: { expression: $ctx.build.root.or_zero, reused: false }
             }}
         />
     </If>
@@ -63,10 +51,7 @@
     <Return
         value={{
             emit: $in.output.emit,
-            ready: {
-                expression: $in.output.root.or_zero,
-                reused: false
-            }
+            ready: { expression: $in.output.root.or_zero, reused: false }
         }}
     />
 </Module>

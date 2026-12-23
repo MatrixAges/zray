@@ -10,11 +10,7 @@ export type Output = string
 export default function (in: Input): Output {
     const raw = in.bytes
 
-    const last_slash = loop({
-        pos: 0,
-        found: 0,
-        has: false
-    }, {
+    const last_slash = loop({ pos: 0, found: 0, has: false }, {
         while: cur => cur.pos < raw.length,
         next: cur => {
             if (raw[cur.pos] == '/') {
@@ -44,11 +40,5 @@ export default function (in: Input): Output {
         return in
     }
 
-    return text({
-        source: raw,
-        span: {
-            start,
-            end
-        }
-    }).text
+    return text({ source: raw, span: { start, end } }).text
 }

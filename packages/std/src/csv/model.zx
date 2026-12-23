@@ -1,13 +1,6 @@
-export type Options = {
-    delimiter: u8,
-    quote: u8,
-    strict_quotes: bool
-}
+export type Options = { delimiter: u8, quote: u8, strict_quotes: bool }
 
-export type IndexInput = {
-    source: u8[],
-    options: Options
-}
+export type IndexInput = { source: u8[], options: Options }
 
 export type IndexOutput = {
     indexes: u32[],
@@ -16,35 +9,14 @@ export type IndexOutput = {
     has_quotes: bool
 }
 
-export type FieldRef = {
-    start: u32,
-    len_and_flag: u32
-}
+export type FieldRef = { start: u32, len_and_flag: u32 }
 
-export type CsvDocument = {
-    fields: FieldRef[],
-    row_starts: u32[],
-    unescape_buf: u8[]
-}
+export type CsvDocument = { fields: FieldRef[], row_starts: u32[], unescape_buf: u8[] }
 
-export type ParseStageInput = {
-    source: u8[],
-    options: Options,
-    indexed: IndexOutput
-}
+export type ParseStageInput = { source: u8[], options: Options, indexed: IndexOutput }
 
-export type ParseInput = {
-    source: u8[],
-    options: Options
-}
+export type ParseInput = { source: u8[], options: Options }
 
-export type RowFieldsInput = {
-    doc: CsvDocument,
-    row: u64
-}
+export type RowFieldsInput = { doc: CsvDocument, row: u64 }
 
-export type FieldBytesInput = {
-    doc: CsvDocument,
-    source: u8[],
-    field: FieldRef
-}
+export type FieldBytesInput = { doc: CsvDocument, source: u8[], field: FieldRef }

@@ -41,44 +41,26 @@ export default function (in: Input): Output {
 
     const first = parts.push(bytes.encodeU64Le(constants.count)).value
 
-    return loop({
-        row: 0,
-        parts: first
-    }, {
+    return loop({ row: 0, parts: first }, {
         while: state => state.row < constants.count,
         next: state => {
             const row = state.row
             const name = (memory.readTextColumn(constants.names, row, false).or_empty)
 
-            const id = readU32({
-                ...constants.types,
-                row
-            })
+            const id = readU32({ ...constants.types, row })
 
-            const key = typeKey({
-                prefix,
-                id
-            })
+            const key = typeKey({ prefix, id })
 
             const kind = memory.readScalarKind(values, row)
             const head = state.parts.push(text(name)).value.push(key).value
 
             if (kind == scalar_list) {
-                const items = borrowScalarList({
-                    source: values,
-                    row
-                })
+                const items = borrowScalarList({ source: values, row })
                 const list_head = head.push(
-                    bytes.encodeU64sLe([
-                        expression_list,
-                        items.count
-                    ])
+                    bytes.encodeU64sLe([expression_list, items.count])
                 ).value
 
-                state.parts = loop({
-                    index: 0,
-                    parts: list_head
-                }, {
+                state.parts = loop({ index: 0, parts: list_head }, {
                     while: item_state => item_state.index < items.count,
                     next: item_state => {
                         item_state.parts = appendScalarParts(
@@ -127,14 +109,8 @@ function appendScalarParts(parts: u8[][], values: ReadColumn, row: u64): u8[][] 
 
     const word = match kind {
         scalar_float => memory.readScalarFloat(values, row).bits,
-        _ => payloadWord({
-            payload,
-            kind
-        })
+        _ => payloadWord({ payload, kind })
     }
 
-    return parts.push(bytes.encodeU64sLe([
-        tag,
-        word
-    ])).value
+    return parts.push(bytes.encodeU64sLe([tag, word])).value
 }

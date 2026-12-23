@@ -7,11 +7,7 @@ import type { Input as Bases } from "@/ast/context"
 import type { ModelColumns as Expressions } from "@/ast/expressions"
 import type { Columns as Fields } from "@/ast/fields"
 
-export type Input = {
-    parameters: FieldRows,
-    input_type: u32,
-    bases: Bases
-}
+export type Input = { parameters: FieldRows, input_type: u32, bases: Bases }
 
 export type Output = {
     expressions: Expressions,
@@ -24,11 +20,7 @@ export default function (in: Input): Output {
     const parameters = in.parameters
     const arguments: u32[] = []
 
-    const prepared = loop({
-        context: initialize(in.bases),
-        arguments,
-        index: 0
-    }, {
+    const prepared = loop({ context: initialize(in.bases), arguments, index: 0 }, {
         while: current => current.index < parameters.name.length,
         next: current => {
             const value = identifier({

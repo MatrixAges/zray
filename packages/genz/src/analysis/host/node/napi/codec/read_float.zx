@@ -7,10 +7,7 @@ import { result_name } from "../../task"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const value = path({
-        state: in.tree.ast.context,
-        path: [result_name]
-    })
+    const value = path({ state: in.tree.ast.context, path: [result_name] })
 
     const cast = builtin({
         state: value.state,
@@ -18,14 +15,7 @@ export default function (in: Input): Output {
         arguments: [value.id]
     })
 
-    const returned = result({
-        state: in.tree.ast.statements,
-        value: cast.id
-    })
+    const returned = result({ state: in.tree.ast.statements, value: cast.id })
 
-    return {
-        ...in,
-        tree.ast.context: cast.state,
-        tree.ast.statements: returned
-    }
+    return { ...in, tree.ast.context: cast.state, tree.ast.statements: returned }
 }

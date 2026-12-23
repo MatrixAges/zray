@@ -16,11 +16,7 @@
     <If on={$ctx.build.is_not_null}>
         <If on={!$ctx.build.valid}>
             <Return
-                value={{
-                    valid: false,
-                    invalid_route: false,
-                    chunks: []
-                }}
+                value={{ valid: false, invalid_route: false, chunks: [] }}
             />
         </If>
 
@@ -28,26 +24,16 @@
 
         <Call
             module="@/printer/render"
-            in={{
-                source: $ctx.adapter
-            }}
+            in={{ source: $ctx.adapter }}
         />
 
         <Return
-            value={{
-                valid: true,
-                invalid_route: false,
-                chunks: $ctx.render
-            }}
+            value={{ valid: true, invalid_route: false, chunks: $ctx.render }}
         />
 
         <Else>
             <Return
-                value={{
-                    valid: true,
-                    invalid_route: false,
-                    chunks: []
-                }}
+                value={{ valid: true, invalid_route: false, chunks: [] }}
             />
         </Else>
     </If>

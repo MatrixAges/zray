@@ -23,10 +23,7 @@ export default function (in: Input): Output {
 
     if (!head.waiting) {
         const valid_key = head.cursor_step || hashableKey({
-            tables: {
-                base: in.context.base,
-                delta: in.delta
-            },
+            tables: { base: in.context.base, delta: in.delta },
             id: in.result,
             shells: in.shells.ids
         })
@@ -48,27 +45,16 @@ export default function (in: Input): Output {
 
         const next = replace({
             state: in,
-            frame: {
-                ...head,
-                waiting: true,
-                index: in.result
-            }
+            frame: { ...head, waiting: true, index: in.result }
         })
 
         const child = frame({
             operation: Operation.Node,
-            name: {
-                text: "",
-                start: 0,
-                end: 0
-            },
+            name: { text: "", start: 0, end: 0 },
             reference: second_arg.value
         })
 
-        return {
-            ...next,
-            frames: next.frames.push(child).value
-        }
+        return { ...next, frames: next.frames.push(child).value }
     }
 
     if (head.cursor_step) {
@@ -97,10 +83,7 @@ export default function (in: Input): Output {
             second: in.result,
             label: "",
             children: [],
-            fields: {
-                names: [],
-                types: []
-            },
+            fields: { names: [], types: [] },
             names: []
         }
     })

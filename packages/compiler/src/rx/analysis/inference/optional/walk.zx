@@ -27,10 +27,7 @@ export default function (in: Input): Output {
             const fresh = state.value >= state.parents.length
             const parent = match {
                 fresh && published.is_not_null => state.value,
-                _ => representative({
-                    parents: state.parents,
-                    value: state.value
-                })
+                _ => representative({ parents: state.parents, value: state.value })
             }
 
             state.root = parent

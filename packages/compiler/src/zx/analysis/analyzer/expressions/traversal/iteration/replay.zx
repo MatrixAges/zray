@@ -55,8 +55,9 @@ export default function (in: Input): Output {
                     pending: { ids: [], ready: [] }
                 })
 
-                cur.ids = cur.ids.concat(children.ids.map(child =>
-                    integers.narrow(child)).value).value
+                cur.ids = cur.ids.concat(
+                    children.ids.map(child => integers.narrow(child)).value
+                ).value
             }
 
             cur.index += 1
@@ -83,11 +84,7 @@ export default function (in: Input): Output {
 
     const span = in.source.tree.nodes[frame.initial_node].span
 
-    const rebuilt = loop({
-        state: snapshot,
-        mapping,
-        index: 0
-    }, {
+    const rebuilt = loop({ state: snapshot, mapping, index: 0 }, {
         while: cur => cur.index < count && cur.state.diagnostic.message.is_empty,
         next: cur => {
             if (needed.marked[cur.index]) {

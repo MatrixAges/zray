@@ -133,10 +133,7 @@ export default function (in: Input): Output {
         return emit({
             state: {
                 prepared: in.state.prepared,
-                tree: {
-                    ...in.state.tree,
-                    extra_data: flushed.extra_data
-                },
+                tree: { ...in.state.tree, extra_data: flushed.extra_data },
                 types: in.state.types,
                 frames: in.state.frames,
                 control: control
@@ -147,11 +144,7 @@ export default function (in: Input): Output {
 
     if (in.frame.kind == FrameKind.Index) {
         if (in.state.control.token.symbol != Symbol.CloseBracket) {
-            return fail({
-                state: in.state,
-                code: "syntax",
-                message: "]"
-            })
+            return fail({ state: in.state, code: "syntax", message: "]" })
         }
 
         const target_depth = in.state.tree.nodes[in.frame.first].depth
@@ -168,11 +161,7 @@ export default function (in: Input): Output {
             second: result
         }
 
-        const control = {
-            ...in.state.control,
-            depth,
-            primary_start: start
-        }
+        const control = { ...in.state.control, depth, primary_start: start }
 
         return emit({
             state: consume({
@@ -191,11 +180,7 @@ export default function (in: Input): Output {
 
     if (in.frame.kind == FrameKind.ConditionalYes) {
         if (in.state.control.token.symbol != Symbol.Colon) {
-            return fail({
-                state: in.state,
-                code: "syntax",
-                message: ":"
-            })
+            return fail({ state: in.state, code: "syntax", message: ":" })
         }
 
         const allow_lambda = in.frame.allow_lambda
@@ -235,9 +220,7 @@ export default function (in: Input): Output {
             start: in.state.tree.nodes[in.frame.first].span.start,
             end,
             depth:
-                (
-                    condition_depth > branch_depth ? condition_depth : branch_depth
-                ) + 1
+                (condition_depth > branch_depth ? condition_depth : branch_depth) + 1
         }),
         first: in.frame.first,
         second: in.frame.second,
@@ -245,10 +228,7 @@ export default function (in: Input): Output {
     }
 
     return finishBinary({
-        state: emit({
-            state: in.state,
-            node: computed_value
-        }),
+        state: emit({ state: in.state, node: computed_value }),
         frame: in.frame
     })
 }

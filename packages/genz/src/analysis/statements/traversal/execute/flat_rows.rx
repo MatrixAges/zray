@@ -6,10 +6,7 @@
 
     <Call
         module="scope"
-        in={{
-            emit: $in.emit,
-            walk: $in.rows
-        }}
+        in={{ emit: $in.emit, walk: $in.rows }}
     />
 
     <If on={$ctx.scope.walk.waiting && $ctx.scope.walk.step.is_not_null}>
@@ -26,10 +23,7 @@
                 />
 
                 <Return
-                    value={{
-                        emit: $ctx.scope.emit,
-                        outcome: $ctx.flat_work
-                    }}
+                    value={{ emit: $ctx.scope.emit, outcome: $ctx.flat_work }}
                 />
             </Case>
         </Switch>
@@ -38,24 +32,16 @@
     <If on={!$ctx.scope.walk.valid}>
         <Call
             fn="publication"
-            in={[
-                null,
-                $ctx.scope.walk.effects
-            ]}
+            in={[null, $ctx.scope.walk.effects]}
         />
 
         <Call
             fn="outcome/result"
-            in={{
-                result: $ctx.publication
-            }}
+            in={{ result: $ctx.publication }}
         />
 
         <Return
-            value={{
-                emit: $ctx.scope.emit,
-                outcome: $ctx.result
-            }}
+            value={{ emit: $ctx.scope.emit, outcome: $ctx.result }}
         />
     </If>
 
@@ -70,23 +56,15 @@
 
     <Call
         fn="publication"
-        in={[
-            $ctx.close_scope.span,
-            $ctx.scope.walk.effects
-        ]}
+        in={[$ctx.close_scope.span, $ctx.scope.walk.effects]}
     />
 
     <Call
         fn="outcome/result"
-        in={{
-            result: $ctx.publication
-        }}
+        in={{ result: $ctx.publication }}
     />
 
     <Return
-        value={{
-            emit: $ctx.close_scope.emit,
-            outcome: $ctx.result
-        }}
+        value={{ emit: $ctx.close_scope.emit, outcome: $ctx.result }}
     />
 </Module>

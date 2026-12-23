@@ -10,11 +10,7 @@ import type { Control } from "core/control_table/model"
 import type { Frame } from "./model"
 import type { Batch } from "./walk"
 
-export type Input = {
-    table: Control,
-    index: u32,
-    capture_setters: bool
-}
+export type Input = { table: Control, index: u32, capture_setters: bool }
 
 export type Output = Batch
 
@@ -64,11 +60,7 @@ export default function (in: Input): Output {
         const symbol = table.constant_symbols[payload]
 
         return batch({
-            first: push({
-                action: Action.Define,
-                first: symbol,
-                second: value
-            }),
+            first: push({ action: Action.Define, first: symbol, second: value }),
             second: push({
                 action: Action.Operand,
                 first: max_u32,
@@ -113,17 +105,12 @@ export default function (in: Input): Output {
             })
         }
 
-        return batch({
-            first: range_frame
-        })
+        return batch({ first: range_frame })
     }
 
     if (kind == StatementKind.Branch) {
         return batch({
-            first: push({
-                action: Action.Branch,
-                first: integers.narrow(payload)
-            }),
+            first: push({ action: Action.Branch, first: integers.narrow(payload) }),
             second: push({
                 action: Action.Operand,
                 first: max_u32,
@@ -147,10 +134,7 @@ export default function (in: Input): Output {
         }
 
         return batch({
-            first: push({
-                action: Action.Switch,
-                first: integers.narrow(payload)
-            }),
+            first: push({ action: Action.Switch, first: integers.narrow(payload) }),
             second: cases_frame,
             third: push({
                 action: Action.Operand,
@@ -168,10 +152,7 @@ export default function (in: Input): Output {
     }
 
     return batch({
-        first: push({
-            action: Action.Result,
-            first: value
-        }),
+        first: push({ action: Action.Result, first: value }),
         second: push({
             action: Action.Operand,
             first: max_u32,

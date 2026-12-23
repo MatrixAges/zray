@@ -37,17 +37,10 @@ export default function (in: Input): Output {
             value: requireRow(value)
         })
 
-        return {
-            emit: res.emit,
-            span: res.span,
-            consumed_previous: false
-        }
+        return { emit: res.emit, span: res.span, consumed_previous: false }
     }
 
-    const transaction = transactionMode([
-        context.store_mode,
-        context.store_count
-    ])
+    const transaction = transactionMode([context.store_mode, context.store_count])
 
     if (source.is_null) {
         const res = resultPublish({
@@ -58,11 +51,7 @@ export default function (in: Input): Output {
             value: null
         })
 
-        return {
-            emit: res.emit,
-            span: res.span,
-            consumed_previous: false
-        }
+        return { emit: res.emit, span: res.span, consumed_previous: false }
     }
 
     const lowered = requireRow(value)
@@ -95,11 +84,7 @@ export default function (in: Input): Output {
         value: output.conversion.root
     })
 
-    return {
-        emit: res.emit,
-        span: res.span,
-        consumed_previous: fused
-    }
+    return { emit: res.emit, span: res.span, consumed_previous: fused }
 }
 
 function convertOutput(
@@ -134,14 +119,7 @@ function convertOutput(
         })
     }
 
-    return {
-        state,
-        conversion: {
-            root,
-            parts: [],
-            last: 0
-        }
-    }
+    return { state, conversion: { root, parts: [], last: 0 } }
 }
 
 function clipReturn(

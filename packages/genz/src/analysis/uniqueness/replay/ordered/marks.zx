@@ -15,14 +15,8 @@ export default function (in: Input): Output {
     const { previous, current } = in
 
     if (
-        readBool({
-            column: in.left.grew,
-            row: previous
-        }) !=
-            readBool({
-                column: in.right.grew,
-                row: current
-            })
+        readBool({ column: in.left.grew, row: previous }) !=
+            readBool({ column: in.right.grew, row: current })
     ) {
         return false
     }
@@ -35,23 +29,24 @@ export default function (in: Input): Output {
         return false
     }
 
-    return loop({
-        index: 0,
-        equal: true
-    }, {
+    return loop({ index: 0, equal: true }, {
         while: state => state.equal && state.index < count,
         next: state => {
             const { index } = state
-            const out_before = (readListByte({
-                column: left.output,
-                row: previous,
-                member: index
-            }).is_not_zero)
-            const out_after = (readListByte({
-                column: right.output,
-                row: current,
-                member: index
-            }).is_not_zero)
+            const out_before = (
+                readListByte({
+                    column: left.output,
+                    row: previous,
+                    member: index
+                }).is_not_zero
+            )
+            const out_after = (
+                readListByte({
+                    column: right.output,
+                    row: current,
+                    member: index
+                }).is_not_zero
+            )
             const fn_before = readListWord({
                 column: left.functions,
                 row: previous,

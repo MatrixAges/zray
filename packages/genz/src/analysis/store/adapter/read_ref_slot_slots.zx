@@ -12,11 +12,7 @@ export type Input = {
     mapping: u32[]
 }
 
-export type Output = {
-    context: Context,
-    self_slots: u32[],
-    parent_slots: u32[]
-}
+export type Output = { context: Context, self_slots: u32[], parent_slots: u32[] }
 
 export default function (in: Input): Output {
     const slots_init: u32[] = []
@@ -54,16 +50,9 @@ function collectSlotPair(req: {
     readable: bool,
     index: u64,
     mapped_index: u32
-}): {
-    context: Context,
-    self_id: u32,
-    parent_id: u32
-} {
+}): { context: Context, self_id: u32, parent_id: u32 } {
     if (!req.readable) {
-        const placeholder = boolean({
-            state: req.context,
-            value: false
-        })
+        const placeholder = boolean({ state: req.context, value: false })
 
         return {
             context: placeholder.state,
@@ -84,9 +73,5 @@ function collectSlotPair(req: {
         name: slotName(req.mapped_index)
     })
 
-    return {
-        context: parent_f.state,
-        self_id: self_f.id,
-        parent_id: parent_f.id
-    }
+    return { context: parent_f.state, self_id: self_f.id, parent_id: parent_f.id }
 }

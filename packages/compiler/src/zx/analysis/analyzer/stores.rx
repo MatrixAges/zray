@@ -4,20 +4,13 @@
     <Type from="stores/authorize" as="Authorize" />
 
     <Args
-        in={{
-            context: Context.Context,
-            has_store: bool,
-            signature: Model.Signature
-        }}
+        in={{ context: Context.Context, has_store: bool, signature: Model.Signature }}
         out={Authorize.Output}
     />
 
     <Call
         fn="stores/resolve"
-        in={{
-            context: $in.context,
-            signature: $in.signature
-        }}
+        in={{ context: $in.context, signature: $in.signature }}
     />
 
     <If on={$ctx.resolve.diagnostic.message.is_empty}>

@@ -9,15 +9,9 @@ import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Evaluation } from "../model"
 import type { Cursor } from "./model"
 
-export type Input = {
-    eval: Evaluation.Omit("resume"),
-    cursor: Cursor
-}
+export type Input = { eval: Evaluation.Omit("resume"), cursor: Cursor }
 
-export type Output = {
-    emit: EmitState,
-    value: u32
-}
+export type Output = { emit: EmitState, value: u32 }
 
 export default function (in: Input): Output {
     const { eval, cursor } = in
@@ -47,15 +41,9 @@ export default function (in: Input): Output {
                 variables: out.variables,
                 ownership: AstPayloadOwnership.Owned
             },
-            effects: effects([
-                out.serial,
-                true
-            ])
+            effects: effects([out.serial, true])
         }
     })
 
-    return {
-        emit: published.state,
-        value: out.root
-    }
+    return { emit: published.state, value: out.root }
 }

@@ -8,15 +8,9 @@ import {
 
 import type { Columns } from "@/ast/rows"
 
-export type Input = {
-    base: u32,
-    little: bool
-}
+export type Input = { base: u32, little: bool }
 
-export type Output = Columns & {
-    root: u32,
-    valid: bool
-}
+export type Output = Columns & { root: u32, valid: bool }
 
 export default function (in: Input): Output {
     const { base } = in
@@ -31,11 +25,7 @@ export default function (in: Input): Output {
     })
 
     const module = builtin({
-        table: {
-            ...empty({}),
-            tags: builtin_name.tags,
-            offsets: builtin_name.offsets
-        },
+        table: { ...empty({}), tags: builtin_name.tags, offsets: builtin_name.offsets },
         base,
         name: ExpressionsBuiltinName.Import,
         arguments: [builtin_name.id]
@@ -79,11 +69,7 @@ export default function (in: Input): Output {
     })
 
     const comparison = binary({
-        table: {
-            ...endian.table,
-            tags: expected.tags,
-            offsets: expected.offsets
-        },
+        table: { ...endian.table, tags: expected.tags, offsets: expected.offsets },
         base,
         operator: ExpressionsBinaryOperator.Equal,
         left: endian.id,

@@ -7,13 +7,7 @@
 
     <Call
         fn="child_request"
-        in={[
-            [
-                $in.cursor,
-                $in.scan
-            ],
-            $in.right
-        ]}
+        in={[[$in.cursor, $in.scan], $in.right]}
     />
 
     <Call module="prepare" />
@@ -49,10 +43,7 @@
         />
 
         <Return
-            value={{
-                running: true,
-                cursor: $ctx.update_cursor
-            }}
+            value={{ running: true, cursor: $ctx.update_cursor }}
         />
     </If>
 
@@ -99,10 +90,7 @@
     >
         <Call
             module="align_fields"
-            in={{
-                view: $in.cursor.view,
-                frame: $ctx.prepare.frame
-            }}
+            in={{ view: $in.cursor.view, frame: $ctx.prepare.frame }}
         />
 
         <Call
@@ -119,19 +107,13 @@
         />
 
         <Return
-            value={{
-                running: true,
-                cursor: $ctx.update_cursor
-            }}
+            value={{ running: true, cursor: $ctx.update_cursor }}
         />
     </If>
 
     <Call
         fn="frame_row"
-        in={[
-            $ctx.prepare.frame,
-            null
-        ]}
+        in={[$ctx.prepare.frame, null]}
     />
 
     <Call
@@ -148,9 +130,6 @@
     />
 
     <Return
-        value={{
-            running: true,
-            cursor: $ctx.update_cursor
-        }}
+        value={{ running: true, cursor: $ctx.update_cursor }}
     />
 </Module>

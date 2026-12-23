@@ -2,21 +2,13 @@ import type { ListColumn } from "memory"
 import type { Rows } from "../../modules/project/target"
 import type { Diagnostic, Result as Lexed, Span } from "../lexer"
 
-export type Reference = {
-    span: Span,
-    path: u8[]
-}
+export type Reference = { span: Span, path: u8[] }
 
 export type Input = [u8[], Lexed]
 
-export type Output = {
-    references: Reference[],
-    diagnostic: Diagnostic
-}
+export type Output = { references: Reference[], diagnostic: Diagnostic }
 
-export type Scanned = Output.Omit("diagnostic") & {
-    diagnostic?: Diagnostic
-}
+export type Scanned = Output.Omit("diagnostic") & { diagnostic?: Diagnostic }
 
 export type ResourcePath = {
     roots: Rows,
@@ -26,19 +18,8 @@ export type ResourcePath = {
     windows: bool
 }
 
-export type Resolved = {
-    path: string,
-    issue?: string
-}
+export type Resolved = { path: string, issue?: string }
 
-export type TemplateList = {
-    paths: ListColumn,
-    contents: ListColumn,
-    source: u64
-}
+export type TemplateList = { paths: ListColumn, contents: ListColumn, source: u64 }
 
-export type Template = {
-    content: u8[],
-    diagnostic?: Diagnostic,
-    located: bool
-}
+export type Template = { content: u8[], diagnostic?: Diagnostic, located: bool }

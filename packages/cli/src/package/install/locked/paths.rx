@@ -16,10 +16,7 @@
 
         <Call
             fn="append"
-            in={{
-                walk: $in,
-                path: $ctx.realpath
-            }}
+            in={{ walk: $in, path: $ctx.realpath }}
         />
 
         <Return value={$ctx.append} />
@@ -32,9 +29,7 @@
 
         <Call
             fn="../../manifest/input/read_request"
-            in={{
-                path: $ctx.manifest
-            }}
+            in={{ path: $ctx.manifest }}
         />
 
         <Call fn="../../manifest/input/ops.readPackageFile" />
@@ -42,18 +37,12 @@
         <If on={$ctx.readPackageFile.bytes.is_null}>
             <If on={$ctx.readPackageFile.error_name == "FileNotFound"}>
                 <Return
-                    value={{
-                        ...$in,
-                        status: Model.Status.InstalledManifestMissing
-                    }}
+                    value={{ ...$in, status: Model.Status.InstalledManifestMissing }}
                 />
             </If>
 
             <Return
-                value={{
-                    ...$in,
-                    status: Model.Status.InvalidInstalledManifest
-                }}
+                value={{ ...$in, status: Model.Status.InvalidInstalledManifest }}
             />
         </If>
 
@@ -64,10 +53,7 @@
 
         <If on={$ctx.parseBytes.data.is_null}>
             <Return
-                value={{
-                    ...$in,
-                    status: Model.Status.InvalidInstalledManifest
-                }}
+                value={{ ...$in, status: Model.Status.InvalidInstalledManifest }}
             />
         </If>
 
@@ -82,19 +68,13 @@
 
         <If on={!$ctx.matches_archive}>
             <Return
-                value={{
-                    ...$in,
-                    status: Model.Status.InstalledManifestDoesNotMatchLock
-                }}
+                value={{ ...$in, status: Model.Status.InstalledManifestDoesNotMatchLock }}
             />
         </If>
 
         <Call
             fn="append"
-            in={{
-                walk: $in,
-                path: $ctx.realpath
-            }}
+            in={{ walk: $in, path: $ctx.realpath }}
         />
 
         <Return value={$ctx.append} />
@@ -102,10 +82,7 @@
 
     <Call
         fn="release"
-        in={{
-            archives: $in.locked_archives,
-            row: $in.index
-        }}
+        in={{ archives: $in.locked_archives, row: $in.index }}
     />
 
     <Return

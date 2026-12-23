@@ -142,11 +142,7 @@ export default function (in: Input): Output {
     }
 }
 
-function failExtract(
-    used: UsedSlice[],
-    offset: u64,
-    message: string
-): Output {
+function failExtract(used: UsedSlice[], offset: u64, message: string): Output {
     const no_hook: Hook? = null
     const no_local: LocalStateHook? = null
 
@@ -154,10 +150,6 @@ function failExtract(
         hook: no_hook,
         local_hook: no_local,
         used,
-        diagnostic: {
-            code: "contract",
-            offset,
-            message
-        }
+        diagnostic: { code: "contract", offset, message }
     }
 }

@@ -93,10 +93,7 @@ export type RunnerRequest = {
     wasm: bool
 }
 
-export type RunnerPlan = {
-    status: Status,
-    kind?: RunnerKind
-}
+export type RunnerPlan = { status: Status, kind?: RunnerKind }
 
 export type Step = {
     phase: Phase,
@@ -115,15 +112,9 @@ export type Step = {
     publication?: Publication
 }
 
-export type Turn = Step & {
-    next: Invocation,
-    completed?: CommandStatus
-}
+export type Turn = Step & { next: Invocation, completed?: CommandStatus }
 
-export type BindingsPlan = {
-    status: Status,
-    paths?: BindingPaths
-}
+export type BindingsPlan = { status: Status, paths?: BindingPaths }
 
 export type ObservedResult = {
     response: ReceivedResponse,
@@ -137,32 +128,22 @@ export type Active = Invocation.Omit("target", "workspace") & {
     workspace: WorkspaceInput
 }
 
-export type WorkspaceRendering = WorkspaceIdentity & {
-    runner: string,
-    result: string
-}
+export type WorkspaceRendering = WorkspaceIdentity & { runner: string, result: string }
 
 export type Execution = Invocation & {
     prepared?: PreparedCommand,
     prepared_cache: BackendCache
 }
 
-export type StagedExecution = Execution.Omit("files") & {
-    files: StagedFiles
-}
+export type StagedExecution = Execution.Omit("files") & { files: StagedFiles }
 
 export type ObservedExecution = Execution.Omit("registration") & {
     registration: ObservationContext
 }
 
-export type Receive = ProcessContext & {
-    prepared?: PreparedCommand
-}
+export type Receive = ProcessContext & { prepared?: PreparedCommand }
 
-export type BatchInput = {
-    history: ReceivedResponse[],
-    response: ReceivedResponse
-}
+export type BatchInput = { history: ReceivedResponse[], response: ReceivedResponse }
 
 export type PublicationInput = {
     snapshot: Captured,

@@ -8,10 +8,7 @@ import { duplicate_return, return_order, rule_names } from "./const"
 import type { Diagnostic } from "../../semantic/resolving"
 import type { Source } from "../expressions"
 
-export type Input = {
-    source: Source,
-    node: u64
-}
+export type Input = { source: Source, node: u64 }
 
 export type Output = {
     initial: u64,
@@ -159,9 +156,7 @@ export default function (in: Input): Output {
     })
 
     const incomplete = found.diagnostic.message.is_empty &&
-        (
-            found.condition.is_null || found.step.is_null
-        )
+        (found.condition.is_null || found.step.is_null)
 
     return {
         initial: arguments[0],

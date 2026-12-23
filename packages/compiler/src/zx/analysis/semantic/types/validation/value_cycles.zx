@@ -12,10 +12,7 @@ export default function (in: Input): Output {
 
     const total = table.kinds.length
 
-    const has_forward = loop({
-        index: 0,
-        found: false
-    }, {
+    const has_forward = loop({ index: 0, found: false }, {
         while: state => !state.found && state.index < total,
         next: state => {
             const target = kind(table.kinds[state.index])
@@ -24,11 +21,7 @@ export default function (in: Input): Output {
                 const first: u64 = table.first[state.index]
                 const count: u64 = table.second[state.index]
 
-                state.found = loop({
-                    pos: first,
-                    end: first + count,
-                    hit: false
-                }, {
+                state.found = loop({ pos: first, end: first + count, hit: false }, {
                     while: inner => !inner.hit && inner.pos < inner.end,
                     next: inner => {
                         const child: u64 = table.field_types[inner.pos]

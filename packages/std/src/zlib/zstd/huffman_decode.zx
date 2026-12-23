@@ -58,10 +58,7 @@ export default function decodeHuffmanTree(in: Input): Output {
 
     const zero8: u8 = 0
 
-    const weights = loop({
-        i: 0,
-        arr: Array.filled(256, zero8)
-    }, {
+    const weights = loop({ i: 0, arr: Array.filled(256, zero8) }, {
         while: s => s.i < num_weights,
         next: s => {
             const byte = in.data[body_start + (s.i >> 1)]
@@ -79,16 +76,10 @@ export default function decodeHuffmanTree(in: Input): Output {
 
     const table = buildCanonicalTable(weights, num_weights + 1)
 
-    return {
-        table,
-        next_offset: body_start + num_bytes
-    }
+    return { table, next_offset: body_start + num_bytes }
 }
 
-function decodeFseWeights(
-    stream: u8[],
-    fse: FseTable
-): WeightList {
+function decodeFseWeights(stream: u8[], fse: FseTable): WeightList {
     const rev = initRevBits(stream)
     const acc = fse.accuracy_log
 
@@ -250,10 +241,7 @@ function buildCanonicalTable(weights_in: u8[], symbol_count: u64): HuffTable {
 
     const zero64: u64 = 0
 
-    const rank_count = loop({
-        idx: 0,
-        arr: Array.filled(16, zero64)
-    }, {
+    const rank_count = loop({ idx: 0, arr: Array.filled(16, zero64) }, {
         while: s => s.idx < symbol_count,
         next: s => {
             const w: u64 = weights[s.idx]
@@ -269,11 +257,7 @@ function buildCanonicalTable(weights_in: u8[], symbol_count: u64): HuffTable {
         return: s => s.arr
     })
 
-    const rank_start = loop({
-        nb: max_bits,
-        val: 0,
-        arr: Array.filled(16, zero64)
-    }, {
+    const rank_start = loop({ nb: max_bits, val: 0, arr: Array.filled(16, zero64) }, {
         while: s => s.nb >= 1,
         next: s => {
             s.arr[s.nb] = s.val
@@ -306,11 +290,7 @@ function buildCanonicalTable(weights_in: u8[], symbol_count: u64): HuffTable {
                 const sym_u8 = s.sym.try_u8.or_zero
                 const nb_u8 = nb.try_u8.or_zero
 
-                const wrote = loop({
-                    k: 0,
-                    symbols: s.symbols,
-                    num_bits: s.num_bits
-                }, {
+                const wrote = loop({ k: 0, symbols: s.symbols, num_bits: s.num_bits }, {
                     while: f => f.k < span,
                     next: f => {
                         f.symbols[start_idx + f.k] = sym_u8
@@ -330,9 +310,5 @@ function buildCanonicalTable(weights_in: u8[], symbol_count: u64): HuffTable {
         return: s => s
     })
 
-    return {
-        max_bits,
-        symbols: filled.symbols,
-        num_bits: filled.num_bits
-    }
+    return { max_bits, symbols: filled.symbols, num_bits: filled.num_bits }
 }

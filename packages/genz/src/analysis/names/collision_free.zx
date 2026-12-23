@@ -2,17 +2,11 @@ import bytes from "std:bytes"
 
 import { sort_equal, sort_greater, sort_less } from "../uniqueness/replay/ordered"
 
-export type Input = {
-    names: string[],
-    digests: u8[][]
-}
+export type Input = { names: string[], digests: u8[][] }
 
 export type Output = bool
 
-export type Pair = {
-    name: string,
-    digest: u8[]
-}
+export type Pair = { name: string, digest: u8[] }
 
 export default function (in: Input): Output {
     if (in.names.length <= 1) {
@@ -41,20 +35,13 @@ export default function (in: Input): Output {
     const ordered = collected.sort(
         (left, right) => match {
             left.name == right.name => sort_equal,
-            bytes.lessThan(
-                left.name.bytes,
-                right.name.bytes
-            ) =>
+            bytes.lessThan(left.name.bytes, right.name.bytes) =>
                 sort_less,
             _ => sort_greater
         }
     ).value
 
-    return loop({
-        ordered,
-        index: 1,
-        valid: true
-    }, {
+    return loop({ ordered, index: 1, valid: true }, {
         while: state => state.valid && state.index < state.ordered.length,
         next: state => {
             const previous = state.ordered[state.index - 1]

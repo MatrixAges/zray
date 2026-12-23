@@ -16,10 +16,7 @@ export type Input = {
     existing_results: u32[]
 }
 
-export type Output = {
-    emit: EmitState,
-    values: u32[]
-}
+export type Output = { emit: EmitState, values: u32[] }
 
 export default function (in: Input): Output {
     const { arms, block_spans, trailing_unreach, existing_results } = in
@@ -99,10 +96,7 @@ export default function (in: Input): Output {
             }
         })
 
-        return {
-            emit: published.state,
-            values: blocks.res.push(b.id).value
-        }
+        return { emit: published.state, values: blocks.res.push(b.id).value }
     }
 
     if (trailing_unreach) {
@@ -112,8 +106,5 @@ export default function (in: Input): Output {
         }
     }
 
-    return {
-        emit: blocks.emit,
-        values: blocks.res
-    }
+    return { emit: blocks.emit, values: blocks.res }
 }

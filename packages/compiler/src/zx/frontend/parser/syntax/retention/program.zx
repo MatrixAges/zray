@@ -7,11 +7,7 @@ import type { Span, Token } from "@/zx/frontend/lexer"
 import type { Program } from "../model"
 import type { ProgramLayout } from "./model"
 
-export type Input = {
-    syntax: Program,
-    layout?: ProgramLayout,
-    keep_lexical: bool
-}
+export type Input = { syntax: Program, layout?: ProgramLayout, keep_lexical: bool }
 
 export type Output = {
     capacity: u64
@@ -31,10 +27,7 @@ export default function (in: Input): Output {
 
         const constants = syntax.constants
 
-        const nested = loop({
-            row: 0,
-            bytes: 0
-        }, {
+        const nested = loop({ row: 0, bytes: 0 }, {
             while: state => state.row < constants.length,
             next: state => {
                 const constant = constants[state.row]
@@ -51,59 +44,20 @@ export default function (in: Input): Output {
         })
 
         const capacity = layout.base + base + nested +
-            rows([
-                syntax.tokens.length,
-                layout.tokens
-            ]) +
-            rows([
-                syntax.comments.length,
-                layout.comments
-            ]) +
-            rows([
-                syntax.imports.length,
-                layout.imports
-            ]) +
-            rows([
-                syntax.import_names.length,
-                layout.import_names
-            ]) +
-            rows([
-                syntax.import_sources.length,
-                layout.import_sources
-            ]) +
-            rows([
-                syntax.declarations.length,
-                layout.declarations
-            ]) +
-            rows([
-                constants.length,
-                layout.constants
-            ]) +
-            rows([
-                syntax.members.length,
-                layout.members
-            ]) +
-            rows([
-                syntax.member_types.length,
-                layout.member_types
-            ]) +
-            rows([
-                syntax.contracts.length,
-                layout.contracts
-            ]) +
-            rows([
-                syntax.private_functions.length,
-                layout.private_functions
-            ]) +
-            rows([
-                syntax.private_parameters.length,
-                layout.private_parameters
-            ])
+            rows([syntax.tokens.length, layout.tokens]) +
+            rows([syntax.comments.length, layout.comments]) +
+            rows([syntax.imports.length, layout.imports]) +
+            rows([syntax.import_names.length, layout.import_names]) +
+            rows([syntax.import_sources.length, layout.import_sources]) +
+            rows([syntax.declarations.length, layout.declarations]) +
+            rows([constants.length, layout.constants]) +
+            rows([syntax.members.length, layout.members]) +
+            rows([syntax.member_types.length, layout.member_types]) +
+            rows([syntax.contracts.length, layout.contracts]) +
+            rows([syntax.private_functions.length, layout.private_functions]) +
+            rows([syntax.private_parameters.length, layout.private_parameters])
 
-        return {
-            capacity,
-            retained: null
-        }
+        return { capacity, retained: null }
     }
 
     const name = syntax.function_name
@@ -135,18 +89,22 @@ export default function (in: Input): Output {
             ...copyTables(syntax.pick("types", "expressions", "blocks")),
             tokens,
             comments,
-            imports: syntax.imports.map(item => ({
-                ...item,
-                path: copySpan(item.path),
-                span: copySpan(item.span)
-            })).value,
+            imports: syntax.imports.map(
+                item => ({
+                    ...item,
+                    path: copySpan(item.path),
+                    span: copySpan(item.span)
+                })
+            ).value,
             import_names: syntax.import_names.map(span => copySpan(span)).value,
             import_sources: syntax.import_sources.map(span => copySpan(span)).value,
-            declarations: syntax.declarations.map(item => ({
-                ...item,
-                name: copySpan(item.name),
-                span: copySpan(item.span)
-            })).value,
+            declarations: syntax.declarations.map(
+                item => ({
+                    ...item,
+                    name: copySpan(item.name),
+                    span: copySpan(item.span)
+                })
+            ).value,
             constants: syntax.constants.map(item => ({
                 ...copyTables(item.pick("types", "expressions", "blocks")),
                 name: copySpan(item.name),
@@ -156,19 +114,19 @@ export default function (in: Input): Output {
             })).value,
             members: syntax.members.map(span => copySpan(span)).value,
             member_types: syntax.member_types.slice(),
-            contracts: syntax.contracts.map(item => ({
-                ...item,
-                span: copySpan(item.span)
-            })).value,
-            private_functions: syntax.private_functions.map(item => ({
-                ...item,
-                name: copySpan(item.name),
-                span: copySpan(item.span)
-            })).value,
-            private_parameters: syntax.private_parameters.map(item => ({
-                ...item,
-                name: copySpan(item.name)
-            })).value,
+            contracts: syntax.contracts.map(
+                item => ({ ...item, span: copySpan(item.span) })
+            ).value,
+            private_functions: syntax.private_functions.map(
+                item => ({
+                    ...item,
+                    name: copySpan(item.name),
+                    span: copySpan(item.span)
+                })
+            ).value,
+            private_parameters: syntax.private_parameters.map(
+                item => ({ ...item, name: copySpan(item.name) })
+            ).value,
             has_store: syntax.has_store,
             generator: syntax.generator,
             generator_return_type: syntax.generator_return_type,

@@ -13,15 +13,8 @@ export default function (in: Input): Output {
         arguments: []
     })
 
-    const type_node = pointer({
-        state: this_type.state,
-        value: this_type.id
-    })
-
-    const context = identifier({
-        state: type_node.state,
-        name: context_name.bytes
-    })
+    const type_node = pointer({ state: this_type.state, value: this_type.id })
+    const context = identifier({ state: type_node.state, name: context_name.bytes })
 
     const aligned = builtin({
         state: context.state,

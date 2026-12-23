@@ -25,38 +25,14 @@ import selection from "./selection"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const parameter = path({
-        state: in.tree.ast.context,
-        path: [type_parameter]
-    })
+    const parameter = path({ state: in.tree.ast.context, path: [type_parameter] })
 
-    const bits = path({
-        state: parameter.state,
-        path: [
-            value_name,
-            bits_name
-        ]
-    })
+    const bits = path({ state: parameter.state, path: [value_name, bits_name] })
 
-    const yes = boolean({
-        state: bits.state,
-        value: true
-    })
-
-    const no = boolean({
-        state: yes.state,
-        value: false
-    })
-
-    const wide = integer({
-        state: no.state,
-        value: wide_bits
-    })
-
-    const narrow = integer({
-        state: wide.state,
-        value: narrow_bits
-    })
+    const yes = boolean({ state: bits.state, value: true })
+    const no = boolean({ state: yes.state, value: false })
+    const wide = integer({ state: no.state, value: wide_bits })
+    const narrow = integer({ state: wide.state, value: narrow_bits })
 
     const int_supported = binary({
         state: narrow.state,
@@ -166,15 +142,9 @@ export default function (in: Input): Output {
         value: selected.id
     })
 
-    const type_type = primitive({
-        state: selected.state.tree.ast.context,
-        value: P.Type
-    })
+    const type_type = primitive({ state: selected.state.tree.ast.context, value: P.Type })
 
-    const boolean_type = primitive({
-        state: type_type.state,
-        value: P.Bool
-    })
+    const boolean_type = primitive({ state: type_type.state, value: P.Bool })
 
     const declared = method({
         state: {
@@ -194,8 +164,5 @@ export default function (in: Input): Output {
         abi_export: false
     })
 
-    return {
-        ...selected.state,
-        tree: declared
-    }
+    return { ...selected.state, tree: declared }
 }

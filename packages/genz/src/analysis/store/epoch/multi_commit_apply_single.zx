@@ -116,9 +116,7 @@ export default function (in: Input): Output {
         mutable: true
     })
 
-    const d4 = errdeferExpr(
-        { state: { ...d3, statements: s13b }, value: p.rb_slice_c }
-    )
+    const d4 = errdeferExpr({ state: { ...d3, statements: s13b }, value: p.rb_slice_c })
 
     const s14 = evaluate({ state: d4.statements, value: p.ams_c, discard: false })
     const s14b = evaluate({ state: s14, value: p.pds_c, discard: false })
@@ -129,13 +127,11 @@ export default function (in: Input): Output {
             if (writable[c.i]) {
                 const vn = name({ prefix: version_prefix.bytes, index: c.i })
                 const idx_l = integer({ state: c.ctx, value: c.i })
-                const d_at = subscript(
-                    {
-                        state: idx_l.state,
-                        target: p.dirty_id,
-                        index: idx_l.id
-                    }
-                )
+                const d_at = subscript({
+                    state: idx_l.state,
+                    target: p.dirty_id,
+                    index: idx_l.id
+                })
                 const pv = field({ state: d_at.state, target: p.prev_id, name: vn })
                 const nv = field({ state: pv.state, target: p.next_id, name: vn })
                 const inc = binary({
@@ -149,13 +145,11 @@ export default function (in: Input): Output {
                 c.stmts = branch({
                     scope: {
                         ...sc,
-                        state: assignment(
-                            {
-                                state: sc.state,
-                                target: nv.id,
-                                value: inc.id
-                            }
-                        )
+                        state: assignment({
+                            state: sc.state,
+                            target: nv.id,
+                            value: inc.id
+                        })
                     },
                     condition: d_at.id
                 })

@@ -13,21 +13,13 @@ export type Input = TapeDocument
 
 export type Output = string
 
-export type Frame = {
-    object: bool,
-    first: bool,
-    colon: bool
-}
+export type Frame = { object: bool, first: bool, colon: bool }
 
 export default function stringifyTape(in: Input): Output {
     const capacity = in.source.bytes.length + in.tape.length * 4 + 32
     const out: u8[] = Array.withCapacity(capacity)
 
-    const empty_frame: Frame = {
-        object: false,
-        first: true,
-        colon: false
-    }
+    const empty_frame: Frame = { object: false, first: true, colon: false }
 
     const frames: Frame[] = Array.filled(depth_limit, empty_frame)
     const hex = "0123456789abcdef".bytes

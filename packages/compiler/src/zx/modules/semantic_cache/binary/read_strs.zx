@@ -4,10 +4,7 @@ import type { Stream } from "./model"
 
 export type Input = Stream
 
-export type Output = {
-    stream: Stream,
-    values: string[]
-}
+export type Output = { stream: Stream, values: string[] }
 
 export default function (in: Input): Output {
     const empty: string[] = []
@@ -18,21 +15,12 @@ export default function (in: Input): Output {
         !count_res.stream.valid ||
             count > count_res.stream.strings.length - count_res.stream.str_pos
     ) {
-        return {
-            stream: {
-                ...count_res.stream,
-                valid: false
-            },
-            values: empty
-        }
+        return { stream: { ...count_res.stream, valid: false }, values: empty }
     }
 
     const base = count_res.stream.str_pos
 
-    const values = loop({
-        index: 0,
-        items: empty
-    }, {
+    const values = loop({ index: 0, items: empty }, {
         while: state => state.index < count,
         next: state => {
             state.items =
@@ -42,11 +30,5 @@ export default function (in: Input): Output {
         return: state => state.items
     })
 
-    return {
-        stream: {
-            ...count_res.stream,
-            str_pos: base + count
-        },
-        values
-    }
+    return { stream: { ...count_res.stream, str_pos: base + count }, values }
 }

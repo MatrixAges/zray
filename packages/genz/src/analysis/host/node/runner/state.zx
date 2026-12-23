@@ -12,18 +12,9 @@ import { initialize_name } from "./const"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const arena = path({
-        state: in.tree.ast.context,
-        path: [
-            context_name,
-            arena_name
-        ]
-    })
+    const arena = path({ state: in.tree.ast.context, path: [context_name, arena_name] })
 
-    const pointer = address({
-        state: arena.state,
-        value: arena.id
-    })
+    const pointer = address({ state: arena.state, value: arena.id })
 
     const arena_field = field({
         table: in.tree.ast.fields,
@@ -38,13 +29,7 @@ export default function (in: Input): Output {
         count: 1
     })
 
-    const target = path({
-        state: value.state,
-        path: [
-            context_name,
-            state_field
-        ]
-    })
+    const target = path({ state: value.state, path: [context_name, state_field] })
 
     const assigned = assignment({
         state: in.tree.ast.statements,
@@ -59,20 +44,12 @@ export default function (in: Input): Output {
             ast.statements: assigned,
             ast.fields: arena_field
         },
-        path: [
-            context_name,
-            state_field,
-            initialize_name
-        ],
+        path: [context_name, state_field, initialize_name],
         arguments: [],
         fallible: true
     })
 
-    const done = evaluate({
-        state: assigned,
-        value: initialized.id,
-        discard: false
-    })
+    const done = evaluate({ state: assigned, value: initialized.id, discard: false })
 
     return {
         ...in,

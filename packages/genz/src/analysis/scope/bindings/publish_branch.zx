@@ -17,10 +17,7 @@ export type Input = {
     no: u64
 }
 
-export type Output = {
-    emit: EmitState,
-    span: u64
-}
+export type Output = { emit: EmitState, span: u64 }
 
 export default function (in: Input): Output {
     const start = in.emit.log.stmt_count
@@ -57,11 +54,5 @@ export default function (in: Input): Output {
         }
     })
 
-    return {
-        emit: published.state,
-        span: packSpan({
-            start,
-            len: 1
-        })
-    }
+    return { emit: published.state, span: packSpan({ start, len: 1 }) }
 }

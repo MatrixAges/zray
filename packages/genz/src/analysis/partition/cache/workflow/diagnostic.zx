@@ -2,10 +2,7 @@ import bytes from "std:bytes"
 
 import type { BatchFailure } from "std:child_process"
 
-export type Input = {
-    partition: u32,
-    failure?: BatchFailure
-}
+export type Input = { partition: u32, failure?: BatchFailure }
 
 export type Output = u8[]?
 
@@ -25,8 +22,5 @@ export default function (in: Input): Output {
     const termination = failure.termination.or_empty
     const prefix = `partition ${in.partition}: Zig terminated with ${termination}\n`
 
-    return bytes.join("", [
-        prefix.bytes,
-        failure.stderr
-    ])
+    return bytes.join("", [prefix.bytes, failure.stderr])
 }

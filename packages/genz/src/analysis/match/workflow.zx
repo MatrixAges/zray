@@ -20,30 +20,17 @@ export type Columns = Expressions.Pick(
     "extra"
 )
 
-export type Request = Input.Pick(
-    "layout",
-    "shared"
-) & {
+export type Request = Input.Pick("layout", "shared") & {
     expressions: Columns,
     types: Table,
     id: u32
 }
 
-export type Subject = Input.Pick("source") & {
-    emit: EmitState
-}
+export type Subject = Input.Pick("source") & { emit: EmitState }
 
-export type SubjectBinding = {
-    emit: EmitState,
-    reference: u32,
-    spans: u64[]
-}
+export type SubjectBinding = { emit: EmitState, reference: u32, spans: u64[] }
 
-export type Work = {
-    plan: Plan,
-    cursor: Cursor,
-    resolved: Resolved
-}
+export type Work = { plan: Plan, cursor: Cursor, resolved: Resolved }
 
 export type Arms = {
     emit: EmitState,
@@ -53,11 +40,7 @@ export type Arms = {
     progress?: Work
 }
 
-export type Pending = {
-    plan: Plan,
-    cursor: Cursor,
-    children: Children
-}
+export type Pending = { plan: Plan, cursor: Cursor, children: Children }
 
 export type Evaluated = {
     emit: EmitState,

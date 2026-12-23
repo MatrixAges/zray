@@ -6,20 +6,9 @@ import type { Input } from "./model"
 export type Output = Route
 
 export default function (in: Input): Output {
-    const represented = query({
-        value: in.output_query,
-        property: Property.Represented
-    })
-
-    const input_state = query({
-        value: in.input_query,
-        property: Property.Represented
-    })
-
-    const inline_rows = query({
-        value: in.input_query,
-        property: Property.InlineRows
-    })
+    const represented = query({ value: in.output_query, property: Property.Represented })
+    const input_state = query({ value: in.input_query, property: Property.Represented })
+    const inline_rows = query({ value: in.input_query, property: Property.InlineRows })
 
     const state_callee = represented || input_state || inline_rows
 

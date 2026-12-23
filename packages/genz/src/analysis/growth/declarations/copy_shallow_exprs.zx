@@ -38,10 +38,7 @@ export default function (in: Input): Output {
 
     const { symbols } = p.state
 
-    const src_deref = dereference({
-        state: p.state.context,
-        value: p.src
-    })
+    const src_deref = dereference({ state: p.state.context, value: p.src })
 
     const shallow_fn = identifier({
         state: src_deref.state,
@@ -60,10 +57,7 @@ export default function (in: Input): Output {
         fallible: false
     })
 
-    const call_unwrap = tryValue({
-        state: unwrap_c.state,
-        value: unwrap_c.id
-    })
+    const call_unwrap = tryValue({ state: unwrap_c.state, value: unwrap_c.id })
 
     const slice_fn = identifier({
         state: call_unwrap.state,
@@ -89,10 +83,7 @@ export default function (in: Input): Output {
         fallible: false
     })
 
-    const slice_from_view = tryValue({
-        state: sfv_c.state,
-        value: sfv_c.id
-    })
+    const slice_from_view = tryValue({ state: sfv_c.state, value: sfv_c.id })
 
     const sfr_c = call({
         state: slice_from_view.state,
@@ -106,10 +97,7 @@ export default function (in: Input): Output {
         fallible: false
     })
 
-    const slice_from_raw = tryValue({
-        state: sfr_c.state,
-        value: sfr_c.id
-    })
+    const slice_from_raw = tryValue({ state: sfr_c.state, value: sfr_c.id })
 
     const zfv_c = call({
         state: slice_from_raw.state,
@@ -123,10 +111,7 @@ export default function (in: Input): Output {
         fallible: false
     })
 
-    const zs_from_view = tryValue({
-        state: zfv_c.state,
-        value: zfv_c.id
-    })
+    const zs_from_view = tryValue({ state: zfv_c.state, value: zfv_c.id })
 
     const zfr_c = call({
         state: zs_from_view.state,
@@ -140,15 +125,9 @@ export default function (in: Input): Output {
         fallible: false
     })
 
-    const zs_from_raw = tryValue({
-        state: zfr_c.state,
-        value: zfr_c.id
-    })
+    const zs_from_raw = tryValue({ state: zfr_c.state, value: zfr_c.id })
 
-    const copied_id = identifier({
-        state: zs_from_raw.state,
-        name: "copied"
-    })
+    const copied_id = identifier({ state: zs_from_raw.state, name: "copied" })
 
     const copied_len = field({
         state: copied_id.state,
@@ -160,26 +139,17 @@ export default function (in: Input): Output {
         state: copied_len.state,
         target: p.dst,
         path: ["fromSlice"],
-        arguments: [
-            copied_id.id,
-            copied_len.id
-        ]
+        arguments: [copied_id.id, copied_len.id]
     })
 
     const from_slice_ro = method({
         state: from_slice_w.state,
         target: p.dst,
         path: ["fromSlice"],
-        arguments: [
-            copied_id.id,
-            symbols.zero
-        ]
+        arguments: [copied_id.id, symbols.zero]
     })
 
-    const copy_fn = identifier({
-        state: from_slice_ro.state,
-        name: copy_name.bytes
-    })
+    const copy_fn = identifier({ state: from_slice_ro.state, name: copy_name.bytes })
 
     const fb_c = call({
         state: copy_fn.state,
@@ -193,16 +163,10 @@ export default function (in: Input): Output {
         fallible: false
     })
 
-    const call_fallback = tryValue({
-        state: fb_c.state,
-        value: fb_c.id
-    })
+    const call_fallback = tryValue({ state: fb_c.state, value: fb_c.id })
 
     return {
-        state: {
-            ...p.state,
-            context: call_fallback.state
-        },
+        state: { ...p.state, context: call_fallback.state },
         writable: p.writable,
         c_unwrap: p.c_unwrap,
         c_ptr: p.c_ptr,

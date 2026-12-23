@@ -16,15 +16,9 @@ export default function (in: Input): Output {
         value: in.symbols.v
     })
 
-    const key_id = identifier({
-        state: opt_v.state.context,
-        name: "key"
-    })
+    const key_id = identifier({ state: opt_v.state.context, name: "key" })
 
-    const b_id = identifier({
-        state: key_id.state,
-        name: "b"
-    })
+    const b_id = identifier({ state: key_id.state, name: "b" })
 
     const find_fn = field({
         state: b_id.state,
@@ -32,10 +26,7 @@ export default function (in: Input): Output {
         name: "findBucket"
     })
 
-    const hash_fn = identifier({
-        state: find_fn.state,
-        name: "hashKey"
-    })
+    const hash_fn = identifier({ state: find_fn.state, name: "hashKey" })
 
     const hash_call = call({
         state: hash_fn.state,
@@ -47,10 +38,7 @@ export default function (in: Input): Output {
     const find_call = call({
         state: hash_call.state,
         callee: find_fn.id,
-        arguments: [
-            key_id.id,
-            hash_call.id
-        ],
+        arguments: [key_id.id, hash_call.id],
         fallible: false
     })
 
@@ -78,11 +66,7 @@ export default function (in: Input): Output {
         index: slot_val.id
     })
 
-    const entry_val = field({
-        state: entry_at.state,
-        target: entry_at.id,
-        name: "val"
-    })
+    const entry_val = field({ state: entry_at.state, target: entry_at.id, name: "val" })
 
     const s_pre = {
         ...opt_v.state,
@@ -92,16 +76,9 @@ export default function (in: Input): Output {
 
     const hit_start = stmtPos(s_pre)
 
-    const hit_ctx = result({
-        state: s_pre.context,
-        value: entry_val.id
-    })
+    const hit_ctx = result({ state: s_pre.context, value: entry_val.id })
 
-    const s_hit = {
-        ...s_pre,
-        context: hit_ctx,
-        valid: s_pre.valid && hit_ctx.valid
-    }
+    const s_hit = { ...s_pre, context: hit_ctx, valid: s_pre.valid && hit_ctx.valid }
 
     const hit_count = stmtPos(s_hit) - hit_start
     const body_start = stmtPos(s_hit)
@@ -116,29 +93,16 @@ export default function (in: Input): Output {
         capture: "b"
     })
 
-    const ret_null = result({
-        state: s_br.context,
-        value: s_br.symbols.null_val
-    })
+    const ret_null = result({ state: s_br.context, value: s_br.symbols.null_val })
 
-    const s_body = {
-        ...s_br,
-        context: ret_null,
-        valid: s_br.valid && ret_null.valid
-    }
+    const s_body = { ...s_br, context: ret_null, valid: s_br.valid && ret_null.valid }
 
     return addFn({
         state: s_body,
         name: "get",
         params: [
-            {
-                name: "self",
-                value: in.symbols.this_type
-            },
-            {
-                name: "key",
-                value: in.symbols.k
-            }
+            { name: "self", value: in.symbols.this_type },
+            { name: "key", value: in.symbols.k }
         ],
         return_type: opt_v.id,
         body_start,

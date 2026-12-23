@@ -45,10 +45,7 @@ export default function (in: Input): Output {
     }
 
     const w0 = match need_swap {
-        true => switchModule({
-            work: in,
-            target: target_mod
-        }),
+        true => switchModule({ work: in, target: target_mod }),
         _ => in
     }
 
@@ -89,17 +86,13 @@ export default function (in: Input): Output {
 
     const scopes_with_gen = {
         ...entered,
-        frames: entered.frames.with(top_pos, {
-            ...top_frame,
-            gen_symbol: gen_param.symbol
-        })
+        frames: entered.frames.with(
+            top_pos,
+            { ...top_frame, gen_symbol: gen_param.symbol }
+        )
     }
 
-    const bound_params = loop({
-        state: g_ref.state,
-        scopes: scopes_with_gen,
-        idx: 0
-    }, {
+    const bound_params = loop({ state: g_ref.state, scopes: scopes_with_gen, idx: 0 }, {
         while: cur => cur.idx < callee.params.length,
         next: cur => {
             const p = callee.params[cur.idx]

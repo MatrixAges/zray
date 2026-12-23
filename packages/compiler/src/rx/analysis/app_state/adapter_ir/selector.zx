@@ -15,10 +15,7 @@ import type { Expressions } from "core/expression_table/model"
 import type { Symbols } from "core/symbol_table/model"
 import type { Env, Program as Out, ResolvedInput } from "./model"
 
-export type Input = {
-    input: ResolvedInput,
-    op: AdapterSelectorOp
-}
+export type Input = { input: ResolvedInput, op: AdapterSelectorOp }
 
 export type Output = Out
 
@@ -45,10 +42,7 @@ export default function (in: Input): Output {
         AdapterSelectorOp.SelectEntities => buildSelectField(
             data,
             env,
-            {
-                index: data.entities_field_idx,
-                out_type: data.adapter.entities_map_type
-            }
+            { index: data.entities_field_idx, out_type: data.adapter.entities_map_type }
         ),
         AdapterSelectorOp.SelectTotal => buildSelectTotal(data, env),
         AdapterSelectorOp.SelectById => buildSelectById(data, env),
@@ -142,11 +136,7 @@ function buildSelectById(
 
     const res = collection({
         table: key_ref.table,
-        metadata: {
-            type_id: data.adapter.opt_entity_type,
-            span_start: 0,
-            span_end: 0
-        },
+        metadata: { type_id: data.adapter.opt_entity_type, span_start: 0, span_end: 0 },
         kind: CollectionKind.MapGet,
         target: ent_id,
         arguments: [key_id]
@@ -163,10 +153,11 @@ function buildSelectById(
     })
 }
 
-function refNode(table: Expressions, sym_id: u32, type_id: u32): {
+function refNode(
     table: Expressions,
-    id: u32
-} {
+    sym_id: u32,
+    type_id: u32
+): { table: Expressions, id: u32 } {
     return valueExpr({
         table,
         metadata: { type_id, span_start: 0, span_end: 0 },

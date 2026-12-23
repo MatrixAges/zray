@@ -16,21 +16,14 @@ export type Input = {
     check_io: bool
 }
 
-export type Output = {
-    ok: bool,
-    reach: bool[]
-}
+export type Output = { ok: bool, reach: bool[] }
 
 export default function (in: Input): Output {
     const empty_b: bool[] = []
     const empty_u: u64[] = []
     const n = in.p_names.length
 
-    const init = loop({
-        pos: 0,
-        vis: empty_b,
-        q: empty_u
-    }, {
+    const init = loop({ pos: 0, vis: empty_b, q: empty_u }, {
         while: c => c.pos < n,
         next: c => {
             const hit = in.seed_idents.includes(in.p_names[c.pos])
@@ -45,10 +38,7 @@ export default function (in: Input): Output {
         }
     })
 
-    const reach = loop({
-        vis: init.vis,
-        q: init.q
-    }, {
+    const reach = loop({ vis: init.vis, q: init.q }, {
         while: st => st.q.is_not_empty,
         next: st => {
             const [rest, p] = st.q.pop()
@@ -72,11 +62,7 @@ export default function (in: Input): Output {
                     })
                 })
 
-                const next_st = loop({
-                    idx: 0,
-                    vis: st.vis,
-                    q: st.q
-                }, {
+                const next_st = loop({ idx: 0, vis: st.vis, q: st.q }, {
                     while: c => c.idx < n,
                     next: c => {
                         if (
@@ -98,16 +84,10 @@ export default function (in: Input): Output {
     })
 
     if (!in.check_io) {
-        return {
-            ok: true,
-            reach
-        }
+        return { ok: true, reach }
     }
 
-    const bad_io = loop({
-        pos: 0,
-        bad: false
-    }, {
+    const bad_io = loop({ pos: 0, bad: false }, {
         while: c => !c.bad && c.pos < n,
         next: c => {
             if (reach[c.pos]) {
@@ -130,10 +110,7 @@ export default function (in: Input): Output {
         return: c => c.bad
     })
 
-    return {
-        ok: !bad_io,
-        reach
-    }
+    return { ok: !bad_io, reach }
 }
 
 function usesIoType(req: {

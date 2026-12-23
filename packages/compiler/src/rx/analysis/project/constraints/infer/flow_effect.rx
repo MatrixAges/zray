@@ -43,10 +43,7 @@
                         attr_idx: $in.mod.return_attrs[$ctx.widen_u32],
                         expected: $ctx.start_effect.output,
                         row: 0,
-                        span: {
-                            start: 0,
-                            end: 0
-                        },
+                        span: { start: 0, end: 0 },
                         parallel: false,
                         commit_bindings: 0
                     }
@@ -67,10 +64,7 @@
             />
 
             <Return
-                value={{
-                    collect: $in.collect,
-                    flow: $ctx.selection_eval
-                }}
+                value={{ collect: $in.collect, flow: $ctx.selection_eval }}
             />
         </If>
 
@@ -85,10 +79,7 @@
             />
 
             <Return
-                value={{
-                    collect: $in.collect,
-                    flow: $ctx.open_parallel
-                }}
+                value={{ collect: $in.collect, flow: $ctx.open_parallel }}
             />
         </If>
 
@@ -111,10 +102,7 @@
             <Call fn="flow/pop_selection" in={$ctx.start_effect} />
 
             <Return
-                value={{
-                    collect: $in.collect,
-                    flow: $ctx.pop_selection
-                }}
+                value={{ collect: $in.collect, flow: $ctx.pop_selection }}
             />
         </If>
     </If>
@@ -131,10 +119,7 @@
         />
 
         <Return
-            value={{
-                collect: $in.collect,
-                flow: $ctx.push_case
-            }}
+            value={{ collect: $in.collect, flow: $ctx.push_case }}
         />
     </If>
 
@@ -149,10 +134,7 @@
         />
 
         <Return
-            value={{
-                collect: $in.collect,
-                flow: $ctx.finish_case
-            }}
+            value={{ collect: $in.collect, flow: $ctx.finish_case }}
         />
     </If>
 
@@ -225,11 +207,7 @@
     <If on={$in.outcome.evaluate_label.is_not_null}>
         <Call
             fn="flow/case_attr"
-            in={[
-                $in.mod,
-                $ctx.start_effect.active_item,
-                $in.outcome.evaluate_label
-            ]}
+            in={[$in.mod, $ctx.start_effect.active_item, $in.outcome.evaluate_label]}
         />
 
         <If on={$ctx.case_attr.attr.is_not_null}>
@@ -245,10 +223,7 @@
                                 $ctx.start_effect
                                 .selections[$ctx.start_effect.selections.length - 1],
                             row: $ctx.case_attr.case_row,
-                            span: {
-                                start: 0,
-                                end: 0
-                            },
+                            span: { start: 0, end: 0 },
                             parallel: false,
                             commit_bindings: 0
                         }
@@ -260,14 +235,7 @@
         <Return
             value={{
                 collect: $in.collect,
-                flow: {
-                    ...$ctx.start_effect,
-                    reply: {
-                        label: {
-                            truth: null
-                        }
-                    }
-                }
+                flow: { ...$ctx.start_effect, reply: { label: { truth: null } } }
             }}
         />
     </If>
@@ -288,20 +256,13 @@
                 collect: $in.collect,
                 flow: {
                     ...$ctx.start_effect,
-                    reply: {
-                        label: {
-                            truth: $ctx.case_truth
-                        }
-                    }
+                    reply: { label: { truth: $ctx.case_truth } }
                 }
             }}
         />
     </If>
 
     <Return
-        value={{
-            collect: $in.collect,
-            flow: $ctx.start_effect
-        }}
+        value={{ collect: $in.collect, flow: $ctx.start_effect }}
     />
 </Module>

@@ -36,10 +36,7 @@ export default function (in: Input): Output {
         column: in.control.location.column
     }
 
-    const parsed = name({
-        source: in.source,
-        offset
-    })
+    const parsed = name({ source: in.source, offset })
 
     const end = parsed.end
 
@@ -47,60 +44,33 @@ export default function (in: Input): Output {
         source: in.source,
         attributes: in.tree.attributes,
         start: in.frame.attribute_start,
-        name: {
-            start: offset,
-            end
-        }
+        name: { start: offset, end }
     })
 
-    const named = advance({
-        state: in,
-        count: end - offset
-    })
+    const named = advance({ state: in, count: end - offset })
 
     if (parsed.message != no_diagnostic) {
-        return fail({
-            state: named,
-            message: parsed.message
-        })
+        return fail({ state: named, message: parsed.message })
     }
 
     if (repeated) {
-        return fail({
-            state: named,
-            message: duplicate_attribute
-        })
+        return fail({ state: named, message: duplicate_attribute })
     }
 
-    const assign = whitespace({
-        source: named.source,
-        offset: end
-    })
+    const assign = whitespace({ source: named.source, offset: end })
 
     const missing =
         assign == named.source.length || named.source[assign] != ascii_equals
 
-    const assigned = advance({
-        state: named,
-        count: assign - end
-    })
+    const assigned = advance({ state: named, count: assign - end })
 
     if (missing) {
-        return fail({
-            state: assigned,
-            message: unexpected_token
-        })
+        return fail({ state: assigned, message: unexpected_token })
     }
 
-    const value_offset = whitespace({
-        source: assigned.source,
-        offset: assign + 1
-    })
+    const value_offset = whitespace({ source: assigned.source, offset: assign + 1 })
 
-    const advanced = advance({
-        state: assigned,
-        count: value_offset - assign
-    })
+    const advanced = advance({ state: assigned, count: value_offset - assign })
 
     const state = {
         source: advanced.source,
@@ -108,10 +78,7 @@ export default function (in: Input): Output {
         frame: advanced.frame,
         control: {
             ...advanced.control,
-            attribute: {
-                start: offset,
-                end
-            },
+            attribute: { start: offset, end },
             attribute_location: location
         }
     }
@@ -123,17 +90,11 @@ export default function (in: Input): Output {
     }
 
     if (quote != ascii_double_quote && quote != ascii_single_quote) {
-        return fail({
-            state,
-            message: attribute_quote_required
-        })
+        return fail({ state, message: attribute_quote_required })
     }
 
     return start({
-        state: advance({
-            state,
-            count: 1
-        }),
+        state: advance({ state, count: 1 }),
         kind: ValueKind.Attribute,
         terminator: quote
     })

@@ -22,10 +22,7 @@ export default function (in: Input): Output {
 
     const data = part.path.bytes
 
-    return loop({
-        items,
-        offset: part.root.end
-    }, {
+    return loop({ items, offset: part.root.end }, {
         while: state => state.offset < data.length,
         next: state => {
             const start = skip([
@@ -40,11 +37,7 @@ export default function (in: Input): Output {
                 windows,
                 false
             ])
-            const component = slice([
-                part.path,
-                start,
-                end
-            ])
+            const component = slice([part.path, start, end])
 
             if (component == "..") {
                 const count = state.items.length

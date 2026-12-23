@@ -11,10 +11,7 @@ export default function (in: Input): Output {
     const start: u64 = in.first
     const len: u64 = in.count
 
-    return loop({
-        row: 0,
-        out: in.dst
-    }, {
+    return loop({ row: 0, out: in.dst }, {
         while: state => state.row < len,
         next: state => {
             state.out = state.out.push(in.src[start + state.row]).value

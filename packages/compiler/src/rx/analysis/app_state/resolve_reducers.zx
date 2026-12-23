@@ -16,21 +16,14 @@ export type Input = {
     state: State
 }
 
-export type Output = {
-    state: State,
-    reducers: PreparedReducer[]
-}
+export type Output = { state: State, reducers: PreparedReducer[] }
 
 export default function (in: Input): Output {
     const { source, raw_reducers, adapters } = in
 
     const empty_reducers: PreparedReducer[] = []
 
-    return loop({
-        state: copy(in.state),
-        pos: 0,
-        reducers: empty_reducers
-    }, {
+    return loop({ state: copy(in.state), pos: 0, reducers: empty_reducers }, {
         while: cur =>
             cur.pos < raw_reducers.length && cur.state.diagnostic.message.is_empty,
         next: cur => {
@@ -97,13 +90,15 @@ export default function (in: Input): Output {
                     const payload_type: u32? =
                         r.payload_type.is_not_null ? resolved_state.result : no_id
 
-                    if (payload_type.is_not_null && containsCapability({
-                        tables: {
-                            base: resolved_state.context.base,
-                            delta: resolved_state.delta
-                        },
-                        id: payload_type
-                    }).has_capability) {
+                    if (
+                        payload_type.is_not_null && containsCapability({
+                            tables: {
+                                base: resolved_state.context.base,
+                                delta: resolved_state.delta
+                            },
+                            id: payload_type
+                        }).has_capability
+                    ) {
                         cur.state = {
                             ...resolved_state,
                             diagnostic: {
@@ -142,10 +137,7 @@ export default function (in: Input): Output {
 
             cur.pos += 1
         },
-        return: cur => ({
-            state: cur.state,
-            reducers: cur.reducers
-        })
+        return: cur => ({ state: cur.state, reducers: cur.reducers })
     })
 }
 
@@ -156,17 +148,14 @@ function resolveNode(state: State, node_index: u64): State {
         reference: { enumeration: false, index: node_index }
     })
 
-    return run({
-        ...state,
-        frames: copy(state.frames).push(entry).value
-    })
+    return run({ ...state, frames: copy(state.frames).push(entry).value })
 }
 
-function mapAdapterReducer(adapter: ResolvedAdapter, method: string): {
-    op?: AdapterReducerOp,
-    payload_param?: string,
-    payload_type?: u32
-} {
+function mapAdapterReducer(
+    adapter: ResolvedAdapter,
+    method:
+        string
+): { op?: AdapterReducerOp, payload_param?: string, payload_type?: u32 } {
     return match method {
         "addOne" => {
             op: AdapterReducerOp.AddOne,

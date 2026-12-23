@@ -17,10 +17,7 @@ export type Input = {
     acq: u32
 }
 
-export type Output = {
-    context: Context,
-    statements: Statements
-}
+export type Output = { context: Context, statements: Statements }
 
 export default function (in: Input): Output {
     if (in.objects.root_count > 1) {
@@ -44,14 +41,15 @@ export default function (in: Input): Output {
         return loop({ ctx: roots_id.state, stmts: bound, i: 0 }, {
             while: c => c.i < in.objects.count,
             next: c => {
-                const rl = integer({ state: c.ctx, value: in.objects.roots[c.i] })
-                const sub = subscript(
-                    {
-                        state: rl.state,
-                        target: roots_id.id,
-                        index: rl.id
-                    }
-                )
+                const rl = integer({
+                    state: c.ctx,
+                    value: in.objects.roots[c.i]
+                })
+                const sub = subscript({
+                    state: rl.state,
+                    target: roots_id.id,
+                    index: rl.id
+                })
                 const synced = syncSlotAndVersion({
                     context: sub.state,
                     statements: c.stmts,

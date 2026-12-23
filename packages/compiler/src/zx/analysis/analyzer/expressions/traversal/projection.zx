@@ -24,10 +24,7 @@ import { Phase, Action } from "./model"
 
 import type { Work } from "./model"
 
-export type Input = {
-    work: Work,
-    action: Action
-}
+export type Input = { work: Work, action: Action }
 
 export type Output = Work
 
@@ -107,10 +104,10 @@ export default function (in: Input): Output {
                     frames.singles: work.frames.singles.pop().value,
                     state.diagnostic: {
                         code: "ownership",
-                        message: match {
-                            target.kind == Kind.PageRegion =>
+                        message: match target.kind {
+                            Kind.PageRegion =>
                                 "PageRegion handles are affine and cannot be copied",
-                            target.kind == Kind.Atomic =>
+                            Kind.Atomic =>
                                 "Atomic handles cannot be copied",
                             _ => "Cursor handles are affine and cannot be copied"
                         },
@@ -207,11 +204,7 @@ export default function (in: Input): Output {
 
         return {
             ...work,
-            state: {
-                ...next_state,
-                local.expressions: result.expressions,
-                diagnostic
-            },
+            state: { ...next_state, local.expressions: result.expressions, diagnostic },
             value: result.value,
             frames.singles: work.frames.singles.pop().value
         }
@@ -243,10 +236,10 @@ export default function (in: Input): Output {
             expected: scalar_u64,
             phase: Phase.Evaluate,
             frames.actions: work.frames.actions.push(Action.IndexValue).value,
-            frames.indices: work.frames.indices.with(position, {
-                ...frame,
-                target: work.value
-            })
+            frames.indices: work.frames.indices.with(
+                position,
+                { ...frame, target: work.value }
+            )
         }
     }
 

@@ -53,28 +53,18 @@ export default function (in: Input): Output {
 
     const byte = in.source[offset]
 
-    const cdata_end = starts({
-        source: in.source,
-        offset,
-        text: xml_cdata_end
-    })
+    const cdata_end = starts({ source: in.source, offset, text: xml_cdata_end })
 
     if (kind == ValueKind.Cdata ? cdata_end : byte == in.control.terminator) {
         return finish(in)
     }
 
     if (kind == ValueKind.Attribute && byte == ascii_less_than) {
-        return fail({
-            state: in,
-            message: forbidden_attribute_less_than
-        })
+        return fail({ state: in, message: forbidden_attribute_less_than })
     }
 
     if (kind == ValueKind.Text && cdata_end) {
-        return fail({
-            state: in,
-            message: forbidden_text_cdata_end
-        })
+        return fail({ state: in, message: forbidden_text_cdata_end })
     }
 
     if (kind != ValueKind.Cdata && byte == ascii_ampersand) {
@@ -86,26 +76,16 @@ export default function (in: Input): Output {
 
         if (end == in.source.length) {
             return fail({
-                state: advance({
-                    state: in,
-                    count: end - offset
-                }),
+                state: advance({ state: in, count: end - offset }),
                 message: unterminated_entity
             })
         }
 
-        const result = decode({
-            source: in.source,
-            start: offset + 1,
-            end
-        })
+        const result = decode({ source: in.source, start: offset + 1, end })
 
         if (result.message != no_diagnostic) {
             return fail({
-                state: advance({
-                    state: in,
-                    count: end - offset
-                }),
+                state: advance({ state: in, count: end - offset }),
                 message: result.message
             })
         }
@@ -122,17 +102,11 @@ export default function (in: Input): Output {
 
     const condition = (
         - byte == ascii_carriage_return
-        - or (
-            valid_kind
-        )
+        - or (valid_kind)
     )
 
     if (condition) {
-        const has_crlf = starts({
-            source: in.source,
-            offset,
-            text: crlf
-        })
+        const has_crlf = starts({ source: in.source, offset, text: crlf })
 
         return character({
             state: in,
@@ -142,8 +116,5 @@ export default function (in: Input): Output {
         })
     }
 
-    return advance({
-        state: in,
-        count: 1
-    })
+    return advance({ state: in, count: 1 })
 }

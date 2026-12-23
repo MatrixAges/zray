@@ -100,10 +100,7 @@ function isEmptyStringLit(node: ExprNode, source: u8[]): bool {
         return false
     }
 
-    return bytes.equals(
-        sliceSpan({ source, span: node.span }),
-        "\"\""
-    )
+    return bytes.equals(sliceSpan({ source, span: node.span }), "\"\"")
 }
 
 function isLengthField(node: ExprNode, source: u8[]): bool {
@@ -111,8 +108,5 @@ function isLengthField(node: ExprNode, source: u8[]): bool {
         return false
     }
 
-    return bytes.equals(
-        sliceSpan({ source, span: node.name }),
-        "length"
-    )
+    return bytes.equals(sliceSpan({ source, span: node.name }), "length")
 }

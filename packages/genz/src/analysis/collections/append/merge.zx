@@ -3,11 +3,7 @@ import { binding } from "@/ast/body"
 import type { Merge as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    return loop({
-        context: in.context,
-        body: in.state.body,
-        index: 0
-    }, {
+    return loop({ context: in.context, body: in.state.body, index: 0 }, {
         while: current => current.index < in.body.constant_name.length,
         next: current => {
             const value = binding({
@@ -20,10 +16,6 @@ export default function (in: Input): Output {
             current.body = value.body
             current.index += 1
         },
-        return: current => {
-            ...in.state,
-            ...current.omit("index"),
-            root: in.root
-        }
+        return: current => { ...in.state, ...current.omit("index"), root: in.root }
     })
 }

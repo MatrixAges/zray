@@ -6,11 +6,7 @@
     <If on={$in.receipt.is_not_null}>
         <Call
             module="resume"
-            in={{
-                emit: $in.emit,
-                work: $in.receipt.work,
-                value: $in.receipt.value
-            }}
+            in={{ emit: $in.emit, work: $in.receipt.work, value: $in.receipt.value }}
         />
 
         <If on={$ctx.resume.work.is_not_null}>
@@ -43,17 +39,12 @@
                     />
 
                     <Return
-                        value={{
-                            emit: $ctx.resume.emit,
-                            consumer: $ctx.run
-                        }}
+                        value={{ emit: $ctx.resume.emit, consumer: $ctx.run }}
                     />
 
                     <Else>
                         <Return
-                            value={{
-                                ...$ctx.resume
-                            }}
+                            value={{ ...$ctx.resume }}
                         />
                     </Else>
                 </If>
@@ -120,10 +111,7 @@
 
                     <Else>
                         <Return
-                            value={{
-                                emit: $in.emit,
-                                consumer: $ctx.run
-                            }}
+                            value={{ emit: $in.emit, consumer: $ctx.run }}
                         />
                     </Else>
                 </If>
@@ -142,16 +130,12 @@
                         />
 
                         <Return
-                            value={{
-                                ...$ctx.scoped
-                            }}
+                            value={{ ...$ctx.scoped }}
                         />
 
                         <Else>
                             <Return
-                                value={{
-                                    emit: $in.emit
-                                }}
+                                value={{ emit: $in.emit }}
                             />
                         </Else>
                     </If>

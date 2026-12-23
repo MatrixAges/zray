@@ -2,9 +2,7 @@ import check from "./construction/check"
 
 import type { Functions } from "../model"
 
-export type Input = {
-    functions: Functions,
-}
+export type Input = { functions: Functions }
 
 export type Output = bool[]
 
@@ -13,10 +11,7 @@ export default function (in: Input): Output {
 
     const constructed: bool[] = []
 
-    return loop({
-        constructed,
-        index: 0
-    }, {
+    return loop({ constructed, index: 0 }, {
         while: state => state.index < functions.roots.length,
         next: state => {
             const index = state.index

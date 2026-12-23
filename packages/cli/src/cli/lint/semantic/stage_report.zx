@@ -17,10 +17,7 @@ export default function (in: Input): Output {
     const syntax: SyntaxRequest? = match {
         continuation.is_null => null,
         continuation.pending.is_null || continuation.effect.is_null => null,
-        _ => {
-            source: continuation.pending,
-            effect: continuation.effect
-        }
+        _ => { source: continuation.pending, effect: continuation.effect }
     }
 
     const completed: CommandStatus? = match {

@@ -72,11 +72,7 @@ export default function (in: Input): Output {
     })
 
     if (term.state.diagnostic.message.is_not_empty) {
-        return {
-            ...in,
-            state: term.state,
-            frames.yields: in.frames.yields.pop().value
-        }
+        return { ...in, state: term.state, frames.yields: in.frames.yields.pop().value }
     }
 
     const back = loop({
@@ -118,10 +114,7 @@ export default function (in: Input): Output {
     })
 
     const g_done_ref = reference({
-        state: {
-            ...back.state,
-            local.expressions: v0_scoped.table
-        },
+        state: { ...back.state, local.expressions: v0_scoped.table },
         symbol: gen_sym,
         span: ywork.span
     })
@@ -145,10 +138,7 @@ export default function (in: Input): Output {
     })
 
     const g_skip_ref = reference({
-        state: {
-            ...done_field.state,
-            local.expressions: not_done.table
-        },
+        state: { ...done_field.state, local.expressions: not_done.table },
         symbol: gen_sym,
         span: ywork.span
     })
@@ -186,22 +176,15 @@ export default function (in: Input): Output {
         _ => s_frame.state_symbol
     }
 
-    const updated_frames = bound.scopes.frames.with(s_pos, {
-        ...s_frame,
-        state_symbol: next_state_sym,
-        gen_symbol: bound.symbol
-    })
+    const updated_frames = bound.scopes.frames.with(
+        s_pos,
+        { ...s_frame, state_symbol: next_state_sym, gen_symbol: bound.symbol }
+    )
 
     return {
         ...in,
-        state: {
-            ...state_with_cond,
-            local: bound.local
-        },
-        scopes: {
-            ...bound.scopes,
-            frames: updated_frames
-        },
+        state: { ...state_with_cond, local: bound.local },
+        scopes: { ...bound.scopes, frames: updated_frames },
         phase: Phase.ScopeNext,
         frames.yields: in.frames.yields.pop().value
     }

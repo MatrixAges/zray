@@ -13,14 +13,8 @@ export { requireAllocation } from "memory"
 export default function (in: Input): Output {
     return {
         expression: {
-            source: {
-                ...expressions({}),
-                ...in.pick("tags", "offsets", "identifier")
-            },
-            forms: {
-                ...forms({}),
-                ...in.omit("tags", "offsets", "identifier")
-            },
+            source: { ...expressions({}), ...in.pick("tags", "offsets", "identifier") },
+            forms: { ...forms({}), ...in.omit("tags", "offsets", "identifier") },
             ownership: AstPayloadOwnership.Owned
         }
     }

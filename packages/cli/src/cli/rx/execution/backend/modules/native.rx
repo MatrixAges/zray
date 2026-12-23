@@ -10,28 +10,17 @@
 
     <If on={$ctx.append.is_null}>
         <Return
-            value={{
-                ...$in,
-                failed: true,
-                running: false
-            }}
+            value={{ ...$in, failed: true, running: false }}
         />
 
         <Else>
             <Call
                 fn="append_chunk"
-                in={[
-                    $in.chunks,
-                    $ctx.append
-                ]}
+                in={[$in.chunks, $ctx.append]}
             />
 
             <Return
-                value={{
-                    ...$in,
-                    chunks: $ctx.append_chunk,
-                    index: $in.index + 1
-                }}
+                value={{ ...$in, chunks: $ctx.append_chunk, index: $in.index + 1 }}
             />
         </Else>
     </If>

@@ -6,26 +6,14 @@ import type { EmitState } from "@/analysis/lower_state/emit"
 
 export type Input = EmitState
 
-export type Output = {
-    emit: EmitState,
-    variable: u8[],
-    label: u8[]
-}
+export type Output = { emit: EmitState, variable: u8[], label: u8[] }
 
 export default function (in: Input): Output {
-    const var_raw = fresh({
-        serial: emitOrigin(in).serial,
-        prefix: operand_prefix
-    })
+    const var_raw = fresh({ serial: emitOrigin(in).serial, prefix: operand_prefix })
 
     const var_pub = emitPublish({
         state: in,
-        publication: {
-            fresh_name: {
-                text: var_raw.name,
-                serial: var_raw.serial
-            }
-        }
+        publication: { fresh_name: { text: var_raw.name, serial: var_raw.serial } }
     })
 
     const label_raw = fresh({
@@ -35,17 +23,8 @@ export default function (in: Input): Output {
 
     const label_pub = emitPublish({
         state: var_pub.state,
-        publication: {
-            fresh_name: {
-                text: label_raw.name,
-                serial: label_raw.serial
-            }
-        }
+        publication: { fresh_name: { text: label_raw.name, serial: label_raw.serial } }
     })
 
-    return {
-        emit: label_pub.state,
-        variable: var_pub.name,
-        label: label_pub.name
-    }
+    return { emit: label_pub.state, variable: var_pub.name, label: label_pub.name }
 }

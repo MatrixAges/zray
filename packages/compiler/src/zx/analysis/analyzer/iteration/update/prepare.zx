@@ -17,11 +17,7 @@ export type Input = {
     read_value: bool
 }
 
-export type Output = {
-    state: Prepared,
-    scopes: Scopes,
-    places: Place[]
-}
+export type Output = { state: Prepared, scopes: Scopes, places: Place[] }
 
 export default function (in: Input): Output {
     const source = path({
@@ -35,10 +31,7 @@ export default function (in: Input): Output {
 
     if (source.diagnostic.message.is_not_empty) {
         return {
-            state: {
-                ...in.state,
-                diagnostic: source.diagnostic
-            },
+            state: { ...in.state, diagnostic: source.diagnostic },
             scopes: in.scopes,
             places
         }
@@ -70,11 +63,7 @@ export default function (in: Input): Output {
                 current.places.is_empty => frame.expression,
                 _ => current.places[current.places.length - 1].value
             }
-            const initial: Place = {
-                value: frame.expression,
-                kind,
-                index: 0
-            }
+            const initial: Place = { value: frame.expression, kind, index: 0 }
 
             current.places = current.places.push(initial).value
 
@@ -100,11 +89,10 @@ export default function (in: Input): Output {
                     })
 
                     current.state.local.expressions = value.table
-                    current.places = current.places.with(position, {
-                        value: value.id,
-                        kind,
-                        index: saved.value
-                    })
+                    current.places = current.places.with(
+                        position,
+                        { value: value.id, kind, index: saved.value }
+                    )
                 }
             } else if (
                 kind == ExpressionKind.Field ||
@@ -121,11 +109,10 @@ export default function (in: Input): Output {
                 })
 
                 current.state.local.expressions = value.table
-                current.places = current.places.with(position, {
-                    value: value.id,
-                    kind,
-                    index
-                })
+                current.places = current.places.with(
+                    position,
+                    { value: value.id, kind, index }
+                )
             }
 
             if (frame.read_value && current.state.diagnostic.message.is_empty) {
@@ -139,17 +126,13 @@ export default function (in: Input): Output {
                 current.scopes = saved.scopes
                 current.state.local = saved.local
                 current.state.diagnostic = saved.diagnostic
-                current.places = current.places.with(position, {
-                    ...place,
-                    value: saved.value
-                })
+                current.places = current.places.with(
+                    position,
+                    { ...place, value: saved.value }
+                )
             }
         }
     })
 
-    return {
-        state: result.state,
-        scopes: result.scopes,
-        places: result.places
-    }
+    return { state: result.state, scopes: result.scopes, places: result.places }
 }

@@ -37,10 +37,7 @@ export enum Kind {
     map
 }
 
-export type Input = {
-    source: string,
-    node: ExprNode,
-}
+export type Input = { source: string, node: ExprNode }
 
 export type Output = {
     kind: Kind,
@@ -54,48 +51,17 @@ export type Output = {
     yield_value?: u64,
     yield_all?: u64,
     throw_value?: u64,
-    field?: {
-        target: u64
-    },
-    index?: {
-        target: u64,
-        index: u64
-    },
-    range?: {
-        start: u64,
-        end: u64
-    },
-    call?: {
-        callee: u64,
-        type_argument?: u64
-    },
-    lambda?: {
-        body: u64
-    },
+    field?: { target: u64 },
+    index?: { target: u64, index: u64 },
+    range?: { start: u64, end: u64 },
+    call?: { callee: u64, type_argument?: u64 },
+    lambda?: { body: u64 },
     state_block?: u64,
-    unary?: {
-        operator: bool,
-        operand: u64
-    },
-    binary?: {
-        operator: Operator,
-        left: u64,
-        right: u64
-    },
-    pipeline?: {
-        input: u64,
-        stage: u64
-    },
-    conditional?: {
-        condition: u64,
-        yes: u64,
-        no: u64
-    },
-    match_expr?: {
-        subject?: u64,
-        fallback: u64,
-        has_fallback: bool
-    }
+    unary?: { operator: bool, operand: u64 },
+    binary?: { operator: Operator, left: u64, right: u64 },
+    pipeline?: { input: u64, stage: u64 },
+    conditional?: { condition: u64, yes: u64, no: u64 },
+    match_expr?: { subject?: u64, fallback: u64, has_fallback: bool }
 }
 
 export default function (in: Input): Output {
@@ -115,38 +81,19 @@ export default function (in: Input): Output {
             kind: Kind.char,
             text: encoding.sliceBytes(source, name.start, name.end)
         },
-        ExprKind.Boolean => {
-            kind: Kind.boolean,
-            boolean: node.flag
-        },
+        ExprKind.Boolean => { kind: Kind.boolean, boolean: node.flag },
         ExprKind.Identifier => {
             kind: Kind.identifier,
             text: encoding.sliceBytes(source, name.start, name.end)
         },
         ExprKind.Field => {
             kind: Kind.field,
-            field: {
-                target: first
-            },
+            field: { target: first },
             text: encoding.sliceBytes(source, name.start, name.end)
         },
-        ExprKind.Index => {
-            kind: Kind.index,
-            index: {
-                target: first,
-                index: second
-            }
-        },
-        ExprKind.Range => {
-            kind: Kind.range,
-            range: {
-                start: first,
-                end: second
-            }
-        },
-        ExprKind.List => {
-            kind: Kind.list
-        },
+        ExprKind.Index => { kind: Kind.index, index: { target: first, index: second } },
+        ExprKind.Range => { kind: Kind.range, range: { start: first, end: second } },
+        ExprKind.List => { kind: Kind.list },
         ExprKind.Call => {
             kind: Kind.call,
             call: {
@@ -154,80 +101,32 @@ export default function (in: Input): Output {
                 type_argument: node.type_argument.is_zero ? null : node.type_argument - 1
             }
         },
-        ExprKind.Lambda => {
-            kind: Kind.lambda,
-            lambda: {
-                body: first
-            }
-        },
-        ExprKind.Capture => {
-            kind: Kind.capture,
-            capture: first
-        },
-        ExprKind.Propagate => {
-            kind: Kind.propagate,
-            propagate: first
-        },
-        ExprKind.Async => {
-            kind: Kind.task,
-            task: first
-        },
-        ExprKind.Await => {
-            kind: Kind.await_task,
-            await_task: first
-        },
-        ExprKind.Cancel => {
-            kind: Kind.cancel_task,
-            cancel_task: first
-        },
-        ExprKind.Yield => {
-            kind: Kind.yield_value,
-            yield_value: first
-        },
-        ExprKind.YieldAll => {
-            kind: Kind.yield_all,
-            yield_all: first
-        },
-        ExprKind.Throw => {
-            kind: Kind.throw_value,
-            throw_value: first
-        },
-        ExprKind.StateBlock => {
-            kind: Kind.state_block,
-            state_block: first
-        },
-        ExprKind.Template => {
-            kind: Kind.template
-        },
+        ExprKind.Lambda => { kind: Kind.lambda, lambda: { body: first } },
+        ExprKind.Capture => { kind: Kind.capture, capture: first },
+        ExprKind.Propagate => { kind: Kind.propagate, propagate: first },
+        ExprKind.Async => { kind: Kind.task, task: first },
+        ExprKind.Await => { kind: Kind.await_task, await_task: first },
+        ExprKind.Cancel => { kind: Kind.cancel_task, cancel_task: first },
+        ExprKind.Yield => { kind: Kind.yield_value, yield_value: first },
+        ExprKind.YieldAll => { kind: Kind.yield_all, yield_all: first },
+        ExprKind.Throw => { kind: Kind.throw_value, throw_value: first },
+        ExprKind.StateBlock => { kind: Kind.state_block, state_block: first },
+        ExprKind.Template => { kind: Kind.template },
         ExprKind.Unary => {
             kind: Kind.unary,
-            unary: {
-                operator: node.flag,
-                operand: first
-            }
+            unary: { operator: node.flag, operand: first }
         },
         ExprKind.Binary => {
             kind: Kind.binary,
-            binary: {
-                operator: node.operator,
-                left: first,
-                right: second
-            }
+            binary: { operator: node.operator, left: first, right: second }
         },
         ExprKind.Pipeline => {
             kind: Kind.pipeline,
-            pipeline: {
-                input: first,
-                stage: second
-            }
+            pipeline: { input: first, stage: second }
         },
         ExprKind.Conditional => {
             kind: Kind.conditional,
-            conditional: {
-                condition: first,
-                yes: second,
-                no: third
-            }
+            conditional: { condition: first, yes: second, no: third }
         },
         ExprKind.Match => {
             kind: Kind.match_expr,
@@ -237,14 +136,8 @@ export default function (in: Input): Output {
                 has_fallback: node.flag
             }
         },
-        ExprKind.Object => {
-            kind: Kind.object
-        },
-        ExprKind.Map => {
-            kind: Kind.map
-        },
-        _ => {
-            kind: Kind.null_value
-        }
+        ExprKind.Object => { kind: Kind.object },
+        ExprKind.Map => { kind: Kind.map },
+        _ => { kind: Kind.null_value }
     }
 }

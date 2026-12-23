@@ -4,17 +4,9 @@ import type { FunctionImports, Functions, Prepared } from "@/zx/analysis/analyze
 import type { Request } from "@/zx/analysis/analyzer/expressions"
 import type { Item } from "../model"
 
-export type Input = {
-    item: Item.Omit("types"),
-    state: Prepared,
-    expected: u32
-}
+export type Input = { item: Item.Omit("types"), state: Prepared, expected: u32 }
 
-export type Output = {
-    request: Request,
-    imports: FunctionImports,
-    functions: Functions
-}
+export type Output = { request: Request, imports: FunctionImports, functions: Functions }
 
 export default function (in: Input): Output {
     return {
@@ -30,11 +22,7 @@ export default function (in: Input): Output {
             node: in.item.constant.value,
             expected: in.expected
         },
-        imports: {
-            locals: [],
-            local_tuples: null,
-            count: 0
-        },
+        imports: { locals: [], local_tuples: null, count: 0 },
         functions: empty()
     }
 }

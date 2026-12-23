@@ -9,19 +9,13 @@
 
     <If on={!$ctx.validate}>
         <Return
-            value={{
-                ...$in,
-                status: Application.Status.InvalidInitializer
-            }}
+            value={{ ...$in, status: Application.Status.InvalidInitializer }}
         />
     </If>
 
     <Call
         fn="admit"
-        in={[
-            $in,
-            $ctx.current_candidate
-        ]}
+        in={[$in, $ctx.current_candidate]}
     />
 
     <Return value={$ctx.admit} />

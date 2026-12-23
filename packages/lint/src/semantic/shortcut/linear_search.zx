@@ -13,10 +13,7 @@ export type Output = ShortcutIssue[]
 export default function (in: Input): Output {
     const empty: ShortcutIssue[] = []
 
-    return loop({
-        index: 0,
-        issues: empty
-    }, {
+    return loop({ index: 0, issues: empty }, {
         while: state => state.index < in.expr_kinds.length,
         next: state => {
             const candidate = inspectIteration(in, state.index)
@@ -56,10 +53,7 @@ function inspectIteration(req: Input, row: u64): Span? {
         return null
     }
 
-    if (
-        span.end - span.start < 5 ||
-            !bytes.startsWith(req.source, span.start, "loop")
-    ) {
+    if (span.end - span.start < 5 || !bytes.startsWith(req.source, span.start, "loop")) {
         return null
     }
 
@@ -131,22 +125,10 @@ function callUsesIdx(req: Input, call_row: u64, suffix: u8[]): bool {
     const ac: u64 = req.expr_rhs[arg]
 
     const bounds: [u64, u64] = match ak {
-        ExpressionKind.Tuple => [
-            af,
-            ac
-        ],
-        ExpressionKind.List => [
-            af,
-            ac
-        ],
-        ExpressionKind.Object => [
-            af + 1 + ac,
-            ac
-        ],
-        _ => [
-            0,
-            0
-        ]
+        ExpressionKind.Tuple => [af, ac],
+        ExpressionKind.List => [af, ac],
+        ExpressionKind.Object => [af + 1 + ac, ac],
+        _ => [0, 0]
     }
 
     const start = bounds.value
@@ -168,11 +150,7 @@ function validBody(req: Input, body_row: u64, spec: SearchSpec): bool {
         return false
     }
 
-    return loop({
-        row: 0,
-        has_seq: false,
-        failed: false
-    }, {
+    return loop({ row: 0, has_seq: false, failed: false }, {
         while: state => !state.failed && state.row < req.expr_kinds.length,
         next: state => {
             const kind = req.expr_kinds[state.row]
@@ -259,10 +237,7 @@ function normalizedText(req: Input, row: u64): u8[] {
 
     const empty: u8[] = []
 
-    return loop({
-        pos: span.start,
-        out: empty
-    }, {
+    return loop({ pos: span.start, out: empty }, {
         while: state => state.pos < span.end,
         next: state => {
             const b = req.source[state.pos]

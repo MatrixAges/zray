@@ -53,31 +53,25 @@ export default function (in: Input): Output {
     const rc_id = identifier({ state: acq.state, name: root_count_const_name.bytes })
     const r_id = identifier({ state: rc_id.state, name: "r" })
 
-    const disabled = field(
-        {
-            state: r_id.state,
-            target: in.self,
-            name: release_disabled_name.bytes
-        }
-    )
+    const disabled = field({
+        state: r_id.state,
+        target: in.self,
+        name: release_disabled_name.bytes
+    })
 
-    const cells = field(
-        {
-            state: disabled.state,
-            target: in.self,
-            name: root_cells_field_name.bytes
-        }
-    )
+    const cells = field({
+        state: disabled.state,
+        target: in.self,
+        name: root_cells_field_name.bytes
+    })
 
     const cell_r = subscript({ state: cells.state, target: cells.id, index: r_id.id })
 
-    const initialized = field(
-        {
-            state: cell_r.state,
-            target: cell_r.id,
-            name: regions_initialized_name.bytes
-        }
-    )
+    const initialized = field({
+        state: cell_r.state,
+        target: cell_r.id,
+        name: regions_initialized_name.bytes
+    })
 
     const lock_c = invoke({
         state: initialized.state,
@@ -100,13 +94,11 @@ export default function (in: Input): Output {
         arguments: [r_id.id, no.id]
     })
 
-    const pend = field(
-        {
-            state: drain_c.state,
-            target: cell_r.id,
-            name: pending_reset_epoch_name.bytes
-        }
-    )
+    const pend = field({
+        state: drain_c.state,
+        target: cell_r.id,
+        name: pending_reset_epoch_name.bytes
+    })
 
     const pend_nil = binary({
         state: pend.state,
@@ -115,13 +107,11 @@ export default function (in: Input): Output {
         right: nil.id
     })
 
-    const dead = field(
-        {
-            state: pend_nil.state,
-            target: cell_r.id,
-            name: dead_bytes_name.bytes
-        }
-    )
+    const dead = field({
+        state: pend_nil.state,
+        target: cell_r.id,
+        name: dead_bytes_name.bytes
+    })
 
     const has_dead = binary({
         state: dead.state,
@@ -215,13 +205,7 @@ export default function (in: Input): Output {
     const br_cmp = branch({
         scope: {
             ...sc_cmp,
-            state: evaluate(
-                {
-                    state: sc_cmp.state,
-                    value: evac_c.id,
-                    discard: false
-                }
-            )
+            state: evaluate({ state: sc_cmp.state, value: evac_c.id, discard: false })
         },
         condition: c1.id
     })
@@ -231,26 +215,19 @@ export default function (in: Input): Output {
         condition: can_dr.id
     })
 
-    const br_init = branch(
-        { scope: { ...sc_init, state: br_drain }, condition: initialized.id }
-    )
+    const br_init = branch({
+        scope: { ...sc_init, state: br_drain },
+        condition: initialized.id
+    })
 
     const lp = whileLoop({
         scope: {
             ...sc_r,
-            state: assignment({
-                state: br_init,
-                target: r_id.id,
-                value: r_next.id
-            })
+            state: assignment({ state: br_init, target: r_id.id, value: r_next.id })
         },
         columns: slice_st.loops,
         condition: r_lt.id
     })
 
-    return {
-        ...slice_st,
-        loops: lp.columns,
-        statements: lp.state
-    }
+    return { ...slice_st, loops: lp.columns, statements: lp.state }
 }

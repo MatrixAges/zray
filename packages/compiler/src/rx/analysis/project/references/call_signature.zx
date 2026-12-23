@@ -17,11 +17,7 @@ export type Signatures = Lookup.Omit("owner") & {
     members: Members
 }
 
-export type Input = {
-    route: CallRoute,
-    admission: CallAdmission,
-    signatures: Signatures
-}
+export type Input = { route: CallRoute, admission: CallAdmission, signatures: Signatures }
 
 export type Output = {
     callee: CallCallee,
@@ -41,9 +37,7 @@ export default function (in: Input): Output {
     }
 
     if (!checks_signature) {
-        return {
-            callee: CallCallee.Unused
-        }
+        return { callee: CallCallee.Unused }
     }
 
     const owner = admission.owner
@@ -57,25 +51,16 @@ export default function (in: Input): Output {
 
     if (target.kind != Kind.ZX) {
         return match {
-            named => {
-                callee: CallCallee.InvalidNamedTarget
-            },
-            target.kind == Kind.RX => {
-                callee: CallCallee.Module,
-                module: target.row
-            },
-            _ => {
-                callee: CallCallee.MissingModule
-            }
+            named => { callee: CallCallee.InvalidNamedTarget },
+            target.kind == Kind.RX => { callee: CallCallee.Module, module: target.row },
+            _ => { callee: CallCallee.MissingModule }
         }
     }
 
     const signature = target.signature
 
     if (signature.is_null) {
-        return {
-            callee: CallCallee.MissingSignature
-        }
+        return { callee: CallCallee.MissingSignature }
     }
 
     if (named) {
@@ -86,17 +71,9 @@ export default function (in: Input): Output {
         })
 
         return match {
-            selection.has_store => {
-                callee: CallCallee.NamedStore
-            },
-            selection.row.is_null => {
-                callee: CallCallee.MissingNamedFunction
-            },
-            _ => {
-                callee: CallCallee.NamedFunction,
-                signature,
-                member: selection.row
-            }
+            selection.has_store => { callee: CallCallee.NamedStore },
+            selection.row.is_null => { callee: CallCallee.MissingNamedFunction },
+            _ => { callee: CallCallee.NamedFunction, signature, member: selection.row }
         }
     }
 
@@ -107,34 +84,19 @@ export default function (in: Input): Output {
 
     if (forward.is_not_zero) {
         return match {
-            admission.setter => {
-                callee: CallCallee.SetterOnForward
-            },
-            forward == max_u64 => {
-                callee: CallCallee.MissingForward
-            },
-            _ => {
-                callee: CallCallee.Module,
-                module: forward - 1
-            }
+            admission.setter => { callee: CallCallee.SetterOnForward },
+            forward == max_u64 => { callee: CallCallee.MissingForward },
+            _ => { callee: CallCallee.Module, module: forward - 1 }
         }
     }
 
     const has_store = signatures.indices[owner] > i64_positive_magnitude
 
     return match {
-        readBool({
-            column: signatures.type_only,
-            row: signature
-        }) => {
+        readBool({ column: signatures.type_only, row: signature }) => {
             callee: CallCallee.TypeOnly
         },
-        admission.setter && !has_store => {
-            callee: CallCallee.MissingStore
-        },
-        _ => {
-            callee: CallCallee.Function,
-            signature
-        }
+        admission.setter && !has_store => { callee: CallCallee.MissingStore },
+        _ => { callee: CallCallee.Function, signature }
     }
 }

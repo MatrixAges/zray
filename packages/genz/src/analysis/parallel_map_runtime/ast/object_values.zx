@@ -16,10 +16,7 @@ export type Output = Node
 export default function (in: Input): Output {
     const empty: FieldSpec[] = []
 
-    const specs = loop({
-        items: empty,
-        pos: 0
-    }, {
+    const specs = loop({ items: empty, pos: 0 }, {
         while: cur => cur.pos < in.names.length,
         next: cur => {
             cur.items = cur.items.push({
@@ -31,10 +28,7 @@ export default function (in: Input): Output {
         return: cur => cur.items
     })
 
-    const appended = appendFields({
-        state: in.state,
-        fields: specs
-    })
+    const appended = appendFields({ state: in.state, fields: specs })
 
     const obj = object({
         state: appended.state.context,

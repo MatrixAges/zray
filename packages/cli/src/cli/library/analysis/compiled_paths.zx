@@ -4,11 +4,7 @@ import { inventory_name } from "../publication/const"
 import type { CompiledSelection } from "library_workflow_host"
 import type { CompiledLoad } from "./model"
 
-export type Input = {
-    root: string,
-    library: string,
-    selection: CompiledSelection
-}
+export type Input = { root: string, library: string, selection: CompiledSelection }
 
 export type Output = CompiledLoad
 
@@ -17,15 +13,9 @@ export default function (in: Input): Output {
 
     return {
         selection,
-        artifact: resolve([
-            root,
-            library
-        ]),
+        artifact: resolve([root, library]),
         inventory: match {
-            selection.legacy => resolve([
-                root,
-                inventory_name
-            ]),
+            selection.legacy => resolve([root, inventory_name]),
             _ => null
         }
     }

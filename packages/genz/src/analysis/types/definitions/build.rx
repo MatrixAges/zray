@@ -12,18 +12,13 @@
 
         <If on={$in.reuse_workspace}>
             <Return
-                value={{
-                    imports: $ctx.abi_import,
-                    uses_allocator: false
-                }}
+                value={{ imports: $ctx.abi_import, uses_allocator: false }}
             />
         </If>
 
         <Call
             fn="../workspace/shared"
-            in={{
-                count: $in.types.kinds.length
-            }}
+            in={{ count: $in.types.kinds.length }}
         />
 
         <Return
@@ -48,10 +43,7 @@
 
     <Call
         fn="fields"
-        in={{
-            source: $ctx.keys.source,
-            types: $ctx.construct_definitions
-        }}
+        in={{ source: $ctx.keys.source, types: $ctx.construct_definitions }}
     />
 
     <If on={!$ctx.fields.types.valid}>
@@ -60,10 +52,7 @@
 
     <Call
         fn="state_layout"
-        in={{
-            source: $in,
-            abi: $ctx.fields
-        }}
+        in={{ source: $in, abi: $ctx.fields }}
     />
 
     <Call module="../state/build" />

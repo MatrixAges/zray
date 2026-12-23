@@ -21,44 +21,21 @@ import wrapped from "./wrapped"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const init = path({
-        state: in,
-        path: [
-            std_name,
-            process_name,
-            init_type_name
-        ]
-    })
+    const init = path({ state: in, path: [std_name, process_name, init_type_name] })
 
     const state_type = path({
         state: init.state,
-        path: [
-            application_name,
-            state_type_name
-        ]
+        path: [application_name, state_type_name]
     })
 
-    const state_ptr = pointer({
-        state: state_type.state.context,
-        value: state_type.id
-    })
+    const state_ptr = pointer({ state: state_type.state.context, value: state_type.id })
 
     const allocator = path({
-        state: {
-            ...state_type.state,
-            context: state_ptr.state
-        },
-        path: [
-            std_name,
-            mem_name,
-            allocator_type_name
-        ]
+        state: { ...state_type.state, context: state_ptr.state },
+        path: [std_name, mem_name, allocator_type_name]
     })
 
-    const host_context = path({
-        state: allocator.state,
-        path: [host_context_name]
-    })
+    const host_context = path({ state: allocator.state, path: [host_context_name] })
 
     const host_context_ptr = pointer({
         state: host_context.state.context,
@@ -66,10 +43,7 @@ export default function (in: Input): Output {
     })
 
     const optional_anyopaque = wrapped({
-        state: {
-            ...host_context.state,
-            context: host_context_ptr.state
-        },
+        state: { ...host_context.state, context: host_context_ptr.state },
         value: in.types.anyopaque_ptr,
         kind: ExpressionsKind.OptionalType
     })
@@ -100,10 +74,7 @@ export default function (in: Input): Output {
         ]
     })
 
-    const res_ptr = pointer({
-        state: res_struct.state.context,
-        value: res_struct.id
-    })
+    const res_ptr = pointer({ state: res_struct.state.context, value: res_struct.id })
 
     return {
         ...res_struct.state,

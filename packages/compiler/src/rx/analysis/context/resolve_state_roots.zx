@@ -20,15 +20,9 @@ export type RootSliceDecl = {
     identity: string
 }
 
-export type RootDeclInput = {
-    def_idx: u64,
-    owner: string,
-    refs: SliceRefInfo[]
-}
+export type RootDeclInput = { def_idx: u64, owner: string, refs: SliceRefInfo[] }
 
-export type ResolvedRoot = {
-    identities: string[]
-}
+export type ResolvedRoot = { identities: string[] }
 
 export type Input = {
     defs: StateDefInfo[],
@@ -146,18 +140,11 @@ export default function (in: Input): Output {
 
 function findSlice(
     slices: RootSliceDecl[],
-    args: {
-        def_idx: u64,
-        default_slice: bool,
-        ref: SliceRefInfo
-    }
+    args: { def_idx: u64, default_slice: bool, ref: SliceRefInfo }
 ): string? {
     const empty: string? = null
 
-    return loop({
-        pos: 0,
-        found: empty
-    }, {
+    return loop({ pos: 0, found: empty }, {
         while: c => c.pos < slices.length && c.found.is_null,
         next: c => {
             const sl = slices[c.pos]

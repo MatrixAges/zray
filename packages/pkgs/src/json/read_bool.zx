@@ -10,17 +10,10 @@ export type Input = [string, u64]
 export default function (in: Input): Output {
     const [source, pos] = in
 
-    const start = skipWhitespace([
-        source,
-        pos
-    ])
+    const start = skipWhitespace([source, pos])
 
     if (start >= source.length) {
-        return {
-            status: Status.UnexpectedEndOfInput,
-            pos: start,
-            value: false
-        }
+        return { status: Status.UnexpectedEndOfInput, pos: start, value: false }
     }
 
     const byte = source[start]
@@ -38,25 +31,14 @@ export default function (in: Input): Output {
     if (byte == ascii_lower_f) {
         const status = matchKeyword(source, start, "false")
 
-        return {
-            status,
-            pos: status == Status.Valid ? start + 5 : start,
-            value: false
-        }
+        return { status, pos: status == Status.Valid ? start + 5 : start, value: false }
     }
 
-    return {
-        status: Status.UnexpectedToken,
-        pos: start,
-        value: false
-    }
+    return { status: Status.UnexpectedToken, pos: start, value: false }
 }
 
 function matchKeyword(source: string, start: u64, keyword: string): Status {
-    return loop({
-        i: 0,
-        status: Status.Valid
-    }, {
+    return loop({ i: 0, status: Status.Valid }, {
         while: s => s.status == Status.Valid && s.i < keyword.length,
         next: s => {
             if (start + s.i >= source.length) {

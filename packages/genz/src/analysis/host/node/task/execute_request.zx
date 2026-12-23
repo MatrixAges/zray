@@ -21,19 +21,10 @@ export default function (in: Input): Output {
         return in
     }
 
-    const request = path({
-        state: in.ast.context,
-        path: [
-            self_name,
-            request_name
-        ]
-    })
+    const request = path({ state: in.ast.context, path: [self_name, request_name] })
 
     const created = invoke({
-        state: {
-            ...in,
-            ast.context: request.state
-        },
+        state: { ...in, ast.context: request.state },
         path: [
             self_name,
             context_name,
@@ -50,10 +41,7 @@ export default function (in: Input): Output {
         value: created.id
     })
 
-    const unwrapped = unwrap({
-        state: created.state.ast.context,
-        value: request.id
-    })
+    const unwrapped = unwrap({ state: created.state.ast.context, value: request.id })
 
     const destination = field({
         state: unwrapped.state,
@@ -61,33 +49,14 @@ export default function (in: Input): Output {
         name: arena_name.bytes
     })
 
-    const arena = path({
-        state: destination.state,
-        path: [
-            self_name,
-            arena_name
-        ]
-    })
+    const arena = path({ state: destination.state, path: [self_name, arena_name] })
 
-    const moved = assignment({
-        state: assigned,
-        target: destination.id,
-        value: arena.id
-    })
+    const moved = assignment({ state: assigned, target: destination.id, value: arena.id })
 
-    const allocator = path({
-        state: arena.state,
-        path: [
-            api_name,
-            host_allocator_name
-        ]
-    })
+    const allocator = path({ state: arena.state, path: [api_name, host_allocator_name] })
 
     const replaced = invoke({
-        state: {
-            ...created.state,
-            ast.context: allocator.state
-        },
+        state: { ...created.state, ast.context: allocator.state },
         path: [
             std_name,
             heap_name,

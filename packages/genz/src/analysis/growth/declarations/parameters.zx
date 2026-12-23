@@ -30,10 +30,7 @@ import makeResultType from "./result_type"
 
 import type { State } from "./model"
 
-export type Input = {
-    state: State,
-    method: Method
-}
+export type Input = { state: State, method: Method }
 
 export type Output = {
     state: State,
@@ -72,11 +69,7 @@ export default function (in: Input): Output {
             elem_size_name,
             elem_align_name
         ],
-        Method.Duplicate => [
-            t_name,
-            allocator_name,
-            items_name
-        ],
+        Method.Duplicate => [t_name, allocator_name, items_name],
         Method.Allocate => [
             t_name,
             allocator_name,
@@ -91,18 +84,9 @@ export default function (in: Input): Output {
             out_name,
             src_name
         ],
-        Method.ConvertValue => [
-            dst_name,
-            src_name
-        ],
-        Method.Convert => [
-            dst_name,
-            src_name
-        ],
-        Method.IsPlainFields => [
-            t_name,
-            idx_name
-        ],
+        Method.ConvertValue => [dst_name, src_name],
+        Method.Convert => [dst_name, src_name],
+        Method.IsPlainFields => [t_name, idx_name],
         Method.IsPlainData => [t_name],
         Method.CopySlice => [
             t_name,
@@ -158,17 +142,11 @@ export default function (in: Input): Output {
         ]
     }
 
-    const state = loop({
-        state: source,
-        index: 0
-    }, {
+    const state = loop({ state: source, index: 0 }, {
         while: current => current.index < names.length,
         next: current => {
             const name = names[current.index]
-            const value = parameterType({
-                state: current.state,
-                name
-            })
+            const value = parameterType({ state: current.state, name })
 
             const is_comptime = match name {
                 t_name => true,
@@ -189,19 +167,13 @@ export default function (in: Input): Output {
                 comptime_parameter: is_comptime
             })
 
-            current.state = {
-                ...value.state,
-                fields
-            }
+            current.state = { ...value.state, fields }
             current.index += 1
         },
         return: current => current.state
     })
 
-    const result = makeResultType({
-        state,
-        method: in.method
-    })
+    const result = makeResultType({ state, method: in.method })
 
     return {
         state: result.state,

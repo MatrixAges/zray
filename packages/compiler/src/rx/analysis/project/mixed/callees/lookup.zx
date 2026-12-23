@@ -16,10 +16,7 @@ export type Input = {
     published: Published
 }
 
-export type Output = {
-    action: Action,
-    id?: u32
-}
+export type Output = { action: Action, id?: u32 }
 
 export default function (in: Input): Output {
     const { target, position, zx_count, rx_end, published } = in
@@ -27,22 +24,16 @@ export default function (in: Input): Output {
     const kind = in.calls.kinds[position]
 
     if (kind == TargetKind.Compiled) {
-        return {
-            action: Action.LoadLibrary
-        }
+        return { action: Action.LoadLibrary }
     }
 
     if (kind == TargetKind.Dispatch) {
-        return {
-            action: Action.CompileDispatch
-        }
+        return { action: Action.CompileDispatch }
     }
 
     if (kind == TargetKind.NamedSource) {
         if (!published.present[target]) {
-            return {
-                action: Action.MissingMember
-            }
+            return { action: Action.MissingMember }
         }
 
         const reference = readIndirectText({
@@ -50,53 +41,32 @@ export default function (in: Input): Output {
             index: position
         })
 
-        const name = resultName({
-            reference,
-            function_target: true
-        })
+        const name = resultName({ reference, function_target: true })
 
-        const function_id = member({
-            members: published.members,
-            module: target,
-            name
-        })
+        const function_id = member({ members: published.members, module: target, name })
 
         if (function_id.is_null) {
-            return {
-                action: Action.MissingMember
-            }
+            return { action: Action.MissingMember }
         }
 
-        return {
-            action: Action.Bind,
-            id: function_id
-        }
+        return { action: Action.Bind, id: function_id }
     }
 
     const is_rx = target >= zx_count && target < rx_end
 
     if (kind == TargetKind.AuthorizedSource && !is_rx) {
-        return {
-            action: Action.CompileSetter
-        }
+        return { action: Action.CompileSetter }
     }
 
     if (!published.present[target]) {
-        return {
-            action: is_rx ? Action.MissingRX : Action.MissingZX
-        }
+        return { action: is_rx ? Action.MissingRX : Action.MissingZX }
     }
 
     const function_id = published.functions[target]
 
     if (function_id.is_null) {
-        return {
-            action: is_rx ? Action.NotExecutableRX : Action.NotExecutableZX
-        }
+        return { action: is_rx ? Action.NotExecutableRX : Action.NotExecutableZX }
     }
 
-    return {
-        action: Action.Bind,
-        id: function_id
-    }
+    return { action: Action.Bind, id: function_id }
 }

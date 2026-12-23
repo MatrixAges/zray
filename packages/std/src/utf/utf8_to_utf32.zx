@@ -9,10 +9,7 @@ export type Output = u32[]
 export default function utf8ToUtf32(in: Input): Output {
     const out: u32[] = Array.withCapacity(in.length)
 
-    return loop({
-        pos: 0,
-        out
-    }, {
+    return loop({ pos: 0, out }, {
         while: s => s.pos < in.length,
         next: s => {
             const start = s.pos

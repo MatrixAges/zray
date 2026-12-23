@@ -7,11 +7,7 @@ import { sparse_limit } from "./model"
 import type { Entry } from "@/analysis/types/shared"
 import type { TypeCache } from "./model"
 
-export type Input = {
-    cache: TypeCache,
-    entries: Entry[],
-    shared: bool
-}
+export type Input = { cache: TypeCache, entries: Entry[], shared: bool }
 
 export type Output = TypeCache
 
@@ -42,11 +38,7 @@ export default function (in: Input): Output {
                     s.layouts = s.layouts.push(entry.layout).value
                     s.index += 1
                 },
-                return: s => ({
-                    ids: s.ids,
-                    values: s.values,
-                    layouts: s.layouts
-                })
+                return: s => ({ ids: s.ids, values: s.values, layouts: s.layouts })
             })
 
             return {
@@ -73,10 +65,7 @@ export default function (in: Input): Output {
                 s.abi_layouts[idx] = entry.layout
                 s.index += 1
             },
-            return: s => ({
-                abi_types: s.abi_types,
-                abi_layouts: s.abi_layouts
-            })
+            return: s => ({ abi_types: s.abi_types, abi_layouts: s.abi_layouts })
         })
 
         return {
@@ -107,17 +96,10 @@ export default function (in: Input): Output {
     return applyDenseShared(promoteAbi(cache), entries)
 }
 
-function countEntries(entries: Entry[]): {
-    abi: u64,
-    shared: u64
-} {
+function countEntries(entries: Entry[]): { abi: u64, shared: u64 } {
     const zero: u64 = 0
 
-    return loop({
-        abi: zero,
-        shared: zero,
-        index: 0
-    }, {
+    return loop({ abi: zero, shared: zero, index: 0 }, {
         while: s => s.index < entries.length,
         next: s => {
             if (entries[s.index].request.mode == Mode.Abi) {
@@ -128,10 +110,7 @@ function countEntries(entries: Entry[]): {
 
             s.index += 1
         },
-        return: s => ({
-            abi: s.abi,
-            shared: s.shared
-        })
+        return: s => ({ abi: s.abi, shared: s.shared })
     })
 }
 
@@ -276,10 +255,7 @@ function promoteAbi(cache: TypeCache): TypeCache {
             s.abi_layouts[idx] = cache.sparse_abi_layouts[s.index]
             s.index += 1
         },
-        return: s => ({
-            abi_types: s.abi_types,
-            abi_layouts: s.abi_layouts
-        })
+        return: s => ({ abi_types: s.abi_types, abi_layouts: s.abi_layouts })
     })
 
     return {

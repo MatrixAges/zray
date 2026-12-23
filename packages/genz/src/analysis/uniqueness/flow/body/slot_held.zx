@@ -17,20 +17,13 @@ export type Input = {
     text: Result
 }
 
-export type Output = {
-    held: bool[],
-    out_held: u32[],
-    changed: bool
-}
+export type Output = { held: bool[], out_held: u32[], changed: bool }
 
 export default function (in: Input): Output {
     const in_count = in.current.held.length
     const first = in.body.prepared.first
 
-    const out_count: u64 = loop({
-        index: 0,
-        count: 0
-    }, {
+    const out_count: u64 = loop({ index: 0, count: 0 }, {
         while: s => s.count.is_zero && s.index < in.body.results.length,
         next: s => {
             const r: u64 = in.body.results[s.index]
@@ -52,10 +45,7 @@ export default function (in: Input): Output {
 
     const has_prev = out_count >= 1 && prev_hdr && prev_end
 
-    const any_prev_held = loop({
-        index: 0,
-        found: false
-    }, {
+    const any_prev_held = loop({ index: 0, found: false }, {
         while: s => !s.found && s.index < in_count,
         next: s => {
             if (in.current.held[s.index]) {
@@ -85,10 +75,7 @@ export default function (in: Input): Output {
     const text_reached = in.text.reached
     const empty_text_slots: u32[] = []
 
-    const text_slots = loop({
-        list: empty_text_slots,
-        index: 0
-    }, {
+    const text_slots = loop({ list: empty_text_slots, index: 0 }, {
         while: s => s.index < in_count && s.index < text_reached.length,
         next: s => {
             if (text_reached[s.index]) {
@@ -147,11 +134,7 @@ export default function (in: Input): Output {
     const no_held = !has_prev && no_quick_reach && text_slots.is_empty
 
     if (no_held) {
-        return {
-            held: in.current.held,
-            out_held: [],
-            changed: in.text.changed
-        }
+        return { held: in.current.held, out_held: [], changed: in.text.changed }
     }
 
     const union_seed = in.current.held.map(flag => false).value
@@ -161,10 +144,7 @@ export default function (in: Input): Output {
     const shallow_log_seed: u32[] = []
 
     const roots_seed: Point[] = in.body.results.map(node => {
-        const point: Point = {
-            node,
-            slot: 0
-        }
+        const point: Point = { node, slot: 0 }
 
         return point
     }).value

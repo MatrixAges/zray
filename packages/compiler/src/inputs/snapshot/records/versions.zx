@@ -15,10 +15,7 @@ export type Input = {
     external: Document[]
 }
 
-export type Row = {
-    document: Document,
-    position: u64
-}
+export type Row = { document: Document, position: u64 }
 
 export type Output = Write?
 
@@ -27,18 +24,12 @@ export default function (in: Input): Output {
 
     const batches = in.batches.push(in.external).value
 
-    const indexed = loop({
-        batch: 0,
-        rows
-    }, {
+    const indexed = loop({ batch: 0, rows }, {
         while: state => state.batch < batches.length,
         next: state => {
             const documents = batches[state.batch]
 
-            state.rows = loop({
-                row: 0,
-                rows: state.rows
-            }, {
+            state.rows = loop({ row: 0, rows: state.rows }, {
                 while: cursor => cursor.row < documents.length,
                 next: cursor => {
                     cursor.rows = cursor.rows.push({
@@ -91,10 +82,7 @@ export default function (in: Input): Output {
             state.size += row_width + fact.path.length
 
             const key = fact.key.bytes
-            const selected = loop({
-                first: 0,
-                last: ordered.length
-            }, {
+            const selected = loop({ first: 0, last: ordered.length }, {
                 while: cursor => cursor.first < cursor.last,
                 next: cursor => {
                     const middle = cursor.first + (cursor.last - cursor.first) / 2
@@ -116,9 +104,7 @@ export default function (in: Input): Output {
                 _ => null
             }
 
-            if (
-                version.is_null || state.size > snapshot_limit - fingerprint_width
-            ) {
+            if (version.is_null || state.size > snapshot_limit - fingerprint_width) {
                 state.valid = false
             } else {
                 state.paths = state.paths.push(fact.path).value

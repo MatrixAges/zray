@@ -1,14 +1,9 @@
-export type Input = {
-    names: string[],
-    module: string
-}
+export type Input = { names: string[], module: string }
 
 export type Output = u64
 
 export default function (in: Input): Output {
-    return loop({
-        index: 0
-    }, {
+    return loop({ index: 0 }, {
         while: current => current.index < in.names.length &&
             in.names[current.index] != in.module,
         next: current => {

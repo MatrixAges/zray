@@ -3,19 +3,12 @@ import bytes from "std:bytes"
 import type { Break } from "../layout/model"
 import type { PreparedTag, TagState } from "./model"
 
-export type Input = {
-    state: TagState,
-    prepared: PreparedTag,
-    breaks: Break[]
-}
+export type Input = { state: TagState, prepared: PreparedTag, breaks: Break[] }
 
 export type Output = TagState
 
 export default function (in: Input): Output {
-    const edits = loop({
-        edits: in.state.edits,
-        index: 0
-    }, {
+    const edits = loop({ edits: in.state.edits, index: 0 }, {
         while: cursor => cursor.index < in.breaks.length,
         next: cursor => {
             const item = in.breaks[cursor.index]
@@ -45,8 +38,5 @@ export default function (in: Input): Output {
         return: cursor => cursor.edits
     })
 
-    return {
-        ...in.state,
-        edits
-    }
+    return { ...in.state, edits }
 }

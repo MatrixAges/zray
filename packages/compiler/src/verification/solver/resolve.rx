@@ -3,11 +3,7 @@
     <Type from="publication/model" as="Publication" />
 
     <Args
-        in={{
-            proof: Solver.Proof,
-            output?: string,
-            solved?: Publication.Solved
-        }}
+        in={{ proof: Solver.Proof, output?: string, solved?: Publication.Solved }}
         out={Solver.Report}
     />
 
@@ -15,10 +11,7 @@
         <If on={$in.output.is_not_null}>
             <Call
                 module="save_artifacts"
-                in={{
-                    proof: $in.proof,
-                    solved: $in.solved
-                }}
+                in={{ proof: $in.proof, solved: $in.solved }}
             />
         </If>
 

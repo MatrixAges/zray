@@ -7,10 +7,7 @@ import { emptyLog } from "@/ast/log"
 import type { ProgramContext } from "@/analysis/lower_state"
 import type { EmitState } from "@/analysis/lower_state/emit"
 
-export type Input = {
-    program: ProgramContext,
-    function_count: u64
-}
+export type Input = { program: ProgramContext, function_count: u64 }
 
 export type Output = EmitState
 
@@ -38,15 +35,8 @@ export default function (in: Input): Output {
             expression_types: program.entry_expressions.types,
             has_construct: true
         },
-        flags: {
-            ...base_flags,
-            shared_types: program.shared_types
-        }
+        flags: { ...base_flags, shared_types: program.shared_types }
     })
 
-    return {
-        log: emptyLog({}),
-        cache,
-        lower
-    }
+    return { log: emptyLog({}), cache, lower }
 }

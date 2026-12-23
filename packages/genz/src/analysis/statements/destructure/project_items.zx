@@ -3,10 +3,7 @@ import projection from "./projection"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    return loop({
-        state: in,
-        index: 0
-    }, {
+    return loop({ state: in, index: 0 }, {
         while: current => current.state.valid &&
             current.index < current.state.source.count,
         next: current => {

@@ -2,11 +2,7 @@ import { ExprKind } from "@/zx/frontend/parser/expressions/state"
 
 import type { Source } from "../expressions"
 
-export type Input = {
-    source: Source,
-    index: u64,
-    template: bool
-}
+export type Input = { source: Source, index: u64, template: bool }
 
 export type Output = u8[]
 
@@ -37,8 +33,5 @@ export default function (in: Input): Output {
     const offset: u64 = is_string ? 1 : 0
     const span = is_string ? node.name : node.span
 
-    return in.source.bytes.slice(
-        span.start + offset,
-        span.end - offset
-    )
+    return in.source.bytes.slice(span.start + offset, span.end - offset)
 }

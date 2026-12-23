@@ -5,19 +5,12 @@ import { check_name, evaluate } from "../../task"
 
 import type { ModelState as State, ModelState as Output } from "@/analysis/host/tree"
 
-export type Input = {
-    state: State,
-    name: string,
-    arguments: u32[]
-}
+export type Input = { state: State, name: string, arguments: u32[] }
 
 export default function (in: Input): Output {
     const called = invoke({
         state: in.state,
-        path: [
-            api_name,
-            in.name
-        ],
+        path: [api_name, in.name],
         arguments: in.arguments,
         fallible: false
     })

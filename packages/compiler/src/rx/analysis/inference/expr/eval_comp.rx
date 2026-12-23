@@ -4,11 +4,7 @@
     <Type from="../solve/span_site" as="Site" />
 
     <Args
-        in={{
-            loop: M.LoopState,
-            rest: M.Frame[],
-            frame: M.Frame
-        }}
+        in={{ loop: M.LoopState, rest: M.Frame[], frame: M.Frame }}
         out={M.LoopState}
     />
 
@@ -64,11 +60,7 @@
             <Case value={M.FrameKind.ReturnVal}>
                 <Call
                     fn="stack/finish_direct"
-                    in={[
-                        $in.loop,
-                        $in.rest,
-                        $in.frame.value
-                    ]}
+                    in={[$in.loop, $in.rest, $in.frame.value]}
                 />
 
                 <Return value={$ctx.finish_direct} />
@@ -77,11 +69,7 @@
             <Case value={M.FrameKind.PopFacts}>
                 <Call
                     fn="stack/pop_facts"
-                    in={[
-                        $in.loop,
-                        $in.rest,
-                        $in.frame.count
-                    ]}
+                    in={[$in.loop, $in.rest, $in.frame.count]}
                 />
 
                 <Return value={$ctx.pop_facts} />
@@ -92,9 +80,7 @@
                     module="../graph/known"
                     in={{
                         state: $in.loop.state,
-                        types: [
-                            $in.frame.value
-                        ],
+                        types: [$in.frame.value],
                         site: {
                             source: Site.SpanSource.Node,
                             row: $in.loop.state.buf.core.parents.length
@@ -186,9 +172,7 @@
                         module="../graph/known"
                         in={{
                             state: $in.loop.state,
-                            types: [
-                                $ctx.union_field.payload_type
-                            ],
+                            types: [$ctx.union_field.payload_type],
                             site: {
                                 source: Site.SpanSource.Node,
                                 row: $in.loop.state.buf.core.parents.length
@@ -357,11 +341,7 @@
 
                 <Call
                     fn="stack/finish_direct"
-                    in={[
-                        $in.loop,
-                        $ctx.match_body_frames,
-                        $in.loop.result
-                    ]}
+                    in={[$in.loop, $ctx.match_body_frames, $in.loop.result]}
                 />
 
                 <Return value={$ctx.finish_direct} />
@@ -464,11 +444,7 @@
             <Case value={M.FrameKind.ObjField}>
                 <Call
                     fn="comp/read_obj_field"
-                    in={[
-                        $in.loop.env,
-                        $in.loop.env.attr.tree,
-                        $in.frame.node
-                    ]}
+                    in={[$in.loop.env, $in.loop.env.attr.tree, $in.frame.node]}
                 />
 
                 <If
@@ -569,11 +545,7 @@
 
                 <Call
                     fn="stack/finish_direct"
-                    in={[
-                        $in.loop,
-                        $ctx.obj_part_push,
-                        $in.loop.result
-                    ]}
+                    in={[$in.loop, $ctx.obj_part_push, $in.loop.result]}
                 />
 
                 <Return value={$ctx.finish_direct} />
@@ -691,9 +663,7 @@
                         module="../graph/expect"
                         in={{
                             state: $ctx.finish_obj.state,
-                            values: [
-                                $ctx.finish_obj.id
-                            ],
+                            values: [$ctx.finish_obj.id],
                             targets: [],
                             repeated: $in.frame.expected,
                             declared: false,
@@ -780,11 +750,7 @@
 
                 <Call
                     fn="stack/finish_direct"
-                    in={[
-                        $ctx.push_list_elem,
-                        $in.rest,
-                        $ctx.push_list_elem.result
-                    ]}
+                    in={[$ctx.push_list_elem, $in.rest, $ctx.push_list_elem.result]}
                 />
 
                 <Return value={$ctx.finish_direct} />
@@ -832,9 +798,7 @@
                     module="../graph/known"
                     in={{
                         state: $in.loop.state,
-                        types: [
-                            $in.loop.env.scalars.u64_type
-                        ],
+                        types: [$in.loop.env.scalars.u64_type],
                         site: {
                             source: Site.SpanSource.Node,
                             row: $in.loop.state.buf.core.parents.length
@@ -921,11 +885,7 @@
                 >
                     <Call
                         fn="stack/finish_direct"
-                        in={[
-                            $in.loop,
-                            $in.rest,
-                            $ctx.eager_index.id
-                        ]}
+                        in={[$in.loop, $in.rest, $ctx.eager_index.id]}
                     />
 
                     <Return value={$ctx.finish_direct} />
@@ -939,9 +899,7 @@
                         module="../graph/known"
                         in={{
                             state: $in.loop.state,
-                            types: [
-                                $ctx.eager_index.id
-                            ],
+                            types: [$ctx.eager_index.id],
                             site: {
                                 source: Site.SpanSource.Node,
                                 row: $in.loop.state.buf.core.parents.length

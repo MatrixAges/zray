@@ -10,10 +10,7 @@ export default function (in: Input): Output {
     const { emit, target, raw, selected } = in
 
     if (!selected) {
-        const bound = publishOperand({
-            emit,
-            value: raw
-        })
+        const bound = publishOperand({ emit, value: raw })
 
         return {
             emit: bound.emit,
@@ -30,10 +27,7 @@ export default function (in: Input): Output {
         value: raw,
         mode: StateValueMode.ProjectOwnership,
         bind: false,
-        ownership: {
-            origin: target,
-            slot: null
-        }
+        ownership: { origin: target, slot: null }
     })
 
     const bound = publishOperand({

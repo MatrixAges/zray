@@ -13,21 +13,17 @@ import type { Symbols as Input, Symbols as Output } from "./model"
 export default function (in: Input): Output {
     const { value, item, op } = in
 
-    const mask = builtin(
-        {
-            state: in.rows.context,
-            name: Fn.Splat,
-            arguments: [in.rows.symbols.no]
-        }
-    )
+    const mask = builtin({
+        state: in.rows.context,
+        name: Fn.Splat,
+        arguments: [in.rows.symbols.no]
+    })
 
-    const typed = builtin(
-        {
-            state: mask.state,
-            name: Fn.As,
-            arguments: [in.value_type, mask.id]
-        }
-    )
+    const typed = builtin({
+        state: mask.state,
+        name: Fn.As,
+        arguments: [in.value_type, mask.id]
+    })
 
     const logical = binary({
         state: typed.state,
@@ -36,10 +32,7 @@ export default function (in: Input): Output {
         right: typed.id
     })
 
-    const negate = unary(
-        { state: logical.state, operator: Unary.Negate, operand: value }
-    )
-
+    const negate = unary({ state: logical.state, operator: Unary.Negate, operand: value })
     const bits = unary({ state: negate.state, operator: Unary.BitNot, operand: value })
 
     const other = choose({
@@ -60,13 +53,17 @@ export default function (in: Input): Output {
 
     const not_item = unary({ state: native.state, operator: Unary.Not, operand: item })
 
-    const neg_item = unary(
-        { state: not_item.state, operator: Unary.Negate, operand: item }
-    )
+    const neg_item = unary({
+        state: not_item.state,
+        operator: Unary.Negate,
+        operand: item
+    })
 
-    const bit_item = unary(
-        { state: neg_item.state, operator: Unary.BitNot, operand: item }
-    )
+    const bit_item = unary({
+        state: neg_item.state,
+        operator: Unary.BitNot,
+        operand: item
+    })
 
     const rest = choose({
         state: bit_item.state,

@@ -17,10 +17,7 @@ export default function (in: Input): Output {
     const start_site: u64 = trace.first[root]
     const end: u64 = trace.first[root + 1]
 
-    return loop({
-        site: start_site,
-        latest: in.node
-    }, {
+    return loop({ site: start_site, latest: in.node }, {
         while: state => state.site < end && state.latest != max_u32,
         next: state => {
             const use = trace.sites[state.site]
@@ -28,10 +25,7 @@ export default function (in: Input): Output {
             const id: u64 = boundary
             const context = source.nodes.repeated[id] == repeated
 
-            const selected = {
-                source: in.source,
-                site: state.site
-            }
+            const selected = { source: in.source, site: state.site }
 
             if (!context) {
                 state.latest = max_u32
@@ -43,10 +37,7 @@ export default function (in: Input): Output {
                     state.latest = boundary
                 }
             } else if (eligible(selected)) {
-                const rank = locate({
-                    nodes: in.nodes,
-                    target: boundary
-                })
+                const rank = locate({ nodes: in.nodes, target: boundary })
                 const resolved = match {
                     rank < in.nodes.length && in.nodes[rank] == boundary =>
                         in.ends[rank],

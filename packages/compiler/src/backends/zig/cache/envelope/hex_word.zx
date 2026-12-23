@@ -10,11 +10,7 @@ export type Output = u64
 export default function (in: Input): Output {
     const digits = hexadecimal_digits.bytes
 
-    return loop({
-        remaining: in,
-        encoded: 0,
-        index: 0
-    }, {
+    return loop({ remaining: in, encoded: 0, index: 0 }, {
         while: state => state.index < word_width,
         next: state => {
             const digit = digits[state.remaining % hexadecimal_radix]

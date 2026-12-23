@@ -35,10 +35,7 @@ export default function (in: Input): Output {
     const after_storage = emitPublish({
         state: after_stmts,
         publication: {
-            effects: effects([
-                output.serial,
-                output.uses_allocator
-            ]),
+            effects: effects([output.serial, output.uses_allocator]),
             statement: {
                 source: output.storage,
                 variables: output.variables,
@@ -47,8 +44,5 @@ export default function (in: Input): Output {
         }
     }).state
 
-    return {
-        state: after_storage,
-        root: output.root
-    }
+    return { state: after_storage, root: output.root }
 }

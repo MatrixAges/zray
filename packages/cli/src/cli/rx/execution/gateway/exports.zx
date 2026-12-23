@@ -8,20 +8,14 @@ export type Output = Export[]
 export default function (in: Input): Output {
     const empty: Export[] = []
 
-    return loop({
-        index: 0,
-        services: empty
-    }, {
+    return loop({ index: 0, services: empty }, {
         while: row => row.index < in.service_routes.length,
         next: row => {
             const route: u64 = in.service_routes[row.index]
 
             const service = in.route_services[route]
 
-            row.services = row.services.push({
-                path: service,
-                source: service
-            }).value
+            row.services = row.services.push({ path: service, source: service }).value
             row.index += 1
         },
         return: row => row.services

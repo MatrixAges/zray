@@ -17,11 +17,7 @@ export type Input = {
     slot: u32
 }
 
-export type Output = {
-    state: State,
-    start: u32,
-    count: u32
-}
+export type Output = { state: State, start: u32, count: u32 }
 
 export default function (in: Input): Output {
     const s0 = in.state
@@ -38,24 +34,13 @@ export default function (in: Input): Output {
         index: in.idx
     })
 
-    const s1 = {
-        ...s0,
-        context: ctrl_at.state,
-        valid: s0.valid && ctrl_at.state.valid
-    }
+    const s1 = { ...s0, context: ctrl_at.state, valid: s0.valid && ctrl_at.state.valid }
 
     const c_zero_start = stmtPos(s1)
 
-    const c_zero_ctx = result({
-        state: s1.context,
-        value: s1.symbols.null_val
-    })
+    const c_zero_ctx = result({ state: s1.context, value: s1.symbols.null_val })
 
-    const s2 = {
-        ...s1,
-        context: c_zero_ctx,
-        valid: s1.valid && c_zero_ctx.valid
-    }
+    const s2 = { ...s1, context: c_zero_ctx, valid: s1.valid && c_zero_ctx.valid }
 
     const c_zero_count = stmtPos(s2) - c_zero_start
 
@@ -66,11 +51,7 @@ export default function (in: Input): Output {
         slot: in.slot
     })
 
-    const next_idx = probeNext({
-        state: c_tag.state,
-        idx: in.idx,
-        mask: in.mask
-    })
+    const next_idx = probeNext({ state: c_tag.state, idx: in.idx, mask: in.mask })
 
     const c_is_zero = binary({
         state: next_idx.state.context,
@@ -94,18 +75,10 @@ export default function (in: Input): Output {
 
     const loop_start = stmtPos(s3)
 
-    const c_bind = binding({
-        state: s3.context,
-        name: "c",
-        value: ctrl_at.id
-    })
+    const c_bind = binding({ state: s3.context, name: "c", value: ctrl_at.id })
 
     const s4 = branchStmt({
-        state: {
-            ...s3,
-            context: c_bind,
-            valid: s3.valid && c_bind.valid
-        },
+        state: { ...s3, context: c_bind, valid: s3.valid && c_bind.valid },
         condition: c_is_zero.id,
         yes_start: c_zero_start,
         yes_count: c_zero_count,
@@ -128,15 +101,7 @@ export default function (in: Input): Output {
         value: next_idx.id
     })
 
-    const s6 = {
-        ...s5,
-        context: assign_ctx,
-        valid: s5.valid && assign_ctx.valid
-    }
+    const s6 = { ...s5, context: assign_ctx, valid: s5.valid && assign_ctx.valid }
 
-    return {
-        state: s6,
-        start: loop_start,
-        count: stmtPos(s6) - loop_start
-    }
+    return { state: s6, start: loop_start, count: stmtPos(s6) - loop_start }
 }

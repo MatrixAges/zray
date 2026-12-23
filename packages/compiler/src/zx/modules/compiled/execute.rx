@@ -11,26 +11,18 @@
 
     <Call
         module="plan"
-        in={{
-            ...$in.plan,
-            index_capacity: $ctx.initialize
-        }}
+        in={{ ...$in.plan, index_capacity: $ctx.initialize }}
     />
 
     <If on={$ctx.plan.status != Link.Status.Ready}>
         <Return
-            value={{
-                plan: $ctx.plan
-            }}
+            value={{ plan: $ctx.plan }}
         />
     </If>
 
     <Call
         module="loading/install/prepare"
-        in={{
-            installation: $in.installation,
-            plan: $ctx.plan
-        }}
+        in={{ installation: $in.installation, plan: $ctx.plan }}
     />
 
     <Return

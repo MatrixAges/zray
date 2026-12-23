@@ -65,16 +65,10 @@ export default function (in: Input): Output {
         table: splat.table,
         base: in.source.expression_base,
         name: ExpressionsBuiltinName.As,
-        arguments: [
-            in.values.vector_type,
-            splat.id
-        ]
+        arguments: [in.values.vector_type, splat.id]
     })
 
-    const vec_name = fresh({
-        serial: chunks.serial,
-        prefix: operand_prefix
-    })
+    const vec_name = fresh({ serial: chunks.serial, prefix: operand_prefix })
 
     const vec_id = identifier({
         table: typed_vec.table,
@@ -89,10 +83,7 @@ export default function (in: Input): Output {
         offset: in.variables.variable_name.length
     })
 
-    const acc_name = fresh({
-        serial: vec_name.serial,
-        prefix: operand_prefix
-    })
+    const acc_name = fresh({ serial: vec_name.serial, prefix: operand_prefix })
 
     const acc_id = identifier({
         table: vec_id.table,
@@ -111,27 +102,17 @@ export default function (in: Input): Output {
     return {
         ...in,
         expressions: acc_id.table,
-        main: {
-            ...chunks.statements,
-            tags: acc_decl.tags,
-            offsets: acc_decl.offsets
-        },
+        main: { ...chunks.statements, tags: acc_decl.tags, offsets: acc_decl.offsets },
         variables: {
             variable_name: in.variables.variable_name
                 .push(vec_name.name).value
-                .push(
-                    acc_name.name
-                ).value,
+                .push(acc_name.name).value,
             variable_type_expr: in.variables.variable_type_expr
                 .push(in.values.vector_type).value
-                .push(
-                    in.source.element_type
-                ).value,
+                .push(in.source.element_type).value,
             variable_value: in.variables.variable_value
                 .push(typed_vec.id).value
-                .push(
-                    reduce.initial
-                ).value,
+                .push(reduce.initial).value,
             variable_exported: in.variables.variable_exported
                 .push(false).value
                 .push(false).value

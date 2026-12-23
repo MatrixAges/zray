@@ -32,16 +32,10 @@ export type Output = {
 export default function (in: Input): Output {
     const start = initialize(in.origin)
 
-    const block_label = fresh({
-        serial: start.serial,
-        prefix: "zx_str_append_"
-    })
+    const block_label = fresh({ serial: start.serial, prefix: "zx_str_append_" })
 
     const init = emitInit({
-        state: {
-            ...start,
-            serial: block_label.serial
-        },
+        state: { ...start, serial: block_label.serial },
         shared_types: in.shared_types,
         buf_name: in.buf_name,
         init_name: in.init_name,

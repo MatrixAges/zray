@@ -15,10 +15,7 @@ export default function (in: Input): Output {
             target: in.source.items,
             name: length_member.bytes
         }),
-        _ => {
-            state: in.context,
-            id: 0
-        }
+        _ => { state: in.context, id: 0 }
     }
 
     const operation = in.mode == Mode.Copy ? Operation.Copy : Operation.Reserve
@@ -50,14 +47,7 @@ export default function (in: Input): Output {
         shared: in.source.shared
     })
 
-    const called = invoke({
-        ...prepared,
-        context: callee.state,
-        callee: callee.id
-    })
+    const called = invoke({ ...prepared, context: callee.state, callee: callee.id })
 
-    return candidate({
-        state: called.context,
-        id: called.root
-    })
+    return candidate({ state: called.context, id: called.root })
 }

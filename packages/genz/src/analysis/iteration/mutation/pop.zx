@@ -16,10 +16,7 @@ import view from "./view"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const one = integer({
-        state: in.context,
-        value: 1
-    })
+    const one = integer({ state: in.context, value: 1 })
 
     const last = binary({
         state: one.state,
@@ -35,11 +32,7 @@ export default function (in: Input): Output {
         end: last.id
     })
 
-    const item = index({
-        state: remaining.state,
-        target: in.items,
-        index: last.id
-    })
+    const item = index({ state: remaining.state, target: in.items, index: last.id })
 
     const owned = field({
         state: item.state,
@@ -48,19 +41,13 @@ export default function (in: Input): Output {
     })
 
     const updated = view({
-        state: {
-            ...in,
-            context: owned.state
-        },
+        state: { ...in, context: owned.state },
         owner: in.owner,
         items: remaining.id,
         owned: owned.id
     })
 
-    const zero = integer({
-        state: updated.context,
-        value: 0
-    })
+    const zero = integer({ state: updated.context, value: 0 })
 
     const empty = binary({
         state: zero.state,
@@ -73,19 +60,10 @@ export default function (in: Input): Output {
 
     const yes = tuple({
         state: missing.state,
-        values: [
-            in.source.target.reference,
-            missing.id
-        ]
+        values: [in.source.target.reference, missing.id]
     })
 
-    const no = tuple({
-        state: yes.state,
-        values: [
-            updated.root,
-            item.id
-        ]
-    })
+    const no = tuple({ state: yes.state, values: [updated.root, item.id] })
 
     const result = conditional({
         state: no.state,
@@ -96,9 +74,5 @@ export default function (in: Input): Output {
         error_capture: null
     })
 
-    return {
-        ...updated,
-        context: result.state,
-        root: result.id
-    }
+    return { ...updated, context: result.state, root: result.id }
 }

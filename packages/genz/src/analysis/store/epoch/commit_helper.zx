@@ -33,18 +33,17 @@ export default function (in: Input): Output {
     const any_t = primitive({ state: in.context, value: P.Anytype })
     const usize_t = primitive({ state: any_t.state, value: P.Usize })
 
-    const arena_t = standardField(
-        {
-            state: usize_t.state,
-            path: [heap_name, arena_allocator_name]
-        }
-    )
+    const arena_t = standardField({
+        state: usize_t.state,
+        path: [heap_name, arena_allocator_name]
+    })
 
     const arena_ptr = pointer({ state: arena_t.state, value: arena_t.id })
 
-    const s_ret = fallibleType(
-        { state: { ...in, context: arena_ptr.state }, payload: in.unit }
-    )
+    const s_ret = fallibleType({
+        state: { ...in, context: arena_ptr.state },
+        payload: in.unit
+    })
 
     const zero = integer({ state: s_ret.state.context, value: 0 })
     const yes = boolean({ state: zero.state, value: true })
@@ -56,20 +55,16 @@ export default function (in: Input): Output {
     const claim_id = identifier({ state: changes_id.state, name: "claim" })
     const prev_slots_id = identifier({ state: claim_id.state, name: "prev_slots" })
 
-    const root_t = identifier(
-        {
-            state: prev_slots_id.state,
-            name: published_root_type_name.bytes
-        }
-    )
+    const root_t = identifier({
+        state: prev_slots_id.state,
+        name: published_root_type_name.bytes
+    })
 
-    const root_field = field(
-        {
-            state: root_t.state,
-            target: in.self,
-            name: published_root_field_name.bytes
-        }
-    )
+    const root_field = field({
+        state: root_t.state,
+        target: in.self,
+        name: published_root_field_name.bytes
+    })
 
     const rekey_fn = identifier({ state: root_field.state, name: "updateClaimSlot" })
 
@@ -85,17 +80,13 @@ export default function (in: Input): Output {
         return: c => c.arr
     })
 
-    const prev_arr = array(
-        { state: rekey_fn.state, element: usize_t.id, values: z_list }
-    )
+    const prev_arr = array({ state: rekey_fn.state, element: usize_t.id, values: z_list })
 
-    const p1 = beginCommit(
-        {
-            state: { ...s_ret.state, context: prev_arr.state },
-            req_id: req_id.id,
-            root_t: root_t.id
-        }
-    )
+    const p1 = beginCommit({
+        state: { ...s_ret.state, context: prev_arr.state },
+        req_id: req_id.id,
+        root_t: root_t.id
+    })
 
     const s_conf = emitConflicts({
         s: p1.state,
@@ -134,13 +125,11 @@ export default function (in: Input): Output {
 
     const s_fin = {
         ...s_prom,
-        statements: evaluate(
-            {
-                state: s_prom.statements,
-                value: p1.fin_call,
-                discard: false
-            }
-        )
+        statements: evaluate({
+            state: s_prom.statements,
+            value: p1.fin_call,
+            discard: false
+        })
     }
 
     const s_rekey = emitRekey({

@@ -3,11 +3,7 @@ import { ExpressionKind } from "core/expression_table/kinds"
 
 import type { Expressions } from "core/expression_table/model"
 
-export type Input = {
-    expressions: Expressions,
-    id: u32,
-    fresh_functions?: bool[]
-}
+export type Input = { expressions: Expressions, id: u32, fresh_functions?: bool[] }
 
 export type Output = bool
 
@@ -48,10 +44,7 @@ export default function (in: Input): Output {
                 } else {
                     const kind = expressions.kinds[node]
 
-                    if (
-                        kind == ExpressionKind.Object ||
-                            kind == ExpressionKind.Tuple
-                    ) {
+                    if (kind == ExpressionKind.Object || kind == ExpressionKind.Tuple) {
                         state.ok = true
                     } else if (kind == ExpressionKind.Scope) {
                         const first: u64 = expressions.lhs[node]

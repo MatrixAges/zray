@@ -21,23 +21,14 @@ export type Input = {
     update_fn: u32
 }
 
-export type Output = {
-    state: State,
-    branch: HashCase
-}
+export type Output = { state: State, branch: HashCase }
 
 export default function (in: Input): Output {
     const syms = in.state.symbols
 
-    const opt_p_id = identifier({
-        state: in.state.context,
-        name: "opt_tag"
-    })
+    const opt_p_id = identifier({ state: in.state.context, name: "opt_tag" })
 
-    const opt_p_addr = address({
-        state: opt_p_id.state,
-        value: opt_p_id.id
-    })
+    const opt_p_addr = address({ state: opt_p_id.state, value: opt_p_id.id })
 
     const opt_p_bytes = call({
         state: opt_p_addr.state,
@@ -53,10 +44,7 @@ export default function (in: Input): Output {
         fallible: false
     })
 
-    const inner_v = identifier({
-        state: upd_opt_some.state,
-        name: "inner_v"
-    })
+    const inner_v = identifier({ state: upd_opt_some.state, name: "inner_v" })
 
     const call_inner = callId({
         state: {
@@ -65,10 +53,7 @@ export default function (in: Input): Output {
             valid: in.state.valid && inner_v.state.valid
         },
         name: "hashInto",
-        arguments: [
-            in.hasher_id,
-            inner_v.id
-        ]
+        arguments: [in.hasher_id, inner_v.id]
     })
 
     const opt_some_start = stmtPos(call_inner.state)
@@ -80,15 +65,8 @@ export default function (in: Input): Output {
         value: syms.one
     })
 
-    const os2 = expressionStatement({
-        state: os1,
-        value: upd_opt_some.id
-    })
-
-    const os3 = expressionStatement({
-        state: os2,
-        value: call_inner.id
-    })
+    const os2 = expressionStatement({ state: os1, value: upd_opt_some.id })
+    const os3 = expressionStatement({ state: os2, value: call_inner.id })
 
     const s_opt_some: State = {
         ...call_inner.state,
@@ -120,10 +98,7 @@ export default function (in: Input): Output {
         value: syms.zero
     })
 
-    const on2 = expressionStatement({
-        state: on1,
-        value: upd_opt_none.id
-    })
+    const on2 = expressionStatement({ state: on1, value: upd_opt_none.id })
 
     const s_opt_none: State = {
         ...s_opt_none_pre,
@@ -144,10 +119,7 @@ export default function (in: Input): Output {
         capture: "inner_v"
     })
 
-    const opt_res = result({
-        state: s_opt_b.context,
-        value: syms.unit_val
-    })
+    const opt_res = result({ state: s_opt_b.context, value: syms.unit_val })
 
     const s_opt_done: State = {
         ...s_opt_b,
@@ -157,18 +129,10 @@ export default function (in: Input): Output {
 
     const opt_yes_count = stmtPos(s_opt_done) - opt_yes_start
 
-    const is_opt = tiTag({
-        state: s_opt_done,
-        ti: in.ti,
-        tag: "optional"
-    })
+    const is_opt = tiTag({ state: s_opt_done, ti: in.ti, tag: "optional" })
 
     return {
         state: is_opt.state,
-        branch: {
-            cond: is_opt.id,
-            yes_start: opt_yes_start,
-            yes_count: opt_yes_count
-        }
+        branch: { cond: is_opt.id, yes_start: opt_yes_start, yes_count: opt_yes_count }
     }
 }

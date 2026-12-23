@@ -30,10 +30,7 @@ export default function (in: Input): Output {
     const checked = conform(in.omit("spread_hint"))
 
     if (checked.state.diagnostic.message.is_not_empty) {
-        return {
-            state: checked.state,
-            value: 0
-        }
+        return { state: checked.state, value: 0 }
     }
 
     const field_types: u32[] = []
@@ -102,20 +99,14 @@ export default function (in: Input): Output {
             second: 0,
             label: ordered.label,
             children: [],
-            fields: {
-                names: ordered.names,
-                types: ordered.types
-            },
+            fields: { names: ordered.names, types: ordered.types },
             names: []
         },
         span: in.span
     })
 
     if (constructed.state.diagnostic.message.is_not_empty) {
-        return {
-            state: constructed.state,
-            value: 0
-        }
+        return { state: constructed.state, value: 0 }
     }
 
     const tables = {
@@ -123,10 +114,7 @@ export default function (in: Input): Output {
         delta: constructed.state.types.delta
     }
 
-    const target = row({
-        tables,
-        id: constructed.id
-    })
+    const target = row({ tables, id: constructed.id })
 
     const table = target.delta ? tables.delta : tables.base
     const indices: u32[] = []
@@ -153,21 +141,13 @@ export default function (in: Input): Output {
                         current.fields[current.first + index] != name,
                     next: index => { index += 1 }
                 }),
-                _ => loop({
-                    left: 0,
-                    right: current.count
-                }, {
+                _ => loop({ left: 0, right: current.count }, {
                     while: item => item.left < item.right,
                     next: item => {
                         const middle = item.left + (item.right - item.left) / 2
                         const field = current.fields[current.first + middle]
 
-                        if (
-                            bytes.lessThan(
-                                field.bytes,
-                                name.bytes
-                            )
-                        ) {
+                        if (bytes.lessThan(field.bytes, name.bytes)) {
                             item.left = middle + 1
                         } else {
                             item.right = middle
@@ -185,8 +165,9 @@ export default function (in: Input): Output {
     const expressions = constructed.state.local.expressions
     const evaluation = checked.evaluation
 
-    const has_fused = evaluation.some(value =>
-        canFuse({ expressions, value }) && !ordered.values.includes(value)
+    const has_fused = evaluation.some(
+        value =>
+            canFuse({ expressions, value }) && !ordered.values.includes(value)
     )
 
     const result = append({
@@ -199,18 +180,18 @@ export default function (in: Input): Output {
         indices: indexed.indices,
         values: ordered.values,
         evaluation: match {
-            has_fused => evaluation.filter(value =>
-                !canFuse({ expressions, value }) || ordered.values.includes(value)
+            has_fused => evaluation.filter(
+                value =>
+                    !canFuse({ expressions, value }) || ordered.values.includes(
+                        value
+                    )
             ).value,
             _ => evaluation
         }
     })
 
     return {
-        state: {
-            ...constructed.state,
-            local.expressions: result.table
-        },
+        state: { ...constructed.state, local.expressions: result.table },
         value: result.id
     }
 }
@@ -227,10 +208,7 @@ function reorderForHint(args: {
     types: u32[],
     label: string
 } {
-    const h_row = row({
-        tables: args.tables,
-        id: args.hint_id
-    })
+    const h_row = row({ tables: args.tables, id: args.hint_id })
 
     if (h_row.kind != Kind.Object || h_row.label.is_empty) {
         return {
@@ -281,10 +259,7 @@ function matchesSpreadHint(args: {
     names: string[],
     types: u32[]
 }): bool {
-    const h_row = row({
-        tables: args.tables,
-        id: args.hint_id
-    })
+    const h_row = row({ tables: args.tables, id: args.hint_id })
 
     if (h_row.kind != Kind.Object || h_row.label.is_empty) {
         return false
@@ -299,10 +274,7 @@ function matchesSpreadHint(args: {
     const h_tbl = h_row.delta ? args.tables.delta : args.tables.base
     const h_first: u64 = h_row.first
 
-    return loop({
-        pos: 0,
-        ok: true
-    }, {
+    return loop({ pos: 0, ok: true }, {
         while: s => s.ok && s.pos < h_count,
         next: s => {
             const want = h_tbl.field_names[h_first + s.pos]

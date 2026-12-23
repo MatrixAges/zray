@@ -4,16 +4,9 @@ import { Collision, pair } from "../bindings"
 
 import type { Query } from "./model"
 
-export type Input = Query & {
-    value: u32,
-    end: u64
-}
+export type Input = Query & { value: u32, end: u64 }
 
-export type Output = {
-    next: u64,
-    action: Collision,
-    left: u32
-}
+export type Output = { next: u64, action: Collision, left: u32 }
 
 export default function (in: Input): Output {
     const active = in.active
@@ -22,11 +15,7 @@ export default function (in: Input): Output {
     const topology = in.topology
     const no_binding: u32 = 0
 
-    return loop({
-        next: in.start,
-        action: Collision.Ignore,
-        left: no_binding
-    }, {
+    return loop({ next: in.start, action: Collision.Ignore, left: no_binding }, {
         while: state =>
             state.action == Collision.Ignore && state.next < in.end,
         next: state => {

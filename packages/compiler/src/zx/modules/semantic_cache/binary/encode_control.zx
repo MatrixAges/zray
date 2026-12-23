@@ -6,10 +6,7 @@ import writeOptU32s from "./write_opt_u32s"
 import type { Control } from "core/control_table/model"
 import type { Chunk } from "./model"
 
-export type Input = {
-    into: Chunk,
-    control: Control
-}
+export type Input = { into: Chunk, control: Control }
 
 export type Output = Chunk
 
@@ -23,136 +20,36 @@ export default function (in: Input): Output {
 
     const cols = in.into.cols
         .push(kinds).value
-        .push(
-            bytes.encodeU32sLe(
-                control.statement_payloads
-            )
-        ).value
-        .push(
-            bytes.encodeU32sLe(
-                control.evaluations
-            )
-        ).value
-        .push(
-            bytes.encodeU32sLe(
-                control.constant_symbols
-            )
-        ).value
-        .push(
-            bytes.encodeU32sLe(
-                control.constant_values
-            )
-        ).value
-        .push(
-            bytes.encodeU32sLe(
-                control.parallel_first
-            )
-        ).value
-        .push(
-            bytes.encodeU32sLe(
-                control.parallel_count
-            )
-        ).value
-        .push(
-            bytes.encodeU32sLe(
-                control.parallel_values
-            )
-        ).value
-        .push(
-            bytes.encodeU32sLe(
-                control.destructure_values
-            )
-        ).value
-        .push(
-            bytes.encodeU32sLe(
-                control.destructure_first
-            )
-        ).value
-        .push(
-            bytes.encodeU32sLe(
-                control.destructure_count
-            )
-        ).value
-        .push(
-            bytes.encodeU32sLe(
-                control.branch_conditions
-            )
-        ).value
-        .push(
-            bytes.encodeU32sLe(
-                control.branch_yes
-            )
-        ).value
-        .push(
-            bytes.encodeU32sLe(
-                control.branch_no
-            )
-        ).value
-        .push(
-            bytes.encodeU32sLe(
-                control.selection_subjects
-            )
-        ).value
-        .push(
-            bytes.encodeU32sLe(
-                control.selection_first
-            )
-        ).value
-        .push(
-            bytes.encodeU32sLe(
-                control.selection_count
-            )
-        ).value
-        .push(
-            exh
-        ).value
-        .push(
-            bytes.encodeU32sLe(
-                control.case_bodies
-            )
-        ).value
-        .push(
-            bytes.encodeU32sLe(
-                control.setter_slots
-            )
-        ).value
-        .push(
-            bytes.encodeU32sLe(
-                control.setter_values
-            )
-        ).value
-        .push(
-            bytes.encodeU32sLe(
-                control.block_first
-            )
-        ).value
-        .push(
-            bytes.encodeU32sLe(
-                control.block_count
-            )
-        ).value
+        .push(bytes.encodeU32sLe(control.statement_payloads)).value
+        .push(bytes.encodeU32sLe(control.evaluations)).value
+        .push(bytes.encodeU32sLe(control.constant_symbols)).value
+        .push(bytes.encodeU32sLe(control.constant_values)).value
+        .push(bytes.encodeU32sLe(control.parallel_first)).value
+        .push(bytes.encodeU32sLe(control.parallel_count)).value
+        .push(bytes.encodeU32sLe(control.parallel_values)).value
+        .push(bytes.encodeU32sLe(control.destructure_values)).value
+        .push(bytes.encodeU32sLe(control.destructure_first)).value
+        .push(bytes.encodeU32sLe(control.destructure_count)).value
+        .push(bytes.encodeU32sLe(control.branch_conditions)).value
+        .push(bytes.encodeU32sLe(control.branch_yes)).value
+        .push(bytes.encodeU32sLe(control.branch_no)).value
+        .push(bytes.encodeU32sLe(control.selection_subjects)).value
+        .push(bytes.encodeU32sLe(control.selection_first)).value
+        .push(bytes.encodeU32sLe(control.selection_count)).value
+        .push(exh).value
+        .push(bytes.encodeU32sLe(control.case_bodies)).value
+        .push(bytes.encodeU32sLe(control.setter_slots)).value
+        .push(bytes.encodeU32sLe(control.setter_values)).value
+        .push(bytes.encodeU32sLe(control.block_first)).value
+        .push(bytes.encodeU32sLe(control.block_count)).value
 
     const c1 = writeOptU32s({
-        into: {
-            meta: in.into.meta,
-            strings: in.into.strings,
-            cols
-        },
+        into: { meta: in.into.meta, strings: in.into.strings, cols },
         values: control.parallel_symbols
     })
 
-    const c2 = writeOptU32s({
-        into: c1,
-        values: control.destructure_symbols
-    })
+    const c2 = writeOptU32s({ into: c1, values: control.destructure_symbols })
+    const c3 = writeOptU32s({ into: c2, values: control.case_values })
 
-    const c3 = writeOptU32s({
-        into: c2,
-        values: control.case_values
-    })
-
-    return writeOptU32s({
-        into: c3,
-        values: control.results
-    })
+    return writeOptU32s({ into: c3, values: control.results })
 }

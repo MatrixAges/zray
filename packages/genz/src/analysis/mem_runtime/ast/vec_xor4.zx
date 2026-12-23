@@ -79,10 +79,7 @@ export default function (in: Input): Output {
     const reduced = builtin({
         state: tag.state,
         name: Fn.Reduce,
-        arguments: [
-            tag.id,
-            or_all.id
-        ]
+        arguments: [tag.id, or_all.id]
     })
 
     return binary({
@@ -105,10 +102,7 @@ function xorVec(context: Context, req: Input, offset: u32): Output {
     const a_vec = builtin({
         state: a_chunk.state,
         name: Fn.As,
-        arguments: [
-            req.vec16_id,
-            a_chunk.id
-        ]
+        arguments: [req.vec16_id, a_chunk.id]
     })
 
     const b_chunk = sliceChunk({
@@ -122,10 +116,7 @@ function xorVec(context: Context, req: Input, offset: u32): Output {
     const b_vec = builtin({
         state: b_chunk.state,
         name: Fn.As,
-        arguments: [
-            req.vec16_id,
-            b_chunk.id
-        ]
+        arguments: [req.vec16_id, b_chunk.id]
     })
 
     return binary({

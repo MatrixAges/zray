@@ -47,60 +47,17 @@ export default function (in: Input): Output {
     const s0 = in.search.state
     const sym = s0.symbols
 
-    const tail_id = identifier({
-        state: s0.context,
-        name: "tail"
-    })
-
-    const prev_id = identifier({
-        state: tail_id.state,
-        name: "prev_size"
-    })
-
-    const needed_id = identifier({
-        state: prev_id.state,
-        name: "needed"
-    })
-
-    const grown_id = identifier({
-        state: needed_id.state,
-        name: "grown"
-    })
-
-    const size_id = identifier({
-        state: grown_id.state,
-        name: "size"
-    })
-
-    const total_id = identifier({
-        state: size_id.state,
-        name: "total"
-    })
-
-    const maybe_id = identifier({
-        state: total_id.state,
-        name: "maybe_mem"
-    })
-
-    const mem_id = identifier({
-        state: maybe_id.state,
-        name: "chunk_mem"
-    })
-
-    const chunk_id = identifier({
-        state: mem_id.state,
-        name: "chunk"
-    })
-
-    const aligned_id = identifier({
-        state: chunk_id.state,
-        name: "aligned_addr"
-    })
-
-    const offset_id = identifier({
-        state: aligned_id.state,
-        name: "offset"
-    })
+    const tail_id = identifier({ state: s0.context, name: "tail" })
+    const prev_id = identifier({ state: tail_id.state, name: "prev_size" })
+    const needed_id = identifier({ state: prev_id.state, name: "needed" })
+    const grown_id = identifier({ state: needed_id.state, name: "grown" })
+    const size_id = identifier({ state: grown_id.state, name: "size" })
+    const total_id = identifier({ state: size_id.state, name: "total" })
+    const maybe_id = identifier({ state: total_id.state, name: "maybe_mem" })
+    const mem_id = identifier({ state: maybe_id.state, name: "chunk_mem" })
+    const chunk_id = identifier({ state: mem_id.state, name: "chunk" })
+    const aligned_id = identifier({ state: chunk_id.state, name: "aligned_addr" })
+    const offset_id = identifier({ state: aligned_id.state, name: "offset" })
 
     const tail_ne_null = binary({
         state: offset_id.state,
@@ -109,10 +66,7 @@ export default function (in: Input): Output {
         right: sym.null_val
     })
 
-    const unwrap_tail = optionalUnwrap({
-        state: tail_ne_null.state,
-        value: tail_id.id
-    })
+    const unwrap_tail = optionalUnwrap({ state: tail_ne_null.state, value: tail_id.id })
 
     const tail_size = field({
         state: unwrap_tail.state,
@@ -137,10 +91,7 @@ export default function (in: Input): Output {
     const half_prev = builtin({
         state: needed_expr.state,
         name: B.DivTrunc,
-        arguments: [
-            prev_id.id,
-            sym.two
-        ]
+        arguments: [prev_id.id, sym.two]
     })
 
     const grown_expr = binary({
@@ -153,10 +104,7 @@ export default function (in: Input): Output {
     const size_expr = builtin({
         state: grown_expr.state,
         name: B.Max,
-        arguments: [
-            needed_id.id,
-            grown_id.id
-        ]
+        arguments: [needed_id.id, grown_id.id]
     })
 
     const total_expr = binary({
@@ -172,10 +120,7 @@ export default function (in: Input): Output {
             context: total_expr.state,
             valid: s0.valid && total_expr.state.valid
         },
-        parts: [
-            "mem",
-            "Alignment"
-        ]
+        parts: ["mem", "Alignment"]
     })
 
     const chunk_align = methodCall({
@@ -199,11 +144,7 @@ export default function (in: Input): Output {
         },
         target: self_child.id,
         member: "rawAlloc",
-        arguments: [
-            total_id.id,
-            chunk_align.id,
-            in.ret_addr_id
-        ]
+        arguments: [total_id.id, chunk_align.id, in.ret_addr_id]
     })
 
     return {

@@ -5,10 +5,7 @@ import { materialization_batch, unsigned_word_bits } from "./const"
 
 import type { Iteration as Input, OptionalRequest } from "./materialization/model"
 
-export type Output = {
-    next: u64,
-    optionals: OptionalRequest[]
-}
+export type Output = { next: u64, optionals: OptionalRequest[] }
 
 export default function (in: Input): Output {
     const { nodes, classes, deferred, depths } = in.request.views
@@ -16,11 +13,7 @@ export default function (in: Input): Output {
     const parents = in.request.view.parents
     const optionals: OptionalRequest[] = []
 
-    return loop({
-        next: in.next,
-        stopped: false,
-        optionals
-    }, {
+    return loop({ next: in.next, stopped: false, optionals }, {
         while: state => !state.stopped && state.next < depths.length &&
             state.optionals.length < materialization_batch,
         next: state => {
@@ -60,9 +53,6 @@ export default function (in: Input): Output {
                 }
             }
         },
-        return: state => ({
-            next: state.next,
-            optionals: state.optionals
-        })
+        return: state => ({ next: state.next, optionals: state.optionals })
     })
 }

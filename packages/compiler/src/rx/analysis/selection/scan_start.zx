@@ -8,10 +8,9 @@ export type Input = u64
 
 export default function (in: Input): Output {
     const slots: u64[] = match {
-        in > linear_case_limit => bytes.repeat(
-            in * hash_capacity_factor,
-            0
-        ).map(byte => empty_slot).value,
+        in > linear_case_limit => bytes.repeat(in * hash_capacity_factor, 0).map(
+            byte => empty_slot
+        ).value,
         _ => []
     }
 
@@ -19,9 +18,7 @@ export default function (in: Input): Output {
         count: in,
         labels: [],
         slots,
-        failure: {
-            duplicate: false
-        },
+        failure: { duplicate: false },
         has_default: false
     }
 }

@@ -27,17 +27,10 @@ export type { Resolved as Output, ResourcePath as Input } from "./model"
 export default function (in: Input): Output {
     const { roots, root, owner, reference, windows } = in
 
-    const selected = packageOwner({
-        roots,
-        path: owner,
-        windows
-    }).index
+    const selected = packageOwner({ roots, path: owner, windows }).index
 
     if (roots.length.is_positive && selected.is_null) {
-        return {
-            path: "",
-            issue: "template owner does not belong to a declared package"
-        }
+        return { path: "", issue: "template owner does not belong to a declared package" }
     }
 
     const path = reference.bytes
@@ -58,10 +51,7 @@ export default function (in: Input): Output {
     )
 
     if (!extension || invalid_byte) {
-        return {
-            path: "",
-            issue: "templateFile requires a .tpl resource path"
-        }
+        return { path: "", issue: "templateFile requires a .tpl resource path" }
     }
 
     const rooted = bytes.startsWithText(path, 0, root_prefix)
@@ -70,10 +60,7 @@ export default function (in: Input): Output {
         bytes.startsWithText(path, 0, parent_prefix)
 
     if (!rooted && !relative) {
-        return {
-            path: "",
-            issue: "template paths require ./, ../ or @/"
-        }
+        return { path: "", issue: "template paths require ./, ../ or @/" }
     }
 
     const base = match {
@@ -88,10 +75,7 @@ export default function (in: Input): Output {
         _ => reference
     }
 
-    const resolved = resolvePath({
-        root: base,
-        path: name
-    })
+    const resolved = resolvePath({ root: base, path: name })
 
     const crossed = selected.is_not_null && packageOwner({
         roots,

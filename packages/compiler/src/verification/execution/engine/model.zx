@@ -54,21 +54,11 @@ export type ActiveFn = {
     stores: u64
 }
 
-export type ValueNode = {
-    scalar?: string,
-    first: u32,
-    count: u32
-}
+export type ValueNode = { scalar?: string, first: u32, count: u32 }
 
-export type ValuePool = {
-    nodes: ValueNode[],
-    children: u32[]
-}
+export type ValuePool = { nodes: ValueNode[], children: u32[] }
 
-export type Returned = {
-    path: string,
-    value: u32
-}
+export type Returned = { path: string, value: u32 }
 
 export type CallEntry = {
     target: u32,
@@ -77,10 +67,7 @@ export type CallEntry = {
     safe: string
 }
 
-export type Eval = {
-    value: u32,
-    safe: string
-}
+export type Eval = { value: u32, safe: string }
 
 export type State = {
     pool: ValuePool,
@@ -153,25 +140,13 @@ export type Vm = {
     final_violations: string[]
 }
 
-export type Diagnostic = {
-    message: string,
-    unsupported: bool
-}
+export type Diagnostic = { message: string, unsupported: bool }
 
-export type Query = Text & {
-    inputs: Binding[]
-}
+export type Query = Text & { inputs: Binding[] }
 
-export type VerifyOutput = {
-    query?: Query,
-    diagnostic?: Diagnostic
-}
+export type VerifyOutput = { query?: Query, diagnostic?: Diagnostic }
 
-export type RunInput = {
-    program: Program,
-    active: ActiveFn,
-    plan: Parameters
-}
+export type RunInput = { program: Program, active: ActiveFn, plan: Parameters }
 
 export type RunOutput = {
     precondition: string,

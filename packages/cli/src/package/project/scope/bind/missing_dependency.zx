@@ -2,20 +2,14 @@ import edgeAt from "../edge_at"
 
 import type { Input as Plan } from "../model"
 
-export type Input = {
-    input: Plan,
-    edge: u64
-}
+export type Input = { input: Plan, edge: u64 }
 
 export type Output = string
 
 export default function (in: Input): Output {
     const { input } = in
 
-    const edge = edgeAt({
-        routes: input.omit("name"),
-        index: in.edge
-    })
+    const edge = edgeAt({ routes: input.omit("name"), index: in.edge })
 
     const name = input.graph.manifests[edge.target].name
     const root = input.surfaces[input.owner].root

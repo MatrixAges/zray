@@ -5,11 +5,7 @@ import reference from "./reference"
 import type { Entry } from "../entries"
 import type { Mapping } from "./model"
 
-export type Input = {
-    source: Entry,
-    target: Entry,
-    mapping: Mapping
-}
+export type Input = { source: Entry, target: Entry, mapping: Mapping }
 
 export type Output = bool
 
@@ -45,10 +41,7 @@ export default function (in: Input): Output {
     )
 
     if (condition) {
-        const first = reference({
-            mapping: in.mapping,
-            id: source.first
-        }) == target.first
+        const first = reference({ mapping: in.mapping, id: source.first }) == target.first
 
         const has_second =
             source.kind == Kind.Vector ||
@@ -62,10 +55,10 @@ export default function (in: Input): Output {
         const two_children =
             source.kind == Kind.Task || source.kind == Kind.Map
 
-        return first && (!two_children || reference({
-            mapping: in.mapping,
-            id: source.second
-        }) == target.second)
+        return first && (
+            !two_children || reference({ mapping: in.mapping, id: source.second }) ==
+                target.second
+        )
     }
 
     if (source.kind == Kind.NativeReference) {

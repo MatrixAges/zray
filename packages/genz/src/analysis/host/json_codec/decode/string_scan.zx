@@ -22,21 +22,11 @@ export type Input = {
     true_lit: u32
 }
 
-export type Output = {
-    state: State,
-    p_plus1: u32
-}
+export type Output = { state: State, p_plus1: u32 }
 
 export default function (in: Input): Output {
-    const n_lp = fresh({
-        state: in.state,
-        prefix: loop_prefix
-    })
-
-    const n_b = fresh({
-        state: n_lp.state,
-        prefix: var_prefix
-    })
+    const n_lp = fresh({ state: in.state, prefix: loop_prefix })
+    const n_b = fresh({ state: n_lp.state, prefix: var_prefix })
 
     const st0 = n_b.state
 
@@ -46,21 +36,10 @@ export default function (in: Input): Output {
         name: len_name.bytes
     })
 
-    const zero = integer({
-        state: len.state,
-        value: 0
-    })
+    const zero = integer({ state: len.state, value: 0 })
+    const one = integer({ state: zero.state, value: 1 })
 
-    const one = integer({
-        state: zero.state,
-        value: 1
-    })
-
-    const iter = range({
-        state: one.state,
-        start: zero.id,
-        end: len.id
-    })
+    const iter = range({ state: one.state, start: zero.id, end: len.id })
 
     const void_val = unit(iter.state)
 
@@ -71,21 +50,10 @@ export default function (in: Input): Output {
         right: len.id
     })
 
-    const b_expr = subscript({
-        state: at_eof.state,
-        target: st0.source.src,
-        index: in.p
-    })
+    const b_expr = subscript({ state: at_eof.state, target: st0.source.src, index: in.p })
 
-    const b_id = identifier({
-        state: b_expr.state,
-        name: n_b.name
-    })
-
-    const chks = stringByteChecks({
-        state: b_id.state,
-        ch: b_id.id
-    })
+    const b_id = identifier({ state: b_expr.state, name: n_b.name })
+    const chks = stringByteChecks({ state: b_id.state, ch: b_id.id })
 
     const p_plus1 = binary({
         state: chks.state,
@@ -98,11 +66,7 @@ export default function (in: Input): Output {
     const lp_sc = open(outer.state)
 
     const s_eof = failIf({
-        state: {
-            ...st0,
-            context: p_plus1.state,
-            statements: lp_sc.state
-        },
+        state: { ...st0, context: p_plus1.state, statements: lp_sc.state },
         condition: at_eof.id,
         error: err_eof
     })
@@ -124,10 +88,7 @@ export default function (in: Input): Output {
     })
 
     const s_qt = branch({
-        scope: {
-            ...qt_sc,
-            state: qt_brk.state
-        },
+        scope: { ...qt_sc, state: qt_brk.state },
         condition: chks.is_qt
     })
 
@@ -147,19 +108,12 @@ export default function (in: Input): Output {
     })
 
     const s_bs = branch({
-        scope: {
-            ...bs_sc,
-            state: bs_brk.state
-        },
+        scope: { ...bs_sc, state: bs_brk.state },
         condition: chks.is_bs
     })
 
     const s_ctrl = failIf({
-        state: {
-            ...s_eof,
-            statements: s_bs,
-            breaks: bs_brk.columns
-        },
+        state: { ...s_eof, statements: s_bs, breaks: bs_brk.columns },
         condition: chks.is_ctrl,
         error: err_syntax
     })
@@ -172,39 +126,17 @@ export default function (in: Input): Output {
         value: in.true_lit
     })
 
-    const s_hi = branch({
-        scope: {
-            ...hi_sc,
-            state: hi_set
-        },
-        condition: chks.is_hi
-    })
+    const s_hi = branch({ scope: { ...hi_sc, state: hi_set }, condition: chks.is_hi })
 
-    const s_adv = assignment({
-        state: s_hi,
-        target: in.p,
-        value: p_plus1.id
-    })
+    const s_adv = assignment({ state: s_hi, target: in.p, value: p_plus1.id })
 
     const after_scan = closeLabeledLoop({
-        state: {
-            ...s_ctrl,
-            statements: s_adv
-        },
-        outer: {
-            parent_tags: outer.parent_tags,
-            parent_offsets: outer.parent_offsets
-        },
-        lp_sc: {
-            parent_tags: lp_sc.parent_tags,
-            parent_offsets: lp_sc.parent_offsets
-        },
+        state: { ...s_ctrl, statements: s_adv },
+        outer: { parent_tags: outer.parent_tags, parent_offsets: outer.parent_offsets },
+        lp_sc: { parent_tags: lp_sc.parent_tags, parent_offsets: lp_sc.parent_offsets },
         label: n_lp.name,
         iterable: iter.id
     })
 
-    return {
-        state: after_scan,
-        p_plus1: p_plus1.id
-    }
+    return { state: after_scan, p_plus1: p_plus1.id }
 }

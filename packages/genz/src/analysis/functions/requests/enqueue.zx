@@ -4,20 +4,14 @@ import type { FunctionRequest as Output } from "ast_rows"
 
 export { emitPublish } from "@/analysis/lower_state/emit"
 
-export type Input = {
-    id: u32,
-    variant: Variant
-}
+export type Input = { id: u32, variant: Variant }
 
 export default function (in: Input): Output {
-    const code: u8 = match {
-        in.variant == Variant.Regular => 0,
-        in.variant == Variant.Value => 1,
+    const code: u8 = match in.variant {
+        Variant.Regular => 0,
+        Variant.Value => 1,
         _ => 2
     }
 
-    return {
-        id: in.id,
-        variant: code
-    }
+    return { id: in.id, variant: code }
 }

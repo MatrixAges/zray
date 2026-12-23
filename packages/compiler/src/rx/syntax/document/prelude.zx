@@ -16,45 +16,22 @@ export type Output = State
 
 export default function (in: Input): Output {
     const offset = match {
-        starts({
-            source: in.source,
-            offset: 0,
-            text: utf8_bom
-        }) => utf8_bom.length,
+        starts({ source: in.source, offset: 0, text: utf8_bom }) => utf8_bom.length,
         _ => 0
     }
 
-    const declared = starts({
-        source: in.source,
-        offset,
-        text: xml_declaration_start
-    })
+    const declared = starts({ source: in.source, offset, text: xml_declaration_start })
 
     const parsed = match {
-        declared => declaration({
-            source: in.source,
-            offset
-        }),
-        _ => {
-            end: offset,
-            message: no_diagnostic
-        }
+        declared => declaration({ source: in.source, offset }),
+        _ => { end: offset, message: no_diagnostic }
     }
 
-    const state = advance({
-        state: in,
-        count: parsed.end
-    })
+    const state = advance({ state: in, count: parsed.end })
 
     if (parsed.message != no_diagnostic) {
-        return fail({
-            state,
-            message: parsed.message
-        })
+        return fail({ state, message: parsed.message })
     }
 
-    return transition({
-        state,
-        phase: Phase.BeforeRoot
-    })
+    return transition({ state, phase: Phase.BeforeRoot })
 }

@@ -33,11 +33,7 @@ export type Output = Result
 export default function (in: Input): Output {
     const w = in.wrapper
 
-    const g_ref = reference({
-        state: in.state,
-        symbol: in.gen_sym,
-        span: w.span
-    })
+    const g_ref = reference({ state: in.state, symbol: in.gen_sym, span: w.span })
 
     const idx_val = projectField({
         state: g_ref.state,
@@ -86,29 +82,18 @@ export default function (in: Input): Output {
         span: w.span
     })
 
-    const one = integer({
-        state: i_ref_next.state,
-        value: 1,
-        span: w.span
-    })
+    const one = integer({ state: i_ref_next.state, value: 1, span: w.span })
 
     const next_idx = appendBinary({
         table: one.state.local.expressions,
-        metadata: {
-            type_id: scalar_u64,
-            span_start: w.span.start,
-            span_end: w.span.end
-        },
+        metadata: { type_id: scalar_u64, span_start: w.span.start, span_end: w.span.end },
         operator: BinaryOperator.Add,
         left: i_ref_next.value,
         right: one.value
     })
 
     const s_ref = reference({
-        state: {
-            ...one.state,
-            local.expressions: next_idx.table
-        },
+        state: { ...one.state, local.expressions: next_idx.table },
         symbol: s_sym.symbol,
         span: w.span
     })
@@ -160,10 +145,7 @@ export default function (in: Input): Output {
     })
 
     return {
-        state: {
-            ...upd.state,
-            local.expressions: idx_scoped.table
-        },
+        state: { ...upd.state, local.expressions: idx_scoped.table },
         value: idx_scoped.id
     }
 }

@@ -10,11 +10,7 @@ export type Output = u32[]
 export default function (in: Input): Output {
     const empty: u32[] = []
 
-    return loop({
-        expressions: in,
-        index: 0,
-        types: empty
-    }, {
+    return loop({ expressions: in, index: 0, types: empty }, {
         while: current => current.index < current.expressions.kinds.length,
         next: current => {
             if (
@@ -40,12 +36,10 @@ export default function (in: Input): Output {
 
                     if (operands) {
                         current.types =
-                            current.types.concat(
-                                [
-                                    current.expressions.types[left],
-                                    current.expressions.types[right]
-                                ]
-                            ).value
+                            current.types.concat([
+                                current.expressions.types[left],
+                                current.expressions.types[right]
+                            ]).value
                     }
                 }
             }

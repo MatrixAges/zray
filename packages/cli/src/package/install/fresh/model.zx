@@ -14,13 +14,9 @@ export type Edges = Closure.Omit(
     "consumed",
     "running",
     "status"
-) & {
-    remaining: u64
-}
+) & { remaining: u64 }
 
-export type Dependency = Edges.Omit("progress") & DependencyState & {
-    restart?: bool
-}
+export type Dependency = Edges.Omit("progress") & DependencyState & { restart?: bool }
 
 export type EdgeResult = {
     status: Status,
@@ -44,10 +40,7 @@ export type ScanInput = DeclarationInput & {
     limit: u64
 }
 
-export type Pending = {
-    name: string,
-    range: string
-}
+export type Pending = { name: string, range: string }
 
 export type Scan = {
     status: Status,
@@ -56,15 +49,9 @@ export type Scan = {
     pending?: Pending
 }
 
-export type Advance = Scan.Omit("pending") & {
-    release?: Release,
-    restart?: bool
-}
+export type Advance = Scan.Omit("pending") & { release?: Release, restart?: bool }
 
-export type AdvanceInput = ScanInput & {
-    catalog: ValidationRows,
-    maximum_packages: u64
-}
+export type AdvanceInput = ScanInput & { catalog: ValidationRows, maximum_packages: u64 }
 
 export type CachedArchive = {
     source: string,

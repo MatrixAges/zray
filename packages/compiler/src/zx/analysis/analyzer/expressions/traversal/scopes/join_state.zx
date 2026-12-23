@@ -16,11 +16,7 @@ export type Input = {
     span: Span
 }
 
-export type Output = {
-    scopes: Scopes,
-    local: Local,
-    diagnostic: Diagnostic
-}
+export type Output = { scopes: Scopes, local: Local, diagnostic: Diagnostic }
 
 export default function (in: Input): Output {
     const index = in.scopes.frames.length - 1
@@ -34,11 +30,7 @@ export default function (in: Input): Output {
     const pair_bound = bindInternal({
         scopes: in.scopes,
         local: in.local,
-        name: {
-            text: "$gen_branch_pair",
-            start: in.span.start,
-            end: in.span.end
-        },
+        name: { text: "$gen_branch_pair", start: in.span.start, end: in.span.end },
         value: in.value
     })
 
@@ -54,22 +46,14 @@ export default function (in: Input): Output {
 
     const ref_u = appendValue({
         table: pair_bound.local.expressions,
-        metadata: {
-            type_id: pair_ty,
-            span_start: in.span.start,
-            span_end: in.span.end
-        },
+        metadata: { type_id: pair_ty, span_start: in.span.start, span_end: in.span.end },
         kind: ValueKind.Reference,
         value: pair_bound.symbol
     })
 
     const ref_g = appendValue({
         table: ref_u.table,
-        metadata: {
-            type_id: pair_ty,
-            span_start: in.span.start,
-            span_end: in.span.end
-        },
+        metadata: { type_id: pair_ty, span_start: in.span.start, span_end: in.span.end },
         kind: ValueKind.Reference,
         value: pair_bound.symbol
     })
@@ -79,11 +63,7 @@ export default function (in: Input): Output {
 
     const u_proj = project({
         table: ref_g.table,
-        metadata: {
-            type_id: u_type,
-            span_start: in.span.start,
-            span_end: in.span.end
-        },
+        metadata: { type_id: u_type, span_start: in.span.start, span_end: in.span.end },
         target: ref_u.id,
         index: 0,
         tuple: true
@@ -91,11 +71,7 @@ export default function (in: Input): Output {
 
     const g_proj = project({
         table: u_proj.table,
-        metadata: {
-            type_id: g_type,
-            span_start: in.span.start,
-            span_end: in.span.end
-        },
+        metadata: { type_id: g_type, span_start: in.span.start, span_end: in.span.end },
         target: ref_g.id,
         index: 1,
         tuple: true
@@ -115,10 +91,7 @@ export default function (in: Input): Output {
 
     const u_bound = bind({
         scopes: pair_bound.scopes,
-        local: {
-            ...pair_bound.local,
-            expressions: g_proj.table
-        },
+        local: { ...pair_bound.local, expressions: g_proj.table },
         name: u_name,
         value: u_proj.id,
         scope_start: pair_bound.local.active.length
@@ -139,17 +112,13 @@ export default function (in: Input): Output {
         value: g_proj.id
     })
 
-    const updated_frames = g_bound.scopes.frames.with(index, {
-        ...frame,
-        state_symbol: u_bound.symbol,
-        gen_symbol: g_bound.symbol
-    })
+    const updated_frames = g_bound.scopes.frames.with(
+        index,
+        { ...frame, state_symbol: u_bound.symbol, gen_symbol: g_bound.symbol }
+    )
 
     return {
-        scopes: {
-            ...g_bound.scopes,
-            frames: updated_frames
-        },
+        scopes: { ...g_bound.scopes, frames: updated_frames },
         local: g_bound.local,
         diagnostic: g_bound.diagnostic
     }

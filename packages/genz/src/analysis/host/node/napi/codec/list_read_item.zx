@@ -19,13 +19,7 @@ import typeName from "./name"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const target = path({
-        state: in.tree.ast.context,
-        path: [
-            api_name,
-            value_type
-        ]
-    })
+    const target = path({ state: in.tree.ast.context, path: [api_name, value_type] })
 
     const nil = nullValue(target.state)
 
@@ -37,20 +31,9 @@ export default function (in: Input): Output {
         type_expr: target.id
     })
 
-    const env = path({
-        state: nil.state,
-        path: [env_name]
-    })
-
-    const value = path({
-        state: env.state,
-        path: [value_name]
-    })
-
-    const index = path({
-        state: value.state,
-        path: [index_name]
-    })
+    const env = path({ state: nil.state, path: [env_name] })
+    const value = path({ state: env.state, path: [value_name] })
+    const index = path({ state: value.state, path: [index_name] })
 
     const index_cast = builtin({
         state: index.state,
@@ -58,22 +41,12 @@ export default function (in: Input): Output {
         arguments: [index.id]
     })
 
-    const input = path({
-        state: index_cast.state,
-        path: [input_name]
-    })
+    const input = path({ state: index_cast.state, path: [input_name] })
 
-    const pointer = address({
-        state: input.state,
-        value: input.id
-    })
+    const pointer = address({ state: input.state, value: input.id })
 
     const fetched = check({
-        state: {
-            ...in.tree,
-            ast.context: pointer.state,
-            ast.statements: declared
-        },
+        state: { ...in.tree, ast.context: pointer.state, ast.statements: declared },
         name: get_element,
         arguments: [
             env.id,
@@ -83,22 +56,13 @@ export default function (in: Input): Output {
         ]
     })
 
-    const allocator = path({
-        state: fetched.ast.context,
-        path: [allocator_name]
-    })
+    const allocator = path({ state: fetched.ast.context, path: [allocator_name] })
 
-    const bridge = path({
-        state: allocator.state,
-        path: [bridge_name]
-    })
+    const bridge = path({ state: allocator.state, path: [bridge_name] })
 
     const read_name = identifier({
         state: bridge.state,
-        name: typeName({
-            prefix: read_prefix,
-            id: in.child
-        })
+        name: typeName({ prefix: read_prefix, id: in.child })
     })
 
     const read = call({
@@ -113,15 +77,9 @@ export default function (in: Input): Output {
         fallible: true
     })
 
-    const item = path({
-        state: read.state,
-        path: [item_name]
-    })
+    const item = path({ state: read.state, path: [item_name] })
 
-    const target_value = dereference({
-        state: item.state,
-        value: item.id
-    })
+    const target_value = dereference({ state: item.state, value: item.id })
 
     const assigned = assignment({
         state: fetched.ast.statements,

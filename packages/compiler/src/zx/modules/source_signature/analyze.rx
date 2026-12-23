@@ -17,44 +17,28 @@
             />
 
             <Return
-                value={{
-                    analysis: $ctx.declarations,
-                    index_update: $ctx.update
-                }}
+                value={{ analysis: $ctx.declarations, index_update: $ctx.update }}
             />
         </If>
 
         <Return
-            value={{
-                analysis: $ctx.declarations
-            }}
+            value={{ analysis: $ctx.declarations }}
         />
     </If>
 
     <If on={$in.surface.is_not_null}>
         <Call
             fn="../../analysis/publication/exports"
-            in={{
-                names: $in.surface.export_names,
-                ids: $in.surface.export_types
-            }}
+            in={{ names: $in.surface.export_names, ids: $in.surface.export_types }}
         />
 
         <Call
             fn="../../analysis/publication/constants/write"
-            in={[
-                $in.surface.constant_scope,
-                $in.surface.constant_first
-            ]}
+            in={[$in.surface.constant_scope, $in.surface.constant_first]}
         />
 
         <Return
-            value={{
-                surface: {
-                    exports: $ctx.exports,
-                    constants: $ctx.write
-                }
-            }}
+            value={{ surface: { exports: $ctx.exports, constants: $ctx.write } }}
         />
     </If>
 

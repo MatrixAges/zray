@@ -23,17 +23,13 @@ export type Input = {
 export default function (in: Input): Output {
     const { op, left, right } = in
 
-    const truncated = builtin(
-        { state: in.state, name: Fn.Truncate, arguments: [right] }
-    )
+    const truncated = builtin({ state: in.state, name: Fn.Truncate, arguments: [right] })
 
-    const amount = builtin(
-        {
-            state: truncated.state,
-            name: Fn.As,
-            arguments: [in.width, truncated.id]
-        }
-    )
+    const amount = builtin({
+        state: truncated.state,
+        name: Fn.As,
+        arguments: [in.width, truncated.id]
+    })
 
     const shl = binary({
         state: amount.state,
@@ -101,13 +97,11 @@ export default function (in: Input): Output {
         right
     })
 
-    const trunc = builtin(
-        {
-            state: quotient.state,
-            name: Fn.DivTrunc,
-            arguments: [left, right]
-        }
-    )
+    const trunc = builtin({
+        state: quotient.state,
+        name: Fn.DivTrunc,
+        arguments: [left, right]
+    })
 
     const div = choose({
         state: trunc.state,

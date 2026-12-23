@@ -16,18 +16,12 @@ export type Input = {
     name: Name
 }
 
-export type Output = {
-    expected?: u32,
-    diagnostic: Diagnostic
-}
+export type Output = { expected?: u32, diagnostic: Diagnostic }
 
 export default function (in: Input): Output {
     const segments = splitPath(in.name.text)
 
-    const tables = {
-        base: in.state.types.context.base,
-        delta: in.state.types.delta
-    }
+    const tables = { base: in.state.types.context.base, delta: in.state.types.delta }
 
     const root = loop({
         names: in.entries.names,
@@ -60,11 +54,7 @@ export default function (in: Input): Output {
             type_id: in.hint,
             name: segments[0]
         }),
-        _ => {
-            found: true,
-            index: 0,
-            type_id: 0
-        }
+        _ => { found: true, index: 0, type_id: 0 }
     }
 
     if (!first_hint.found) {
@@ -93,10 +83,7 @@ export default function (in: Input): Output {
     }, {
         while: cur => cur.pos < cur.segments.length && cur.diagnostic.message.is_empty,
         next: cur => {
-            const target = row({
-                tables: cur.tables,
-                id: cur.cur_type
-            })
+            const target = row({ tables: cur.tables, id: cur.cur_type })
 
             if (target.kind != Kind.Object) {
                 cur.diagnostic = {
@@ -126,26 +113,18 @@ export default function (in: Input): Output {
                     const prev_hint = cur.hint_cur
 
                     if (prev_hint.is_not_null) {
-                        const unwrapped = loop({
-                            tables: cur.tables,
-                            id: prev_hint
-                        }, {
-                            while: u => row({
-                                tables: u.tables,
-                                id: u.id
-                            }).kind == Kind.Optional,
+                        const unwrapped = loop({ tables: cur.tables, id: prev_hint }, {
+                            while: u => row({ tables: u.tables, id: u.id }).kind ==
+                                Kind.Optional,
                             next: u => {
-                                u.id = row({
-                                    tables: u.tables,
-                                    id: u.id
-                                }).first
+                                u.id = row({ tables: u.tables, id: u.id }).first
                             }
                         })
 
-                        if (row({
-                            tables: cur.tables,
-                            id: unwrapped.id
-                        }).kind == Kind.Object) {
+                        if (
+                            row({ tables: cur.tables, id: unwrapped.id }).kind ==
+                                Kind.Object
+                        ) {
                             const hf = findField({
                                 types: cur.types,
                                 type_id: unwrapped.id,
@@ -174,14 +153,8 @@ export default function (in: Input): Output {
     })
 
     if (walked.diagnostic.message.is_not_empty) {
-        return {
-            expected: null,
-            diagnostic: walked.diagnostic
-        }
+        return { expected: null, diagnostic: walked.diagnostic }
     }
 
-    return {
-        expected: walked.hint_cur ?? walked.cur_type,
-        diagnostic: walked.diagnostic
-    }
+    return { expected: walked.hint_cur ?? walked.cur_type, diagnostic: walked.diagnostic }
 }

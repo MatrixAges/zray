@@ -13,31 +13,14 @@ import errorType from "./error_type"
 
 import type { Input as Source, Policy, State as Output, Extra } from "./model"
 
-export type Input = {
-    source: Source,
-    policy: Policy
-}
+export type Input = { source: Source, policy: Policy }
 
 export default function (in: Input): Output {
-    const self = identifier({
-        state: initialize(in.source.bases),
-        name: self_name.bytes
-    })
+    const self = identifier({ state: initialize(in.source.bases), name: self_name.bytes })
 
-    const changes = identifier({
-        state: self.state,
-        name: changes_name.bytes
-    })
-
-    const self_type = identifier({
-        state: changes.state,
-        name: self_type_name.bytes
-    })
-
-    const self_pointer = pointer({
-        state: self_type.state,
-        value: self_type.id
-    })
+    const changes = identifier({ state: self.state, name: changes_name.bytes })
+    const self_type = identifier({ state: changes.state, name: self_type_name.bytes })
+    const self_pointer = pointer({ state: self_type.state, value: self_type.id })
 
     const application = identifier({
         state: self_pointer.state,
@@ -50,10 +33,7 @@ export default function (in: Input): Output {
         name: pending_name.bytes
     })
 
-    const unit = primitive({
-        state: pending.state,
-        value: Primitive.Void
-    })
+    const unit = primitive({ state: pending.state, value: Primitive.Void })
 
     const extra: Extra = {
         error_union_payload: [],
@@ -61,16 +41,9 @@ export default function (in: Input): Output {
         error_union_inferred: []
     }
 
-    const fallible = errorType({
-        context: unit.state,
-        extra,
-        payload: unit.id
-    })
+    const fallible = errorType({ context: unit.state, extra, payload: unit.id })
 
-    const boolean = primitive({
-        state: fallible.context,
-        value: Primitive.Bool
-    })
+    const boolean = primitive({ state: fallible.context, value: Primitive.Bool })
 
     const validation = errorType({
         context: boolean.state,

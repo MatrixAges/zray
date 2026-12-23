@@ -36,10 +36,7 @@ export default function (in: Input): Output {
             state: input.context,
             value: ExpressionsPrimitive.Anytype
         }),
-        _ => ({
-            state: input.context,
-            id: 0
-        })
+        _ => ({ state: input.context, id: 0 })
     }
 
     const context: State = match {
@@ -53,18 +50,11 @@ export default function (in: Input): Output {
                 comptime_parameter: false
             })
         }),
-        _ => ({
-            context: context_type.state,
-            fields: input.fields
-        })
+        _ => ({ context: context_type.state, fields: input.fields })
     }
 
     const io = match {
-        in.io => parameter({
-            state: context,
-            name: io_name.bytes,
-            path: [io_type_name]
-        }),
+        in.io => parameter({ state: context, name: io_name.bytes, path: [io_type_name] }),
         _ => context
     }
 
@@ -72,11 +62,7 @@ export default function (in: Input): Output {
         in.process => parameter({
             state: io,
             name: process_name.bytes,
-            path: [
-                process_name,
-                process_init_name,
-                process_minimal_name
-            ]
+            path: [process_name, process_init_name, process_minimal_name]
         }),
         _ => io
     }
@@ -85,16 +71,10 @@ export default function (in: Input): Output {
         in.thread.or_false => parameter({
             state: parameters,
             name: resultOwner(false).bytes,
-            path: [
-                memory_name,
-                allocator_type_name
-            ]
+            path: [memory_name, allocator_type_name]
         }),
         _ => parameters
     }
 
-    return {
-        source: in,
-        state: with_scratch
-    }
+    return { source: in, state: with_scratch }
 }

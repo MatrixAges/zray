@@ -18,23 +18,18 @@ export type Input = {
     span: Span
 }
 
-export type Output = {
-    buf: AstBuf,
-    id: u64
-}
+export type Output = { buf: AstBuf, id: u64 }
 
 export default function (in: Input): Output {
     return match (in.kind) {
-        EmitStmt.Const => emitConst(in.buf, {
-            name: in.name,
-            value: in.target,
-            span: in.span
-        }),
-        EmitStmt.StoreSet => emitStoreSet(in.buf, {
-            handle: in.name,
-            value: in.target,
-            span: in.span
-        }),
+        EmitStmt.Const => emitConst(
+            in.buf,
+            { name: in.name, value: in.target, span: in.span }
+        ),
+        EmitStmt.StoreSet => emitStoreSet(
+            in.buf,
+            { handle: in.name, value: in.target, span: in.span }
+        ),
         EmitStmt.StateUpdate => pushStmt(in.buf, {
             kind: StatementKind.StateUpdate,
             span: in.span,
@@ -86,28 +81,15 @@ function pushStmt(
     }
 
     return {
-        buf: {
-            ...buf,
-            blocks.statements: copy(buf.blocks.statements).push(stmt).value
-        },
+        buf: { ...buf, blocks.statements: copy(buf.blocks.statements).push(stmt).value },
         id
     }
 }
 
-function emitConst(
-    buf: AstBuf,
-    spec: {
-        name: string,
-        value: u64,
-        span: Span
-    }
-): Output {
+function emitConst(buf: AstBuf, spec: { name: string, value: u64, span: Span }): Output {
     const r = intern({ pool: buf.pool, text: spec.name })
 
-    return pushStmt({
-        ...buf,
-        pool: r.pool
-    }, {
+    return pushStmt({ ...buf, pool: r.pool }, {
         kind: StatementKind.Constant,
         span: spec.span,
         name: r.span,
@@ -118,11 +100,7 @@ function emitConst(
 
 function emitStoreSet(
     buf: AstBuf,
-    spec: {
-        handle: string,
-        value: u64,
-        span: Span
-    }
+    spec: { handle: string, value: u64, span: Span }
 ): Output {
     const empty_s: string[] = []
 
@@ -146,18 +124,11 @@ function emitStoreSet(
 function emitBlock(buf: AstBuf, stmts: u64[], span: Span): Output {
     const head = buf.blocks.extra_data.length
 
-    const next_extra = pushU32s({
-        arr: buf.blocks.extra_data,
-        vals: stmts
-    })
+    const next_extra = pushU32s({ arr: buf.blocks.extra_data, vals: stmts })
 
     const id = buf.blocks.blocks.length
 
-    const blk = {
-        span,
-        head,
-        count: stmts.length
-    }
+    const blk = { span, head, count: stmts.length }
 
     return {
         buf: {

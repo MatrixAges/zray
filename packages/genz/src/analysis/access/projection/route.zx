@@ -9,10 +9,7 @@ import { Route } from "./model"
 
 import type { Input as Source } from "./model"
 
-export type Input = {
-    source: Source,
-    id: u32
-}
+export type Input = { source: Source, id: u32 }
 
 export type Output = Route
 
@@ -46,10 +43,7 @@ export default function (in: Input): Output {
             return Route.None
         }
 
-        const cached_ref = lookup({
-            ...source.cache.omit("values"),
-            key: id
-        })
+        const cached_ref = lookup({ ...source.cache.omit("values"), key: id })
 
         return cached_ref.is_null ? Route.Anchor : Route.None
     }
@@ -65,10 +59,7 @@ export default function (in: Input): Output {
         return Route.None
     }
 
-    const cached = lookup({
-        ...source.cache.omit("values"),
-        key: id
-    })
+    const cached = lookup({ ...source.cache.omit("values"), key: id })
 
     return cached.is_null ? selected : Route.None
 }
@@ -97,8 +88,5 @@ function isRawReference(source: Source, symbol: u32): bool {
         return false
     }
 
-    return get({
-        index: state_symbols,
-        key: symbol
-    }).is_null
+    return get({ index: state_symbols, key: symbol }).is_null
 }

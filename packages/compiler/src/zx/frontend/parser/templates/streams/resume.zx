@@ -19,17 +19,10 @@ export default function (in: Input): Output {
     const parent = in.parent
 
     if (parent.is_null || !parent.present) {
-        return session({
-            start: 0,
-            end: in.length,
-            present: false
-        })
+        return session({ start: 0, end: in.length, present: false })
     }
 
-    const base = initial({
-        start: in.end,
-        end: in.end
-    })
+    const base = initial({ start: in.end, end: in.end })
 
     const diagnostic = parent.diagnostic
 

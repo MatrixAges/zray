@@ -2,11 +2,7 @@
     <Type from="model" as="Cache" />
 
     <Args
-        in={{
-            source: string,
-            nonce: u8[],
-            target: Cache.Target
-        }}
+        in={{ source: string, nonce: u8[], target: Cache.Target }}
         out={Cache.Result}
     />
 
@@ -28,23 +24,17 @@
 
     <If on={$ctx.fetchArchive.unsupported_encoding}>
         <Return
-            value={{
-                status: Cache.Status.UnsupportedPackageContentEncoding
-            }}
+            value={{ status: Cache.Status.UnsupportedPackageContentEncoding }}
         />
     </If>
 
     <If on={$ctx.fetchArchive.archive_too_large}>
         <Return
-            value={{
-                status: Cache.Status.PackageArchiveTooLarge
-            }}
+            value={{ status: Cache.Status.PackageArchiveTooLarge }}
         />
     </If>
 
     <Return
-        value={{
-            status: Cache.Status.PackageDownloadFailed
-        }}
+        value={{ status: Cache.Status.PackageDownloadFailed }}
     />
 </Module>

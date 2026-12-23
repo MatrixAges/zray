@@ -7,10 +7,7 @@
     <If on={$in.registration.is_not_null}>
         <Call
             fn="preload_dependencies"
-            in={{
-                previous: $in.previous_backend,
-                observed: $in.observed_paths
-            }}
+            in={{ previous: $in.previous_backend, observed: $in.observed_paths }}
         />
 
         <Loop on={$in.index < $in.paths.length}>
@@ -25,9 +22,7 @@
         </Loop>
 
         <Return
-            value={{
-                phase: Backend.Phase.Prepare
-            }}
+            value={{ phase: Backend.Phase.Prepare }}
         />
     </If>
 
@@ -43,44 +38,30 @@
 
     <If on={$ctx.plan.status != IO.Status.Success}>
         <Return
-            value={{
-                phase: Backend.Phase.Done,
-                status: $ctx.plan.status
-            }}
+            value={{ phase: Backend.Phase.Done, status: $ctx.plan.status }}
         />
     </If>
 
     <If on={$ctx.plan.paths.is_not_null && $in.declaration.is_null}>
         <Return
-            value={{
-                phase: Backend.Phase.RenderBindings
-            }}
+            value={{ phase: Backend.Phase.RenderBindings }}
         />
     </If>
 
     <Call
         fn="bindings/create"
-        in={{
-            paths: $ctx.plan.paths,
-            declaration: $in.declaration
-        }}
+        in={{ paths: $ctx.plan.paths, declaration: $in.declaration }}
     />
 
     <If on={$ctx.create.is_not_null}>
         <Call
             module="bindings/check"
-            in={{
-                bindings: $ctx.create,
-                assembly: $in.assembly
-            }}
+            in={{ bindings: $ctx.create, assembly: $in.assembly }}
         />
 
         <If on={$ctx.check != IO.Status.Success}>
             <Return
-                value={{
-                    phase: Backend.Phase.Done,
-                    status: $ctx.check
-                }}
+                value={{ phase: Backend.Phase.Done, status: $ctx.check }}
             />
         </If>
     </If>

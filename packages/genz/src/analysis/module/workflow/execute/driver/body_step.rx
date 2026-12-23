@@ -12,28 +12,18 @@
             req: Op.BodyRequest,
             function_id?: u32
         }}
-        out={{
-            emit: Emit.EmitState,
-            body: Driver.ActiveBody,
-            result: BodyResult.Output
-        }}
+        out={{ emit: Emit.EmitState, body: Driver.ActiveBody, result: BodyResult.Output }}
     />
 
     <Call
         fn="enter_body_flags"
-        in={{
-            emit: $in.emit,
-            req: $in.req
-        }}
+        in={{ emit: $in.emit, req: $in.req }}
     />
 
     <If on={$in.req.adapter_id.is_not_null && $in.function_id.is_not_null}>
         <Call
             fn="enter_adapter"
-            in={{
-                emit: $ctx.enter_body_flags.emit,
-                req: $in.req
-            }}
+            in={{ emit: $ctx.enter_body_flags.emit, req: $in.req }}
         />
 
         <Call
@@ -70,18 +60,12 @@
 
         <Call
             fn="restore_adapter"
-            in={{
-                emit: $ctx.run.emit,
-                saved: $ctx.enter_adapter.saved
-            }}
+            in={{ emit: $ctx.run.emit, saved: $ctx.enter_adapter.saved }}
         />
 
         <Call
             fn="restore_body_flags"
-            in={{
-                emit: $ctx.restore_adapter,
-                saved: $ctx.enter_body_flags.saved
-            }}
+            in={{ emit: $ctx.restore_adapter, saved: $ctx.enter_body_flags.saved }}
         />
 
         <Return
@@ -107,10 +91,7 @@
 
             <Call
                 fn="restore_body_flags"
-                in={{
-                    emit: $ctx.run.emit,
-                    saved: $ctx.enter_body_flags.saved
-                }}
+                in={{ emit: $ctx.run.emit, saved: $ctx.enter_body_flags.saved }}
             />
 
             <Return

@@ -39,10 +39,7 @@ export default function (in: Input): Output {
             }
         }
 
-        return {
-            value: ParsedValue.Flag(flag_val),
-            issue: none_err
-        }
+        return { value: ParsedValue.Flag(flag_val), issue: none_err }
     }
 
     const is_text_kind =
@@ -51,10 +48,7 @@ export default function (in: Input): Output {
         opt.kind == OptionKind.StringList
 
     if (is_text_kind) {
-        return {
-            value: ParsedValue.Text(raw),
-            issue: none_err
-        }
+        return { value: ParsedValue.Text(raw), issue: none_err }
     }
 
     if (opt.kind == OptionKind.Int) {
@@ -79,10 +73,7 @@ export default function (in: Input): Output {
             }
         }
 
-        return {
-            value: ParsedValue.Int(parsed),
-            issue: none_err
-        }
+        return { value: ParsedValue.Int(parsed), issue: none_err }
     }
 
     if (opt.kind == OptionKind.Float) {
@@ -107,20 +98,12 @@ export default function (in: Input): Output {
             }
         }
 
-        return {
-            value: ParsedValue.Float(parsed),
-            issue: none_err
-        }
+        return { value: ParsedValue.Float(parsed), issue: none_err }
     }
 
     const choices = opt.choices.or_empty
 
-    if (
-        !hasText({
-            items: choices,
-            target: raw
-        })
-    ) {
+    if (!hasText({ items: choices, target: raw })) {
         return {
             value: ParsedValue.None,
             issue: {
@@ -141,10 +124,7 @@ export default function (in: Input): Output {
         }
     }
 
-    return {
-        value: ParsedValue.Text(raw),
-        issue: none_err
-    }
+    return { value: ParsedValue.Text(raw), issue: none_err }
 }
 
 function parseFlagBool(raw: string): bool? {

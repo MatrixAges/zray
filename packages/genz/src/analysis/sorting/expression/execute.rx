@@ -8,20 +8,14 @@
 
     <Call
         module="build"
-        in={{
-            ...$in.omit("emit"),
-            bases: $ctx.emitOrigin
-        }}
+        in={{ ...$in.omit("emit"), bases: $ctx.emitOrigin }}
     />
 
     <Call fn="../rows.requireAllocation" in={$ctx.build.valid} />
 
     <Call
         fn="retain_name"
-        in={[
-            $ctx.build.pick("expressions", "variables", "name_slot"),
-            $ctx.build.name
-        ]}
+        in={[$ctx.build.pick("expressions", "variables", "name_slot"), $ctx.build.name]}
     />
 
     <Call
@@ -33,18 +27,10 @@
                     source: $ctx.retain_name.expressions,
                     forms: $ctx.build.forms,
                     ownership: AST.AstPayloadOwnership.BorrowingText,
-                    details: {
-                        extensions: $ctx.build.extra
-                    }
+                    details: { extensions: $ctx.build.extra }
                 },
-                field: {
-                    source: $ctx.build.fields,
-                    borrow_text: true
-                },
-                effects: {
-                    serial: $ctx.build.serial,
-                    allocation: null
-                }
+                field: { source: $ctx.build.fields, borrow_text: true },
+                effects: { serial: $ctx.build.serial, allocation: null }
             }
         }}
     />
@@ -61,11 +47,7 @@
 
     <Call
         fn="published"
-        in={[
-            $ctx.publishSpan.emit,
-            $ctx.build.root,
-            $ctx.publishSpan.span
-        ]}
+        in={[$ctx.publishSpan.emit, $ctx.build.root, $ctx.publishSpan.span]}
     />
 
     <Return value={$ctx.published} />

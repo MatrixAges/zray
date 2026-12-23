@@ -10,11 +10,7 @@ import projectField from "./project_field"
 import type { Prepared } from "@/zx/analysis/analyzer/model"
 import type { WalkFrame } from "./state/model"
 
-export type Input = {
-    state: Prepared,
-    frame: WalkFrame,
-    iter_sym: u32
-}
+export type Input = { state: Prepared, frame: WalkFrame, iter_sym: u32 }
 
 export type Output = {
     state: Prepared,
@@ -43,11 +39,7 @@ export default function (in: Input): Output {
         span
     })
 
-    const r_iter_vals = reference({
-        state: sym_vals.state,
-        symbol: in.iter_sym,
-        span
-    })
+    const r_iter_vals = reference({ state: sym_vals.state, symbol: in.iter_sym, span })
 
     const vals_field = projectField({
         state: r_iter_vals.state,
@@ -66,11 +58,7 @@ export default function (in: Input): Output {
         span
     })
 
-    const r_iter_state = reference({
-        state: sym_state.state,
-        symbol: in.iter_sym,
-        span
-    })
+    const r_iter_state = reference({ state: sym_state.state, symbol: in.iter_sym, span })
 
     const state_field = projectField({
         state: r_iter_state.state,
@@ -81,11 +69,7 @@ export default function (in: Input): Output {
         span
     })
 
-    const r_iter_pop = reference({
-        state: state_field.state,
-        symbol: in.iter_sym,
-        span
-    })
+    const r_iter_pop = reference({ state: state_field.state, symbol: in.iter_sym, span })
 
     const pop_frames = projectField({
         state: r_iter_pop.state,
@@ -124,11 +108,7 @@ export default function (in: Input): Output {
         span
     })
 
-    const r_pop = reference({
-        state: sym_rest.state,
-        symbol: sym_pop.symbol,
-        span
-    })
+    const r_pop = reference({ state: sym_rest.state, symbol: sym_pop.symbol, span })
 
     const rest_proj = projectField({
         state: r_pop.state,

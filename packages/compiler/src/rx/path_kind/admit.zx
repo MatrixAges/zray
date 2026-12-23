@@ -32,10 +32,7 @@ export default function (in: Input): Output {
     }
 
     if (in.kind == Kind.FunctionReference) {
-        return !ends({
-            source: in.path,
-            pattern: rx_suffix
-        })
+        return !ends({ source: in.path, pattern: rx_suffix })
     }
 
     if (in.path[in.path.length - 1] == ascii_slash) {
@@ -50,58 +47,32 @@ export default function (in: Input): Output {
     }
 
     if (in.kind == Kind.ModuleFile) {
-        return moduleFile({
-            source: in.path,
-            start
-        })
+        return moduleFile({ source: in.path, start })
     }
 
-    const rx = ends({
-        source: in.path,
-        pattern: rx_suffix
-    })
+    const rx = ends({ source: in.path, pattern: rx_suffix })
 
     if (in.kind == Kind.ModuleReference && rx) {
-        return moduleFile({
-            source: in.path,
-            start
-        })
+        return moduleFile({ source: in.path, start })
     }
 
-    if (equal({
-        source: in.path,
-        start,
-        pattern: current_directory
-    }) || equal({
-        source: in.path,
-        start,
-        pattern: parent_directory
-    })) {
+    if (
+        equal({ source: in.path, start, pattern: current_directory }) || equal({
+            source: in.path,
+            start,
+            pattern: parent_directory
+        })
+    ) {
         return false
     }
 
     switch (in.kind) {
         case Kind.ModuleReference:
-            const is_app = equal({
-                source: in.path,
-                start,
-                pattern: app_name
-            })
+            const is_app = equal({ source: in.path, start, pattern: app_name })
 
-            const is_gateway = ends({
-                source: in.path,
-                pattern: gateway_name_suffix
-            })
-
-            const is_store = ends({
-                source: in.path,
-                pattern: store_name_suffix
-            })
-
-            const is_app_state = ends({
-                source: in.path,
-                pattern: app_state_name_suffix
-            })
+            const is_gateway = ends({ source: in.path, pattern: gateway_name_suffix })
+            const is_store = ends({ source: in.path, pattern: store_name_suffix })
+            const is_app_state = ends({ source: in.path, pattern: app_state_name_suffix })
 
             return (
                 - !is_app
@@ -110,10 +81,7 @@ export default function (in: Input): Output {
                 - and !is_app_state
             )
         case Kind.StoreReference:
-            return !rx || ends({
-                source: in.path,
-                pattern: store_suffix
-            })
+            return !rx || ends({ source: in.path, pattern: store_suffix })
         case Kind.StateReference:
             return !rx
         case Kind.FunctionReference:

@@ -11,10 +11,7 @@ import method from "../method"
 import type { State as Input, State as Output } from "../model"
 
 export default function (in: Input): Output {
-    const fields = concat({
-        left: in.fields,
-        right: in.initial
-    })
+    const fields = concat({ left: in.fields, right: in.initial })
 
     const value = object({
         state: in.context,
@@ -31,10 +28,7 @@ export default function (in: Input): Output {
             ...in,
             context: value.state,
             fields,
-            statements: result({
-                state: in.statements,
-                value: value.id
-            })
+            statements: result({ state: in.statements, value: value.id })
         },
         name: request_name.bytes,
         names: [self_name.bytes],

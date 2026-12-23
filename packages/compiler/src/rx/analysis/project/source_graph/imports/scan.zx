@@ -5,10 +5,7 @@ import classifyImport from "./classify"
 
 import type { Imports, Scan, ReferenceDelivery, Site } from "../references"
 
-export type Input = {
-    scan: Scan,
-    imports: Imports
-}
+export type Input = { scan: Scan, imports: Imports }
 
 export type Output = ReferenceDelivery[]
 
@@ -17,11 +14,7 @@ export default function (in: Input): Output {
 
     const deliveries: ReferenceDelivery[] = []
 
-    return loop({
-        index: 0,
-        done: false,
-        deliveries
-    }, {
+    return loop({ index: 0, done: false, deliveries }, {
         while: state => state.index < imports.rows.length && !state.done,
         next: state => {
             const row = imports.rows[state.index]
@@ -37,11 +30,7 @@ export default function (in: Input): Output {
                 role: role_dependency
             }
 
-            const delivery = classifyImport({
-                scan,
-                reference,
-                site
-            })
+            const delivery = classifyImport({ scan, reference, site })
 
             state.deliveries = state.deliveries.push(delivery).value
             state.index += 1

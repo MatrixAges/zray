@@ -6,10 +6,7 @@ export enum FieldChunk {
     Plain(FieldColumns)
 }
 
-export type Input = {
-    target: AlignedFieldColumns,
-    chunk: FieldChunk
-}
+export type Input = { target: AlignedFieldColumns, chunk: FieldChunk }
 
 export type Output = AlignedFieldColumns
 
@@ -33,20 +30,14 @@ export default function (in: Input): Output {
 
     const default_value = match {
         src.default_value.is_empty => in.target.default_value.concat(
-            Array.filled(
-                src.name.length,
-                empty_id
-            )
+            Array.filled(src.name.length, empty_id)
         ).value,
         _ => in.target.default_value.concat(src.default_value).value
     }
 
     const comptime_parameter = match {
         src.comptime_parameter.is_empty => in.target.comptime_parameter.concat(
-            Array.filled(
-                src.name.length,
-                false
-            )
+            Array.filled(src.name.length, false)
         ).value,
         _ => in.target.comptime_parameter.concat(src.comptime_parameter).value
     }

@@ -37,14 +37,10 @@ export default function replaceAll(in: Input): Output {
             const hit = findBytes([hay, s.pos, pat])
 
             if (hit.is_null) {
-                s.out = s.out.appendSliceAssumeCapacity(
-                    hay.slice(s.pos, hay.length)
-                )
+                s.out = s.out.appendSliceAssumeCapacity(hay.slice(s.pos, hay.length))
                 s.more = false
             } else {
-                const prefix = s.out.appendSliceAssumeCapacity(
-                    hay.slice(s.pos, hit)
-                )
+                const prefix = s.out.appendSliceAssumeCapacity(hay.slice(s.pos, hit))
 
                 s.out = prefix.appendSliceAssumeCapacity(rep)
                 s.pos = hit + pat.length

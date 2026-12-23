@@ -6,18 +6,12 @@
     <If on={$in.function_id.is_not_null}>
         <Call
             fn="../../zx/modules/entry_body/read"
-            in={{
-                functions: $in.functions,
-                id: $in.function_id
-            }}
+            in={{ functions: $in.functions, id: $in.function_id }}
         />
 
         <Call
             fn="view"
-            in={{
-                body: $ctx.read,
-                initializer: $in.initializer
-            }}
+            in={{ body: $ctx.read, initializer: $in.initializer }}
         />
 
         <Return value={$ctx.view} />

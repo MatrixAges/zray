@@ -8,10 +8,7 @@ import { context_name, failure_name } from "../const"
 import type { State as Input, State as Output } from "../model"
 
 export default function (in: Input): Output {
-    const context = identifier({
-        state: in.context,
-        name: context_name.bytes
-    })
+    const context = identifier({ state: in.context, name: context_name.bytes })
 
     const failure = field({
         state: context.state,
@@ -19,10 +16,7 @@ export default function (in: Input): Output {
         name: failure_name.bytes
     })
 
-    const no = boolean({
-        state: failure.state,
-        value: false
-    })
+    const no = boolean({ state: failure.state, value: false })
 
     const empty = nullValue(no.state)
 
@@ -40,10 +34,7 @@ export default function (in: Input): Output {
 
     return {
         ...in,
-        context: result({
-            state: condition.state,
-            value: no.id
-        }),
+        context: result({ state: condition.state, value: no.id }),
         context_id: context.id,
         failure_id: failure.id,
         false_id: no.id,

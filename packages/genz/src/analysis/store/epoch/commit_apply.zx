@@ -23,54 +23,27 @@ import emitCommitTxLog from "./commit_tx_log"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const any_t = primitive({
-        state: in.context,
-        value: P.Anytype
-    })
-
-    const usize_t = primitive({
-        state: any_t.state,
-        value: P.Usize
-    })
+    const any_t = primitive({ state: in.context, value: P.Anytype })
+    const usize_t = primitive({ state: any_t.state, value: P.Usize })
 
     const arena_t = standardField({
         state: usize_t.state,
-        path: [
-            heap_name,
-            arena_allocator_name
-        ]
+        path: [heap_name, arena_allocator_name]
     })
 
-    const arena_ptr = pointer({
-        state: arena_t.state,
-        value: arena_t.id
-    })
+    const arena_ptr = pointer({ state: arena_t.state, value: arena_t.id })
 
     const root_t = identifier({
         state: arena_ptr.state,
         name: published_root_type_name.bytes
     })
 
-    const tx_op_t = identifier({
-        state: root_t.state,
-        name: tx_op_name.bytes
-    })
-
-    const ops_slice = constSlice({
-        state: tx_op_t.state,
-        value: tx_op_t.id
-    })
-
-    const vs_t = identifier({
-        state: ops_slice.state,
-        name: version_snapshot_name.bytes
-    })
+    const tx_op_t = identifier({ state: root_t.state, name: tx_op_name.bytes })
+    const ops_slice = constSlice({ state: tx_op_t.state, value: tx_op_t.id })
+    const vs_t = identifier({ state: ops_slice.state, name: version_snapshot_name.bytes })
 
     const s_void_err = fallibleType({
-        state: {
-            ...in,
-            context: vs_t.state
-        },
+        state: { ...in, context: vs_t.state },
         payload: in.unit
     })
 
@@ -82,28 +55,14 @@ export default function (in: Input): Output {
 
     const st0 = s_any_err.state
 
-    const req_id = identifier({
-        state: st0.context,
-        name: "zx_request"
-    })
-
-    const zero = integer({
-        state: req_id.state,
-        value: 0
-    })
-
-    const one = integer({
-        state: zero.state,
-        value: 1
-    })
+    const req_id = identifier({ state: st0.context, name: "zx_request" })
+    const zero = integer({ state: req_id.state, value: 0 })
+    const one = integer({ state: zero.state, value: 1 })
 
     const nil = nullValue(one.state)
 
     const st1 = emitApplyMapped({
-        state: {
-            ...st0,
-            context: nil.state
-        },
+        state: { ...st0, context: nil.state },
         any_t: any_t.id,
         arena_ptr: arena_ptr.id,
         root_t: root_t.id,

@@ -112,9 +112,7 @@ function checkClean32(raw: u8[], first: u64, last: u64): bool {
     const slash: Vec<u8, 16> = Vec.splat(92)
 
     if (key_len <= 16) {
-        return first + 16 <= raw.length && !simd.loadVec16(raw, first).eq(
-            slash
-        ).reduce_or
+        return first + 16 <= raw.length && !simd.loadVec16(raw, first).eq(slash).reduce_or
     }
 
     if (key_len <= 32) {

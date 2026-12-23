@@ -6,9 +6,7 @@ import text from "./text"
 
 import type { Diagnostic, Input as Value } from "./value"
 
-export type Input = Value & {
-    workspace: bool
-}
+export type Input = Value & { workspace: bool }
 
 export type Output = [string[], Diagnostic?]
 
@@ -18,53 +16,31 @@ export default function (in: Input): Output {
     const items = node.items
 
     if (items.is_null) {
-        return [
-            [],
-            issue([
-                node,
-                workspace ? workspace_sequence : bad_sequence
-            ])
-        ]
+        return [[], issue([node, workspace ? workspace_sequence : bad_sequence])]
     }
 
     const empty: string[] = []
     const no_issue: Diagnostic? = null
 
-    return loop({
-        row: 0,
-        out: empty,
-        problem: no_issue
-    }, {
+    return loop({ row: 0, out: empty, problem: no_issue }, {
         while: state => state.problem.is_null && state.row < items.length,
         next: state => {
             const item = nodeAt({
                 document,
                 id: items[state.row]
             })
-            const [value, problem] = text({
-                document,
-                node: item
-            })
+            const [value, problem] = text({ document, node: item })
 
             if (problem.is_not_null) {
                 state.problem = problem
-            } else if (workspace && !relative({
-                text: value,
-                kind: Kind.Workspace
-            })) {
-                state.problem = issue([
-                    item,
-                    workspace_path
-                ])
+            } else if (workspace && !relative({ text: value, kind: Kind.Workspace })) {
+                state.problem = issue([item, workspace_path])
             } else {
                 state.out = state.out.push(value).value
             }
 
             state.row += 1
         },
-        return: state => [
-            state.out,
-            state.problem
-        ]
+        return: state => [state.out, state.problem]
     })
 }

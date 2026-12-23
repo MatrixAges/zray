@@ -21,10 +21,7 @@
                 folders: [],
                 files: [],
                 remove_paths: $ctx.trim,
-                manifest: {
-                    path: $in.manifest_path,
-                    source: ""
-                }
+                manifest: { path: $in.manifest_path, source: "" }
             }}
         />
     </If>
@@ -37,28 +34,19 @@
 
     <Call
         fn="compare"
-        in={{
-            ...$ctx.hash,
-            previous: $ctx.recorded
-        }}
+        in={{ ...$ctx.hash, previous: $ctx.recorded }}
     />
 
     <Call module="../plan" />
 
     <Call
         fn="write_work"
-        in={[
-            $in.sections,
-            $ctx.plan.changed
-        ]}
+        in={[$in.sections, $ctx.plan.changed]}
     />
 
     <Call
         fn="prune"
-        in={{
-            aligned: $ctx.plan.aligned,
-            present: $ctx.recorded.is_not_null
-        }}
+        in={{ aligned: $ctx.plan.aligned, present: $ctx.recorded.is_not_null }}
     />
 
     <If on={$ctx.prune == Mirror.Prune.Directory}>
@@ -68,10 +56,7 @@
                 folders: $ctx.write_work.folders,
                 files: $ctx.write_work.files,
                 remove_paths: [],
-                manifest: {
-                    path: $in.manifest_path,
-                    source: $ctx.write
-                }
+                manifest: { path: $in.manifest_path, source: $ctx.write }
             }}
         />
     </If>
@@ -92,10 +77,7 @@
                 folders: $ctx.write_work.folders,
                 files: $ctx.write_work.files,
                 remove_paths: $ctx.trim,
-                manifest: {
-                    path: $in.manifest_path,
-                    source: $ctx.write
-                }
+                manifest: { path: $in.manifest_path, source: $ctx.write }
             }}
         />
     </If>
@@ -106,10 +88,7 @@
             folders: $ctx.write_work.folders,
             files: $ctx.write_work.files,
             remove_paths: [],
-            manifest: {
-                path: $in.manifest_path,
-                source: $ctx.write
-            }
+            manifest: { path: $in.manifest_path, source: $ctx.write }
         }}
     />
 </Module>

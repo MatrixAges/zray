@@ -38,10 +38,7 @@ export type Output = State
 export default function (in: Input): Output {
     const { state, base, child_id, val_len, copied_id } = in
 
-    const np_fn = identifier({
-        state: state.context,
-        name: "needsPromotion"
-    })
+    const np_fn = identifier({ state: state.context, name: "needsPromotion" })
 
     const np_child = call({
         state: np_fn.state,
@@ -50,15 +47,9 @@ export default function (in: Input): Output {
         fallible: false
     })
 
-    const ct_np_child = comptime({
-        state: np_child.state,
-        value: np_child.id
-    })
+    const ct_np_child = comptime({ state: np_child.state, value: np_child.id })
 
-    const idx_id = identifier({
-        state: ct_np_child.state,
-        name: "idx"
-    })
+    const idx_id = identifier({ state: ct_np_child.state, name: "idx" })
 
     const idx_lt = binary({
         state: idx_id.state,
@@ -79,10 +70,7 @@ export default function (in: Input): Output {
         index: idx_id.id
     })
 
-    const promote_fn = identifier({
-        state: val_at.state,
-        name: "promote"
-    })
+    const promote_fn = identifier({ state: val_at.state, name: "promote" })
 
     const promote_elem = checked(call({
         state: promote_fn.state,
@@ -110,10 +98,7 @@ export default function (in: Input): Output {
     const memcpy_call = builtin({
         state: idx_next.state,
         name: Builtin.Memcpy,
-        arguments: [
-            copied_id,
-            base.val_id
-        ]
+        arguments: [copied_id, base.val_id]
     })
 
     const copy_scope = open(state.statements)
@@ -134,43 +119,26 @@ export default function (in: Input): Output {
         value: promote_elem.id
     })
 
-    const cp_w2 = assignment({
-        state: cp_w1,
-        target: idx_id.id,
-        value: idx_next.id
-    })
+    const cp_w2 = assignment({ state: cp_w1, target: idx_id.id, value: idx_next.id })
 
     const cp_loop = whileLoop({
-        scope: {
-            ...cp_w_scope,
-            state: cp_w2
-        },
+        scope: { ...cp_w_scope, state: cp_w2 },
         columns: state.loops,
         condition: idx_lt.id
     })
 
     const cp_yes = close(cp_loop.state)
 
-    const cp_no = evaluate({
-        state: cp_yes.state,
-        value: memcpy_call.id,
-        discard: false
-    })
+    const cp_no = evaluate({ state: cp_yes.state, value: memcpy_call.id, discard: false })
 
     const s14 = elseBranch({
-        scope: {
-            ...copy_scope,
-            state: cp_no
-        },
+        scope: { ...copy_scope, state: cp_no },
         condition: ct_np_child.id,
         yes_first: cp_yes.first,
         yes_count: cp_yes.count
     })
 
-    const s15 = result({
-        state: s14,
-        value: copied_id
-    })
+    const s15 = result({ state: s14, value: copied_id })
 
     return {
         ...state,

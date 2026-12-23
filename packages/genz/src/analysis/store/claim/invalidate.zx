@@ -19,10 +19,7 @@ export default function (in: Input): Output {
     if (in.address.is_null) {
         const name = "zx_claim"
 
-        const captured = identifier({
-            state: in.context,
-            name
-        })
+        const captured = identifier({ state: in.context, name })
 
         const clear = invoke({
             state: captured.state,
@@ -51,18 +48,12 @@ export default function (in: Input): Output {
         }
     }
 
-    const helper = identifier({
-        state: in.context,
-        name: invalidate_claim_name.bytes
-    })
+    const helper = identifier({ state: in.context, name: invalidate_claim_name.bytes })
 
     const invalidated = call({
         state: helper.state,
         callee: helper.id,
-        arguments: [
-            in.claim,
-            in.address
-        ],
+        arguments: [in.claim, in.address],
         fallible: false
     })
 

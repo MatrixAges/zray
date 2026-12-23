@@ -26,53 +26,23 @@ import type { State as Input, State as Output } from "./model"
 export default function (in: Input): Output {
     const count = in.source.objects.count
 
-    const type_t = primitive({
-        state: in.context,
-        value: P.Type
-    })
+    const type_t = primitive({ state: in.context, value: P.Type })
+    const any_t = primitive({ state: type_t.state, value: P.Anytype })
+    const usize_t = primitive({ state: any_t.state, value: P.Usize })
+    const bool_t = primitive({ state: usize_t.state, value: P.Bool })
 
-    const any_t = primitive({
-        state: type_t.state,
-        value: P.Anytype
-    })
+    const yes = boolean({ state: bool_t.state, value: true })
 
-    const usize_t = primitive({
-        state: any_t.state,
-        value: P.Usize
-    })
-
-    const bool_t = primitive({
-        state: usize_t.state,
-        value: P.Bool
-    })
-
-    const yes = boolean({
-        state: bool_t.state,
-        value: true
-    })
-
-    const alloc_t = standardField({
-        state: yes.state,
-        path: [
-            "mem",
-            "Allocator"
-        ]
-    })
+    const alloc_t = standardField({ state: yes.state, path: ["mem", "Allocator"] })
 
     const root_t = identifier({
         state: alloc_t.state,
         name: published_root_type_name.bytes
     })
 
-    const root_ptr = pointer({
-        state: root_t.state,
-        value: root_t.id
-    })
+    const root_ptr = pointer({ state: root_t.state, value: root_t.id })
 
-    const cnt_lit = integer({
-        state: root_ptr.state,
-        value: count
-    })
+    const cnt_lit = integer({ state: root_ptr.state, value: count })
 
     const dirty_arr = fixedArray({
         state: cnt_lit.state,
@@ -80,27 +50,14 @@ export default function (in: Input): Output {
         element: bool_t.id
     })
 
-    const dirty_ptr = pointer({
-        state: dirty_arr.state,
-        value: dirty_arr.id
-    })
+    const dirty_ptr = pointer({ state: dirty_arr.state, value: dirty_arr.id })
 
-    const this_t = builtin({
-        state: dirty_ptr.state,
-        name: Builtin.This,
-        arguments: []
-    })
+    const this_t = builtin({ state: dirty_ptr.state, name: Builtin.This, arguments: [] })
 
-    const map_id = identifier({
-        state: this_t.state,
-        name: "mapping"
-    })
+    const map_id = identifier({ state: this_t.state, name: "mapping" })
 
     const got = emitDraftGet({
-        state: {
-            ...in,
-            context: map_id.state
-        },
+        state: { ...in, context: map_id.state },
         usize_t: usize_t.id,
         alloc_t: alloc_t.id,
         root_ptr: root_ptr.id,
@@ -146,10 +103,7 @@ export default function (in: Input): Output {
         ...draft_cont.table.pick("tags", "offsets")
     }
 
-    const next_extra = {
-        ...st_set.extra,
-        ...draft_cont.table.omit("tags", "offsets")
-    }
+    const next_extra = { ...st_set.extra, ...draft_cont.table.omit("tags", "offsets") }
 
     const st_draft = addFunction({
         state: {
@@ -157,10 +111,7 @@ export default function (in: Input): Output {
             context.expressions: next_exprs,
             context.valid: st_set.context.valid && draft_cont.valid,
             extra: next_extra,
-            statements: result({
-                state: st_set.statements,
-                value: draft_cont.id
-            })
+            statements: result({ state: st_set.statements, value: draft_cont.id })
         },
         name: "MappedDraft",
         names: ["mapping"],

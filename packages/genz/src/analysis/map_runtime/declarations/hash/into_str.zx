@@ -24,29 +24,16 @@ export type Input = {
     update_fn: u32
 }
 
-export type Output = {
-    state: State,
-    branch: HashCase
-}
+export type Output = { state: State, branch: HashCase }
 
 export default function (in: Input): Output {
     const syms = in.state.symbols
 
-    const const_u8_slice = constSlice({
-        state: in.state.context,
-        value: syms.u8_prim
-    })
+    const const_u8_slice = constSlice({ state: in.state.context, value: syms.u8_prim })
 
-    const len_u64_id = identifier({
-        state: const_u8_slice.state,
-        name: "len_u64"
-    })
+    const len_u64_id = identifier({ state: const_u8_slice.state, name: "len_u64" })
 
-    const key_len = field({
-        state: len_u64_id.state,
-        target: in.key_id,
-        name: "len"
-    })
+    const key_len = field({ state: len_u64_id.state, target: in.key_id, name: "len" })
 
     const len_u64_val = asType({
         state: {
@@ -58,10 +45,7 @@ export default function (in: Input): Output {
         value: key_len.id
     })
 
-    const len_addr = address({
-        state: len_u64_val.state.context,
-        value: len_u64_id.id
-    })
+    const len_addr = address({ state: len_u64_val.state.context, value: len_u64_id.id })
 
     const len_bytes = call({
         state: len_addr.state,
@@ -92,32 +76,13 @@ export default function (in: Input): Output {
 
     const str_yes_start = stmtPos(s_pre)
 
-    const c1 = binding({
-        state: s_pre.context,
-        name: "len_u64",
-        value: len_u64_val.id
-    })
+    const c1 = binding({ state: s_pre.context, name: "len_u64", value: len_u64_val.id })
 
-    const c2 = expressionStatement({
-        state: c1,
-        value: upd_len.id
-    })
+    const c2 = expressionStatement({ state: c1, value: upd_len.id })
+    const c3 = expressionStatement({ state: c2, value: upd_str.id })
+    const c4 = result({ state: c3, value: syms.unit_val })
 
-    const c3 = expressionStatement({
-        state: c2,
-        value: upd_str.id
-    })
-
-    const c4 = result({
-        state: c3,
-        value: syms.unit_val
-    })
-
-    const s_done: State = {
-        ...s_pre,
-        context: c4,
-        valid: s_pre.valid && c4.valid
-    }
+    const s_done: State = { ...s_pre, context: c4, valid: s_pre.valid && c4.valid }
 
     const str_yes_count = stmtPos(s_done) - str_yes_start
 
@@ -128,10 +93,7 @@ export default function (in: Input): Output {
         right: const_u8_slice.id
     })
 
-    const is_str = comptime({
-        state: str_eq.state,
-        value: str_eq.id
-    })
+    const is_str = comptime({ state: str_eq.state, value: str_eq.id })
 
     return {
         state: {
@@ -139,10 +101,6 @@ export default function (in: Input): Output {
             context: is_str.state,
             valid: s_done.valid && is_str.state.valid
         },
-        branch: {
-            cond: is_str.id,
-            yes_start: str_yes_start,
-            yes_count: str_yes_count
-        }
+        branch: { cond: is_str.id, yes_start: str_yes_start, yes_count: str_yes_count }
     }
 }

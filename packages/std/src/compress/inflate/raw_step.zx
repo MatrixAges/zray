@@ -103,10 +103,7 @@ export default function decompressRawStep(in: Input): Output {
 
                 const end_pos = payload_pos + len
 
-                s.out = s.out.appendSliceAssumeCapacity(src.slice(
-                    payload_pos,
-                    end_pos
-                ))
+                s.out = s.out.appendSliceAssumeCapacity(src.slice(payload_pos, end_pos))
                 s.in_pos = end_pos
             } else if (btype == 1) {
                 const blk = inflateBlock({
@@ -162,10 +159,7 @@ export default function decompressRawStep(in: Input): Output {
 
     const final_pos = res.in_pos - (res.bitsleft >> 3)
 
-    return {
-        bytes: res.out,
-        consumed: final_pos - in.offset
-    }
+    return { bytes: res.out, consumed: final_pos - in.offset }
 }
 
 function inflateBlock(req: {

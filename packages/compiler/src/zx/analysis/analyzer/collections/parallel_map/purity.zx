@@ -58,24 +58,15 @@ export default function (in: Input): Output {
 
     const target_type = expressions.types[in.target]
 
-    const element_type = row({
-        tables,
-        id: target_type
-    }).first
+    const element_type = row({ tables, id: target_type }).first
 
     const check_types = collectCaptureTypes(
-        [
-            element_type,
-            body_type
-        ],
+        [element_type, body_type],
         expressions.types,
         in.captures
     )
 
-    if (!shareable({
-        tables,
-        ids: check_types
-    })) {
+    if (!shareable({ tables, ids: check_types })) {
         return {
             code: purity_error_code,
             message: shareable_error_message,
@@ -142,15 +133,8 @@ export default function (in: Input): Output {
     }
 }
 
-function collectCaptureTypes(
-    initial: u32[],
-    expr_types: u32[],
-    captures: u32[]
-): u32[] {
-    return loop({
-        types: initial,
-        pos: 0
-    }, {
+function collectCaptureTypes(initial: u32[], expr_types: u32[], captures: u32[]): u32[] {
+    return loop({ types: initial, pos: 0 }, {
         while: cur => cur.pos < captures.length,
         next: cur => {
             cur.types = cur.types.push(expr_types[captures[cur.pos]]).value
@@ -265,23 +249,11 @@ function isImpureCall(req: {
     })
 }
 
-function pushChildren(
-    stack: u32[],
-    expressions: Expressions,
-    expr_id: u64
-): u32[] {
-    return loop({
-        stack,
-        index: 0,
-        done: false
-    }, {
+function pushChildren(stack: u32[], expressions: Expressions, expr_id: u64): u32[] {
+    return loop({ stack, index: 0, done: false }, {
         while: cur => !cur.done,
         next: cur => {
-            const item = child({
-                table: expressions,
-                id: expr_id,
-                index: cur.index
-            })
+            const item = child({ table: expressions, id: expr_id, index: cur.index })
 
             if (item.is_null) {
                 cur.done = true

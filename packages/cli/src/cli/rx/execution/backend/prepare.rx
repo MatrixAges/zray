@@ -19,10 +19,7 @@
 
     <If on={$in.node && !$in.has_signature}>
         <Return
-            value={{
-                phase: Backend.Phase.Done,
-                status: IO.Status.MissingNodeSignature
-            }}
+            value={{ phase: Backend.Phase.Done, status: IO.Status.MissingNodeSignature }}
         />
     </If>
 
@@ -50,10 +47,7 @@
 
         <If on={$ctx.runner_plan.status != IO.Status.Success}>
             <Return
-                value={{
-                    phase: Backend.Phase.Done,
-                    status: $ctx.runner_plan.status
-                }}
+                value={{ phase: Backend.Phase.Done, status: $ctx.runner_plan.status }}
             />
         </If>
 
@@ -96,9 +90,6 @@
     </If>
 
     <Return
-        value={{
-            phase: Backend.Phase.Done,
-            status: IO.Status.InvalidTarget
-        }}
+        value={{ phase: Backend.Phase.Done, status: IO.Status.InvalidTarget }}
     />
 </Module>

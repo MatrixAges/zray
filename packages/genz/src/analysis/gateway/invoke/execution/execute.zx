@@ -55,13 +55,7 @@ export default function (in: Input): Output {
     const scope = open(outer.state)
 
     const checked = branch({
-        scope: {
-            ...scope,
-            state: result({
-                state: scope.state,
-                value: in.symbols.err
-            })
-        },
+        scope: { ...scope, state: result({ state: scope.state, value: in.symbols.err }) },
         condition: condition.id
     })
 
@@ -81,11 +75,7 @@ export default function (in: Input): Output {
     const timeout_scope = open(checked)
 
     const timeout_sent = response({
-        state: {
-            ...in,
-            context: is_timeout.state,
-            statements: timeout_scope.state
-        },
+        state: { ...in, context: is_timeout.state, statements: timeout_scope.state },
         status: gateway_timeout_name,
         message: deadline_exceeded_message
     })
@@ -122,10 +112,7 @@ export default function (in: Input): Output {
         message: service_failure_message
     })
 
-    const body = close(result({
-        state: sent.state.statements,
-        value: sent.id
-    }))
+    const body = close(result({ state: sent.state.statements, value: sent.id }))
 
     const capture = caught({
         state: {

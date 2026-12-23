@@ -73,20 +73,11 @@ export default function (in: Input): Output {
     if (is_list_argument && is_append_slice) {
         const actual = in.state.local.expressions.types[in.value]
 
-        const tables = {
-            base: in.state.types.context.base,
-            delta: in.state.types.delta
-        }
+        const tables = { base: in.state.types.context.base, delta: in.state.types.delta }
 
-        const actual_row = row({
-            tables,
-            id: actual
-        })
+        const actual_row = row({ tables, id: actual })
 
-        const expected_row = row({
-            tables,
-            id: frame.expected
-        })
+        const expected_row = row({ tables, id: frame.expected })
 
         const matching_vector = (
             actual_row.kind == Kind.Vector &&
@@ -95,10 +86,7 @@ export default function (in: Input): Output {
         )
 
         if (matching_vector) {
-            return {
-                ...in,
-                frames.coercions: in.frames.coercions.pop().value
-            }
+            return { ...in, frames.coercions: in.frames.coercions.pop().value }
         }
     }
 
@@ -140,10 +128,7 @@ export default function (in: Input): Output {
 }
 
 function returnedState(work: Work, expected: u32): Work {
-    const tables = {
-        base: work.state.types.context.base,
-        delta: work.state.types.delta
-    }
+    const tables = { base: work.state.types.context.base, delta: work.state.types.delta }
 
     const object = row({
         tables,
@@ -157,10 +142,7 @@ function returnedState(work: Work, expected: u32): Work {
     const table = object.delta ? tables.delta : tables.base
     const pending = work.frames.iterations[work.frames.iterations.length - 1].pending
 
-    return loop({
-        work,
-        index: 0
-    }, {
+    return loop({ work, index: 0 }, {
         while: cur =>
             cur.index < pending.length && cur.work.state.diagnostic.message.is_empty,
         next: cur => {

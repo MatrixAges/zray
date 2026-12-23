@@ -7,10 +7,7 @@ import variantArms from "./match_variant_arms"
 
 import type { ExprState, ExprFrame, ExprControl, Arm } from "../state"
 
-export type Input = {
-    state: ExprState,
-    frame: ExprFrame
-}
+export type Input = { state: ExprState, frame: ExprFrame }
 
 export type Output = ExprState
 
@@ -21,11 +18,7 @@ export default function (in: Input): Output {
 
     if (in.frame.kind == FrameKind.MatchSubject) {
         if (in.state.control.token.symbol != Symbol.OpenBrace) {
-            return fail({
-                state: in.state,
-                code: "syntax",
-                message: "{"
-            })
+            return fail({ state: in.state, code: "syntax", message: "{" })
         }
 
         const frames = in.state.frames.push({
@@ -85,11 +78,7 @@ export default function (in: Input): Output {
         }
 
         if (in.state.control.token.symbol != Symbol.Arrow) {
-            return fail({
-                state: in.state,
-                code: "syntax",
-                message: "=>"
-            })
+            return fail({ state: in.state, code: "syntax", message: "=>" })
         }
 
         const frames = in.state.frames.push({
@@ -123,19 +112,12 @@ export default function (in: Input): Output {
         const close_brace = in.state.control.token.symbol == Symbol.CloseBrace
 
         if (!comma && !close_brace) {
-            return fail({
-                state: in.state,
-                code: "syntax",
-                message: ","
-            })
+            return fail({ state: in.state, code: "syntax", message: "," })
         }
 
         const count = in.frame.count + 1
 
-        const arm: Arm = {
-            condition: in.frame.second,
-            result
-        }
+        const arm: Arm = { condition: in.frame.second, result }
 
         const [arms, row] = in.state.tree.arms.append(arm)
 
@@ -150,10 +132,7 @@ export default function (in: Input): Output {
             extra_data: in.state.tree.extra_data
         }
 
-        const control = {
-            ...in.state.control,
-            scratch
-        }
+        const control = { ...in.state.control, scratch }
 
         if (close_brace) {
             if (
@@ -167,25 +146,13 @@ export default function (in: Input): Output {
                 })
             ) {
                 return finish({
-                    state: {
-                        ...in.state,
-                        tree,
-                        control
-                    },
-                    frame: {
-                        ...in.frame,
-                        count,
-                        maximum
-                    }
+                    state: { ...in.state, tree, control },
+                    frame: { ...in.frame, count, maximum }
                 })
             }
 
             return fail({
-                state: {
-                    ...in.state,
-                    tree,
-                    control
-                },
+                state: { ...in.state, tree, control },
                 code: "syntax",
                 message: "match requires a final _ => result branch"
             })
@@ -226,11 +193,7 @@ export default function (in: Input): Output {
     }
 
     if (in.state.control.token.symbol != Symbol.CloseBrace) {
-        return fail({
-            state: in.state,
-            code: "syntax",
-            message: "}"
-        })
+        return fail({ state: in.state, code: "syntax", message: "}" })
     }
 
     return finish(in)

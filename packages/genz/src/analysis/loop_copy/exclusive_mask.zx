@@ -204,10 +204,7 @@ function drainExcluded(req: {
         return: s => s.exprs
     })
 
-    return loop({
-        exprs: expr_seeds,
-        excluded: Array.filled(expr_count, false)
-    }, {
+    return loop({ exprs: expr_seeds, excluded: Array.filled(expr_count, false) }, {
         while: s => s.exprs.is_not_empty,
         next: s => {
             const popped = s.exprs.pop()

@@ -14,11 +14,7 @@ export default function (in: Input): Output {
     const token = current(in)
 
     if (in.control.injected == 3) {
-        return advance({
-            state: in,
-            phase: Phase.Parameter,
-            count: 0
-        })
+        return advance({ state: in, phase: Phase.Parameter, count: 0 })
     }
 
     const expected = match in.control.injected {
@@ -45,18 +41,12 @@ export default function (in: Input): Output {
         concurrent: in.control.current.concurrent,
         allocator_argument:
             in.control.current.allocator_argument ||
-            (
-                injected && in.control.injected.is_zero
-            ),
+            (injected && in.control.injected.is_zero),
         io_argument:
-            in.control.current.io_argument || (
-                injected && in.control.injected == 1
-            ),
+            in.control.current.io_argument || (injected && in.control.injected == 1),
         process_argument:
             in.control.current.process_argument ||
-            (
-                injected && in.control.injected == 2
-            )
+            (injected && in.control.injected == 2)
     }
 
     const stage = in.control.injected + 1
@@ -70,11 +60,7 @@ export default function (in: Input): Output {
     }
 
     return advance({
-        state: {
-            ...in,
-            control.current: current,
-            control.injected: stage
-        },
+        state: { ...in, control.current: current, control.injected: stage },
         phase: Phase.Inject,
         count: count
     })

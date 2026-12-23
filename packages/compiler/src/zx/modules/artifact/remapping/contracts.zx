@@ -10,11 +10,7 @@ import type { Expressions } from "core/expression_table/model"
 import type { Symbols } from "core/symbol_table/model"
 import type { Mapping } from "./model"
 
-export type Input = {
-    source: Contracts,
-    types?: Mapping,
-    functions?: Mapping
-}
+export type Input = { source: Contracts, types?: Mapping, functions?: Mapping }
 
 export type Output = Contracts
 
@@ -24,11 +20,7 @@ export default function (in: Input): Output {
     const symbols: Symbols[] = []
     const expressions: Expressions[] = []
 
-    return loop({
-        symbols,
-        expressions,
-        index: 0
-    }, {
+    return loop({ symbols, expressions, index: 0 }, {
         while: current => current.index < source.kinds.length,
         next: current => {
             const index = current.index
@@ -36,18 +28,12 @@ export default function (in: Input): Output {
             const symbol = source.symbols[index]
 
             const symbol_types = match {
-                types.is_not_null => ids({
-                    values: symbol.types,
-                    mapping: types
-                }),
+                types.is_not_null => ids({ values: symbol.types, mapping: types }),
                 _ => symbol.types.slice()
             }
 
             const expression_types = match {
-                types.is_not_null => ids({
-                    values: expression.types,
-                    mapping: types
-                }),
+                types.is_not_null => ids({ values: expression.types, mapping: types }),
                 _ => expression.types.slice()
             }
 
@@ -59,11 +45,13 @@ export default function (in: Input): Output {
                 _ => null
             }
 
-            current.symbols = current.symbols.push(ownSymbols({
-                source: symbol,
-                types: symbol_types,
-                names: copyNames(symbol.names)
-            })).value
+            current.symbols = current.symbols.push(
+                ownSymbols({
+                    source: symbol,
+                    types: symbol_types,
+                    names: copyNames(symbol.names)
+                })
+            ).value
 
             current.expressions = current.expressions.push(ownExpressions({
                 source: expression,

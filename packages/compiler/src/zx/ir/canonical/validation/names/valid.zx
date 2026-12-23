@@ -25,31 +25,18 @@ export default function (in: Input): Output {
         _ => 0
     }
 
-    return loop({
-        row: 0,
-        valid: true
-    }, {
+    return loop({ row: 0, valid: true }, {
         while: state => state.valid && state.row < length,
         next: state => {
             const row = state.row
-            const name = readName({
-                fields,
-                row
-            })
-            const id: u64 = readType({
-                fields,
-                row
-            })
+            const name = readName({ fields, row })
+            const id: u64 = readType({ fields, row })
             const valid = id < type_count && name.is_not_empty
 
             state.valid = match {
                 !valid => false,
                 kinds.is_not_null && kind(kinds[id]) == Kind.Task => false,
-                _ => !duplicate({
-                    fields,
-                    name,
-                    end: row
-                })
+                _ => !duplicate({ fields, name, end: row })
             }
             state.row += 1
         },

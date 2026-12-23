@@ -6,10 +6,7 @@ import describe from "./operand_shape"
 
 import type { Step } from "./model"
 
-export type Input = {
-    step: Step,
-    original?: u32
-}
+export type Input = { step: Step, original?: u32 }
 
 export type Output = bool
 
@@ -24,10 +21,7 @@ export default function (in: Input): Output {
         return true
     }
 
-    const shape = describe({
-        step: in.step,
-        value: in.original
-    })
+    const shape = describe({ step: in.step, value: in.original })
 
     if (shape.is_null) {
         return false
@@ -50,10 +44,7 @@ export default function (in: Input): Output {
         return kind == Operation.Object && shape.kind == ExpressionsKind.Object
     }
 
-    const value = describe({
-        step: in.step,
-        value: origin
-    })
+    const value = describe({ step: in.step, value: origin })
 
     return value.is_not_null && value.kind == ExpressionsKind.NullValue
 }

@@ -23,17 +23,11 @@ export default function (in: Input): Output {
     }
 
     if (direct_fn.is_null) {
-        const imported = readBinding({
-            imports: in.imports,
-            index: frame.import_index
-        })
+        const imported = readBinding({ imports: in.imports, index: frame.import_index })
 
         if (frame.index == frame.arguments.length) {
             if (imported.intrinsic.is_not_null) {
-                return {
-                    ...in,
-                    phase: Phase.Intrinsic
-                }
+                return { ...in, phase: Phase.Intrinsic }
             }
 
             return finish(in)
@@ -47,21 +41,12 @@ export default function (in: Input): Output {
     }
 
     if (input.is_null) {
-        return invalid({
-            work: in,
-            node: frame.node
-        })
+        return invalid({ work: in, node: frame.node })
     }
 
-    const tables = {
-        base: in.state.types.context.base,
-        delta: in.state.types.delta
-    }
+    const tables = { base: in.state.types.context.base, delta: in.state.types.delta }
 
-    const target = row({
-        tables,
-        id: input
-    })
+    const target = row({ tables, id: input })
 
     const table = target.delta ? tables.delta : tables.base
 
@@ -80,8 +65,5 @@ export default function (in: Input): Output {
 }
 
 function resolveImportedInput(work: Work, index: u64): u32? {
-    return readBinding({
-        imports: work.imports,
-        index
-    }).input_type
+    return readBinding({ imports: work.imports, index }).input_type
 }

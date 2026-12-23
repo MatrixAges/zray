@@ -3,10 +3,7 @@ import { ExpressionsBuiltinName, ExpressionsKind } from "@/printer/model"
 
 import type { State, Node as Output } from "../model"
 
-export type Input = {
-    state: State,
-    parts: string[]
-}
+export type Input = { state: State, parts: string[] }
 
 export default function (in: Input): Output {
     const std_lit = text({
@@ -21,11 +18,7 @@ export default function (in: Input): Output {
         arguments: [std_lit.id]
     })
 
-    const cur = loop({
-        ctx: root.state,
-        id: root.id,
-        pos: 0
-    }, {
+    const cur = loop({ ctx: root.state, id: root.id, pos: 0 }, {
         while: s => s.pos < in.parts.length && s.ctx.valid,
         next: s => {
             const fld = field({
@@ -42,10 +35,6 @@ export default function (in: Input): Output {
 
     return {
         id: cur.id,
-        state: {
-            ...in.state,
-            context: cur.ctx,
-            valid: in.state.valid && cur.ctx.valid
-        }
+        state: { ...in.state, context: cur.ctx, valid: in.state.valid && cur.ctx.valid }
     }
 }

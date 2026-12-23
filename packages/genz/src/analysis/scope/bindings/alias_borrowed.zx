@@ -14,10 +14,7 @@ export type Alias = {
     borrowed: bool
 }
 
-export type Input = {
-    source: Request,
-    aliases?: Active
-}
+export type Input = { source: Request, aliases?: Active }
 
 export type Output = {
     borrowed: bool[],
@@ -53,10 +50,7 @@ export default function (in: Input): Output {
     const symbol_types = source.symbol_types
     const has_match = source.matching.is_not_null
 
-    const candidate = loop({
-        index: 0,
-        found: false
-    }, {
+    const candidate = loop({ index: 0, found: false }, {
         while: state => state.index < count && !state.found,
         next: state => {
             const pos = state.index
@@ -102,10 +96,7 @@ export default function (in: Input): Output {
 
     const empty_names: u8[][] = []
 
-    const copied_names = loop({
-        index: 0,
-        items: empty_names
-    }, {
+    const copied_names = loop({ index: 0, items: empty_names }, {
         while: state => state.index < source.names.length,
         next: state => {
             state.items = state.items.push(source.names[state.index]).value

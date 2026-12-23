@@ -12,10 +12,7 @@ import type { State as PrivateState } from "./private"
 
 export type Input = DeclarationStage
 
-export type Output = {
-    declarations: DeclarationStage,
-    privates: PrivateState
-}
+export type Output = { declarations: DeclarationStage, privates: PrivateState }
 
 export default function (in: Input): Output {
     const lexical = in.prefix.prepared.lexical.lexed.diagnostic
@@ -36,15 +33,9 @@ export default function (in: Input): Output {
     const tokens = in.prefix.prepared.lexical.lexed.tokens
     const idx = in.declarations.control.index
 
-    const tok = tokenAt({
-        prepared: in.prefix.prepared,
-        index: idx
-    })
+    const tok = tokenAt({ prepared: in.prefix.prepared, index: idx })
 
-    const next = tokenAt({
-        prepared: in.prefix.prepared,
-        index: idx + 1
-    })
+    const next = tokenAt({ prepared: in.prefix.prepared, index: idx + 1 })
 
     const is_extern = next.kind == Kind.Identifier &&
         bytes.equals(
@@ -98,8 +89,5 @@ export default function (in: Input): Output {
         enabled
     })
 
-    return {
-        declarations: in,
-        privates
-    }
+    return { declarations: in, privates }
 }

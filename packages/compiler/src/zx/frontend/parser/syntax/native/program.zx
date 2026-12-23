@@ -8,15 +8,9 @@ import type { Program } from "../model"
 import type { Import } from "./imports"
 import type { Name } from "./names"
 
-export type Input = {
-    source: string,
-    program: Program
-}
+export type Input = { source: string, program: Program }
 
-export type Variant = {
-    name: Name,
-    payload?: u64
-}
+export type Variant = { name: Name, payload?: u64 }
 
 export type Declaration = {
     name: Name,
@@ -41,16 +35,9 @@ export enum ContractKind {
     Ensures
 }
 
-export type Contract = {
-    kind: ContractKind,
-    span: Span,
-    predicate: u64
-}
+export type Contract = { kind: ContractKind, span: Span, predicate: u64 }
 
-export type PrivateParameter = {
-    name: Name,
-    value: u64
-}
+export type PrivateParameter = { name: Name, value: u64 }
 
 export type PrivateFunction = {
     name: Name,
@@ -95,10 +82,7 @@ export default function (in: Input): Output {
             _ => null
         }
 
-        const has_payload = member_names.is_not_null && loop({
-            index: 0,
-            found: false
-        }, {
+        const has_payload = member_names.is_not_null && loop({ index: 0, found: false }, {
             while: state => !state.found && state.index < count,
             next: state => {
                 state.found = member_types[first + state.index].is_not_null
@@ -117,10 +101,7 @@ export default function (in: Input): Output {
         }
 
         return {
-            name: {
-                text: encoding.sliceBytes(source, name.start, name.end),
-                span: name
-            },
+            name: { text: encoding.sliceBytes(source, name.start, name.end), span: name },
             span: row.span,
             enumeration: has_payload ? null : member_names,
             tagged_union: variants,
@@ -140,27 +121,23 @@ export default function (in: Input): Output {
         const { name } = row
 
         return {
-            name: {
-                text: encoding.sliceBytes(source, name.start, name.end),
-                span: name
-            },
+            name: { text: encoding.sliceBytes(source, name.start, name.end), span: name },
             ...row.pick("span", "annotation", "value")
         }
     }).value
 
-    const contracts: Contract[] = program.contracts.map(row => ({
-        kind: row.ensures ? ContractKind.Ensures : ContractKind.Requires,
-        span: row.span,
-        predicate: row.predicate
-    })).value
+    const contracts: Contract[] = program.contracts.map(
+        row => ({
+            kind: row.ensures ? ContractKind.Ensures : ContractKind.Requires,
+            span: row.span,
+            predicate: row.predicate
+        })
+    ).value
 
     const private_functions: PrivateFunction[] = program.private_functions.map(row => {
         const empty: PrivateParameter[] = []
 
-        const parameters = loop({
-            index: 0,
-            items: empty
-        }, {
+        const parameters = loop({ index: 0, items: empty }, {
             while: state => state.index < row.parameter_count,
             next: state => {
                 const param =
@@ -169,11 +146,7 @@ export default function (in: Input): Output {
                 state.items = state.items.push({
                     name: {
                         text:
-                            encoding.sliceBytes(
-                                source,
-                                param.name.start,
-                                param.name.end
-                            ),
+                            encoding.sliceBytes(source, param.name.start, param.name.end),
                         span: param.name
                     },
                     value: param.value

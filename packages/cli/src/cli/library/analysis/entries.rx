@@ -22,31 +22,18 @@
         </If>
 
         <Return
-            value={{
-                exports: $in.exports,
-                count: $in.count,
-                index: $in.index + 1
-            }}
+            value={{ exports: $in.exports, count: $in.count, index: $in.index + 1 }}
         />
     </If>
 
     <Call
         fn="export_entry"
-        in={{
-            exports: $in.exports,
-            index: $in.index
-        }}
+        in={{ exports: $in.exports, index: $in.index }}
     />
 
     <Call module="entry" />
 
     <Return
-        value={{
-            ...$in,
-            request: {
-                ...$ctx.entry,
-                index: $in.index
-            }
-        }}
+        value={{ ...$in, request: { ...$ctx.entry, index: $in.index } }}
     />
 </Module>

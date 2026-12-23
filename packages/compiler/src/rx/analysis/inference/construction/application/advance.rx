@@ -11,18 +11,12 @@
     <If on={$in.state.phase == Workflow.Phase.ApplicationRequire}>
         <Call
             fn="../describe_target"
-            in={[
-                $in.request.graph,
-                $in.state.target
-            ]}
+            in={[$in.request.graph, $in.state.target]}
         />
 
         <Call
             fn="../activate"
-            in={{
-                ...$ctx.describe_target,
-                route: $in.state.replay_route
-            }}
+            in={{ ...$ctx.describe_target, route: $in.state.replay_route }}
         />
 
         <If on={$ctx.activate == Activation.Effect.Infer}>
@@ -91,18 +85,11 @@
     <If on={$in.state.phase == Workflow.Phase.ApplicationSource}>
         <Call
             module="apply_effect"
-            in={{
-                request: $in.request,
-                state: $in.state,
-                reply: $in.reply
-            }}
+            in={{ request: $in.request, state: $in.state, reply: $in.reply }}
         />
 
         <Return
-            value={{
-                request: $in.request,
-                ...$ctx.apply_effect
-            }}
+            value={{ request: $in.request, ...$ctx.apply_effect }}
         />
     </If>
 
@@ -120,19 +107,13 @@
         />
 
         <Return
-            value={{
-                request: $in.request,
-                ...$ctx.apply_effect
-            }}
+            value={{ request: $in.request, ...$ctx.apply_effect }}
         />
     </If>
 
     <Call
         fn="../replay"
-        in={{
-            request: $in.request,
-            row: $in.state.app_row
-        }}
+        in={{ request: $in.request, row: $in.state.app_row }}
     />
 
     <If on={$ctx.replay.row == $in.request.names.length}>
@@ -176,10 +157,7 @@
         />
 
         <Return
-            value={{
-                request: $in.request,
-                ...$ctx.apply_effect
-            }}
+            value={{ request: $in.request, ...$ctx.apply_effect }}
         />
     </If>
 

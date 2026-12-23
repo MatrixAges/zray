@@ -44,10 +44,7 @@ export default function (in: Input): Output {
     }
 
     if (in.propagate.or_false) {
-        return {
-            state: in.state,
-            value: in.operand
-        }
+        return { state: in.state, value: in.operand }
     }
 
     const set = construct({
@@ -58,10 +55,7 @@ export default function (in: Input): Output {
             second: 0,
             label: "",
             children: [],
-            fields: {
-                names: [],
-                types: []
-            },
+            fields: { names: [], types: [] },
             names: members
         },
         span: in.span
@@ -75,10 +69,7 @@ export default function (in: Input): Output {
             second: 0,
             label: "",
             children: [],
-            fields: {
-                names: [],
-                types: []
-            },
+            fields: { names: [], types: [] },
             names: []
         },
         span: in.span
@@ -88,10 +79,7 @@ export default function (in: Input): Output {
         error_type.state.local.expressions.types[in.operand]
 
     const result_type = match {
-        payload.is_zero => {
-            state: error_type.state,
-            id: payload
-        },
+        payload.is_zero => { state: error_type.state, id: payload },
         _ => construct({
             state: error_type.state,
             candidate: {
@@ -100,10 +88,7 @@ export default function (in: Input): Output {
                 second: 0,
                 label: "",
                 children: [],
-                fields: {
-                    names: [],
-                    types: []
-                },
+                fields: { names: [], types: [] },
                 names: []
             },
             span: in.span
@@ -111,10 +96,7 @@ export default function (in: Input): Output {
     }
 
     if (result_type.state.diagnostic.message.is_not_empty) {
-        return {
-            state: result_type.state,
-            value: 0
-        }
+        return { state: result_type.state, value: 0 }
     }
 
     const tuple = construct({
@@ -124,42 +106,26 @@ export default function (in: Input): Output {
             first: 0,
             second: 0,
             label: "",
-            children: [
-                error_type.id,
-                result_type.id
-            ],
-            fields: {
-                names: [],
-                types: []
-            },
+            children: [error_type.id, result_type.id],
+            fields: { names: [], types: [] },
             names: []
         },
         span: in.span
     })
 
     if (tuple.state.diagnostic.message.is_not_empty) {
-        return {
-            state: tuple.state,
-            value: 0
-        }
+        return { state: tuple.state, value: 0 }
     }
 
     const result = append({
         table: tuple.state.local.expressions,
-        metadata: {
-            type_id: tuple.id,
-            span_start: in.span.start,
-            span_end: in.span.end
-        },
+        metadata: { type_id: tuple.id, span_start: in.span.start, span_end: in.span.end },
         kind: ValueKind.Capture,
         value: in.operand
     })
 
     return {
-        state: {
-            ...tuple.state,
-            local.expressions: result.table
-        },
+        state: { ...tuple.state, local.expressions: result.table },
         value: result.id
     }
 }

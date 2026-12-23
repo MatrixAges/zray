@@ -4,17 +4,11 @@ import { Representation } from "@/ast/builder/types"
 import type { EmitState } from "@/analysis/lower_state/emit"
 import type { RowLayout as Input } from "./model"
 
-export type Output = {
-    emit: EmitState,
-    value: u32
-}
+export type Output = { emit: EmitState, value: u32 }
 
 export default function (in: Input): Output {
     if (!in.represented) {
-        return {
-            emit: in.emit,
-            value: 0
-        }
+        return { emit: in.emit, value: 0 }
     }
 
     const res = emitMaterialize({
@@ -23,8 +17,5 @@ export default function (in: Input): Output {
         representation: Representation.StateType
     })
 
-    return {
-        emit: res.state,
-        value: res.id
-    }
+    return { emit: res.state, value: res.id }
 }

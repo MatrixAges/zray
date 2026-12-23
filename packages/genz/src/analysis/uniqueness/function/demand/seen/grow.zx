@@ -12,19 +12,13 @@ export default function (in: Input): Output {
 
     const keys: u64[] = bytes.repeat(capacity, 0).map(byte => empty_key).value
 
-    return loop({
-        keys,
-        index: 0
-    }, {
+    return loop({ keys, index: 0 }, {
         while: state => state.index < in.length,
         next: state => {
             const key = in[state.index]
 
             if (key != empty_key) {
-                const target = position({
-                    keys: state.keys,
-                    key
-                })
+                const target = position({ keys: state.keys, key })
 
                 state.keys = state.keys.with(target.index, key)
             }

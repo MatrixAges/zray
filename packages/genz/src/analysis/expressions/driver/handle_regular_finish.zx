@@ -30,11 +30,7 @@ export type Input = {
     expression?: u32
 }
 
-export type Output = {
-    lower: LowerState,
-    frames: FrameStack,
-    next: NextAction
-}
+export type Output = { lower: LowerState, frames: FrameStack, next: NextAction }
 
 export default function (in: Input): Output {
     const with_fin = applyRegularFinishEffects({
@@ -47,10 +43,7 @@ export default function (in: Input): Output {
     const lg = in.loop_guard
 
     const after_loop = match {
-        lg.is_not_null => deinitLoopGuard({
-            lower: with_fin,
-            guard: lg
-        }),
+        lg.is_not_null => deinitLoopGuard({ lower: with_fin, guard: lg }),
         _ => with_fin
     }
 
@@ -74,10 +67,7 @@ export default function (in: Input): Output {
 
     if (ts.is_not_null) {
         return {
-            lower: markCapturesUsed({
-                lower: restored_lower,
-                captures: ts.captures
-            }),
+            lower: markCapturesUsed({ lower: restored_lower, captures: ts.captures }),
             frames: in.frames,
             next: NextAction.ReturnOutcome({
                 kind: OutcomeKind.TaskStarted,

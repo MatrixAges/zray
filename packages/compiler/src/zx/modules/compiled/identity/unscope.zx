@@ -15,11 +15,7 @@ export type Output = {
 export default function (in: Input): Output {
     const zero: u64 = 0
 
-    const scan = loop({
-        offset: zero,
-        display_prefix: "",
-        more: true
-    }, {
+    const scan = loop({ offset: zero, display_prefix: "", more: true }, {
         while: st =>
             st.more &&
             bytes.startsWithText(in.bytes, st.offset, library_scope_prefix),

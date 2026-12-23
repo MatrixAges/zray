@@ -4,10 +4,7 @@
     <Type from="@/analysis/lower_state/emit" as="Emit" />
 
     <Args
-        in={{
-            emit: Emit.EmitState,
-            cursor: Argument.TupleCursor
-        }}
+        in={{ emit: Emit.EmitState, cursor: Argument.TupleCursor }}
         out={Argument.Outcome}
     />
 
@@ -19,9 +16,7 @@
                     mode: Borrow.Mode.Auto,
                     id: $in.cursor.source.items[$in.cursor.index]
                 },
-                pending: {
-                    tuple: $in.cursor
-                }
+                pending: { tuple: $in.cursor }
             }}
         />
 
@@ -32,17 +27,11 @@
 
             <Call
                 fn="tuple_result"
-                in={[
-                    $ctx.build.value,
-                    $ctx.tuple_layout.parts
-                ]}
+                in={[$ctx.build.value, $ctx.tuple_layout.parts]}
             />
 
             <Return
-                value={{
-                    emit: $ctx.build.emit,
-                    value: $ctx.tuple_result
-                }}
+                value={{ emit: $ctx.build.emit, value: $ctx.tuple_result }}
             />
         </Else>
     </If>

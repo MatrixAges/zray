@@ -12,10 +12,7 @@ export default function (in: Input): Output {
         environment: in.forward.environment,
         forward: {
             ...in.forward.omit("ownership", "environment"),
-            ownership: {
-                ...in.forward.ownership,
-                types: in.shape.types
-            },
+            ownership: { ...in.forward.ownership, types: in.shape.types },
             functions: {
                 ...in.native_signatures.pick("input_types", "output_types"),
                 stores: in.function_stores

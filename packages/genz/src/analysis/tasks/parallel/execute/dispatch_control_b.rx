@@ -5,19 +5,12 @@
 
     <Call
         fn="model.header"
-        in={{
-            ...$in.expressions.pick("kinds", "types"),
-            id: $in.id
-        }}
+        in={{ ...$in.expressions.pick("kinds", "types"), id: $in.id }}
     />
 
     <Call
         fn="@/analysis/types/lowering/type_expression"
-        in={{
-            state: $in.emit,
-            type_id: $ctx.header.type_id,
-            iteration: false
-        }}
+        in={{ state: $in.emit, type_id: $ctx.header.type_id, iteration: false }}
     />
 
     <If on={$ctx.header.kind == Parallel.ExpressionKind.Capture}>
@@ -25,10 +18,7 @@
             fn="@/analysis/capture/lower"
             in={{
                 emit: $ctx.type_expression.state,
-                ...$in.pick(
-                    "id",
-                    "types"
-                ),
+                ...$in.pick("id", "types"),
                 expressions: $in.expressions.pick("types", "lhs"),
                 by_value: false
             }}
@@ -57,12 +47,7 @@
                 emit: $ctx.type_expression.state,
                 uses_context: false,
                 uses_io: false,
-                work: {
-                    task: {
-                        task: $in.id,
-                        concurrent: false
-                    }
-                }
+                work: { task: { task: $in.id, concurrent: false } }
             }}
         />
     </If>
@@ -111,10 +96,7 @@
         <Call
             fn="source"
             in={[
-                {
-                    ...$in.omit("emit"),
-                    emit: $ctx.type_expression.state
-                },
+                { ...$in.omit("emit"), emit: $ctx.type_expression.state },
                 $ctx.header.type_id
             ]}
         />
@@ -125,10 +107,6 @@
     </If>
 
     <Return
-        value={{
-            emit: $ctx.type_expression.state,
-            uses_context: false,
-            uses_io: false
-        }}
+        value={{ emit: $ctx.type_expression.state, uses_context: false, uses_io: false }}
     />
 </Module>

@@ -15,10 +15,7 @@ export type Input = {
 export default function (in: Input): Output {
     const outputs: u32[] = []
 
-    const lists = loop({
-        outputs,
-        index: 0
-    }, {
+    const lists = loop({ outputs, index: 0 }, {
         while: state => in.external && !in.text &&
             state.index < (in.program
                 .counts[
@@ -51,10 +48,7 @@ export default function (in: Input): Output {
         index: 0
     }
 
-    const loop_scope = {
-        row: in,
-        lists
-    }
+    const loop_scope = { row: in, lists }
 
     return loop(loop_initial, {
         while: state => state.index < loop_scope.row.size,

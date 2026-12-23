@@ -4,38 +4,25 @@
 
     <Args
         in={Model.Request}
-        out={{
-            valid: bool,
-            diagnostic?: Semantic.Diagnostic
-        }}
+        out={{ valid: bool, diagnostic?: Semantic.Diagnostic }}
     />
 
     <Call fn="resolved/constants" in={$in} />
 
     <If on={!$ctx.constants}>
         <Return
-            value={{
-                valid: false,
-                diagnostic: null
-            }}
+            value={{ valid: false, diagnostic: null }}
         />
     </If>
 
     <Call
         fn="@/zx/ir/canonical/validation/structure/functions"
-        in={{
-            functions: $in.functions,
-            maximum_count: $in.maximum_count,
-            verified: 0
-        }}
+        in={{ functions: $in.functions, maximum_count: $in.maximum_count, verified: 0 }}
     />
 
     <If on={!$ctx.functions}>
         <Return
-            value={{
-                valid: false,
-                diagnostic: null
-            }}
+            value={{ valid: false, diagnostic: null }}
         />
     </If>
 
@@ -43,10 +30,7 @@
 
     <If on={!$ctx.aliases}>
         <Return
-            value={{
-                valid: false,
-                diagnostic: null
-            }}
+            value={{ valid: false, diagnostic: null }}
         />
     </If>
 
@@ -54,10 +38,7 @@
 
     <If on={!$ctx.bindings}>
         <Return
-            value={{
-                valid: false,
-                diagnostic: null
-            }}
+            value={{ valid: false, diagnostic: null }}
         />
     </If>
 

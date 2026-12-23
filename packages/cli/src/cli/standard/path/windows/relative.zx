@@ -14,25 +14,10 @@ export type Output = string
 export default function (in: Input): Output {
     const [base, target] = in
 
-    const from = resolveAgainst([
-        base,
-        base
-    ])
-
-    const to = resolveAgainst([
-        base,
-        target
-    ])
-
-    const from_root = root([
-        from,
-        true
-    ])
-
-    const to_root = root([
-        to,
-        true
-    ])
+    const from = resolveAgainst([base, base])
+    const to = resolveAgainst([base, target])
+    const from_root = root([from, true])
+    const to_root = root([to, true])
 
     if (from_root.kind != to_root.kind) {
         return to
@@ -41,10 +26,7 @@ export default function (in: Input): Output {
     const device_root =
         to_root.kind == Kind.Device && (to.length == 3 || from.length == 3)
 
-    if (device_root || !sameVolume([
-        from_root,
-        to_root
-    ])) {
+    if (device_root || !sameVolume([from_root, to_root])) {
         return to
     }
 
@@ -52,10 +34,7 @@ export default function (in: Input): Output {
         from == "." => [from],
         _ => append([
             [],
-            {
-                path: from,
-                root: from_root
-            },
+            { path: from, root: from_root },
             true,
             false
         ])
@@ -65,10 +44,7 @@ export default function (in: Input): Output {
         to == "." => [to],
         _ => append([
             [],
-            {
-                path: to,
-                root: to_root
-            },
+            { path: to, root: to_root },
             true,
             false
         ])
@@ -90,10 +66,7 @@ export default function (in: Input): Output {
 
     const empty: string[] = []
 
-    const parents = loop({
-        items: empty,
-        index: common
-    }, {
+    const parents = loop({ items: empty, index: common }, {
         while: state => state.index < left.length,
         next: state => {
             state.items = state.items.push("..").value

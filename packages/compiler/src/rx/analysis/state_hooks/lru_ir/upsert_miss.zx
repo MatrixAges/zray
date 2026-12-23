@@ -21,15 +21,9 @@ import pushOrder from "./push_order"
 import type { Expressions } from "core/expression_table/model"
 import type { Input as LruSpec } from "./model"
 
-export type Input = {
-    table: Expressions,
-    spec: LruSpec
-}
+export type Input = { table: Expressions, spec: LruSpec }
 
-export type Output = {
-    table: Expressions,
-    id: u32
-}
+export type Output = { table: Expressions, id: u32 }
 
 export default function (in: Input): Output {
     const { spec } = in
@@ -68,10 +62,7 @@ function buildEvictInsert(
     table: Expressions,
     spec: LruSpec,
     st_id: u32
-): {
-    table: Expressions,
-    id: u32
-} {
+): { table: Expressions, id: u32 } {
     const empty_u: u32[] = []
     const ord_e = fldNode(table, { target: st_id, index: 1, type_id: spec.order_type })
     const zero = intLit(ord_e.table, 0)
@@ -113,11 +104,7 @@ function buildEvictInsert(
 
     const e_opt: u32? = e_after_del.id
 
-    const e_final = emitMapSet({
-        table: e_after_del.table,
-        spec,
-        unique_map_opt: e_opt
-    })
+    const e_final = emitMapSet({ table: e_after_del.table, spec, unique_map_opt: e_opt })
 
     const ord_s = fldNode(
         e_final.table,
@@ -164,18 +151,11 @@ function buildGrowInsert(
     table: Expressions,
     spec: LruSpec,
     st_id: u32
-): {
-    table: Expressions,
-    id: u32
-} {
+): { table: Expressions, id: u32 } {
     const empty_u: u32[] = []
     const no_u: u32? = null
 
-    const e_final = emitMapSet({
-        table,
-        spec,
-        unique_map_opt: no_u
-    })
+    const e_final = emitMapSet({ table, spec, unique_map_opt: no_u })
 
     const ord_g = fldNode(
         e_final.table,
@@ -207,10 +187,11 @@ function buildGrowInsert(
     })
 }
 
-function refNode(table: Expressions, sym_id: u32, type_id: u32): {
+function refNode(
     table: Expressions,
-    id: u32
-} {
+    sym_id: u32,
+    type_id: u32
+): { table: Expressions, id: u32 } {
     return valueExpr({
         table,
         metadata: { type_id, span_start: 0, span_end: 0 },

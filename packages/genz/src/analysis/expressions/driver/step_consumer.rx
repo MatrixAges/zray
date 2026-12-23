@@ -14,21 +14,14 @@
             simd_work?: SIMD.Work,
             simd_value?: u32
         }}
-        out={{
-            emit: Emit.EmitState,
-            consumer?: Consumer.Outcome,
-            simd_work?: SIMD.Work
-        }}
+        out={{ emit: Emit.EmitState, consumer?: Consumer.Outcome, simd_work?: SIMD.Work }}
     />
 
     <Call fn="snapshot/lower" in={$in.emit.lower} />
 
     <Call
         fn="snapshot/consumer_facts"
-        in={[
-            $ctx.lower,
-            $in.body
-        ]}
+        in={[$ctx.lower, $in.body]}
     />
 
     <If on={$in.simd_work.is_not_null && $in.simd_value.is_not_null}>
@@ -43,10 +36,7 @@
                     resolved: $in.resolved
                 },
                 host: null,
-                receipt: {
-                    work: $in.simd_work,
-                    value: $in.simd_value
-                }
+                receipt: { work: $in.simd_work, value: $in.simd_value }
             }}
         />
 

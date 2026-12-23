@@ -71,22 +71,17 @@ export default function (in: Input): Output {
     const memset_call = builtin({
         state: mutable_slice.state,
         name: ExpressionsBuiltinName.Memset,
-        arguments: [mutable_slice.id, lowered[1]]
+        arguments: [
+            mutable_slice.id,
+            lowered[1]
+        ]
     })
 
-    return {
-        state: memset_call.state,
-        root: memset_call.id,
-        uses_allocator: false
-    }
+    return { state: memset_call.state, root: memset_call.id, uses_allocator: false }
 }
 
 function compileError(state: State, message: string): Output {
-    const str_node = text({
-        state,
-        kind: ExpressionsKind.String,
-        value: message.bytes
-    })
+    const str_node = text({ state, kind: ExpressionsKind.String, value: message.bytes })
 
     const err_node = builtin({
         state: str_node.state,
@@ -94,11 +89,7 @@ function compileError(state: State, message: string): Output {
         arguments: [str_node.id]
     })
 
-    return {
-        state: err_node.state,
-        root: err_node.id,
-        uses_allocator: false
-    }
+    return { state: err_node.state, root: err_node.id, uses_allocator: false }
 }
 
 function lowerAlloc(req: DomainInput): Output {
@@ -217,10 +208,7 @@ function lowerWrite(req: DomainInput): Output {
         right: slice_len.id
     })
 
-    const err_val = errorValue({
-        state: oob_cond.state,
-        value: "IndexOutOfBounds".bytes
-    })
+    const err_val = errorValue({ state: oob_cond.state, value: "IndexOutOfBounds".bytes })
 
     const mutable_slice = builtin({
         state: err_val.state,

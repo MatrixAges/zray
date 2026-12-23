@@ -5,11 +5,7 @@ import { appendValues } from "../../ast/fields"
 
 import type { State, Node as Output } from "./model"
 
-export type Input = {
-    state: State,
-    names: u8[][],
-    values: u32[]
-}
+export type Input = { state: State, names: u8[][], values: u32[] }
 
 export default function (in: Input): Output {
     const state = in.state
@@ -17,9 +13,7 @@ export default function (in: Input): Output {
     const value = object({
         state: state.context,
         type_expr: null,
-        first: integers.narrow(
-            state.source.bases.field_base + state.fields.name.length
-        ),
+        first: integers.narrow(state.source.bases.field_base + state.fields.name.length),
         count: integers.narrow(in.names.length)
     })
 

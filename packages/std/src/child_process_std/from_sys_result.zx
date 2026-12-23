@@ -10,10 +10,10 @@ export type Input = SysResult
 export type Output = Result
 
 export default function fromSysResult(in: Input): Output {
-    const kind = match {
-        in.kind == SysTerminationKind.Exited => TerminationKind.Exited,
-        in.kind == SysTerminationKind.Signal => TerminationKind.Signal,
-        in.kind == SysTerminationKind.Stopped => TerminationKind.Stopped,
+    const kind = match in.kind {
+        SysTerminationKind.Exited => TerminationKind.Exited,
+        SysTerminationKind.Signal => TerminationKind.Signal,
+        SysTerminationKind.Stopped => TerminationKind.Stopped,
         _ => TerminationKind.Unknown
     }
 

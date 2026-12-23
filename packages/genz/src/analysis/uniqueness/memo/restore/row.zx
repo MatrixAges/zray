@@ -16,10 +16,7 @@ export type Input = {
     collect: bool
 }
 
-export type Decoded = {
-    end: u64,
-    updates: Cell[]
-}
+export type Decoded = { end: u64, updates: Cell[] }
 
 export type Output = Decoded?
 
@@ -37,21 +34,14 @@ export default function (in: Input): Output {
     }
 
     if (!in.collect) {
-        return {
-            end,
-            updates: in.updates
-        }
+        return { end, updates: in.updates }
     }
 
     const modulus: u64 = output_level_modulus
 
     const { source, row, output } = in
 
-    const updates = loop({
-        updates: in.updates,
-        column: 0,
-        offset: first
-    }, {
+    const updates = loop({ updates: in.updates, column: 0, offset: first }, {
         while: state => state.column < length,
         next: state => {
             const encoded: u64 = source[state.offset]
@@ -80,8 +70,5 @@ export default function (in: Input): Output {
         return: state => state.updates
     })
 
-    return {
-        end,
-        updates
-    }
+    return { end, updates }
 }

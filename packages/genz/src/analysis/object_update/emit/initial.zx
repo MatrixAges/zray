@@ -8,44 +8,23 @@ export type Input = Update.Pick("emit", "selected", "in_place") & {
     value: u32
 }
 
-export type Output = {
-    emit: EmitState,
-    initial: Initial
-}
+export type Output = { emit: EmitState, initial: Initial }
 
 export default function (in: Input): Output {
     const boxes = in.boxes
     const in_place = boxes.is_not_null && in.in_place && boxes.boxed.is_null
 
     if (in_place) {
-        return {
-            emit: in.emit,
-            initial: {
-                root: 0,
-                span: 0
-            }
-        }
+        return { emit: in.emit, initial: { root: 0, span: 0 } }
     }
 
     const value = in.value
 
     if (in.selected) {
-        return {
-            emit: in.emit,
-            initial: {
-                root: value,
-                span: 0
-            }
-        }
+        return { emit: in.emit, initial: { root: value, span: 0 } }
     }
 
-    const bound = bind({
-        emit: in.emit,
-        value
-    })
+    const bound = bind({ emit: in.emit, value })
 
-    return {
-        emit: bound.emit,
-        initial: bound.pick("root", "span")
-    }
+    return { emit: bound.emit, initial: bound.pick("root", "span") }
 }

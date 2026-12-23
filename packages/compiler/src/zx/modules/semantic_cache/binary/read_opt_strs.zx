@@ -5,27 +5,17 @@ import type { Stream } from "./model"
 
 export type Input = Stream
 
-export type Output = {
-    stream: Stream,
-    values: string?[]
-}
+export type Output = { stream: Stream, values: string?[] }
 
 export default function (in: Input): Output {
     const empty: string?[] = []
     const flags = readBools(in)
 
     if (!flags.stream.valid) {
-        return {
-            stream: flags.stream,
-            values: empty
-        }
+        return { stream: flags.stream, values: empty }
     }
 
-    return loop({
-        index: 0,
-        stream: flags.stream,
-        items: empty
-    }, {
+    return loop({ index: 0, stream: flags.stream, items: empty }, {
         while: state => state.stream.valid && state.index < flags.values.length,
         next: state => {
             if (flags.values[state.index]) {

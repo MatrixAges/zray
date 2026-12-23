@@ -8,38 +8,24 @@
             program: Driver.ProgramContext,
             body: Driver.ActiveBody
         }}
-        out={{
-            emit: Emit.EmitState,
-            repr_depth: u64
-        }}
+        out={{ emit: Emit.EmitState, repr_depth: u64 }}
     />
 
     <Call fn="snapshot/lower" in={$in.emit.lower} />
 
     <Call
         fn="snapshot/represent_facts"
-        in={[
-            $ctx.lower,
-            $in.program,
-            $in.body
-        ]}
+        in={[$ctx.lower, $in.program, $in.body]}
     />
 
     <Call
         module="@/analysis/state/entry/emit/execute"
-        in={{
-            state: $in.emit,
-            facts: $ctx.represent_facts
-        }}
+        in={{ state: $in.emit, facts: $ctx.represent_facts }}
     />
 
     <Call
         fn="loop_guard/apply_represented_cache"
-        in={[
-            $ctx.execute.state.lower,
-            $ctx.execute.slots,
-            $ctx.execute.values
-        ]}
+        in={[$ctx.execute.state.lower, $ctx.execute.slots, $ctx.execute.values]}
     />
 
     <Return

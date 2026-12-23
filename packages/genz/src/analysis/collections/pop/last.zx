@@ -4,10 +4,7 @@ import { ExpressionsBinaryOperator as Op } from "@/printer/model"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const one = integer({
-        state: in.state.context,
-        value: 1
-    })
+    const one = integer({ state: in.state.context, value: 1 })
 
     const last = binary({
         state: one.state,
@@ -16,9 +13,5 @@ export default function (in: Input): Output {
         right: one.id
     })
 
-    return {
-        ...in,
-        state.context: last.state,
-        last: last.id
-    }
+    return { ...in, state.context: last.state, last: last.id }
 }

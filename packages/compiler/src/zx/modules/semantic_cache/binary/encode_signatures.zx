@@ -9,10 +9,7 @@ import writeStrings from "./write_strings"
 import type { Table } from "core/signature_table/model"
 import type { Chunk } from "./model"
 
-export type Input = {
-    into: Chunk,
-    signatures: Table
-}
+export type Input = { into: Chunk, signatures: Table }
 
 export type Output = Chunk
 
@@ -35,75 +32,26 @@ export default function (in: Input): Output {
 
     const cols0 = in.into.cols
         .push(bytes.encodeU32sLe(signatures.input_types)).value
-        .push(
-            bytes.encodeU32sLe(
-                signatures.output_types
-            )
-        ).value
-        .push(
-            own_bytes
-        ).value
-        .push(
-            bytes.encodeU32sLe(
-                ext.modules
-            )
-        ).value
-        .push(
-            ext.allocators.map(
-                v => (v ? one : zero)
-            ).value
-        ).value
-        .push(
-            ext.io.map(v => (v ? one : zero)).value
-        ).value
-        .push(
-            ext.process.map(
-                v => (v ? one : zero)
-            ).value
-        ).value
-        .push(
-            ext.tuples.map(
-                v => (v ? one : zero)
-            ).value
-        ).value
-        .push(
-            ext.fallible.map(
-                v => (v ? one : zero)
-            ).value
-        ).value
-        .push(
-            ext.concurrent.map(
-                v => (v ? one : zero)
-            ).value
-        ).value
+        .push(bytes.encodeU32sLe(signatures.output_types)).value
+        .push(own_bytes).value
+        .push(bytes.encodeU32sLe(ext.modules)).value
+        .push(ext.allocators.map(v => (v ? one : zero)).value).value
+        .push(ext.io.map(v => (v ? one : zero)).value).value
+        .push(ext.process.map(v => (v ? one : zero)).value).value
+        .push(ext.tuples.map(v => (v ? one : zero)).value).value
+        .push(ext.fallible.map(v => (v ? one : zero)).value).value
+        .push(ext.concurrent.map(v => (v ? one : zero)).value).value
 
     const c1 = writeStrings({
-        into: {
-            meta: in.into.meta,
-            strings: in.into.strings,
-            cols: cols0
-        },
+        into: { meta: in.into.meta, strings: in.into.strings, cols: cols0 },
         values: signatures.files
     })
 
-    const c2 = writeOptU32s({
-        into: c1,
-        values: signatures.externals
-    })
+    const c2 = writeOptU32s({ into: c1, values: signatures.externals })
+    const c3 = writeStringLists({ into: c2, values: ext.members })
+    const c4 = writeOptStrings({ into: c3, values: ext.exports })
 
-    const c3 = writeStringLists({
-        into: c2,
-        values: ext.members
-    })
-
-    const c4 = writeOptStrings({
-        into: c3,
-        values: ext.exports
-    })
-
-    const input_flags: u8[] = ext.inputs.map(
-        v => (v.is_null ? zero : one)
-    ).value
+    const input_flags: u8[] = ext.inputs.map(v => (v.is_null ? zero : one)).value
 
     const c5_init: Chunk = {
         meta: c4.meta,
@@ -111,19 +59,13 @@ export default function (in: Input): Output {
         cols: c4.cols.push(input_flags).value
     }
 
-    const c5 = loop({
-        index: 0,
-        chunk: c5_init
-    }, {
+    const c5 = loop({ index: 0, chunk: c5_init }, {
         while: state => state.index < ext.inputs.length,
         next: state => {
             const row = ext.inputs[state.index]
 
             if (row.is_not_null) {
-                state.chunk = writeOptStrings({
-                    into: state.chunk,
-                    values: row
-                })
+                state.chunk = writeOptStrings({ into: state.chunk, values: row })
             }
 
             state.index += 1
@@ -131,9 +73,7 @@ export default function (in: Input): Output {
         return: state => state.chunk
     })
 
-    const error_flags: u8[] = ext.errors.map(
-        v => (v.is_null ? zero : one)
-    ).value
+    const error_flags: u8[] = ext.errors.map(v => (v.is_null ? zero : one)).value
 
     const c6_init: Chunk = {
         meta: c5.meta,
@@ -141,19 +81,13 @@ export default function (in: Input): Output {
         cols: c5.cols.push(error_flags).value
     }
 
-    return loop({
-        index: 0,
-        chunk: c6_init
-    }, {
+    return loop({ index: 0, chunk: c6_init }, {
         while: state => state.index < ext.errors.length,
         next: state => {
             const row = ext.errors[state.index]
 
             if (row.is_not_null) {
-                state.chunk = writeStrings({
-                    into: state.chunk,
-                    values: row
-                })
+                state.chunk = writeStrings({ into: state.chunk, values: row })
             }
 
             state.index += 1

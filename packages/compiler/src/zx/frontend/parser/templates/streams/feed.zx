@@ -4,20 +4,14 @@ import appendTokenIds from "../boundary/append_token_ids"
 
 import type { State } from "./model"
 
-export type Input = {
-    state: State,
-    byte: u8
-}
+export type Input = { state: State, byte: u8 }
 
 export type Output = State
 
 export default function (in: Input): Output {
     const previous = in.state.active.lexer.tokens.length
 
-    const lexer = tick({
-        state: in.state.active.lexer,
-        byte: in.byte
-    })
+    const lexer = tick({ state: in.state.active.lexer, byte: in.byte })
 
     const token_templates = appendTokenIds({
         ids: in.state.active.token_templates,
@@ -32,8 +26,5 @@ export default function (in: Input): Output {
         token_templates: token_templates
     }
 
-    return {
-        ...in.state,
-        active
-    }
+    return { ...in.state, active }
 }

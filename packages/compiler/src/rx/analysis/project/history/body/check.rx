@@ -15,89 +15,61 @@
 
         <If on={!$ctx.inputs}>
             <Return
-                value={{
-                    admitted: false
-                }}
+                value={{ admitted: false }}
             />
         </If>
 
         <Call
             fn="../source"
-            in={[
-                $in.sources,
-                0
-            ]}
+            in={[$in.sources, 0]}
         />
 
         <If on={$ctx.source.is_null}>
             <Return
-                value={{
-                    admitted: false
-                }}
+                value={{ admitted: false }}
             />
         </If>
 
         <If on={$ctx.source == $in.sources.current.paths.count}>
             <Return
-                value={{
-                    admitted: true
-                }}
+                value={{ admitted: true }}
             />
         </If>
 
         <Return
-            value={{
-                admitted: false,
-                next_row: $ctx.source
-            }}
+            value={{ admitted: false, next_row: $ctx.source }}
         />
     </If>
 
     <Call
         fn="header"
-        in={[
-            $in.sources,
-            $in.row,
-            $in.opening
-        ]}
+        in={[$in.sources, $in.row, $in.opening]}
     />
 
     <If on={!$ctx.header}>
         <Return
-            value={{
-                admitted: false
-            }}
+            value={{ admitted: false }}
         />
     </If>
 
     <Call
         fn="../source"
-        in={[
-            $in.sources,
-            $in.row + 1
-        ]}
+        in={[$in.sources, $in.row + 1]}
     />
 
     <If on={$ctx.source.is_null}>
         <Return
-            value={{
-                admitted: false
-            }}
+            value={{ admitted: false }}
         />
     </If>
 
     <If on={$ctx.source == $in.sources.current.paths.count}>
         <Return
-            value={{
-                admitted: true
-            }}
+            value={{ admitted: true }}
         />
     </If>
 
     <Return
-        value={{
-            admitted: false,
-            next_row: $ctx.source
-        }}
+        value={{ admitted: false, next_row: $ctx.source }}
     />
 </Module>

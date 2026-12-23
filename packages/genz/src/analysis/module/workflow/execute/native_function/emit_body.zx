@@ -17,23 +17,14 @@ import type { CallState, ExternalInput } from "@/analysis/external"
 import type { AstState } from "@/ast/builder/state"
 import type { BodyOutput as Output, CallSpec } from "./workflow"
 
-export type Input = {
-    ast: AstState,
-    source: CallSpec
-}
+export type Input = { ast: AstState, source: CallSpec }
 
 export default function (in: Input): Output {
     const bases = astOrigin(in.ast)
 
-    const definition: ExternalInput = {
-        ...in.source,
-        bases
-    }
+    const definition: ExternalInput = { ...in.source, bases }
 
-    const root = identifier({
-        state: initialize(bases),
-        name: definition.native
-    })
+    const root = identifier({ state: initialize(bases), name: definition.native })
 
     const target = targetFunction({
         state: root.state,
@@ -41,10 +32,7 @@ export default function (in: Input): Output {
         path: definition.member
     })
 
-    const allocator = identifier({
-        state: target.state,
-        name: allocator_name.bytes
-    })
+    const allocator = identifier({ state: target.state, name: allocator_name.bytes })
 
     const scalar = kind(definition.input_kind) == Kind.Scalar
     const empty_tuple = definition.expand_tuple && definition.input_count.is_zero
@@ -66,10 +54,7 @@ export default function (in: Input): Output {
     if (!finished.valid) {
         return {
             ast: in.ast,
-            body_span: {
-                start: 0,
-                len: 0
-            },
+            body_span: { start: 0, len: 0 },
             uses_allocator: finished.uses_allocator,
             valid: false
         }

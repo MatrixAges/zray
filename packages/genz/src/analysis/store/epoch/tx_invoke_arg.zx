@@ -25,10 +25,7 @@ export type Input = {
     av_id: u32
 }
 
-export type Output = {
-    state: State,
-    cur_t: u32
-}
+export type Output = { state: State, cur_t: u32 }
 
 export default function (in: Input): Output {
     const ti_arg = builtin({
@@ -37,17 +34,8 @@ export default function (in: Input): Output {
         arguments: [in.arg_t]
     })
 
-    const l_str = text({
-        state: ti_arg.state,
-        kind: K.EnumLiteral,
-        value: "struct"
-    })
-
-    const ti_arg_str = field({
-        state: l_str.state,
-        target: ti_arg.id,
-        name: "struct"
-    })
+    const l_str = text({ state: ti_arg.state, kind: K.EnumLiteral, value: "struct" })
+    const ti_arg_str = field({ state: l_str.state, target: ti_arg.id, name: "struct" })
 
     const fnames = field({
         state: ti_arg_str.state,
@@ -55,40 +43,22 @@ export default function (in: Input): Output {
         name: "field_names"
     })
 
-    const fn0 = subscript({
-        state: fnames.state,
-        target: fnames.id,
-        index: in.zero
-    })
-
-    const fn1 = subscript({
-        state: fn0.state,
-        target: fnames.id,
-        index: in.one
-    })
+    const fn0 = subscript({ state: fnames.state, target: fnames.id, index: in.zero })
+    const fn1 = subscript({ state: fn0.state, target: fnames.id, index: in.one })
 
     const f0 = builtin({
         state: fn1.state,
         name: Builtin.Field,
-        arguments: [
-            in.av_id,
-            fn0.id
-        ]
+        arguments: [in.av_id, fn0.id]
     })
 
     const f1 = builtin({
         state: f0.state,
         name: Builtin.Field,
-        arguments: [
-            in.av_id,
-            fn1.id
-        ]
+        arguments: [in.av_id, fn1.id]
     })
 
-    const ct_has_p = comptime({
-        state: f1.state,
-        value: in.has_p
-    })
+    const ct_has_p = comptime({ state: f1.state, value: in.has_p })
 
     const cur_t = builtin({
         state: ct_has_p.state,
@@ -117,10 +87,7 @@ export default function (in: Input): Output {
         right: is_str.id
     })
 
-    const ct_wrap = comptime({
-        state: wrap_cond.state,
-        value: wrap_cond.id
-    })
+    const ct_wrap = comptime({ state: wrap_cond.state, value: wrap_cond.id })
 
     const sc_hp = open(in.state.statements)
 
@@ -132,26 +99,11 @@ export default function (in: Input): Output {
         mutable: true
     })
 
-    const hp1 = assignment({
-        state: hp0,
-        target: f0.id,
-        value: in.cur_id
-    })
-
-    const hp2 = assignment({
-        state: hp1,
-        target: f1.id,
-        value: in.pay_id
-    })
+    const hp1 = assignment({ state: hp0, target: f0.id, value: in.cur_id })
+    const hp2 = assignment({ state: hp1, target: f1.id, value: in.pay_id })
 
     const b_hp = branch({
-        scope: {
-            ...sc_hp,
-            state: result({
-                state: hp2,
-                value: in.av_id
-            })
-        },
+        scope: { ...sc_hp, state: result({ state: hp2, value: in.av_id }) },
         condition: ct_has_p.id
     })
 
@@ -165,20 +117,10 @@ export default function (in: Input): Output {
         mutable: true
     })
 
-    const w1 = assignment({
-        state: w0,
-        target: f0.id,
-        value: in.cur_id
-    })
+    const w1 = assignment({ state: w0, target: f0.id, value: in.cur_id })
 
     const b_wrap = branch({
-        scope: {
-            ...sc_wrap,
-            state: result({
-                state: w1,
-                value: in.av_id
-            })
-        },
+        scope: { ...sc_wrap, state: result({ state: w1, value: in.av_id }) },
         condition: ct_wrap.id
     })
 
@@ -186,10 +128,7 @@ export default function (in: Input): Output {
         state: {
             ...in.state,
             context: ct_wrap.state,
-            statements: result({
-                state: b_wrap,
-                value: in.cur_id
-            })
+            statements: result({ state: b_wrap, value: in.cur_id })
         },
         name: "buildInvokeArg",
         names: [
@@ -215,8 +154,5 @@ export default function (in: Input): Output {
         root: true
     })
 
-    return {
-        state: st1,
-        cur_t: cur_t.id
-    }
+    return { state: st1, cur_t: cur_t.id }
 }

@@ -25,10 +25,7 @@ export type Input = {
 export type Output = Result
 
 export default function (in: Input): Output {
-    if (isDiverging({
-        expressions: in.state.local.expressions,
-        id: in.value
-    })) {
+    if (isDiverging({ expressions: in.state.local.expressions, id: in.value })) {
         return {
             state: {
                 ...in.state,
@@ -47,10 +44,7 @@ export default function (in: Input): Output {
     const widen_target: u32 = 0
     const widen_op: UnaryOperator? = null
 
-    const tables = {
-        base: in.state.types.context.base,
-        delta: in.state.types.delta
-    }
+    const tables = { base: in.state.types.context.base, delta: in.state.types.delta }
 
     const path = loop({
         tables,
@@ -67,10 +61,7 @@ export default function (in: Input): Output {
             !current.widened &&
             !current.failed,
         next: current => {
-            const target = row({
-                tables: current.tables,
-                id: current.expected
-            })
+            const target = row({ tables: current.tables, id: current.expected })
 
             const is_string = current.actual == type_id_string
             const is_byte_list = target.kind == Kind.List && target.first == type_id_u8
@@ -83,10 +74,7 @@ export default function (in: Input): Output {
                 current.widened = true
                 current.widen_target = current.expected
                 current.widen_op = UnaryOperator.StringBytes
-            } else if (widens({
-                from: current.actual,
-                to: current.expected
-            })) {
+            } else if (widens({ from: current.actual, to: current.expected })) {
                 current.widened = true
                 current.widen_target = current.expected
                 current.widen_op = UnaryOperator.Widen
@@ -117,10 +105,12 @@ export default function (in: Input): Output {
         }
     }
 
-    if (path.wrappers.is_not_empty && containsCapability({
-        tables,
-        id: actual
-    }).has_capability) {
+    if (
+        path.wrappers.is_not_empty && containsCapability({
+            tables,
+            id: actual
+        }).has_capability
+    ) {
         return {
             state: {
                 ...in.state,
@@ -147,10 +137,7 @@ export default function (in: Input): Output {
             operator: path.widen_op,
             operand: in.value
         }),
-        _ => {
-            table: in.state.local.expressions,
-            id: in.value
-        }
+        _ => { table: in.state.local.expressions, id: in.value }
     }
 
     const result = loop({
@@ -181,10 +168,7 @@ export default function (in: Input): Output {
     })
 
     return {
-        state: {
-            ...in.state,
-            local.expressions: result.table
-        },
+        state: { ...in.state, local.expressions: result.table },
         value: result.value
     }
 }

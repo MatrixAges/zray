@@ -5,11 +5,7 @@ import { placementStorageFree } from "@/analysis/uniqueness/order"
 
 import type { Table } from "core/type_table/model"
 
-export type Input = {
-    types: Table,
-    borrowed: bool[],
-    id: u32
-}
+export type Input = { types: Table, borrowed: bool[], id: u32 }
 
 export type Output = bool
 
@@ -26,20 +22,13 @@ export default function (in: Input): Output {
         return true
     }
 
-    if (placementStorageFree([
-        types,
-        id
-    ])) {
+    if (placementStorageFree([types, id])) {
         return false
     }
 
     const seen: bool[] = Array.filled(types.kinds.length, false)
 
-    return loop({
-        stack: [id],
-        seen,
-        found: false
-    }, {
+    return loop({ stack: [id], seen, found: false }, {
         while: s => !s.found && s.stack.is_not_empty,
         next: s => {
             const cur: u64 = s.stack[s.stack.length - 1]

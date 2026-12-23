@@ -51,10 +51,7 @@ export default function (in: Input): Output {
                     case Field.Specifier:
                         pair.specifier = parsed[0]
                     default:
-                        pair.problem = issue([
-                            key,
-                            unknown_alias_field
-                        ])
+                        pair.problem = issue([key, unknown_alias_field])
                 }
             }
 
@@ -63,24 +60,12 @@ export default function (in: Input): Output {
     })
 
     if (data.problem.is_not_null) {
-        return [
-            null,
-            data.problem
-        ]
+        return [null, data.problem]
     }
 
     if (data.name == empty_text || data.specifier == empty_text) {
-        return [
-            null,
-            issue([
-                node,
-                missing_alias
-            ])
-        ]
+        return [null, issue([node, missing_alias])]
     }
 
-    return [
-        data.pick("name", "specifier"),
-        null
-    ]
+    return [data.pick("name", "specifier"), null]
 }

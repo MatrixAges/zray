@@ -12,10 +12,7 @@ import clearSlots from "./clear_slots"
 import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Facts } from "./model"
 
-export type Output = {
-    emit: EmitState,
-    value: u32
-}
+export type Output = { emit: EmitState, value: u32 }
 
 export type Input = Output & {
     ownership_facts: Facts,
@@ -47,11 +44,7 @@ export default function (in: Input): Output {
         slot: 0,
         value: local.id,
         state: {
-            context: {
-                ...local.state,
-                statements.tags: [],
-                statements.offsets: []
-            },
+            context: { ...local.state, statements.tags: [], statements.offsets: [] },
             body: declared.statements.pick("tags", "offsets")
         }
     })

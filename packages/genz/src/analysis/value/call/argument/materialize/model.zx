@@ -35,10 +35,7 @@ export type Source =
 
 export type Call = Input.Pick("id", "operand")
 
-export type Output = {
-    emit: EmitState,
-    conversion: StateConversion
-}
+export type Output = { emit: EmitState, conversion: StateConversion }
 
 export type Object = {
     type_id: u32,
@@ -52,19 +49,13 @@ export type Object = {
     cache_reads: u64[]
 }
 
-export type ObjectColumns = Expressions.Pick(
-    "lhs", "rhs", "extra"
-)
+export type ObjectColumns = Expressions.Pick("lhs", "rhs", "extra")
 
 export type ObjectSource = Object.Pick("evaluation", "cache_reads") & {
     types: Table.Pick("first", "second", "field_names")
 }
 
-export type Observed = {
-    evaluated: u32[],
-    counts: u64[],
-    parts: StatementSpan[]
-}
+export type Observed = { evaluated: u32[], counts: u64[], parts: StatementSpan[] }
 
 export type ObservationCursor = {
     source: Object,
@@ -81,20 +72,11 @@ export type Operand = {
     cached: StateConversion
 }
 
-export type ObservationStep = {
-    cursor: ObservationCursor,
-    operand: Operand
-}
+export type ObservationStep = { cursor: ObservationCursor, operand: Operand }
 
-export type ObjectBorrow = {
-    source: Object,
-    values: u32[]
-}
+export type ObjectBorrow = { source: Object, values: u32[] }
 
-export type Tuple = {
-    type_id: u32,
-    items: u32[]
-}
+export type Tuple = { type_id: u32, items: u32[] }
 
 export type TupleCursor = {
     source: Tuple,
@@ -104,11 +86,7 @@ export type TupleCursor = {
     running: bool
 }
 
-export type Existing = Input.Pick(
-    "type_id",
-    "state_active",
-    "queries"
-)
+export type Existing = Input.Pick("type_id", "state_active", "queries")
 
 export type Fields = {
     observation: ObservationCursor,
@@ -117,10 +95,7 @@ export type Fields = {
     index: u64
 }
 
-export type FieldResult = {
-    cursor: Fields,
-    value: u32
-}
+export type FieldResult = { cursor: Fields, value: u32 }
 
 export type Pending = {
     existing?: Existing,
@@ -131,15 +106,9 @@ export type Pending = {
     operand?: BorrowedOperand
 }
 
-export type Resolution = {
-    pending?: Pending,
-    receipt: BorrowedOperand
-}
+export type Resolution = { pending?: Pending, receipt: BorrowedOperand }
 
-export type Run = {
-    source: Source,
-    resolution?: Resolution
-}
+export type Run = { source: Source, resolution?: Resolution }
 
 export type Outcome = {
     emit: EmitState,

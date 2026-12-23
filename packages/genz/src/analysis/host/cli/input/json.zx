@@ -15,32 +15,18 @@ import stdinSource from "./stdin"
 import type { Table } from "core/type_table/model"
 import type { State, State as Output } from "../model"
 
-export type Input = {
-    state: State,
-    types: Table,
-    input_type: u32
-}
+export type Input = { state: State, types: Table, input_type: u32 }
 
 export default function (in: Input): Output {
     const resolved = stdinSource(in.state)
 
     const target = path({
         state: resolved.state.context,
-        path: [
-            application_name,
-            input_type
-        ]
+        path: [application_name, input_type]
     })
 
-    const allocator = path({
-        state: target.state,
-        path: [allocator_name]
-    })
-
-    const source = path({
-        state: allocator.state,
-        path: [source_name]
-    })
+    const allocator = path({ state: target.state, path: [allocator_name] })
+    const source = path({ state: allocator.state, path: [source_name] })
 
     const decoded = decode({
         types: in.types,
@@ -55,10 +41,7 @@ export default function (in: Input): Output {
         fields: resolved.state.fields
     })
 
-    const parsed = tryValue({
-        state: decoded.context,
-        value: decoded.id
-    })
+    const parsed = tryValue({ state: decoded.context, value: decoded.id })
 
     const outer = open(decoded.statements)
 

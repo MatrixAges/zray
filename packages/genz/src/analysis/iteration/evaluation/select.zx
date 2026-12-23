@@ -18,19 +18,13 @@ export default function (in: Input): Output {
     const row: u64 = source.id
 
     if (!regular) {
-        const selected = direct({
-            source,
-            row
-        })
+        const selected = direct({ source, row })
 
         if (selected != Route.Inspect) {
             return selected
         }
 
-        const stored = buffered({
-            source,
-            row
-        })
+        const stored = buffered({ source, row })
 
         if (stored != Route.Inspect) {
             return stored

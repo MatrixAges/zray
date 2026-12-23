@@ -16,23 +16,13 @@ export default function (in: Input): Output {
 
     if (in.control.phase == Phase.HookName) {
         if (token.kind != Kind.Identifier) {
-            return fail({
-                state: in,
-                code: "syntax",
-                message: "expected an identifier"
-            })
+            return fail({ state: in, code: "syntax", message: "expected an identifier" })
         }
 
-        const name = {
-            start: token.span.start,
-            end: token.span.end
-        }
+        const name = { start: token.span.start, end: token.span.end }
 
         return advance({
-            state: {
-                ...in,
-                control.current.name: name
-            },
+            state: { ...in, control.current.name: name },
             phase: Phase.HookOpen,
             count: 1
         })
@@ -40,66 +30,37 @@ export default function (in: Input): Output {
 
     if (in.control.phase == Phase.HookOpen) {
         if (token.symbol != Symbol.OpenParen) {
-            return fail({
-                state: in,
-                code: "syntax",
-                message: "expected ("
-            })
+            return fail({ state: in, code: "syntax", message: "expected (" })
         }
 
-        return advance({
-            state: in,
-            phase: Phase.HookClose,
-            count: 1
-        })
+        return advance({ state: in, phase: Phase.HookClose, count: 1 })
     }
 
     if (in.control.phase == Phase.HookClose) {
         if (token.symbol != Symbol.CloseParen) {
-            return fail({
-                state: in,
-                code: "syntax",
-                message: "expected )"
-            })
+            return fail({ state: in, code: "syntax", message: "expected )" })
         }
 
-        return advance({
-            state: in,
-            phase: Phase.HookColon,
-            count: 1
-        })
+        return advance({ state: in, phase: Phase.HookColon, count: 1 })
     }
 
     if (in.control.phase == Phase.HookColon) {
         if (token.symbol != Symbol.Colon) {
-            return fail({
-                state: in,
-                code: "syntax",
-                message: "expected :"
-            })
+            return fail({ state: in, code: "syntax", message: "expected :" })
         }
 
         const index = in.control.index + 1
 
-        const initial = typeInitial({
-            start: index,
-            depth: 0
-        })
+        const initial = typeInitial({ start: index, depth: 0 })
 
         const types = {
             tree: in.declarations.types.tree,
             frames: initial.frames,
-            control: {
-                ...initial.control,
-                index
-            }
+            control: { ...initial.control, index }
         }
 
         return advance({
-            state: {
-                ...in,
-                declarations.types: types
-            },
+            state: { ...in, declarations.types: types },
             phase: Phase.HookOutputType,
             count: 1
         })
@@ -130,18 +91,12 @@ export default function (in: Input): Output {
     }
 
     const item: Hook = {
-        name: {
-            start: in.control.current.name.start,
-            end: in.control.current.name.end
-        },
+        name: { start: in.control.current.name.start, end: in.control.current.name.end },
         output: in.control.current.output
     }
 
     return advance({
-        state: {
-            ...in,
-            hooks: in.hooks.push(item).value
-        },
+        state: { ...in, hooks: in.hooks.push(item).value },
         phase: Phase.Start,
         count: 0
     })

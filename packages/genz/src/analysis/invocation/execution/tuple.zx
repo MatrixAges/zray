@@ -3,23 +3,13 @@ import { Representation } from "@/ast/builder/types"
 
 import type { EmitState } from "@/analysis/lower_state/emit"
 
-export type Input = {
-    emit: EmitState,
-    operand_type: u32,
-    enabled: bool
-}
+export type Input = { emit: EmitState, operand_type: u32, enabled: bool }
 
-export type Output = {
-    emit: EmitState,
-    id?: u32
-}
+export type Output = { emit: EmitState, id?: u32 }
 
 export default function (in: Input): Output {
     if (!in.enabled) {
-        return {
-            emit: in.emit,
-            id: null
-        }
+        return { emit: in.emit, id: null }
     }
 
     const res = emitMaterialize({
@@ -28,8 +18,5 @@ export default function (in: Input): Output {
         representation: Representation.AbiLayout
     })
 
-    return {
-        emit: res.state,
-        id: res.id
-    }
+    return { emit: res.state, id: res.id }
 }

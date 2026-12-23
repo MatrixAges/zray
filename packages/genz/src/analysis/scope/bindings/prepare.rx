@@ -6,10 +6,7 @@
     <If on={$in.bindings.source.in_place_state.is_not_null}>
         <Call
             fn="unit_result"
-            in={{
-                emit: $in.emit,
-                source: $in.bindings.source
-            }}
+            in={{ emit: $in.emit, source: $in.bindings.source }}
         />
 
         <Return value={$ctx.unit_result} />
@@ -37,10 +34,7 @@
             />
 
             <Return
-                value={{
-                    emit: $in.emit,
-                    value: $ctx.prepared_value
-                }}
+                value={{ emit: $in.emit, value: $ctx.prepared_value }}
             />
         </If>
 
@@ -56,10 +50,7 @@
             />
 
             <Return
-                value={{
-                    emit: $in.emit,
-                    value: $ctx.prepared_value
-                }}
+                value={{ emit: $in.emit, value: $ctx.prepared_value }}
             />
         </If>
 
@@ -73,11 +64,7 @@
                         emit: $in.emit,
                         work: {
                             consumer: {
-                                ...$in.bindings.source.pick(
-                                    "types",
-                                    "result",
-                                    "layout"
-                                ),
+                                ...$in.bindings.source.pick("types", "result", "layout"),
                                 table: $in.bindings.source.expressions,
                                 ...$ctx.result.candidate
                             }

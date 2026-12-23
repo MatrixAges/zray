@@ -7,19 +7,13 @@ export default function (in: Input): Output {
 
     const paths: string?[] = []
 
-    const locked_workspace = loop({
-        index: 0,
-        paths
-    }, {
+    const locked_workspace = loop({ index: 0, paths }, {
         while: state => state.index < origins.count,
         next: state => {
             if (origins.local[state.index].is_zero) {
                 state.paths = state.paths.push(null).value
             } else {
-                const path = readText([
-                    origins.workspace_paths,
-                    state.index
-                ])
+                const path = readText([origins.workspace_paths, state.index])
 
                 state.paths = state.paths.push(path).value
             }

@@ -5,11 +5,7 @@ import trailingEnd from "./trailing_end"
 
 import type { Edit, ImportItem, Span } from "../../source"
 
-export type Input = {
-    source: u8[],
-    comments: Span[],
-    imports: ImportItem[]
-}
+export type Input = { source: u8[], comments: Span[], imports: ImportItem[] }
 
 export type Output = Edit[]
 
@@ -46,10 +42,7 @@ export default function (in: Input): Output {
                 limit: next
             })
 
-            const has_text = loop({
-                pos: end,
-                found: false
-            }, {
+            const has_text = loop({ pos: end, found: false }, {
                 while: scan => !scan.found && scan.pos < next,
                 next: scan => {
                     const byte = in.source[scan.pos]

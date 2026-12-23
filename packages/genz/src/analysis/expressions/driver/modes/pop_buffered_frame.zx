@@ -7,10 +7,7 @@ import type { BufferedFrame, FrameStack, GuardRestore } from "../model"
 
 export type Input = FrameStack
 
-export type Output = {
-    frames: FrameStack,
-    frame?: BufferedFrame
-}
+export type Output = { frames: FrameStack, frame?: BufferedFrame }
 
 export default function (in: Input): Output {
     if (in.entries.is_empty || in.buffereds.is_empty) {
@@ -29,7 +26,14 @@ export default function (in: Input): Output {
     const compact = bp[1]
 
     if (compact.is_null) {
-        return { frames: { ...in, entries: ep[0], buffereds: bp[0] }, frame: null }
+        return {
+            frames: {
+                ...in,
+                entries: ep[0],
+                buffereds: bp[0]
+            },
+            frame: null
+        }
     }
 
     const gd = popGuard(in.guards, flags)
@@ -61,27 +65,33 @@ export default function (in: Input): Output {
     }
 }
 
-function popGuard(items: GuardRestore[], flags: u32): {
+function popGuard(
     items: GuardRestore[],
-    value: GuardRestore
-} {
+    flags: u32
+): { items: GuardRestore[], value: GuardRestore } {
     if ((flags & flag_guard).is_not_zero && items.is_not_empty) {
         const p = items.pop()
 
-        return { items: p[0], value: p[1] ?? emptyGuard({}) }
+        return {
+            items: p[0],
+            value: p[1] ?? emptyGuard({})
+        }
     }
 
     return { items, value: emptyGuard({}) }
 }
 
-function popWork(items: BufferedWork[], flags: u32): {
+function popWork(
     items: BufferedWork[],
-    value: BufferedWork?
-} {
+    flags: u32
+): { items: BufferedWork[], value: BufferedWork? } {
     if ((flags & flag_buffered_work).is_not_zero && items.is_not_empty) {
         const p = items.pop()
 
-        return { items: p[0], value: p[1] }
+        return {
+            items: p[0],
+            value: p[1]
+        }
     }
 
     return { items, value: null }

@@ -10,16 +10,11 @@
     >
         <Call
             module="round"
-            in={{
-                round: $in.progress.pending.round,
-                reply: $in.progress.reply
-            }}
+            in={{ round: $in.progress.pending.round, reply: $in.progress.reply }}
         />
 
         <Return
-            value={{
-                pending: $ctx.round
-            }}
+            value={{ pending: $ctx.round }}
         />
     </If>
 
@@ -38,9 +33,7 @@
         />
 
         <Return
-            value={{
-                pending: $ctx.begin_visits
-            }}
+            value={{ pending: $ctx.begin_visits }}
         />
     </If>
 
@@ -50,16 +43,11 @@
     >
         <Call
             module="continue_visit"
-            in={{
-                cursor: $in.progress.pending.visit,
-                reply: $in.progress.reply
-            }}
+            in={{ cursor: $in.progress.pending.visit, reply: $in.progress.reply }}
         />
 
         <Return
-            value={{
-                pending: $ctx.continue_visit
-            }}
+            value={{ pending: $ctx.continue_visit }}
         />
     </If>
 
@@ -69,24 +57,17 @@
     >
         <If on={$in.progress.pending.visit.kind == Effect.Kind.Plan}>
             <Return
-                value={{
-                    commit: $in.source.recording
-                }}
+                value={{ commit: $in.source.recording }}
             />
         </If>
 
         <Call
             module="cycle"
-            in={{
-                cursor: $in.progress.pending.visit,
-                reply: $in.progress.reply
-            }}
+            in={{ cursor: $in.progress.pending.visit, reply: $in.progress.reply }}
         />
 
         <Return
-            value={{
-                pending: $ctx.cycle
-            }}
+            value={{ pending: $ctx.cycle }}
         />
     </If>
 
@@ -130,8 +111,6 @@
     </If>
 
     <Return
-        value={{
-            commit: false
-        }}
+        value={{ commit: false }}
     />
 </Module>

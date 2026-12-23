@@ -33,10 +33,7 @@ export default function (in: Input): Output {
     const invalid: u64 = 18446744073709551615
     const empty: u64[] = []
 
-    const init_map = loop({
-        idx: 0,
-        map: empty
-    }, {
+    const init_map = loop({ idx: 0, map: empty }, {
         while: s => s.idx < in.old_len,
         next: s => {
             s.map = s.map.push(s.idx < in.zx_count ? s.idx : invalid).value
@@ -45,11 +42,7 @@ export default function (in: Input): Output {
         return: s => s.map
     })
 
-    const selected = loop({
-        idx: 0,
-        selected_count: 0,
-        map: init_map
-    }, {
+    const selected = loop({ idx: 0, selected_count: 0, map: init_map }, {
         while: s => s.idx < in.order.length,
         next: s => {
             const row = in.order[s.idx]
@@ -79,11 +72,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const row_map = loop({
-        row: in.old_rx_end,
-        offset: 0,
-        map: selected.map
-    }, {
+    const row_map = loop({ row: in.old_rx_end, offset: 0, map: selected.map }, {
         while: s => s.row < in.old_len,
         next: s => {
             s.map[s.row] = in.zx_count + selected.selected_count + s.offset
@@ -93,10 +82,7 @@ export default function (in: Input): Output {
         return: s => s.map
     })
 
-    const new_order = loop({
-        idx: 0,
-        items: empty
-    }, {
+    const new_order = loop({ idx: 0, items: empty }, {
         while: s => s.idx < in.order.length,
         next: s => {
             s.items = s.items.push(row_map[in.order[s.idx]]).value
@@ -107,10 +93,7 @@ export default function (in: Input): Output {
 
     const new_entry = row_map[in.entry]
 
-    const new_roots = loop({
-        idx: 0,
-        items: empty
-    }, {
+    const new_roots = loop({ idx: 0, items: empty }, {
         while: s => s.idx < in.additional_roots.length,
         next: s => {
             s.items = s.items.push(row_map[in.additional_roots[s.idx]]).value
@@ -130,11 +113,7 @@ export default function (in: Input): Output {
             dep_ends: in.dep_ends,
             dep_targets: in.dep_targets
         }),
-        _ => ({
-            starts: empty,
-            ends: empty,
-            targets: empty
-        })
+        _ => ({ starts: empty, ends: empty, targets: empty })
     }
 
     return {

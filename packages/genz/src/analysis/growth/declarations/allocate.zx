@@ -32,10 +32,7 @@ export default function (in: Input): Output {
     const required_expr = builtin({
         state: in.context,
         name: F.Max,
-        arguments: [
-            symbols.count,
-            symbols.minimum
-        ]
+        arguments: [symbols.count, symbols.minimum]
     })
 
     const required_name = "required"
@@ -47,10 +44,7 @@ export default function (in: Input): Output {
         mutable: false
     })
 
-    const required = identifier({
-        state: required_expr.state,
-        name: required_name
-    })
+    const required = identifier({ state: required_expr.state, name: required_name })
 
     const empty = binary({
         state: required.state,
@@ -61,10 +55,7 @@ export default function (in: Input): Output {
 
     const empty_obj = emptyObject(empty.state)
 
-    const empty_slice = address({
-        state: empty_obj.state,
-        value: empty_obj.id
-    })
+    const empty_slice = address({ state: empty_obj.state, value: empty_obj.id })
 
     const nonempty = guard({
         state: required_binding,
@@ -72,18 +63,12 @@ export default function (in: Input): Output {
         value: empty_slice.id
     })
 
-    const minimum = integer({
-        state: empty_slice.state,
-        value: minimum_capacity
-    })
+    const minimum = integer({ state: empty_slice.state, value: minimum_capacity })
 
     const grown = builtin({
         state: minimum.state,
         name: F.Max,
-        arguments: [
-            required.id,
-            minimum.id
-        ]
+        arguments: [required.id, minimum.id]
     })
 
     const capacity = conditional({
@@ -97,10 +82,7 @@ export default function (in: Input): Output {
         state: capacity.state,
         target: symbols.allocator,
         path: ["alloc"],
-        arguments: [
-            symbols.element,
-            capacity.id
-        ]
+        arguments: [symbols.element, capacity.id]
     }))
 
     const name = "buffer"
@@ -112,10 +94,7 @@ export default function (in: Input): Output {
         mutable: false
     })
 
-    const buffer = identifier({
-        state: allocation.state,
-        name
-    })
+    const buffer = identifier({ state: allocation.state, name })
 
     const length = field({
         state: buffer.state,
@@ -123,27 +102,14 @@ export default function (in: Input): Output {
         name: len_field.bytes
     })
 
-    const prefix = slice({
-        state: length.state,
-        target: buffer.id,
-        end: length.id
-    })
+    const prefix = slice({ state: length.state, target: buffer.id, end: length.id })
 
-    const mem_copy = path({
-        state: prefix.state,
-        path: [
-            "mem",
-            "copy"
-        ]
-    })
+    const mem_copy = path({ state: prefix.state, path: ["mem", "copy"] })
 
     const copy = call({
         state: mem_copy.state,
         callee: mem_copy.id,
-        arguments: [
-            prefix.id,
-            symbols.items
-        ],
+        arguments: [prefix.id, symbols.items],
         fallible: false
     })
 
@@ -156,34 +122,20 @@ export default function (in: Input): Output {
 
     const copying = open(allocated)
 
-    const copied = evaluate({
-        state: copying.state,
-        value: copy.id,
-        discard: false
-    })
+    const copied = evaluate({ state: copying.state, value: copy.id, discard: false })
 
     const copied_prefix = branch({
-        scope: {
-            ...copying,
-            state: copied
-        },
+        scope: { ...copying, state: copied },
         condition: live.id
     })
 
-    const items = slice({
-        state: live.state,
-        target: buffer.id,
-        end: symbols.count
-    })
+    const items = slice({ state: live.state, target: buffer.id, end: symbols.count })
 
     return complete({
         state: {
             ...in,
             context: items.state,
-            statements: result({
-                state: copied_prefix,
-                value: items.id
-            })
+            statements: result({ state: copied_prefix, value: items.id })
         },
         method: Method.Allocate
     })

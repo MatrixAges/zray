@@ -18,11 +18,7 @@ export type Input = {
     span: Span
 }
 
-export type Output = {
-    buf: AstBuf,
-    hdr: HeaderTables,
-    stmts: u64[]
-}
+export type Output = { buf: AstBuf, hdr: HeaderTables, stmts: u64[] }
 
 export default function (in: Input): Output {
     const empty_s: string[] = []
@@ -36,10 +32,7 @@ export default function (in: Input): Output {
 
     const base_tf = match {
         in.orig_input_void => empty_tf,
-        _ => copy(empty_tf).push({
-            name: "__zx_in",
-            type_name: "__ZxOrigInput"
-        }).value
+        _ => copy(empty_tf).push({ name: "__zx_in", type_name: "__ZxOrigInput" }).value
     }
 
     const base_df = match {
@@ -83,39 +76,23 @@ export default function (in: Input): Output {
     })
 
     const rhs = exprRef({
-        buf: {
-            ...in.buf,
-            pool: decls.pool
-        },
+        buf: { ...in.buf, pool: decls.pool },
         base: "in",
         field: "",
         path: empty_s,
         span: in.span
     })
 
-    const ds = addObjectDestructure(rhs.buf, agg.dfields, {
-        rhs: rhs.id,
-        span: in.span
-    })
+    const ds = addObjectDestructure(rhs.buf, agg.dfields, { rhs: rhs.id, span: in.span })
 
-    return {
-        buf: ds.buf,
-        hdr: decls.hdr,
-        stmts: [ds.id]
-    }
+    return { buf: ds.buf, hdr: decls.hdr, stmts: [ds.id] }
 }
 
 function addObjectDestructure(
     buf: AstBuf,
     fields: DestructureFieldArg[],
-    spec: {
-        rhs: u64,
-        span: Span
-    }
-): {
-    buf: AstBuf,
-    id: u64
-} {
+    spec: { rhs: u64, span: Span }
+): { buf: AstBuf, id: u64 } {
     const empty_u: u64[] = []
 
     const built = loop({
@@ -148,10 +125,7 @@ function addObjectDestructure(
 
     const head = buf.blocks.extra_data.length
 
-    const next_extra = pushU32s({
-        arr: buf.blocks.extra_data,
-        vals: built.ids
-    })
+    const next_extra = pushU32s({ arr: buf.blocks.extra_data, vals: built.ids })
 
     const root_id = built.names.length
 

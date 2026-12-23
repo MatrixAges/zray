@@ -10,37 +10,24 @@
             body: Driver.ActiveBody,
             predicate: Phase.Predicate
         }}
-        out={{
-            emit: Emit.EmitState,
-            predicate: u32
-        }}
+        out={{ emit: Emit.EmitState, predicate: u32 }}
     />
 
     <Call
         fn="enter_predicate"
-        in={{
-            emit: $in.emit,
-            parent_body: $in.body,
-            row: $in.predicate.row
-        }}
+        in={{ emit: $in.emit, parent_body: $in.body, row: $in.predicate.row }}
     />
 
     <Call
         fn="predicate_entry_input"
-        in={{
-            program: $in.program,
-            child_body: $ctx.enter_predicate.child_body
-        }}
+        in={{ program: $in.program, child_body: $ctx.enter_predicate.child_body }}
     />
 
     <Call module="@/analysis/entry/analyze" />
 
     <Call
         fn="apply_predicate_flags"
-        in={{
-            body: $ctx.enter_predicate.child_body,
-            flags: $ctx.analyze
-        }}
+        in={{ body: $ctx.enter_predicate.child_body, flags: $ctx.analyze }}
     />
 
     <Call
@@ -55,16 +42,10 @@
 
     <Call
         fn="publish_predicate"
-        in={{
-            child_emit: $ctx.evaluate_expr.emit,
-            saved: $ctx.enter_predicate.saved
-        }}
+        in={{ child_emit: $ctx.evaluate_expr.emit, saved: $ctx.enter_predicate.saved }}
     />
 
     <Return
-        value={{
-            emit: $ctx.publish_predicate,
-            predicate: $ctx.evaluate_expr.value
-        }}
+        value={{ emit: $ctx.publish_predicate, predicate: $ctx.evaluate_expr.value }}
     />
 </Module>

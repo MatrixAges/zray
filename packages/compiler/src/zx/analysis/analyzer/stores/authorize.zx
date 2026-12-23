@@ -2,17 +2,9 @@ import type { Stores } from "core/store_table/model"
 import type { Span } from "@/zx/frontend/lexer"
 import type { Diagnostic } from "../../semantic/resolving"
 
-export type Input = {
-    stores: Stores,
-    has_store: bool,
-    span: Span
-}
+export type Input = { stores: Stores, has_store: bool, span: Span }
 
-export type Output = {
-    stores: Stores,
-    allow_store: bool,
-    diagnostic: Diagnostic
-}
+export type Output = { stores: Stores, allow_store: bool, diagnostic: Diagnostic }
 
 export default function (in: Input): Output {
     const missing = in.has_store && in.stores.types.is_empty

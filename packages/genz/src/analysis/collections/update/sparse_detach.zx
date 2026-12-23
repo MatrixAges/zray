@@ -25,10 +25,7 @@ export default function (in: Input): Output {
 
     const element = standard({
         state: list.state,
-        path: [
-            "meta",
-            "Elem"
-        ],
+        path: ["meta", "Elem"],
         arguments: [list.id],
         fallible: false
     })
@@ -56,19 +53,13 @@ export default function (in: Input): Output {
         mutable: true
     })
 
-    const allocator = identifier({
-        state: owner.context,
-        name: allocator_name.bytes
-    })
+    const allocator = identifier({ state: owner.context, name: allocator_name.bytes })
 
     const allocated = checked(invoke({
         state: allocator.state,
         target: owner.id,
         path: ["ensureTotalCapacity"],
-        arguments: [
-            allocator.id,
-            in.count
-        ]
+        arguments: [allocator.id, in.count]
     }))
 
     const reserved = evaluate({
@@ -84,49 +75,20 @@ export default function (in: Input): Output {
         arguments: [in.column]
     })
 
-    const appended = evaluate({
-        state: reserved,
-        value: copied.id,
-        discard: false
-    })
+    const appended = evaluate({ state: reserved, value: copied.id, discard: false })
 
-    const items = field({
-        state: copied.state,
-        target: owner.id,
-        name: "items"
-    })
+    const items = field({ state: copied.state, target: owner.id, name: "items" })
+    const pointer = field({ state: items.state, target: items.id, name: "ptr" })
 
-    const pointer = field({
-        state: items.state,
-        target: items.id,
-        name: "ptr"
-    })
+    const view = slice({ state: pointer.state, target: pointer.id, end: in.count })
 
-    const view = slice({
-        state: pointer.state,
-        target: pointer.id,
-        end: in.count
-    })
+    const stored = assign({ state: appended, target: in.items, value: view.id })
 
-    const stored = assign({
-        state: appended,
-        target: in.items,
-        value: view.id
-    })
-
-    const capacity = field({
-        state: view.state,
-        target: owner.id,
-        name: "capacity"
-    })
+    const capacity = field({ state: view.state, target: owner.id, name: "capacity" })
 
     return {
         emit: owner.emit,
         context: capacity.state,
-        statements: assign({
-            state: stored,
-            target: in.capacity,
-            value: capacity.id
-        })
+        statements: assign({ state: stored, target: in.capacity, value: capacity.id })
     }
 }

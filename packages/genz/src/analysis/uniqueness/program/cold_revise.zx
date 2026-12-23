@@ -38,20 +38,14 @@ export default function (in: Input): Output {
     const input_stamps_in = in.settled ? revisions.inputs : revisions.outputs
     const output_stamps_in = in.settled ? revisions.outputs : revisions.inputs
 
-    const first_pass = loop({
-        row: 0,
-        stamps: copy(input_stamps_in)
-    }, {
+    const first_pass = loop({ row: 0, stamps: copy(input_stamps_in) }, {
         while: state => state.row < count,
         next: state => {
             const next = state.row + 1
             const start = layout.input_first[state.row]
             const end = next == count ? layout.input_count : layout.input_first[next]
 
-            const changed = loop({
-                position: start,
-                diff: false
-            }, {
+            const changed = loop({ position: start, diff: false }, {
                 while: inner => !inner.diff && inner.position < end,
                 next: inner => {
                     if (
@@ -74,10 +68,7 @@ export default function (in: Input): Output {
         return: state => state.stamps
     })
 
-    const second_pass = loop({
-        row: 0,
-        stamps: copy(output_stamps_in)
-    }, {
+    const second_pass = loop({ row: 0, stamps: copy(output_stamps_in) }, {
         while: state => state.row < count,
         next: state => {
             const next = state.row + 1
@@ -86,10 +77,7 @@ export default function (in: Input): Output {
                 next == count ? layout.output_count : layout.output_first[next]
             )
 
-            const changed = loop({
-                position: start,
-                diff: false
-            }, {
+            const changed = loop({ position: start, diff: false }, {
                 while: inner => !inner.diff && inner.position < end,
                 next: inner => {
                     if (
@@ -125,18 +113,12 @@ export default function (in: Input): Output {
         }
     }
 
-    const next_visited = loop({
-        body: 0,
-        visited: copy(revisions.visited)
-    }, {
+    const next_visited = loop({ body: 0, visited: copy(revisions.visited) }, {
         while: state => state.body < state.visited.length,
         next: state => {
             if (state.visited[state.body].is_not_zero) {
                 const invalidated = next_outputs[state.body] == epoch ||
-                    loop({
-                        position: 0,
-                        hit: false
-                    }, {
+                    loop({ position: 0, hit: false }, {
                         while: inner =>
                             !inner.hit &&
                             inner.position < in.callees[state.body].length,

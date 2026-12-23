@@ -7,10 +7,7 @@ export type Output = string[]
 export default function (in: Input): Output {
     const empty: string[] = []
 
-    return loop({
-        row: 0,
-        paths: empty
-    }, {
+    return loop({ row: 0, paths: empty }, {
         while: state => state.row < in.length,
         next: state => {
             state.paths = state.paths.push(`${in[state.row]}${zig_suffix}`).value

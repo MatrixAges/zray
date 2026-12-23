@@ -6,10 +6,7 @@ import { emitPublish } from "@/analysis/lower_state/emit"
 import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Publication as Input } from "./model"
 
-export type Output = {
-    emit: EmitState,
-    expression: u32
-}
+export type Output = { emit: EmitState, expression: u32 }
 
 export default function (in: Input): Output {
     const { emit, built } = in
@@ -44,15 +41,9 @@ export default function (in: Input): Output {
                 serial: built.serial,
                 allocation: built.uses_allocator ? AstAllocation.Required : null
             },
-            field: {
-                source: built.fields,
-                borrow_text: true
-            }
+            field: { source: built.fields, borrow_text: true }
         }
     }).state
 
-    return {
-        emit: after_fields,
-        expression: built.root
-    }
+    return { emit: after_fields, expression: built.root }
 }

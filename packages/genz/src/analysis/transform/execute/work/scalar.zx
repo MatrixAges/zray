@@ -3,18 +3,11 @@ import { Outcome, WorkKind } from "../run_model"
 import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Dispatch as Output, ScalarCursor } from "../run_model"
 
-export type Input = {
-    emit: EmitState,
-    child: u32,
-    cursor: ScalarCursor
-}
+export type Input = { emit: EmitState, child: u32, cursor: ScalarCursor }
 
 export default function (in: Input): Output {
     return {
         emit: in.emit,
-        outcome: Outcome.Work({
-            child: in.child,
-            kind: WorkKind.Scalar(in.cursor)
-        })
+        outcome: Outcome.Work({ child: in.child, kind: WorkKind.Scalar(in.cursor) })
     }
 }

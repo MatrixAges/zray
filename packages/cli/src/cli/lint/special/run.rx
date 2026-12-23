@@ -11,9 +11,7 @@
             no_comments: $in.no_comments,
             maximum_lines: $in.maximum_lines,
             formatting_notice: $in.formatting_notice,
-            items: [{
-                path: $in.path
-            }],
+            items: [{ path: $in.path }],
             continuation: $in.continuation
         }}
     />
@@ -22,10 +20,7 @@
         <Return
             value={{
                 stage: Semantic.Stage.CheckSpecial,
-                special: {
-                    ...$in,
-                    continuation: $ctx.run
-                }
+                special: { ...$in, continuation: $ctx.run }
             }}
         />
     </If>
@@ -43,10 +38,7 @@
     <If on={$in.store}>
         <Call
             fn="../../standard/path/relative_from"
-            in={[
-                $in.root,
-                $in.path
-            ]}
+            in={[$in.root, $in.path]}
         />
 
         <Return
@@ -60,9 +52,6 @@
     </If>
 
     <Return
-        value={{
-            stage: Semantic.Stage.GatewayStart,
-            path: $in.path
-        }}
+        value={{ stage: Semantic.Stage.GatewayStart, path: $in.path }}
     />
 </Module>

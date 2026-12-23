@@ -4,31 +4,17 @@ export enum Operation {
     Restore
 }
 
-export type Input = {
-    operation: Operation,
-    matched?: u64,
-    capacity: u64
-}
+export type Input = { operation: Operation, matched?: u64, capacity: u64 }
 
-export type Output = {
-    shift_end: u64,
-    evict?: u64,
-    retain_target: bool
-}
+export type Output = { shift_end: u64, evict?: u64, retain_target: bool }
 
 export default function (in: Input): Output {
     if (in.operation == Operation.Promote) {
-        return {
-            shift_end: in.matched.or_zero,
-            retain_target: false
-        }
+        return { shift_end: in.matched.or_zero, retain_target: false }
     }
 
     if (in.operation == Operation.Restore && in.matched.is_not_null) {
-        return {
-            shift_end: in.matched,
-            retain_target: false
-        }
+        return { shift_end: in.matched, retain_target: false }
     }
 
     const last = in.capacity - 1

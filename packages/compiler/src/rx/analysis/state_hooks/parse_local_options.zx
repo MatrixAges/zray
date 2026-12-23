@@ -76,11 +76,7 @@ export default function (in: Input): Output {
 
     const parsed_cap = match {
         cap_node.kind == ExprKind.Number => parseCapacityLiteral(
-            encoding.sliceBytes(
-                source,
-                cap_node.span.start,
-                cap_node.span.end
-            )
+            encoding.sliceBytes(source, cap_node.span.start, cap_node.span.end)
         ),
         _ => no_u64
     }
@@ -109,11 +105,7 @@ function failOpts(offset: u64, message: string): Output {
         is_keyed: false,
         key_expr: no_u64,
         capacity: 0,
-        diagnostic: {
-            code: "contract",
-            offset,
-            message
-        }
+        diagnostic: { code: "contract", offset, message }
     }
 }
 
@@ -124,11 +116,7 @@ function parseCapacityLiteral(text: string): u64? {
 
     const raw = text.bytes
 
-    const parsed = loop({
-        pos: 0,
-        acc: 0,
-        ok: true
-    }, {
+    const parsed = loop({ pos: 0, acc: 0, ok: true }, {
         while: st => st.ok && st.pos < raw.length,
         next: st => {
             const b = raw[st.pos]

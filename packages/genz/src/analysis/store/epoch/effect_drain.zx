@@ -59,10 +59,7 @@ function emitDrain(req: Output): Output {
         name: tx_effects_field_name.bytes
     })
 
-    const items = field(
-        { state: tx_effects.state, target: tx_effects.id, name: "items" }
-    )
-
+    const items = field({ state: tx_effects.state, target: tx_effects.id, name: "items" })
     const items_len = field({ state: items.state, target: items.id, name: "len" })
 
     const has_items = binary({
@@ -72,9 +69,11 @@ function emitDrain(req: Output): Output {
         right: zero.id
     })
 
-    const req_arena = field(
-        { state: has_items.state, target: req_id.id, name: arena_name.bytes }
-    )
+    const req_arena = field({
+        state: has_items.state,
+        target: req_id.id,
+        name: arena_name.bytes
+    })
 
     const alloc = invoke({
         state: req_arena.state,
@@ -104,9 +103,7 @@ function emitDrain(req: Output): Output {
 
     const batch_id = identifier({ state: clear_call.state, name: "batch" })
 
-    const batch_len = field(
-        { state: batch_id.state, target: batch_id.id, name: "len" }
-    )
+    const batch_len = field({ state: batch_id.state, target: batch_id.id, name: "len" })
 
     const i_id = identifier({ state: batch_len.state, name: "i" })
 
@@ -117,9 +114,7 @@ function emitDrain(req: Output): Output {
         right: batch_len.id
     })
 
-    const item_el = subscript(
-        { state: lt_i.state, target: batch_id.id, index: i_id.id }
-    )
+    const item_el = subscript({ state: lt_i.state, target: batch_id.id, index: i_id.id })
 
     const next_i = binary({
         state: item_el.state,
@@ -132,13 +127,11 @@ function emitDrain(req: Output): Output {
     const item_run = field({ state: item_id.state, target: item_id.id, name: "run" })
     const item_ctx = field({ state: item_run.state, target: item_id.id, name: "ctx" })
 
-    const req_any = builtin(
-        {
-            state: item_ctx.state,
-            name: Builtin.PtrCast,
-            arguments: [req_id.id]
-        }
-    )
+    const req_any = builtin({
+        state: item_ctx.state,
+        name: Builtin.PtrCast,
+        arguments: [req_id.id]
+    })
 
     const run_call = checked(
         call({

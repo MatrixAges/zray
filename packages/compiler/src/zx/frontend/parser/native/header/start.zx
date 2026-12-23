@@ -16,19 +16,11 @@ export default function (in: Input): Output {
     const token = current(in)
 
     if (token.kind == Kind.Eof) {
-        return advance({
-            state: in,
-            phase: Phase.Done,
-            count: 0
-        })
+        return advance({ state: in, phase: Phase.Done, count: 0 })
     }
 
     if (token.word != Keyword.Export) {
-        return fail({
-            state: in,
-            code: "syntax",
-            message: "expected export"
-        })
+        return fail({ state: in, code: "syntax", message: "expected export" })
     }
 
     const next = in.lexed.tokens[in.control.index + 1].word
@@ -56,14 +48,8 @@ export default function (in: Input): Output {
     }
 
     const computed_current = {
-        name: {
-            start: 0,
-            end: 0
-        },
-        capability: {
-            start: 0,
-            end: 0
-        },
+        name: { start: 0, end: 0 },
+        capability: { start: 0, end: 0 },
         first_parameter: in.parameters.length,
         count: 0,
         output: 0,
@@ -78,11 +64,7 @@ export default function (in: Input): Output {
     }
 
     return advance({
-        state: {
-            ...in,
-            control.current: computed_current,
-            control.injected: 0
-        },
+        state: { ...in, control.current: computed_current, control.injected: 0 },
         phase: Phase.Declare,
         count: 1
     })

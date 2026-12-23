@@ -22,10 +22,7 @@ export default function (in: Input): Output {
         while: state => state.position < end && !state.selected,
         next: state => {
             const index = memory.readColumnIndex(order, state.position)
-            const row = source([
-                sources,
-                index
-            ])
+            const row = source([sources, index])
             const signature = row.kind == Kind.ZX ? signatures[index] : 0
             const skip = row.kind == Kind.Store || signature.is_negative
 

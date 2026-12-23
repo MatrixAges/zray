@@ -22,18 +22,12 @@
 
     <Call
         fn="next_queued"
-        in={{
-            queue: $state.collection.queue,
-            index: $in.index
-        }}
+        in={{ queue: $state.collection.queue, index: $in.index }}
     />
 
     <If on={!$ctx.next_queued.found}>
         <Return
-            value={{
-                ...$in,
-                running: false
-            }}
+            value={{ ...$in, running: false }}
         />
     </If>
 
@@ -55,11 +49,7 @@
 
     <If on={$ctx.item.request.is_not_null}>
         <Return
-            value={{
-                ...$in,
-                request: $ctx.item.request,
-                running: false
-            }}
+            value={{ ...$in, request: $ctx.item.request, running: false }}
         />
     </If>
 

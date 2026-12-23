@@ -10,9 +10,6 @@ export type Output = u8[]
 export default function (in: Input): Output {
     return bytes.join(
         "",
-        [
-            frame(identity_domain.bytes),
-            bytes.encodeU64Le(in.types.kinds.length)
-        ]
+        [frame(identity_domain.bytes), bytes.encodeU64Le(in.types.kinds.length)]
     )
 }

@@ -16,16 +16,9 @@ export enum NodeKind {
     Capability
 }
 
-export type Name = {
-    text: string,
-    start: u64,
-    end: u64
-}
+export type Name = { text: string, start: u64, end: u64 }
 
-export type Reference = {
-    enumeration: bool,
-    index: u64
-}
+export type Reference = { enumeration: bool, index: u64 }
 
 export type Node = {
     kind: NodeKind,
@@ -44,10 +37,7 @@ export type Field = {
     next: u64
 }
 
-export type Item = {
-    value: Reference,
-    next: u64
-}
+export type Item = { value: Reference, next: u64 }
 
 export type Entry = {
     name: Name,
@@ -58,10 +48,7 @@ export type Entry = {
 
 export type NativeField = Field.Omit("next")
 
-export type NativeVariant = {
-    name: Name,
-    value?: Reference
-}
+export type NativeVariant = { name: Name, value?: Reference }
 
 export type NativeNode = {
     kind: NodeKind,
@@ -74,10 +61,7 @@ export type NativeNode = {
     variants: NativeVariant[]
 }
 
-export type Native = {
-    nodes: NativeNode[],
-    declarations: Entry[]
-}
+export type Native = { nodes: NativeNode[], declarations: Entry[] }
 
 export type Indexed = {
     bytes: u8[],
@@ -87,7 +71,4 @@ export type Indexed = {
     member_types: u64?[]
 }
 
-export type Source = {
-    indexed: Indexed,
-    native?: Native
-}
+export type Source = { indexed: Indexed, native?: Native }

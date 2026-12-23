@@ -7,14 +7,8 @@ import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
     const compare = match {
-        in.source.sort => identifier({
-            state: in.context,
-            name: in.source.compare
-        }),
-        _ => {
-            state: in.context,
-            id: 0
-        }
+        in.source.sort => identifier({ state: in.context, name: in.source.compare }),
+        _ => { state: in.context, id: 0 }
     }
 
     const values = match {
@@ -24,33 +18,21 @@ export default function (in: Input): Output {
             in.source.unit,
             compare.id
         ],
-        _ => [
-            in.source.element,
-            in.root
-        ]
+        _ => [in.source.element, in.root]
     }
 
     const call = standard({
         state: compare.state,
-        path: [
-            memory_member,
-            in.source.sort ? sort_member : reverse_member
-        ],
+        path: [memory_member, in.source.sort ? sort_member : reverse_member],
         arguments: values,
         fallible: false
     })
 
     const state = evaluate({
-        state: {
-            context: call.state,
-            body: in.body
-        },
+        state: { context: call.state, body: in.body },
         value: call.id,
         discard: false
     })
 
-    return {
-        ...in,
-        ...state
-    }
+    return { ...in, ...state }
 }

@@ -5,18 +5,12 @@ import loaded from "./seen.state"
 import type { TemplateFile } from "./model"
 import type { Loaded } from "./model"
 
-export type Input = {
-    loaded: Loaded,
-    file: TemplateFile
-}
+export type Input = { loaded: Loaded, file: TemplateFile }
 
 export type Output = void
 
 export default function (in: Input): Output {
     const [_, set_loaded] = useState(loaded)
 
-    set_loaded({
-        ...in.loaded,
-        files: in.loaded.files.push(in.file).value
-    })
+    set_loaded({ ...in.loaded, files: in.loaded.files.push(in.file).value })
 }

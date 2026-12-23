@@ -20,21 +20,14 @@ export type Input = {
     evaluated: u32
 }
 
-export type Output = {
-    emit: EmitState,
-    value: u32
-}
+export type Output = { emit: EmitState, value: u32 }
 
 export default function (in: Input): Output {
     const { emit, seed, name, evaluated } = in
 
     const current = emitOrigin(emit)
 
-    const address = pointer({
-        seed,
-        name: name.bytes,
-        base: current.expression_base
-    })
+    const address = pointer({ seed, name: name.bytes, base: current.expression_base })
 
     const evaluated_ref = address.next
     const evaluated_ref_index: u64 = evaluated_ref
@@ -47,9 +40,7 @@ export default function (in: Input): Output {
         address_of: address.nodes.address_of.push(evaluated).value
     }
 
-    const discarded = discard({
-        value: evaluated_ref
-    })
+    const discarded = discard({ value: evaluated_ref })
 
     const planned = plan({
         statement_base: current.statement_base,
@@ -75,16 +66,9 @@ export default function (in: Input): Output {
         }
     })
 
-    const break_statements = breakRows({
-        name: label,
-        value: planned.value
-    })
+    const break_statements = breakRows({ name: label, value: planned.value })
 
-    const block_expressions = blockRows({
-        plan: planned,
-        name: label,
-        guard: null
-    })
+    const block_expressions = blockRows({ plan: planned, name: label, guard: null })
 
     const published_statement = emitPublish({
         state: published_rows.state,
@@ -112,10 +96,7 @@ export default function (in: Input): Output {
     const published_block = emitPublish({
         state: published_break_statements.state,
         publication: {
-            effects: effects([
-                planned.serial,
-                false
-            ]),
+            effects: effects([planned.serial, false]),
             expression: {
                 source: block_expressions.block,
                 forms: block_expressions.conditionals,
@@ -124,8 +105,5 @@ export default function (in: Input): Output {
         }
     })
 
-    return {
-        emit: published_block.state,
-        value: planned.root
-    }
+    return { emit: published_block.state, value: planned.root }
 }

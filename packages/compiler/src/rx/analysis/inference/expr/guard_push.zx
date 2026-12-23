@@ -6,10 +6,7 @@ import type { State } from "../graph"
 
 export type Input = [State, u32]
 
-export type Output = {
-    state: State,
-    id: u32
-}
+export type Output = { state: State, id: u32 }
 
 export default function (in: Input): Output {
     const [state, value] = in
@@ -18,15 +15,8 @@ export default function (in: Input): Output {
 
     const added = appendNode([
         state,
-        {
-            kind: Kind.Unknown,
-            argument: 0,
-            members: empty_u32
-        },
-        {
-            source: SpanSource.Node,
-            row: state.buf.core.parents.length
-        }
+        { kind: Kind.Unknown, argument: 0, members: empty_u32 },
+        { source: SpanSource.Node, row: state.buf.core.parents.length }
     ])
 
     const prev_nn = added.state.pending.non_null

@@ -2,20 +2,14 @@ import { max_u32 } from "core/const"
 
 export type Input = u32[]
 
-export type Range = {
-    start: u64,
-    end: u64
-}
+export type Range = { start: u64, end: u64 }
 
 export type Output = Range[]
 
 export default function (in: Input): Output {
     const ranges: Range[] = []
 
-    return loop({
-        cursor: 0,
-        ranges
-    }, {
+    return loop({ cursor: 0, ranges }, {
         while: state => state.cursor < in.length,
         next: state => {
             const start = state.cursor
@@ -30,10 +24,7 @@ export default function (in: Input): Output {
                     }
                 })
 
-                state.ranges = state.ranges.push({
-                    start,
-                    end
-                }).value
+                state.ranges = state.ranges.push({ start, end }).value
                 state.cursor = end
             }
         },

@@ -21,15 +21,10 @@ export default function (in: Input): Output {
 
     const extra = pushed
         .push(in.argument).value
-        .concat(
-            in.stores
-        ).value
+        .concat(in.stores).value
 
     return header({
-        table: {
-            ...in.table,
-            extra
-        },
+        table: { ...in.table, extra },
         metadata: in.metadata,
         kind: ExpressionKind.Call,
         lhs,

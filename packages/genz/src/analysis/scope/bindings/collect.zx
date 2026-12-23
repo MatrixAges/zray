@@ -17,11 +17,7 @@ export type Branch = {
     index: u64,
     tail: u64,
     yes?: u64,
-    subject?: {
-        id: u32,
-        root: u32,
-        span: u64
-    }
+    subject?: { id: u32, root: u32, span: u64 }
 }
 
 export type Cursor = Request & {
@@ -42,10 +38,7 @@ export type Cursor = Request & {
     receipt?: Receipt
 }
 
-export type Step = {
-    emit: EmitState,
-    cursor: Cursor
-}
+export type Step = { emit: EmitState, cursor: Cursor }
 
 export { Action } from "./model"
 
@@ -61,10 +54,7 @@ export default function (in: Input): Output {
     const empty_used: u32[] = []
     const empty_reuse: u32[] = []
 
-    const initial_spans = loop({
-        index: 0,
-        items: empty
-    }, {
+    const initial_spans = loop({ index: 0, items: empty }, {
         while: state => state.index < count,
         next: state => {
             state.items = state.items.push(0).value

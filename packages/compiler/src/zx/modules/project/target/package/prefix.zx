@@ -5,10 +5,7 @@ import memory from "memory"
 
 import type { Rows } from "../select"
 
-export type Input = {
-    prefixes: Rows,
-    name: string
-}
+export type Input = { prefixes: Rows, name: string }
 
 export type Output = bool
 
@@ -19,19 +16,14 @@ export default function (in: Input): Output {
 
     const name_bytes = in.name.bytes
 
-    return loop({
-        row: 0,
-        matched: false
-    }, {
+    return loop({ row: 0, matched: false }, {
         while: state => !state.matched && state.row < in.prefixes.length,
         next: state => {
             const raw =
                 memory.readTextColumn(in.prefixes.items, state.row, false).or_empty
             const raw_bytes = raw.bytes
 
-            const prefix_len = loop({
-                len: raw_bytes.length
-            }, {
+            const prefix_len = loop({ len: raw_bytes.length }, {
                 while: cursor =>
                     cursor.len.is_positive && raw_bytes[cursor.len - 1] == ascii_slash,
                 next: cursor => {

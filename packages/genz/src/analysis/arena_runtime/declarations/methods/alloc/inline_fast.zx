@@ -12,11 +12,7 @@ import { inlineRange, methodCall, stmtPos } from "../../ast"
 
 import type { State } from "../../model"
 
-export type Input = {
-    state: State,
-    align_id: u32,
-    len_id: u32
-}
+export type Input = { state: State, align_id: u32, len_id: u32 }
 
 export type Output = {
     state: State,
@@ -30,10 +26,7 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const r = inlineRange({
-        state: in.state,
-        with_bounds: false
-    })
+    const r = inlineRange({ state: in.state, with_bounds: false })
 
     const inline_aligned_id = identifier({
         state: r.state.context,
@@ -112,11 +105,7 @@ export default function (in: Input): Output {
         end: inline_new_end.id
     })
 
-    const ret_ptr = field({
-        state: ret_slice.state,
-        target: ret_slice.id,
-        name: "ptr"
-    })
+    const ret_ptr = field({ state: ret_slice.state, target: ret_slice.id, name: "ptr" })
 
     const s_prep: State = {
         ...inline_aligned_expr.state,
@@ -132,16 +121,9 @@ export default function (in: Input): Output {
         value: inline_new_end.id
     })
 
-    const y1 = result({
-        state: y0,
-        value: ret_ptr.id
-    })
+    const y1 = result({ state: y0, value: ret_ptr.id })
 
-    const s_yes: State = {
-        ...s_prep,
-        context: y1,
-        valid: s_prep.valid && y1.valid
-    }
+    const s_yes: State = { ...s_prep, context: y1, valid: s_prep.valid && y1.valid }
 
     return {
         state: s_yes,

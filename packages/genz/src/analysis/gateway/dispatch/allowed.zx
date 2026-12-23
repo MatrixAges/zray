@@ -53,11 +53,7 @@ export default function (in: Input): Output {
     })
 
     const sent = reply({
-        state: {
-            ...in.state,
-            context: header.state,
-            fields
-        },
+        state: { ...in.state, context: header.state, fields },
         status: method_not_allowed_name,
         message: method_not_allowed_message,
         headers: [header.id]
@@ -67,10 +63,7 @@ export default function (in: Input): Output {
         ...in,
         state: {
             ...sent.state,
-            statements: result({
-                state: sent.state.statements,
-                value: sent.id
-            })
+            statements: result({ state: sent.state.statements, value: sent.id })
         }
     }
 }

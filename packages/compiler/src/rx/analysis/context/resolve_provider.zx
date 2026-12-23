@@ -76,35 +76,29 @@ function fail(message: string): Output {
     }
 }
 
-function findContext(
-    contexts: ContextInfo[],
-    def_idx: u64,
-    member: string?
-): ContextInfo? {
-    const empty_ctx: ContextInfo? = null
+function findContext(contexts: ContextInfo[], def_idx: u64, member: string?): ContextInfo?
+    {
+        const empty_ctx: ContextInfo? = null
 
-    return loop({
-        pos: 0,
-        found: empty_ctx
-    }, {
-        while: c => c.pos < contexts.length && c.found.is_null,
-        next: c => {
-            const ctx = contexts[c.pos]
+        return loop({ pos: 0, found: empty_ctx }, {
+            while: c => c.pos < contexts.length && c.found.is_null,
+            next: c => {
+                const ctx = contexts[c.pos]
 
-            if (ctx.def_idx == def_idx) {
-                const matched = match {
-                    member.is_not_null =>
-                        ctx.export_name.is_not_null && ctx.export_name == member,
-                    _ => ctx.is_default
+                if (ctx.def_idx == def_idx) {
+                    const matched = match {
+                        member.is_not_null =>
+                            ctx.export_name.is_not_null && ctx.export_name == member,
+                        _ => ctx.is_default
+                    }
+
+                    if (matched) {
+                        c.found = ctx
+                    }
                 }
 
-                if (matched) {
-                    c.found = ctx
-                }
-            }
-
-            c.pos += 1
-        },
-        return: c => c.found
-    })
-}
+                c.pos += 1
+            },
+            return: c => c.found
+        })
+    }

@@ -8,10 +8,7 @@
             <If on={$in.continuation.Init.phase == Flow.InitPhase.Initial}>
                 <Call
                     fn="continuation/unwrap_init"
-                    in={[
-                        $in.source,
-                        $in.continuation.Init
-                    ]}
+                    in={[$in.source, $in.continuation.Init]}
                 />
 
                 <Call module="request_initial" in={$ctx.unwrap_init.body} />
@@ -27,27 +24,19 @@
                     >
                         <Call
                             fn="continuation/unwrap_init"
-                            in={[
-                                $in.source,
-                                $in.continuation.Init
-                            ]}
+                            in={[$in.source, $in.continuation.Init]}
                         />
 
                         <Call
                             module="initial_value"
-                            in={[
-                                $ctx.unwrap_init.body,
-                                $in.receipt.expression
-                            ]}
+                            in={[$ctx.unwrap_init.body, $in.receipt.expression]}
                         />
 
                         <Return value={$ctx.initial_value} />
 
                         <Else>
                             <Return
-                                value={{
-                                    emit: $in.source.emit
-                                }}
+                                value={{ emit: $in.source.emit }}
                             />
                         </Else>
                     </If>
@@ -61,27 +50,19 @@
                     <If on={$in.receipt.spans.is_not_null}>
                         <Call
                             fn="continuation/unwrap_guard_start"
-                            in={[
-                                $in.source,
-                                $in.continuation.Guard.Start
-                            ]}
+                            in={[$in.source, $in.continuation.Guard.Start]}
                         />
 
                         <Call
                             module="guard_start"
-                            in={[
-                                $ctx.unwrap_guard_start,
-                                $in.receipt.spans
-                            ]}
+                            in={[$ctx.unwrap_guard_start, $in.receipt.spans]}
                         />
 
                         <Return value={$ctx.guard_start} />
 
                         <Else>
                             <Return
-                                value={{
-                                    emit: $in.source.emit
-                                }}
+                                value={{ emit: $in.source.emit }}
                             />
                         </Else>
                     </If>
@@ -91,10 +72,7 @@
                     <If on={$in.receipt.expression.is_not_null}>
                         <Call
                             fn="continuation/unwrap_guard_finish"
-                            in={[
-                                $in.source,
-                                $in.continuation.Guard.Finish
-                            ]}
+                            in={[$in.source, $in.continuation.Guard.Finish]}
                         />
 
                         <Call
@@ -110,9 +88,7 @@
 
                         <Else>
                             <Return
-                                value={{
-                                    emit: $in.source.emit
-                                }}
+                                value={{ emit: $in.source.emit }}
                             />
                         </Else>
                     </If>
@@ -125,10 +101,7 @@
                 <Case value={Flow.BodyContinuation.Parameters}>
                     <Call
                         fn="continuation/unwrap_body_parameters"
-                        in={[
-                            $in.source,
-                            $in.continuation.Body.Parameters
-                        ]}
+                        in={[$in.source, $in.continuation.Body.Parameters]}
                     />
 
                     <Call
@@ -146,10 +119,7 @@
                 <Case value={Flow.BodyContinuation.Body}>
                     <Call
                         fn="continuation/unwrap_body_run"
-                        in={[
-                            $in.source,
-                            $in.continuation.Body.Body
-                        ]}
+                        in={[$in.source, $in.continuation.Body.Body]}
                     />
 
                     <Call module="body" />
@@ -177,10 +147,7 @@
                 <Case value={Flow.EmitContinuation.Finish}>
                     <Call
                         fn="continuation/unwrap_emit_finish"
-                        in={[
-                            $in.source,
-                            $in.continuation.Emit.Finish
-                        ]}
+                        in={[$in.source, $in.continuation.Emit.Finish]}
                     />
 
                     <Call
@@ -199,27 +166,19 @@
                     <If on={$in.receipt.spans.is_not_null}>
                         <Call
                             fn="continuation/unwrap_emit_result"
-                            in={[
-                                $in.source,
-                                $in.continuation.Emit.Result
-                            ]}
+                            in={[$in.source, $in.continuation.Emit.Result]}
                         />
 
                         <Call
                             module="finish_result"
-                            in={[
-                                $ctx.unwrap_emit_result,
-                                $in.receipt.spans
-                            ]}
+                            in={[$ctx.unwrap_emit_result, $in.receipt.spans]}
                         />
 
                         <Return value={$ctx.finish_result} />
 
                         <Else>
                             <Return
-                                value={{
-                                    emit: $in.source.emit
-                                }}
+                                value={{ emit: $in.source.emit }}
                             />
                         </Else>
                     </If>
@@ -229,10 +188,7 @@
                     <If on={$in.receipt.spans.is_not_null}>
                         <Call
                             fn="continuation/unwrap_emit_drain"
-                            in={[
-                                $in.source,
-                                $in.continuation.Emit.Emit
-                            ]}
+                            in={[$in.source, $in.continuation.Emit.Emit]}
                         />
 
                         <Call
@@ -252,17 +208,13 @@
                         <Return
                             value={{
                                 emit: $ctx.emit_assembly.emit,
-                                next: {
-                                    continuation: $ctx.make_emit_finish
-                                }
+                                next: { continuation: $ctx.make_emit_finish }
                             }}
                         />
 
                         <Else>
                             <Return
-                                value={{
-                                    emit: $in.source.emit
-                                }}
+                                value={{ emit: $in.source.emit }}
                             />
                         </Else>
                     </If>

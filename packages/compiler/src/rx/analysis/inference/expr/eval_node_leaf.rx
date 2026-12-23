@@ -33,10 +33,7 @@
         <If on={$ctx.field_leaf.reject.is_not_null}>
             <Call
                 fn="stack/fail_state"
-                in={[
-                    $in.loop,
-                    $ctx.field_leaf.reject
-                ]}
+                in={[$in.loop, $ctx.field_leaf.reject]}
             />
 
             <Return value={$ctx.fail_state} />
@@ -47,9 +44,7 @@
                 module="../graph/known"
                 in={{
                     state: $in.loop.state,
-                    types: [
-                        $ctx.field_leaf.need_known
-                    ],
+                    types: [$ctx.field_leaf.need_known],
                     site: {
                         source: Site.SpanSource.Node,
                         row: $in.loop.state.buf.core.parents.length
@@ -109,11 +104,7 @@
 
         <Call
             fn="stack/finish_direct"
-            in={[
-                $in.loop,
-                $ctx.field_leaf.stack,
-                $in.loop.result
-            ]}
+            in={[$in.loop, $ctx.field_leaf.stack, $in.loop.result]}
         />
 
         <Return value={$ctx.finish_direct} />
@@ -138,9 +129,7 @@
                 module="../graph/known"
                 in={{
                     state: $ctx.number_or_null_leaf.state,
-                    types: [
-                        $in.loop.env.scalars.bool_type
-                    ],
+                    types: [$in.loop.env.scalars.bool_type],
                     site: {
                         source: Site.SpanSource.Node,
                         row: $ctx.number_or_null_leaf.state.buf.core.parents.length
@@ -313,9 +302,7 @@
             module="../graph/known"
             in={{
                 state: $ctx.number_or_null_leaf.state,
-                types: [
-                    $ctx.leaf_prepare.union_ctor.payload_type
-                ],
+                types: [$ctx.leaf_prepare.union_ctor.payload_type],
                 site: {
                     source: Site.SpanSource.Node,
                     row: $ctx.number_or_null_leaf.state.buf.core.parents.length
@@ -389,9 +376,7 @@
             module="../graph/known"
             in={{
                 state: $ctx.number_or_null_leaf.state,
-                types: [
-                    $ctx.leaf_prepare.need_list_known
-                ],
+                types: [$ctx.leaf_prepare.need_list_known],
                 site: {
                     source: Site.SpanSource.Node,
                     row: $ctx.number_or_null_leaf.state.buf.core.parents.length
@@ -479,9 +464,7 @@
             module="../graph/known"
             in={{
                 state: $ctx.number_or_null_leaf.state,
-                types: [
-                    $ctx.leaf_prepare.need_known
-                ],
+                types: [$ctx.leaf_prepare.need_known],
                 site: {
                     source: Site.SpanSource.Node,
                     row: $ctx.number_or_null_leaf.state.buf.core.parents.length

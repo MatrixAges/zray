@@ -1,6 +1,6 @@
-# Blood as Teacher：在不违背 zray 设计原则下可借鉴什么、如何落地（`BT-1..21`）
+# Blood as Teacher：在不违背 zray 设计原则下可借鉴什么、如何落地（`BT-1..25`）
 
-> **写作目的**：将 [Blood 语言](file:///Users/xwd/Documents/MatrixAges/blood)（`v0.0.19`）作为一面架构参照镜，逐项拆解其语言设计、验证引擎、编译基础设施与工具链工程实践；以 zray 不可动摇的 8 条核心原则为标尺，筛选出**可直接偷师的高价值能力**、**需要借魂改壳的内核机理**、**必须坚决拒绝的反模式**，并给出已纳入 [终局自举任务清单](todos_self_hosted.md) 与 [Blood as teacher 基准 Skill](../skills/blood-as-teacher/SKILL.md) 的分期执行与量化达标蓝图（`BT-1..21`）。
+> **写作目的**：将 [Blood 语言](file:///Users/xwd/Documents/MatrixAges/blood)（`v0.0.19`）作为一面架构参照镜，逐项拆解其语言设计、验证引擎、编译基础设施与工具链工程实践；以 zray 不可动摇的 8 条核心原则为标尺，筛选出**可直接偷师的高价值能力**、**需要借魂改壳的内核机理**、**必须坚决拒绝的反模式**，并给出已纳入 [终局自举任务清单](todos_self_hosted.md) 与 [Blood as teacher 基准 Skill](../skills/blood-as-teacher/SKILL.md) 的分期执行与量化达标蓝图（`BT-1..25`）。
 > **关联文档**：[Blood 语言特性全景](blood_features.md) · [终局自举任务清单](todos_self_hosted.md) · [ZX 最小语法设计](zx_design_doc.md) · [RX 配置驱动设计](rx_design_doc.md) · [The Zero Way](the_zero_way.md) · [State 与 Hooks 重设计](zx_state_hooks_plan.md) · [形式化证明方案 PX](zx_formal_verification_plan.md) · [冷构建 < 10s 与双层原生后端方案](zx_cold_build_10s_simd_backend_plan.md)
 
 ---
@@ -307,9 +307,9 @@ grants:
 8. **`vec_sum_i64`（`2.74x`）与 `bitset_and`（`1.76x`）**：即使循环上界已绑定 `min(n, words.len)` 且开启 `--optimize fast`，循环内仍保留显式 `if (i >= words.len) return error.IndexOutOfBounds` 早期退出分支，阻断 LLVM 自动向量化与循环展开。
 9. **值包装与回收策略（`alloc_churn_mixed` `710 MiB`、`str_join` `65.6 MiB`、`fails_propagate` `3.30x`、`ast_enum_fold` `1.29x`、`diff_10k` `1.32x`）**：函数级单调 Arena 不回收环形替换淘汰的死块；缺 `24 B` SSO、`CAP_LIMIT` niche、`packed_variants`、以及 `<= 16 B` 小参数/小联合体寄存器直传 ABI（`fails_propagate` 每层按值传递 `24 B` 结构体外加未使用的 `Allocator`）。
 
-### 5.3 第四阶段：硬件级内存布局与通用性能吸收蓝图（`BT-13..21`）与基准绑定门禁
+### 5.3 第四阶段：硬件级内存布局、叶子内联、硬件密码与子系统并发/流式蓝图（`BT-13..25`）与基准绑定门禁
 
-以下全部严格遵守 zray 8 条设计原则与第一性原理原则（解决编译器/运行时/内存模型共性机制，严禁在基准代码里写绕过技巧或为单个模式打特判补丁；零用户指针、零 `mut`/`move`/`view` 注解、零运行库/GC、零模板与 `RawCode`），**且每项均绑定具体基准文件与过线条件（通过 `python3 skills/blood-as-teacher/scripts/run_bench.py --group BT-XX --assert-target` 验证：`zray fast <= 1.06x Blood` 耗时、`RSS <= 1.50x Blood`、校验和 100% 一致）**：
+以下全部严格遵守 zray 8 条设计原则与第一性原理原则（解决编译器/运行时/内存模型/标准库共性机制，严禁在基准代码里写绕过技巧或为单个模式打特判补丁；零用户指针、零 `mut`/`move`/`view` 注解、零运行库/GC、零模板与 `RawCode`），**且每项均绑定具体基准文件与过线条件（通过 `python3 skills/blood-as-teacher/scripts/run_bench.py --group BT-XX --assert-target` 与 `python3 skills/blood-as-teacher/scripts/run_subsystems.py --group BT-XX --assert-target` 验证：`zray fast <= 1.06x Blood` 耗时、`RSS <= 1.50x Blood`、校验和/SHA-256 100% 一致）**：
 
 #### `BT-13`：编译器/查询层 64×64 稀疏基数森林与数组索引 `O(1)` 双向链表有界字节 LRU
 
@@ -353,11 +353,11 @@ grants:
 - **落地设计（根本解决 Arena 单调膨胀，禁止对单类对象做局部修补）**：在编译器建立通用的**三层内存生命周期统一划分**——（1）**不逃出当前作用域/单次循环迭代的任意局部与中间值**（含短寿命 `Map`、临时切片、拼接串等所有对象类型）统一划归随作用域/循环迭代确定性 rewind 的次级 Scratch 帧；（2）**跨越循环步但仅由单一线性所有权持有的容器与对象**（如环形槽位 `ring[idx] = next` 或 `s.buf = []` 覆写），在覆写或离域位置由编译器自动发射确定性 Drop，直接把旧块交还**分级线程本地小块复用器**（`32 B`/`64 B` 走线程本地 `16 KiB` slab，`<= 4 KiB` 走每线程空闲链表，分配/释放内联成数条指令）；（3）真正逃出函数边界的返回值才走调用方主 Arena，使所有工作集的峰值 RSS 自然贴近真实活跃内存。
 - **绑定验证**：`--group BT-17 --assert-target`（覆盖 `alloc_churn_mixed`、`str_join`、`str_push`、`bytes_push`、`map_insert_u64`、`u64_to_str`、`diff_10k`、`nested_map_vec_mut` 共 8 项）。
 
-#### `BT-18`：固化纯非 SIMD 通用性能回归基线套件（27 项常态化追踪）
+#### `BT-18`：固化 `blood/bench/` 全量可比基准回归基线（41 项 `BVR`+森林 + 5 组独立子系统套件）
 
-- **目标文件**：[skills/blood-as-teacher/](../skills/blood-as-teacher/SKILL.md)（`blood_bench/` + `zray_bench/` + `scripts/run_bench.py`）。
-- **落地设计**：将本次经逐比特验证的 **26 项 `BVR` 纯非 SIMD 基准 + `forest_lru_64x64` 基准** 固化为长期可复用回归门，每次 `BT-*`/`ZC`/`AR` 优化后须跑过全部 27 项校验和与性能/RSS 门槛。
-- **绑定验证**：`python3 skills/blood-as-teacher/scripts/run_bench.py --assert-target`。
+- **目标文件**：[skills/blood-as-teacher/](../skills/blood-as-teacher/SKILL.md)（`blood_bench/` + `zray_bench/` + `subsystems/` + `scripts/run_bench.py` + `scripts/run_subsystems.py`）。
+- **落地设计**：已完成对 `/Users/xwd/Documents/MatrixAges/blood/bench/` 全目录盘点与验证——**40 项官方 `BVR` 工作负载 + `forest_lru_64x64`** 与 **5 组独立子系统套件**（`tasks_par`、`compress_gzip`、`wasm_kernels`、`zoekt_trigram`、`brc_10m`）全部固化为长期可复用回归门（依赖 C FFI/UI/绿色协程/zstd/external stubs 等不可直测目录已在 `SKILL.md` 中列明排除），每次 `BT-*`/`ZC`/`AR` 优化后须跑通对应校验和、SHA-256 与性能/RSS 门槛。
+- **绑定验证**：`python3 skills/blood-as-teacher/scripts/run_bench.py --assert-target` 与 `python3 skills/blood-as-teacher/scripts/run_subsystems.py --assert-target`。
 
 #### `BT-19`：编译器自动列式 SoA 布局与业务可复用扁平索引池 / 有界 LRU
 
@@ -378,6 +378,34 @@ grants:
 - **实测依据**：`nested_map_vec_mut`（`5.77x` & `597.59 MiB` vs `7.38 MiB`）与 `map_count_words`（`9.68x`）揭示独占所有权在穿过 `Map` 边界后中断，导致每次更新都退化成 `m.get(k)` + `zx.copy` + `m.set(k, updated)` 二次哈希和整桶泄漏。
 - **目标文件**：`packages/genz/src/analysis/map_runtime/`、`packages/genz/src/analysis/state/`、`packages/compiler/src/zx/analysis/`。
 - **落地设计（与 `BT-10` 字段穿透一体打通，不为嵌套容器堆特化 API）**：在零 `mut`/`view` 语法前提下，把线性独占从“变量根级别”统一下推到**路径与槽位级别**——（1）在 `genz` 对独占 `Map`/`Array` 上的“同键/同下标读取→消费式修改→原地回写”模式直接颁发一次性槽位独占写入权（免 `zx.copy` 且只做单次桶探测，统一服务 `m[k].push`、`m[k] += 1`、`a[i].f = v`）；（2）同步在语言层面补充纯值式 `m.upsert(k, init, v => ...)` 语义原语作为统一底层入口。
-- **绑定验证**：`--group BT-21 --assert-target`（覆盖 `rows/{nested_map_vec_mut,map_count_words}.zx`）。
+- **绑定验证**：`run_bench.py --group BT-21 --assert-target`（`rows/{nested_map_vec_mut,map_count_words,interner_100k}.zx`）与 `run_subsystems.py --group BT-21 --assert-target`（`subsystems/zray_sub/rows/brc_10m.zx`）。
 
-（注：`BT-1..11` 主要强化工具链 Lint、自观测 CLI、包安全、测试架构与编译前端增量指纹，由各自单元测试、E2E 快照及冷构建回归负责；从 `BT-12` 到 `BT-21` 全部绑定到 [skills/blood-as-teacher/SKILL.md](../skills/blood-as-teacher/SKILL.md) 中可独立复跑的硬基准条目与通过门。）
+#### `BT-22`：纯叶子函数自动内联与循环不变 SIMD 查表常量提升
+
+- **实测依据**：`utf8_validate_16mb`（`1.590 vs 1.047 ms` = `1.52x`）、`hex_decode`（`0.701 vs 0.255 ms` = `2.75x`）、`str_to_u64`（`1.670 vs 0.754 ms` = `2.22x`）与 `gzip_dec_text`（`inflateBlockFast` `3.29x`）显示 `genz` 对纯计算/SIMD/解码叶子函数未发射 `inline` 且经 `*const` 传帧，导致循环每 64 B 反复重建 `Vec<u8, 16>` 查表常量并阻碍 LLVM SROA。
+- **目标文件**：`packages/genz/src/analysis/functions/`、`packages/genz/src/analysis/inlining/`。
+- **落地设计**：在通用内联与 ABI 规划中识别无逃逸纯计算/SIMD 叶子函数（消除死 `Allocator` 并自动标 `inline`），把循环不变查表常量天然提升至寄存器。
+- **绑定验证**：`run_bench.py --group BT-22 --assert-target` 与 `run_subsystems.py --group BT-22 --assert-target`。
+
+#### `BT-23`：硬件密码与多块 SIMD 原语接入 `genz` / `std:simd`
+
+- **实测依据**：`sha256_16mb`（`29.404 vs 4.802 ms` = `6.12x`）与 `blake3_16mb`（`7.321 vs 4.206 ms` = `1.74x`）显示 `std:crypto.sha256` 仍走软件 64 轮标量循环，`std:crypto/blake3` 缺 4-chunk 并行 SIMD 压缩。
+- **目标文件**：`packages/std/src/{crypto/hash,crypto_blake3,simd}/`、`packages/genz/`。
+- **落地设计**：纯静态按编译目标提供 ARMv8 `FEAT_SHA256` / x86 `SHA-NI` 硬件压缩原语（自动回退纯 ZX 标量）与 4-chunk 并行 NEON/AVX2 BLAKE3 原语，零动态分发、零运行库。
+- **绑定验证**：`run_bench.py --group BT-23 --assert-target`。
+
+#### `BT-24`：`parallelMap` 持久工作窃取池、每线程并发回收、`[][]T` 循环复用与唯一命名修复
+
+- **实测依据**：`tasks_par_packed`（`1.251 vs 1.045 ms`，`34.50 vs 15.11 MiB` = `2.28x` RSS）、`brc_10m_par`（`65.8 vs 14.0 ms` = `4.70x`）、同模块多/嵌套 `.parallelMap` 发射重名 `fn __zx_pm_work_1`，以及 `brc_10m.zig:60-89` 对 `[][]T` 循环每步重建外层 `Slice` 描述符。
+- **目标文件**：`packages/genz/src/analysis/{parallel_map_runtime,parallel_map,collections}/`。
+- **落地设计**：（1）懒初始化进程级持久工作窃取线程池（caller 同步参与），消除逐次拉起/销毁线程开销与嵌套线程爆炸；（2）每个工作线程持有独立无锁 Slab/Arena，消除单把自旋锁 `SyncedAllocator` 争用与跨轮内存滞留，结果按线性所有权归并；（3）修复 `[][]T` 循环视图复用与模块级唯一 `__zx_pm_work_<id>` 计数。
+- **绑定验证**：`run_subsystems.py --group BT-24 --assert-target`。
+
+#### `BT-25`：只读零拷贝文件映射、ASCII 边界零校验 `string.slice` 与标准库流式零物化快路径
+
+- **实测依据**：`brc_10m_single`（`374.3 vs 39.2 ms` = `9.55x`，热循环 **2,000 万次** `InvalidUtf8Boundary` 检查 + `138 MB` `readText` 堆拷贝）、`csv_parse_18k`（`2.86x` / `3.60x` RSS，仅两阶段 DOM 分配 ~6 MB 无法无拷贝折叠原始 span）、`json_ndjson_64k`（`2.31x`，逐行 Stage-1 Arena 分配）、`gzip_dec_text`（`3.29x` / `2.18x` RSS，忽略 RFC 1952 `ISIZE` 与 `dist < 16` 逐字节拷贝）。
+- **目标文件**：`packages/std/src/{fs_std,csv,json/ondemand,compress}/`、`packages/genz/src/analysis/{collections/slice,bounds}/`。
+- **落地设计**：（1）`std:fs` 补齐只读零拷贝 `mmap` 视图（Blood `std.ReadMap` 同级能力），并在编译器对已由 ASCII 分隔符（`';'`/`'\n'`/`'"'`）相等性证明的 `string.slice` 下标自动免除 `InvalidUtf8Boundary` 分支；（2）`std:csv` 补齐单遍零分配流式 `forEachField`/`forEachRow`（支持保留原始 span），`std:json/ondemand` 支持无每行重分配的单遍游标/复用草稿，`std:compress/inflate` 读取 `ISIZE` 并用多字节重叠复制替换短距逐字节循环。
+- **绑定验证**：`run_subsystems.py --group BT-25 --assert-target`。
+
+（注：`BT-1..11` 主要强化工具链 Lint、自观测 CLI、包安全、测试架构与编译前端增量指纹，由各自单元测试、E2E 快照及冷构建回归负责（其中 `BT-10` 同步绑定 `zoekt_q8`）；`BT-12` 到 `BT-25` 全部绑定到 [skills/blood-as-teacher/SKILL.md](../skills/blood-as-teacher/SKILL.md) 中 `run_bench.py` 与 `run_subsystems.py` 的可独立复跑硬基准与通过标准。）

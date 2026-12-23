@@ -16,10 +16,7 @@ export type Output = u64?
 export default function (in: Input): Output {
     const ends = in.ends
 
-    return loop({
-        index: 0,
-        valid: true
-    }, {
+    return loop({ index: 0, valid: true }, {
         while: state => state.valid && state.index < in.expected.length,
         next: state => {
             const index = state.index

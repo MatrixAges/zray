@@ -33,58 +33,23 @@ import { addFunction } from "./ast"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const u32_t = primitive({
-        state: in.context,
-        value: P.U32
-    })
+    const u32_t = primitive({ state: in.context, value: P.U32 })
+    const lock_type_ref = identifier({ state: u32_t.state, name: commit_lock_name.bytes })
+    const lock_ptr = pointer({ state: lock_type_ref.state, value: lock_type_ref.id })
 
-    const lock_type_ref = identifier({
-        state: u32_t.state,
-        name: commit_lock_name.bytes
-    })
-
-    const lock_ptr = pointer({
-        state: lock_type_ref.state,
-        value: lock_type_ref.id
-    })
-
-    const zero = integer({
-        state: lock_ptr.state,
-        value: 0
-    })
-
-    const one = integer({
-        state: zero.state,
-        value: 1
-    })
+    const zero = integer({ state: lock_ptr.state, value: 0 })
+    const one = integer({ state: zero.state, value: 1 })
 
     const nil = nullValue(one.state)
 
-    const acq = text({
-        state: nil.state,
-        kind: K.EnumLiteral,
-        value: "acquire"
-    })
-
-    const mono = text({
-        state: acq.state,
-        kind: K.EnumLiteral,
-        value: "monotonic"
-    })
-
-    const rel = text({
-        state: mono.state,
-        kind: K.EnumLiteral,
-        value: "release"
-    })
+    const acq = text({ state: nil.state, kind: K.EnumLiteral, value: "acquire" })
+    const mono = text({ state: acq.state, kind: K.EnumLiteral, value: "monotonic" })
+    const rel = text({ state: mono.state, kind: K.EnumLiteral, value: "release" })
 
     const cmpxchg = invoke({
         state: rel.state,
         target: in.self,
-        path: [
-            "state",
-            "cmpxchgWeak"
-        ],
+        path: ["state", "cmpxchgWeak"],
         arguments: [
             zero.id,
             one.id,
@@ -102,10 +67,7 @@ export default function (in: Input): Output {
 
     const spin = standard({
         state: contended.state,
-        path: [
-            atomic_name,
-            "spinLoopHint"
-        ],
+        path: [atomic_name, "spinLoopHint"],
         arguments: [],
         fallible: false
     })
@@ -122,10 +84,7 @@ export default function (in: Input): Output {
     })
 
     const spin_loop = whileLoop({
-        scope: {
-            ...spin_scope,
-            state: spin_body
-        },
+        scope: { ...spin_scope, state: spin_body },
         columns: in.loops,
         condition: contended.id
     })
@@ -148,14 +107,8 @@ export default function (in: Input): Output {
     const store_zero = invoke({
         state: after_lock.context,
         target: in.self,
-        path: [
-            "state",
-            "store"
-        ],
-        arguments: [
-            zero.id,
-            rel.id
-        ]
+        path: ["state", "store"],
+        arguments: [zero.id, rel.id]
     })
 
     const after_unlock = addFunction({
@@ -178,10 +131,7 @@ export default function (in: Input): Output {
 
     const atomic_u32 = standard({
         state: after_unlock.context,
-        path: [
-            atomic_name,
-            atomic_value_name
-        ],
+        path: [atomic_name, atomic_value_name],
         arguments: [u32_t.id],
         fallible: false
     })
@@ -248,10 +198,7 @@ export default function (in: Input): Output {
         fields: lock_fields,
         declarations: lock_decl.state,
         roots: after_unlock.roots.push(lock_decl_id).value,
-        extra: {
-            ...after_unlock.extra,
-            ...lock_container.table.omit("tags", "offsets")
-        },
+        extra: { ...after_unlock.extra, ...lock_container.table.omit("tags", "offsets") },
         valid: after_unlock.valid && lock_decl.valid
     }
 }

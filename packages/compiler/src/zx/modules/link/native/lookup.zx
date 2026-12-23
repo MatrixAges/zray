@@ -7,25 +7,15 @@ import { Status } from "./model"
 import type { Binding, Modules } from "core/native_module_table/model"
 import type { Decision } from "./model"
 
-export type Input = {
-    table: Modules,
-    value: Binding,
-    mapping: u32[]
-}
+export type Input = { table: Modules, value: Binding, mapping: u32[] }
 
 export type Output = Decision
 
 export default function (in: Input): Output {
     const { table, value, mapping } = in
 
-    if (!bounds({
-        ids: value.ids,
-        count: mapping.length
-    })) {
-        return {
-            status: Status.Invalid,
-            row: 0
-        }
+    if (!bounds({ ids: value.ids, count: mapping.length })) {
+        return { status: Status.Invalid, row: 0 }
     }
 
     const index = find({
@@ -35,10 +25,7 @@ export default function (in: Input): Output {
     })
 
     if (index.is_null) {
-        return {
-            status: Status.Missing,
-            row: 0
-        }
+        return { status: Status.Missing, row: 0 }
     }
 
     const matches = compatible({
@@ -49,8 +36,5 @@ export default function (in: Input): Output {
         index
     })
 
-    return {
-        status: matches ? Status.Reuse : Status.Conflict,
-        row: index
-    }
+    return { status: matches ? Status.Reuse : Status.Conflict, row: index }
 }

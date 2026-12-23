@@ -4,30 +4,17 @@ import type { Record as Input, Recorded as Output } from "./model"
 
 export default function (in: Input): Output {
     const capacity = match {
-        in.capacity.is_not_null => {
-            state: in.context,
-            id: in.capacity
-        },
+        in.capacity.is_not_null => { state: in.context, id: in.capacity },
         in.owned => nullValue(in.context),
-        _ => integer({
-            state: in.context,
-            value: 0
-        })
+        _ => integer({ state: in.context, value: 0 })
     }
 
     const value = method({
         state: capacity.state,
         target: in.layout,
         path: ["fromSlice"],
-        arguments: [
-            in.value,
-            capacity.id
-        ]
+        arguments: [in.value, capacity.id]
     })
 
-    return {
-        context: value.state,
-        fields: in.fields,
-        root: value.id
-    }
+    return { context: value.state, fields: in.fields, root: value.id }
 }

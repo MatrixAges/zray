@@ -18,10 +18,7 @@ export type Input = {
     end: u64
 }
 
-export type Output = {
-    state: State,
-    name: string
-}
+export type Output = { state: State, name: string }
 
 export default function (in: Input): Output {
     const { state, expression, file } = in
@@ -32,15 +29,9 @@ export default function (in: Input): Output {
     const width: u16? = match {
         type_width.is_null => 0,
         _ => match typeKind(type_width.kind) {
-            Kind.Scalar => numeric({
-                scalar: type_width.first
-            }),
-            Kind.Enumeration => numeric({
-                members: type_width.second
-            }),
-            Kind.TaggedUnion => numeric({
-                members: type_width.second
-            }),
+            Kind.Scalar => numeric({ scalar: type_width.first }),
+            Kind.Enumeration => numeric({ members: type_width.second }),
+            Kind.TaggedUnion => numeric({ members: type_width.second }),
             _ => null
         }
     }
@@ -63,9 +54,7 @@ export default function (in: Input): Output {
         keys: state.table.expressions,
         key: expression.bytes,
         widths: state.table.widths,
-        buckets: {
-            values: state.table.buckets
-        },
+        buckets: { values: state.table.buckets },
         capacity: state.table.buckets.length,
         width
     }
@@ -73,11 +62,7 @@ export default function (in: Input): Output {
     const selected = admit(lookup)
 
     const bound = bind({
-        origin: {
-            count,
-            file,
-            previous: null
-        },
+        origin: { count, file, previous: null },
         names: state.table.names,
         lookup,
         expression,
@@ -101,10 +86,7 @@ export default function (in: Input): Output {
             }
         }
 
-        return {
-            state,
-            name: bound.name ?? expression
-        }
+        return { state, name: bound.name ?? expression }
     }
 
     const name = copy(def.name)
@@ -117,11 +99,5 @@ export default function (in: Input): Output {
         end: in.end
     })
 
-    return {
-        state: {
-            ...state.omit("table"),
-            table: next_table
-        },
-        name
-    }
+    return { state: { ...state.omit("table"), table: next_table }, name }
 }

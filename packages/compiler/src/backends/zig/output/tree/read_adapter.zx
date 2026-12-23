@@ -11,53 +11,30 @@ export default function (in: Input): Output {
 
     const member = memory.readTextColumn(facade.member, row, false).or_empty
 
-    const constant_only = readBool({
-        column: facade.constant_only,
-        row
-    })
+    const constant_only = readBool({ column: facade.constant_only, row })
 
     const bootstrap = {
         member,
-        value_entry: readBool({
-            column: facade.value_entry,
-            row
-        }),
-        state_entry: readBool({
-            column: facade.state_entry,
-            row
-        }),
-        allocator_entry: readBool({
-            column: facade.allocator_entry,
-            row
-        }),
-        pending_entry: readBool({
-            column: facade.pending_entry,
-            row
-        }),
+        value_entry: readBool({ column: facade.value_entry, row }),
+        state_entry: readBool({ column: facade.state_entry, row }),
+        allocator_entry: readBool({ column: facade.allocator_entry, row }),
+        pending_entry: readBool({ column: facade.pending_entry, row }),
         constant_only
     }
 
     if (constant_only) {
-        return {
-            bootstrap
-        }
+        return { bootstrap }
     }
 
     const source = memory.readTextColumn(in.bodies, row, false).or_empty
     const scanned = barrelNames(source)
 
     if (scanned.has_default) {
-        return {
-            bootstrap
-        }
+        return { bootstrap }
     }
 
     return {
         bootstrap,
-        barrel: {
-            module: generated_module,
-            member,
-            names: scanned.names
-        }
+        barrel: { module: generated_module, member, names: scanned.names }
     }
 }

@@ -15,47 +15,25 @@ export type Output = ContainerState
 export default function (in: Input): Output {
     const { src, item_end, close_byte, state } = in
 
-    const ws = skipWs({
-        src,
-        start: item_end
-    })
+    const ws = skipWs({ src, start: item_end })
 
     if (ws >= src.length) {
-        return {
-            ...state,
-            ok: false
-        }
+        return { ...state, ok: false }
     }
 
     if (src[ws] == ',') {
-        const after_comma = skipWs({
-            src,
-            start: ws + 1
-        })
+        const after_comma = skipWs({ src, start: ws + 1 })
 
         if (after_comma >= src.length || src[after_comma] == close_byte) {
-            return {
-                ...state,
-                ok: false
-            }
+            return { ...state, ok: false }
         }
 
-        return {
-            ...state,
-            pos: after_comma
-        }
+        return { ...state, pos: after_comma }
     }
 
     if (src[ws] == close_byte) {
-        return closeContainer({
-            src,
-            close_pos: ws,
-            state
-        })
+        return closeContainer({ src, close_pos: ws, state })
     }
 
-    return {
-        ...state,
-        ok: false
-    }
+    return { ...state, ok: false }
 }

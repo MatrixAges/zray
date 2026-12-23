@@ -14,26 +14,18 @@ export type Header = Program.Pick(
     "function_start"
 )
 
-export type Input = {
-    trees: Trees,
-    header: Header
-}
+export type Input = { trees: Trees, header: Header }
 
 export type Output = Mark[]
 
 export default function (in: Input): Output {
     const { header, trees } = in
 
-    const imports = header.imports.map(item => ({
-        kind: Kind.Import,
-        span: item.span,
-        count: 0
-    })).value
+    const imports = header.imports.map(
+        item => ({ kind: Kind.Import, span: item.span, count: 0 })
+    ).value
 
-    const declarations = loop({
-        index: 0,
-        marks: imports
-    }, {
+    const declarations = loop({ index: 0, marks: imports }, {
         while: state => state.index < header.declarations.length,
         next: state => {
             const item = header.declarations[state.index]
@@ -70,10 +62,7 @@ export default function (in: Input): Output {
     const body_boundary = match {
         header.body.is_not_null => constants.push({
             kind: Kind.Boundary,
-            span: {
-                start,
-                end: start
-            },
+            span: { start, end: start },
             count: 0
         }).value,
         _ => constants
@@ -82,25 +71,19 @@ export default function (in: Input): Output {
     const boundaries = header.private_functions.reduce(
         (marks, item) => marks.push({
             kind: Kind.Boundary,
-            span: {
-                start: item.span.start,
-                end: item.span.start
-            },
+            span: { start: item.span.start, end: item.span.start },
             count: 0
         }).value,
         body_boundary
     ).part
 
-    const body = syntaxMarks({
-        trees,
-        marks: boundaries
-    })
+    const body = syntaxMarks({ trees, marks: boundaries })
 
-    return header.constants.reduce((marks, item) => syntaxMarks({
-        trees: {
-            blocks: item.blocks,
-            expressions: item.expressions
-        },
-        marks
-    }), body).part
+    return header.constants.reduce(
+        (marks, item) => syntaxMarks({
+            trees: { blocks: item.blocks, expressions: item.expressions },
+            marks
+        }),
+        body
+    ).part
 }

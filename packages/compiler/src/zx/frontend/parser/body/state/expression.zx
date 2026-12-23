@@ -6,11 +6,7 @@ import fail from "./fail"
 
 import type { State } from "../model"
 
-export type Input = {
-    state: State,
-    resume: Phase,
-    minimum: u8
-}
+export type Input = { state: State, resume: Phase, minimum: u8 }
 
 export type Output = State
 
@@ -38,10 +34,6 @@ export default function (in: Input): Output {
         frames: in.state.frames,
         suspended: in.state.suspended,
         frame: in.state.frame,
-        control: {
-            ...in.state.control,
-            phase: Phase.Expression,
-            resume: in.resume
-        }
+        control: { ...in.state.control, phase: Phase.Expression, resume: in.resume }
     }
 }

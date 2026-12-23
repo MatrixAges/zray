@@ -14,10 +14,7 @@ export default function (in: Input): Output {
         return false
     }
 
-    return ranges(table) && loop({
-        row: 0,
-        valid: true
-    }, {
+    return ranges(table) && loop({ row: 0, valid: true }, {
         while: state => state.valid && state.row < table.spans.length,
         next: state => {
             state.valid = table.spans[state.row] <= max_offset

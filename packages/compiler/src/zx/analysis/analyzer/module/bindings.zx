@@ -13,10 +13,7 @@ export type Input = {
     private_tuples: bool[]
 }
 
-export type Output = {
-    state: Prepared,
-    imports: FunctionImports
-}
+export type Output = { state: Prepared, imports: FunctionImports }
 
 export default function (in: Input): Output {
     const imports = in.module.context.function_imports
@@ -44,15 +41,11 @@ export default function (in: Input): Output {
 
     const name = match {
         native.is_not_null && native.function_name.is_not_null => native.function_name,
-        _ => text({
-            source: in.module.bytes,
-            span
-        }).text
+        _ => text({ source: in.module.bytes, span }).text
     }
 
     const id =
-        integers.narrow(in.module.context.functions.input_types.length +
-            privates_count)
+        integers.narrow(in.module.context.functions.input_types.length + privates_count)
 
     const binding: FunctionBinding = {
         name,
@@ -64,10 +57,7 @@ export default function (in: Input): Output {
     const locals = base_privates.push(binding).value
 
     return {
-        state: {
-            ...in.state,
-            local.self_function: id
-        },
+        state: { ...in.state, local.self_function: id },
         imports: {
             columns: imports.columns,
             locals,

@@ -7,9 +7,7 @@ import classify from "./classify"
 import type { Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const tree = initialize({
-        stateful: false
-    })
+    const tree = initialize({ stateful: false })
 
     return {
         source: in,
@@ -26,10 +24,7 @@ export default function (in: Input): Output {
             for_loop_capture_reference: [],
             for_loop_index_capture: []
         },
-        scopes: {
-            scope_start: [],
-            scope_len: []
-        },
+        scopes: { scope_start: [], scope_len: [] },
         many_pointer: [],
         ...classify(in),
         supported: true

@@ -8,11 +8,7 @@ export default function (in: Input): Output {
     const zero: u32 = 0
     const initial_order: u32[] = owners.map(item => zero).value
 
-    return loop({
-        index: owners.length,
-        first: in.first,
-        order: initial_order
-    }, {
+    return loop({ index: owners.length, first: in.first, order: initial_order }, {
         while: state => state.index.is_not_zero,
         next: state => {
             state.index -= 1
@@ -23,9 +19,6 @@ export default function (in: Input): Output {
             state.first[owner] = position
             state.order[position] = integers.narrow(state.index)
         },
-        return: state => ({
-            starts: state.first,
-            order: state.order
-        })
+        return: state => ({ starts: state.first, order: state.order })
     })
 }

@@ -5,10 +5,7 @@ import finish from "./object_finish"
 
 import type { ExprState, ExprFrame, Field } from "../state"
 
-export type Input = {
-    state: ExprState,
-    frame: ExprFrame
-}
+export type Input = { state: ExprState, frame: ExprFrame }
 
 export type Output = ExprState
 
@@ -20,10 +17,7 @@ export default function (in: Input): Output {
             start: in.state.tree.nodes[result].span.start,
             end: in.state.tree.nodes[result].span.end
         },
-        _ => {
-            start: in.frame.name.start,
-            end: in.frame.name.end
-        }
+        _ => { start: in.frame.name.start, end: in.frame.name.end }
     }
 
     const count = in.frame.count + 1
@@ -31,10 +25,7 @@ export default function (in: Input): Output {
     const maximum = depth > in.frame.maximum ? depth : in.frame.maximum
 
     const field: Field = {
-        name: {
-            start: name.start,
-            end: name.end
-        },
+        name: { start: name.start, end: name.end },
         value: result,
         spread: in.frame.flag
     }
@@ -43,11 +34,7 @@ export default function (in: Input): Output {
 
     const scratch = in.state.control.scratch.push(row).value
 
-    const continuation = {
-        ...in.frame,
-        count,
-        maximum
-    }
+    const continuation = { ...in.frame, count, maximum }
 
     const state = {
         prepared: in.state.prepared,
@@ -61,10 +48,7 @@ export default function (in: Input): Output {
         },
         types: in.state.types,
         frames: in.state.frames,
-        control: {
-            ...in.state.control,
-            scratch
-        }
+        control: { ...in.state.control, scratch }
     }
 
     if (state.control.token.symbol == Symbol.Comma) {
@@ -83,15 +67,8 @@ export default function (in: Input): Output {
     }
 
     if (state.control.token.symbol != Symbol.CloseBrace) {
-        return fail({
-            state,
-            code: "syntax",
-            message: ","
-        })
+        return fail({ state, code: "syntax", message: "," })
     }
 
-    return finish({
-        state,
-        frame: continuation
-    })
+    return finish({ state, frame: continuation })
 }

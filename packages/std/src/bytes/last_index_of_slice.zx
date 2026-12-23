@@ -18,7 +18,10 @@ export default function lastIndexOfSlice(in: Input): Output {
     }
 
     if (needle.is_single) {
-        return lastIndexOfScalar([haystack, needle[0]])
+        return lastIndexOfScalar([
+            haystack,
+            needle[0]
+        ])
     }
 
     const needle_len = needle.length
@@ -37,10 +40,7 @@ export default function lastIndexOfSlice(in: Input): Output {
             if (first_ok && last_ok) {
                 if (
                     needle_len == 2 ||
-                        equals([
-                            haystack.slice(pos, pos + needle_len),
-                            needle
-                        ])
+                        equals([haystack.slice(pos, pos + needle_len), needle])
                 ) {
                     s.found = pos
                 }

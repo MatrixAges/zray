@@ -41,20 +41,14 @@ export default function (in: Input): Output {
     const inherit_root = leaf_rooted && base_volume
 
     const effective = match {
-        inherit_root && base_drive => {
-            ...base,
-            kind: RootKind.DriveAbsolute
-        },
+        inherit_root && base_drive => { ...base, kind: RootKind.DriveAbsolute },
         keep_base || inherit_root => base,
         _ => leaf
     }
 
     const root_path = keep_base || inherit_root ? root : path
 
-    const root_prefix = prefix({
-        path: root_path,
-        root: effective
-    })
+    const root_prefix = prefix({ path: root_path, root: effective })
 
     const empty: Segments = {
         names: [],
@@ -64,19 +58,11 @@ export default function (in: Input): Output {
     }
 
     const base_segments = match {
-        keep_base => append({
-            state: empty,
-            path: root,
-            start: base.end
-        }),
+        keep_base => append({ state: empty, path: root, start: base.end }),
         _ => empty
     }
 
-    const segments = append({
-        state: base_segments,
-        path,
-        start: leaf.end
-    })
+    const segments = append({ state: base_segments, path, start: leaf.end })
 
     if (segments.parents.is_zero && segments.names.is_empty) {
         return match {
@@ -87,10 +73,7 @@ export default function (in: Input): Output {
 
     const parents: string[] = []
 
-    const parts = loop({
-        items: parents,
-        index: 0
-    }, {
+    const parts = loop({ items: parents, index: 0 }, {
         while: value => value.index < segments.parents,
         next: value => {
             value.items = value.items.push(parent_directory).value
@@ -99,9 +82,12 @@ export default function (in: Input): Output {
         return: value => value.items
     })
 
-    return strings.join("", [
-        root_prefix.value,
-        root_prefix.separator_after ? separator : "",
-        strings.join(separator, parts.concat(segments.names).value)
-    ])
+    return strings.join(
+        "",
+        [
+            root_prefix.value,
+            root_prefix.separator_after ? separator : "",
+            strings.join(separator, parts.concat(segments.names).value)
+        ]
+    )
 }

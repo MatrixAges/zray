@@ -27,11 +27,7 @@ export default function (in: Input): Output {
                 _ => fns[us.u - 1]
             }
 
-            const inner = loop({
-                flags: us.flags,
-                any_alloc: us.any_alloc,
-                i: 0
-            }, {
+            const inner = loop({ flags: us.flags, any_alloc: us.any_alloc, i: 0 }, {
                 while: s => s.i < exprs.kinds.length,
                 next: s => {
                     if (isAllocExpr(exprs, s.i) && s.i < exprs.types.length) {

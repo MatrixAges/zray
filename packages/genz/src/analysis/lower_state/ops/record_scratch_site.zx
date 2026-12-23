@@ -9,20 +9,14 @@ export default function (in: Input): Output {
     const sites = in.state.placement.scratch_sites
 
     if (in.expr_id.is_null || sites.is_empty) {
-        return {
-            state: in.state,
-            iteration: null
-        }
+        return { state: in.state, iteration: null }
     }
 
     const idx: u64 = in.expr_id
     const site = idx < sites.length ? sites[idx] : null
 
     if (site.is_null) {
-        return {
-            state: in.state,
-            iteration: null
-        }
+        return { state: in.state, iteration: null }
     }
 
     const flag: u64 = site ? 2 : 1

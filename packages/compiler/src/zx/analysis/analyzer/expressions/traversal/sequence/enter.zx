@@ -37,13 +37,13 @@ export default function (in: Input): Output {
 
                 return {
                     ...work,
-                    frames.conditionals: work.frames.conditionals.with(index, {
-                        ...frame,
-                        pending_empty: {
-                            expr: work.value,
-                            node: in.node
+                    frames.conditionals: work.frames.conditionals.with(
+                        index,
+                        {
+                            ...frame,
+                            pending_empty: { expr: work.value, node: in.node }
                         }
-                    })
+                    )
                 }
             }
         }
@@ -53,10 +53,7 @@ export default function (in: Input): Output {
             const empty = in.frames.conditionals[index].pending_empty
 
             if (empty.is_not_null) {
-                return enter({
-                    ...in,
-                    node: empty.node
-                })
+                return enter({ ...in, node: empty.node })
             }
         }
 
@@ -69,13 +66,16 @@ export default function (in: Input): Output {
 
                 return {
                     ...work,
-                    frames.selections: work.frames.selections.with(index, {
-                        ...frame,
-                        pending_empty: frame.pending_empty.push({
-                            expr: work.value,
-                            node: in.node
-                        }).value
-                    })
+                    frames.selections: work.frames.selections.with(
+                        index,
+                        {
+                            ...frame,
+                            pending_empty: frame.pending_empty.push({
+                                expr: work.value,
+                                node: in.node
+                            }).value
+                        }
+                    )
                 }
             }
         }
@@ -91,11 +91,7 @@ function deferred(work: Work): Work {
 
     const result = append({
         table: work.state.local.expressions,
-        metadata: {
-            type_id: scalar_void,
-            span_start: span.start,
-            span_end: span.end
-        },
+        metadata: { type_id: scalar_void, span_start: span.start, span_end: span.end },
         kind: SequenceKind.List,
         values: []
     })
@@ -111,16 +107,10 @@ function deferred(work: Work): Work {
 function enter(work: Work): Work {
     const node = work.source.tree.nodes[work.node]
 
-    const hint = payload({
-        types: work.state.types,
-        expected: work.expected
-    })
+    const hint = payload({ types: work.state.types, expected: work.expected })
 
     const target = row({
-        tables: {
-            base: work.state.types.context.base,
-            delta: work.state.types.delta
-        },
+        tables: { base: work.state.types.context.base, delta: work.state.types.delta },
         id: hint.or_zero
     })
 
@@ -194,8 +184,5 @@ function enter(work: Work): Work {
         values: []
     }
 
-    return next({
-        ...work,
-        frames.sequences: work.frames.sequences.push(frame).value
-    })
+    return next({ ...work, frames.sequences: work.frames.sequences.push(frame).value })
 }

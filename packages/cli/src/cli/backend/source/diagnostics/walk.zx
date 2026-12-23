@@ -34,11 +34,7 @@ export default function (in: Input): Output {
 
     return loop({
         pending,
-        metrics: {
-            keys,
-            values,
-            buckets
-        },
+        metrics: { keys, values, buckets },
         next_root: end,
         status: Status.Valid
     }, {
@@ -58,11 +54,7 @@ export default function (in: Input): Output {
             if (key >= finish_key) {
                 const node = key - finish_key
 
-                const value = expand({
-                    metrics: state.metrics,
-                    words,
-                    key: node
-                })
+                const value = expand({ metrics: state.metrics, words, key: node })
 
                 if (value.is_null) {
                     state.status = Status.BackendDiagnosticsTooComplex
@@ -76,27 +68,17 @@ export default function (in: Input): Output {
             } else {
                 const encoded = bytes.encodeU64Le(key)
 
-                const value = get({
-                    index: state.metrics,
-                    key: encoded
-                })
+                const value = get({ index: state.metrics, key: encoded })
 
                 if (value == visiting) {
                     state.status = Status.InvalidBackendProtocol
                 } else if (value.is_null) {
-                    const input = {
-                        words,
-                        strings,
-                        key
-                    }
+                    const input = { words, strings, key }
 
                     state.status = key >= source_key ? location(input) : message(input)
 
                     if (state.status == Status.Valid) {
-                        const layout = children({
-                            words,
-                            key
-                        })
+                        const layout = children({ words, key })
 
                         if (layout.count.is_zero && layout.source.is_null) {
                             state.metrics = insert({
@@ -122,9 +104,6 @@ export default function (in: Input): Output {
                 }
             }
         },
-        return: state => ({
-            status: state.status,
-            metrics: state.metrics
-        })
+        return: state => ({ status: state.status, metrics: state.metrics })
     })
 }

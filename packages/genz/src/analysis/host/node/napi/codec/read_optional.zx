@@ -17,26 +17,14 @@ import typeName from "./name"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const env = path({
-        state: in.tree.ast.context,
-        path: [env_name]
-    })
+    const env = path({ state: in.tree.ast.context, path: [env_name] })
 
-    const value = path({
-        state: env.state,
-        path: [value_name]
-    })
+    const value = path({ state: env.state, path: [value_name] })
 
     const kind = invoke({
-        state: {
-            ...in.tree,
-            ast.context: value.state
-        },
+        state: { ...in.tree, ast.context: value.state },
         path: [kind_name],
-        arguments: [
-            env.id,
-            value.id
-        ],
+        arguments: [env.id, value.id],
         fallible: true
     })
 
@@ -47,10 +35,7 @@ export default function (in: Input): Output {
         mutable: false
     })
 
-    const value_kind = path({
-        state: kind.state.ast.context,
-        path: [value_kind_name]
-    })
+    const value_kind = path({ state: kind.state.ast.context, path: [value_kind_name] })
 
     const null_kind = text({
         state: value_kind.state,
@@ -89,35 +74,19 @@ export default function (in: Input): Output {
 
     const nil = nullValue(empty.state)
 
-    const empty_result = result({
-        state: scope.state,
-        value: nil.id
-    })
+    const empty_result = result({ state: scope.state, value: nil.id })
 
     const branched = branch({
-        scope: {
-            ...scope,
-            state: empty_result
-        },
+        scope: { ...scope, state: empty_result },
         condition: empty.id
     })
 
-    const allocator = path({
-        state: nil.state,
-        path: [allocator_name]
-    })
-
-    const bridge = path({
-        state: allocator.state,
-        path: [bridge_name]
-    })
+    const allocator = path({ state: nil.state, path: [allocator_name] })
+    const bridge = path({ state: allocator.state, path: [bridge_name] })
 
     const read_name = identifier({
         state: bridge.state,
-        name: typeName({
-            prefix: read_prefix,
-            id: in.child
-        })
+        name: typeName({ prefix: read_prefix, id: in.child })
     })
 
     const read = call({
@@ -132,14 +101,7 @@ export default function (in: Input): Output {
         fallible: true
     })
 
-    const returned = result({
-        state: branched,
-        value: read.id
-    })
+    const returned = result({ state: branched, value: read.id })
 
-    return {
-        ...in,
-        tree.ast.context: read.state,
-        tree.ast.statements: returned
-    }
+    return { ...in, tree.ast.context: read.state, tree.ast.statements: returned }
 }

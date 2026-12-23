@@ -8,16 +8,10 @@ export type Output = State
 export default function (in: Input): Output {
     const empty_index: Map<string, u64> = Map.empty()
 
-    const indexed = loop({
-        units: empty_index,
-        row: 0
-    }, {
+    const indexed = loop({ units: empty_index, row: 0 }, {
         while: state => state.row < in.unit_count,
         next: state => {
-            const id: u64 = readU32({
-                ...in.unit_ids,
-                row: state.row
-            })
+            const id: u64 = readU32({ ...in.unit_ids, row: state.row })
 
             state.units = state.units.set(in.names[id], state.row).value
             state.row += 1
@@ -28,35 +22,19 @@ export default function (in: Input): Output {
     const empty_meta: Meta[] = []
     const empty_pending: Pending[] = []
 
-    return loop({
-        meta: empty_meta,
-        pending: empty_pending,
-        index: 0
-    }, {
+    return loop({ meta: empty_meta, pending: empty_pending, index: 0 }, {
         while: state => state.index < in.file_names.length,
         next: state => {
             if (state.index < in.initializers || in.unit_count.is_zero) {
-                state.meta = state.meta.push({
-                    variant: 0,
-                    inlined: false
-                }).value
+                state.meta = state.meta.push({ variant: 0, inlined: false }).value
             } else {
                 const unit_row = indexed.get(in.file_names[state.index])
 
                 if (unit_row.is_null) {
-                    state.meta = state.meta.push({
-                        variant: 0,
-                        inlined: false
-                    }).value
+                    state.meta = state.meta.push({ variant: 0, inlined: false }).value
                 } else {
-                    const idx: u64 = readU32({
-                        ...in.unit_ids,
-                        row: unit_row
-                    })
-                    const regular = readBool({
-                        column: in.unit_regular,
-                        row: unit_row
-                    })
+                    const idx: u64 = readU32({ ...in.unit_ids, row: unit_row })
+                    const regular = readBool({ column: in.unit_regular, row: unit_row })
 
                     const has_stores = in.functions.stores[idx].paths.is_not_empty
                     const no_native = in.functions.externals[idx].is_null
@@ -85,10 +63,7 @@ export default function (in: Input): Output {
                         - and no_contracts
                     )
 
-                    state.meta = state.meta.push({
-                        variant,
-                        inlined: has_stores
-                    }).value
+                    state.meta = state.meta.push({ variant, inlined: has_stores }).value
 
                     if (can_inline) {
                         state.pending = state.pending.push({
@@ -101,10 +76,6 @@ export default function (in: Input): Output {
 
             state.index += 1
         },
-        return: state => ({
-            meta: state.meta,
-            pending: state.pending,
-            index: 0
-        })
+        return: state => ({ meta: state.meta, pending: state.pending, index: 0 })
     })
 }

@@ -32,19 +32,11 @@ export default function (in: Input): Output {
 
     if (in.local.step == 1) {
         if (!valid({ program, payload })) {
-            return {
-                state: in.state,
-                local: in.local,
-                next: StepNext.Done(false)
-            }
+            return { state: in.state, local: in.local, next: StepNext.Done(false) }
         }
 
         if (count.is_zero) {
-            return {
-                state: in.state,
-                local: in.local,
-                next: StepNext.Done(true)
-            }
+            return { state: in.state, local: in.local, next: StepNext.Done(true) }
         }
 
         const nonnull_mark = in.state.refinement.facts.nonnull.length
@@ -69,10 +61,7 @@ export default function (in: Input): Output {
 
     const restored_facts = restoreFacts({
         facts: in.state.refinement.facts,
-        mark: {
-            nonnull: in.local.nonnull_mark,
-            captures: in.local.captures_mark
-        }
+        mark: { nonnull: in.local.nonnull_mark, captures: in.local.captures_mark }
     })
 
     const restored: StepInput = {
@@ -84,11 +73,7 @@ export default function (in: Input): Output {
     }
 
     if (idx + 1 == count) {
-        return {
-            state: restored.state,
-            local: in.local,
-            next: StepNext.Done(true)
-        }
+        return { state: restored.state, local: in.local, next: StepNext.Done(true) }
     }
 
     return enterCase(restored, {
@@ -132,10 +117,11 @@ function enterCase(
         })
     }
 
-    return visitCaseBlock({ ...in_step, local }, meta.payload, {
-        first: meta.first,
-        idx: meta.idx
-    })
+    return visitCaseBlock(
+        { ...in_step, local },
+        meta.payload,
+        { first: meta.first, idx: meta.idx }
+    )
 }
 
 function visitCaseBlock(

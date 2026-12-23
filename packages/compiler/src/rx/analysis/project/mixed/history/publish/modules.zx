@@ -12,19 +12,13 @@ export default function (in: Input): Output {
 
     const spans: Output = []
 
-    return loop({
-        position: in.first,
-        spans
-    }, {
+    return loop({ position: in.first, spans }, {
         while: current => current.position < end,
         next: current => {
             const { position } = current
             const first = memory.readColumnIndex(rows, position)
             const loaded = available[first]
-            const next = loop({
-                next: position + 1,
-                row: first + 1
-            }, {
+            const next = loop({ next: position + 1, row: first + 1 }, {
                 while: state =>
                     state.next < end &&
                     memory.readColumnIndex(rows, state.next) == state.row &&
@@ -37,30 +31,16 @@ export default function (in: Input): Output {
             })
             const limit = first + (next - position)
 
-            const present_span = copySpan({
-                width: present,
-                first,
-                end: limit
-            })
+            const present_span = copySpan({ width: present, first, end: limit })
 
             if (loaded) {
                 current.spans = current.spans.push({
                     present: present_span,
-                    surfaces: copySpan({
-                        width: surfaces,
-                        first,
-                        end: limit
-                    }),
-                    functions: copySpan({
-                        width: functions,
-                        first,
-                        end: limit
-                    })
+                    surfaces: copySpan({ width: surfaces, first, end: limit }),
+                    functions: copySpan({ width: functions, first, end: limit })
                 }).value
             } else {
-                current.spans = current.spans.push({
-                    present: present_span
-                }).value
+                current.spans = current.spans.push({ present: present_span }).value
             }
 
             current.position = next

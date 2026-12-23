@@ -8,11 +8,7 @@ import { astOrigin } from "@/ast/builder/state"
 import type { AstState } from "@/ast/builder/state"
 import type { Imported as Output } from "./workflow"
 
-export type Input = {
-    ast: AstState,
-    native_modules: string[],
-    native_module: u32
-}
+export type Input = { ast: AstState, native_modules: string[], native_module: u32 }
 
 export default function (in: Input): Output {
     const index: u64 = in.native_module
@@ -26,11 +22,7 @@ export default function (in: Input): Output {
     })
 
     if (!rows.valid) {
-        return {
-            ast: in.ast,
-            aliases: [],
-            valid: false
-        }
+        return { ast: in.ast, aliases: [], valid: false }
     }
 
     const with_exprs = commitModuleImportExpressions({
@@ -48,9 +40,5 @@ export default function (in: Input): Output {
         (module, slot) => slot == index ? name : missing
     ).value
 
-    return {
-        ast: with_decls,
-        aliases,
-        valid: true
-    }
+    return { ast: with_decls, aliases, valid: true }
 }

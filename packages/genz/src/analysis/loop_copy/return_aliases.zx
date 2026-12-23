@@ -22,11 +22,7 @@ export default function (in: Input): Output {
     const empty_rows: Alias[][] = []
     const empty_aliases: Alias[] = []
 
-    const direct = loop({
-        pos: 0,
-        any: false,
-        rows: empty_rows
-    }, {
+    const direct = loop({ pos: 0, any: false, rows: empty_rows }, {
         while: f => f.pos < in.functions.roots.length,
         next: f => {
             const root = in.functions.roots[f.pos]
@@ -75,10 +71,7 @@ export default function (in: Input): Output {
                     const expressions = in.functions.expressions[f.pos]
                     const current = prior[f.pos]
 
-                    if (
-                        root.is_not_null &&
-                            callsChanged(expressions, s.dirty)
-                    ) {
+                    if (root.is_not_null && callsChanged(expressions, s.dirty)) {
                         const propagated = functionReturnAliases({
                             rows: prior,
                             slot_counts: in.slot_counts,
@@ -89,11 +82,7 @@ export default function (in: Input): Output {
                             symbol_count: in.function_symbols[f.pos].names.length
                         })
 
-                        const merged = loop({
-                            i: 0,
-                            row: propagated,
-                            added: false
-                        }, {
+                        const merged = loop({ i: 0, row: propagated, added: false }, {
                             while: m => m.i < m.row.length,
                             next: m => {
                                 const old = match {

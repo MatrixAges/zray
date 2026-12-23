@@ -20,26 +20,15 @@ export default function (in: Input): Output {
     const names = in.state.source.types.field_names
     const values = in.boxed.values
 
-    const members = loop({
-        context: in.state.context,
-        fields: empty({}),
-        index: 0
-    }, {
+    const members = loop({ context: in.state.context, fields: empty({}), index: 0 }, {
         while: state => state.index < values.length,
         next: state => {
             const name = names[start + state.index].bytes
             const replacement = values[state.index]
 
             const value = match {
-                replacement.is_not_null => {
-                    state: state.context,
-                    id: replacement
-                },
-                _ => field({
-                    state: state.context,
-                    target: in.initial,
-                    name
-                })
+                replacement.is_not_null => { state: state.context, id: replacement },
+                _ => field({ state: state.context, target: in.initial, name })
             }
 
             state.fields = append({
@@ -62,11 +51,7 @@ export default function (in: Input): Output {
     })
 
     return {
-        ...publish({
-            ...in.state,
-            context: result.state,
-            target: result.id
-        }),
+        ...publish({ ...in.state, context: result.state, target: result.id }),
         fields: members.fields
     }
 }

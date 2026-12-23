@@ -5,15 +5,9 @@ import type { FixpointWork } from "./model"
 
 export type Input = FixpointWork
 
-export type Popped = {
-    index: u32,
-    source: Source
-}
+export type Popped = { index: u32, source: Source }
 
-export type Output = {
-    work: FixpointWork,
-    popped?: Popped
-}
+export type Output = { work: FixpointWork, popped?: Popped }
 
 export default function (in: Input): Output {
     const next_count = in.queue.count - 1
@@ -22,17 +16,9 @@ export default function (in: Input): Output {
 
     const queued = in.queue.queued.with(slot, 0)
 
-    const queue = {
-        ...in.queue,
-        queued,
-        count: next_count
-    }
+    const queue = { ...in.queue, queued, count: next_count }
 
-    const work = {
-        ...in,
-        queue,
-        running: next_count.is_positive
-    }
+    const work = { ...in, queue, running: next_count.is_positive }
 
     const held = in.rows.held[slot]
     const text_held = in.rows.text_held[slot]
@@ -40,10 +26,7 @@ export default function (in: Input): Output {
     const read = in.rows.read[slot]
     const out_held = in.rows.out_held[slot]
 
-    const flags_ok = loop({
-        position: 0,
-        ok: true
-    }, {
+    const flags_ok = loop({ position: 0, ok: true }, {
         while: state => state.ok && state.position < held.length,
         next: state => {
             if (!held[state.position]) {
@@ -54,10 +37,7 @@ export default function (in: Input): Output {
         },
         return: state => state.ok
     }) &&
-        loop({
-            position: 0,
-            ok: true
-        }, {
+        loop({ position: 0, ok: true }, {
             while: state => state.ok && state.position < text_held.length,
             next: state => {
                 if (!text_held[state.position]) {
@@ -70,10 +50,7 @@ export default function (in: Input): Output {
         })
 
     const write_ok = flags_ok &&
-        loop({
-            position: 0,
-            ok: true
-        }, {
+        loop({ position: 0, ok: true }, {
             while: state => state.ok && state.position < written.length,
             next: state => {
                 if (!written[state.position]) {
@@ -86,10 +63,7 @@ export default function (in: Input): Output {
         })
 
     const read_ok = write_ok &&
-        loop({
-            position: 0,
-            ok: true
-        }, {
+        loop({ position: 0, ok: true }, {
             while: state => state.ok && state.position < read.length,
             next: state => {
                 if (!read[state.position]) {
@@ -104,19 +78,11 @@ export default function (in: Input): Output {
     const saturated = read_ok && out_held.is_empty
 
     if (saturated) {
-        return {
-            work
-        }
+        return { work }
     }
 
     return {
         work,
-        popped: {
-            index,
-            source: bodySource({
-                functions: in.input.functions,
-                index
-            })
-        }
+        popped: { index, source: bodySource({ functions: in.input.functions, index }) }
     }
 }

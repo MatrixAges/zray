@@ -4,37 +4,22 @@ import { binding_marker, resolver_field } from "./const"
 
 import type { State, Node } from "../../ast/context"
 
-export type Input = {
-    state: State,
-    module: u32,
-    member: u8[]
-}
+export type Input = { state: State, module: u32, member: u8[] }
 
 export type Output = Node
 
 export default function (in: Input): Output {
     const marker = binding_marker.bytes
 
-    const name = text({
-        state: in.state,
-        kind: ExpressionsKind.String,
-        value: marker
-    })
+    const name = text({ state: in.state, kind: ExpressionsKind.String, value: marker })
 
     const ordinary = builtin({
         state: name.state,
         name: ExpressionsBuiltinName.HasDecl,
-        arguments: [
-            in.module,
-            name.id
-        ]
+        arguments: [in.module, name.id]
     })
 
-    const namespace = field({
-        state: ordinary.state,
-        target: in.module,
-        name: marker
-    })
+    const namespace = field({ state: ordinary.state, target: in.module, name: marker })
 
     const direct = field({
         state: namespace.state,

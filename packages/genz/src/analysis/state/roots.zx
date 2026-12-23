@@ -26,11 +26,7 @@ export type Output = u32[]
 export default function (in: Input): Output {
     const empty: u32[] = []
 
-    const containers = loop({
-        types: in.program.types,
-        index: 0,
-        roots: empty
-    }, {
+    const containers = loop({ types: in.program.types, index: 0, roots: empty }, {
         while: current => current.index < current.types.kinds.length,
         next: current => {
             const target = kind(current.types.kinds[current.index])
@@ -66,32 +62,23 @@ export default function (in: Input): Output {
     })
 
     const program = containers.concat(in.program.stores.types).value.concat(
-        comparisons(
-            in.program.expressions
-        )
-    ).value.concat(
-        contractComparisons(
-            in.program.contracts
-        )
-    ).value.concat(captures({
-        tables:
-            [in.program.expressions].concat(in.program.contracts.expressions).value,
-        symbols: in.program.symbols
-    })).value
+        comparisons(in.program.expressions)
+    ).value.concat(contractComparisons(in.program.contracts)).value.concat(
+        captures({
+            tables:
+                [in.program.expressions].concat(in.program.contracts.expressions).value,
+            symbols: in.program.symbols
+        })
+    ).value
 
-    const fresh_functions = computeFreshFunctions(
-        in.program.functions,
-        in.program.types
-    )
+    const fresh_functions = computeFreshFunctions(in.program.functions, in.program.types)
 
     const shared_roots = program.concat(sharing({
         types: in.program.types,
         records: in.records,
         visible: in.visible,
         element_storage: in.element_storage,
-        tables: [in.program.expressions].concat(
-            in.program.contracts.expressions
-        ).value,
+        tables: [in.program.expressions].concat(in.program.contracts.expressions).value,
         fresh_functions
     })).value
 
@@ -154,11 +141,7 @@ function functionBodyIsFresh(
 ): bool {
     const { control, expressions, types, fresh_functions } = req
 
-    return loop({
-        si: 0,
-        seen: false,
-        ok: true
-    }, {
+    return loop({ si: 0, seen: false, ok: true }, {
         while: st => st.ok && st.si < control.statement_kinds.length,
         next: st => {
             if (control.statement_kinds[st.si] == StatementKind.Result) {
@@ -173,11 +156,7 @@ function functionBodyIsFresh(
 
                     if (!is_err) {
                         st.seen = true
-                        st.ok = fresh({
-                            expressions,
-                            id: rv,
-                            fresh_functions
-                        })
+                        st.ok = fresh({ expressions, id: rv, fresh_functions })
                     }
                 }
             }

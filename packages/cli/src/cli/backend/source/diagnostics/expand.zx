@@ -15,18 +15,13 @@ export type Output = u32?
 export default function (in: Input): Output {
     const { metrics, words, key } = in
 
-    const children = layout({
-        words,
-        key
-    })
+    const children = layout({ words, key })
 
     const source = children.source
 
     const inherited = match {
-        source.is_not_null => get({
-            index: metrics,
-            key: bytes.encodeU64Le(source)
-        }) ?? visiting,
+        source.is_not_null => get({ index: metrics, key: bytes.encodeU64Le(source) }) ??
+            visiting,
         _ => visiting
     }
 
@@ -41,17 +36,11 @@ export default function (in: Input): Output {
     }, {
         while: state => !state.overflow && state.index < children.count,
         next: state => {
-            const next = child({
-                words,
-                children,
-                index: state.index
-            })
+            const next = child({ words, children, index: state.index })
 
             if (next.is_not_null) {
-                const value = get({
-                    index: metrics,
-                    key: bytes.encodeU64Le(next)
-                }) ?? visiting
+                const value = get({ index: metrics, key: bytes.encodeU64Le(next) }) ??
+                    visiting
 
                 const metric: u64 = value
 

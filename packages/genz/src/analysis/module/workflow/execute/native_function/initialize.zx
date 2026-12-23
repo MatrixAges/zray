@@ -31,11 +31,7 @@ export default function (in: Input): Output {
     const std_rows = standardImport(astOrigin(ast0))
 
     if (!std_rows.valid) {
-        return {
-            ast: ast0,
-            cache,
-            valid: false
-        }
+        return { ast: ast0, cache, valid: false }
     }
 
     const ast0_expr = commitModuleImportExpressions({
@@ -52,11 +48,7 @@ export default function (in: Input): Output {
     const abi_rows = abiImport(astOrigin(ast1))
 
     if (!abi_rows.valid) {
-        return {
-            ast: ast1,
-            cache,
-            valid: false
-        }
+        return { ast: ast1, cache, valid: false }
     }
 
     const ast1_expr = commitModuleImportExpressions({
@@ -70,9 +62,5 @@ export default function (in: Input): Output {
         constants: abi_rows.declarations
     })
 
-    return {
-        ast: ast2,
-        cache,
-        valid: true
-    }
+    return { ast: ast2, cache, valid: true }
 }

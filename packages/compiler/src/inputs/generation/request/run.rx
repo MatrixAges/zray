@@ -9,10 +9,7 @@
 
             <Call
                 fn="write_text"
-                in={{
-                    path: $in.input.stamp_path,
-                    text: $ctx.stamp
-                }}
+                in={{ path: $in.input.stamp_path, text: $ctx.stamp }}
             />
         </If>
 
@@ -29,20 +26,14 @@
         </If>
 
         <Return
-            value={{
-                phase: Request.Phase.Done,
-                text: ""
-            }}
+            value={{ phase: Request.Phase.Done, text: "" }}
         />
     </If>
 
     <If on={$in.plan.is_not_null}>
         <Call
             fn="../../collection/interface/binding"
-            in={{
-                rows: $in.plan.rows,
-                ...$in.plan.external_read
-            }}
+            in={{ rows: $in.plan.rows, ...$in.plan.external_read }}
         />
 
         <Call
@@ -90,10 +81,7 @@
             </If>
 
             <Return
-                value={{
-                    phase: Request.Phase.Done,
-                    text: ""
-                }}
+                value={{ phase: Request.Phase.Done, text: "" }}
             />
         </If>
 
@@ -104,10 +92,7 @@
         <If on={$ctx.binding.registered.failure.is_null}>
             <Call
                 fn="@/rx/analysis/project/history/resident/exact"
-                in={[
-                    $in.input.history,
-                    $ctx.output
-                ]}
+                in={[$in.input.history, $ctx.output]}
             />
 
             <If on={$ctx.exact.is_not_zero}>
@@ -127,10 +112,7 @@
             in={{
                 catalog: $in.plan.catalog,
                 registered: $ctx.binding.registered,
-                fingerprints: {
-                    digest: $ctx.output,
-                    ...$ctx.frame
-                },
+                fingerprints: { digest: $ctx.output, ...$ctx.frame },
                 history: $in.input.history,
                 packages: $in.input.packages
             }}
@@ -151,10 +133,7 @@
                 phase: Request.Phase.Compile,
                 preparation: $ctx.analysis_inputs,
                 emission: {
-                    fingerprints: {
-                        digest: $ctx.output,
-                        ...$ctx.frame
-                    },
+                    fingerprints: { digest: $ctx.output, ...$ctx.frame },
                     registered: $ctx.binding.registered
                 },
                 external: $ctx.binding.documents,
@@ -168,20 +147,14 @@
 
         <Call
             fn="catalog"
-            in={{
-                batches: $in.catalog.batches,
-                packages: $ctx.packages
-            }}
+            in={{ batches: $in.catalog.batches, packages: $ctx.packages }}
         />
 
         <Call fn="interfaces" in={$in.input.interfaces} />
 
         <Call
             fn="../../collection/interface/publish"
-            in={{
-                declarations: $ctx.interfaces,
-                sources: $ctx.catalog.sources
-            }}
+            in={{ declarations: $ctx.interfaces, sources: $ctx.catalog.sources }}
         />
 
         <Return
@@ -189,10 +162,7 @@
                 phase: Request.Phase.ReadInterfaces,
                 catalog: $ctx.catalog,
                 interface_rows: $ctx.publish.rows,
-                interface_read: {
-                    files: $ctx.publish.files,
-                    optional: true
-                }
+                interface_read: { files: $ctx.publish.files, optional: true }
             }}
         />
     </If>
@@ -229,20 +199,14 @@
 
         <If on={$ctx.current}>
             <Return
-                value={{
-                    phase: Request.Phase.Done,
-                    text: ""
-                }}
+                value={{ phase: Request.Phase.Done, text: "" }}
             />
         </If>
     </If>
 
     <Call
         fn="open_load"
-        in={{
-            roots: $ctx.roots,
-            observed: $ctx.observe
-        }}
+        in={{ roots: $ctx.roots, observed: $ctx.observe }}
     />
 
     <Loop on={$in.row < $in.load.roots.length}>

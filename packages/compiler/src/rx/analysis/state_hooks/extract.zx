@@ -23,10 +23,7 @@ import type {
 } from "./model"
 import type { LocalRefHook, RefHook } from "./ref_model"
 
-export type Input = {
-    hooks: HooksInput,
-    program: Program
-}
+export type Input = { hooks: HooksInput, program: Program }
 
 export type Output = Extracted
 
@@ -95,10 +92,7 @@ export default function (in: Input): Output {
         diagnostic: no_diag
     }
 
-    return loop({
-        idx: 0,
-        cur: init_cur
-    }, {
+    return loop({ idx: 0, cur: init_cur }, {
         while: st => st.idx < blk.count && st.cur.diagnostic.is_null,
         next: st => {
             const stmt_idx: u64 = program.blocks.extra_data[blk.head + st.idx]

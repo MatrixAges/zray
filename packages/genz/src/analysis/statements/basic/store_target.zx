@@ -7,24 +7,13 @@ import { pending_name, retainSlotName } from "../../store"
 
 import type { ExpressionRows } from "ast_rows"
 
-export type Input = {
-    slot: u32,
-    base: u32
-}
+export type Input = { slot: u32, base: u32 }
 
-export type Output = {
-    nodes: ExpressionRows,
-    root: u32,
-    valid: bool
-}
+export type Output = { nodes: ExpressionRows, root: u32, valid: bool }
 
 export default function (in: Input): Output {
     if (in.base > max_u32 - 2) {
-        return {
-            nodes: emptyExpressions({}),
-            root: 0,
-            valid: false
-        }
+        return { nodes: emptyExpressions({}), root: 0, valid: false }
     }
 
     const name = retainSlotName(in.slot)
@@ -32,14 +21,8 @@ export default function (in: Input): Output {
     return {
         nodes: {
             ...emptyExpressions({}),
-            tags: [
-                ExpressionsKind.Identifier,
-                ExpressionsKind.Field
-            ],
-            offsets: [
-                0,
-                0
-            ],
+            tags: [ExpressionsKind.Identifier, ExpressionsKind.Field],
+            offsets: [0, 0],
             identifier: [pending_name.bytes],
             field_target: [in.base],
             field_name: [name]

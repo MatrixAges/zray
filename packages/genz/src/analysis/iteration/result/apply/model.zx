@@ -29,25 +29,13 @@ export type Projection = Resources & {
     history: History
 }
 
-export type Input = Projection & {
-    cached: Cache,
-    row?: u32
-}
+export type Input = Projection & { cached: Cache, row?: u32 }
 
-export type Application = Projection & {
-    plan: Plan
-}
+export type Application = Projection & { plan: Plan }
 
-export type Applied = {
-    emit: EmitState,
-    value: u32,
-    history: History
-}
+export type Applied = { emit: EmitState, value: u32, history: History }
 
-export type AppliedState = {
-    value: u32,
-    history: History
-}
+export type AppliedState = { value: u32, history: History }
 
 export type Project = [Projection, u32]
 
@@ -58,10 +46,7 @@ export enum ProjectProgress {
     Buffered(Buffered)
 }
 
-export type ProjectWork = {
-    progress: ProjectProgress,
-    child: u32
-}
+export type ProjectWork = { progress: ProjectProgress, child: u32 }
 
 export type ReadCursor = Projection & {
     ids: u32[],
@@ -78,22 +63,11 @@ export type TransferCursor = Projection & {
     pending?: ProjectWork
 }
 
-export type ProjectOutcome = {
-    emit: EmitState,
-    value?: u32,
-    work?: ProjectWork
-}
+export type ProjectOutcome = { emit: EmitState, value?: u32, work?: ProjectWork }
 
-export type ProjectReceipt = {
-    emit: EmitState,
-    progress: ProjectProgress,
-    value: u32
-}
+export type ProjectReceipt = { emit: EmitState, progress: ProjectProgress, value: u32 }
 
-export type Final = {
-    emit: EmitState,
-    history: History
-}
+export type Final = { emit: EmitState, history: History }
 
 export type SharedResources = Resources.Pick(
     "conversion",
@@ -158,10 +132,7 @@ export type ProjectionWork = {
     progress?: ProjectProgress
 }
 
-export type Suspended = {
-    emit: EmitState,
-    work: ProjectionWork
-}
+export type Suspended = { emit: EmitState, work: ProjectionWork }
 
 export enum DispatchState {
     Applied(AppliedState),
@@ -169,10 +140,7 @@ export enum DispatchState {
     Empty
 }
 
-export type Dispatch = {
-    emit: EmitState,
-    state: DispatchState
-}
+export type Dispatch = { emit: EmitState, state: DispatchState }
 
 export type Receipt = {
     emit: EmitState,
@@ -181,12 +149,6 @@ export type Receipt = {
     value: u32
 }
 
-export type CompleteRead = {
-    cursor: ReadCursorMeta,
-    result: ProjectOutcome
-}
+export type CompleteRead = { cursor: ReadCursorMeta, result: ProjectOutcome }
 
-export type CompleteTransfer = {
-    cursor: TransferCursorMeta,
-    result: ProjectOutcome
-}
+export type CompleteTransfer = { cursor: TransferCursorMeta, result: ProjectOutcome }

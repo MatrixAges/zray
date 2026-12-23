@@ -23,36 +23,46 @@ export default function (in: Input): Output {
     const { state, hooks, expressions, stmt_idx, node, in_lambda } = in
 
     if (in_lambda) {
-        return fail(state, node.span.start, {
-            code: "capability",
-            message: "State emitters cannot be called inside a lambda"
-        })
+        return fail(
+            state,
+            node.span.start,
+            {
+                code: "capability",
+                message: "State emitters cannot be called inside a lambda"
+            }
+        )
     }
 
     if (node.count < 1 || node.count > 2) {
-        return fail(state, node.span.start, {
-            code: "contract",
-            message: "emit requires an event name and optional payload"
-        })
+        return fail(
+            state,
+            node.span.start,
+            {
+                code: "contract",
+                message: "emit requires an event name and optional payload"
+            }
+        )
     }
 
     const arg0_idx: u64 = expressions.extra_data[node.head]
     const arg0 = expressions.nodes[arg0_idx]
 
     if (arg0.kind != ExprKind.String) {
-        return fail(state, arg0.span.start, {
-            code: "contract",
-            message: "emit event name must be a string literal"
-        })
+        return fail(
+            state,
+            arg0.span.start,
+            { code: "contract", message: "emit event name must be a string literal" }
+        )
     }
 
     const raw = encoding.sliceBytes(hooks.source, arg0.span.start, arg0.span.end)
 
     if (raw.length < 3) {
-        return fail(state, arg0.span.start, {
-            code: "contract",
-            message: "emit event name cannot be empty"
-        })
+        return fail(
+            state,
+            arg0.span.start,
+            { code: "contract", message: "emit event name cannot be empty" }
+        )
     }
 
     const event_name = encoding.sliceBytes(raw, 1, raw.length - 1)
@@ -64,10 +74,15 @@ export default function (in: Input): Output {
     })
 
     if (matched.listener_takes_payload && node.count != 2) {
-        return fail(state, node.span.start, {
-            code: "contract",
-            message: "emit requires a payload argument matching the listener payload type"
-        })
+        return fail(
+            state,
+            node.span.start,
+            {
+                code: "contract",
+                message:
+                    "emit requires a payload argument matching the listener payload type"
+            }
+        )
     }
 
     const no_arg: u64? = null
@@ -109,12 +124,5 @@ function fail(
     offset: u64,
     info: { code: string, message: string }
 ): WalkState {
-    return {
-        ...state,
-        diagnostic: {
-            code: info.code,
-            offset,
-            message: info.message
-        }
-    }
+    return { ...state, diagnostic: { code: info.code, offset, message: info.message } }
 }

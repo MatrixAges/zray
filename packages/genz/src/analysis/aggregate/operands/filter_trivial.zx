@@ -18,11 +18,7 @@ export default function (in: Input): Output {
 
     const kept: u32[] = []
 
-    const scanned = loop({
-        index: 0,
-        dropped: false,
-        kept
-    }, {
+    const scanned = loop({ index: 0, dropped: false, kept }, {
         while: state => state.index < operands.length,
         next: state => {
             const id = operands[state.index]
@@ -76,10 +72,7 @@ export default function (in: Input): Output {
 
             if (trivial) {
                 if (!state.dropped) {
-                    state.kept = loop({
-                        prefix: 0,
-                        out: state.kept
-                    }, {
+                    state.kept = loop({ prefix: 0, out: state.kept }, {
                         while: fill => fill.prefix < state.index,
                         next: fill => {
                             fill.out = fill.out.push(operands[fill.prefix]).value

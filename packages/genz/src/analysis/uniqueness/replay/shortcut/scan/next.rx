@@ -12,28 +12,17 @@
     <If on={$ctx.lookup.row.is_not_null}>
         <Call
             fn="remember_hit"
-            in={{
-                hits: $in.hits,
-                phase: $in.cursor.phase,
-                row: $ctx.lookup.row
-            }}
+            in={{ hits: $in.hits, phase: $in.cursor.phase, row: $ctx.lookup.row }}
         />
 
         <Call
             module="consume"
-            in={{
-                ...$in.pick("tables", "cursor", "replacements"),
-                row: $ctx.lookup.row
-            }}
+            in={{ ...$in.pick("tables", "cursor", "replacements"), row: $ctx.lookup.row }}
         />
 
         <Call
             module="../advance"
-            in={{
-                ...$in.replay,
-                cursor: $in.cursor,
-                agreed: $ctx.consume.agreed
-            }}
+            in={{ ...$in.replay, cursor: $in.cursor, agreed: $ctx.consume.agreed }}
         />
 
         <Return
@@ -52,11 +41,7 @@
 
     <Call
         module="miss"
-        in={{
-            scan: $in,
-            digest: $ctx.lookup.digest,
-            source: $ctx.lookup.state
-        }}
+        in={{ scan: $in, digest: $ctx.lookup.digest, source: $ctx.lookup.state }}
     />
 
     <Return value={$ctx.miss} />

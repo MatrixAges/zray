@@ -31,10 +31,7 @@ export default function (in: Input): Output {
     const text = match entry {
         0 => null,
         _ => columns.readBorrowedRowText(
-            readReferencedBytes({
-                column: cache.texts,
-                index: entry - 1
-            }),
+            readReferencedBytes({ column: cache.texts, index: entry - 1 }),
             0,
             true
         )
@@ -44,18 +41,12 @@ export default function (in: Input): Output {
         0 => null,
         _ => {
             text: text.is_null ? null : text.bytes,
-            digest: readReferencedBytes({
-                column: cache.digests,
-                index: entry - 1
-            }),
+            digest: readReferencedBytes({ column: cache.digests, index: entry - 1 }),
             indexed: false
         }
     }
 
-    const digest = content({
-        source: source_bytes,
-        cached
-    })
+    const digest = content({ source: source_bytes, cached })
 
     if (digest.is_not_null) {
         const miss: Miss = {
@@ -65,21 +56,10 @@ export default function (in: Input): Output {
             digest
         }
 
-        return {
-            ...in,
-            row: row + 1,
-            work.misses: in.work.misses.push(miss).value
-        }
+        return { ...in, row: row + 1, work.misses: in.work.misses.push(miss).value }
     }
 
-    const hit: Hit = {
-        row,
-        entry: entry - 1
-    }
+    const hit: Hit = { row, entry: entry - 1 }
 
-    return {
-        ...in,
-        row: row + 1,
-        work.hits: in.work.hits.push(hit).value
-    }
+    return { ...in, row: row + 1, work.hits: in.work.hits.push(hit).value }
 }

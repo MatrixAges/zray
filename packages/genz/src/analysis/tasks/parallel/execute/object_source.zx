@@ -30,17 +30,9 @@ export default function (in: Input): Output {
 
     const raw_evaluation = borrowU32Range(in.expressions.extra, first, count)
 
-    const field_indices = borrowU32Range(
-        in.expressions.extra,
-        base + 1,
-        fields
-    )
+    const field_indices = borrowU32Range(in.expressions.extra, base + 1, fields)
 
-    const field_values = borrowU32Range(
-        in.expressions.extra,
-        (base + 1 + fields),
-        fields
-    )
+    const field_values = borrowU32Range(in.expressions.extra, (base + 1 + fields), fields)
 
     const evaluation = match {
         in.object.thread_return => filterThreadReturn({
@@ -73,11 +65,7 @@ export default function (in: Input): Output {
     }
 }
 
-function isRootSelfReference(
-    kinds: ExpressionKind[],
-    lhs: u32[],
-    id: u32
-): bool {
+function isRootSelfReference(kinds: ExpressionKind[], lhs: u32[], id: u32): bool {
     const row: u64 = id
 
     return kinds[row] == ExpressionKind.Reference && lhs[row].is_zero
@@ -105,11 +93,7 @@ function isUnchangedSelfField(
 
     const field_idx = req.rhs[row]
 
-    return loop({
-        index: 0,
-        seen_self: false,
-        valid: true
-    }, {
+    return loop({ index: 0, seen_self: false, valid: true }, {
         while: state => state.valid && state.index < req.field_values.length,
         next: state => {
             if (req.field_values[state.index] == id) {
@@ -160,21 +144,14 @@ function filterThreadReturn(req: {
 
     const kept: u32[] = []
 
-    const scanned = loop({
-        index: 0,
-        dropped: false,
-        kept
-    }, {
+    const scanned = loop({ index: 0, dropped: false, kept }, {
         while: state => state.index < operands.length,
         next: state => {
             const id = operands[state.index]
 
             if (shouldDropThreadOperand(req, id)) {
                 if (!state.dropped) {
-                    state.kept = loop({
-                        prefix: 0,
-                        out: state.kept
-                    }, {
+                    state.kept = loop({ prefix: 0, out: state.kept }, {
                         while: fill => fill.prefix < state.index,
                         next: fill => {
                             fill.out = fill.out.push(operands[fill.prefix]).value

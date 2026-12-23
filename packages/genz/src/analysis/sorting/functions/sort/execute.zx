@@ -21,10 +21,7 @@ import {
 import type { State as Input, State as Output } from "../model"
 
 export default function (in: Input): Output {
-    const ordering_type = identifier({
-        state: in.context,
-        name: ordering_name.bytes
-    })
+    const ordering_type = identifier({ state: in.context, name: ordering_name.bytes })
 
     const context_type = builtin({
         state: ordering_type.state,
@@ -39,10 +36,7 @@ export default function (in: Input): Output {
         fallible: false
     })
 
-    const standard = identifier({
-        state: ordering.state,
-        name: std_name.bytes
-    })
+    const standard = identifier({ state: ordering.state, name: std_name.bytes })
 
     const mem = field({
         state: standard.state,
@@ -50,17 +44,8 @@ export default function (in: Input): Output {
         name: mem_name.bytes
     })
 
-    const sort = field({
-        state: mem.state,
-        target: mem.id,
-        name: unstable_name.bytes
-    })
-
-    const less = field({
-        state: sort.state,
-        target: ordering.id,
-        name: less_name.bytes
-    })
+    const sort = field({ state: mem.state, target: mem.id, name: unstable_name.bytes })
+    const less = field({ state: sort.state, target: ordering.id, name: less_name.bytes })
 
     const sorted = call({
         state: less.state,
@@ -74,10 +59,7 @@ export default function (in: Input): Output {
         fallible: false
     })
 
-    const invoked = statement({
-        state: sorted.state,
-        value: sorted.id
-    })
+    const invoked = statement({ state: sorted.state, value: sorted.id })
 
     const failed = branch({
         table: invoked.statements,

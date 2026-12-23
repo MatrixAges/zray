@@ -22,45 +22,18 @@ import method from "./slice_method"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const layout = builtin({
-        state: in.context,
-        name: F.This,
-        arguments: []
-    })
+    const layout = builtin({ state: in.context, name: F.This, arguments: [] })
 
-    const slice_type = constSlice({
-        state: layout.state,
-        value: in.symbols.element
-    })
+    const slice_type = constSlice({ state: layout.state, value: in.symbols.element })
 
-    const self = identifier({
-        state: slice_type.state,
-        name: "self"
-    })
+    const self = identifier({ state: slice_type.state, name: "self" })
 
-    const length = field({
-        state: self.state,
-        target: self.id,
-        name: len_field.bytes
-    })
-
-    const ptr = field({
-        state: length.state,
-        target: self.id,
-        name: ptr_field.bytes
-    })
-
-    const view = slice({
-        state: ptr.state,
-        target: ptr.id,
-        end: length.id
-    })
+    const length = field({ state: self.state, target: self.id, name: len_field.bytes })
+    const ptr = field({ state: length.state, target: self.id, name: ptr_field.bytes })
+    const view = slice({ state: ptr.state, target: ptr.id, end: length.id })
 
     const borrowed = method({
-        state: {
-            ...in,
-            context: view.state
-        },
+        state: { ...in, context: view.state },
         name: "view",
         names: ["self"],
         types: [layout.id],
@@ -86,27 +59,12 @@ export default function (in: Input): Output {
         valid: borrowed.context.valid && optional_cap.valid
     }
 
-    const items = identifier({
-        state: context,
-        name: "items"
-    })
+    const items = identifier({ state: context, name: "items" })
 
-    const limit = identifier({
-        state: items.state,
-        name: "capacity"
-    })
+    const limit = identifier({ state: items.state, name: "capacity" })
 
-    const count = field({
-        state: limit.state,
-        target: items.id,
-        name: len_field.bytes
-    })
-
-    const pointer = field({
-        state: count.state,
-        target: items.id,
-        name: ptr_field.bytes
-    })
+    const count = field({ state: limit.state, target: items.id, name: len_field.bytes })
+    const pointer = field({ state: count.state, target: items.id, name: ptr_field.bytes })
 
     const mutable = builtin({
         state: pointer.state,
@@ -153,14 +111,8 @@ export default function (in: Input): Output {
             extra.optional_type: optional_cap.table.optional_type
         },
         name: "fromSlice",
-        names: [
-            "items",
-            "capacity"
-        ],
-        types: [
-            slice_type.id,
-            optional_cap.id
-        ],
+        names: ["items", "capacity"],
+        types: [slice_type.id, optional_cap.id],
         payload: layout.id,
         value: record.root
     })

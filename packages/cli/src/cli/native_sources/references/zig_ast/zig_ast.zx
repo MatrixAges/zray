@@ -11,10 +11,7 @@ export default function (in: Input): Output {
 
     const rows: Output = []
 
-    return loop({
-        row: 0,
-        rows
-    }, {
+    return loop({ row: 0, rows }, {
         while: state => state.row < in.node_tags.length,
         next: state => {
             const row = state.row
@@ -30,10 +27,7 @@ export default function (in: Input): Output {
                 })
 
                 if (builtinName(builtin) != Kind.Other) {
-                    const info = arguments([
-                        in,
-                        row
-                    ])
+                    const info = arguments([in, row])
                     const argument: u64 = info.first.or_zero
                     const literal_argument = info.count == 1 &&
                         in.node_tags[argument] == tags.string_literal

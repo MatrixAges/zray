@@ -5,10 +5,7 @@ import { parallel_minimum } from "./preparation"
 
 import type { Candidate, Request as Input } from "./preparation"
 
-export type Output = {
-    next: u64,
-    candidates: Candidate[]
-}
+export type Output = { next: u64, candidates: Candidate[] }
 
 export default function (in: Input): Output {
     const { selection, workers, continuation } = in
@@ -30,15 +27,9 @@ export default function (in: Input): Output {
     const zx_count = signatures.length
     const rx_end = zx_count + local_calls.length
 
-    const sources = {
-        zx_count,
-        rx_end
-    }
+    const sources = { zx_count, rx_end }
 
-    return loop({
-        next,
-        candidates
-    }, {
+    return loop({ next, candidates }, {
         while: state => state.next < end && state.candidates.length < capacity,
         next: state => {
             const index = memory.readColumnIndex(order, state.next)

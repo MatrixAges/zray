@@ -37,10 +37,7 @@ export default function (in: Input): Output {
     const prior_diag =
         lexical_diag.message.is_not_empty ? lexical_diag : import_diag
 
-    const empty_types = typeInitial({
-        start: 0,
-        depth: 0
-    }).tree
+    const empty_types = typeInitial({ start: 0, depth: 0 }).tree
 
     const empty_decls: Declaration[] = []
     const empty_members: Span[] = []
@@ -174,10 +171,7 @@ export default function (in: Input): Output {
 function collectStateCallees(source: u8[], state: ImportState, target: u8[]): Span[] {
     const empty: Span[] = []
 
-    return loop({
-        pos: 0,
-        callees: empty
-    }, {
+    return loop({ pos: 0, callees: empty }, {
         while: cur => cur.pos < state.imports.length,
         next: cur => {
             const imp = state.imports[cur.pos]
@@ -190,23 +184,19 @@ function collectStateCallees(source: u8[], state: ImportState, target: u8[]): Sp
                     )
 
                 if (is_state_mod) {
-                    cur.callees = loop({
-                        idx: 0,
-                        callees: cur.callees
-                    }, {
+                    cur.callees = loop({ idx: 0, callees: cur.callees }, {
                         while: inner => inner.idx < imp.count,
                         next: inner => {
                             const slot = imp.first + inner.idx
                             const src_span = state.sources[slot]
                             const local_span = state.names[slot]
 
-                            if (bytes.equals(
-                                source.slice(
-                                    src_span.start,
-                                    src_span.end
-                                ),
-                                target
-                            )) {
+                            if (
+                                bytes.equals(
+                                    source.slice(src_span.start, src_span.end),
+                                    target
+                                )
+                            ) {
                                 inner.callees = inner.callees.push(local_span).value
                             }
 

@@ -14,60 +14,26 @@ import { appendValues as appendFields } from "@/ast/fields"
 import type { Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const arena = identifier({
-        state: initialize(in.bases),
-        name: arena_name.bytes
-    })
+    const arena = identifier({ state: initialize(in.bases), name: arena_name.bytes })
 
     const arena_type = standard({
         state: arena.state,
-        path: [
-            heap_name,
-            arena_type_name
-        ]
+        path: [heap_name, arena_type_name]
     })
 
-    const arena_ptr = pointer({
-        state: arena_type.state,
-        value: arena_type.id
-    })
+    const arena_ptr = pointer({ state: arena_type.state, value: arena_type.id })
 
-    const alloc_type = standard({
-        state: arena_ptr.state,
-        path: [
-            "mem",
-            "Allocator"
-        ]
-    })
+    const alloc_type = standard({ state: arena_ptr.state, path: ["mem", "Allocator"] })
 
     const vtable_type = standard({
         state: alloc_type.state,
-        path: [
-            "mem",
-            "Allocator",
-            "VTable"
-        ]
+        path: ["mem", "Allocator", "VTable"]
     })
 
-    const fn_alloc = identifier({
-        state: vtable_type.state,
-        name: "zxArenaAlloc"
-    })
-
-    const fn_resize = identifier({
-        state: fn_alloc.state,
-        name: "zxArenaResize"
-    })
-
-    const fn_remap = identifier({
-        state: fn_resize.state,
-        name: "zxArenaRemap"
-    })
-
-    const fn_free = identifier({
-        state: fn_remap.state,
-        name: "zxArenaFree"
-    })
+    const fn_alloc = identifier({ state: vtable_type.state, name: "zxArenaAlloc" })
+    const fn_resize = identifier({ state: fn_alloc.state, name: "zxArenaResize" })
+    const fn_remap = identifier({ state: fn_resize.state, name: "zxArenaRemap" })
+    const fn_free = identifier({ state: fn_remap.state, name: "zxArenaFree" })
 
     const parameters = in.parameters
 
@@ -104,23 +70,14 @@ export default function (in: Input): Output {
         count: 4
     })
 
-    const vtable_ref = addressOf({
-        state: vtable_obj.state,
-        value: vtable_obj.id
-    })
+    const vtable_ref = addressOf({ state: vtable_obj.state, value: vtable_obj.id })
 
     const alloc_start = in.bases.field_base + integers.narrow(with_vtable.name.length)
 
     const with_alloc = appendFields({
         table: with_vtable,
-        names: [
-            "ptr",
-            "vtable"
-        ],
-        values: [
-            arena.id,
-            vtable_ref.id
-        ]
+        names: ["ptr", "vtable"],
+        values: [arena.id, vtable_ref.id]
     })
 
     const allocator = object({
@@ -132,11 +89,7 @@ export default function (in: Input): Output {
 
     const arguments: u32[] = [allocator.id]
 
-    const remaining = loop({
-        context: allocator.state,
-        arguments,
-        index: 1
-    }, {
+    const remaining = loop({ context: allocator.state, arguments, index: 1 }, {
         while: current => current.index < parameters.name.length,
         next: current => {
             const value = identifier({
@@ -153,11 +106,7 @@ export default function (in: Input): Output {
     return {
         source: in,
         context: remaining.context,
-        extra: {
-            mutable_slice: [],
-            many_pointer: [],
-            optional_type: []
-        },
+        extra: { mutable_slice: [], many_pointer: [], optional_type: [] },
         parameters: with_alloc,
         arguments: remaining.arguments,
         arena_ptr: arena_ptr.id

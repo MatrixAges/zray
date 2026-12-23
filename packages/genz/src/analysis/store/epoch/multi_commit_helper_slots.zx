@@ -40,10 +40,7 @@ export type Input = {
     any_id: u32
 }
 
-export type Output = {
-    ctx: Context,
-    stmts: Statements
-}
+export type Output = { ctx: Context, stmts: Statements }
 
 export default function (in: Input): Output {
     return match (in.phase) {
@@ -61,7 +58,10 @@ function emitCollectTouched(req: Input): Output {
         next: c => {
             if (req.objects.writable[c.i]) {
                 const sn = name({ prefix: store_prefix.bytes, index: c.i })
-                const rl = integer({ state: c.ctx, value: req.objects.roots[c.i] })
+                const rl = integer({
+                    state: c.ctx,
+                    value: req.objects.roots[c.i]
+                })
                 const ch = field({ state: rl.state, target: req.changes_id, name: sn })
                 const ne_nil = binary({
                     state: ch.state,
@@ -75,17 +75,10 @@ function emitCollectTouched(req: Input): Output {
                     index: rl.id
                 })
                 const sc = open(c.stmts)
-                const b0 = assignment({
-                    state: sc.state,
-                    target: t_at.id,
-                    value: yes.id
-                })
+                const b0 = assignment({ state: sc.state, target: t_at.id, value: yes.id })
                 const b1 = assignment({ state: b0, target: req.any_id, value: yes.id })
                 c.ctx = t_at.state
-                c.stmts = branch({
-                    scope: { ...sc, state: b1 },
-                    condition: ne_nil.id
-                })
+                c.stmts = branch({ scope: { ...sc, state: b1 }, condition: ne_nil.id })
             }
             c.i += 1
         },
@@ -113,11 +106,7 @@ function emitRekeySlots(req: Input): Output {
                     target: req.prev_slots_id,
                     index: idx_l.id
                 })
-                const req_s = field({
-                    state: ps_at.state,
-                    target: req.req_id,
-                    name: sn
-                })
+                const req_s = field({ state: ps_at.state, target: req.req_id, name: sn })
                 const req_ptr = builtin({
                     state: req_s.state,
                     name: Builtin.IntFromPtr,

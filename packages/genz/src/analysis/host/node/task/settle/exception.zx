@@ -9,55 +9,29 @@ import createError from "./create_error"
 import type { ModelState as Input, ModelState as Output } from "@/analysis/host/tree"
 
 export default function (in: Input): Output {
-    const pending = path({
-        state: in.ast.context,
-        path: [pending_name]
-    })
+    const pending = path({ state: in.ast.context, path: [pending_name] })
 
-    const env = path({
-        state: pending.state,
-        path: [env_name]
-    })
+    const env = path({ state: pending.state, path: [env_name] })
+    const value = path({ state: env.state, path: [value_name] })
 
-    const value = path({
-        state: env.state,
-        path: [value_name]
-    })
-
-    const pointer = address({
-        state: value.state,
-        value: value.id
-    })
+    const pointer = address({ state: value.state, value: value.id })
 
     const scope = open(in.ast.statements)
 
     const cleared = check({
-        state: {
-            ...in,
-            ast.context: pointer.state,
-            ast.statements: scope.state
-        },
+        state: { ...in, ast.context: pointer.state, ast.statements: scope.state },
         name: clear_exception,
-        arguments: [
-            env.id,
-            pointer.id
-        ]
+        arguments: [env.id, pointer.id]
     })
 
     const yes = close(cleared.ast.statements)
 
-    const failed = createError({
-        ...cleared,
-        ast.statements: yes.state
-    })
+    const failed = createError({ ...cleared, ast.statements: yes.state })
 
     return {
         ...failed,
         ast.statements: elseBranch({
-            scope: {
-                ...scope,
-                state: failed.ast.statements
-            },
+            scope: { ...scope, state: failed.ast.statements },
             condition: pending.id,
             yes_first: yes.first,
             yes_count: yes.count

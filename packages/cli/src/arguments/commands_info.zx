@@ -12,10 +12,7 @@ export default function (in: Input): Output {
     const items = commandsInfo(buildCliSpec(0))
     const empty_rows: string[] = []
 
-    const rows = loop({
-        index: 0,
-        out: empty_rows
-    }, {
+    const rows = loop({ index: 0, out: empty_rows }, {
         while: s => s.index < items.length,
         next: s => {
             const item = items[s.index]
@@ -43,11 +40,7 @@ export default function (in: Input): Output {
 function escapeJson(text: string): string {
     const empty_parts: string[] = []
 
-    return loop({
-        index: 0,
-        start: 0,
-        parts: empty_parts
-    }, {
+    return loop({ index: 0, start: 0, parts: empty_parts }, {
         while: s => s.index < text.bytes.length,
         next: s => {
             const ch = text.bytes[s.index]
@@ -55,11 +48,7 @@ function escapeJson(text: string): string {
             if (isEscapable(ch)) {
                 if (s.index > s.start) {
                     s.parts = s.parts.push(
-                        encoding.sliceBytes(
-                            text,
-                            s.start,
-                            s.index
-                        )
+                        encoding.sliceBytes(text, s.start, s.index)
                     ).value
                 }
 
@@ -76,13 +65,7 @@ function escapeJson(text: string): string {
 function finishEscape(parts: string[], text: string, start: u64): string {
     if (start < text.bytes.length) {
         return strings.concatAll(
-            parts.push(
-                encoding.sliceBytes(
-                    text,
-                    start,
-                    text.bytes.length
-                )
-            ).value
+            parts.push(encoding.sliceBytes(text, start, text.bytes.length)).value
         )
     }
 

@@ -23,10 +23,7 @@ export type Input = {
 export type Output = Traversal
 
 export default function (in: Input): Output {
-    const finished = finishOwnership({
-        state: in.state,
-        outcome: in.outcome
-    })
+    const finished = finishOwnership({ state: in.state, outcome: in.outcome })
 
     const { loop_state, root } = in
     const { state, ownership } = finished
@@ -48,10 +45,7 @@ export default function (in: Input): Output {
             functions: loop_state.base_functions,
             fn_files: loop_state.base_fn_files,
             extra: loop_state.privates,
-            tables: {
-                base: state.types.context.base,
-                delta: state.types.delta
-            },
+            tables: { base: state.types.context.base, delta: state.types.delta },
             initial_fn: null,
             body: state.local.expressions,
             body_stores: state.local.stores,
@@ -74,10 +68,7 @@ export default function (in: Input): Output {
         !c_error_check => c_empty_errs,
         _ => analyzeErrors({
             context: {
-                types: {
-                    base: state.types.context.base,
-                    delta: state.types.delta
-                },
+                types: { base: state.types.context.base, delta: state.types.delta },
                 functions: combineFunctions({
                     base: loop_state.base_functions,
                     extra: loop_state.privates
@@ -128,11 +119,7 @@ export default function (in: Input): Output {
     const fn_id =
         integers.narrow(loop_state.base_count + loop_state.privates.files.length)
 
-    const unique_file = strings.join("", [
-        loop_state.module.file_name,
-        "#",
-        sig.name
-    ])
+    const unique_file = strings.join("", [loop_state.module.file_name, "#", sig.name])
 
     const ext_null: u32? = null
 

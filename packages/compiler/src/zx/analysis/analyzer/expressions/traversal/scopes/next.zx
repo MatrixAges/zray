@@ -44,10 +44,7 @@ export default function (in: Input): Output {
 
     const scopes = {
         ...in.scopes,
-        frames: in.scopes.frames.with(position, {
-            ...frame,
-            next: frame.next + 1
-        })
+        frames: in.scopes.frames.with(position, { ...frame, next: frame.next + 1 })
     }
 
     const work: Work = {
@@ -79,10 +76,7 @@ export default function (in: Input): Output {
 
         const error_index = statement.first - 1
 
-        if (isErrorLiteral({
-            source: flushed_work.source,
-            index: error_index
-        })) {
+        if (isErrorLiteral({ source: flushed_work.source, index: error_index })) {
             const lit = errorLiteral({
                 state: flushed_work.state,
                 source: flushed_work.source,
@@ -90,10 +84,7 @@ export default function (in: Input): Output {
             })
 
             if (lit.state.diagnostic.message.is_not_empty) {
-                return {
-                    ...flushed_work,
-                    state: lit.state
-                }
+                return { ...flushed_work, state: lit.state }
             }
 
             const target = blockType({
@@ -103,10 +94,7 @@ export default function (in: Input): Output {
             })
 
             if (target.state.diagnostic.message.is_not_empty) {
-                return {
-                    ...flushed_work,
-                    state: target.state
-                }
+                return { ...flushed_work, state: target.state }
             }
 
             const thrown = throwExpr({
@@ -132,9 +120,7 @@ export default function (in: Input): Output {
             node: error_index,
             expected: null,
             frames.statements: flushed_work.frames.statements.push(id).value,
-            frames.actions: flushed_work.frames.actions.push(
-                Action.StateEvaluate
-            ).value
+            frames.actions: flushed_work.frames.actions.push(Action.StateEvaluate).value
         }
     }
 
@@ -240,10 +226,7 @@ export default function (in: Input): Output {
     }
 
     if (statement.kind == StatementKind.Constant) {
-        return constantStmt({
-            work,
-            id
-        })
+        return constantStmt({ work, id })
     }
 
     if (statement.kind == StatementKind.StateUpdate) {
@@ -259,9 +242,7 @@ export default function (in: Input): Output {
                 places: [],
                 target: 0
             }).value,
-            frames.actions: prepared_work.frames.actions.push(
-                Action.StateTarget
-            ).value
+            frames.actions: prepared_work.frames.actions.push(Action.StateTarget).value
         }
     }
 
@@ -276,10 +257,7 @@ export default function (in: Input): Output {
                 condition: 0,
                 yes: 0,
                 state_symbol: flushed_work.scopes.frames[position].state_symbol,
-                mark: {
-                    nonnull: 0,
-                    captures: 0
-                }
+                mark: { nonnull: 0, captures: 0 }
             }).value,
             frames.actions: flushed_work.frames.actions.push(
                 Action.StateCondition
@@ -290,11 +268,7 @@ export default function (in: Input): Output {
     if (statement.kind == StatementKind.Switch) {
         const flushed_work = flushPending(work)
 
-        return {
-            ...flushed_work,
-            node: id,
-            phase: Phase.StateSwitch
-        }
+        return { ...flushed_work, node: id, phase: Phase.StateSwitch }
     }
 
     return {
@@ -309,11 +283,7 @@ export default function (in: Input): Output {
     }
 }
 
-function isDirectFieldUpdate(
-    work: Work,
-    frame: Frame,
-    target_node: u64
-): bool {
+function isDirectFieldUpdate(work: Work, frame: Frame, target_node: u64): bool {
     if (frame.value_block) {
         return false
     }
@@ -324,9 +294,5 @@ function isDirectFieldUpdate(
         return false
     }
 
-    return directStateRef({
-        work,
-        node: node.first,
-        state_symbol: frame.state_symbol
-    })
+    return directStateRef({ work, node: node.first, state_symbol: frame.state_symbol })
 }

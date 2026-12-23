@@ -11,10 +11,7 @@ import type { Stream } from "./model"
 
 export type Input = Stream
 
-export type Output = {
-    stream: Stream,
-    control: Control
-}
+export type Output = { stream: Stream, control: Control }
 
 export default function (in: Input): Output {
     const raw_kinds = readU8s(in)
@@ -46,11 +43,7 @@ export default function (in: Input): Output {
     const results = readOptU32s(case_vals.stream)
     const empty_kinds: StatementKind[] = []
 
-    const parsed = loop({
-        index: 0,
-        ok: results.stream.valid,
-        kinds: empty_kinds
-    }, {
+    const parsed = loop({ index: 0, ok: results.stream.valid, kinds: empty_kinds }, {
         while: state => state.ok && state.index < raw_kinds.values.length,
         next: state => {
             const decoded = decodeKind(raw_kinds.values[state.index])
@@ -65,10 +58,7 @@ export default function (in: Input): Output {
     })
 
     return {
-        stream: {
-            ...results.stream,
-            valid: parsed.ok
-        },
+        stream: { ...results.stream, valid: parsed.ok },
         control: {
             statement_kinds: parsed.kinds,
             statement_payloads: payloads.values,

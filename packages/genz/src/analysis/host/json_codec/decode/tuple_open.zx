@@ -21,10 +21,7 @@ export default function (in: Input): Output {
         index: eof.source.pos
     })
 
-    const ob = integer({
-        state: ch.state,
-        value: byte_open_bracket
-    })
+    const ob = integer({ state: ch.state, value: byte_open_bracket })
 
     const not_ob = binary({
         state: ob.state,
@@ -35,25 +32,12 @@ export default function (in: Input): Output {
 
     const sc = open(eof.statements)
 
-    const fl = failStarter({
-        ...eof,
-        context: not_ob.state,
-        statements: sc.state
-    })
+    const fl = failStarter({ ...eof, context: not_ob.state, statements: sc.state })
 
     const checked = branch({
-        scope: {
-            ...sc,
-            state: fl.statements
-        },
+        scope: { ...sc, state: fl.statements },
         condition: not_ob.id
     })
 
-    return advancePos({
-        state: {
-            ...fl,
-            statements: checked
-        },
-        delta: 1
-    })
+    return advancePos({ state: { ...fl, statements: checked }, delta: 1 })
 }

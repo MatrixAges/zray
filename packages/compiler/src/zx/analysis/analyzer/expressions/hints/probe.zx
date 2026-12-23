@@ -5,11 +5,7 @@ import project from "./project"
 
 import type { Context, Frame, ProbeResult, Work } from "./model"
 
-export type Input = {
-    context: Context,
-    node: u64,
-    declared?: bool
-}
+export type Input = { context: Context, node: u64, declared?: bool }
 
 export type Output = ProbeResult
 
@@ -19,11 +15,7 @@ export default function (in: Input): Output {
         node: in.node
     }]
 
-    const initial: Work = {
-        frames,
-        result: null,
-        list_depth: 0
-    }
+    const initial: Work = { frames, result: null, list_depth: 0 }
 
     const result = loop(initial, {
         while: current => current.frames.is_not_empty,

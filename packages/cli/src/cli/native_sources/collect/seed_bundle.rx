@@ -17,11 +17,7 @@
 
     <If on={$ctx.resolve.issue.is_not_null}>
         <Return
-            value={{
-                ...$in,
-                issue: $ctx.resolve.issue,
-                running: false
-            }}
+            value={{ ...$in, issue: $ctx.resolve.issue, running: false }}
         />
     </If>
 
@@ -37,29 +33,18 @@
 
     <If on={$ctx.physical.issue.is_not_null}>
         <Return
-            value={{
-                ...$in,
-                running: false,
-                issue: $ctx.physical.issue
-            }}
+            value={{ ...$in, running: false, issue: $ctx.physical.issue }}
         />
     </If>
 
     <Call
         module="../resources/discover"
-        in={{
-            registration: $in.registration,
-            root: $ctx.resolve.path
-        }}
+        in={{ registration: $in.registration, root: $ctx.resolve.path }}
     />
 
     <If on={!$ctx.discover.supported}>
         <Return
-            value={{
-                ...$in,
-                issue: Resource.Issue.UnsupportedResource,
-                running: false
-            }}
+            value={{ ...$in, issue: Resource.Issue.UnsupportedResource, running: false }}
         />
     </If>
 

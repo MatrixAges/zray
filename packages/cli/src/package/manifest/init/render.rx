@@ -10,21 +10,12 @@
 
         <Call
             fn="../write/visibility"
-            in={{
-                private: $ctx.options.private,
-                has_exports: false
-            }}
+            in={{ private: $ctx.options.private, has_exports: false }}
         />
 
         <Call
             fn="../write/text.join"
-            in={[
-                "",
-                [
-                    $ctx.identity,
-                    $ctx.visibility
-                ]
-            ]}
+            in={["", [$ctx.identity, $ctx.visibility]]}
         />
 
         <Call fn="../input/ops.parsePackageManifest" />
@@ -39,16 +30,11 @@
         </If>
 
         <Return
-            value={{
-                valid: true,
-                body: $ctx.join
-            }}
+            value={{ valid: true, body: $ctx.join }}
         />
     </If>
 
     <Return
-        value={{
-            valid: false
-        }}
+        value={{ valid: false }}
     />
 </Module>

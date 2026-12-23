@@ -2,30 +2,18 @@ import { check as lineCheck, scan as lineScan } from "../indentation/line"
 
 import type { Edit } from "./model"
 
-export type Input = {
-    source: u8[],
-    offset: u64,
-    level: u64
-}
+export type Input = { source: u8[], offset: u64, level: u64 }
 
 export type Output = Edit?
 
 export default function (in: Input): Output {
-    const scanned = lineScan({
-        source: in.source,
-        offset: in.offset,
-        level: in.level
-    })
+    const scanned = lineScan({ source: in.source, offset: in.offset, level: in.level })
 
     if (!scanned.at_line_start) {
         return null
     }
 
-    const checked = lineCheck({
-        scanned,
-        offset: in.offset,
-        level: in.level
-    })
+    const checked = lineCheck({ scanned, offset: in.offset, level: in.level })
 
     if (!checked.needs_edit) {
         return null

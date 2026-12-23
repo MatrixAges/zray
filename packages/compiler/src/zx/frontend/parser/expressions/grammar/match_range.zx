@@ -15,11 +15,7 @@ export type Output = ExprState
 
 export default function (in: Input): Output {
     if (in.state.control.token.symbol != Symbol.Arrow) {
-        return fail({
-            state: in.state,
-            code: "syntax",
-            message: "=>"
-        })
+        return fail({ state: in.state, code: "syntax", message: "=>" })
     }
 
     const lo_node = in.state.tree.nodes[in.frame.second]

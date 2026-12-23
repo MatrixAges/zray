@@ -1,10 +1,7 @@
 import encodeLiteral from "@/verification/predicate/literal"
 import { smt_false, smt_true } from "@/verification/scalar"
 
-export type Input = {
-    val: u64,
-    width: u64
-}
+export type Input = { val: u64, width: u64 }
 
 export type Output = string
 
@@ -13,9 +10,5 @@ export default function (in: Input): Output {
         return in.val.is_not_zero ? smt_true : smt_false
     }
 
-    return encodeLiteral({
-        value: in.val,
-        width: in.width,
-        negative: false
-    })
+    return encodeLiteral({ value: in.val, width: in.width, negative: false })
 }

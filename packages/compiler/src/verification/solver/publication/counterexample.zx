@@ -10,16 +10,9 @@ export default function (in: Input): Output {
     const newline = line_end.bytes
     const separator = binding_separator.bytes
 
-    const header: Output = [
-        counterexample_header.bytes,
-        model,
-        newline
-    ]
+    const header: Output = [counterexample_header.bytes, model, newline]
 
-    return loop({
-        index: 0,
-        fragments: header
-    }, {
+    return loop({ index: 0, fragments: header }, {
         while: state => state.index < bindings.length,
         next: state => {
             const { symbol, path } = bindings[state.index]

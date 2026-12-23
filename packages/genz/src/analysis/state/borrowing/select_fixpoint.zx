@@ -95,9 +95,10 @@ export default function (in: Input): Output {
 
                 const width = match {
                     target == Kind.Optional => fields.words[first] + 1,
-                    target == Kind.Vector => vectorWords(
-                        { scalar: types.first[first], lanes: count }
-                    ),
+                    target == Kind.Vector => vectorWords({
+                        scalar: types.first[first],
+                        lanes: count
+                    }),
                     target == Kind.FixedArray => fixedArrayWords({
                         elem_words: fields.words[first],
                         count

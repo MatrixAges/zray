@@ -5,19 +5,12 @@
 
     <Call
         fn="model.header"
-        in={{
-            ...$in.expressions.pick("kinds", "types"),
-            id: $in.id
-        }}
+        in={{ ...$in.expressions.pick("kinds", "types"), id: $in.id }}
     />
 
     <Call
         fn="@/analysis/types/lowering/type_expression"
-        in={{
-            state: $in.emit,
-            type_id: $ctx.header.type_id,
-            iteration: false
-        }}
+        in={{ state: $in.emit, type_id: $ctx.header.type_id, iteration: false }}
     />
 
     <If
@@ -79,11 +72,7 @@
             in={{
                 shared: $in.update.shared,
                 emit: $ctx.type_expression.state,
-                ...$in.pick(
-                    "types",
-                    "projection",
-                    "id"
-                ),
+                ...$in.pick("types", "projection", "id"),
                 splice: {
                     regular: $ctx.type_expression.state.lower.cache,
                     iteration: null
@@ -109,19 +98,13 @@
 
         <Call
             fn="@/analysis/expressions/read/prepare"
-            in={{
-                ...$ctx.read_request,
-                action: Parallel.ReadAction.Index
-            }}
+            in={{ ...$ctx.read_request, action: Parallel.ReadAction.Index }}
         />
 
         <Call fn="@/analysis/expressions/read/dispatch" />
 
         <Return
-            value={{
-                ...$ctx.dispatch.dispatch,
-                emit: $ctx.dispatch.emit
-            }}
+            value={{ ...$ctx.dispatch.dispatch, emit: $ctx.dispatch.emit }}
         />
     </If>
 
@@ -132,11 +115,7 @@
             module="@/analysis/expressions/evaluate/store_read"
             in={{
                 emit: $ctx.type_expression.state,
-                ...$in.pick(
-                    "types",
-                    "id",
-                    "conversion"
-                ),
+                ...$in.pick("types", "id", "conversion"),
                 store: $ctx.store_prepare,
                 type_id: $ctx.header.type_id,
                 expressions: $in.expressions.pick("lhs")
@@ -227,28 +206,18 @@
 
         <Call
             fn="@/analysis/collections/workflow/dispatch"
-            in={{
-                outcome: $ctx.lower,
-                comparisons: $in.comparisons
-            }}
+            in={{ outcome: $ctx.lower, comparisons: $in.comparisons }}
         />
 
         <Call
             fn="with_scratch"
-            in={[
-                $ctx.dispatch,
-                $in.scratch
-            ]}
+            in={[$ctx.dispatch, $in.scratch]}
         />
 
         <Return value={$ctx.with_scratch} />
     </If>
 
     <Return
-        value={{
-            emit: $ctx.type_expression.state,
-            uses_context: false,
-            uses_io: false
-        }}
+        value={{ emit: $ctx.type_expression.state, uses_context: false, uses_io: false }}
     />
 </Module>

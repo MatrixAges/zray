@@ -13,10 +13,7 @@
 
         <If on={$ctx.walk.is_not_null}>
             <Return
-                value={{
-                    emit: $ctx.next_action.emit,
-                    outcome: $ctx.walk
-                }}
+                value={{ emit: $ctx.next_action.emit, outcome: $ctx.walk }}
             />
         </If>
     </If>
@@ -24,46 +21,30 @@
     <If on={$ctx.next_action.walk.index == $in.walk.plan.actions.length}>
         <Call
             fn="publication"
-            in={[
-                $ctx.next_action.walk.child,
-                $ctx.next_action.walk.effects
-            ]}
+            in={[$ctx.next_action.walk.child, $ctx.next_action.walk.effects]}
         />
 
         <Call
             fn="outcome/result"
-            in={{
-                result: $ctx.publication
-            }}
+            in={{ result: $ctx.publication }}
         />
 
         <Return
-            value={{
-                emit: $ctx.next_action.emit,
-                outcome: $ctx.result
-            }}
+            value={{ emit: $ctx.next_action.emit, outcome: $ctx.result }}
         />
     </If>
 
     <Call
         fn="publication"
-        in={[
-            null,
-            $ctx.next_action.walk.effects
-        ]}
+        in={[null, $ctx.next_action.walk.effects]}
     />
 
     <Call
         fn="outcome/result"
-        in={{
-            result: $ctx.publication
-        }}
+        in={{ result: $ctx.publication }}
     />
 
     <Return
-        value={{
-            emit: $ctx.next_action.emit,
-            outcome: $ctx.result
-        }}
+        value={{ emit: $ctx.next_action.emit, outcome: $ctx.result }}
     />
 </Module>

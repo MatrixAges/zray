@@ -10,19 +10,13 @@
 
     <If on={$ctx.interface != Host.Admission.Valid}>
         <Return
-            value={{
-                ...$in,
-                status: $ctx.interface
-            }}
+            value={{ ...$in, status: $ctx.interface }}
         />
     </If>
 
     <Call
         fn="ops.resolvePath"
-        in={[
-            $in.root,
-            $ctx.interface_row.path
-        ]}
+        in={[$in.root, $ctx.interface_row.path]}
     />
 
     <Call
@@ -36,17 +30,10 @@
 
     <Call
         fn="append_interface"
-        in={{
-            loaded: $in.interfaces,
-            source: $ctx.read_interface
-        }}
+        in={{ loaded: $in.interfaces, source: $ctx.read_interface }}
     />
 
     <Return
-        value={{
-            ...$in,
-            interfaces: $ctx.append_interface,
-            index: $in.index + 1
-        }}
+        value={{ ...$in, interfaces: $ctx.append_interface, index: $in.index + 1 }}
     />
 </Module>

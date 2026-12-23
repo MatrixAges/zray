@@ -27,10 +27,7 @@ export default function (in: Input): Output {
             tree: in.tree,
             frames: in.frames,
             suspended: in.suspended,
-            frame: {
-                ...in.frame,
-                first: result
-            },
+            frame: { ...in.frame, first: result },
             control: in.control
         }
 
@@ -53,20 +50,13 @@ export default function (in: Input): Output {
 
     if (in.control.phase == Phase.SwitchCase) {
         if (in.expression.control.token.symbol == Symbol.CloseBrace) {
-            return consume({
-                state: in,
-                phase: Phase.Publish
-            })
+            return consume({ state: in, phase: Phase.Publish })
         }
 
         const named = in.expression.control.token.word == Keyword.Case
 
         if (!named && in.expression.control.token.word != Keyword.Default) {
-            return fail({
-                state: in,
-                code: "syntax",
-                message: "expected default"
-            })
+            return fail({ state: in, code: "syntax", message: "expected default" })
         }
 
         const state = enter({
@@ -83,10 +73,7 @@ export default function (in: Input): Output {
                 tree: state.tree,
                 frames: state.frames,
                 suspended: state.suspended,
-                frame: {
-                    ...state.frame,
-                    third: named ? 1 : 0
-                },
+                frame: { ...state.frame, third: named ? 1 : 0 },
                 control: state.control
             },
             phase: named ? Phase.BeginCase : Phase.CaseColon

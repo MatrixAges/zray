@@ -19,22 +19,10 @@ export default function (in: Input): Output {
             current.frames = current.frames.pop().value
 
             const result = match frame.operation {
-                Operation.Expression => expression({
-                    state: current,
-                    frame
-                }),
-                Operation.Function => call({
-                    state: current,
-                    index: frame.index
-                }),
-                Operation.Children => schedule({
-                    state: current,
-                    frame
-                }),
-                _ => block({
-                    state: current,
-                    frame
-                }),
+                Operation.Expression => expression({ state: current, frame }),
+                Operation.Function => call({ state: current, index: frame.index }),
+                Operation.Children => schedule({ state: current, frame }),
+                _ => block({ state: current, frame }),
             }
 
             current.sources = result.sources

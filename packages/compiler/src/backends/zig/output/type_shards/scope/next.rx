@@ -9,28 +9,19 @@
             files: $in.sources,
             first: $in.source_starts[$in.row],
             count: $in.source_counts[$in.row],
-            sources: {
-                abi: $in.catalog.index,
-                signatures: $in.signatures.index
-            }
+            sources: { abi: $in.catalog.index, signatures: $in.signatures.index }
         }}
     />
 
     <Call
         fn="signatures"
-        in={{
-            source: $in.signatures,
-            selection: $ctx.read_files.signatures
-        }}
+        in={{ source: $in.signatures, selection: $ctx.read_files.signatures }}
     />
 
     <Call
         fn="scan"
         in={{
-            sources: {
-                abi: $in.catalog.index,
-                signatures: $in.signatures.index
-            },
+            sources: { abi: $in.catalog.index, signatures: $in.signatures.index },
             scope: $ctx.read_files,
             files: [$ctx.signatures],
             first: 0,
@@ -40,26 +31,17 @@
 
     <Call
         fn="../render/facade_aliases"
-        in={[
-            $in.catalog,
-            $ctx.scan.abi
-        ]}
+        in={[$in.catalog, $ctx.scan.abi]}
     />
 
     <Call
         module="../render/file"
-        in={{
-            aliases: $ctx.facade_aliases,
-            declarations: []
-        }}
+        in={{ aliases: $ctx.facade_aliases, declarations: [] }}
     />
 
     <Call
         fn="bucket_paths"
-        in={[
-            $in.catalog,
-            $ctx.scan.abi
-        ]}
+        in={[$in.catalog, $ctx.scan.abi]}
     />
 
     <Call

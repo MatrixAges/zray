@@ -2,28 +2,17 @@ import readBool from "core/column_view/bool"
 
 import type { ReadColumn } from "memory"
 
-export type Input = {
-    flags: ReadColumn,
-    count: u64
-}
+export type Input = { flags: ReadColumn, count: u64 }
 
-export type Output = {
-    retired: u64[]
-}
+export type Output = { retired: u64[] }
 
 export default function (in: Input): Output {
     const retired: u64[] = []
 
-    return loop({
-        next: 0,
-        retired
-    }, {
+    return loop({ next: 0, retired }, {
         while: state => state.next < in.count,
         next: state => {
-            if (readBool({
-                column: in.flags,
-                row: state.next
-            })) {
+            if (readBool({ column: in.flags, row: state.next })) {
                 state.retired = state.retired.push(state.next).value
             }
 

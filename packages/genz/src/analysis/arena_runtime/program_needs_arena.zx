@@ -2,11 +2,7 @@ import { ExpressionKind } from "core/expression_table/kinds"
 
 import type { GrowthInput } from "../string_append"
 
-export type Input = {
-    scan?: GrowthInput,
-    has_stores: bool,
-    needs_parallel_map: bool
-}
+export type Input = { scan?: GrowthInput, has_stores: bool, needs_parallel_map: bool }
 
 export type Output = bool
 
@@ -25,9 +21,7 @@ export default function (in: Input): Output {
         return true
     }
 
-    if (scan.body_expressions.kinds.some(
-        kind => kind == ExpressionKind.Iteration
-    )) {
+    if (scan.body_expressions.kinds.some(kind => kind == ExpressionKind.Iteration)) {
         return true
     }
 

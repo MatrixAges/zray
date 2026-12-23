@@ -8,15 +8,9 @@ import type { Diagnostic } from "../../semantic/resolving"
 import type { Context } from "../context"
 import type { Signature } from "../signature/model"
 
-export type Input = {
-    context: Context,
-    signature: Signature
-}
+export type Input = { context: Context, signature: Signature }
 
-export type Output = {
-    stores: Stores,
-    diagnostic: Diagnostic
-}
+export type Output = { stores: Stores, diagnostic: Diagnostic }
 
 export default function (in: Input): Output {
     const stores: Stores = {
@@ -58,14 +52,8 @@ export default function (in: Input): Output {
                     (memory.readTextColumn(bindings.paths, index, false).or_empty)
                 const handle =
                     (memory.readTextColumn(bindings.handles, index, false).or_empty)
-                const readable = readBool({
-                    column: bindings.readable,
-                    row: index
-                })
-                const writable = readBool({
-                    column: bindings.writable,
-                    row: index
-                })
+                const readable = readBool({ column: bindings.readable, row: index })
+                const writable = readBool({ column: bindings.writable, row: index })
 
                 current.stores = {
                     paths: current.stores.paths.push(path).value,
@@ -80,8 +68,5 @@ export default function (in: Input): Output {
         }
     })
 
-    return {
-        stores: result.stores,
-        diagnostic: result.diagnostic
-    }
+    return { stores: result.stores, diagnostic: result.diagnostic }
 }

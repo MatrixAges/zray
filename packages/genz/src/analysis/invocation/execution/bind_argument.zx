@@ -6,16 +6,9 @@ import { identifierRows } from "../../aggregate/binding"
 
 import type { EmitState } from "@/analysis/lower_state/emit"
 
-export type Input = {
-    emit: EmitState,
-    operand: u32,
-    name: u8[]
-}
+export type Input = { emit: EmitState, operand: u32, name: u8[] }
 
-export type Output = {
-    emit: EmitState,
-    name: u8[]
-}
+export type Output = { emit: EmitState, name: u8[] }
 
 export default function (in: Input): Output {
     const bound = emitBindExpression({
@@ -34,8 +27,5 @@ export default function (in: Input): Output {
         }
     })
 
-    return {
-        emit: published.state,
-        name: published.name
-    }
+    return { emit: published.state, name: published.name }
 }

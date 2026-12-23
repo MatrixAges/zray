@@ -18,56 +18,25 @@ import setHitInplace from "./set_hit_inplace"
 import type { State } from "../model"
 import type { Env } from "./env"
 
-export type Input = {
-    env: Env,
-    val_id: u32
-}
+export type Input = { env: Env, val_id: u32 }
 
-export type Output = {
-    state: State,
-    start: u32,
-    count: u32
-}
+export type Output = { state: State, start: u32, count: u32 }
 
 export default function (in: Input): Output {
     const { env } = in
     const { symbols } = env.state
 
-    const inplace = setHitInplace({
-        env,
-        val_id: in.val_id
-    })
+    const inplace = setHitInplace({ env, val_id: in.val_id })
 
-    const b_id = identifier({
-        state: inplace.state.context,
-        name: "bucket"
-    })
+    const b_id = identifier({ state: inplace.state.context, name: "bucket" })
 
-    const cow_bc_id = identifier({
-        state: b_id.state,
-        name: "cow_bc"
-    })
-
-    const cow_entries_id = identifier({
-        state: cow_bc_id.state,
-        name: "cow_entries"
-    })
-
-    const cow_ctrl_id = identifier({
-        state: cow_entries_id.state,
-        name: "cow_ctrl"
-    })
-
-    const cow_slots_id = identifier({
-        state: cow_ctrl_id.state,
-        name: "cow_slots"
-    })
+    const cow_bc_id = identifier({ state: b_id.state, name: "cow_bc" })
+    const cow_entries_id = identifier({ state: cow_bc_id.state, name: "cow_entries" })
+    const cow_ctrl_id = identifier({ state: cow_entries_id.state, name: "cow_ctrl" })
+    const cow_slots_id = identifier({ state: cow_ctrl_id.state, name: "cow_slots" })
 
     const cow_ret_obj = mapObject({
-        state: {
-            ...inplace.state,
-            context: cow_slots_id.state
-        },
+        state: { ...inplace.state, context: cow_slots_id.state },
         entries_buf: cow_entries_id.id,
         len: env.self_len,
         cap: env.self_len,
@@ -115,22 +84,12 @@ export default function (in: Input): Output {
 
     const cow_ret = tuple({
         state: cow_entry_val.state,
-        values: [
-            cow_ret_obj.id,
-            inplace.prev_id
-        ]
+        values: [cow_ret_obj.id, inplace.prev_id]
     })
 
-    const hit_start = stmtPos({
-        ...cow_ret_obj.state,
-        context: cow_ret.state
-    })
+    const hit_start = stmtPos({ ...cow_ret_obj.state, context: cow_ret.state })
 
-    const h1 = binding({
-        state: cow_ret.state,
-        name: "slot_idx",
-        value: self_slot.id
-    })
+    const h1 = binding({ state: cow_ret.state, name: "slot_idx", value: self_slot.id })
 
     const h2 = binding({
         state: h1,
@@ -140,10 +99,7 @@ export default function (in: Input): Output {
     })
 
     const h3 = branchStmt({
-        state: {
-            ...cow_ret_obj.state,
-            context: h2
-        },
+        state: { ...cow_ret_obj.state, context: h2 },
         condition: inplace.cond_id,
         yes_start: inplace.start,
         yes_count: inplace.count,
@@ -151,17 +107,10 @@ export default function (in: Input): Output {
         no_count: 0
     })
 
-    const h4 = binding({
-        state: h3.context,
-        name: "cow_bc",
-        value: cow_bc_expr.id
-    })
+    const h4 = binding({ state: h3.context, name: "cow_bc", value: cow_bc_expr.id })
 
     const h5 = cowClone({
-        state: {
-            ...h3,
-            context: h4
-        },
+        state: { ...h3, context: h4 },
         entries_name: "cow_entries",
         ctrl_name: "cow_ctrl",
         slots_name: "cow_slots",
@@ -182,20 +131,9 @@ export default function (in: Input): Output {
         value: in.val_id
     })
 
-    const h7 = result({
-        state: h6,
-        value: cow_ret.id
-    })
+    const h7 = result({ state: h6, value: cow_ret.id })
 
-    const done: State = {
-        ...h5,
-        context: h7,
-        valid: h5.valid && h7.valid
-    }
+    const done: State = { ...h5, context: h7, valid: h5.valid && h7.valid }
 
-    return {
-        state: done,
-        start: hit_start,
-        count: stmtPos(done) - hit_start
-    }
+    return { state: done, start: hit_start, count: stmtPos(done) - hit_start }
 }

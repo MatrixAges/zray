@@ -17,39 +17,18 @@ export type Input = {
     cached_sources: Index
 }
 
-export type Output = {
-    key: string,
-    file_path?: string
-}
+export type Output = { key: string, file_path?: string }
 
 export default function (in: Input): Output {
     const relative = readTextColumn(in.source_paths, in.index, false).or_empty
 
-    const key = resolvePlatform([
-        [
-            in.root,
-            relative
-        ],
-        in.windows
-    ])
+    const key = resolvePlatform([[in.root, relative], in.windows])
 
-    const existing = get({
-        index: in.cached_sources,
-        key: key.bytes
-    })
+    const existing = get({ index: in.cached_sources, key: key.bytes })
 
     if (existing.is_not_null) {
-        return {
-            key
-        }
+        return { key }
     }
 
-    return {
-        key,
-        file_path: keyPath({
-            directory: in.directory,
-            key,
-            native: false
-        })
-    }
+    return { key, file_path: keyPath({ directory: in.directory, key, native: false }) }
 }

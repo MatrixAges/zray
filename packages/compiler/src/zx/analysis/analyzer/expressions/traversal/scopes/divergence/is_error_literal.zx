@@ -4,10 +4,7 @@ import { ExprKind } from "@/zx/frontend/parser/expressions/state"
 
 import type { Source } from "@/zx/analysis/analyzer/expressions/request"
 
-export type Input = {
-    source: Source,
-    index: u64
-}
+export type Input = { source: Source, index: u64 }
 
 export type Output = bool
 
@@ -19,10 +16,7 @@ export default function (in: Input): Output {
     return match {
         node.kind != ExprKind.Field => false,
         source.tree.nodes[node.first].kind != ExprKind.Identifier => false,
-        _ => readName({
-            source,
-            kind: NameKind.Expression,
-            index: node.first
-        }).text == "error"
+        _ => readName({ source, kind: NameKind.Expression, index: node.first }).text ==
+            "error"
     }
 }

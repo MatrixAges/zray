@@ -98,10 +98,7 @@ export default function (in: Input): Output {
         const abs_exp = exp_val.is_negative ? -exp_val : exp_val
         const zero_step: i64 = 0
 
-        const scaled = loop({
-            step: zero_step,
-            value: frac_scan.acc
-        }, {
+        const scaled = loop({ step: zero_step, value: frac_scan.acc }, {
             while: s => s.step < abs_exp,
             next: s => {
                 s.value = exp_val.is_negative ? s.value / 10.0 : s.value * 10.0

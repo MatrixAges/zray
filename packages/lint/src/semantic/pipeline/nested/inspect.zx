@@ -8,10 +8,7 @@ import type { Span } from "@/source"
 import type { ShortcutIssue } from "@/syntax/style/shortcut/model"
 import type { Input as Source, StepInfo } from "../model"
 
-export type Input = {
-    req: Source,
-    root_row: u64
-}
+export type Input = { req: Source, root_row: u64 }
 
 export type Output = ShortcutIssue?
 
@@ -23,18 +20,12 @@ export default function (in: Input): Output {
     const collected = loop({
         cur: root_row,
         steps: empty_steps,
-        last_span: validSpan({
-            req,
-            row: root_row
-        }),
+        last_span: validSpan({ req, row: root_row }),
         stop: false
     }, {
         while: state => !state.stop && state.steps.length < 32,
         next: state => {
-            const info = nestedStep({
-                req,
-                row: state.cur
-            }).step
+            const info = nestedStep({ req, row: state.cur }).step
 
             if (info.is_null) {
                 state.stop = true
@@ -50,15 +41,9 @@ export default function (in: Input): Output {
         return null
     }
 
-    const innermost = nestedStep({
-        req,
-        row: collected.cur
-    })
+    const innermost = nestedStep({ req, row: collected.cur })
 
-    const root_span = validSpan({
-        req,
-        row: root_row
-    })
+    const root_span = validSpan({ req, row: root_row })
 
     if (root_span.is_null || collected.last_span.is_null) {
         return null
@@ -123,20 +108,11 @@ export default function (in: Input): Output {
         _ => null
     }
 
-    const render_ctx = {
-        source: req.source,
-        indent
-    }
+    const render_ctx = { source: req.source, indent }
 
-    const rendered = orderedStages({
-        seed_stage,
-        steps: collected.steps
-    }).reduce(
+    const rendered = orderedStages({ seed_stage, steps: collected.steps }).reduce(
         (state, item) => renderStage(state, item, render_ctx),
-        {
-            valid: true,
-            texts: empty_texts.push(seed_res.text).value
-        }
+        { valid: true, texts: empty_texts.push(seed_res.text).value }
     )
 
     if (!rendered.valid) {
@@ -152,19 +128,10 @@ export default function (in: Input): Output {
 }
 
 function renderStage(
-    state: {
-        valid: bool,
-        texts: string[]
-    },
+    state: { valid: bool, texts: string[] },
     item: StepInfo,
-    ctx: {
-        source: u8[],
-        indent: u64
-    }
-): {
-    valid: bool,
-    texts: string[]
-} {
+    ctx: { source: u8[], indent: u64 }
+): { valid: bool, texts: string[] } {
     if (!state.valid) {
         return state
     }
@@ -178,29 +145,18 @@ function renderStage(
     })
 
     if (!step_txt.valid) {
-        return {
-            valid: false,
-            texts: state.texts
-        }
+        return { valid: false, texts: state.texts }
     }
 
-    return {
-        valid: true,
-        texts: state.texts.push(step_txt.text).value
-    }
+    return { valid: true, texts: state.texts.push(step_txt.text).value }
 }
 
-function orderedStages(arg: {
-    seed_stage?: StepInfo,
-    steps: StepInfo[]
-}): Seq<StepInfo> {
+function orderedStages(arg: { seed_stage?: StepInfo, steps: StepInfo[] }): Seq<StepInfo> {
     if (arg.seed_stage.is_not_null) {
         yield arg.seed_stage
     }
 
-    loop({
-        idx: arg.steps.length
-    }, {
+    loop({ idx: arg.steps.length }, {
         while: state => state.idx.is_not_zero,
         next: state => {
             state.idx -= 1

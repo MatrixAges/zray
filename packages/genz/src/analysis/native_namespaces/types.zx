@@ -31,10 +31,10 @@ export default function (in: Input): Output {
             }, {
                 while: modules => modules.index < modules.modules.specifiers.length,
                 next: modules => {
-                    if (key({
-                        modules: modules.modules,
-                        index: modules.index
-                    }) == modules.key) {
+                    if (
+                        key({ modules: modules.modules, index: modules.index }) ==
+                            modules.key
+                    ) {
                         const bindings = loop({
                             claimed: modules.claimed,
                             types: modules.types,
@@ -79,8 +79,5 @@ export default function (in: Input): Output {
         }
     })
 
-    return {
-        ...in,
-        groups: result.groups
-    }
+    return { ...in, groups: result.groups }
 }

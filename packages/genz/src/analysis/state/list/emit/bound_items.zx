@@ -7,20 +7,13 @@ import publishAst from "./publish_ast"
 import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Published } from "./execute_model"
 
-export type Input = {
-    state: EmitState,
-    value: u32,
-    represented: bool
-}
+export type Input = { state: EmitState, value: u32, represented: bool }
 
 export type Output = Published
 
 export default function (in: Input): Output {
     if (!in.represented) {
-        return {
-            state: in.state,
-            root: in.value
-        }
+        return { state: in.state, root: in.value }
     }
 
     const context = initialize({
@@ -30,10 +23,7 @@ export default function (in: Input): Output {
         serial: 0
     })
 
-    const items = view({
-        state: context,
-        target: in.value
-    })
+    const items = view({ state: context, target: in.value })
 
     return publishAst({
         state: in.state,

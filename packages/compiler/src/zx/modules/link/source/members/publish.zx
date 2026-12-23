@@ -15,10 +15,7 @@ export default function (in: Input): Output {
 
     const intrinsics = match {
         selection.is_not_null && count.is_not_zero =>
-            selectColumn({
-                source: selection.lists.intrinsics,
-                row: selection.row
-            }),
+            selectColumn({ source: selection.lists.intrinsics, row: selection.row }),
         _ => source.intrinsics
     }
 
@@ -103,10 +100,7 @@ export default function (in: Input): Output {
             }
         },
         return: state => match {
-            state.valid => {
-                rows: state.rows,
-                entry: state.entry
-            },
+            state.valid => { rows: state.rows, entry: state.entry },
             _ => null
         }
     })

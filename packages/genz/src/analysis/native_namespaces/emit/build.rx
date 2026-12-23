@@ -10,10 +10,7 @@
 
     <Call
         fn="initialize"
-        in={{
-            ...$in,
-            plan: $ctx.plan
-        }}
+        in={{ ...$in, plan: $ctx.plan }}
     />
 
     <Call fn="signatures" />
@@ -23,20 +20,14 @@
     <Task name="native" out={$ctx.publish}>
         <Call
             fn="publish"
-            in={{
-                state: $ctx.layouts,
-                values: $ctx.layouts.members
-            }}
+            in={{ state: $ctx.layouts, values: $ctx.layouts.members }}
         />
     </Task>
 
     <Task name="layouts" out={$ctx.publish}>
         <Call
             fn="publish"
-            in={{
-                state: $ctx.task.native.state,
-                values: $ctx.task.native.state.layouts
-            }}
+            in={{ state: $ctx.task.native.state, values: $ctx.task.native.state.layouts }}
         />
     </Task>
 

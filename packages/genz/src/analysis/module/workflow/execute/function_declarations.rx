@@ -6,10 +6,7 @@
     <If on={$in.resume.is_not_null}>
         <Call
             module="function_resume"
-            in={{
-                source: $in.omit("resume"),
-                resume: $in.resume
-            }}
+            in={{ source: $in.omit("resume"), resume: $in.resume }}
         />
 
         <Return value={$ctx.function_resume} />
@@ -32,10 +29,7 @@
             valid: true,
             next: {
                 operation: $ctx.open_function,
-                state: {
-                    phase: Program.Phase.Open,
-                    form: $ctx.select
-                }
+                state: { phase: Program.Phase.Open, form: $ctx.select }
             }
         }}
     />

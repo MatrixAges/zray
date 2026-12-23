@@ -2,18 +2,12 @@ import memory from "memory"
 
 import type { File, FileList as Output, Initializers } from "./model"
 
-export type Input = {
-    source: Initializers,
-    files: File[]
-}
+export type Input = { source: Initializers, files: File[] }
 
 export default function (in: Input): Output {
     const { source } = in
 
-    return loop({
-        row: 0,
-        files: in.files
-    }, {
+    return loop({ row: 0, files: in.files }, {
         while: state => state.row < source.count,
         next: state => {
             const { row } = state

@@ -1,16 +1,9 @@
 import fs from "std:fs"
 import { Kind } from "std:fs"
 
-export type Input = {
-    directory: string,
-    file?: string,
-    follow_symlinks: bool
-}
+export type Input = { directory: string, file?: string, follow_symlinks: bool }
 
-export type Output = {
-    opened: bool,
-    file_size?: u64
-}
+export type Output = { opened: bool, file_size?: u64 }
 
 export default function (in: Input): Output {
     const no_size: u64? = null
@@ -19,40 +12,25 @@ export default function (in: Input): Output {
         const [dir_err, dir_info] = try fs.stat(in.directory)
 
         if (dir_err.is_not_null || dir_info.kind != Kind.Directory) {
-            return {
-                opened: false,
-                file_size: no_size
-            }
+            return { opened: false, file_size: no_size }
         }
     } else {
         const [dir_err, dir_info] = try fs.lstat(in.directory)
 
         if (dir_err.is_not_null || dir_info.kind != Kind.Directory) {
-            return {
-                opened: false,
-                file_size: no_size
-            }
+            return { opened: false, file_size: no_size }
         }
     }
 
     if (in.file.is_null) {
-        return {
-            opened: true,
-            file_size: no_size
-        }
+        return { opened: true, file_size: no_size }
     }
 
     const [file_err, file_info] = try fs.stat(`${in.directory}/${in.file}`)
 
     if (file_err.is_not_null || file_info.kind != Kind.File) {
-        return {
-            opened: true,
-            file_size: no_size
-        }
+        return { opened: true, file_size: no_size }
     }
 
-    return {
-        opened: true,
-        file_size: file_info.size
-    }
+    return { opened: true, file_size: file_info.size }
 }

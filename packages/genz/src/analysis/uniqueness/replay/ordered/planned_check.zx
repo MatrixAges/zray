@@ -10,29 +10,17 @@ export type Input = Plan
 export type Output = bool
 
 export default function (in: Input): Output {
-    if (!flags({
-        left: in.left.flags,
-        right: in.right.flags
-    })) {
+    if (!flags({ left: in.left.flags, right: in.right.flags })) {
         return false
     }
 
-    if (!renewals({
-        left: in.left.renewals,
-        right: in.right.renewals
-    })) {
+    if (!renewals({ left: in.left.renewals, right: in.right.renewals })) {
         return false
     }
 
-    if (!keys({
-        left: in.left.transfers,
-        right: in.right.transfers
-    })) {
+    if (!keys({ left: in.left.transfers, right: in.right.transfers })) {
         return false
     }
 
-    return integers({
-        left: in.left.slot_first,
-        right: in.right.slot_first
-    })
+    return integers({ left: in.left.slot_first, right: in.right.slot_first })
 }

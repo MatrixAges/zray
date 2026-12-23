@@ -9,10 +9,7 @@
         <If on={$ctx.select.cursor.is_not_null}>
             <Call
                 fn="recalled_state"
-                in={{
-                    states: $in.history.states,
-                    row: $ctx.select.cursor
-                }}
+                in={{ states: $in.history.states, row: $ctx.select.cursor }}
             />
 
             <Return
@@ -29,10 +26,7 @@
 
         <Call
             module="probe"
-            in={{
-                ...$in.omit("history"),
-                following: $ctx.select.following
-            }}
+            in={{ ...$in.omit("history"), following: $ctx.select.following }}
         />
 
         <Return value={$ctx.probe} />
@@ -40,10 +34,7 @@
 
     <Call
         module="probe"
-        in={{
-            ...$in.omit("history"),
-            following: false
-        }}
+        in={{ ...$in.omit("history"), following: false }}
     />
 
     <Return value={$ctx.probe} />

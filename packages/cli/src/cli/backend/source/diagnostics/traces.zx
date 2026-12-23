@@ -4,20 +4,14 @@ import validString from "./string"
 
 import type { Input as Bundle } from "./model"
 
-export type Input = Bundle.Pick("words", "strings") & {
-    start: u64,
-    count: u64
-}
+export type Input = Bundle.Pick("words", "strings") & { start: u64, count: u64 }
 
 export type Output = Status
 
 export default function (in: Input): Output {
     const { words, strings, start, count } = in
 
-    return loop({
-        index: 0,
-        valid: true
-    }, {
+    return loop({ index: 0, valid: true }, {
         while: state => state.valid && state.index < count,
         next: state => {
             const at = start + state.index * trace_words
@@ -27,10 +21,7 @@ export default function (in: Input): Output {
             if (source.is_zero) {
                 state.valid = name < word_range - count
             } else {
-                state.valid = validString({
-                    strings,
-                    index: name
-                })
+                state.valid = validString({ strings, index: name })
             }
 
             state.index += 1

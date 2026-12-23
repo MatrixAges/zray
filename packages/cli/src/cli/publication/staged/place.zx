@@ -13,11 +13,7 @@ export type Input = {
     nonce: string
 }
 
-export type Files = {
-    directory: string,
-    binary: string,
-    assembly?: string
-}
+export type Files = { directory: string, binary: string, assembly?: string }
 
 export type Output = Files?
 
@@ -27,13 +23,7 @@ export default function (in: Input): Output {
 
     if (
         target.is_not_null &&
-            resolvePathParts([
-                "",
-                in.binary
-            ]) == resolvePathParts([
-                "",
-                target
-            ])
+            resolvePathParts(["", in.binary]) == resolvePathParts(["", target])
     ) {
         return null
     }
@@ -56,9 +46,5 @@ export default function (in: Input): Output {
         _ => null
     }
 
-    return {
-        directory,
-        binary,
-        assembly
-    }
+    return { directory, binary, assembly }
 }

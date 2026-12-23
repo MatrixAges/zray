@@ -7,10 +7,7 @@ import castErasedResult from "./cast_erased_result"
 import type { Called as Input, Output } from "./model"
 
 export default function (in: Input): Output {
-    const bound_result = identifier({
-        state: in.state.context,
-        name: result_name.bytes
-    })
+    const bound_result = identifier({ state: in.state.context, name: result_name.bytes })
 
     const result = match {
         in.state.source.opaque_output => castErasedResult(bound_result),
@@ -27,11 +24,7 @@ export default function (in: Input): Output {
             offsets: offsets.push(0).value,
             discard: discard.push(in.discard_input).value
         },
-        _ => {
-            tags,
-            offsets,
-            discard
-        }
+        _ => { tags, offsets, discard }
     }
 
     const bound = {

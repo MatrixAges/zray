@@ -13,16 +13,10 @@ export default function (in: Input): Output {
         return in
     }
 
-    const name = fresh({
-        serial: in.state.serial,
-        prefix: template_prefix
-    })
+    const name = fresh({ serial: in.state.serial, prefix: template_prefix })
 
     return block({
-        state: {
-            ...in.state,
-            serial: name.serial
-        },
+        state: { ...in.state, serial: name.serial },
         label: name.name,
         first: 0,
         value: in.id

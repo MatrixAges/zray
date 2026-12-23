@@ -78,10 +78,7 @@
             <Case value={Parallel.PendingState.Match}>
                 <Call
                     module="match_run"
-                    in={{
-                        ...$in,
-                        match_layout: $in.resume.pending.Match.layout
-                    }}
+                    in={{ ...$in, match_layout: $in.resume.pending.Match.layout }}
                 />
 
                 <Return value={$ctx.match_run} />
@@ -118,11 +115,7 @@
                 </If>
 
                 <Return
-                    value={{
-                        emit: $in.emit,
-                        uses_context: false,
-                        uses_io: false
-                    }}
+                    value={{ emit: $in.emit, uses_context: false, uses_io: false }}
                 />
             </Case>
 
@@ -132,10 +125,7 @@
                 <If on={$ctx.direct.is_not_null}>
                     <Call
                         module="transform/run"
-                        in={{
-                            eval: $in.omit("transform"),
-                            transform: $ctx.direct
-                        }}
+                        in={{ eval: $in.omit("transform"), transform: $ctx.direct }}
                     />
 
                     <Return value={$ctx.run} />
@@ -167,11 +157,7 @@
                 </If>
 
                 <Return
-                    value={{
-                        emit: $in.emit,
-                        uses_context: false,
-                        uses_io: false
-                    }}
+                    value={{ emit: $in.emit, uses_context: false, uses_io: false }}
                 />
             </Case>
 
@@ -190,11 +176,7 @@
                 </If>
 
                 <Return
-                    value={{
-                        emit: $in.emit,
-                        uses_context: false,
-                        uses_io: false
-                    }}
+                    value={{ emit: $in.emit, uses_context: false, uses_io: false }}
                 />
             </Case>
 
@@ -221,10 +203,6 @@
     </If>
 
     <Return
-        value={{
-            emit: $in.emit,
-            uses_context: false,
-            uses_io: false
-        }}
+        value={{ emit: $in.emit, uses_context: false, uses_io: false }}
     />
 </Module>

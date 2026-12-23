@@ -5,11 +5,7 @@ import type { Contracts } from "core/contract_table/model"
 import type { Expressions } from "core/expression_table/model"
 import type { Symbols } from "core/symbol_table/model"
 
-export type Input = {
-    source: Contracts,
-    type_map: u32[],
-    func_map: u32[]
-}
+export type Input = { source: Contracts, type_map: u32[], func_map: u32[] }
 
 export type Output = Contracts
 
@@ -17,10 +13,7 @@ export default function (in: Input): Output {
     const empty_syms: Symbols[] = []
     const empty_exprs: Expressions[] = []
 
-    const symbols = loop({
-        items: empty_syms,
-        index: 0
-    }, {
+    const symbols = loop({ items: empty_syms, index: 0 }, {
         while: state => state.index < in.source.symbols.length,
         next: state => {
             const mapped = remapSymbols({
@@ -34,10 +27,7 @@ export default function (in: Input): Output {
         return: state => state.items
     })
 
-    const expressions = loop({
-        items: empty_exprs,
-        index: 0
-    }, {
+    const expressions = loop({ items: empty_exprs, index: 0 }, {
         while: state => state.index < in.source.expressions.length,
         next: state => {
             const mapped = remapExprs({
@@ -52,9 +42,5 @@ export default function (in: Input): Output {
         return: state => state.items
     })
 
-    return {
-        ...in.source,
-        symbols,
-        expressions
-    }
+    return { ...in.source, symbols, expressions }
 }

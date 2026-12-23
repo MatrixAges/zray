@@ -25,11 +25,7 @@ export default function (in: Input): Output {
         value: in.values[0]
     })
 
-    const zero = integer({
-        state: length.state,
-        span: in.span,
-        value: 0
-    })
+    const zero = integer({ state: length.state, span: in.span, value: 0 })
 
     const present = binary({
         state: zero.state,
@@ -39,17 +35,10 @@ export default function (in: Input): Output {
         right: zero.value
     })
 
-    const one = integer({
-        state: present.state,
-        span: in.span,
-        value: 1
-    })
+    const one = integer({ state: present.state, span: in.span, value: 1 })
 
     const position = match {
-        in.operation == Operation.Head => {
-            state: one.state,
-            value: zero.value
-        },
+        in.operation == Operation.Head => { state: one.state, value: zero.value },
         _ => binary({
             state: one.state,
             span: in.span,
@@ -81,11 +70,7 @@ export default function (in: Input): Output {
         value: element.value
     })
 
-    const empty = none({
-        state: some.state,
-        span: in.span,
-        type_id: wrapped.id
-    })
+    const empty = none({ state: some.state, span: in.span, type_id: wrapped.id })
 
     return choice({
         state: empty.state,

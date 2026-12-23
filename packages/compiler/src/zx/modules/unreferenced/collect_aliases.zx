@@ -5,10 +5,7 @@ export type Output = Map<string, u64>
 export default function (in: Input): Output {
     const aliases: Map<string, u64> = Map.empty()
 
-    return loop({
-        i: 0,
-        aliases
-    }, {
+    return loop({ i: 0, aliases }, {
         while: s => s.i < in.nodes.length,
         next: s => {
             const node = in.nodes[s.i]
@@ -18,8 +15,9 @@ export default function (in: Input): Output {
                 const alias = node.attributes.find(attr => attr.name == "as")
 
                 if (from.is_not_null && alias.is_not_null) {
-                    const edge = in.edges.find(row =>
-                        row.offset == from.offset && row.target < in.paths.length
+                    const edge = in.edges.find(
+                        row =>
+                            row.offset == from.offset && row.target < in.paths.length
                     )
 
                     if (edge.is_not_null) {

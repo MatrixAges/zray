@@ -12,11 +12,7 @@ export default function (in: Input): Output {
 
     const initial: string[] = ["\""]
 
-    const result = loop({
-        index: 0,
-        start: 0,
-        parts: initial
-    }, {
+    const result = loop({ index: 0, start: 0, parts: initial }, {
         while: state => state.index < raw.length,
         next: state => {
             const escaped = escapeByte(raw[state.index])

@@ -25,36 +25,21 @@ import {
 
 import type { State, Node } from "../../ast/context"
 
-export type Input = {
-    state: State,
-    value: u32
-}
+export type Input = { state: State, value: u32 }
 
 export type Output = Node
 
 export default function (in: Input): Output {
-    const name = fresh({
-        serial: in.state.serial,
-        prefix: digits_prefix
-    })
+    const name = fresh({ serial: in.state.serial, prefix: digits_prefix })
 
     const buffer = identifier({
-        state: {
-            ...in.state,
-            serial: name.serial
-        },
+        state: { ...in.state, serial: name.serial },
         name: name.name
     })
 
-    const target = address({
-        state: buffer.state,
-        value: buffer.id
-    })
+    const target = address({ state: buffer.state, value: buffer.id })
 
-    const radix = integer({
-        state: target.state,
-        value: decimal_radix
-    })
+    const radix = integer({ state: target.state, value: decimal_radix })
 
     const lower = text({
         state: radix.state,
@@ -66,10 +51,7 @@ export default function (in: Input): Output {
 
     const length = standard({
         state: format_options.state,
-        path: [
-            format_name,
-            print_int_name
-        ],
+        path: [format_name, print_int_name],
         arguments: [
             target.id,
             in.value,
@@ -80,10 +62,7 @@ export default function (in: Input): Output {
         fallible: false
     })
 
-    const start = integer({
-        state: length.state,
-        value: 0
-    })
+    const start = integer({ state: length.state, value: 0 })
 
     const digits = slice({
         state: start.state,
@@ -92,15 +71,9 @@ export default function (in: Input): Output {
         end: length.id
     })
 
-    const capacity = integer({
-        state: digits.state,
-        value: decimal_buffer_length
-    })
+    const capacity = integer({ state: digits.state, value: decimal_buffer_length })
 
-    const element = primitive({
-        state: capacity.state,
-        value: ExpressionsPrimitive.U8
-    })
+    const element = primitive({ state: capacity.state, value: ExpressionsPrimitive.U8 })
 
     const buffer_type = fixedArray({
         state: element.state,
@@ -117,8 +90,5 @@ export default function (in: Input): Output {
         value: initial.id
     })
 
-    return {
-        state,
-        id: digits.id
-    }
+    return { state, id: digits.id }
 }

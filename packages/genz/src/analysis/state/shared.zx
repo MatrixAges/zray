@@ -193,10 +193,7 @@ export default function (in: Input): Output {
         return: state => state.roots
     })
 
-    return loop({
-        roots: transforms,
-        index: 0
-    }, {
+    return loop({ roots: transforms, index: 0 }, {
         while: current => current.index < in.expressions.kinds.length,
         next: current => {
             const expressions = in.expressions
@@ -214,10 +211,7 @@ export default function (in: Input): Output {
                     const first: u64 = expressions.lhs[current.index]
                     const end =
                         first + expressions.rhs[current.index]
-                    const reused = loop({
-                        index: first,
-                        found: false
-                    }, {
+                    const reused = loop({ index: first, found: false }, {
                         while: item => !item.found && item.index < end,
                         next: item => {
                             item.found = !fresh({

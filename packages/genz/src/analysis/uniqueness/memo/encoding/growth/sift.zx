@@ -10,34 +10,18 @@ export default function (in: Input): Output {
 
     const held = in.indices[root]
 
-    const key = storedKey({
-        keys,
-        wide,
-        index: held
-    })
+    const key = storedKey({ keys, wide, index: held })
 
-    const leaf = loop({
-        root,
-        indices: in.indices,
-        moving: true
-    }, {
+    const leaf = loop({ root, indices: in.indices, moving: true }, {
         while: state => state.moving && state.root * 2 + 1 < limit,
         next: state => {
             const left = state.root * 2 + 1
             const right = left + 1
             const first = state.indices[left]
-            const first_key = storedKey({
-                keys,
-                wide,
-                index: first
-            })
+            const first_key = storedKey({ keys, wide, index: first })
 
             const second = right < limit ? state.indices[right] : first
-            const second_key = storedKey({
-                keys,
-                wide,
-                index: second
-            })
+            const second_key = storedKey({ keys, wide, index: second })
 
             const use_right = second_key > first_key ||
                 (second_key == first_key && second > first)

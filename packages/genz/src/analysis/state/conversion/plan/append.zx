@@ -10,17 +10,11 @@ import operation from "./operation"
 import type { Append as Input, Plan as Output } from "../model"
 
 export default function append(in: Input): Output {
-    const source = {
-        ...in.source,
-        root: in.type_id
-    }
+    const source = { ...in.source, root: in.type_id }
 
     const selected = operation(source)
 
-    const size = count({
-        source,
-        operation: selected
-    })
+    const size = count({ source, operation: selected })
 
     const first = in.plan.children.length
 
@@ -48,10 +42,7 @@ export default function append(in: Input): Output {
     const row: u64 = in.type_id
     const start: u64 = types.first[row]
 
-    const result = loop({
-        plan: entered,
-        index: 0
-    }, {
+    const result = loop({ plan: entered, index: 0 }, {
         while: current => current.index < size,
         next: current => {
             const position = start + current.index
@@ -63,20 +54,14 @@ export default function append(in: Input): Output {
 
             const name = match selected {
                 Operation.Object => types.field_names[position].bytes,
-                Operation.Tuple => integer({
-                    output: [],
-                    value: current.index
-                }),
+                Operation.Tuple => integer({ output: [], value: current.index }),
                 _ => []
             }
 
             const child_index = integers.narrow(current.plan.types.length)
             const plan = {
                 ...current.plan,
-                children: current.plan.children.with(
-                    first + current.index,
-                    child_index
-                )
+                children: current.plan.children.with(first + current.index, child_index)
             }
 
             const mode = childMode({
@@ -87,10 +72,7 @@ export default function append(in: Input): Output {
             })
 
             current.plan = append({
-                source: {
-                    ...source,
-                    mode
-                },
+                source: { ...source, mode },
                 plan,
                 type_id: child,
                 parent: node,

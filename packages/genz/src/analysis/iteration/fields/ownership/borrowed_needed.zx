@@ -68,11 +68,7 @@ export default function borrowedNeeded(in: Input): Output {
     const first: u64 = facts.types.first[row]
     const count: u64 = facts.types.second[row]
 
-    return loop({
-        index: 0,
-        offset: slot,
-        required: false
-    }, {
+    return loop({ index: 0, offset: slot, required: false }, {
         while: state => !state.required && state.index < count,
         next: state => {
             const position = first + state.index

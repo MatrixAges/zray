@@ -15,11 +15,7 @@ import type {
 } from "./model"
 import type { Output as Resolved } from "./resolve_types"
 
-export type Input = {
-    source: u8[],
-    resolved: Resolved,
-    roots: PreparedRoot[]
-}
+export type Input = { source: u8[], resolved: Resolved, roots: PreparedRoot[] }
 
 export type Output = Metadata
 
@@ -76,10 +72,12 @@ export default function (in: Input): Output {
     }).value
 
     const root_plans = roots.map(root => {
-        const slice_refs = root.slice_refs.map(entry => ({
-            ...entry.omit("span"),
-            location: position(lines, entry.span.start)
-        })).value
+        const slice_refs = root.slice_refs.map(
+            entry => ({
+                ...entry.omit("span"),
+                location: position(lines, entry.span.start)
+            })
+        ).value
 
         return {
             ...root.omit("span", "slice_refs"),
@@ -106,10 +104,12 @@ export default function (in: Input): Output {
         default_slice: slices.is_single && slices[0].export_name.is_null,
         slices: slices.map(item => planSlice(in, lines, item)).value,
         selectors,
-        actions: resolved.actions.map(action => ({
-            ...action.omit("span"),
-            location: position(lines, action.span.start)
-        })).value,
+        actions: resolved.actions.map(
+            action => ({
+                ...action.omit("span"),
+                location: position(lines, action.span.start)
+            })
+        ).value,
         contexts,
         roots: root_plans,
         refs,
@@ -280,5 +280,9 @@ function position(lines: u64[], offset: u64): Location {
         return: cur => cur.first
     })
 
-    return { offset, line: index + 1, column: offset - lines[index] + 1 }
+    return {
+        offset,
+        line: index + 1,
+        column: offset - lines[index] + 1
+    }
 }

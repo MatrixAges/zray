@@ -3,10 +3,7 @@ import { hexadecimal_digits } from "genz/const"
 
 import { stamp_digits_per_byte, stamp_width } from "../const"
 
-export type Input = {
-    digest: u8[],
-    stamp?: u8[]
-}
+export type Input = { digest: u8[], stamp?: u8[] }
 
 export type Output = bool
 
@@ -19,10 +16,7 @@ export default function (in: Input): Output {
 
     const digits = hexadecimal_digits.bytes
 
-    return loop({
-        row: 0,
-        matches: true
-    }, {
+    return loop({ row: 0, matches: true }, {
         while: state => state.matches && state.row < digest.length,
         next: state => {
             const value: u64 = digest[state.row]

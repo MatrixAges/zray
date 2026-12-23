@@ -6,16 +6,9 @@ import { invalid_export_name, missing_export } from "./const"
 
 import type { ReadColumn, TextColumn } from "memory"
 
-export type Input = {
-    roots: ReadColumn,
-    compiled: bool[],
-    names: TextColumn
-}
+export type Input = { roots: ReadColumn, compiled: bool[], names: TextColumn }
 
-export type Output = {
-    count: u64,
-    message?: string
-}
+export type Output = { count: u64, message?: string }
 
 export default function (in: Input): Output {
     const { roots, compiled } = in
@@ -24,19 +17,14 @@ export default function (in: Input): Output {
 
     const invalid_name = validateRoots(in.names)
 
-    const first: Output = {
-        count: 0
-    }
+    const first: Output = { count: 0 }
 
     return loop(first, {
         while: state => state.count < count && state.message.is_null,
         next: state => {
             if (invalid_name.is_not_null && invalid_name == state.count) {
                 state.message = invalid_export_name
-            } else if (!compiled[memory.readColumnIndex(
-                roots,
-                state.count
-            )]) {
+            } else if (!compiled[memory.readColumnIndex(roots, state.count)]) {
                 state.message = missing_export
             } else {
                 state.count += 1

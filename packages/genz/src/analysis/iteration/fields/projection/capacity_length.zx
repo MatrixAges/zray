@@ -17,10 +17,7 @@ export type Input = Minimum.Pick(
     "target_name",
     "active",
     "selected"
-) & {
-    capacity: LoopCapacity,
-    expression_base: u32
-}
+) & { capacity: LoopCapacity, expression_base: u32 }
 
 export default function (in: Input): Output {
     const state = initialize({
@@ -34,17 +31,10 @@ export default function (in: Input): Output {
         const minimum = in.capacity.minimum
 
         if (minimum.is_null) {
-            return {
-                emit: in.emit,
-                value: null
-            }
+            return { emit: in.emit, value: null }
         }
 
-        const result = field({
-            state,
-            target: minimum,
-            name: length_member.bytes
-        })
+        const result = field({ state, target: minimum, name: length_member.bytes })
 
         requireAllocation(result.state.valid)
 
@@ -59,16 +49,10 @@ export default function (in: Input): Output {
             }
         })
 
-        return {
-            emit: published.state,
-            value: result.id
-        }
+        return { emit: published.state, value: result.id }
     }
 
-    const target = identifier({
-        state,
-        name: in.target_name
-    })
+    const target = identifier({ state, name: in.target_name })
 
     const type_index: u64 = in.type_id
     const first: u64 = in.types.first[type_index]
@@ -106,8 +90,5 @@ export default function (in: Input): Output {
         }
     })
 
-    return {
-        emit: published.state,
-        value: result.id
-    }
+    return { emit: published.state, value: result.id }
 }

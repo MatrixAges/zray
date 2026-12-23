@@ -3,18 +3,14 @@ import strings from "std:string"
 import { mapping_version } from "../../graph"
 import { slice as encodeSlice } from "../../manifest/write/json"
 
-export type Input = {
-    paths: string[],
-    digest: string
-}
+export type Input = { paths: string[], digest: string }
 
 export type Output = string
 
 export default function (in: Input): Output {
-    const encoded = in.paths.map(path => encodeSlice({
-        value: path,
-        indent: "    "
-    })).value
+    const encoded = in.paths.map(
+        path => encodeSlice({ value: path, indent: "    " })
+    ).value
 
     const paths = match {
         encoded.is_empty => "[]",

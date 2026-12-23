@@ -20,17 +20,8 @@ export default function (in: Input): Output {
     const problem = result.diagnostic
 
     if (problem.is_not_null) {
-        return [
-            result.value,
-            issue([
-                in.node,
-                problem
-            ])
-        ]
+        return [result.value, issue([in.node, problem])]
     }
 
-    return [
-        result.value,
-        null
-    ]
+    return [result.value, null]
 }

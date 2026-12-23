@@ -18,72 +18,29 @@ export default function (in: Input): Output {
         return in
     }
 
-    const ret_t = fallible({
-        state: in,
-        payload: in.unit
-    })
+    const ret_t = fallible({ state: in, payload: in.unit })
 
-    const any_t = primitive({
-        state: ret_t.state.context,
-        value: P.Anytype
-    })
+    const any_t = primitive({ state: ret_t.state.context, value: P.Anytype })
 
-    const bool_t = primitive({
-        state: any_t.state,
-        value: P.Bool
-    })
+    const bool_t = primitive({ state: any_t.state, value: P.Bool })
 
-    const map_id = identifier({
-        state: bool_t.state,
-        name: "mapping"
-    })
+    const map_id = identifier({ state: bool_t.state, name: "mapping" })
+    const af_id = identifier({ state: map_id.state, name: "apply_fn" })
+    const ws_id = identifier({ state: af_id.state, name: "write_slots" })
+    const ht_id = identifier({ state: ws_id.state, name: "has_txn" })
+    const txn_id = identifier({ state: ht_id.state, name: "txn" })
+    const conf_id = identifier({ state: txn_id.state, name: "local_conflicts" })
 
-    const af_id = identifier({
-        state: map_id.state,
-        name: "apply_fn"
-    })
-
-    const ws_id = identifier({
-        state: af_id.state,
-        name: "write_slots"
-    })
-
-    const ht_id = identifier({
-        state: ws_id.state,
-        name: "has_txn"
-    })
-
-    const txn_id = identifier({
-        state: ht_id.state,
-        name: "txn"
-    })
-
-    const conf_id = identifier({
-        state: txn_id.state,
-        name: "local_conflicts"
-    })
-
-    const tma_fn = identifier({
-        state: conf_id.state,
-        name: tx_multi_apply_name.bytes
-    })
+    const tma_fn = identifier({ state: conf_id.state, name: tx_multi_apply_name.bytes })
 
     const tma_call = call({
         state: tma_fn.state,
         callee: tma_fn.id,
-        arguments: [
-            af_id.id,
-            ws_id.id,
-            ht_id.id
-        ],
+        arguments: [af_id.id, ws_id.id, ht_id.id],
         fallible: false
     })
 
-    const tma_apply = field({
-        state: tma_call.state,
-        target: tma_call.id,
-        name: "apply"
-    })
+    const tma_apply = field({ state: tma_call.state, target: tma_call.id, name: "apply" })
 
     const cam_call = invoke({
         state: tma_apply.state,
@@ -101,10 +58,7 @@ export default function (in: Input): Output {
         state: {
             ...ret_t.state,
             context: cam_call.state,
-            statements: result({
-                state: ret_t.state.statements,
-                value: cam_call.id
-            })
+            statements: result({ state: ret_t.state.statements, value: cam_call.id })
         },
         name: commit_apply_fn_mapped_name.bytes,
         names: [

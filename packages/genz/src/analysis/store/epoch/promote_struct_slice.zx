@@ -37,49 +37,26 @@ export type Output = State
 export default function (in: Input): Output {
     const { state, base, lit_ptr, ps_fn } = in
 
-    const s_ptr = text({
-        state: state.context,
-        kind: K.String,
-        value: "ptr"
-    })
-
-    const s_len = text({
-        state: s_ptr.state,
-        kind: K.String,
-        value: "len"
-    })
-
-    const s_cap = text({
-        state: s_len.state,
-        kind: K.String,
-        value: "cap"
-    })
+    const s_ptr = text({ state: state.context, kind: K.String, value: "ptr" })
+    const s_len = text({ state: s_ptr.state, kind: K.String, value: "len" })
+    const s_cap = text({ state: s_len.state, kind: K.String, value: "cap" })
 
     const has_ptr = builtin({
         state: s_cap.state,
         name: Builtin.HasField,
-        arguments: [
-            base.t_id,
-            s_ptr.id
-        ]
+        arguments: [base.t_id, s_ptr.id]
     })
 
     const has_len = builtin({
         state: has_ptr.state,
         name: Builtin.HasField,
-        arguments: [
-            base.t_id,
-            s_len.id
-        ]
+        arguments: [base.t_id, s_len.id]
     })
 
     const has_cap = builtin({
         state: has_len.state,
         name: Builtin.HasField,
-        arguments: [
-            base.t_id,
-            s_cap.id
-        ]
+        arguments: [base.t_id, s_cap.id]
     })
 
     const has_pl = binary({
@@ -96,18 +73,12 @@ export default function (in: Input): Output {
         right: has_cap.id
     })
 
-    const ct_has_plc = comptime({
-        state: has_plc.state,
-        value: has_plc.id
-    })
+    const ct_has_plc = comptime({ state: has_plc.state, value: has_plc.id })
 
     const ptr_ft = builtin({
         state: ct_has_plc.state,
         name: Builtin.FieldType,
-        arguments: [
-            base.t_id,
-            s_ptr.id
-        ]
+        arguments: [base.t_id, s_ptr.id]
     })
 
     const ptr_ft_ti = builtin({
@@ -134,11 +105,7 @@ export default function (in: Input): Output {
         name: "ptr"
     })
 
-    const val_len = field({
-        state: val_ptr.state,
-        target: base.val_id,
-        name: "len"
-    })
+    const val_len = field({ state: val_ptr.state, target: base.val_id, name: "len" })
 
     const val_len_zero = binary({
         state: val_len.state,
@@ -152,16 +119,8 @@ export default function (in: Input): Output {
 
     const fields2 = appendFields({
         table: state.fields,
-        names: [
-            "ptr",
-            "len",
-            "cap"
-        ],
-        values: [
-            val_ptr.id,
-            base.zero,
-            base.zero
-        ]
+        names: ["ptr", "len", "cap"],
+        values: [val_ptr.id, base.zero, base.zero]
     })
 
     const zxs_empty_obj = object({
@@ -173,28 +132,16 @@ export default function (in: Input): Output {
 
     const elem_t = standard({
         state: zxs_empty_obj.state,
-        path: [
-            "meta",
-            "Elem"
-        ],
+        path: ["meta", "Elem"],
         arguments: [ptr_ft.id],
         fallible: false
     })
 
-    const ct_elem_t = comptime({
-        state: elem_t.state,
-        value: elem_t.id
-    })
+    const ct_elem_t = comptime({ state: elem_t.state, value: elem_t.id })
 
-    const elem_id = identifier({
-        state: ct_elem_t.state,
-        name: "Elem"
-    })
+    const elem_id = identifier({ state: ct_elem_t.state, name: "Elem" })
 
-    const const_slice_elem = constSlice({
-        state: elem_id.state,
-        value: elem_id.id
-    })
+    const const_slice_elem = constSlice({ state: elem_id.state, value: elem_id.id })
 
     const val_raw_slice = slice({
         state: const_slice_elem.state,
@@ -220,10 +167,7 @@ export default function (in: Input): Output {
         fallible: false
     }))
 
-    const ps_res_id = identifier({
-        state: call_ps_zxs.state,
-        name: "promoted_slice"
-    })
+    const ps_res_id = identifier({ state: call_ps_zxs.state, name: "promoted_slice" })
 
     const ps_res_ptr = field({
         state: ps_res_id.state,
@@ -242,16 +186,8 @@ export default function (in: Input): Output {
 
     const fields3 = appendFields({
         table: fields2,
-        names: [
-            "ptr",
-            "len",
-            "cap"
-        ],
-        values: [
-            ps_res_mut_ptr.id,
-            val_len.id,
-            base.zero
-        ]
+        names: ["ptr", "len", "cap"],
+        values: [ps_res_mut_ptr.id, val_len.id, base.zero]
     })
 
     const zxs_res_obj = object({
@@ -268,10 +204,7 @@ export default function (in: Input): Output {
     const zxs_b0 = branch({
         scope: {
             ...zxs_zero_scope,
-            state: result({
-                state: zxs_zero_scope.state,
-                value: zxs_empty_obj.id
-            })
+            state: result({ state: zxs_zero_scope.state, value: zxs_empty_obj.id })
         },
         condition: val_len_zero.id
     })
@@ -292,24 +225,15 @@ export default function (in: Input): Output {
         mutable: false
     })
 
-    const zxs_b3 = result({
-        state: zxs_b2,
-        value: zxs_res_obj.id
-    })
+    const zxs_b3 = result({ state: zxs_b2, value: zxs_res_obj.id })
 
     const zxs_after_inner = branch({
-        scope: {
-            ...zxs_inner,
-            state: zxs_b3
-        },
+        scope: { ...zxs_inner, state: zxs_b3 },
         condition: ct_ptr_ft_is_ptr.id
     })
 
     const str_b0 = branch({
-        scope: {
-            ...zxs_outer,
-            state: zxs_after_inner
-        },
+        scope: { ...zxs_outer, state: zxs_after_inner },
         condition: ct_has_plc.id
     })
 

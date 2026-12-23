@@ -21,25 +21,18 @@
         <If on={$ctx.resolve_graph.graph.is_not_null}>
             <Call
                 module="scope/bind/bindings"
-                in={{
-                    graph: $ctx.resolve_graph.graph
-                }}
+                in={{ graph: $ctx.resolve_graph.graph }}
             />
 
             <If on={$ctx.bindings.diagnostic.is_not_null}>
                 <Return
-                    value={{
-                        diagnostic: $ctx.bindings.diagnostic
-                    }}
+                    value={{ diagnostic: $ctx.bindings.diagnostic }}
                 />
             </If>
 
             <Call
                 fn="ops.resolvePublicationPath"
-                in={[
-                    $in.entry,
-                    false
-                ]}
+                in={[$in.entry, false]}
             />
 
             <Call
@@ -63,22 +56,16 @@
             </If>
 
             <Return
-                value={{
-                    diagnostic: "entry file is outside the configured package"
-                }}
+                value={{ diagnostic: "entry file is outside the configured package" }}
             />
         </If>
 
         <Return
-            value={{
-                diagnostic: $ctx.resolve_graph.diagnostic
-            }}
+            value={{ diagnostic: $ctx.resolve_graph.diagnostic }}
         />
     </If>
 
     <Return
-        value={{
-            diagnostic: $ctx.run.diagnostic
-        }}
+        value={{ diagnostic: $ctx.run.diagnostic }}
     />
 </Module>

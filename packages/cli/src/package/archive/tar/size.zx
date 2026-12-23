@@ -12,10 +12,7 @@ import {
     word_base
 } from "./const"
 
-export type Input = {
-    source: u8[],
-    start: u64
-}
+export type Input = { source: u8[], start: u64 }
 
 export type Output = u64?
 
@@ -66,11 +63,7 @@ export default function (in: Input): Output {
         return null
     }
 
-    return loop({
-        i: digits,
-        value: 0,
-        valid: true
-    }, {
+    return loop({ i: digits, value: 0, valid: true }, {
         while: s => s.valid && s.i < last,
         next: s => {
             const byte = source[s.i]

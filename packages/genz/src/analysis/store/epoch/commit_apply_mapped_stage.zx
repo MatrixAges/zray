@@ -43,30 +43,25 @@ export type Input = {
     nil: u32
 }
 
-export type Output = {
-    ctx: Context,
-    ids: StageIds
-}
+export type Output = { ctx: Context, ids: StageIds }
 
 export default function (in: Input): Output {
-    const arena_t = standardField(
-        {
-            state: in.ctx,
-            path: [heap_name, arena_allocator_name]
-        }
-    )
+    const arena_t = standardField({
+        state: in.ctx,
+        path: [heap_name, arena_allocator_name]
+    })
 
-    const self_arena = field(
-        { state: arena_t.state, target: in.self_id, name: arena_name.bytes }
-    )
+    const self_arena = field({
+        state: arena_t.state,
+        target: in.self_id,
+        name: arena_name.bytes
+    })
 
-    const backing = field(
-        {
-            state: self_arena.state,
-            target: self_arena.id,
-            name: child_allocator_name.bytes
-        }
-    )
+    const backing = field({
+        state: self_arena.state,
+        target: self_arena.id,
+        name: child_allocator_name.bytes
+    })
 
     const stage_init = invoke({
         state: backing.state,
@@ -94,9 +89,7 @@ export default function (in: Input): Output {
 
     const s_al_id = identifier({ state: stage_alloc.state, name: "stage_alloc" })
 
-    const slot_added_addr = address(
-        { state: s_al_id.state, value: in.slot_added_id }
-    )
+    const slot_added_addr = address({ state: s_al_id.state, value: in.slot_added_id })
 
     const prom_stage = checked(call({
         state: slot_added_addr.state,

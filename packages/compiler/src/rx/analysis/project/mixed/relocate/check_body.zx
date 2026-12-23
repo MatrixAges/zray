@@ -38,11 +38,7 @@ export default function okBody(in: Input): Output {
         f1
     } = in
 
-    const sym_types = rowList({
-        row: sym_bytes,
-        offset: layout.symbol_types,
-        width: 4
-    })
+    const sym_types = rowList({ row: sym_bytes, offset: layout.symbol_types, width: 4 })
 
     if (!checkTypesRaw({
         raw: sym_types,
@@ -54,11 +50,7 @@ export default function okBody(in: Input): Output {
         return false
     }
 
-    const expr_types = rowList({
-        row: expr_bytes,
-        offset: layout.expr_types,
-        width: 4
-    })
+    const expr_types = rowList({ row: expr_bytes, offset: layout.expr_types, width: 4 })
 
     if (!checkTypesRaw({
         raw: expr_types,
@@ -70,28 +62,11 @@ export default function okBody(in: Input): Output {
         return false
     }
 
-    const kinds = rowList({
-        row: expr_bytes,
-        offset: layout.expr_kinds,
-        width: 1
-    })
+    const kinds = rowList({ row: expr_bytes, offset: layout.expr_kinds, width: 1 })
+    const lhs_raw = rowList({ row: expr_bytes, offset: layout.expr_lhs, width: 4 })
+    const extra_raw = rowList({ row: expr_bytes, offset: layout.expr_extra, width: 4 })
 
-    const lhs_raw = rowList({
-        row: expr_bytes,
-        offset: layout.expr_lhs,
-        width: 4
-    })
-
-    const extra_raw = rowList({
-        row: expr_bytes,
-        offset: layout.expr_extra,
-        width: 4
-    })
-
-    const calls_ok = loop({
-        row: 0,
-        ok: true
-    }, {
+    const calls_ok = loop({ row: 0, ok: true }, {
         while: state => state.ok && state.row < kinds.length,
         next: state => {
             if (kinds[state.row] == layout.call_kind) {
@@ -100,11 +75,7 @@ export default function okBody(in: Input): Output {
                     state.row * 4,
                     layout.little_endian
                 )
-                const callee = bytes.readU32(
-                    extra_raw,
-                    slot * 4,
-                    layout.little_endian
-                )
+                const callee = bytes.readU32(extra_raw, slot * 4, layout.little_endian)
                 state.ok = okFn({
                     func_map,
                     id: callee,
@@ -158,10 +129,7 @@ export default function okBody(in: Input): Output {
 
     const count = c_syms.length / layout.symbol_size
 
-    return loop({
-        row: 0,
-        ok: true
-    }, {
+    return loop({ row: 0, ok: true }, {
         while: state => state.ok && state.row < count,
         next: state => {
             state.ok = okBody({

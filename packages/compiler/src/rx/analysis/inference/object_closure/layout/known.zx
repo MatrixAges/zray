@@ -1,11 +1,7 @@
 import representative from "../../forest/borrowed_root"
 import { Kind } from "../../unification"
 
-export type Input = {
-    kinds: Kind[],
-    parents: u32[],
-    keys: u32[]
-}
+export type Input = { kinds: Kind[], parents: u32[], keys: u32[] }
 
 export type Output = bool[]
 
@@ -13,10 +9,7 @@ export default function (in: Input): Output {
     const { kinds, parents } = in
 
     return in.keys.map(key => {
-        const root = representative({
-            parents,
-            value: key
-        })
+        const root = representative({ parents, value: key })
 
         return kinds[root] == Kind.Known
     }).value

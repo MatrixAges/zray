@@ -24,10 +24,7 @@ export default function (in: Input): Output {
                 ownership: copy(extra.ownership).push(Ownership.Borrowed).value,
                 stores: copy(extra.stores).push(in.state.local.stores).value
             },
-            _ => {
-                ownership: extra.ownership,
-                stores: extra.stores
-            }
+            _ => { ownership: extra.ownership, stores: extra.stores }
         },
         in.state.local.self_function.is_not_null => {
             ownership: [Ownership.Borrowed],
@@ -37,19 +34,13 @@ export default function (in: Input): Output {
     }
 
     return {
-        types: {
-            base: in.state.types.context.base,
-            delta: in.state.types.delta
-        },
+        types: { base: in.state.types.context.base, delta: in.state.types.delta },
         symbols: in.state.local.symbols,
         expressions: in.state.local.expressions,
         control: in.state.local.control,
         body: in.root,
         functions: {
-            base: {
-                ownership: in.functions.ownership,
-                stores: in.functions.stores
-            },
+            base: { ownership: in.functions.ownership, stores: in.functions.stores },
             suffix
         },
         type_only: in.type_only

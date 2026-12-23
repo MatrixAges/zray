@@ -17,10 +17,7 @@ export default function (in: Input): Output {
         return Status.Invalid
     }
 
-    const exported = typeId({
-        aliases: provider.aliases,
-        name: in.original
-    })
+    const exported = typeId({ aliases: provider.aliases, name: in.original })
 
     if (exported.is_null) {
         return Status.Conflict
@@ -34,10 +31,7 @@ export default function (in: Input): Output {
 
     const enumeration = dependency.kind == Kind.Enumeration
 
-    const provider_kind = readByte({
-        column: provider.kinds,
-        row: export_id
-    })
+    const provider_kind = readByte({ column: provider.kinds, row: export_id })
 
     const invalid_enum =
         enumeration &&
@@ -48,10 +42,7 @@ export default function (in: Input): Output {
         return Status.Conflict
     }
 
-    const imported = typeId({
-        aliases: consumer.aliases,
-        name: in.local
-    })
+    const imported = typeId({ aliases: consumer.aliases, name: in.local })
 
     if (imported.is_null) {
         return Status.Conflict

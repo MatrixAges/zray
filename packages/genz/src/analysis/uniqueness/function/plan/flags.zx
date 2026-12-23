@@ -20,11 +20,7 @@ import type { Stage as Input, Working as Output } from "./model"
 export default function (in: Input): Output {
     const empty_frames: VisitFrame[] = []
 
-    return loop({
-        index: 0,
-        working: in.working,
-        frames: empty_frames
-    }, {
+    return loop({ index: 0, working: in.working, frames: empty_frames }, {
         while: state => state.index < in.source.operations.length,
         next: state => {
             const source = in.source
@@ -68,11 +64,7 @@ export default function (in: Input): Output {
                         reads: state.working.reads
                     },
                     frames: state.frames,
-                    request: {
-                        node: target,
-                        slot: 0,
-                        raw: false
-                    }
+                    request: { node: target, slot: 0, raw: false }
                 })
 
                 const target_idx: u64 = target
@@ -158,10 +150,7 @@ function derivedFromInput(body: Body, start: u32): bool {
             } else {
                 const k = expressions.kinds[idx]
 
-                if (
-                    k == ExpressionKind.Field ||
-                        k == ExpressionKind.TupleField
-                ) {
+                if (k == ExpressionKind.Field || k == ExpressionKind.TupleField) {
                     st.fields = st.fields.push(expressions.rhs[idx]).value
                     st.cur = expressions.lhs[idx]
                     st.steps += 1
@@ -174,9 +163,7 @@ function derivedFromInput(body: Body, start: u32): bool {
                 } else if (k == ExpressionKind.Scope) {
                     st.cur = expressions.extra[expressions.lhs[idx]]
                     st.steps += 1
-                } else if (
-                    k == ExpressionKind.Object || k == ExpressionKind.Tuple
-                ) {
+                } else if (k == ExpressionKind.Object || k == ExpressionKind.Tuple) {
                     if (st.fields.is_empty) {
                         st.done = true
                     } else {

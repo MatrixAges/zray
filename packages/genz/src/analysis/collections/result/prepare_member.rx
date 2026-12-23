@@ -18,10 +18,7 @@
 
         <Call
             fn="../../state/resources/resolve"
-            in={{
-                state: $in.emit,
-                plan: $ctx.build
-            }}
+            in={{ state: $in.emit, plan: $ctx.build }}
         />
 
         <Call fn="model.emitOrigin" in={$ctx.resolve.state} />
@@ -29,10 +26,7 @@
         <Call
             fn="member_input"
             in={{
-                cursor: {
-                    ...$in,
-                    emit: $ctx.resolve.state
-                },
+                cursor: { ...$in, emit: $ctx.resolve.state },
                 plan: $ctx.build,
                 resources: $ctx.resolve.omit("state"),
                 bases: $ctx.emitOrigin
@@ -42,10 +36,7 @@
         <Call
             fn="append_member"
             in={{
-                state: {
-                    ...$in,
-                    emit: $ctx.resolve.state
-                },
+                state: { ...$in, emit: $ctx.resolve.state },
                 member: $ctx.member_input
             }}
         />
@@ -55,10 +46,7 @@
 
     <Call
         fn="append_member"
-        in={{
-            state: $in,
-            member: null
-        }}
+        in={{ state: $in, member: null }}
     />
 
     <Return value={$ctx.append_member} />

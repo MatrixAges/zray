@@ -25,37 +25,14 @@ import type { State as Input, State as Output } from "./model"
 export default function (in: Input): Output {
     const { symbols } = in
 
-    const dst = identifier({
-        state: in.context,
-        name: dst_name.bytes
-    })
+    const dst = identifier({ state: in.context, name: dst_name.bytes })
+    const idx = identifier({ state: dst.state, name: idx_name.bytes })
+    const out = identifier({ state: idx.state, name: out_name.bytes })
+    const src = identifier({ state: out.state, name: src_name.bytes })
 
-    const idx = identifier({
-        state: dst.state,
-        name: idx_name.bytes
-    })
+    const ti = builtin({ state: src.state, name: F.TypeInfo, arguments: [dst.id] })
 
-    const out = identifier({
-        state: idx.state,
-        name: out_name.bytes
-    })
-
-    const src = identifier({
-        state: out.state,
-        name: src_name.bytes
-    })
-
-    const ti = builtin({
-        state: src.state,
-        name: F.TypeInfo,
-        arguments: [dst.id]
-    })
-
-    const ti_struct = field({
-        state: ti.state,
-        target: ti.id,
-        name: "struct"
-    })
+    const ti_struct = field({ state: ti.state, target: ti.id, name: "struct" })
 
     const field_names = field({
         state: ti_struct.state,
@@ -63,11 +40,7 @@ export default function (in: Input): Output {
         name: "field_names"
     })
 
-    const len = field({
-        state: field_names.state,
-        target: field_names.id,
-        name: "len"
-    })
+    const len = field({ state: field_names.state, target: field_names.id, name: "len" })
 
     const less = binary({
         state: len.state,
@@ -76,71 +49,39 @@ export default function (in: Input): Output {
         right: len.id
     })
 
-    const cond = comptimeExpr({
-        state: less.state,
-        value: less.id
-    })
+    const cond = comptimeExpr({ state: less.state, value: less.id })
 
-    const fname = subscript({
-        state: cond.state,
-        target: field_names.id,
-        index: idx.id
-    })
+    const fname = subscript({ state: cond.state, target: field_names.id, index: idx.id })
 
-    const out_deref = dereference({
-        state: fname.state,
-        value: out.id
-    })
-
-    const src_deref = dereference({
-        state: out_deref.state,
-        value: src.id
-    })
+    const out_deref = dereference({ state: fname.state, value: out.id })
+    const src_deref = dereference({ state: out_deref.state, value: src.id })
 
     const dst_field = builtin({
         state: src_deref.state,
         name: F.Field,
-        arguments: [
-            out_deref.id,
-            fname.id
-        ]
+        arguments: [out_deref.id, fname.id]
     })
 
     const src_field = builtin({
         state: dst_field.state,
         name: F.Field,
-        arguments: [
-            src_deref.id,
-            fname.id
-        ]
+        arguments: [src_deref.id, fname.id]
     })
 
-    const src_field_addr = address({
-        state: src_field.state,
-        value: src_field.id
-    })
+    const src_field_addr = address({ state: src_field.state, value: src_field.id })
 
     const field_ty = builtin({
         state: src_field_addr.state,
         name: F.FieldType,
-        arguments: [
-            dst.id,
-            fname.id
-        ]
+        arguments: [dst.id, fname.id]
     })
 
-    const conv_val = identifier({
-        state: field_ty.state,
-        name: convert_value_name.bytes
-    })
+    const conv_val = identifier({ state: field_ty.state, name: convert_value_name.bytes })
 
     const converted = call({
         state: conv_val.state,
         callee: conv_val.id,
-        arguments: [
-            field_ty.id,
-            src_field_addr.id
-        ],
+        arguments: [field_ty.id, src_field_addr.id],
         fallible: false
     })
 
@@ -176,26 +117,12 @@ export default function (in: Input): Output {
         value: converted.id
     })
 
-    const rec = evaluate({
-        state: assigned,
-        value: step.id,
-        discard: false
-    })
+    const rec = evaluate({ state: assigned, value: step.id, discard: false })
 
-    const stmts = branch({
-        scope: {
-            ...scope,
-            state: rec
-        },
-        condition: cond.id
-    })
+    const stmts = branch({ scope: { ...scope, state: rec }, condition: cond.id })
 
     return complete({
-        state: {
-            ...in,
-            context: step.state,
-            statements: stmts
-        },
+        state: { ...in, context: step.state, statements: stmts },
         method: Method.ConvertFields
     })
 }

@@ -22,16 +22,10 @@ export default function (in: Input): Output {
 
     const empty_scope = open(st.statements)
 
-    const empty_ret = result({
-        state: empty_scope.state,
-        value: e.empty_obj
-    })
+    const empty_ret = result({ state: empty_scope.state, value: e.empty_obj })
 
     const after_empty = branch({
-        scope: {
-            ...empty_scope,
-            state: empty_ret
-        },
+        scope: { ...empty_scope, state: empty_ret },
         condition: e.is_empty
     })
 
@@ -73,10 +67,7 @@ export default function (in: Input): Output {
     })
 
     const built_loop = whileLoop({
-        scope: {
-            ...loop_scope,
-            state: step_idx
-        },
+        scope: { ...loop_scope, state: step_idx },
         columns: st.scopes.pick(
             "while_loop_condition",
             "while_loop_body_start",
@@ -100,22 +91,12 @@ export default function (in: Input): Output {
         mutable: false
     })
 
-    const final_ret = result({
-        state: bind_slots,
-        value: e.res_obj
-    })
+    const final_ret = result({ state: bind_slots, value: e.res_obj })
 
-    const next_scopes: Loops = {
-        ...st.scopes,
-        ...built_loop.columns
-    }
+    const next_scopes: Loops = { ...st.scopes, ...built_loop.columns }
 
     return complete({
-        state: {
-            ...st,
-            statements: final_ret,
-            scopes: next_scopes
-        },
+        state: { ...st, statements: final_ret, scopes: next_scopes },
         method: Method.CopyMap
     })
 }

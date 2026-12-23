@@ -29,38 +29,21 @@ import type { Readable as Input, Readable as Output } from "./model"
 export default function (in: Input): Output {
     const { state } = in
 
-    const self = identifier({
-        state: state.context,
-        name: self_name.bytes
-    })
+    const self = identifier({ state: state.context, name: self_name.bytes })
 
-    const parent = field({
-        state: self.state,
-        target: self.id,
-        name: parent_name.bytes
-    })
+    const parent = field({ state: self.state, target: self.id, name: parent_name.bytes })
 
     const args = parameters(parent.state)
 
-    const mapping = slots({
-        state: args.state,
-        slots: state.source.mapping
-    })
+    const mapping = slots({ state: args.state, slots: state.source.mapping })
 
-    const slot = index({
-        state: mapping.state,
-        target: mapping.id,
-        index: args.slot
-    })
+    const slot = index({ state: mapping.state, target: mapping.id, index: args.slot })
 
     const resolved = invokeZx({
         state: slot.state,
         target: parent.id,
         method: resolve_method,
-        arguments: [
-            slot.id,
-            args.version
-        ],
+        arguments: [slot.id, args.version],
         fallible: false
     })
 
@@ -70,10 +53,7 @@ export default function (in: Input): Output {
         method: resolve_method
     })
 
-    const missing = integer({
-        state: supported.state,
-        value: 0
-    })
+    const missing = integer({ state: supported.state, value: 0 })
 
     const address = conditional({
         state: missing.state,
@@ -87,10 +67,7 @@ export default function (in: Input): Output {
         value: ExpressionsPrimitive.Anytype
     })
 
-    const context = result({
-        state: self_type.state,
-        value: address.id
-    })
+    const context = result({ state: self_type.state, value: address.id })
 
     const declared = declaration({
         table: state.declarations,
@@ -116,23 +93,12 @@ export default function (in: Input): Output {
         ...in,
         state: {
             ...state,
-            context: {
-                ...context,
-                valid: context.valid && declared.valid
-            },
+            context: { ...context, valid: context.valid && declared.valid },
             declarations: declared.table,
             fields: appendFields({
                 table: state.fields,
-                names: [
-                    self_name.bytes,
-                    slot_parameter.bytes,
-                    version_parameter.bytes
-                ],
-                values: [
-                    self_type.id,
-                    args.word,
-                    args.any
-                ],
+                names: [self_name.bytes, slot_parameter.bytes, version_parameter.bytes],
+                values: [self_type.id, args.word, args.any],
                 comptime_parameter: 1
             })
         }

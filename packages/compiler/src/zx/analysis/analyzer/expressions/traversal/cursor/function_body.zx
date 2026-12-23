@@ -4,25 +4,14 @@ import result from "core/control_table/append/result"
 import type { Prepared } from "@/zx/analysis/analyzer/model"
 import type { Result } from "../../model"
 
-export type Input = {
-    body: Result
-}
+export type Input = { body: Result }
 
-export type Output = {
-    state: Prepared,
-    root?: u32
-}
+export type Output = { state: Prepared, root?: u32 }
 
 export default function (in: Input): Output {
     const {state, value} = in.body
 
-    const root = block({
-        table: result({table: state.local.control, value}),
-        first: 0
-    })
+    const root = block({ table: result({ table: state.local.control, value }), first: 0 })
 
-    return {
-        state: {...state, local.control: root.table},
-        root: root.id
-    }
+    return { state: { ...state, local.control: root.table }, root: root.id }
 }

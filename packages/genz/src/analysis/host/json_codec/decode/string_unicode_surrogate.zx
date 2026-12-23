@@ -36,42 +36,16 @@ export type Output = State
 export default function (in: Input): Output {
     const label = in.state.source.label
 
-    const n_cp2 = fresh({
-        state: in.state,
-        prefix: var_prefix
-    })
+    const n_cp2 = fresh({ state: in.state, prefix: var_prefix })
 
     const st0 = n_cp2.state
 
-    const two = integer({
-        state: st0.context,
-        value: 2
-    })
-
-    const six = integer({
-        state: two.state,
-        value: 6
-    })
-
-    const d800 = integer({
-        state: six.state,
-        value: 55296
-    })
-
-    const dbff = integer({
-        state: d800.state,
-        value: 56319
-    })
-
-    const dc00 = integer({
-        state: dbff.state,
-        value: 56320
-    })
-
-    const dfff = integer({
-        state: dc00.state,
-        value: 57343
-    })
+    const two = integer({ state: st0.context, value: 2 })
+    const six = integer({ state: two.state, value: 6 })
+    const d800 = integer({ state: six.state, value: 55296 })
+    const dbff = integer({ state: d800.state, value: 56319 })
+    const dc00 = integer({ state: dbff.state, value: 56320 })
+    const dfff = integer({ state: dc00.state, value: 57343 })
 
     const is_hi = inRange({
         state: dfff.state,
@@ -115,27 +89,11 @@ export default function (in: Input): Output {
         right: in.len
     })
 
-    const ch0 = subscript({
-        state: need6.state,
-        target: st0.source.src,
-        index: in.p
-    })
+    const ch0 = subscript({ state: need6.state, target: st0.source.src, index: in.p })
+    const ch1 = subscript({ state: ch0.state, target: st0.source.src, index: p_plus1.id })
 
-    const ch1 = subscript({
-        state: ch0.state,
-        target: st0.source.src,
-        index: p_plus1.id
-    })
-
-    const bs_lit = integer({
-        state: ch1.state,
-        value: byte_backslash
-    })
-
-    const u_lit = integer({
-        state: bs_lit.state,
-        value: byte_u
-    })
+    const bs_lit = integer({ state: ch1.state, value: byte_backslash })
+    const u_lit = integer({ state: bs_lit.state, value: byte_u })
 
     const not_bs = binary({
         state: u_lit.state,
@@ -168,11 +126,7 @@ export default function (in: Input): Output {
     const hi_scope = open(st0.statements)
 
     const after_hdr = failIf({
-        state: {
-            ...st0,
-            context: bad_pair_hdr.state,
-            statements: hi_scope.state
-        },
+        state: { ...st0, context: bad_pair_hdr.state, statements: hi_scope.state },
         condition: bad_pair_hdr.id,
         error: err_syntax
     })
@@ -187,11 +141,7 @@ export default function (in: Input): Output {
     const parse2_raw = call({
         state: hex2.state,
         callee: in.parse_fn,
-        arguments: [
-            in.u16_t,
-            hex2.id,
-            in.radix
-        ],
+        arguments: [in.u16_t, hex2.id, in.radix],
         fallible: false
     })
 
@@ -202,10 +152,7 @@ export default function (in: Input): Output {
         error: err_syntax
     })
 
-    const cp2_id = identifier({
-        state: parse2.state,
-        name: n_cp2.name
-    })
+    const cp2_id = identifier({ state: parse2.state, name: n_cp2.name })
 
     const b_cp2 = binding({
         state: after_hdr.statements,
@@ -236,11 +183,7 @@ export default function (in: Input): Output {
     })
 
     const after_lo_chk = failIf({
-        state: {
-            ...after_hdr,
-            context: bad_lo.state,
-            statements: b_cp2
-        },
+        state: { ...after_hdr, context: bad_lo.state, statements: b_cp2 },
         condition: bad_lo.id,
         error: err_syntax
     })
@@ -255,16 +198,10 @@ export default function (in: Input): Output {
     const hi_u32 = builtin({
         state: hi_off.state,
         name: Builtin.As,
-        arguments: [
-            in.u32_t,
-            hi_off.id
-        ]
+        arguments: [in.u32_t, hi_off.id]
     })
 
-    const sh10 = integer({
-        state: hi_u32.state,
-        value: 10
-    })
+    const sh10 = integer({ state: hi_u32.state, value: 10 })
 
     const hi_shifted = binary({
         state: sh10.state,
@@ -283,16 +220,10 @@ export default function (in: Input): Output {
     const lo_u32 = builtin({
         state: lo_off.state,
         name: Builtin.As,
-        arguments: [
-            in.u32_t,
-            lo_off.id
-        ]
+        arguments: [in.u32_t, lo_off.id]
     })
 
-    const base_10000 = integer({
-        state: lo_u32.state,
-        value: 65536
-    })
+    const base_10000 = integer({ state: lo_u32.state, value: 65536 })
 
     const comb1 = binary({
         state: base_10000.state,
@@ -314,20 +245,12 @@ export default function (in: Input): Output {
         value: comb2.id
     })
 
-    const adv6 = assignment({
-        state: set_cp,
-        target: in.p,
-        value: p6.id
-    })
+    const adv6 = assignment({ state: set_cp, target: in.p, value: p6.id })
 
     const hi_closed = close(adv6)
 
     const lone_chk = failIf({
-        state: {
-            ...after_lo_chk,
-            context: comb2.state,
-            statements: hi_closed.state
-        },
+        state: { ...after_lo_chk, context: comb2.state, statements: hi_closed.state },
         condition: is_lo.id,
         error: err_syntax
     })
@@ -335,10 +258,7 @@ export default function (in: Input): Output {
     return {
         ...lone_chk,
         statements: elseBranch({
-            scope: {
-                ...hi_scope,
-                state: lone_chk.statements
-            },
+            scope: { ...hi_scope, state: lone_chk.statements },
             condition: is_hi.id,
             yes_first: hi_closed.first,
             yes_count: hi_closed.count

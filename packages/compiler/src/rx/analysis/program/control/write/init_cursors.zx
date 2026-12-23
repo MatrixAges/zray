@@ -2,11 +2,7 @@ import { lane_count, tag_lane } from "../const"
 
 import type { Units } from "../model"
 
-export type Input = {
-    units: Units,
-    layout: u32[],
-    block_firsts: u32[]
-}
+export type Input = { units: Units, layout: u32[], block_firsts: u32[] }
 
 export type Output = u32[]
 
@@ -16,10 +12,7 @@ export default function (in: Input): Output {
     const cursor_total = block_firsts.length * lane_count
     const empty: u32[] = []
 
-    const initial = loop({
-        index: 0,
-        items: empty
-    }, {
+    const initial = loop({ index: 0, items: empty }, {
         while: state => state.index < cursor_total,
         next: state => {
             state.items = state.items.push(0).value
@@ -28,10 +21,7 @@ export default function (in: Input): Output {
         return: state => state.items
     })
 
-    return loop({
-        unit: 0,
-        cursors: initial
-    }, {
+    return loop({ unit: 0, cursors: initial }, {
         while: state => state.unit < units.blocks.length,
         next: state => {
             if (units.blocks[state.unit]) {

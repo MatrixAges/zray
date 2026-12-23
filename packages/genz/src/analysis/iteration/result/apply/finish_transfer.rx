@@ -5,11 +5,7 @@
 
     <If on={$in.result.work.is_not_null}>
         <Return
-            value={{
-                ...$in.cursor,
-                emit: $in.result.emit,
-                pending: $in.result.work
-            }}
+            value={{ ...$in.cursor, emit: $in.result.emit, pending: $in.result.work }}
         />
 
         <Else>
@@ -29,11 +25,7 @@
                 <Call
                     fn="advance_transfer"
                     in={[
-                        {
-                            ...$in.cursor,
-                            emit: $ctx.emitBindExpression,
-                            pending: null
-                        },
+                        { ...$in.cursor, emit: $ctx.emitBindExpression, pending: null },
                         null
                     ]}
                 />
@@ -44,11 +36,7 @@
                     <Call
                         fn="transfer_request"
                         in={[
-                            {
-                                ...$in.cursor,
-                                emit: $in.result.emit,
-                                pending: null
-                            },
+                            { ...$in.cursor, emit: $in.result.emit, pending: null },
                             $ctx.transfer_operand.id,
                             $ctx.require_row
                         ]}
@@ -56,18 +44,12 @@
 
                     <Call
                         module="../../transfer/execute"
-                        in={{
-                            ...$ctx.transfer_request,
-                            history: $in.cursor.history
-                        }}
+                        in={{ ...$ctx.transfer_request, history: $in.cursor.history }}
                     />
 
                     <Call
                         fn="../../transfer/history/append"
-                        in={{
-                            state: $in.cursor.history,
-                            record: $ctx.execute.record
-                        }}
+                        in={{ state: $in.cursor.history, record: $ctx.execute.record }}
                     />
 
                     <Call

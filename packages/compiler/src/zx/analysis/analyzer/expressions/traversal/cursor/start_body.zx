@@ -31,11 +31,7 @@ export default function (in: Input): Output {
     const input_type = layout.init_cursor.or_zero
     const output_type = layout.out_tuple.or_zero
 
-    const metadata = {
-        type_id: output_type,
-        span_start: span.start,
-        span_end: span.end
-    }
+    const metadata = { type_id: output_type, span_start: span.start, span_end: span.end }
 
     const state = {
         ...in.state,
@@ -45,7 +41,9 @@ export default function (in: Input): Output {
     }
 
     const {state: after_subject, value: subject} = reference({state, symbol: 0, span})
-    const {state: after_init, capture, payload} = initPayload(after_subject, layout, span)
+
+    const {state: after_init, capture, payload} =
+        initPayload(after_subject, layout, span)
 
     const {table: run_table, id: run_id} = unionValue({
         table: after_init.local.expressions,
@@ -83,11 +81,11 @@ export default function (in: Input): Output {
     })
 }
 
-function initPayload(state: Prepared, layout: Layout, span: Span): {
+function initPayload(
     state: Prepared,
-    capture?: u32,
-    payload?: u32
-} {
+    layout: Layout,
+    span: Span
+): { state: Prepared, capture?: u32, payload?: u32 } {
     if (layout.slots[0].is_empty) {
         return {state, capture: null, payload: null}
     }

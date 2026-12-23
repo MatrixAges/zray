@@ -4,9 +4,7 @@ import boundary from "./boundary"
 
 import type { Program } from "../model"
 
-export type Input = {
-    program: Program,
-}
+export type Input = { program: Program }
 
 export type Output = bool[]
 
@@ -15,11 +13,7 @@ export default function (in: Input): Output {
 
     const local: bool[] = []
 
-    return loop({
-        program,
-        local,
-        index: 0
-    }, {
+    return loop({ program, local, index: 0 }, {
         while: current =>
             current.index < current.program.functions.output_types.length,
         next: current => {

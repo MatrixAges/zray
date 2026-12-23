@@ -8,21 +8,14 @@ export default function (in: Input): Output {
 
     const parts: StatementSpan[] = []
 
-    const compacted = loop({
-        parts,
-        last: 0,
-        position: 0
-    }, {
+    const compacted = loop({ parts, last: 0, position: 0 }, {
         while: state => state.position <= value.parts.length,
         next: state => {
             const span = match {
                 state.position < value.parts.length => value.parts[state.position],
                 _ => value.last
             }
-            const next = append({
-                last: state.last,
-                span
-            })
+            const next = append({ last: state.last, span })
 
             if (next.emit.is_not_null) {
                 state.parts = state.parts.push(next.emit).value
@@ -31,16 +24,8 @@ export default function (in: Input): Output {
             state.last = next.last
             state.position += 1
         },
-        return: state => ({
-            root: value.root,
-            parts: state.parts,
-            last: state.last
-        })
+        return: state => ({ root: value.root, parts: state.parts, last: state.last })
     })
 
-    return {
-        emit,
-        value: compacted,
-        uses_context
-    }
+    return { emit, value: compacted, uses_context }
 }

@@ -39,17 +39,10 @@ export default function (in: Input): Output {
     const colon_token = tokenAt(tokens, colon_index)
 
     if (colon_token.symbol != Symbol.Colon) {
-        return {
-            ...fail(in.types, colon_token, "expected :"),
-            index: colon_index
-        }
+        return { ...fail(in.types, colon_token, "expected :"), index: colon_index }
     }
 
-    const annotated = parseType({
-        tokens,
-        types: in.types,
-        index: colon_index + 1
-    })
+    const annotated = parseType({ tokens, types: in.types, index: colon_index + 1 })
 
     if (annotated.diagnostic.message.is_not_empty) {
         return {
@@ -69,10 +62,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const expr = parseExprSpan({
-        prepared: in.prepared,
-        start: annotated.index + 1
-    })
+    const expr = parseExprSpan({ prepared: in.prepared, start: annotated.index + 1 })
 
     if (expr.diagnostic.message.is_not_empty) {
         return {
@@ -102,10 +92,7 @@ export default function (in: Input): Output {
     return {
         constant: {
             name: name_token.span,
-            span: {
-                start: opening,
-                end: expr.span.end
-            },
+            span: { start: opening, end: expr.span.end },
             exported: in.exported,
             annotation: annotated.type_id,
             value_span: expr.span

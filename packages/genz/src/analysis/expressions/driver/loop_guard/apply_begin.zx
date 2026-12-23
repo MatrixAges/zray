@@ -7,11 +7,7 @@ import type { IterationContext, LowerState } from "@/analysis/lower_state"
 import type { HostOp as LoopHostOp } from "@/analysis/tasks/parallel/execute/loop/model"
 import type { LoopCapProgress, LoopGuardFull } from "../model"
 
-export type Input = {
-    lower: LowerState,
-    guard: LoopGuardFull,
-    op: LoopHostOp
-}
+export type Input = { lower: LowerState, guard: LoopGuardFull, op: LoopHostOp }
 
 export type Output = {
     lower: LowerState,
@@ -31,10 +27,7 @@ export default function (in: Input): Output {
 
     const after_init_scope = match {
         op.initial_scope.or_false && init_ctx.is_not_null => {
-            lower: pushIterCtx({
-                lower: after_begin.lower,
-                ctx: init_ctx
-            }),
+            lower: pushIterCtx({ lower: after_begin.lower, ctx: init_ctx }),
             guard: {
                 ...after_begin.guard,
                 initial_depth: after_begin.lower.iteration_stack.length,
@@ -48,21 +41,14 @@ export default function (in: Input): Output {
 
     const after_gname = match {
         gname.is_not_null =>
-            applyGuardName(
-                after_init_scope.lower,
-                after_init_scope.guard,
-                gname
-            ),
+            applyGuardName(after_init_scope.lower, after_init_scope.guard, gname),
         _ => after_init_scope
     }
 
     const op_fields = op.fields
 
     const after_fields: LoopGuardFull = match {
-        op_fields.is_not_null => {
-            ...after_gname.guard,
-            state.fields: op_fields
-        },
+        op_fields.is_not_null => { ...after_gname.guard, state.fields: op_fields },
         _ => after_gname.guard
     }
 

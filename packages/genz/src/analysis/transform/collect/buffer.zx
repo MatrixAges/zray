@@ -8,10 +8,7 @@ import type { Node as Output } from "@/ast/context"
 import type { Prepared as Input } from "./model"
 
 export default function (in: Input): Output {
-    const declaration = standard({
-        state: in.context,
-        path: [array_list]
-    })
+    const declaration = standard({ state: in.context, path: [array_list] })
 
     const layout = call({
         state: declaration.state,
@@ -42,8 +39,5 @@ export default function (in: Input): Output {
         value: empty.id
     })
 
-    return {
-        id: empty.id,
-        state
-    }
+    return { id: empty.id, state }
 }

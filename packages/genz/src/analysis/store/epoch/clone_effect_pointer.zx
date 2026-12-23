@@ -47,11 +47,7 @@ export type Input = {
     ids: PointerIds
 }
 
-export type Output = {
-    context: Context,
-    statements: Statements,
-    loops: Loops
-}
+export type Output = { context: Context, statements: Statements, loops: Loops }
 
 export default function (in: Input): Output {
     const { ctx, stmts, loops, ids } = in
@@ -119,10 +115,7 @@ export default function (in: Input): Output {
     })
 
     const dst_el = subscript({ state: lt_s.state, target: dst_s.id, index: idx_s.id })
-
-    const val_el = subscript(
-        { state: dst_el.state, target: ids.val_id, index: idx_s.id }
-    )
+    const val_el = subscript({ state: dst_el.state, target: ids.val_id, index: idx_s.id })
 
     const cp_el = checked(
         call({
@@ -140,13 +133,11 @@ export default function (in: Input): Output {
         right: ids.one
     })
 
-    const child_ti = builtin(
-        {
-            state: next_i.state,
-            name: Builtin.TypeInfo,
-            arguments: [p_child.id]
-        }
-    )
+    const child_ti = builtin({
+        state: next_i.state,
+        name: Builtin.TypeInfo,
+        arguments: [p_child.id]
+    })
 
     const is_opq = binary({
         state: child_ti.state,
@@ -230,28 +221,24 @@ export default function (in: Input): Output {
     const w_s0 = assignment({ state: w_sc.state, target: dst_el.id, value: cp_el.id })
     const w_s1 = assignment({ state: w_s0, target: idx_s.id, value: next_i.id })
 
-    const w_done = whileLoop(
-        {
-            scope: { ...w_sc, state: w_s1 },
-            columns: loops,
-            condition: lt_s.id
-        }
-    )
+    const w_done = whileLoop({
+        scope: { ...w_sc, state: w_s1 },
+        columns: loops,
+        condition: lt_s.id
+    })
 
     const sl_ret = result({ state: w_done.state, value: dst_s.id })
 
-    const after_sl = branch(
-        { scope: { ...sl_scope, state: sl_ret }, condition: is_slice.id }
-    )
+    const after_sl = branch({
+        scope: { ...sl_scope, state: sl_ret },
+        condition: is_slice.id
+    })
 
     const one_scope = open(after_sl)
     const opq_sc = open(one_scope.state)
 
     const opq_done = branch({
-        scope: {
-            ...opq_sc,
-            state: result({ state: opq_sc.state, value: ids.val_id })
-        },
+        scope: { ...opq_sc, state: result({ state: opq_sc.state, value: ids.val_id }) },
         condition: is_opaque_fn.id
     })
 
@@ -267,23 +254,26 @@ export default function (in: Input): Output {
     const cst_s0 = assignment({ state: cst_b0, target: dst_cd.id, value: cp_one.id })
     const cst_ret = result({ state: cst_s0, value: dst_c.id })
 
-    const cst_done = branch(
-        { scope: { ...cst_sc, state: cst_ret }, condition: p_const.id }
-    )
+    const cst_done = branch({
+        scope: { ...cst_sc, state: cst_ret },
+        condition: p_const.id
+    })
 
     const one_ret = result({ state: cst_done, value: ids.val_id })
 
-    const after_one = branch(
-        { scope: { ...one_scope, state: one_ret }, condition: is_one.id }
-    )
+    const after_one = branch({
+        scope: { ...one_scope, state: one_ret },
+        condition: is_one.id
+    })
 
     const ptr_ret = result({ state: after_one, value: ids.val_id })
 
     return {
         context: cp_one.state,
-        statements: branch(
-            { scope: { ...ptr_scope, state: ptr_ret }, condition: is_ptr.id }
-        ),
+        statements: branch({
+            scope: { ...ptr_scope, state: ptr_ret },
+            condition: is_ptr.id
+        }),
         loops: w_done.columns
     }
 }

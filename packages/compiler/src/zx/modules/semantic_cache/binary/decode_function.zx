@@ -21,10 +21,7 @@ import type { Stream } from "./model"
 
 export type Input = Stream
 
-export type Output = {
-    stream: Stream,
-    fn_value?: Owned
-}
+export type Output = { stream: Stream, fn_value?: Owned }
 
 export default function (in: Input): Output {
     const port_in = readU32(in)
@@ -115,16 +112,10 @@ export default function (in: Input): Output {
 
     const own_ok = own_byte.value <= 2 && mode_byte.value <= 1
 
-    const final_stream = {
-        ...ext_res.stream,
-        valid: ext_res.stream.valid && own_ok
-    }
+    const final_stream = { ...ext_res.stream, valid: ext_res.stream.valid && own_ok }
 
     if (!final_stream.valid) {
-        return {
-            stream: final_stream,
-            fn_value: null
-        }
+        return { stream: final_stream, fn_value: null }
     }
 
     const empty_ctrl: Control? = null

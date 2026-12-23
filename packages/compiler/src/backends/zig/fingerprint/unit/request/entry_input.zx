@@ -28,10 +28,7 @@ export default function (in: Input): Output {
         entry_flags: flagBytes(entry.entry_flags),
         members: match {
             entry.members.count.is_zero => null,
-            _ => {
-                ...entry.members,
-                names: context.calls.names
-            }
+            _ => { ...entry.members, names: context.calls.names }
         },
         ports: {
             prefix,
@@ -39,11 +36,7 @@ export default function (in: Input): Output {
             input_type: entry.input_type,
             output_type: entry.output_type
         },
-        exported: {
-            prefix,
-            rows: entry.exports,
-            count: entry.exports.count
-        },
+        exported: { prefix, rows: entry.exports, count: entry.exports.count },
         constants: entry.constants,
         contracts: entry.contracts,
         stores: entry.stores,

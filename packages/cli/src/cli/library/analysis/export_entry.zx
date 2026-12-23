@@ -5,21 +5,12 @@ import type {
     Exports
 } from "./model"
 
-export type Input = {
-    exports: Exports,
-    index: u64
-}
+export type Input = { exports: Exports, index: u64 }
 
 export default function (in: Input): Output {
     const { exports, index } = in
 
     const entry = exports.entries[index]
 
-    return {
-        name: entry.path,
-        path: resolvePathParts([
-            exports.root,
-            entry.source
-        ])
-    }
+    return { name: entry.path, path: resolvePathParts([exports.root, entry.source]) }
 }

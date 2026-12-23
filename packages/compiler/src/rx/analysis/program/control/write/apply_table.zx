@@ -17,10 +17,7 @@ export type Input = {
     case_member?: CaseMember
 }
 
-export type Output = {
-    table: Table,
-    cursors: u32[]
-}
+export type Output = { table: Table, cursors: u32[] }
 
 export default function (in: Input): Output {
     const { table, cursors, layout, unit, statement, member, case_member } = in
@@ -62,9 +59,7 @@ export default function (in: Input): Output {
                         state.evaluations[row] = statement.value
                     }
                 } else if (header.kind == StatementKind.Constant) {
-                    if (
-                        statement.value.is_not_null && statement.symbol.is_not_null
-                    ) {
+                    if (statement.value.is_not_null && statement.symbol.is_not_null) {
                         state.constant_values[row] = statement.value
                         state.constant_symbols[row] = statement.symbol
                     }
@@ -118,10 +113,7 @@ export default function (in: Input): Output {
             state.done = true
         },
         return: state => {
-            return {
-                table: state.omit("done", "cursors"),
-                cursors: state.cursors
-            }
+            return { table: state.omit("done", "cursors"), cursors: state.cursors }
         }
     })
 }

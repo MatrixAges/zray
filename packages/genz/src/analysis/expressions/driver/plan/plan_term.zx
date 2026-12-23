@@ -4,16 +4,9 @@ import { emptyMode } from "../modes"
 
 import type { CompactEvalMode } from "../model"
 
-export type Input = {
-    id: u32,
-    op: LowerTerm
-}
+export type Input = { id: u32, op: LowerTerm }
 
-export type Output = {
-    id: u32,
-    mode: CompactEvalMode,
-    is_sort_transform: bool
-}
+export type Output = { id: u32, mode: CompactEvalMode, is_sort_transform: bool }
 
 export default function (in: Input): Output {
     const { id, op } = in
@@ -34,11 +27,7 @@ export default function (in: Input): Output {
             mode: { ...emptyMode({}), collection_removed: true },
             is_sort_transform: false
         },
-        LowerTerm.Transform => {
-            id,
-            mode: emptyMode({}),
-            is_sort_transform: true
-        },
+        LowerTerm.Transform => { id, mode: emptyMode({}), is_sort_transform: true },
         _ => {
             id,
             mode: { ...emptyMode({}), scope_iteration: true },

@@ -7,14 +7,7 @@ import type { NativeConfig as Input, Ast as Output } from "./model"
 export default function (in: Input): Output {
     const translated = translate(in)
 
-    const configured = abiView({
-        ...in,
-        ast: translated
-    })
+    const configured = abiView({ ...in, ast: translated })
 
-    return includes({
-        ast: configured,
-        module: in.module,
-        paths: in.value.include_paths
-    })
+    return includes({ ast: configured, module: in.module, paths: in.value.include_paths })
 }

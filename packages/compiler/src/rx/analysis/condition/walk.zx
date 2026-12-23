@@ -16,18 +16,11 @@ export default function (in: Input): Output {
     const first = in.nodes[in.condition]
 
     if (first.kind == ExprKind.Boolean) {
-        return {
-            boolean: first.flag,
-            borrowed: empty_borrowed,
-            rendered: empty_rendered
-        }
+        return { boolean: first.flag, borrowed: empty_borrowed, rendered: empty_rendered }
     }
 
     if (in.names.is_empty && !in.implicit_input) {
-        return {
-            borrowed: empty_borrowed,
-            rendered: empty_rendered
-        }
+        return { borrowed: empty_borrowed, rendered: empty_rendered }
     }
 
     const unsupported_root =
@@ -36,10 +29,7 @@ export default function (in: Input): Output {
         first.kind != ExprKind.Field
 
     if (unsupported_root) {
-        return {
-            borrowed: empty_borrowed,
-            rendered: empty_rendered
-        }
+        return { borrowed: empty_borrowed, rendered: empty_rendered }
     }
 
     return loop({
@@ -132,9 +122,6 @@ export default function (in: Input): Output {
                 }
             }
         },
-        return: state => ({
-            borrowed: state.borrowed,
-            rendered: state.rendered
-        })
+        return: state => ({ borrowed: state.borrowed, rendered: state.rendered })
     })
 }

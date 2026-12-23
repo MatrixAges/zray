@@ -3,19 +3,13 @@
     <Type from="../phase" as="Phase" />
 
     <Args
-        in={{
-            state: Driver.LoopState.Omit("emit"),
-            outcome: Phase.Outcome
-        }}
+        in={{ state: Driver.LoopState.Omit("emit"), outcome: Phase.Outcome }}
         out={Driver.LoopState}
     />
 
     <Call
         fn="apply_effects"
-        in={{
-            emit: $in.outcome.emit,
-            effects: $in.outcome.effects
-        }}
+        in={{ emit: $in.outcome.emit, effects: $in.outcome.effects }}
     />
 
     <If on={$in.outcome.result.is_not_null}>
@@ -55,10 +49,7 @@
 
                 <Call
                     fn="finish_open_value"
-                    in={{
-                        opened: $ctx.open_value,
-                        value: $in.outcome.open_value
-                    }}
+                    in={{ opened: $ctx.open_value, value: $in.outcome.open_value }}
                 />
 
                 <Return

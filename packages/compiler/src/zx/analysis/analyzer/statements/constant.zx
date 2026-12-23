@@ -19,23 +19,14 @@ export type Input = {
     value: u32
 }
 
-export type Output = {
-    state: Prepared,
-    blocks: Blocks
-}
+export type Output = { state: Prepared, blocks: Blocks }
 
 export default function (in: Input): Output {
     const type_id = in.state.local.expressions.types[in.value]
 
-    const tables = {
-        base: in.state.types.context.base,
-        delta: in.state.types.delta
-    }
+    const tables = { base: in.state.types.context.base, delta: in.state.types.delta }
 
-    if (row({
-        tables,
-        id: type_id
-    }).kind == Kind.Task &&
+    if (row({ tables, id: type_id }).kind == Kind.Task &&
         in.state.local.expressions.kinds[in.value] != ExpressionKind.Task) {
             return {
                 state: {
@@ -91,11 +82,7 @@ export default function (in: Input): Output {
         _ => result.local
     }
 
-    const state = {
-        ...in.state,
-        local: local,
-        diagnostic: result.diagnostic
-    }
+    const state = { ...in.state, local: local, diagnostic: result.diagnostic }
 
     return {
         state: state,

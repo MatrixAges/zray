@@ -7,11 +7,7 @@ import skipWs from "./skip_ws"
 
 import type { ExprNode } from "@/zx/frontend/parser/expressions/state"
 
-export type Input = {
-    src: u8[],
-    start: u64,
-    nodes: ExprNode[]
-}
+export type Input = { src: u8[], start: u64, nodes: ExprNode[] }
 
 export type Output = {
     ok: bool,
@@ -26,11 +22,7 @@ export type Output = {
 export default function (in: Input): Output {
     const { src, start, nodes } = in
 
-    const left = parseAtom({
-        src,
-        start,
-        nodes
-    })
+    const left = parseAtom({ src, start, nodes })
 
     if (!left.ok) {
         return {
@@ -44,15 +36,9 @@ export default function (in: Input): Output {
         }
     }
 
-    const ws1 = skipWs({
-        src,
-        start: left.end
-    })
+    const ws1 = skipWs({ src, start: left.end })
 
-    const op1 = scanOp({
-        src,
-        pos: ws1
-    })
+    const op1 = scanOp({ src, pos: ws1 })
 
     if (op1.reject) {
         return {
@@ -78,16 +64,9 @@ export default function (in: Input): Output {
         }
     }
 
-    const rhs_start = skipWs({
-        src,
-        start: op1.end
-    })
+    const rhs_start = skipWs({ src, start: op1.end })
 
-    const right = parseAtom({
-        src,
-        start: rhs_start,
-        nodes: left.nodes
-    })
+    const right = parseAtom({ src, start: rhs_start, nodes: left.nodes })
 
     if (!right.ok) {
         return {
@@ -120,15 +99,9 @@ export default function (in: Input): Output {
         }
     }
 
-    const ws2 = skipWs({
-        src,
-        start: right.end
-    })
+    const ws2 = skipWs({ src, start: right.end })
 
-    const op2 = scanOp({
-        src,
-        pos: ws2
-    })
+    const op2 = scanOp({ src, pos: ws2 })
 
     if (op2.reject || op2.comparison) {
         return {

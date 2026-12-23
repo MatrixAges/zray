@@ -29,27 +29,16 @@
 
     <Call
         fn="../parameter/root"
-        in={{
-            types: $in.types,
-            type_id: $in.input,
-            proof: $in.proof
-        }}
+        in={{ types: $in.types, type_id: $in.input, proof: $in.proof }}
     />
 
     <If on={$ctx.root.diagnostic.is_not_null}>
         <Return
-            value={{
-                diagnostic: {
-                    message: $ctx.root.diagnostic,
-                    unsupported: true
-                }
-            }}
+            value={{ diagnostic: { message: $ctx.root.diagnostic, unsupported: true } }}
         />
     </If>
 
     <Return
-        value={{
-            parameters: $ctx.root.plan
-        }}
+        value={{ parameters: $ctx.root.plan }}
     />
 </Module>

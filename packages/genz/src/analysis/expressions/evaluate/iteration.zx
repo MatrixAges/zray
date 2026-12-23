@@ -57,11 +57,7 @@ export default function (in: Input): Output {
     if (in.route == Route.Argument || in.route == Route.Cached) {
         const operand = in.route == Route.Argument ? in.argument : in.value
 
-        return {
-            emit,
-            expression: requireRow(operand),
-            reused: in.route == Route.Cached
-        }
+        return { emit, expression: requireRow(operand), reused: in.route == Route.Cached }
     }
 
     const action = match in.route {

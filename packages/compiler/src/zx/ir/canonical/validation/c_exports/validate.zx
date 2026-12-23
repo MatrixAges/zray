@@ -6,11 +6,7 @@ import validType from "./valid_type"
 import type { Table } from "core/type_table/model"
 import type { CExports } from "../model"
 
-export type Input = {
-    table: Table,
-    fn_count: u64,
-    c_exports: CExports
-}
+export type Input = { table: Table, fn_count: u64, c_exports: CExports }
 
 export type Output = bool
 
@@ -19,11 +15,7 @@ export default function (in: Input): Output {
 
     const empty_seen: Set<string> = Set.empty()
 
-    return loop({
-        row: 0,
-        seen: empty_seen,
-        valid: true
-    }, {
+    return loop({ row: 0, seen: empty_seen, valid: true }, {
         while: state => state.valid && state.row < c_exports.count,
         next: state => {
             const row = state.row
@@ -32,23 +24,14 @@ export default function (in: Input): Output {
                 row,
                 false
             ).or_empty
-            const fn_id: u64 = readU32({
-                ...c_exports.function_ids,
-                row
-            })
+            const fn_id: u64 = readU32({ ...c_exports.function_ids, row })
             const param_names = memory.readTextListColumn(
                 c_exports.param_names,
                 row,
                 false
             ).or_empty
-            const param_types = memory.readColumnU32List(
-                c_exports.param_types,
-                row
-            )
-            const return_type = readU32({
-                ...c_exports.return_types,
-                row
-            })
+            const param_types = memory.readColumnU32List(c_exports.param_types, row)
+            const return_type = readU32({ ...c_exports.return_types, row })
 
             const valid_meta =
                 symbol_name.is_not_empty &&
@@ -56,11 +39,7 @@ export default function (in: Input): Output {
                 fn_id < fn_count
             const valid_sig =
                 param_names.length == param_types.length &&
-                validType({
-                    table,
-                    type_id: return_type,
-                    is_return: true
-                })
+                validType({ table, type_id: return_type, is_return: true })
 
             if (!valid_meta || !valid_sig) {
                 state.valid = false
@@ -76,10 +55,7 @@ export default function (in: Input): Output {
 }
 
 function validParams(table: Table, param_types: u32[]): bool {
-    return loop({
-        i: 0,
-        valid: true
-    }, {
+    return loop({ i: 0, valid: true }, {
         while: state => state.valid && state.i < param_types.length,
         next: state => {
             state.valid = validType({

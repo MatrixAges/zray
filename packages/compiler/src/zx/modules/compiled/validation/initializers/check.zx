@@ -12,10 +12,7 @@ import slots from "./slots"
 
 import type { Graph } from "../../model"
 
-export type Input = {
-    graph: Graph,
-    index: u64
-}
+export type Input = { graph: Graph, index: u64 }
 
 export type Output = bool
 
@@ -25,10 +22,7 @@ export default function (in: Input): Output {
     const identity =
         (memory.readTextColumn(initializers.identities, in.index, false).or_empty)
 
-    const index: u64 = readU32({
-        ...initializers.functions,
-        row: in.index
-    })
+    const index: u64 = readU32({ ...initializers.functions, row: in.index })
 
     const functions = in.graph.program.context.functions
     const table = in.graph.program.context.table

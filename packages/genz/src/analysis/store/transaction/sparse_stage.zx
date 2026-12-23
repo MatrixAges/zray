@@ -9,26 +9,16 @@ import prepare from "../../collections/update/sparse_prepare"
 import type { Columns as Fields } from "@/ast/fields"
 import type { Emit, LoweredColumn, Target } from "./sparse_model"
 
-export type State = Emit & Target & {
-    box: u32,
-    fields: Fields,
-    edits: u32[]
-}
+export type State = Emit & Target & { box: u32, fields: Fields, edits: u32[] }
 
-export type Input = {
-    state: State,
-    column: LoweredColumn
-}
+export type Input = { state: State, column: LoweredColumn }
 
 export type Output = State
 
 export default function (in: Input): Output {
     const { state, column } = in
 
-    const prepared = prepare({
-        ...state.omit("box", "fields", "edits"),
-        edit: column
-    })
+    const prepared = prepare({ ...state.omit("box", "fields", "edits"), edit: column })
 
     const target = field({
         state: prepared.context,
@@ -84,9 +74,5 @@ export default function (in: Input): Output {
         }
     })
 
-    return {
-        ...state,
-        statements: staged,
-        ...batch.omit("index")
-    }
+    return { ...state, statements: staged, ...batch.omit("index") }
 }

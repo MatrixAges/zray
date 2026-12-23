@@ -9,10 +9,7 @@ import type { Columns as Forms } from "@/ast/expressions/forms/model"
 import type { Columns as Statements } from "@/ast/statements"
 import type { CommitApply } from "./commit_apply_value"
 
-export type Input = {
-    bases: Bases,
-    commit_apply?: CommitApply
-}
+export type Input = { bases: Bases, commit_apply?: CommitApply }
 
 export type Output = {
     expressions: Expressions,
@@ -25,17 +22,11 @@ export default function (in: Input): Output {
     const base = initialize(in.bases)
 
     const result = match {
-        in.commit_apply.is_not_null => commitApplyValue([
-            base,
-            in.commit_apply
-        ]),
+        in.commit_apply.is_not_null => commitApplyValue([base, in.commit_apply]),
         _ => commit(base)
     }
 
-    const state = expressionStatement({
-        state: result.state,
-        value: result.id
-    })
+    const state = expressionStatement({ state: result.state, value: result.id })
 
     return {
         expressions: state.expressions,

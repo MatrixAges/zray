@@ -4,10 +4,7 @@ import { ExpressionKind } from "core/expression_table/kinds"
 import type { Branch, Cursor } from "./collect"
 import type { Change } from "./model"
 
-export type Input = {
-    cursor: Cursor,
-    change: Change
-}
+export type Input = { cursor: Cursor, change: Change }
 
 export type Output = {
     branch: Branch,
@@ -43,10 +40,7 @@ export default function (in: Input): Output {
     const arm = change.branches[branch.index]
 
     return {
-        branch: {
-            ...branch,
-            sibling: arm.sibling
-        },
+        branch: { ...branch, sibling: arm.sibling },
         subject,
         scope: arm.scope,
         nested: arm.nested,

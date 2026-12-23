@@ -5,10 +5,7 @@ import layout from "./layout"
 import type { Table } from "core/type_table/model"
 import type { Candidate } from "../types"
 
-export type Input = {
-    delta: Table,
-    candidate: Candidate
-}
+export type Input = { delta: Table, candidate: Candidate }
 
 export type Output = Table
 
@@ -19,10 +16,7 @@ export default function (in: Input): Output {
     const fields =
         in.candidate.kind == Kind.Object || in.candidate.kind == Kind.TaggedUnion
 
-    const row = layout({
-        table: in.delta,
-        candidate: in.candidate
-    })
+    const row = layout({ table: in.delta, candidate: in.candidate })
 
     return {
         kinds: in.delta.kinds.push(row.kind).value,
@@ -32,23 +26,17 @@ export default function (in: Input): Output {
         children:
             match {
                 in.candidate.kind ==
-                    Kind.Tuple => in.delta.children.concat(
-                        in.candidate.children
-                    ).value,
+                    Kind.Tuple => in.delta.children.concat(in.candidate.children).value,
                 _ => in.delta.children
             },
         field_types:
             match {
-                fields => in.delta.field_types.concat(
-                    in.candidate.fields.types
-                ).value,
+                fields => in.delta.field_types.concat(in.candidate.fields.types).value,
                 _ => in.delta.field_types
             },
         field_names:
             match {
-                fields => in.delta.field_names.concat(
-                    in.candidate.fields.names
-                ).value,
+                fields => in.delta.field_names.concat(in.candidate.fields.names).value,
                 _ => in.delta.field_names
             },
         names: named ? in.delta.names.concat(in.candidate.names).value : in.delta.names

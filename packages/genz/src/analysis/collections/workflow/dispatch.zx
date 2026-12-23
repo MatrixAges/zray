@@ -4,10 +4,7 @@ import nextComparison from "./next_comparison"
 import type { Dispatch } from "../../tasks/parallel/execute/model"
 import type { Outcome } from "./run_model"
 
-export type Input = {
-    outcome: Outcome,
-    comparisons: u32[]
-}
+export type Input = { outcome: Outcome, comparisons: u32[] }
 
 export type Output = Dispatch
 
@@ -18,12 +15,7 @@ export default function (in: Input): Output {
         return {
             emit: outcome.emit,
             pending: PendingState.Collection(outcome.work),
-            work: {
-                expression: {
-                    id: outcome.work.child,
-                    layout: false
-                }
-            },
+            work: { expression: { id: outcome.work.child, layout: false } },
             uses_context: false,
             uses_io: false
         }
@@ -31,10 +23,7 @@ export default function (in: Input): Output {
 
     const comparison: u32? = match {
         outcome.comparison.is_null => null,
-        _ => nextComparison({
-            registered: in.comparisons,
-            child: outcome.comparison
-        })
+        _ => nextComparison({ registered: in.comparisons, child: outcome.comparison })
     }
 
     return {

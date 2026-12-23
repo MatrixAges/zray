@@ -17,14 +17,8 @@ export type Output = Diagnostic?
 
 export default function (in: Input): Output {
     return match in {
-        Route.Depth => ({
-            code: unsupported_code,
-            message: depth_limit
-        }),
-        Route.Sequence => ({
-            code: contract_code,
-            message: unfinalized_sequence
-        }),
+        Route.Depth => ({ code: unsupported_code, message: depth_limit }),
+        Route.Sequence => ({ code: contract_code, message: unfinalized_sequence }),
         Route.Unconstrained => ({
             code: type_mismatch_code,
             message: unconstrained_input

@@ -25,18 +25,12 @@
     <If on={$in.phase == Toolchain.CachePhase.OpenStaging}>
         <Call
             fn="../../publication/stat_probe"
-            in={{
-                directory: $in.cache.paths.staging,
-                follow_symlinks: true
-            }}
+            in={{ directory: $in.cache.paths.staging, follow_symlinks: true }}
         />
 
         <Call
             module="begin_probe"
-            in={{
-                ...$in,
-                opened: $ctx.stat_probe.opened
-            }}
+            in={{ ...$in, opened: $ctx.stat_probe.opened }}
         />
 
         <Return value={$ctx.begin_probe} />
@@ -53,10 +47,7 @@
 
     <Call
         module="probe"
-        in={{
-            ...$in,
-            readable: $ctx.stat_probe.file_size.or_zero.is_not_zero
-        }}
+        in={{ ...$in, readable: $ctx.stat_probe.file_size.or_zero.is_not_zero }}
     />
 
     <Return value={$ctx.probe} />

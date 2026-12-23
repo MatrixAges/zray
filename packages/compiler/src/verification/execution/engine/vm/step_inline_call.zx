@@ -2,10 +2,7 @@ import { merge as mergeReturns } from "../ops"
 
 import type { Frame, Vm } from "../model"
 
-export type Input = {
-    vm: Vm,
-    frame: Frame
-}
+export type Input = { vm: Vm, frame: Frame }
 
 export type Output = Vm
 
@@ -42,10 +39,7 @@ export default function (in: Input): Output {
 
     return {
         ...vm1,
-        state: {
-            ...merged.state,
-            call_cache: next_cache
-        },
+        state: { ...merged.state, call_cache: next_cache },
         evals: vm1.evals.push(merged.eval).value
     }
 }

@@ -17,10 +17,7 @@ export type Input = {
     span: Span
 }
 
-export type Output = {
-    state: Prepared,
-    captures: u32[]
-}
+export type Output = { state: Prepared, captures: u32[] }
 
 export default function (in: Input): Output {
     const captures: u32[] = []
@@ -55,10 +52,7 @@ export default function (in: Input): Output {
                         id: type_id,
                         native_references: true
                     })
-                    const target = row({
-                        tables,
-                        id: type_id
-                    })
+                    const target = row({ tables, id: type_id })
 
                     const cursor = target.kind == Kind.TaggedUnion &&
                         strings.startsWith(target.label, cursor_state_prefix)
@@ -131,8 +125,5 @@ export default function (in: Input): Output {
         }
     })
 
-    return {
-        state: result.state,
-        captures: result.captures
-    }
+    return { state: result.state, captures: result.captures }
 }

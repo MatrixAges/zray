@@ -8,33 +8,21 @@
 
     <If on={$in.postcondition || $in.skip}>
         <Return
-            value={{
-                emit: $in.emit,
-                capacities: []
-            }}
+            value={{ emit: $in.emit, capacities: [] }}
         />
     </If>
 
     <Call
         fn="field_input"
-        in={[
-            $in.omit("skip", "emit"),
-            $in.cache
-        ]}
+        in={[$in.omit("skip", "emit"), $in.cache]}
     />
 
     <Call
         module="../../fields/capacity/plan"
-        in={{
-            input: $ctx.field_input.loop,
-            mutable: []
-        }}
+        in={{ input: $ctx.field_input.loop, mutable: [] }}
     />
 
     <Return
-        value={{
-            emit: $in.emit,
-            capacities: $ctx.plan
-        }}
+        value={{ emit: $in.emit, capacities: $ctx.plan }}
     />
 </Module>

@@ -23,10 +23,7 @@ export default function (in: Input): Output {
     }, {
         while: state => state.index < in.root.count,
         next: state => {
-            if (!unchanged({
-                candidate: in,
-                index: state.index
-            })) {
+            if (!unchanged({ candidate: in, index: state.index })) {
                 const expressions = in.root.source.expressions
                 const field = in.root.first + state.index
                 const field_idx = expressions.extra[field]
@@ -48,11 +45,7 @@ export default function (in: Input): Output {
                         }
 
                         state.positions =
-                            state.positions.push(
-                                integers.narrow(
-                                    state.index
-                                )
-                            ).value
+                            state.positions.push(integers.narrow(state.index)).value
                     }
                 }
             }

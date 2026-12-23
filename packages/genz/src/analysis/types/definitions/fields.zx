@@ -7,10 +7,7 @@ import parseFieldAlign from "./parse_field_align"
 
 import type { Input as Source, Output, Types } from "./model"
 
-export type Input = {
-    source: Source,
-    types: Types
-}
+export type Input = { source: Source, types: Types }
 
 export default function (in: Input): Output {
     const empty_align: u32[] = []
@@ -24,10 +21,7 @@ export default function (in: Input): Output {
         field_end: 0,
         field_base: 0,
         field_aligns: empty_align,
-        fields: {
-            ...emptyFields({}),
-            alignment: empty_align
-        }
+        fields: { ...emptyFields({}), alignment: empty_align }
     }, {
         while: current => current.valid &&
             (
@@ -88,10 +82,7 @@ export default function (in: Input): Output {
     return {
         types: {
             ...in.types.omit("expressions", "definitions"),
-            expressions: {
-                ...in.types.expressions,
-                ...in.types.definitions
-            }
+            expressions: { ...in.types.expressions, ...in.types.definitions }
         },
         fields: result.fields
     }

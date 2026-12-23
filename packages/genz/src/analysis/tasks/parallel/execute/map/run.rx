@@ -33,12 +33,7 @@
                 uses_context: false,
                 uses_io: false,
                 pending: Parallel.PendingState.Map($ctx.advance.cursor),
-                work: {
-                    expression: {
-                        id: $ctx.advance.next_id,
-                        layout: false
-                    }
-                }
+                work: { expression: { id: $ctx.advance.next_id, layout: false } }
             }}
         />
     </If>
@@ -56,10 +51,7 @@
         <Call
             fn="emit"
             in={{
-                eval: {
-                    ...$in.eval,
-                    emit: $ctx.type_expression.state
-                },
+                eval: { ...$in.eval, emit: $ctx.type_expression.state },
                 cursor: $ctx.advance.cursor,
                 map_type_expr: $ctx.type_expression.id
             }}
@@ -88,10 +80,7 @@
         <Call
             fn="emit"
             in={{
-                eval: {
-                    ...$in.eval,
-                    emit: $ctx.type_expression.state
-                },
+                eval: { ...$in.eval, emit: $ctx.type_expression.state },
                 cursor: $ctx.advance.cursor,
                 opt_elem_type_expr: $ctx.type_expression.id
             }}
@@ -109,10 +98,7 @@
 
     <Call
         fn="emit"
-        in={{
-            eval: $in.eval,
-            cursor: $ctx.advance.cursor
-        }}
+        in={{ eval: $in.eval, cursor: $ctx.advance.cursor }}
     />
 
     <Return

@@ -20,66 +20,36 @@ export default function (in: Input): Output {
     const id = state.stack[state.depth - 1]
     const selected: u64 = id
 
-    const query = {
-        table: source.table,
-        id: selected,
-        symbol: source.symbol
-    }
+    const query = { table: source.table, id: selected, symbol: source.symbol }
 
     if (independent(query)) {
-        return {
-            ...state,
-            depth: state.depth - 1
-        }
+        return { ...state, depth: state.depth - 1 }
     }
 
     if (source.cached.is_not_null) {
-        if (lookup({
-            ...source.cached.omit("values"),
-            key: id
-        }).is_not_null) {
-            return {
-                ...state,
-                valid: false
-            }
+        if (lookup({ ...source.cached.omit("values"), key: id }).is_not_null) {
+            return { ...state, valid: false }
         }
     }
 
-    if (get({
-        index: state.seen,
-        key: id
-    }).is_not_null) {
-        return {
-            ...state,
-            depth: state.depth - 1
-        }
+    if (get({ index: state.seen, key: id }).is_not_null) {
+        return { ...state, depth: state.depth - 1 }
     }
 
-    const indexed = insert({
-        index: state.seen,
-        key: id
-    })
+    const indexed = insert({ index: state.seen, key: id })
 
-    const visited = {
-        ...state,
-        seen: indexed.index
-    }
+    const visited = { ...state, seen: indexed.index }
 
     const type_id = source.table.types[selected]
 
-    if (primitive({
-        types: source.types,
-        id: type_id
-    }) && projection([
-        source.table,
-        source.symbol,
-        selected
-    ])) {
-        return record({
-            state: visited,
-            id,
-            steps: []
-        })
+    if (
+        primitive({ types: source.types, id: type_id }) && projection([
+            source.table,
+            source.symbol,
+            selected
+        ])
+    ) {
+        return record({ state: visited, id, steps: [] })
     }
 
     const type_index: u64 = type_id
@@ -89,10 +59,7 @@ export default function (in: Input): Output {
         expression_kind == ExpressionKind.Object ||
             expression_kind == ExpressionKind.Tuple
     ) {
-        return {
-            ...visited,
-            next: visited.next.with(visited.depth - 1, 1)
-        }
+        return { ...visited, next: visited.next.with(visited.depth - 1, 1) }
     }
 
     const is_path = match expression_kind {
@@ -104,41 +71,24 @@ export default function (in: Input): Output {
 
     if (is_path) {
         if (kind(source.types.kinds[type_index]) != Kind.List) {
-            return {
-                ...visited,
-                valid: false
-            }
+            return { ...visited, valid: false }
         }
 
         if (!primitive({
             types: source.types,
             id: source.types.first[type_index]
         })) {
-            return {
-                ...visited,
-                valid: false
-            }
+            return { ...visited, valid: false }
         }
 
         const projected = path(query)
 
         if (!projected.valid) {
-            return {
-                ...visited,
-                valid: false
-            }
+            return { ...visited, valid: false }
         }
 
-        return record({
-            state: visited,
-            id,
-            steps: projected.steps
-        })
+        return record({ state: visited, id, steps: projected.steps })
     }
 
-    return {
-        ...visited,
-        valid: literal(expression_kind),
-        depth: visited.depth - 1
-    }
+    return { ...visited, valid: literal(expression_kind), depth: visited.depth - 1 }
 }

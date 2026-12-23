@@ -14,17 +14,10 @@ export default function (in: Input): Output {
 
     const cache = in.cache.omit("values")
 
-    return loop({
-        id: in.target,
-        searching: true,
-        fresh: false
-    }, {
+    return loop({ id: in.target, searching: true, fresh: false }, {
         while: state => state.searching,
         next: state => {
-            if (lookup({
-                ...cache,
-                key: state.id
-            }).is_not_null) {
+            if (lookup({ ...cache, key: state.id }).is_not_null) {
                 state.searching = false
             } else {
                 const row: u64 = state.id
@@ -44,18 +37,11 @@ export default function (in: Input): Output {
                     })
                     state.searching = false
                 } else {
-                    const source = heapSource([
-                        table,
-                        state.id
-                    ])
+                    const source = heapSource([table, state.id])
 
                     const member = match {
                         source.previous.is_not_null => source.previous,
-                        _ => projected([
-                            in,
-                            kind,
-                            payload
-                        ])
+                        _ => projected([in, kind, payload])
                     }
 
                     if (member.is_null) {

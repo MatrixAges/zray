@@ -3,9 +3,7 @@ import named from "./named/resolve"
 
 import type { Input as Lookup, SourceSelection } from "./alias"
 
-export type Input = Lookup & {
-    member_width?: u64
-}
+export type Input = Lookup & { member_width?: u64 }
 
 export type Output = SourceSelection
 
@@ -13,11 +11,7 @@ export default function (in: Input): Output {
     const { member_width } = in
 
     if (member_width.is_not_null) {
-        return named({
-            path: in.path,
-            index: in.index,
-            member_width
-        })
+        return named({ path: in.path, index: in.index, member_width })
     }
 
     const selected = alias(in.pick("path", "index"))

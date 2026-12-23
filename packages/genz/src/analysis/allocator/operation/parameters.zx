@@ -17,39 +17,19 @@ import type { Input, Prepared as Output } from "./model"
 export default function (in: Input): Output {
     const selected = spec(in.kind)
 
-    const size = primitive({
-        state: in.state.context,
-        value: ExpressionsPrimitive.Usize
-    })
+    const size = primitive({ state: in.state.context, value: ExpressionsPrimitive.Usize })
 
-    const byte = primitive({
-        state: size.state,
-        value: ExpressionsPrimitive.U8
-    })
-
-    const opaque = primitive({
-        state: byte.state,
-        value: ExpressionsPrimitive.Anyopaque
-    })
-
-    const context = pointer({
-        state: opaque.state,
-        value: opaque.id
-    })
+    const byte = primitive({ state: size.state, value: ExpressionsPrimitive.U8 })
+    const opaque = primitive({ state: byte.state, value: ExpressionsPrimitive.Anyopaque })
+    const context = pointer({ state: opaque.state, value: opaque.id })
 
     const memory: Node = match {
         selected.allocate => {
-            state: {
-                ...in.state,
-                context: context.state
-            },
+            state: { ...in.state, context: context.state },
             id: size.id
         },
         _ => wrappedType({
-            state: {
-                ...in.state,
-                context: context.state
-            },
+            state: { ...in.state, context: context.state },
             kind: ExpressionsKind.MutableSlice,
             value: byte.id
         })
@@ -57,25 +37,14 @@ export default function (in: Input): Output {
 
     const alignment = standardField({
         state: memory.state.context,
-        path: [
-            memory_module,
-            alignment_type_name
-        ]
+        path: [memory_module, alignment_type_name]
     })
 
     const first_name = selected.allocate ? length_name : memory_name
 
     const prefix = {
-        names: [
-            context_name.bytes,
-            first_name.bytes,
-            alignment_name.bytes
-        ],
-        values: [
-            context.id,
-            memory.id,
-            alignment.id
-        ]
+        names: [context_name.bytes, first_name.bytes, alignment_name.bytes],
+        values: [context.id, memory.id, alignment.id]
     }
 
     const sized = match {
@@ -93,11 +62,7 @@ export default function (in: Input): Output {
         state: {
             ...memory.state,
             context: alignment.state,
-            fields: appendValues({
-                table: memory.state.fields,
-                names,
-                values
-            })
+            fields: appendValues({ table: memory.state.fields, names, values })
         },
         spec: selected,
         first: integers.narrow(

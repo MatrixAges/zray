@@ -12,10 +12,7 @@ import fail from "./fail"
 
 import type { Work } from "../model"
 
-export type Input = {
-    work: Work,
-    action: Action
-}
+export type Input = { work: Work, action: Action }
 
 export type Output = Work
 
@@ -70,11 +67,7 @@ export default function (in: Input): Output {
     }
 
     if (frame.uses.is_zero) {
-        return fail({
-            work,
-            code: name_code,
-            message: unused_message
-        })
+        return fail({ work, code: name_code, message: unused_message })
     }
 
     const result_type =

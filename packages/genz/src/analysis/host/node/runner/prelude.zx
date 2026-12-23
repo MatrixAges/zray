@@ -14,18 +14,11 @@ import {
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const value = boolean({
-        state: in.tree.ast.context,
-        value: in.tree.ast.stateful
-    })
+    const value = boolean({ state: in.tree.ast.context, value: in.tree.ast.stateful })
 
     const enabled = constant({
         state: in.tree.ast.declarations,
-        value: {
-            name: stateful_name.bytes,
-            value: value.id,
-            exported: true
-        }
+        value: { name: stateful_name.bytes, value: value.id, exported: true }
     })
 
     const names = [
@@ -72,21 +65,11 @@ export default function (in: Input): Output {
         }
     })
 
-    const api = path({
-        state: imports.context,
-        path: [
-            napi_name,
-            api_name
-        ]
-    })
+    const api = path({ state: imports.context, path: [napi_name, api_name] })
 
     const api_declaration = constant({
         state: imports.declarations,
-        value: {
-            name: api_name.bytes,
-            value: api.id,
-            exported: false
-        }
+        value: { name: api_name.bytes, value: api.id, exported: false }
     })
 
     const enqueue = imported({
@@ -97,11 +80,7 @@ export default function (in: Input): Output {
 
     const enqueue_declaration = constant({
         state: api_declaration.state,
-        value: {
-            name: enqueue_name.bytes,
-            value: enqueue.id,
-            exported: false
-        }
+        value: { name: enqueue_name.bytes, value: enqueue.id, exported: false }
     })
 
     const enqueue_promise = imported({

@@ -19,21 +19,13 @@ export type Input = {
     span: Span
 }
 
-export type Output = {
-    buf: AstBuf,
-    cond_id: u64,
-    ok_stmt?: u64
-}
+export type Output = { buf: AstBuf, cond_id: u64, ok_stmt?: u64 }
 
 export default function (in: Input): Output {
     const empty_s: string[] = []
     const empty_u: u64[] = []
 
-    const built = loop({
-        pos: 0,
-        buf: in.buf,
-        acc: in.nn_id
-    }, {
+    const built = loop({ pos: 0, buf: in.buf, acc: in.nn_id }, {
         while: st => st.pos < in.dep_count,
         next: st => {
             const hf = exprRef({
@@ -106,11 +98,7 @@ export default function (in: Input): Output {
 
     const ok_opt: u64? = ok_st.id
 
-    return {
-        buf: cond.buf,
-        cond_id: cond.id,
-        ok_stmt: ok_opt
-    }
+    return { buf: cond.buf, cond_id: cond.id, ok_stmt: ok_opt }
 }
 
 function binNode(
@@ -142,10 +130,7 @@ function binNode(
     }
 
     return {
-        buf: {
-            ...buf,
-            expressions.nodes: copy(buf.expressions.nodes).push(node).value
-        },
+        buf: { ...buf, expressions.nodes: copy(buf.expressions.nodes).push(node).value },
         id
     }
 }

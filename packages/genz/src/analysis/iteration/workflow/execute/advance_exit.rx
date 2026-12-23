@@ -3,11 +3,7 @@
     <Type from="model" as="Loop" />
 
     <Args
-        in={{
-            source: Loop.BaseInput,
-            exit: Flow.ExitContinuation,
-            receipt: Flow.Reply
-        }}
+        in={{ source: Loop.BaseInput, exit: Flow.ExitContinuation, receipt: Flow.Reply }}
         out={Flow.Outcome}
     />
 
@@ -45,9 +41,7 @@
 
                 <Else>
                     <Return
-                        value={{
-                            emit: $in.source.emit
-                        }}
+                        value={{ emit: $in.source.emit }}
                     />
                 </Else>
             </If>
@@ -56,10 +50,7 @@
         <Case value={Flow.ExitContinuation.Skipped}>
             <Call
                 fn="continuation/unwrap_exit_skipped"
-                in={[
-                    $in.source,
-                    $in.exit.Skipped
-                ]}
+                in={[$in.source, $in.exit.Skipped]}
             />
 
             <Call
@@ -78,10 +69,7 @@
             <If on={$in.receipt.spans.is_not_null}>
                 <Call
                     fn="continuation/unwrap_exit_outer"
-                    in={[
-                        $in.source,
-                        $in.exit.Outer
-                    ]}
+                    in={[$in.source, $in.exit.Outer]}
                 />
 
                 <Call
@@ -103,9 +91,7 @@
 
                 <Else>
                     <Return
-                        value={{
-                            emit: $in.source.emit
-                        }}
+                        value={{ emit: $in.source.emit }}
                     />
                 </Else>
             </If>

@@ -8,22 +8,12 @@ import type { Input, State as Output } from "./model"
 export default function (in: Input): Output {
     const ast = initialize({})
 
-    const byte_type = primitive({
-        state: ast.context,
-        value: P.U8
-    })
-
-    const string_type = slice({
-        state: byte_type.state,
-        value: byte_type.id
-    })
+    const byte_type = primitive({ state: ast.context, value: P.U8 })
+    const string_type = slice({ state: byte_type.state, value: byte_type.id })
 
     return {
         source: in,
-        ast: {
-            ...ast,
-            context: string_type.state
-        },
+        ast: { ...ast, context: string_type.state },
         string_type: string_type.id,
         values: []
     }

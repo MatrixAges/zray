@@ -7,16 +7,10 @@ export type Output = Closure[]
 export default function (in: Input): Output {
     const values: Closure[] = []
 
-    return loop({
-        values,
-        index: 0
-    }, {
+    return loop({ values, index: 0 }, {
         while: state => state.index < in.roots.length,
         next: state => {
-            const closure = walk({
-                graph: in,
-                index: state.index
-            })
+            const closure = walk({ graph: in, index: state.index })
 
             state.values = state.values.push(closure).value
             state.index += 1

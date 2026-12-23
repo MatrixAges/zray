@@ -3,10 +3,7 @@ import restoreActivity from "./activity/restore"
 
 import type { Local, State } from "./model"
 
-export type Input = {
-    state: State,
-    local: Local
-}
+export type Input = { state: State, local: Local }
 
 export type Output = State
 
@@ -18,17 +15,8 @@ export default function (in: Input): Output {
 
     const facts = restoreFacts({
         facts: in.state.refinement.facts,
-        mark: {
-            nonnull: in.local.nonnull_mark,
-            captures: in.local.captures_mark
-        }
+        mark: { nonnull: in.local.nonnull_mark, captures: in.local.captures_mark }
     })
 
-    return {
-        activity,
-        refinement: {
-            ...in.state.refinement,
-            facts
-        }
-    }
+    return { activity, refinement: { ...in.state.refinement, facts } }
 }

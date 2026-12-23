@@ -7,15 +7,9 @@ import { executing_name, zxc_reset, null_pointer } from "./const"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const running = path({
-        state: in.tree.ast.context,
-        path: [executing_name]
-    })
+    const running = path({ state: in.tree.ast.context, path: [executing_name] })
 
-    const zero = integer({
-        state: running.state,
-        value: null_pointer
-    })
+    const zero = integer({ state: running.state, value: null_pointer })
 
     const busy_guard = guard({
         state: in.tree.ast.statements,
@@ -35,11 +29,7 @@ export default function (in: Input): Output {
         fallible: false
     })
 
-    const reset_called = evaluate({
-        state: busy_guard,
-        value: reset.id,
-        discard: false
-    })
+    const reset_called = evaluate({ state: busy_guard, value: reset.id, discard: false })
 
     return {
         ...in,

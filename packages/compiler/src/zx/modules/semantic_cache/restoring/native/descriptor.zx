@@ -89,14 +89,8 @@ export default function (in: Input): Output {
         while: current => current.valid && current.index < current.names.length,
         next: current => {
             const row = current.index
-            const id = readRowId({
-                rows: in.exports.rows,
-                index: row
-            })
-            const name = readRowName({
-                rows: in.exports.rows,
-                index: row
-            })
+            const id = readRowId({ rows: in.exports.rows, index: row })
+            const name = readRowName({ rows: in.exports.rows, index: row })
 
             current.valid = current.names[row] == name && current.types[row] == id
             current.index += 1

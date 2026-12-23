@@ -8,10 +8,7 @@ import type { Builder, EmitResult } from "../dag"
 import type { Program } from "../workflow/model"
 import type { ExprFrame, ExprWalk } from "./model"
 
-export type Input = {
-    program: Program,
-    walk: ExprWalk
-}
+export type Input = { program: Program, walk: ExprWalk }
 
 export type Output = ExprWalk
 
@@ -44,10 +41,7 @@ export default function (in: Input): Output {
         return {
             st,
             stack: rest_stack
-                .push({
-                    ...f,
-                    stage: 1
-                })
+                .push({ ...f, stage: 1 })
                 .value
                 .push(childFrame(lhs))
                 .value,
@@ -62,10 +56,7 @@ export default function (in: Input): Output {
         return {
             st,
             stack: rest_stack
-                .push({
-                    ...f,
-                    stage: 1
-                })
+                .push({ ...f, stage: 1 })
                 .value
                 .push(childFrame(program.expressions.extra[first]))
                 .value,
@@ -78,10 +69,7 @@ export default function (in: Input): Output {
         return {
             st,
             stack: rest_stack
-                .push({
-                    ...f,
-                    stage: 1
-                })
+                .push({ ...f, stage: 1 })
                 .value
                 .push(childFrame(rhs))
                 .value,
@@ -94,10 +82,7 @@ export default function (in: Input): Output {
         const count: u64 = rhs
         const t = trueConst(st.builder)
 
-        const slots = loop({
-            i: 0,
-            arr: empty_u32
-        }, {
+        const slots = loop({ i: 0, arr: empty_u32 }, {
             while: p => p.i < count,
             next: p => {
                 p.arr = p.arr.push(0).value
@@ -115,11 +100,7 @@ export default function (in: Input): Output {
             })
 
             return {
-                st: {
-                    ...st,
-                    builder: t.builder,
-                    values
-                },
+                st: { ...st, builder: t.builder, values },
                 stack: rest_stack,
                 res_vals: res_vals.push(vid).value,
                 res_safes: res_safes.push(t.id).value
@@ -135,10 +116,7 @@ export default function (in: Input): Output {
         }
 
         return {
-            st: {
-                ...st,
-                builder: t.builder
-            },
+            st: { ...st, builder: t.builder },
             stack: rest_stack
                 .push({
                     ...f,
@@ -159,10 +137,7 @@ export default function (in: Input): Output {
         const count: u64 = rhs
         const t = trueConst(st.builder)
 
-        const saved = loop({
-            i: 0,
-            arr: empty_u32
-        }, {
+        const saved = loop({ i: 0, arr: empty_u32 }, {
             while: p => p.i < st.env.length,
             next: p => {
                 p.arr = p.arr.push(st.env[p.i]).value
@@ -177,10 +152,7 @@ export default function (in: Input): Output {
         }
 
         return {
-            st: {
-                ...st,
-                builder: t.builder
-            },
+            st: { ...st, builder: t.builder },
             stack: rest_stack
                 .push({
                     ...f,
@@ -205,16 +177,9 @@ export default function (in: Input): Output {
         const next_id = subj_id != none_id ? subj_id : fb_id
 
         return {
-            st: {
-                ...st,
-                builder: t.builder
-            },
+            st: { ...st, builder: t.builder },
             stack: rest_stack
-                .push({
-                    ...f,
-                    stage: next_stage,
-                    safe_a: t.id
-                })
+                .push({ ...f, stage: next_stage, safe_a: t.id })
                 .value
                 .push(childFrame(next_id))
                 .value,
@@ -224,11 +189,7 @@ export default function (in: Input): Output {
     }
 
     return {
-        st: {
-            ...st,
-            valid: false,
-            message: "unsupported hardware expression"
-        },
+        st: { ...st, valid: false, message: "unsupported hardware expression" },
         stack: rest_stack,
         res_vals,
         res_safes

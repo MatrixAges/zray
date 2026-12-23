@@ -15,10 +15,7 @@ export default function (in: Input): Output {
     const next = state.stack_next[slot]
 
     if (next.is_zero) {
-        const previous = lookup({
-            ...state.cache.omit("values"),
-            key: id
-        })
+        const previous = lookup({ ...state.cache.omit("values"), key: id })
 
         if (previous.is_not_null) {
             return complete({
@@ -27,10 +24,7 @@ export default function (in: Input): Output {
             })
         }
 
-        const cached = lookup({
-            ...in.source.cached.omit("values"),
-            key: id
-        })
+        const cached = lookup({ ...in.source.cached.omit("values"), key: id })
 
         if (cached.is_not_null) {
             return append({
@@ -55,10 +49,7 @@ export default function (in: Input): Output {
         const [leaves, value] = state.plan.leaves.append(id)
 
         return append({
-            state: {
-                ...state,
-                plan.leaves: leaves
-            },
+            state: { ...state, plan.leaves: leaves },
             kind: selected,
             type_id: id,
             value,
@@ -84,10 +75,7 @@ export default function (in: Input): Output {
         }
 
         return push({
-            state: {
-                ...state,
-                stack_next: state.stack_next.with(slot, next + 1)
-            },
+            state: { ...state, stack_next: state.stack_next.with(slot, next + 1) },
             type_id: child
         })
     }

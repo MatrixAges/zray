@@ -59,10 +59,7 @@ export default function (in: Input): Output {
     const list = in.state.local.expressions.types[in.value]
 
     const target = row({
-        tables: {
-            base: in.state.types.context.base,
-            delta: in.state.types.delta
-        },
+        tables: { base: in.state.types.context.base, delta: in.state.types.delta },
         id: list
     })
 
@@ -112,13 +109,12 @@ export default function (in: Input): Output {
         }
     }
 
-    if (isCapability({
-        tables: {
-            base: in.state.types.context.base,
-            delta: in.state.types.delta
-        },
-        id: list
-    })) {
+    if (
+        isCapability({
+            tables: { base: in.state.types.context.base, delta: in.state.types.delta },
+            id: list
+        })
+    ) {
         return capabilityTarget({
             work: in,
             frame,
@@ -176,11 +172,7 @@ export default function (in: Input): Output {
         )
 
         if (condition) {
-            return selectionTarget({
-                work: in,
-                frame,
-                name: name.text
-            })
+            return selectionTarget({ work: in, frame, name: name.text })
         }
 
         return {
@@ -210,11 +202,7 @@ export default function (in: Input): Output {
     )
 
     if (condition_2) {
-        return transformTarget({
-            work: in,
-            frame,
-            method_name: name.text
-        })
+        return transformTarget({ work: in, frame, method_name: name.text })
     }
 
     const planned = plan({

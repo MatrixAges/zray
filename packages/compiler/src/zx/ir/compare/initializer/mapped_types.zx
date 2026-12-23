@@ -24,15 +24,9 @@ export default function (in: Input): Output {
 
     const a = readColumnU32List(left, 0)
 
-    const b = readColumnU32List({
-        ...left,
-        bytes: in.right
-    }, 0)
+    const b = readColumnU32List({ ...left, bytes: in.right }, 0)
 
-    return loop({
-        index: 0,
-        equal: a.length == b.length
-    }, {
+    return loop({ index: 0, equal: a.length == b.length }, {
         while: state => state.equal && state.index < a.length,
         next: state => {
             const id: u64 = b[state.index]

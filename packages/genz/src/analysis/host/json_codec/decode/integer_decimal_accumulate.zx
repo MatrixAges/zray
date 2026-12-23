@@ -46,38 +46,17 @@ export type Output = State
 export default function (in: Input): Output {
     const label = in.state.source.label
 
-    const n_k = fresh({
-        state: in.state,
-        prefix: var_prefix
-    })
-
-    const n_d = fresh({
-        state: n_k.state,
-        prefix: var_prefix
-    })
+    const n_k = fresh({ state: in.state, prefix: var_prefix })
+    const n_d = fresh({ state: n_k.state, prefix: var_prefix })
 
     const st0 = n_d.state
 
-    const d0 = integer({
-        state: st0.context,
-        value: byte_zero
-    })
+    const d0 = integer({ state: st0.context, value: byte_zero })
 
-    const k_id = identifier({
-        state: d0.state,
-        name: n_k.name
-    })
+    const k_id = identifier({ state: d0.state, name: n_k.name })
+    const d_id = identifier({ state: k_id.state, name: n_d.name })
 
-    const d_id = identifier({
-        state: k_id.state,
-        name: n_d.name
-    })
-
-    const iter1 = range({
-        state: d_id.state,
-        start: in.zero,
-        end: in.tot
-    })
+    const iter1 = range({ state: d_id.state, start: in.zero, end: in.tot })
 
     const in_int = binary({
         state: iter1.state,
@@ -107,17 +86,8 @@ export default function (in: Input): Output {
         right: k_sub.id
     })
 
-    const ch_int = subscript({
-        state: idx_frac.state,
-        target: in.sl,
-        index: idx_int.id
-    })
-
-    const ch_frac = subscript({
-        state: ch_int.state,
-        target: in.sl,
-        index: idx_frac.id
-    })
+    const ch_int = subscript({ state: idx_frac.state, target: in.sl, index: idx_int.id })
+    const ch_frac = subscript({ state: ch_int.state, target: in.sl, index: idx_frac.id })
 
     const ch = conditional({
         state: ch_frac.state,
@@ -142,10 +112,7 @@ export default function (in: Input): Output {
     const k_as = builtin({
         state: k_i64.state,
         name: Builtin.As,
-        arguments: [
-            in.i64_t,
-            k_i64.id
-        ]
+        arguments: [in.i64_t, k_i64.id]
     })
 
     const is_int_pos = binary({
@@ -165,11 +132,7 @@ export default function (in: Input): Output {
     const add_d_raw = call({
         state: d_nz.state,
         callee: in.add_fn,
-        arguments: [
-            in.u64_t,
-            in.acc,
-            d_id.id
-        ],
+        arguments: [in.u64_t, in.acc, d_id.id],
         fallible: false
     })
 
@@ -192,53 +155,31 @@ export default function (in: Input): Output {
 
     const ip_sc = open(s_d)
 
-    const s_m10 = assignment({
-        state: ip_sc.state,
-        target: in.acc,
-        value: in.mul10
-    })
+    const s_m10 = assignment({ state: ip_sc.state, target: in.acc, value: in.mul10 })
 
-    const s_ad = assignment({
-        state: s_m10,
-        target: in.acc,
-        value: add_d.id
-    })
+    const s_ad = assignment({ state: s_m10, target: in.acc, value: add_d.id })
 
     const ip_cl = close(s_ad)
 
     const fr_done = failIf({
-        state: {
-            ...st0,
-            context: add_d.state,
-            statements: ip_cl.state
-        },
+        state: { ...st0, context: add_d.state, statements: ip_cl.state },
         condition: d_nz.id,
         error: err_number
     })
 
     const s_ip = elseBranch({
-        scope: {
-            ...ip_sc,
-            state: fr_done.statements
-        },
+        scope: { ...ip_sc, state: fr_done.statements },
         condition: is_int_pos.id,
         yes_first: ip_cl.first,
         yes_count: ip_cl.count
     })
 
     const lp1 = forLoop({
-        scope: {
-            ...lp1_sc,
-            state: s_ip
-        },
+        scope: { ...lp1_sc, state: s_ip },
         columns: fr_done.loops,
         iterable: iter1.id,
         capture: n_k.name
     })
 
-    return {
-        ...fr_done,
-        statements: lp1.state,
-        loops: lp1.columns
-    }
+    return { ...fr_done, statements: lp1.state, loops: lp1.columns }
 }

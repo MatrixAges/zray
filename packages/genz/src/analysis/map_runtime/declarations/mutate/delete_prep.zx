@@ -34,40 +34,14 @@ export type Output = DeleteIds
 export default function (in: Input): Output {
     const { symbols } = in.state
 
-    const found_id = identifier({
-        state: in.state.context,
-        name: "found_bucket"
-    })
+    const found_id = identifier({ state: in.state.context, name: "found_bucket" })
 
-    const del_slot_id = identifier({
-        state: found_id.state,
-        name: "del_slot"
-    })
-
-    const prev_id = identifier({
-        state: del_slot_id.state,
-        name: "prev"
-    })
-
-    const hole_id = identifier({
-        state: prev_id.state,
-        name: "hole"
-    })
-
-    const cur_id = identifier({
-        state: hole_id.state,
-        name: "cur"
-    })
-
-    const ei_id = identifier({
-        state: cur_id.state,
-        name: "ei"
-    })
-
-    const bi_id = identifier({
-        state: ei_id.state,
-        name: "bi"
-    })
+    const del_slot_id = identifier({ state: found_id.state, name: "del_slot" })
+    const prev_id = identifier({ state: del_slot_id.state, name: "prev" })
+    const hole_id = identifier({ state: prev_id.state, name: "hole" })
+    const cur_id = identifier({ state: hole_id.state, name: "cur" })
+    const ei_id = identifier({ state: cur_id.state, name: "ei" })
+    const bi_id = identifier({ state: ei_id.state, name: "bi" })
 
     const empty_obj = emptyObject(bi_id.state)
 
@@ -77,17 +51,8 @@ export default function (in: Input): Output {
         name: "entries"
     })
 
-    const res_ctrl = field({
-        state: res_entries.state,
-        target: in.res_id,
-        name: "ctrl"
-    })
-
-    const res_slots = field({
-        state: res_ctrl.state,
-        target: in.res_id,
-        name: "slots"
-    })
+    const res_ctrl = field({ state: res_entries.state, target: in.res_id, name: "ctrl" })
+    const res_slots = field({ state: res_ctrl.state, target: in.res_id, name: "slots" })
 
     const res_mask = field({
         state: res_slots.state,

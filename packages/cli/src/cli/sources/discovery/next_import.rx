@@ -5,19 +5,11 @@
 
     <If on={$in.index < $in.import_count}>
         <Return
-            value={{
-                ...$in,
-                phase: Discovery.Phase.ResolveImport,
-                waiting: true
-            }}
+            value={{ ...$in, phase: Discovery.Phase.ResolveImport, waiting: true }}
         />
     </If>
 
     <Return
-        value={{
-            ...$in,
-            phase: Discovery.Phase.WalkSource,
-            row: $in.row + 1
-        }}
+        value={{ ...$in, phase: Discovery.Phase.WalkSource, row: $in.row + 1 }}
     />
 </Module>

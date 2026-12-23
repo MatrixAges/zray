@@ -57,10 +57,7 @@ export default function (in: Input): Output {
         const typed = builtin({
             state: empty.state,
             name: ExpressionsBuiltinName.As,
-            arguments: [
-                in.map_type_expr,
-                empty.id
-            ]
+            arguments: [in.map_type_expr, empty.id]
         })
 
         return {
@@ -76,38 +73,17 @@ export default function (in: Input): Output {
         }
     }
 
-    const blk_label = fresh({
-        serial: start.serial,
-        prefix: "zx_map_lit_"
-    })
-
-    const var_name = fresh({
-        serial: blk_label.serial,
-        prefix: "zx_map_acc_"
-    })
+    const blk_label = fresh({ serial: start.serial, prefix: "zx_map_lit_" })
+    const var_name = fresh({ serial: blk_label.serial, prefix: "zx_map_acc_" })
 
     const var_ident = identifier({
-        state: {
-            ...start,
-            serial: var_name.serial
-        },
+        state: { ...start, serial: var_name.serial },
         name: var_name.name
     })
 
-    const alloc_ident = identifier({
-        state: var_ident.state,
-        name: "allocator"
-    })
-
-    const true_lit = boolean({
-        state: alloc_ident.state,
-        value: true
-    })
-
-    const zero_idx = integer({
-        state: true_lit.state,
-        value: 0
-    })
+    const alloc_ident = identifier({ state: var_ident.state, name: "allocator" })
+    const true_lit = boolean({ state: alloc_ident.state, value: true })
+    const zero_idx = integer({ state: true_lit.state, value: 0 })
 
     const empty_u32: u32[] = []
 
@@ -153,17 +129,10 @@ export default function (in: Input): Output {
         value: empty_init.id
     })
 
-    const populated = loop({
-        state: decl_state,
-        pos: 0
-    }, {
+    const populated = loop({ state: decl_state, pos: 0 }, {
         while: s => s.pos < converted.keys.length && s.state.valid,
         next: s => {
-            const set_fn = field({
-                state: s.state,
-                target: var_ident.id,
-                name: "set"
-            })
+            const set_fn = field({ state: s.state, target: var_ident.id, name: "set" })
 
             const checked = call({
                 state: set_fn.state,

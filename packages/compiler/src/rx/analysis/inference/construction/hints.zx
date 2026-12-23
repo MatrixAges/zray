@@ -2,11 +2,7 @@ import bytes from "std:bytes"
 
 import type { Field } from "@/zx/frontend/parser/expressions/state"
 
-export type Input = {
-    source: u8[],
-    fields: Field[],
-    order: u32[]
-}
+export type Input = { source: u8[], fields: Field[], order: u32[] }
 
 export type Output = bool[]
 
@@ -16,10 +12,7 @@ export default function (in: Input): Output {
     const source = in.source
     const empty: bool[] = []
 
-    const initial = loop({
-        index: 0,
-        hints: empty
-    }, {
+    const initial = loop({ index: 0, hints: empty }, {
         while: state => state.index < order.length,
         next: state => {
             state.hints = state.hints.push(false).value
@@ -28,11 +21,7 @@ export default function (in: Input): Output {
         return: state => state.hints
     })
 
-    return loop({
-        cursor: order.length,
-        stopped: false,
-        hints: initial
-    }, {
+    return loop({ cursor: order.length, stopped: false, hints: initial }, {
         while: state => state.cursor.is_not_zero && !state.stopped,
         next: state => {
             state.cursor -= 1
@@ -46,10 +35,7 @@ export default function (in: Input): Output {
                 const length = span.end - span.start
                 const name = source.slice(span.start, span.end)
 
-                const duplicate = loop({
-                    index: state.cursor + 1,
-                    found: false
-                }, {
+                const duplicate = loop({ index: state.cursor + 1, found: false }, {
                     while: suffix => suffix.index < order.length && !suffix.found,
                     next: suffix => {
                         const next =

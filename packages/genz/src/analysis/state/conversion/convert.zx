@@ -28,29 +28,13 @@ export default function (in: Input): Output {
     }
 
     return match mode {
-        StateValueMode.Construct => convertConstruct({
-            state,
-            target,
-            value
-        }),
+        StateValueMode.Construct => convertConstruct({ state, target, value }),
         StateValueMode.ProjectOwnership => {
             state,
-            conversion: {
-                root: value,
-                parts: [],
-                last: 0
-            }
+            conversion: { root: value, parts: [], last: 0 }
         },
-        StateValueMode.ListItems => convertListItems({
-            state,
-            target,
-            value
-        }),
-        StateValueMode.TupleOrigin => convertTupleOrigin({
-            state,
-            target,
-            value
-        }),
+        StateValueMode.ListItems => convertListItems({ state, target, value }),
+        StateValueMode.TupleOrigin => convertTupleOrigin({ state, target, value }),
         _ => convertGeneral({
             state,
             target,
@@ -61,11 +45,7 @@ export default function (in: Input): Output {
     }
 }
 
-function convertConstruct(arg: {
-    state: EmitState,
-    target: u32,
-    value: u32
-}): Output {
+function convertConstruct(arg: { state: EmitState, target: u32, value: u32 }): Output {
     const constructed = constructStateValue({
         state: arg.state,
         type_id: arg.target,
@@ -74,19 +54,11 @@ function convertConstruct(arg: {
 
     return {
         state: constructed.state,
-        conversion: {
-            root: constructed.root,
-            parts: [],
-            last: 0
-        }
+        conversion: { root: constructed.root, parts: [], last: 0 }
     }
 }
 
-function convertListItems(arg: {
-    state: EmitState,
-    target: u32,
-    value: u32
-}): Output {
+function convertListItems(arg: { state: EmitState, target: u32, value: u32 }): Output {
     const represented = selectListType({
         type_id: arg.target,
         state_active: arg.state.lower.flags.state_active,
@@ -94,27 +66,12 @@ function convertListItems(arg: {
         type_kinds: arg.state.cache.types.kinds
     })
 
-    const items = boundItems({
-        state: arg.state,
-        value: arg.value,
-        represented
-    })
+    const items = boundItems({ state: arg.state, value: arg.value, represented })
 
-    return {
-        state: items.state,
-        conversion: {
-            root: items.root,
-            parts: [],
-            last: 0
-        }
-    }
+    return { state: items.state, conversion: { root: items.root, parts: [], last: 0 } }
 }
 
-function convertTupleOrigin(arg: {
-    state: EmitState,
-    target: u32,
-    value: u32
-}): Output {
+function convertTupleOrigin(arg: { state: EmitState, target: u32, value: u32 }): Output {
     const active = arg.state.lower.flags.state_active
 
     const origin = originExecute({
@@ -124,14 +81,7 @@ function convertTupleOrigin(arg: {
         active
     })
 
-    return {
-        state: origin.state,
-        conversion: {
-            root: origin.root,
-            parts: [],
-            last: 0
-        }
-    }
+    return { state: origin.state, conversion: { root: origin.root, parts: [], last: 0 } }
 }
 
 function convertGeneral(arg: {
@@ -154,10 +104,7 @@ function convertGeneral(arg: {
     if (prepared.emission.is_not_null) {
         const built = buildEmit(prepared.emission)
 
-        const published = publishAst({
-            state: prepared.state,
-            output: built
-        })
+        const published = publishAst({ state: prepared.state, output: built })
 
         return {
             state: published.state,
@@ -172,19 +119,11 @@ function convertGeneral(arg: {
         }
     }
 
-    const bound = bindOperand({
-        state: prepared.state,
-        value: arg.value,
-        bind: arg.bind
-    })
+    const bound = bindOperand({ state: prepared.state, value: arg.value, bind: arg.bind })
 
     return {
         state: bound.state,
-        conversion: {
-            root: bound.root,
-            parts: [],
-            last: bound.span
-        }
+        conversion: { root: bound.root, parts: [], last: bound.span }
     }
 }
 

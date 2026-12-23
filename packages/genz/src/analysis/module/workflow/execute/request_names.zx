@@ -3,10 +3,7 @@ import { integer } from "@/printer/text"
 
 import { Request } from "./kind/operation"
 
-export type Input = {
-    request: Request,
-    id: u32
-}
+export type Input = { request: Request, id: u32 }
 
 export type Output = {
     first: bool,
@@ -33,14 +30,8 @@ export default function (in: Input): Output {
 
     return {
         first,
-        pending: integer({
-            output: copy("zx_pending_"),
-            value: in.id
-        }),
-        body: name({
-            id: in.id,
-            variant
-        }),
+        pending: integer({ output: copy("zx_pending_"), value: in.id }),
+        body: name({ id: in.id, variant }),
         aggregate: value || thread,
         thread
     }

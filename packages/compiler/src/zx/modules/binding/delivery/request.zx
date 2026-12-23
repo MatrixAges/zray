@@ -18,10 +18,7 @@ export default function (in: Input): Output {
     const namespace_callable = match {
         members.is_null => false,
         _ => namespaceCallable({
-            source: {
-                ...members.named,
-                count: member_names.count
-            },
+            source: { ...members.named, count: member_names.count },
             fallback: members.fallback
         })
     }
@@ -38,14 +35,8 @@ export default function (in: Input): Output {
             "type_kinds"
         ),
         namespace_callable,
-        exports: {
-            rows: exports,
-            length: exports.count
-        },
-        constants: {
-            rows: constants,
-            length: constants.count
-        },
+        exports: { rows: exports, length: exports.count },
+        constants: { rows: constants, length: constants.count },
         members: {
             rows: member_names,
             length: member_names.count + (default_name.is_null ? 0 : 1),
@@ -53,10 +44,7 @@ export default function (in: Input): Output {
         },
         signatures: match {
             signature_names.is_null => null,
-            _ => {
-                rows: signature_names,
-                length: signature_names.count
-            }
+            _ => { rows: signature_names, length: signature_names.count }
         },
         member_intrinsics: members.is_null ? null : members.named.intrinsic
     }

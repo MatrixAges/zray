@@ -16,34 +16,19 @@ export type Input = {
     ti: u32
 }
 
-export type Output = {
-    state: State,
-    cases: HashCase[]
-}
+export type Output = { state: State, cases: HashCase[] }
 
 export default function (in: Input): Output {
     const syms = in.state.symbols
 
-    const const_u8_slice = constSlice({
-        state: in.state.context,
-        value: syms.u8_prim
-    })
+    const const_u8_slice = constSlice({ state: in.state.context, value: syms.u8_prim })
 
-    const mem_eql = path({
-        state: const_u8_slice.state,
-        path: [
-            "mem",
-            "eqlBytes"
-        ]
-    })
+    const mem_eql = path({ state: const_u8_slice.state, path: ["mem", "eqlBytes"] })
 
     const call_mem_eql = call({
         state: mem_eql.state,
         callee: mem_eql.id,
-        arguments: [
-            in.a_id,
-            in.b_id
-        ],
+        arguments: [in.a_id, in.b_id],
         fallible: false
     })
 
@@ -55,10 +40,7 @@ export default function (in: Input): Output {
 
     const str_yes_start = stmtPos(s_str_pre)
 
-    const str_c = result({
-        state: s_str_pre.context,
-        value: call_mem_eql.id
-    })
+    const str_c = result({ state: s_str_pre.context, value: call_mem_eql.id })
 
     const s_str: State = {
         ...s_str_pre,
@@ -75,10 +57,7 @@ export default function (in: Input): Output {
         right: const_u8_slice.id
     })
 
-    const is_str = comptime({
-        state: str_eq.state,
-        value: str_eq.id
-    })
+    const is_str = comptime({ state: str_eq.state, value: str_eq.id })
 
     const call_struct = callId({
         state: {
@@ -97,10 +76,7 @@ export default function (in: Input): Output {
 
     const struct_yes_start = stmtPos(call_struct.state)
 
-    const struct_c = result({
-        state: call_struct.state.context,
-        value: call_struct.id
-    })
+    const struct_c = result({ state: call_struct.state.context, value: call_struct.id })
 
     const s_struct: State = {
         ...call_struct.state,
@@ -110,11 +86,7 @@ export default function (in: Input): Output {
 
     const struct_yes_count = stmtPos(s_struct) - struct_yes_start
 
-    const is_struct = tiTag({
-        state: s_struct,
-        ti: in.ti,
-        tag: "struct"
-    })
+    const is_struct = tiTag({ state: s_struct, ti: in.ti, tag: "struct" })
 
     const opt = anyOpt({
         state: is_struct.state,
@@ -133,11 +105,7 @@ export default function (in: Input): Output {
     return {
         state: arr.state,
         cases: [
-            {
-                cond: is_str.id,
-                yes_start: str_yes_start,
-                yes_count: str_yes_count
-            },
+            { cond: is_str.id, yes_start: str_yes_start, yes_count: str_yes_count },
             {
                 cond: is_struct.id,
                 yes_start: struct_yes_start,

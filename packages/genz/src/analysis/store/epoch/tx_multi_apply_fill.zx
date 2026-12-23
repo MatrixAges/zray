@@ -39,21 +39,10 @@ export type Output = {
 export default function (in: Input): Output {
     const st0 = in.state
 
-    const idx_id = identifier({
-        state: st0.context,
-        name: "idx"
-    })
+    const idx_id = identifier({ state: st0.context, name: "idx" })
+    const ap_id = identifier({ state: idx_id.state, name: "arg_ptr" })
 
-    const ap_id = identifier({
-        state: idx_id.state,
-        name: "arg_ptr"
-    })
-
-    const ws_len = field({
-        state: ap_id.state,
-        target: in.ws_id,
-        name: "len"
-    })
+    const ws_len = field({ state: ap_id.state, target: in.ws_id, name: "len" })
 
     const lt_len = binary({
         state: ws_len.state,
@@ -62,15 +51,8 @@ export default function (in: Input): Output {
         right: ws_len.id
     })
 
-    const ct_lt = comptime({
-        state: lt_len.state,
-        value: lt_len.id
-    })
-
-    const ap_deref = dereference({
-        state: ct_lt.state,
-        value: ap_id.id
-    })
+    const ct_lt = comptime({ state: lt_len.state, value: lt_len.id })
+    const ap_deref = dereference({ state: ct_lt.state, value: ap_id.id })
 
     const to_ap = builtin({
         state: ap_deref.state,
@@ -84,17 +66,8 @@ export default function (in: Input): Output {
         arguments: [to_ap.id]
     })
 
-    const ap_ptr = field({
-        state: ti_ap.state,
-        target: ti_ap.id,
-        name: "pointer"
-    })
-
-    const ap_child = field({
-        state: ap_ptr.state,
-        target: ap_ptr.id,
-        name: "child"
-    })
+    const ap_ptr = field({ state: ti_ap.state, target: ti_ap.id, name: "pointer" })
+    const ap_child = field({ state: ap_ptr.state, target: ap_ptr.id, name: "child" })
 
     const ti_child = builtin({
         state: ap_child.state,
@@ -123,17 +96,10 @@ export default function (in: Input): Output {
     const lhs_field = builtin({
         state: ap_fname_i.state,
         name: Builtin.Field,
-        arguments: [
-            ap_deref.id,
-            ap_fname_i.id
-        ]
+        arguments: [ap_deref.id, ap_fname_i.id]
     })
 
-    const ws_i = subscript({
-        state: lhs_field.state,
-        target: in.ws_id,
-        index: idx_id.id
-    })
+    const ws_i = subscript({ state: lhs_field.state, target: in.ws_id, index: idx_id.id })
 
     const draft_get = invoke({
         state: ws_i.state,
@@ -149,10 +115,7 @@ export default function (in: Input): Output {
         right: in.one
     })
 
-    const fma_fn = identifier({
-        state: next_idx.state,
-        name: "fillMultiArg"
-    })
+    const fma_fn = identifier({ state: next_idx.state, name: "fillMultiArg" })
 
     const fma_rec = call({
         state: fma_fn.state,
@@ -174,21 +137,14 @@ export default function (in: Input): Output {
         value: draft_get.id
     })
 
-    const f_a1 = evaluate({
-        state: f_a0,
-        value: fma_rec.id,
-        discard: false
-    })
+    const f_a1 = evaluate({ state: f_a0, value: fma_rec.id, discard: false })
 
     const st_fill = addFunction({
         state: {
             ...st0,
             context: fma_rec.state,
             statements: branch({
-                scope: {
-                    ...sc_fill,
-                    state: f_a1
-                },
+                scope: { ...sc_fill, state: f_a1 },
                 condition: ct_lt.id
             })
         },

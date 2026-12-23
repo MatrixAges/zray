@@ -7,15 +7,9 @@ import { ExpressionsKind } from "@/printer/model"
 
 import type { EmitState } from "@/analysis/lower_state/emit"
 
-export type Input = {
-    emit: EmitState,
-    value: bool
-}
+export type Input = { emit: EmitState, value: bool }
 
-export type Output = {
-    emit: EmitState,
-    value: u32
-}
+export type Output = { emit: EmitState, value: u32 }
 
 export default function (in: Input): Output {
     const base = in.emit.log.expr_count
@@ -29,17 +23,11 @@ export default function (in: Input): Output {
                     tags: [ExpressionsKind.Boolean],
                     offsets: [0]
                 },
-                forms: {
-                    ...emptyForms({}),
-                    boolean: [in.value]
-                },
+                forms: { ...emptyForms({}), boolean: [in.value] },
                 ownership: AstPayloadOwnership.Borrowed
             }
         }
     })
 
-    return {
-        emit: published.state,
-        value: base
-    }
+    return { emit: published.state, value: base }
 }

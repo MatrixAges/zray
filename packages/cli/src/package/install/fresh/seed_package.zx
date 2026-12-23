@@ -22,30 +22,15 @@ export default function (in: Input): Output {
 
     const { build, members, row } = in
 
-    const workspace = readText([
-        members.paths,
-        row
-    ])
+    const workspace = readText([members.paths, row])
 
     const entry: Package = {
-        name: readText([
-            members.names,
-            row
-        ]),
-        version: readText([
-            members.versions,
-            row
-        ]),
+        name: readText([members.names, row]),
+        version: readText([members.versions, row]),
         location: workspace
     }
 
-    set_build({
-        ...build,
-        packages: build.packages.push(entry).value
-    })
+    set_build({ ...build, packages: build.packages.push(entry).value })
 
-    return resolvePathParts([
-        in.root,
-        workspace
-    ])
+    return resolvePathParts([in.root, workspace])
 }

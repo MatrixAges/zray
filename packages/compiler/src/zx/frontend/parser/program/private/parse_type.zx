@@ -3,11 +3,7 @@ import { done, initial, step } from "../../types"
 import type { Diagnostic, Token } from "@/zx/frontend/lexer"
 import type { TypeState } from "../../expressions/state"
 
-export type Input = {
-    tokens: Token[],
-    types: TypeState,
-    start: u64
-}
+export type Input = { tokens: Token[], types: TypeState, start: u64 }
 
 export type Output = {
     types: TypeState,
@@ -17,20 +13,14 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const base = initial({
-        start: in.start,
-        depth: 0
-    })
+    const base = initial({ start: in.start, depth: 0 })
 
     const parsed = loop({
         tokens: in.tokens,
         state: {
             tree: in.types.tree,
             frames: base.frames,
-            control: {
-                ...base.control,
-                index: in.start
-            }
+            control: { ...base.control, index: in.start }
         }
     }, {
         while: current =>
@@ -45,10 +35,7 @@ export default function (in: Input): Output {
                     kind: token.kind,
                     word: token.word,
                     symbol: token.symbol,
-                    span: {
-                        start: token.span.start,
-                        end: token.span.end
-                    },
+                    span: { start: token.span.start, end: token.span.end },
                     line_break: token.line_break,
                     dollar: token.dollar
                 }

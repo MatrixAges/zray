@@ -14,10 +14,7 @@ export type Input = {
     plan: Plan
 }
 
-export type Output = {
-    walked: Walked,
-    first_child: u64
-}
+export type Output = { walked: Walked, first_child: u64 }
 
 export default function (in: Input): Output {
     const { type_id, path, proof, position, count, plan } = in
@@ -26,11 +23,7 @@ export default function (in: Input): Output {
 
     const tag_pub = leaf({
         type_id,
-        path: fieldPath({
-            parent: path,
-            field: "tag",
-            index: 0
-        }),
+        path: fieldPath({ parent: path, field: "tag", index: 0 }),
         index: plan.inputs.length,
         proof,
         width: enumWidth(count),
@@ -38,13 +31,7 @@ export default function (in: Input): Output {
     })
 
     if (tag_pub.is_null) {
-        return {
-            walked: {
-                plan,
-                diagnostic: invalid_parameter_type
-            },
-            first_child
-        }
+        return { walked: { plan, diagnostic: invalid_parameter_type }, first_child }
     }
 
     const tag_decl = match {

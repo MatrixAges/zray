@@ -1,17 +1,11 @@
-export type Input = {
-    keys: string[],
-    additions: string[]
-}
+export type Input = { keys: string[], additions: string[] }
 
 export type Output = string[]
 
 export default function (in: Input): Output {
     const { additions } = in
 
-    return loop({
-        index: 0,
-        keys: in.keys
-    }, {
+    return loop({ index: 0, keys: in.keys }, {
         while: state => state.index < additions.length,
         next: state => {
             const candidate = additions[state.index]

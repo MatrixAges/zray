@@ -4,22 +4,13 @@ import { Representation } from "@/ast/builder/types"
 import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Input as Literal } from "./evaluate_model"
 
-export type Input = Literal.Pick("type_id") & {
-    emit: EmitState,
-    prepared?: u32
-}
+export type Input = Literal.Pick("type_id") & { emit: EmitState, prepared?: u32 }
 
-export type Output = {
-    emit: EmitState,
-    id: u32
-}
+export type Output = { emit: EmitState, id: u32 }
 
 export default function (in: Input): Output {
     if (in.prepared.is_not_null) {
-        return {
-            emit: in.emit,
-            id: in.prepared
-        }
+        return { emit: in.emit, id: in.prepared }
     }
 
     const mat = emitMaterialize({
@@ -28,8 +19,5 @@ export default function (in: Input): Output {
         representation: Representation.ActiveIterationType
     })
 
-    return {
-        emit: mat.state,
-        id: mat.id
-    }
+    return { emit: mat.state, id: mat.id }
 }

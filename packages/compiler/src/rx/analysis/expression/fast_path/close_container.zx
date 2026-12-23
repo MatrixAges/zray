@@ -9,11 +9,7 @@ import skipWs from "./skip_ws"
 import type { ExprNode } from "@/zx/frontend/parser/expressions/state"
 import type { ContainerState } from "./model"
 
-export type Input = {
-    src: u8[],
-    close_pos: u64,
-    state: ContainerState
-}
+export type Input = { src: u8[], close_pos: u64, state: ContainerState }
 
 export type Output = ContainerState
 
@@ -121,20 +117,14 @@ export default function (in: Input): Output {
                                 has_pending: false
                             }
 
-                            const ws = skipWs({
-                                src,
-                                start: end
-                            })
+                            const ws = skipWs({ src, start: end })
 
                             const close_byte: u8 = p_obj ? 125 : 93
 
                             if (ws >= src.length) {
                                 cur.ok = false
                             } else if (src[ws] == ',') {
-                                const after_comma = skipWs({
-                                    src,
-                                    start: ws + 1
-                                })
+                                const after_comma = skipWs({ src, start: ws + 1 })
 
                                 if (
                                     after_comma >= src.length ||

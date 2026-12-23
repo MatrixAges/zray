@@ -12,10 +12,7 @@ import type { Input, Output } from "./model"
 export default function (in: Input): Output {
     const empty: ShortcutIssue[] = []
 
-    return loop({
-        index: 0,
-        issues: empty
-    }, {
+    return loop({ index: 0, issues: empty }, {
         while: state => state.index < in.expr_kinds.length,
         next: state => {
             const issue = inspectScope(in, state.index)
@@ -72,17 +69,11 @@ function inspectScope(req: Input, row: u64): ShortcutIssue? {
         return null
     }
 
-    return {
-        span,
-        message: "redundant pipeline stage: remove identity stage '-> _'"
-    }
+    return { span, message: "redundant pipeline stage: remove identity stage '-> _'" }
 }
 
 function isIdentityPlaceholder(source: u8[], span: Span): bool {
-    const trimmed = loop({
-        left: span.start,
-        right: span.end
-    }, {
+    const trimmed = loop({ left: span.start, right: span.end }, {
         while: state => shouldTrimPair(source, state.left, state.right),
         next: state => {
             const l = source[state.left]

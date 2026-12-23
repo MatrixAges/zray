@@ -53,9 +53,7 @@ export default function (in: Input): Output {
         mutable: false
     })
 
-    const ed_y = errdeferExpr(
-        { state: { ...in.state, statements: y2 }, value: p.adb_c }
-    )
+    const ed_y = errdeferExpr({ state: { ...in.state, statements: y2 }, value: p.adb_c })
 
     const y3 = binding({
         state: ed_y.statements,
@@ -76,11 +74,7 @@ export default function (in: Input): Output {
     const y5 = evaluate({ state: y4, value: p.ams_one, discard: false })
 
     const y_done = close(
-        assignment({
-            state: y5,
-            target: p.sa_add_at,
-            value: p.sca_bytes
-        })
+        assignment({ state: y5, target: p.sa_add_at, value: p.sca_bytes })
     )
 
     const n0 = binding({
@@ -91,9 +85,10 @@ export default function (in: Input): Output {
         mutable: true
     })
 
-    const df_n = deferExpr(
-        { state: { ...ed_y, statements: n0 }, value: stg.stage_deinit }
-    )
+    const df_n = deferExpr({
+        state: { ...ed_y, statements: n0 },
+        value: stg.stage_deinit
+    })
 
     const n1 = binding({
         state: df_n.statements,
@@ -121,11 +116,7 @@ export default function (in: Input): Output {
         yes_count: y_done.count
     })
 
-    const after_fin = evaluate({
-        state: after_br,
-        value: in.fin_call,
-        discard: false
-    })
+    const after_fin = evaluate({ state: after_br, value: in.fin_call, discard: false })
 
     return { ...df_n, statements: after_fin }
 }

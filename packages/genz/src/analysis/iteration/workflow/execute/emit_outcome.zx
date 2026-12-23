@@ -11,18 +11,14 @@ export default function (in: Input): Output {
         EmissionState.Finish(assembly) => {
             emit: in.emit,
             next: {
-                continuation: Continuation.Emit(
-                    EmitContinuation.Finish(assembly)
-                )
+                continuation: Continuation.Emit(EmitContinuation.Finish(assembly))
             }
         },
         EmissionState.Drain(drain) => {
             emit: in.emit,
             next: {
                 drain: true,
-                continuation: Continuation.Emit(
-                    EmitContinuation.Emit(drain)
-                )
+                continuation: Continuation.Emit(EmitContinuation.Emit(drain))
             }
         }
     }

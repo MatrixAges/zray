@@ -25,10 +25,7 @@ import {
 import type { State } from "../map_runtime/declarations/model"
 import type { Prepared } from "./prepare"
 
-export type Input = {
-    state: State,
-    syms: Prepared
-}
+export type Input = { state: State, syms: Prepared }
 
 export type Output = State
 
@@ -37,10 +34,7 @@ export default function (in: Input): Output {
     const p = in.syms
     const syms = s.symbols
 
-    const page_size = stdPath({
-        state: s,
-        parts: ["heap", "page_size_min"]
-    })
+    const page_size = stdPath({ state: s, parts: ["heap", "page_size_min"] })
 
     const empty_ptr = builtin({
         state: page_size.state.context,
@@ -126,10 +120,7 @@ export default function (in: Input): Output {
         no_count: 0
     })
 
-    const map_fn = stdPath({
-        state: zero_if,
-        parts: ["heap", "PageAllocator", "map"]
-    })
+    const map_fn = stdPath({ state: zero_if, parts: ["heap", "PageAllocator", "map"] })
 
     const map_page_size = stdPath({
         state: map_fn.state,

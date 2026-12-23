@@ -8,52 +8,24 @@ import type { Header } from "./payload/shape"
 
 export type Input = [u32[], Layout]
 
-export type Slot = {
-    lane: u64,
-    kind: Kind
-}
+export type Slot = { lane: u64, kind: Kind }
 
 export default function (in: Input): Output {
     const [cursors, layout] = in
 
     const slot: Slot? = match layout.route {
-        Route.Call => {
-            lane: calls,
-            kind: Kind.Call
-        },
-        Route.Result => {
-            lane: results,
-            kind: Kind.Result
-        },
-        Route.Task => {
-            lane: tasks,
-            kind: Kind.Task
-        },
-        Route.ParallelTask => {
-            lane: tasks,
-            kind: Kind.ParallelTask
-        },
-        Route.Parallel => {
-            lane: groups,
-            kind: Kind.Parallel
-        },
-        Route.Switch => {
-            lane: selections,
-            kind: Kind.Selection
-        },
-        Route.If => {
-            lane: selections,
-            kind: Kind.Selection
-        },
+        Route.Call => { lane: calls, kind: Kind.Call },
+        Route.Result => { lane: results, kind: Kind.Result },
+        Route.Task => { lane: tasks, kind: Kind.Task },
+        Route.ParallelTask => { lane: tasks, kind: Kind.ParallelTask },
+        Route.Parallel => { lane: groups, kind: Kind.Parallel },
+        Route.Switch => { lane: selections, kind: Kind.Selection },
+        Route.If => { lane: selections, kind: Kind.Selection },
         _ => null
     }
 
     if (slot.is_null) {
-        return {
-            ...layout,
-            item: 0,
-            implicit_item: null
-        }
+        return { ...layout, item: 0, implicit_item: null }
     }
 
     const header = write({

@@ -4,11 +4,7 @@ import { lookup, record } from "../updates/pending"
 
 import type { Exchange, Mark, Working } from "./model"
 
-export type Input = {
-    exchange: Exchange,
-    working: Working,
-    mark: Mark
-}
+export type Input = { exchange: Exchange, working: Working, mark: Mark }
 
 export type Output = Working
 
@@ -16,10 +12,7 @@ export default function (in: Input): Output {
     const marks = in.working.marks.push(in.mark).value
 
     if (in.exchange.deferred) {
-        return {
-            ...in.working,
-            marks
-        }
+        return { ...in.working, marks }
     }
 
     const { output } = in.mark
@@ -44,10 +37,7 @@ export default function (in: Input): Output {
     })
 
     if (next.is_null) {
-        return {
-            ...in.working,
-            marks
-        }
+        return { ...in.working, marks }
     }
 
     const updated = record({

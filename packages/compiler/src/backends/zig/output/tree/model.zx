@@ -24,30 +24,15 @@ export type Input = {
     signature_declarations?: RawSource
 }
 
-export type Rendered = {
-    row: u64,
-    source: string
-}
+export type Rendered = { row: u64, source: string }
 
-export type Original = {
-    files?: OriginalFunctions,
-    row: u64,
-    rendered: Rendered[]
-}
+export type Original = { files?: OriginalFunctions, row: u64, rendered: Rendered[] }
 
-export type Prepared = {
-    head: File[],
-    functions: File[],
-    partition?: Partition
-}
+export type Prepared = { head: File[], functions: File[], partition?: Partition }
 
-export type Output = Prepared.Omit("partition") & {
-    status: Status
-}
+export type Output = Prepared.Omit("partition") & { status: Status }
 
-export type Render = OriginalFunctions.Pick("paths", "names") & {
-    jobs: Job[]
-}
+export type Render = OriginalFunctions.Pick("paths", "names") & { jobs: Job[] }
 
 export type Partition = OriginalFunctions & {
     count: u32,
@@ -75,12 +60,6 @@ export type Adapters = {
     valid: bool
 }
 
-export type AdapterPlan = {
-    bootstrap: ReexportsBootstrap,
-    barrel?: ReexportsInput
-}
+export type AdapterPlan = { bootstrap: ReexportsBootstrap, barrel?: ReexportsInput }
 
-export type AdapterStep = {
-    cursor: Adapters,
-    chunks?: u8[][]
-}
+export type AdapterStep = { cursor: Adapters, chunks?: u8[][] }

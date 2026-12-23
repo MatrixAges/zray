@@ -5,9 +5,7 @@
 
     <Call
         fn="@/analysis/entry/public/base"
-        in={{
-            tasks: $in.source.facts.tasks
-        }}
+        in={{ tasks: $in.source.facts.tasks }}
     />
 
     <If on={$ctx.base.forward && $in.body.is_not_null}>
@@ -74,10 +72,7 @@
         </If>
 
         <Return
-            value={{
-                emit: $ctx.task.after_span.state,
-                next: null
-            }}
+            value={{ emit: $ctx.task.after_span.state, next: null }}
         />
     </If>
 
@@ -109,10 +104,7 @@
             module="public_value"
             in={{
                 aliases: $in.aliases,
-                source: {
-                    state: $in.source.state,
-                    route: $ctx.public_policy
-                }
+                source: { state: $in.source.state, route: $ctx.public_policy }
             }}
         />
 
@@ -120,9 +112,6 @@
     </If>
 
     <Return
-        value={{
-            emit: $in.source.state,
-            next: null
-        }}
+        value={{ emit: $in.source.state, next: null }}
     />
 </Module>

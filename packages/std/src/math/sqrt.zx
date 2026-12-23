@@ -34,11 +34,7 @@ export default function sqrt(in: Input): Output {
     const norm = normalize(exp_bits, frac)
     const one_u64: u64 = 1
 
-    const res = loop({
-        rem: norm.sig,
-        q: 0,
-        bit: one_u64 << 52
-    }, {
+    const res = loop({ rem: norm.sig, q: 0, bit: one_u64 << 52 }, {
         while: s => s.bit.is_not_zero,
         next: s => {
             const t = s.q + s.bit

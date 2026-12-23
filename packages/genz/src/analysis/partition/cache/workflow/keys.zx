@@ -1,16 +1,9 @@
 import type { Keys as Output } from "./model"
 
-export type Input = {
-    keys: Output,
-    digest: u8[]
-}
+export type Input = { keys: Output, digest: u8[] }
 
 export default function (in: Input): Output {
     const { keys, digest } = in
 
-    return {
-        ...keys,
-        digests: keys.digests.push(digest).value,
-        row: keys.row + 1
-    }
+    return { ...keys, digests: keys.digests.push(digest).value, row: keys.row + 1 }
 }

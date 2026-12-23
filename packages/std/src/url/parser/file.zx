@@ -53,10 +53,7 @@ export default function (in: Input): Output {
     }
 
     if (base.scheme != "file") {
-        return {
-            ...url,
-            path: append({scheme: "file", prefix: empty, input: path})
-        }
+        return { ...url, path: append({ scheme: "file", prefix: empty, input: path }) }
     }
 
     if (!parts.rooted && path.is_empty) {
@@ -65,9 +62,10 @@ export default function (in: Input): Output {
 
     const count = base.path.length
 
-    const drive = count.is_positive && isWindowsDrive(
-        {input: base.path[0], normalized: true}
-    )
+    const drive = count.is_positive && isWindowsDrive({
+        input: base.path[0],
+        normalized: true
+    })
 
     const keep = match {
         startsDrive(path) || count.is_zero => 0,
@@ -79,13 +77,7 @@ export default function (in: Input): Output {
     return {
         ...url,
         host: base.host,
-        path: append(
-            {
-                scheme: "file",
-                prefix: base.path.slice(0, keep),
-                input: path
-            }
-        )
+        path: append({ scheme: "file", prefix: base.path.slice(0, keep), input: path })
     }
 }
 

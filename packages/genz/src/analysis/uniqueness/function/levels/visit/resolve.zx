@@ -24,10 +24,7 @@ import reference from "./reference"
 import type { Environment, Request } from "../model"
 import type { Resolution as Output } from "./model"
 
-export type Input = {
-    environment: Environment,
-    request: Request
-}
+export type Input = { environment: Environment, request: Request }
 
 export default function (in: Input): Output {
     const request = in.request
@@ -65,11 +62,7 @@ export default function (in: Input): Output {
             return base
         }
 
-        return {
-            ...base,
-            child_node: selected.node,
-            child_slot: selected.slot
-        }
+        return { ...base, child_node: selected.node, child_slot: selected.slot }
     }
 
     if (kind == ExpressionKind.OptionalValue) {
@@ -80,11 +73,7 @@ export default function (in: Input): Output {
     }
 
     if (kind == ExpressionKind.Reference) {
-        return reference({
-            environment: in.environment,
-            request,
-            base
-        })
+        return reference({ environment: in.environment, request, base })
     }
 
     const current = {
@@ -103,11 +92,7 @@ export default function (in: Input): Output {
 
         return match {
             selected.is_null => current,
-            _ => {
-                ...current,
-                child_node: selected.node,
-                child_slot: selected.slot
-            }
+            _ => { ...current, child_node: selected.node, child_slot: selected.slot }
         }
     }
 
@@ -115,49 +100,29 @@ export default function (in: Input): Output {
         kind == ExpressionKind.Binary &&
             decodeBinaryOperator(rhs[node]) == BinaryOperator.ArrayFilled
     ) {
-        return {
-            ...current,
-            value: Knowledge.All
-        }
+        return { ...current, value: Knowledge.All }
     }
 
     switch (kind) {
         case ExpressionKind.List:
-            return {
-                ...current,
-                value: current.empty ? Knowledge.All : Knowledge.None
-            }
+            return { ...current, value: current.empty ? Knowledge.All : Knowledge.None }
 
         case ExpressionKind.Map:
-            return {
-                ...current,
-                value: current.empty ? Knowledge.All : Knowledge.Unique
-            }
+            return { ...current, value: current.empty ? Knowledge.All : Knowledge.Unique }
 
         case ExpressionKind.Unary:
             const unary_op = decodeUnaryOperator(rhs[node])
 
             if (unary_op == UnaryOperator.ArrayWithCapacity) {
-                return {
-                    ...current,
-                    empty: true,
-                    value: Knowledge.All
-                }
+                return { ...current, empty: true, value: Knowledge.All }
             }
 
             if (unary_op == UnaryOperator.Throw) {
-                return {
-                    ...base,
-                    empty: true,
-                    value: Knowledge.All
-                }
+                return { ...base, empty: true, value: Knowledge.All }
             }
 
             if (unary_op == UnaryOperator.Copy) {
-                return {
-                    ...current,
-                    value: Knowledge.Unique
-                }
+                return { ...current, value: Knowledge.Unique }
             }
 
             return current
@@ -174,19 +139,11 @@ export default function (in: Input): Output {
                     in.environment.context.body.output_lengths,
                     callee
                 ) => current,
-                _ => {
-                    ...current,
-                    read_table: Table.Output,
-                    read_function: callee
-                }
+                _ => { ...current, read_table: Table.Output, read_function: callee }
             }
 
         case ExpressionKind.ListOperation:
-            return collection({
-                environment: in.environment,
-                request,
-                base: current
-            })
+            return collection({ environment: in.environment, request, base: current })
 
         case ExpressionKind.ListUpdate:
             const update_target = rhs[node]
@@ -248,11 +205,7 @@ export default function (in: Input): Output {
                 }
             }
 
-            return {
-                ...base,
-                empty: true,
-                value: Knowledge.All
-            }
+            return { ...base, empty: true, value: Knowledge.All }
 
         case ExpressionKind.Scope:
             return {
@@ -261,25 +214,13 @@ export default function (in: Input): Output {
             }
 
         case ExpressionKind.None:
-            return {
-                ...base,
-                empty: true,
-                value: Knowledge.All
-            }
+            return { ...base, empty: true, value: Knowledge.All }
 
         case ExpressionKind.Unit:
-            return {
-                ...base,
-                empty: true,
-                value: Knowledge.All
-            }
+            return { ...base, empty: true, value: Knowledge.All }
 
         case ExpressionKind.ErrorValue:
-            return {
-                ...base,
-                empty: true,
-                value: Knowledge.All
-            }
+            return { ...base, empty: true, value: Knowledge.All }
 
         case ExpressionKind.SystemOp:
             const sys_op = decodeSystemOpKind(
@@ -290,10 +231,7 @@ export default function (in: Input): Output {
                 sys_op == SystemOpKind.AlignedSliceAlloc ||
                 sys_op == SystemOpKind.PageRegionIntoAlignedSlice
 
-            return {
-                ...current,
-                value: unique_sys ? Knowledge.Unique : Knowledge.None
-            }
+            return { ...current, value: unique_sys ? Knowledge.Unique : Knowledge.None }
 
         default:
             const branching = match kind {

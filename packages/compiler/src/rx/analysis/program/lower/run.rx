@@ -28,10 +28,7 @@
 
     <Call
         fn="init_builder"
-        in={{
-            input: $in,
-            layout: $ctx.plan
-        }}
+        in={{ input: $in, layout: $ctx.plan }}
     />
 
     <Call
@@ -56,10 +53,7 @@
 
     <Call
         fn="../statements/traversal/start_scan"
-        in={[
-            $ctx.pack_traversal,
-            $ctx.walk
-        ]}
+        in={[$ctx.pack_traversal, $ctx.walk]}
     />
 
     <Call
@@ -71,11 +65,7 @@
                 builder: $ctx.init_builder.builder,
                 bindings: $ctx.init_builder.bindings,
                 check_initializers: [],
-                ctrl: {
-                    reject: false,
-                    paused: false,
-                    mapping: []
-                }
+                ctrl: { reject: false, paused: false, mapping: [] }
             }
         }}
     />
@@ -95,10 +85,7 @@
 
     <Call
         fn="../statements/traversal/select_block"
-        in={[
-            $ctx.loop.scan,
-            $in.flow.root
-        ]}
+        in={[$ctx.loop.scan, $in.flow.root]}
     />
 
     <If
@@ -107,26 +94,17 @@
     >
         <Call
             fn="../control/write/result"
-            in={{
-                writer: $ctx.select_block.control.writer
-            }}
+            in={{ writer: $ctx.select_block.control.writer }}
         />
 
         <Call
             fn="../statements/traversal/apply_statement"
-            in={[
-                $ctx.select_block,
-                $ctx.result,
-                $in.flow.root
-            ]}
+            in={[$ctx.select_block, $ctx.result, $in.flow.root]}
         />
 
         <Call
             fn="../control/write/block_id"
-            in={{
-                layout: $ctx.apply_statement.control.layout,
-                unit: $in.flow.root
-            }}
+            in={{ layout: $ctx.apply_statement.control.layout, unit: $in.flow.root }}
         />
 
         <Call
@@ -169,10 +147,7 @@
         <Else>
             <Call
                 fn="../control/write/block_id"
-                in={{
-                    layout: $ctx.select_block.control.layout,
-                    unit: $in.flow.root
-                }}
+                in={{ layout: $ctx.select_block.control.layout, unit: $in.flow.root }}
             />
 
             <Call

@@ -17,34 +17,18 @@ import { addFunction, constPointer, fallibleType } from "./ast"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const anyopaque_t = primitive({
-        state: in.context,
-        value: P.Anyopaque
-    })
-
-    const anyopaque_ptr = pointer({
-        state: anyopaque_t.state,
-        value: anyopaque_t.id
-    })
+    const anyopaque_t = primitive({ state: in.context, value: P.Anyopaque })
+    const anyopaque_ptr = pointer({ state: anyopaque_t.state, value: anyopaque_t.id })
 
     const stub_ret = fallibleType({
-        state: {
-            ...in,
-            context: anyopaque_ptr.state
-        },
+        state: { ...in, context: anyopaque_ptr.state },
         payload: in.unit,
         inferred: false
     })
 
-    const a_id = identifier({
-        state: stub_ret.state.context,
-        name: "a"
-    })
+    const a_id = identifier({ state: stub_ret.state.context, name: "a" })
 
-    const b_id = identifier({
-        state: a_id.state,
-        name: "b"
-    })
+    const b_id = identifier({ state: a_id.state, name: "b" })
 
     const s0 = evaluate({
         state: stub_ret.state.statements,
@@ -52,24 +36,13 @@ export default function (in: Input): Output {
         discard: true
     })
 
-    const s1 = evaluate({
-        state: s0,
-        value: b_id.id,
-        discard: true
-    })
+    const s1 = evaluate({ state: s0, value: b_id.id, discard: true })
 
     const with_stub = addFunction({
-        state: {
-            ...stub_ret.state,
-            context: b_id.state,
-            statements: s1
-        },
+        state: { ...stub_ret.state, context: b_id.state, statements: s1 },
         name: tx_effect_stub_name.bytes,
         names: ["a", "b"],
-        types: [
-            anyopaque_ptr.id,
-            anyopaque_ptr.id
-        ],
+        types: [anyopaque_ptr.id, anyopaque_ptr.id],
         return_type: stub_ret.id,
         exported: false,
         root: true
@@ -87,10 +60,7 @@ export default function (in: Input): Output {
     })
 
     const run_ptr = constPointer({
-        state: {
-            ...with_stub,
-            context: stub_ty.state
-        },
+        state: { ...with_stub, context: stub_ty.state },
         value: stub_ty.id
     })
 
@@ -101,10 +71,7 @@ export default function (in: Input): Output {
     const next_fields = appendFields({
         table: run_ptr.state.fields,
         names: ["run", "ctx"],
-        values: [
-            run_ptr.id,
-            anyopaque_ptr.id
-        ]
+        values: [run_ptr.id, anyopaque_ptr.id]
     })
 
     const hdr = header({

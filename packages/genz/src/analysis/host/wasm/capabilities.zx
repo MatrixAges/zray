@@ -17,21 +17,9 @@ import {
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const io = path({
-        state: in.tree.ast.context,
-        path: [
-            application_name,
-            requires_io
-        ]
-    })
+    const io = path({ state: in.tree.ast.context, path: [application_name, requires_io] })
 
-    const process = path({
-        state: io.state,
-        path: [
-            application_name,
-            requires_process
-        ]
-    })
+    const process = path({ state: io.state, path: [application_name, requires_process] })
 
     const unsupported = binary({
         state: process.state,
@@ -67,10 +55,7 @@ export default function (in: Input): Output {
     })
 
     const guarded = branch({
-        scope: {
-            ...inner,
-            state: failed
-        },
+        scope: { ...inner, state: failed },
         condition: unsupported.id
     })
 
@@ -89,9 +74,7 @@ export default function (in: Input): Output {
     const capability_scope_declarations = {
         ...in.tree.ast.declarations,
         tags:
-            in.tree.ast.declarations.tags.push(
-                DeclarationsKind.ComptimeScope
-            ).value,
+            in.tree.ast.declarations.tags.push(DeclarationsKind.ComptimeScope).value,
         offsets:
             in.tree.ast.declarations.offsets.push(scope_off).value
     }

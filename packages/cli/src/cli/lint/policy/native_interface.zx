@@ -13,10 +13,7 @@ export default function (in: Input): Output {
         return false
     }
 
-    return loop({
-        cursor: current,
-        found: false
-    }, {
+    return loop({ cursor: current, found: false }, {
         while: s => s.cursor.is_not_empty && !s.found,
         next: s => {
             s.found = regular(`${s.cursor}/${name}.d.zx`) ||

@@ -14,32 +14,19 @@
         <If on={$in.state.projected.is_not_null}>
             <Call
                 fn="application/request"
-                in={[
-                    {
-                        ...$in.selection,
-                        final: $in.final
-                    },
-                    $in.state.projected
-                ]}
+                in={[{ ...$in.selection, final: $in.final }, $in.state.projected]}
             />
 
             <Call
                 module="application/advance"
-                in={{
-                    request: $ctx.request,
-                    state: $in.state,
-                    reply: $in.reply
-                }}
+                in={{ request: $ctx.request, state: $in.state, reply: $in.reply }}
             />
 
             <If on={$ctx.advance.done}>
                 <Call fn="open_state" in={$in.state.row + 1} />
 
                 <Return
-                    value={{
-                        done: false,
-                        state: $ctx.open_state
-                    }}
+                    value={{ done: false, state: $ctx.open_state }}
                 />
             </If>
 
@@ -104,10 +91,7 @@
 
     <Call
         fn="project_input"
-        in={{
-            ...$in.selection,
-            final: $in.final
-        }}
+        in={{ ...$in.selection, final: $in.final }}
     />
 
     <Call module="project" />
@@ -139,13 +123,7 @@
     >
         <Call
             fn="application/request"
-            in={[
-                {
-                    ...$in.selection,
-                    final: $in.final
-                },
-                $ctx.project
-            ]}
+            in={[{ ...$in.selection, final: $in.final }, $ctx.project]}
         />
 
         <Call
@@ -166,10 +144,7 @@
             <Call fn="open_state" in={$in.state.row + 1} />
 
             <Return
-                value={{
-                    done: false,
-                    state: $ctx.open_state
-                }}
+                value={{ done: false, state: $ctx.open_state }}
             />
         </If>
 
@@ -185,9 +160,6 @@
     <Call fn="open_state" in={$in.state.row + 1} />
 
     <Return
-        value={{
-            done: false,
-            state: $ctx.open_state
-        }}
+        value={{ done: false, state: $ctx.open_state }}
     />
 </Module>

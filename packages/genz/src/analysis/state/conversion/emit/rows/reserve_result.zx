@@ -9,16 +9,10 @@ export default function (in: Input): Output {
 
     const initial: StateBody = {
         context: result.context,
-        body: {
-            tags: [],
-            offsets: []
-        }
+        body: { tags: [], offsets: [] }
     }
 
-    const appended = loop({
-        state: initial,
-        index: 0
-    }, {
+    const appended = loop({ state: initial, index: 0 }, {
         while: current => current.index < result.body.constant_name.length,
         next: current => {
             current.state = binding({
@@ -31,8 +25,5 @@ export default function (in: Input): Output {
         return: current => current.state
     })
 
-    return {
-        ...appended,
-        root: result.root
-    }
+    return { ...appended, root: result.root }
 }

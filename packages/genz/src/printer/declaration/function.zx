@@ -22,10 +22,7 @@ export default function (in: Input): Output {
     }
 
     const visible: Frame[] = match {
-        tree.function_exported[row] => [{
-            ...frame,
-            token: Token.PubPrefix
-        }],
+        tree.function_exported[row] => [{ ...frame, token: Token.PubPrefix }],
         _ => []
     }
 
@@ -48,27 +45,14 @@ export default function (in: Input): Output {
             ...frame,
             token: Token.InlinePrefix
         }).value,
-        noinline_helper => exported.push({
-            ...frame,
-            token: Token.NoinlinePrefix
-        }).value,
+        noinline_helper => exported.push({ ...frame, token: Token.NoinlinePrefix }).value,
         _ => exported
     }
 
     const opening = inlined.concat([
-        {
-            ...frame,
-            token: Token.FnPrefix
-        },
-        {
-            ...frame,
-            action: Action.Identifier,
-            bytes: ByteSource.FunctionName
-        },
-        {
-            ...frame,
-            token: Token.Open
-        }
+        { ...frame, token: Token.FnPrefix },
+        { ...frame, action: Action.Identifier, bytes: ByteSource.FunctionName },
+        { ...frame, token: Token.Open }
     ]).value
 
     const zero: u32 = 0
@@ -98,29 +82,16 @@ export default function (in: Input): Output {
         }
     })
 
-    const signature = parameters.frames.push({
-        ...frame,
-        token: Token.CloseSpace
-    }).value
+    const signature = parameters.frames.push({ ...frame, token: Token.CloseSpace }).value
 
     const convention = tree.function_calling_convention[row]
 
     const calling = match {
         convention.is_null => signature,
         _ => signature.concat([
-            {
-                ...frame,
-                token: Token.CallConvention
-            },
-            {
-                ...frame,
-                action: Action.Expression,
-                id: convention
-            },
-            {
-                ...frame,
-                token: Token.CloseSpace
-            }
+            { ...frame, token: Token.CallConvention },
+            { ...frame, action: Action.Expression, id: convention },
+            { ...frame, token: Token.CloseSpace }
         ]).value
     }
 
@@ -130,19 +101,13 @@ export default function (in: Input): Output {
             action: Action.Expression,
             id: tree.function_return_type[row]
         },
-        {
-            ...frame,
-            token: Token.Space
-        },
+        { ...frame, token: Token.Space },
         {
             ...frame,
             action: Action.Block,
             id: tree.function_body_start[row],
             count: tree.function_body_len[row]
         },
-        {
-            ...frame,
-            token: Token.Newline
-        }
+        { ...frame, token: Token.Newline }
     ]).value
 }

@@ -13,10 +13,7 @@ export type Input = {
     candidates_len: u64
 }
 
-export type Output = {
-    valid: bool,
-    disqualified: bool[]
-}
+export type Output = { valid: bool, disqualified: bool[] }
 
 export default function (in: Input): Output {
     const count = in.expressions.kinds.length
@@ -87,15 +84,9 @@ export default function (in: Input): Output {
                             state.valid = false
                         }
                     } else {
-                        const kids = children({
-                            table: in.expressions,
-                            id: idx
-                        })
+                        const kids = children({ table: in.expressions, id: idx })
 
-                        state.stack = loop({
-                            pos: 0,
-                            items: state.stack
-                        }, {
+                        state.stack = loop({ pos: 0, items: state.stack }, {
                             while: k => k.pos < kids.length,
                             next: k => {
                                 k.items = k.items.push(kids[k.pos]).value
@@ -107,9 +98,6 @@ export default function (in: Input): Output {
                 }
             }
         },
-        return: state => ({
-            valid: state.valid,
-            disqualified: state.disqualified
-        })
+        return: state => ({ valid: state.valid, disqualified: state.disqualified })
     })
 }

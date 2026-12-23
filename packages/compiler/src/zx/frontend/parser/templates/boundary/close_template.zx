@@ -4,10 +4,7 @@ import copyFrame from "./copy_frame"
 
 import type { Graph } from "./model"
 
-export type Input = {
-    graph: Graph,
-    offset: u64
-}
+export type Input = { graph: Graph, offset: u64 }
 
 export type Output = Graph
 
@@ -17,10 +14,7 @@ export default function (in: Input): Output {
     const graph = addPart({
         graph: in.graph,
         kind: PartKind.Text,
-        span: {
-            start: start,
-            end: in.offset
-        },
+        span: { start: start, end: in.offset },
         interpolation: 0,
         text_start: in.offset
     })
@@ -29,10 +23,7 @@ export default function (in: Input): Output {
     const reference = graph.templates.length + 1
 
     const templates = graph.templates.push({
-        span: {
-            start: frame.start,
-            end: in.offset + 1
-        },
+        span: { start: frame.start, end: in.offset + 1 },
         head: frame.head,
         count: frame.count
     }).value

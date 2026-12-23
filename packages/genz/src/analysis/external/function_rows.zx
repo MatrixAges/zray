@@ -33,9 +33,7 @@ export default function (in: Input): Output {
 
     const count = signature.parameters.name.length
 
-    requireAllocation(
-        in.field_base + count <= max_u32
-    )
+    requireAllocation(in.field_base + count <= max_u32)
 
     const inlined = (
         - !in.fallible
@@ -61,12 +59,7 @@ export default function (in: Input): Output {
     requireAllocation(function_rows.valid)
 
     return {
-        field: {
-            source: signature.parameters,
-            borrow_text: true
-        },
-        declaration: {
-            functions: function_rows.table
-        }
+        field: { source: signature.parameters, borrow_text: true },
+        declaration: { functions: function_rows.table }
     }
 }

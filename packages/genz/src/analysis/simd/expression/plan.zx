@@ -4,18 +4,12 @@ import classify from "./classify"
 import type { Expression, Node } from "../model"
 import type { Input } from "./classify"
 
-export type Frame = {
-    operation: Operation,
-    source: u32
-}
+export type Frame = { operation: Operation, source: u32 }
 
 export type Output = Expression
 
 export default function (in: Input): Output {
-    const frames: Frame[] = [{
-        operation: Operation.Invalid,
-        source: in.subject
-    }]
+    const frames: Frame[] = [{ operation: Operation.Invalid, source: in.subject }]
 
     const nodes: Node[] = []
     const results: u64[] = []
@@ -34,10 +28,7 @@ export default function (in: Input): Output {
             current.frames = current.frames.pop().value
 
             if (frame.operation == Operation.Invalid) {
-                const item = classify({
-                    ...current.source,
-                    subject: frame.source
-                })
+                const item = classify({ ...current.source, subject: frame.source })
 
                 if (item.operation == Operation.Invalid) {
                     current.valid = false

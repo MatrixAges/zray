@@ -48,25 +48,27 @@ export default function (in: Input): Output {
     const acq = text({ state: no.state, kind: K.EnumLiteral, value: "acquire" })
     const rc_id = identifier({ state: acq.state, name: root_count_const_name.bytes })
 
-    const root_t = identifier(
-        { state: rc_id.state, name: published_root_type_name.bytes }
-    )
+    const root_t = identifier({
+        state: rc_id.state,
+        name: published_root_type_name.bytes
+    })
 
-    const rt_cptr = constPointer(
-        { state: { ...in, context: root_t.state }, value: root_t.id }
-    )
+    const rt_cptr = constPointer({
+        state: { ...in, context: root_t.state },
+        value: root_t.id
+    })
 
-    const bool_arr_t = fixedArray(
-        {
-            state: rt_cptr.state.context,
-            length: rc_id.id,
-            element: bool_t.id
-        }
-    )
+    const bool_arr_t = fixedArray({
+        state: rt_cptr.state.context,
+        length: rc_id.id,
+        element: bool_t.id
+    })
 
-    const roots_arr_t = fixedArray(
-        { state: bool_arr_t.state, length: rc_id.id, element: rt_cptr.id }
-    )
+    const roots_arr_t = fixedArray({
+        state: bool_arr_t.state,
+        length: rc_id.id,
+        element: rt_cptr.id
+    })
 
     const undef = undefinedValue(roots_arr_t.state)
 
@@ -75,9 +77,11 @@ export default function (in: Input): Output {
     const out_id = identifier({ state: r_id.state, name: "out" })
     const prev_roots_id = identifier({ state: out_id.state, name: "prev_roots" })
 
-    const t_at = subscript(
-        { state: prev_roots_id.state, target: t_id.id, index: r_id.id }
-    )
+    const t_at = subscript({
+        state: prev_roots_id.state,
+        target: t_id.id,
+        index: r_id.id
+    })
 
     const drain_c = invoke({
         state: t_at.state,
@@ -86,13 +90,11 @@ export default function (in: Input): Output {
         arguments: [r_id.id, no.id]
     })
 
-    const cells = field(
-        {
-            state: drain_c.state,
-            target: in.self,
-            name: root_cells_field_name.bytes
-        }
-    )
+    const cells = field({
+        state: drain_c.state,
+        target: in.self,
+        name: root_cells_field_name.bytes
+    })
 
     const cell_r = subscript({ state: cells.state, target: cells.id, index: r_id.id })
 
@@ -138,21 +140,13 @@ export default function (in: Input): Output {
     const sc1 = open(a1)
     const sc1_b = open(sc1.state)
 
-    const br1 = branch(
-        {
-            scope: {
-                ...sc1_b,
-                state: evaluate(
-                    {
-                        state: sc1_b.state,
-                        value: drain_c.id,
-                        discard: false
-                    }
-                )
-            },
-            condition: t_at.id
-        }
-    )
+    const br1 = branch({
+        scope: {
+            ...sc1_b,
+            state: evaluate({ state: sc1_b.state, value: drain_c.id, discard: false })
+        },
+        condition: t_at.id
+    })
 
     const a2 = assignment({ state: br1, target: out_r.id, value: pub_ld.id })
 
@@ -191,14 +185,15 @@ export default function (in: Input): Output {
     const merged = loop({ ctx: st1.context, stmts: b0, i: 0 }, {
         while: c => c.i < objects.count,
         next: c => {
-            const rl = integer({ state: c.ctx, value: objects.roots[c.i] })
-            const pr_at = subscript(
-                {
-                    state: rl.state,
-                    target: prev_roots_id.id,
-                    index: rl.id
-                }
-            )
+            const rl = integer({
+                state: c.ctx,
+                value: objects.roots[c.i]
+            })
+            const pr_at = subscript({
+                state: rl.state,
+                target: prev_roots_id.id,
+                index: rl.id
+            })
             const sn = name({ prefix: store_prefix.bytes, index: c.i })
             const vn = name({ prefix: version_prefix.bytes, index: c.i })
             const os = field({ state: pr_at.state, target: out_id.id, name: sn })

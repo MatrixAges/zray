@@ -51,10 +51,7 @@
         <Case value={Stage.Phase.Resources}>
             <Call
                 module="../resources/write"
-                in={{
-                    ...$in.resources,
-                    cursor: $in.cursor
-                }}
+                in={{ ...$in.resources, cursor: $in.cursor }}
             />
 
             <If on={$ctx.write.pending.is_not_null}>
@@ -102,9 +99,6 @@
     </Switch>
 
     <Return
-        value={{
-            ...$in,
-            phase: Stage.Phase.Done
-        }}
+        value={{ ...$in, phase: Stage.Phase.Done }}
     />
 </Module>

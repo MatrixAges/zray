@@ -18,21 +18,14 @@ export default function (in: Input): Output {
 
     const existing_slot = match {
         capacity.is_zero => 0,
-        _ => probe({
-            ...in.index.omit("count"),
-            key: in.key
-        })
+        _ => probe({ ...in.index.omit("count"), key: in.key })
     }
 
     if (capacity.is_not_zero) {
         const previous = in.index.buckets[existing_slot]
 
         if (previous != max_u32) {
-            return {
-                index: in.index,
-                position: previous,
-                found: true
-            }
+            return { index: in.index, position: previous, found: true }
         }
     }
 
@@ -53,10 +46,7 @@ export default function (in: Input): Output {
     }
 
     const slot = match {
-        needs_growth => probe({
-            ...prepared.omit("count"),
-            key: in.key
-        }),
+        needs_growth => probe({ ...prepared.omit("count"), key: in.key }),
         _ => existing_slot
     }
 
@@ -67,11 +57,7 @@ export default function (in: Input): Output {
     }
 
     return {
-        index: {
-            count,
-            keys,
-            buckets: prepared.buckets.with(slot, position)
-        },
+        index: { count, keys, buckets: prepared.buckets.with(slot, position) },
         position: position,
         found: false
     }

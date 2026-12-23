@@ -7,20 +7,11 @@ import node from "../signatures/node"
 import type { State } from "@/zx/analysis/semantic/resolving"
 import type { Hook } from "@/zx/frontend/parser/native/model"
 
-export type HookExport = {
-    name: string,
-    output: u32
-}
+export type HookExport = { name: string, output: u32 }
 
-export type Input = {
-    resolution: State,
-    hooks: Hook[]
-}
+export type Input = { resolution: State, hooks: Hook[] }
 
-export type Output = {
-    resolution: State,
-    hooks: HookExport[]
-}
+export type Output = { resolution: State, hooks: HookExport[] }
 
 export default function (in: Input): Output {
     const hooks: HookExport[] = []
@@ -44,14 +35,8 @@ export default function (in: Input): Output {
             if (resolved.diagnostic.message.is_not_empty) {
                 current.resolution = resolved
             } else {
-                const tables = {
-                    base: resolved.context.base,
-                    delta: resolved.delta
-                }
-                const is_capability = isCapability({
-                    tables,
-                    id: resolved.result
-                })
+                const tables = { base: resolved.context.base, delta: resolved.delta }
+                const is_capability = isCapability({ tables, id: resolved.result })
 
                 const name = text({
                     source: resolved.context.source.indexed.bytes,
@@ -78,8 +63,5 @@ export default function (in: Input): Output {
         }
     })
 
-    return {
-        resolution: result.resolution,
-        hooks: result.hooks
-    }
+    return { resolution: result.resolution, hooks: result.hooks }
 }

@@ -91,10 +91,7 @@ export default function (in: Input): Output {
     }
 
     if (k == ExprKind.List || k == ExprKind.Call) {
-        const with_args = loop({
-            rem: node.count,
-            items
-        }, {
+        const with_args = loop({ rem: node.count, items }, {
             while: cur => cur.rem.is_positive,
             next: cur => {
                 const pos = cur.rem - 1
@@ -126,10 +123,7 @@ export default function (in: Input): Output {
     }
 
     if (k == ExprKind.Map) {
-        return loop({
-            rem: node.count,
-            items
-        }, {
+        return loop({ rem: node.count, items }, {
             while: cur => cur.rem.is_positive,
             next: cur => {
                 const pos = cur.rem - 1
@@ -157,10 +151,7 @@ export default function (in: Input): Output {
     }
 
     if (k == ExprKind.Object) {
-        return loop({
-            rem: node.count,
-            items
-        }, {
+        return loop({ rem: node.count, items }, {
             while: cur => cur.rem.is_positive,
             next: cur => {
                 const pos = cur.rem - 1
@@ -180,10 +171,7 @@ export default function (in: Input): Output {
     }
 
     if (k == ExprKind.Template) {
-        return loop({
-            rem: node.count,
-            items
-        }, {
+        return loop({ rem: node.count, items }, {
             while: cur => cur.rem.is_positive,
             next: cur => {
                 const pos = cur.rem - 1
@@ -220,10 +208,7 @@ export default function (in: Input): Output {
             _ => items
         }
 
-        const with_arms = loop({
-            rem: node.count,
-            items: with_fallback
-        }, {
+        const with_arms = loop({ rem: node.count, items: with_fallback }, {
             while: cur => cur.rem.is_positive,
             next: cur => {
                 const pos = cur.rem - 1

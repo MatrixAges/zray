@@ -25,15 +25,9 @@ export default function (in: Input): Output {
     const expressions = in.state.local.expressions
     const type_id = expressions.types[in.target]
 
-    const tables = {
-        base: in.state.types.context.base,
-        delta: in.state.types.delta
-    }
+    const tables = { base: in.state.types.context.base, delta: in.state.types.delta }
 
-    const target = row({
-        tables,
-        id: type_id
-    })
+    const target = row({ tables, id: type_id })
 
     const vector = target.kind == Kind.Vector
     const literal = expressions.kinds[in.index] == ExpressionKind.Integer
@@ -95,10 +89,7 @@ export default function (in: Input): Output {
         })
 
         return {
-            state: {
-                ...in.state,
-                local.expressions: result.table
-            },
+            state: { ...in.state, local.expressions: result.table },
             value: result.id
         }
     }
@@ -114,11 +105,5 @@ export default function (in: Input): Output {
         index: in.index
     })
 
-    return {
-        state: {
-            ...in.state,
-            local.expressions: result.table
-        },
-        value: result.id
-    }
+    return { state: { ...in.state, local.expressions: result.table }, value: result.id }
 }

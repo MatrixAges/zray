@@ -26,13 +26,7 @@ export default function (in: Input): Output {
     const { action, members, target_type } = source
 
     if (value.is_null) {
-        return {
-            emit,
-            work: {
-                cursor,
-                operand: { id: source.operand, layout: false }
-            }
-        }
+        return { emit, work: { cursor, operand: { id: source.operand, layout: false } } }
     }
 
     if (action == ReadAction.Index && index_target.is_null) {
@@ -63,10 +57,7 @@ export default function (in: Input): Output {
             })
         })
 
-        return {
-            emit: published.emit,
-            expression: published.root
-        }
+        return { emit: published.emit, expression: published.root }
     }
 
     if (index_target.is_not_null) {
@@ -81,10 +72,7 @@ export default function (in: Input): Output {
 
         const checked = check(bound)
 
-        const failed = failure({
-            context: checked.context,
-            name: checked.error_name
-        })
+        const failed = failure({ context: checked.context, name: checked.error_name })
 
         const cast = builtin({
             state: failed.context,
@@ -124,10 +112,7 @@ export default function (in: Input): Output {
         const published_stmts = emitPublish({
             state: published_exprs.state,
             publication: {
-                effects: effects([
-                    out.state.serial,
-                    false
-                ]),
+                effects: effects([out.state.serial, false]),
                 statement: {
                     source: out.state.statements,
                     ownership: AstPayloadOwnership.Owned
@@ -135,14 +120,15 @@ export default function (in: Input): Output {
             }
         })
 
-        return {
-            emit: published_stmts.state,
-            expression: out.id
-        }
+        return { emit: published_stmts.state, expression: out.id }
     }
 
     const state = initialize(current)
-    const count = integer({ state, value: members.type_second[target_type] })
+
+    const count = integer({
+        state,
+        value: members.type_second[target_type]
+    })
 
     const published = publish({
         emit,
@@ -153,8 +139,5 @@ export default function (in: Input): Output {
         })
     })
 
-    return {
-        emit: published.emit,
-        expression: published.root
-    }
+    return { emit: published.emit, expression: published.root }
 }

@@ -8,11 +8,7 @@
 
     <Call
         fn="@/workspace_files/native_header"
-        in={{
-            directory: $in.options.directory,
-            name: $in.name,
-            header: $in.header
-        }}
+        in={{ directory: $in.options.directory, name: $in.name, header: $in.header }}
     />
 
     <Call module="@/workspace_files/retain_file" />
@@ -73,10 +69,7 @@
 
             <Call
                 fn="@/workspace_files/native_path"
-                in={{
-                    directory: $in.options.directory,
-                    name: $in.name
-                }}
+                in={{ directory: $in.options.directory, name: $in.name }}
             />
 
             <Call fn="../../../../genz/analysis/host/bindings/c_adapter" in={{}} />
@@ -87,17 +80,11 @@
 
             <Call
                 module="@/workspace_files/retain_file"
-                in={{
-                    path: $ctx.native_path,
-                    source: $ctx.print_declarations
-                }}
+                in={{ path: $ctx.native_path, source: $ctx.print_declarations }}
             />
 
             <Return
-                value={{
-                    path: $ctx.native_path,
-                    source: $ctx.cache_path
-                }}
+                value={{ path: $ctx.native_path, source: $ctx.cache_path }}
             />
         </Else>
     </If>

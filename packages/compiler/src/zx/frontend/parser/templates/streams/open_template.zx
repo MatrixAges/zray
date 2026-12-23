@@ -9,10 +9,7 @@ export type Output = State
 
 export default function (in: Input): Output {
     const active = match {
-        in.active.present => finishPrefix({
-            session: in.active,
-            end: in.offset
-        }),
+        in.active.present => finishPrefix({ session: in.active, end: in.offset }),
         _ => in.active
     }
 
@@ -40,11 +37,7 @@ export default function (in: Input): Output {
 
     return {
         ...in,
-        active: session({
-            start: 0,
-            end: in.length,
-            present: false
-        }),
+        active: session({ start: 0, end: in.length, present: false }),
         parents,
         diagnostics,
         skip: true

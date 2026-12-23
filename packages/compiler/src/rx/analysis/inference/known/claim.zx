@@ -7,11 +7,7 @@ import { Action } from "./model"
 
 import type { Output as Progress, Registry } from "./model"
 
-export type Input = Registry & {
-    type_id: u32,
-    end: u64,
-    grow_index: bool
-}
+export type Input = Registry & { type_id: u32, end: u64, grow_index: bool }
 
 export type Output = Progress.Pick(
     "action",
@@ -33,10 +29,7 @@ export default function (in: Input): Output {
     }
 
     if (capacity.is_zero) {
-        return {
-            ...empty,
-            capacity: initial_capacity
-        }
+        return { ...empty, capacity: initial_capacity }
     }
 
     const position = probe({
@@ -54,26 +47,17 @@ export default function (in: Input): Output {
     }
 
     if (in.end > max_u32) {
-        return {
-            ...empty,
-            action: Action.Overflow
-        }
+        return { ...empty, action: Action.Overflow }
     }
 
     if (in.grow_index) {
         const enlarged = capacity * capacity_growth
 
         if (enlarged > max_u32) {
-            return {
-                ...empty,
-                action: Action.Overflow
-            }
+            return { ...empty, action: Action.Overflow }
         }
 
-        return {
-            ...empty,
-            capacity: enlarged
-        }
+        return { ...empty, capacity: enlarged }
     }
 
     return {

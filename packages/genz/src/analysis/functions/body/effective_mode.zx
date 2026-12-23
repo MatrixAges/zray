@@ -17,10 +17,7 @@ export default function (in: Input): Output {
         _ => in.writable.length
     }
 
-    return loop({
-        idx: 0,
-        found_tx: false
-    }, {
+    return loop({ idx: 0, found_tx: false }, {
         while: s => !s.found_tx && s.idx < count,
         next: s => {
             const path = in.paths[s.idx]

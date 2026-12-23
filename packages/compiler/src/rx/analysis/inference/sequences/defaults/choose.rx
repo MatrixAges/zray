@@ -8,11 +8,7 @@
     <If on={$ctx.collect.pending.is_empty}>
         <Call
             fn="flat"
-            in={[
-                $in,
-                $ctx.collect.pending,
-                $ctx.collect.omit("pending")
-            ]}
+            in={[$in, $ctx.collect.pending, $ctx.collect.omit("pending")]}
         />
 
         <Return value={$ctx.flat} />
@@ -20,20 +16,13 @@
 
     <Call
         fn="expand"
-        in={[
-            $in,
-            $ctx.collect.omit("pending")
-        ]}
+        in={[$in, $ctx.collect.omit("pending")]}
     />
 
     <If on={$ctx.expand.children.is_empty}>
         <Call
             fn="flat"
-            in={[
-                $in,
-                $ctx.collect.pending,
-                $ctx.expand.pick("keys", "buckets")
-            ]}
+            in={[$in, $ctx.collect.pending, $ctx.expand.pick("keys", "buckets")]}
         />
 
         <Return value={$ctx.flat} />
@@ -41,11 +30,7 @@
 
     <Call
         fn="positions"
-        in={[
-            $in,
-            $ctx.collect.pending,
-            $ctx.expand.pick("keys", "buckets")
-        ]}
+        in={[$in, $ctx.collect.pending, $ctx.expand.pick("keys", "buckets")]}
     />
 
     <Call

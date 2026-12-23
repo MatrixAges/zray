@@ -25,19 +25,12 @@ export type Input = {
     arena_alloc: u32
 }
 
-export type Output = {
-    context: Context,
-    statements: Statements
-}
+export type Output = { context: Context, statements: Statements }
 
 export default function (in: Input): Output {
     const ref_kinds = in.state.source.objects.ref_kinds
 
-    const staged = loop({
-        context: in.context,
-        statements: in.statements,
-        index: 0
-    }, {
+    const staged = loop({ context: in.context, statements: in.statements, index: 0 }, {
         while: cur => cur.index < in.state.source.objects.count,
         next: cur => {
             const step = stageOneSlot({
@@ -56,10 +49,7 @@ export default function (in: Input): Output {
         }
     })
 
-    return {
-        context: staged.context,
-        statements: staged.statements
-    }
+    return { context: staged.context, statements: staged.statements }
 }
 
 function stageOneSlot(req: {
@@ -72,29 +62,16 @@ function stageOneSlot(req: {
     index: u64
 }): Output {
     if (req.index < req.ref_kinds.length && !req.ref_kinds[req.index].is_zero) {
-        return {
-            context: req.context,
-            statements: req.statements
-        }
+        return { context: req.context, statements: req.statements }
     }
 
-    const slot_name = name({
-        prefix: store_prefix.bytes,
-        index: req.index
-    })
+    const slot_name = name({ prefix: store_prefix.bytes, index: req.index })
 
-    const ch_slot = field({
-        state: req.context,
-        target: req.changes,
-        name: slot_name
-    })
+    const ch_slot = field({ state: req.context, target: req.changes, name: slot_name })
 
     const init_mod = identifier({
         state: ch_slot.state,
-        name: name({
-            prefix: initial_prefix.bytes,
-            index: req.index
-        })
+        name: name({ prefix: initial_prefix.bytes, index: req.index })
     })
 
     const out_t = field({
@@ -110,20 +87,11 @@ function stageOneSlot(req: {
         arguments: [out_t.id]
     }))
 
-    const box_id = identifier({
-        state: create_call.state,
-        name: "zx_boxed"
-    })
+    const box_id = identifier({ state: create_call.state, name: "zx_boxed" })
 
-    const box_deref = dereference({
-        state: box_id.state,
-        value: box_id.id
-    })
+    const box_deref = dereference({ state: box_id.state, value: box_id.id })
 
-    const val_id = identifier({
-        state: box_deref.state,
-        name: "zx_v"
-    })
+    const val_id = identifier({ state: box_deref.state, name: "zx_v" })
 
     const req_slot = field({
         state: val_id.state,
@@ -141,17 +109,8 @@ function stageOneSlot(req: {
         mutable: false
     })
 
-    const s1 = assignment({
-        state: s0,
-        target: box_deref.id,
-        value: val_id.id
-    })
-
-    const s2 = assignment({
-        state: s1,
-        target: req_slot.id,
-        value: box_id.id
-    })
+    const s1 = assignment({ state: s0, target: box_deref.id, value: val_id.id })
+    const s2 = assignment({ state: s1, target: req_slot.id, value: box_id.id })
 
     const next_ctx = markSlotTouched({
         context: req_slot.state,
@@ -164,10 +123,7 @@ function stageOneSlot(req: {
     return {
         context: next_ctx.ctx,
         statements: branch({
-            scope: {
-                ...scope,
-                state: next_ctx.stmts
-            },
+            scope: { ...scope, state: next_ctx.stmts },
             condition: ch_slot.id,
             capture: "zx_v"
         })
@@ -180,46 +136,22 @@ function markSlotTouched(req: {
     index: u64,
     roots: u32[],
     root_count: u64
-}): {
-    ctx: Context,
-    stmts: Statements
-} {
+}): { ctx: Context, stmts: Statements } {
     if (req.root_count <= 1) {
-        return {
-            ctx: req.context,
-            stmts: req.statements
-        }
+        return { ctx: req.context, stmts: req.statements }
     }
 
     const root_idx: u64 = req.index < req.roots.length ? req.roots[req.index] : 0
 
-    const idx_lit = integer({
-        state: req.context,
-        value: root_idx
-    })
+    const idx_lit = integer({ state: req.context, value: root_idx })
+    const t_id = identifier({ state: idx_lit.state, name: "zx_touched" })
 
-    const t_id = identifier({
-        state: idx_lit.state,
-        name: "zx_touched"
-    })
+    const t_at = subscript({ state: t_id.state, target: t_id.id, index: idx_lit.id })
 
-    const t_at = subscript({
-        state: t_id.state,
-        target: t_id.id,
-        index: idx_lit.id
-    })
-
-    const yes = boolean({
-        state: t_at.state,
-        value: true
-    })
+    const yes = boolean({ state: t_at.state, value: true })
 
     return {
         ctx: yes.state,
-        stmts: assignment({
-            state: req.statements,
-            target: t_at.id,
-            value: yes.id
-        })
+        stmts: assignment({ state: req.statements, target: t_at.id, value: yes.id })
     }
 }

@@ -52,11 +52,7 @@ export default function (in: Input): Output {
         comptime_parameter: false
     })
 
-    const header = object({
-        state: value.state,
-        first,
-        count: 2
-    })
+    const header = object({ state: value.state, first, count: 2 })
 
     const sent = reply({
         state: {
@@ -72,9 +68,6 @@ export default function (in: Input): Output {
 
     return {
         ...sent.state,
-        statements: result({
-            state: sent.state.statements,
-            value: sent.id
-        })
+        statements: result({ state: sent.state.statements, value: sent.id })
     }
 }

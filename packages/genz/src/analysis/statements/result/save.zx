@@ -15,16 +15,10 @@ export default function (in: Input): Output {
         return in
     }
 
-    const fresh_name = fresh({
-        serial: in.context.serial,
-        prefix: output_prefix
-    })
+    const fresh_name = fresh({ serial: in.context.serial, prefix: output_prefix })
 
     const reference = identifier({
-        state: {
-            ...in.context,
-            serial: fresh_name.serial
-        },
+        state: { ...in.context, serial: fresh_name.serial },
         name: fresh_name.name
     })
 

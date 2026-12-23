@@ -1,7 +1,8 @@
-import { assign, shift_right } from "./const"
+import { assign, colon, shift_right } from "./const"
 import { access_dot, comma, greater, indent_width, less } from "./const"
 import { keyword_case, keyword_default, no_operator, open_call } from "./const"
 import { condition_bullet, open_list, pipeline, print_width } from "./const"
+import { LayoutMode } from "./model"
 import operatorPriority from "./operator"
 import segmentWidth from "./segment_width"
 import shouldWrap from "./should_wrap"
@@ -31,6 +32,7 @@ export default function (in: Input): Output {
         previous_priority: no_operator,
         pending: false,
         column: in.graph.input.level * indent_width + in.graph.input.prefix,
+        collapse_until: 0,
         table_open,
         table_columns: 0,
         table_pad_width: 0,
@@ -107,28 +109,23 @@ export default function (in: Input): Output {
                     current.index += 1
                 }
             } else {
-                const after_open =
-                    (
-                        - layout
-                        - and parent.is_not_null
-                        - and parent + 1 == current.index
-                        - and current.plan.wraps[parent]
-                    )
+                const mode = match {
+                    layout && parent.is_not_null => current.plan.wraps[parent],
+                    _ => LayoutMode.Keep
+                }
+                const attached = mode == LayoutMode.Attach
+                const wrapped = mode == LayoutMode.Wrap
+                const after_open = wrapped && parent.is_not_null &&
+                    parent + 1 == current.index
                 const previous_separator =
                     current.index.is_not_zero &&
                     (
                         graph.input.tokens[current.index - 1].text == comma ||
                             graph.input.tokens[current.index - 1].separator
                     )
-                const after_comma =
-                    (
-                        - layout
-                        - and previous_separator
-                        - and parent.is_not_null
-                        - and current.plan.wraps[parent]
-                    )
-                const before_close =
-                    layout && closing && current.plan.wraps[partner]
+                const after_comma = wrapped && previous_separator
+                const before_close = layout && closing &&
+                    current.plan.wraps[partner] == LayoutMode.Wrap
                 const joined_assign =
                     token.text == assign && graph.gaps[current.index].is_zero
                 const previous_operator =
@@ -198,7 +195,19 @@ export default function (in: Input): Output {
                         - or bullet
                     )
                 const inline_comment = token.comment && !token.newline && !after_open
-                const line = token.newline || (needed && !inline_comment)
+                const flat = current.index <= current.collapse_until &&
+                    current.index.is_positive
+                const requested = token.newline || (needed && !inline_comment)
+                const return_width = match {
+                    !layout || !token.newline => 0,
+                    current.index.is_zero => 0,
+                    graph.input.tokens[current.index - 1].text != colon => 0,
+                    graph.input.tokens[current.index - 1].gap.is_not_zero => 0,
+                    _ => graph.trailers[current.index - 1] - colon.length
+                }
+                const join_return = return_width.is_positive && return_width <= budget
+                const join = flat || attached || join_return
+                const line = !join && requested
                 const selection =
                     parent.is_not_null &&
                     (token.text == keyword_case || token.text == keyword_default)
@@ -249,26 +258,40 @@ export default function (in: Input): Output {
                 current.continuations =
                     current.continuations.push(current.continuation).value
 
-                const wrap = shouldWrap({
+                const gap = line ? 0 : graph.gaps[current.index]
+                const decision = shouldWrap({
                     graph,
                     index: current.index,
-                    column: current.column,
+                    column: current.column + gap,
                     limit,
-                    layout
+                    layout: layout && !flat
                 })
 
-                if (wrap) {
-                    current.plan.wraps[current.index] = true
+                const apply = decision == LayoutMode.Wrap || decision == LayoutMode.Attach
+
+                if (apply) {
+                    current.plan.wraps[current.index] = decision
+                } else if (decision == LayoutMode.Collapse && partner.is_not_null) {
+                    current.collapse_until = partner
                 }
 
                 const valid_index = current.index.is_zero && graph.input.prefix.is_zero
 
-                const condition_4 = (
-                    - line
-                    - or (valid_index)
-                )
+                const trailing = flat && token.text == comma &&
+                    graph.partners[next] == parent
 
-                if (condition_4) {
+                const replace = token.newline || trailing || gap != token.gap
+
+                if (join && replace) {
+                    current.breaks = current.breaks.push({
+                        index: current.index,
+                        level: current.level,
+                        count: trailing ? 0 : gap,
+                        remove: trailing,
+                        newline: false,
+                        replace: true
+                    }).value
+                } else if (line || valid_index) {
                     current.breaks = current.breaks.push({
                         index: current.index,
                         level: current.level,
@@ -278,7 +301,10 @@ export default function (in: Input): Output {
                     }).value
                 }
 
-                current.column += token.text.length + (line ? 0 : token.gap)
+                if (!trailing) {
+                    current.column += token.text.length + gap
+                }
+
                 current.pending = needed && inline_comment
 
                 const angle =

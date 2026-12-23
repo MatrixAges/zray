@@ -73,11 +73,7 @@ export default function (in: Input): Output {
                 ImportKind.Function => 1,
                 _ => 2
             },
-            text: encoding.sliceBytes(
-                source,
-                item.path.start + 1,
-                item.path.end - 1
-            )
+            text: encoding.sliceBytes(source, item.path.start + 1, item.path.end - 1)
         }
     }
 
@@ -92,8 +88,5 @@ export default function (in: Input): Output {
         return {}
     }
 
-    return {
-        span,
-        text: encoding.sliceBytes(source, span.start, span.end)
-    }
+    return { span, text: encoding.sliceBytes(source, span.start, span.end) }
 }

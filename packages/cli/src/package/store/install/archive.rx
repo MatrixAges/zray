@@ -8,10 +8,7 @@
     <If on={$in.result.archive.is_not_null}>
         <Call
             fn="nonce"
-            in={[
-                $in.nonce,
-                $in.index
-            ]}
+            in={[$in.nonce, $in.index]}
         />
 
         <Call
@@ -30,9 +27,7 @@
 
         <Call
             fn="../cache/record_staging"
-            in={{
-                path: ""
-            }}
+            in={{ path: "" }}
         />
 
         <Call fn="cache_error" in={$ctx.materialize_archive.status} />
@@ -49,22 +44,14 @@
             />
 
             <Return
-                value={{
-                    ...$in,
-                    index: $in.index + 1,
-                    result: $ctx.resume
-                }}
+                value={{ ...$in, index: $in.index + 1, result: $ctx.resume }}
             />
         </If>
 
         <Return
             value={{
                 ...$in,
-                result: {
-                    ...$in.result,
-                    archive: null,
-                    error_name: $ctx.cache_error
-                }
+                result: { ...$in.result, archive: null, error_name: $ctx.cache_error }
             }}
         />
     </If>

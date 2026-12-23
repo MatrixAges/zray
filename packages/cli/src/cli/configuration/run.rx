@@ -6,10 +6,7 @@
 
     <Call
         fn="resolve_layout"
-        in={{
-            explicit_kind: $in.explicit_kind,
-            input_path: $in.input_path
-        }}
+        in={{ explicit_kind: $in.explicit_kind, input_path: $in.input_path }}
     />
 
     <If on={$ctx.resolve_layout == IO.Layout.Unknown}>
@@ -26,28 +23,19 @@
 
     <Call
         fn="../lint/ops.readInput"
-        in={[
-            $in.path,
-            $ctx.maximum_bytes
-        ]}
+        in={[$in.path, $ctx.maximum_bytes]}
     />
 
     <If on={$ctx.readInput.bytes.is_null}>
         <Return
-            value={{
-                valid: false,
-                error_name: $ctx.readInput.error_name
-            }}
+            value={{ valid: false, error_name: $ctx.readInput.error_name }}
         />
 
         <Else>
             <If on={$ctx.resolve_layout == IO.Layout.Manifest}>
                 <Call
                     module="format_manifest"
-                    in={[
-                        $ctx.readInput.bytes,
-                        $in.path
-                    ]}
+                    in={[$ctx.readInput.bytes, $in.path]}
                 />
 
                 <If on={$ctx.format_manifest.bytes.is_null}>
@@ -83,18 +71,12 @@
 
             <Call
                 module="validate"
-                in={[
-                    $ctx.decodeUtf8,
-                    $ctx.resolve_layout
-                ]}
+                in={[$ctx.decodeUtf8, $ctx.resolve_layout]}
             />
 
             <If on={$ctx.validate.is_not_null}>
                 <Return
-                    value={{
-                        valid: false,
-                        error_name: $ctx.validate
-                    }}
+                    value={{ valid: false, error_name: $ctx.validate }}
                 />
             </If>
 
@@ -110,9 +92,7 @@
                 </If>
 
                 <Return
-                    value={{
-                        valid: true
-                    }}
+                    value={{ valid: true }}
                 />
             </If>
 

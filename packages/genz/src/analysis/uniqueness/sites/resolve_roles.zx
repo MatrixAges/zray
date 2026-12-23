@@ -2,21 +2,14 @@ import { Role } from "../order"
 
 import type { Input as Source, Trace } from "./model"
 
-export type Input = {
-    source: Source,
-    trace: Trace
-}
+export type Input = { source: Source, trace: Trace }
 
 export type Output = Role[]
 
 export default function (in: Input): Output {
     const roles: Role[] = []
 
-    return loop({
-        roles,
-        role: Role.argument,
-        index: 0
-    }, {
+    return loop({ roles, role: Role.argument, index: 0 }, {
         while: current => current.index < in.trace.sites.length,
         next: current => {
             const site = in.trace.sites[current.index]

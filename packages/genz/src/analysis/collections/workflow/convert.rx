@@ -7,12 +7,7 @@
         <Call
             fn="../result/tuple_range"
             in={{
-                conversion: {
-                    ...$in.conversion,
-                    resources: {
-                        state: $in.emit
-                    }
-                },
+                conversion: { ...$in.conversion, resources: { state: $in.emit } },
                 id: $in.result_type
             }}
         />
@@ -23,23 +18,14 @@
             module="../result/execute"
             in={{
                 emit: $in.emit,
-                source: {
-                    value: $in.result,
-                    bases: $ctx.emitOrigin
-                },
+                source: { value: $in.result, bases: $ctx.emitOrigin },
                 preparation: $ctx.tuple_range
             }}
         />
 
         <Call
             fn="append_spans"
-            in={[
-                $in.spans,
-                [
-                    $ctx.execute.binding,
-                    $ctx.execute.body
-                ]
-            ]}
+            in={[$in.spans, [$ctx.execute.binding, $ctx.execute.body]]}
         />
 
         <Return
@@ -52,10 +38,6 @@
     </If>
 
     <Return
-        value={{
-            emit: $in.emit,
-            root: $in.result,
-            spans: $in.spans
-        }}
+        value={{ emit: $in.emit, root: $in.result, spans: $in.spans }}
     />
 </Module>

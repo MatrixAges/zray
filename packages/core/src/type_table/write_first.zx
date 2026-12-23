@@ -4,9 +4,7 @@ import type { Input as Rebase } from "./rebase"
 
 export type Offsets = Rebase.Pick("children", "fields", "names")
 
-export type Input = Rebase.Omit("children", "fields", "names") & {
-    offsets?: Offsets
-}
+export type Input = Rebase.Omit("children", "fields", "names") & { offsets?: Offsets }
 
 export type Output = u32[]
 
@@ -19,11 +17,7 @@ export default function (in: Input): Output {
         const shifted = children.is_not_zero || fields.is_not_zero || names.is_not_zero
 
         if (shifted) {
-            return rebase({
-                kinds,
-                first,
-                ...offsets
-            })
+            return rebase({ kinds, first, ...offsets })
         }
     }
 

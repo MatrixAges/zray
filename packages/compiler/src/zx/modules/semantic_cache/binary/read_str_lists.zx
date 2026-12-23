@@ -5,10 +5,7 @@ import type { Stream } from "./model"
 
 export type Input = Stream
 
-export type Output = {
-    stream: Stream,
-    values: string[][]
-}
+export type Output = { stream: Stream, values: string[][] }
 
 export default function (in: Input): Output {
     const empty: string[][] = []
@@ -19,20 +16,10 @@ export default function (in: Input): Output {
         count_res.stream.metadata.length - count_res.stream.meta_pos
 
     if (!count_res.stream.valid || count * 4 > remaining_meta) {
-        return {
-            stream: {
-                ...count_res.stream,
-                valid: false
-            },
-            values: empty
-        }
+        return { stream: { ...count_res.stream, valid: false }, values: empty }
     }
 
-    return loop({
-        index: 0,
-        stream: count_res.stream,
-        items: empty
-    }, {
+    return loop({ index: 0, stream: count_res.stream, items: empty }, {
         while: state => state.stream.valid && state.index < count,
         next: state => {
             const next = readStrs(state.stream)

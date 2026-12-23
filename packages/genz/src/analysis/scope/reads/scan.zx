@@ -9,10 +9,7 @@ import type { Work as Input, Last as Output } from "./model"
 export default function (in: Input): Output {
     const { expressions, bindings, result, targets } = in.source
 
-    const last: Output = {
-        index: empty({}),
-        positions: []
-    }
+    const last: Output = { index: empty({}), positions: [] }
 
     if (targets.is_not_null && in.unique_targets.is_zero) {
         return last
@@ -64,32 +61,19 @@ export default function (in: Input): Output {
                         const symbol = expressions.lhs[index]
 
                         if (targets.is_null || hasTarget(targets, symbol)) {
-                            state.last = record({
-                                last: state.last,
-                                symbol,
-                                position
-                            })
+                            state.last = record({ last: state.last, symbol, position })
                         }
                     } else if (kind == ExpressionKind.Task) {
                         const first: u64 = expressions.lhs[index] + 1
                         const count: u64 = expressions.rhs[index]
 
-                        state.last = loop({
-                            last: state.last,
-                            pos: first
-                        }, {
+                        state.last = loop({ last: state.last, pos: first }, {
                             while: s => s.pos < first + count,
                             next: s => {
                                 const symbol = expressions.extra[s.pos]
 
-                                if (
-                                    targets.is_null || hasTarget(targets, symbol)
-                                ) {
-                                    s.last = record({
-                                        last: s.last,
-                                        symbol,
-                                        position
-                                    })
+                                if (targets.is_null || hasTarget(targets, symbol)) {
+                                    s.last = record({ last: s.last, symbol, position })
                                 }
 
                                 s.pos += 1

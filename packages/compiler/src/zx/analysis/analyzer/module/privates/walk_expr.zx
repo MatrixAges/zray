@@ -51,10 +51,7 @@ export default function (in: Input): Output {
                 seen: in.seen,
                 callee_id: node.first
             }),
-            _ => {
-                seen: in.seen,
-                diagnostic: empty_diag
-            }
+            _ => { seen: in.seen, diagnostic: empty_diag }
         }
 
         const next_we = pushExtra({
@@ -126,10 +123,7 @@ export default function (in: Input): Output {
     }
 
     if (node.kind == ExprKind.Object) {
-        const next_we = loop({
-            pos: 0,
-            we: in.work_exprs
-        }, {
+        const next_we = loop({ pos: 0, we: in.work_exprs }, {
             while: a => a.pos < node.count,
             next: a => {
                 const fid: u64 = expressions.extra_data[node.head + a.pos]
@@ -149,10 +143,7 @@ export default function (in: Input): Output {
     }
 
     if (node.kind == ExprKind.Template) {
-        const next_we = loop({
-            pos: 0,
-            we: in.work_exprs
-        }, {
+        const next_we = loop({ pos: 0, we: in.work_exprs }, {
             while: a => a.pos < node.count,
             next: a => {
                 const pid: u64 = expressions.extra_data[node.head + a.pos]
@@ -183,10 +174,7 @@ export default function (in: Input): Output {
 
         const with_fb = node.flag ? with_subj.push(node.second).value : with_subj
 
-        const next_we = loop({
-            pos: 0,
-            we: with_fb
-        }, {
+        const next_we = loop({ pos: 0, we: with_fb }, {
             while: a => a.pos < node.count,
             next: a => {
                 const aid: u64 = expressions.extra_data[node.head + a.pos]

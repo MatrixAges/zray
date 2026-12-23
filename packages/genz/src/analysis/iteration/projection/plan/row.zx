@@ -9,10 +9,7 @@ import { Operation, Requirement } from "../model"
 
 import type { Input as Source, Row as Output } from "../model"
 
-export type Input = {
-    source: Source,
-    id: u32
-}
+export type Input = { source: Source, id: u32 }
 
 export default function (in: Input): Output {
     const source = in.source
@@ -41,10 +38,7 @@ export default function (in: Input): Output {
                 .field_names[
                     source.types.first[parent_type] + member
                 ].bytes,
-            _ => integer({
-                output: [],
-                value: member
-            })
+            _ => integer({ output: [], value: member })
         }
 
         const buffered = source.inline_lists && kind(

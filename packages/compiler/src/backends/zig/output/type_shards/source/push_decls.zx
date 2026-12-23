@@ -20,11 +20,7 @@ export default function (in: Input): Output {
 
     const { exprs, decls, stmts, shadows } = in.work
 
-    return loop({
-        row: first,
-        decls,
-        shadows
-    }, {
+    return loop({ row: first, decls, shadows }, {
         while: state => state.row < end,
         next: state => {
             const tag = in.ast.declarations.tags[state.row]

@@ -10,11 +10,7 @@
             refined: bool,
             require_pending: bool
         }}
-        out={{
-            state: G.State,
-            value: u32,
-            reject?: G.Reject
-        }}
+        out={{ state: G.State, value: u32, reject?: G.Reject }}
     />
 
     <If on={$in.refined}>
@@ -52,19 +48,13 @@
             />
 
             <Return
-                value={{
-                    state: $ctx.push_use,
-                    value: $ctx.optional.value
-                }}
+                value={{ state: $ctx.push_use, value: $ctx.optional.value }}
             />
         </If>
 
         <Call
             fn="guard_push"
-            in={[
-                $ctx.optional.state,
-                $in.value
-            ]}
+            in={[$ctx.optional.state, $in.value]}
         />
 
         <Call
@@ -77,26 +67,16 @@
         />
 
         <Return
-            value={{
-                state: $ctx.push_use,
-                value: $ctx.guard_push.id
-            }}
+            value={{ state: $ctx.push_use, value: $ctx.guard_push.id }}
         />
     </If>
 
     <Call
         fn="push_use"
-        in={{
-            state: $in.state,
-            value: $in.value,
-            emit: $in.require_pending
-        }}
+        in={{ state: $in.state, value: $in.value, emit: $in.require_pending }}
     />
 
     <Return
-        value={{
-            state: $ctx.push_use,
-            value: $in.value
-        }}
+        value={{ state: $ctx.push_use, value: $in.value }}
     />
 </Module>

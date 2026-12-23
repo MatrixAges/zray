@@ -13,10 +13,7 @@ export default function (in: Input): Output {
     const { pairs, problem } = mapping(in)
 
     if (problem.is_not_null) {
-        return [
-            empty_text,
-            problem
-        ]
+        return [empty_text, problem]
     }
 
     if (pairs.length == mapping_size) {
@@ -25,10 +22,10 @@ export default function (in: Input): Output {
             id: pairs[0]
         })
 
-        if (field({
-            mapping: Mapping.Export,
-            key: (key.scalar ?? empty_text)
-        }) == Field.Module) {
+        if (
+            field({ mapping: Mapping.Export, key: (key.scalar ?? empty_text) }) ==
+                Field.Module
+        ) {
             return text({
                 document,
                 node: nodeAt({
@@ -39,11 +36,5 @@ export default function (in: Input): Output {
         }
     }
 
-    return [
-        empty_text,
-        issue([
-            node,
-            bad_export_module
-        ])
-    ]
+    return [empty_text, issue([node, bad_export_module])]
 }

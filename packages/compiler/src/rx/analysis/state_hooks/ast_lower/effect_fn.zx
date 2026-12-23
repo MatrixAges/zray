@@ -28,11 +28,7 @@ export type Input = {
     analyzed: Analyzed
 }
 
-export type Output = {
-    pool: AtomPool,
-    program: Program,
-    keep_privs: bool[]
-}
+export type Output = { pool: AtomPool, program: Program, keep_privs: bool[] }
 
 export default function (in: Input): Output {
     const { hooks, orig_program, analyzed } = in
@@ -191,10 +187,7 @@ function buildCombinedBody(req: {
             if (node.kind == ExprKind.StateBlock) {
                 const blk = orig_program.blocks.blocks[node.first]
 
-                st.stmts = loop({
-                    k: 0,
-                    arr: st.stmts
-                }, {
+                st.stmts = loop({ k: 0, arr: st.stmts }, {
                     while: c => c.k < blk.count,
                     next: c => {
                         const si: u64 = orig_program.blocks.extra_data[blk.head + c.k]
@@ -251,15 +244,8 @@ function buildCombinedBody(req: {
     }
 }
 
-function remapEmitStmtIndex(
-    emits: EmitCall[],
-    old_idx: u64,
-    new_idx: u64
-): EmitCall[] {
-    return loop({
-        pos: 0,
-        out: copy(emits)
-    }, {
+function remapEmitStmtIndex(emits: EmitCall[], old_idx: u64, new_idx: u64): EmitCall[] {
+    return loop({ pos: 0, out: copy(emits) }, {
         while: st => st.pos < st.out.length,
         next: st => {
             if (st.out[st.pos].stmt_idx == old_idx) {
@@ -275,15 +261,8 @@ function remapEmitStmtIndex(
     })
 }
 
-function remapStmtIndex(
-    writes: WriteCall[],
-    old_idx: u64,
-    new_idx: u64
-): WriteCall[] {
-    return loop({
-        pos: 0,
-        out: copy(writes)
-    }, {
+function remapStmtIndex(writes: WriteCall[], old_idx: u64, new_idx: u64): WriteCall[] {
+    return loop({ pos: 0, out: copy(writes) }, {
         while: st => st.pos < st.out.length,
         next: st => {
             if (st.out[st.pos].stmt_idx == old_idx) {

@@ -47,10 +47,7 @@ export default function (in: Input): Output {
 
     const empty: ShortcutIssue[] = []
 
-    return loop({
-        pos: 1,
-        issues: empty
-    }, {
+    return loop({ pos: 1, issues: empty }, {
         while: state => state.pos < node.count,
         next: state => {
             const issue = nestedTarget(in, state.pos, base_text)
@@ -65,11 +62,7 @@ export default function (in: Input): Output {
     })
 }
 
-function nestedTarget(
-    req: Input,
-    field_pos: u64,
-    base_text: u8[]
-): ShortcutIssue? {
+function nestedTarget(req: Input, field_pos: u64, base_text: u8[]): ShortcutIssue? {
     const exprs = req.body.expressions
     const node = exprs.nodes[req.row]
     const f = exprs.fields[exprs.extra_data[node.head + field_pos]]
@@ -120,10 +113,7 @@ function nestedTarget(
     }
 
     return {
-        span: {
-            start: f.name.start,
-            end: inner.span.end
-        },
+        span: { start: f.name.start, end: inner.span.end },
         message:
             "use dot-path object spread ({ ...base, field.sub: value }) instead of nested object spread"
     }
@@ -135,18 +125,11 @@ function hasExtraSpread(exprs: ExprTree, obj: ExprNode): bool {
         .some(fid => exprs.fields[fid].spread)
 }
 
-function hasSiblingConflict(
-    req: Input,
-    field_pos: u64,
-    fname: u8[]
-): bool {
+function hasSiblingConflict(req: Input, field_pos: u64, fname: u8[]): bool {
     const exprs = req.body.expressions
     const node = exprs.nodes[req.row]
 
-    return loop({
-        pos: 1,
-        conflict: false
-    }, {
+    return loop({ pos: 1, conflict: false }, {
         while: state => !state.conflict && state.pos < node.count,
         next: state => {
             if (state.pos != field_pos) {
@@ -167,11 +150,7 @@ function hasSiblingConflict(
 }
 
 function isPurePath(exprs: ExprTree, row: u64): bool {
-    return loop({
-        cur: row,
-        ok: true,
-        done: false
-    }, {
+    return loop({ cur: row, ok: true, done: false }, {
         while: state => !state.done && state.ok,
         next: state => {
             if (state.cur >= exprs.nodes.length) {
@@ -199,10 +178,7 @@ function normalizedSpan(source: u8[], span: Span): u8[] {
         return empty
     }
 
-    return loop({
-        pos: span.start,
-        out: empty
-    }, {
+    return loop({ pos: span.start, out: empty }, {
         while: state => state.pos < span.end,
         next: state => {
             const b = source[state.pos]

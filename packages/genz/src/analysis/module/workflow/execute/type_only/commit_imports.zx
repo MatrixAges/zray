@@ -7,19 +7,13 @@ import type { Output as ImportsOutput } from "@/analysis/imports/model"
 import type { AstState } from "@/ast/builder/state"
 import type { PreludeState } from "./workflow"
 
-export type Input = {
-    ast: AstState,
-    imports: ImportsOutput
-}
+export type Input = { ast: AstState, imports: ImportsOutput }
 
 export type Output = PreludeState
 
 export default function (in: Input): Output {
     if (!in.imports.valid) {
-        return {
-            ast: in.ast,
-            valid: false
-        }
+        return { ast: in.ast, valid: false }
     }
 
     const with_expr = commitExpressionRows({
@@ -33,8 +27,5 @@ export default function (in: Input): Output {
         constants: in.imports.declarations
     })
 
-    return {
-        ast: with_decl,
-        valid: true
-    }
+    return { ast: with_decl, valid: true }
 }

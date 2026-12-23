@@ -16,18 +16,12 @@ export type Input = {
     owned_name?: bool
 }
 
-export type Output = {
-    emit: EmitState,
-    value: u32
-}
+export type Output = { emit: EmitState, value: u32 }
 
 export default function (in: Input): Output {
     const root = in.emit.log.expr_count
 
-    const rows = field({
-        target: in.target,
-        name: in.name
-    })
+    const rows = field({ target: in.target, name: in.name })
 
     const columns = accessColumns({
         rows: {
@@ -47,16 +41,9 @@ export default function (in: Input): Output {
     const published = emitPublish({
         state: in.emit,
         publication: {
-            expression: {
-                source: columns.rows,
-                forms: columns.forms,
-                ownership
-            }
+            expression: { source: columns.rows, forms: columns.forms, ownership }
         }
     })
 
-    return {
-        emit: published.state,
-        value: root
-    }
+    return { emit: published.state, value: root }
 }

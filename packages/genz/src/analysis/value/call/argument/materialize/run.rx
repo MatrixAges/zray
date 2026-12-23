@@ -34,10 +34,7 @@
 
                 <Call
                     module="observe"
-                    in={{
-                        emit: $in.source.emit,
-                        cursor: $ctx.open_observation
-                    }}
+                    in={{ emit: $in.source.emit, cursor: $ctx.open_observation }}
                 />
 
                 <Return value={$ctx.observe} />
@@ -62,18 +59,12 @@
                         <Case value={Route.Output.Tuple}>
                             <Call
                                 fn="open_tuple"
-                                in={$ctx.source.pick(
-                                    "type_id",
-                                    "items"
-                                )}
+                                in={$ctx.source.pick("type_id", "items")}
                             />
 
                             <Call
                                 module="prepare_tuple"
-                                in={{
-                                    emit: $in.source.emit,
-                                    cursor: $ctx.open_tuple
-                                }}
+                                in={{ emit: $in.source.emit, cursor: $ctx.open_tuple }}
                             />
 
                             <Return value={$ctx.prepare_tuple} />
@@ -95,10 +86,7 @@
                             <Return
                                 value={{
                                     emit: $in.source.emit,
-                                    expression: {
-                                        id: $ctx.source.id,
-                                        layout: false
-                                    },
+                                    expression: { id: $ctx.source.id, layout: false },
                                     pending: {
                                         existing: $ctx.source.pick(
                                             "type_id",

@@ -13,15 +13,9 @@ import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Node, State } from "@/ast/context"
 import type { Unary } from "./operator"
 
-export type Input = Unary.Omit("operand") & {
-    emit: EmitState,
-    value: u32
-}
+export type Input = Unary.Omit("operand") & { emit: EmitState, value: u32 }
 
-export type Output = {
-    emit: EmitState,
-    value: u32
-}
+export type Output = { emit: EmitState, value: u32 }
 
 export default function (in: Input): Output {
     if (in.operator == UnaryOperator.FloatTryInt) {
@@ -38,10 +32,7 @@ export default function (in: Input): Output {
 
         const src_id: Node = match {
             is_signed => buildSignedUnsignedCast(start, in.operand_type, in.value),
-            _ => {
-                state: start,
-                id: in.value
-            }
+            _ => { state: start, id: in.value }
         }
 
         const trunc = builtin({
@@ -53,10 +44,7 @@ export default function (in: Input): Output {
         const cast = builtin({
             state: trunc.state,
             name: ExpressionsBuiltinName.As,
-            arguments: [
-                in.type_expr,
-                trunc.id
-            ]
+            arguments: [in.type_expr, trunc.id]
         })
 
         requireAllocation(cast.state.valid)
@@ -72,10 +60,7 @@ export default function (in: Input): Output {
             }
         })
 
-        return {
-            emit: published.state,
-            value: cast.id
-        }
+        return { emit: published.state, value: cast.id }
     }
 
     const missing_builtin: ExpressionsBuiltinName? = null
@@ -114,10 +99,7 @@ export default function (in: Input): Output {
         const cast = builtin({
             state: inner.state,
             name: ExpressionsBuiltinName.As,
-            arguments: [
-                in.type_expr,
-                inner.id
-            ]
+            arguments: [in.type_expr, inner.id]
         })
 
         requireAllocation(cast.state.valid)
@@ -133,10 +115,7 @@ export default function (in: Input): Output {
             }
         })
 
-        return {
-            emit: published.state,
-            value: cast.id
-        }
+        return { emit: published.state, value: cast.id }
     }
 
     const is_math_unary = match in.operator {
@@ -156,10 +135,7 @@ export default function (in: Input): Output {
         const callee = importPath({
             state: initialize(origin),
             module: "std",
-            path: [
-                "math",
-                fn_name
-            ]
+            path: ["math", fn_name]
         })
 
         const invoked = call({
@@ -182,10 +158,7 @@ export default function (in: Input): Output {
             }
         })
 
-        return {
-            emit: published.state,
-            value: invoked.id
-        }
+        return { emit: published.state, value: invoked.id }
     }
 
     const missing_prim: ExpressionsPrimitive? = null
@@ -204,24 +177,15 @@ export default function (in: Input): Output {
         const callee = importPath({
             state: initialize(origin),
             module: "std",
-            path: [
-                "math",
-                "cast"
-            ]
+            path: ["math", "cast"]
         })
 
-        const target_type = primitive({
-            state: callee.state,
-            value: try_prim
-        })
+        const target_type = primitive({ state: callee.state, value: try_prim })
 
         const invoked = call({
             state: target_type.state,
             callee: callee.id,
-            arguments: [
-                target_type.id,
-                in.value
-            ],
+            arguments: [target_type.id, in.value],
             fallible: false
         })
 
@@ -238,10 +202,7 @@ export default function (in: Input): Output {
             }
         })
 
-        return {
-            emit: published.state,
-            value: invoked.id
-        }
+        return { emit: published.state, value: invoked.id }
     }
 
     const trim_fn = match in.operator {
@@ -253,39 +214,23 @@ export default function (in: Input): Output {
     const callee = importPath({
         state: initialize(origin),
         module: "std",
-        path: [
-            "mem",
-            trim_fn
-        ]
+        path: ["mem", trim_fn]
     })
 
-    const byte_type = primitive({
-        state: callee.state,
-        value: ExpressionsPrimitive.U8
-    })
+    const byte_type = primitive({ state: callee.state, value: ExpressionsPrimitive.U8 })
 
     const ws = importPath({
         state: byte_type.state,
         module: "std",
-        path: [
-            "ascii",
-            "whitespace"
-        ]
+        path: ["ascii", "whitespace"]
     })
 
-    const ws_ptr = address({
-        state: ws.state,
-        value: ws.id
-    })
+    const ws_ptr = address({ state: ws.state, value: ws.id })
 
     const invoked = call({
         state: ws_ptr.state,
         callee: callee.id,
-        arguments: [
-            byte_type.id,
-            in.value,
-            ws_ptr.id
-        ],
+        arguments: [byte_type.id, in.value, ws_ptr.id],
         fallible: false
     })
 
@@ -302,24 +247,14 @@ export default function (in: Input): Output {
         }
     })
 
-    return {
-        emit: published.state,
-        value: invoked.id
-    }
+    return { emit: published.state, value: invoked.id }
 }
 
-function buildSignedUnsignedCast(
-    start: State,
-    operand_type: u32,
-    value: u32
-): Node {
+function buildSignedUnsignedCast(start: State, operand_type: u32, value: u32): Node {
     const unsigned_prim =
         operand_type == scalar_i32 ? ExpressionsPrimitive.U32 : ExpressionsPrimitive.U64
 
-    const unsigned_ty = primitive({
-        state: start,
-        value: unsigned_prim
-    })
+    const unsigned_ty = primitive({ state: start, value: unsigned_prim })
 
     const bits = builtin({
         state: unsigned_ty.state,
@@ -330,9 +265,6 @@ function buildSignedUnsignedCast(
     return builtin({
         state: bits.state,
         name: ExpressionsBuiltinName.As,
-        arguments: [
-            unsigned_ty.id,
-            bits.id
-        ]
+        arguments: [unsigned_ty.id, bits.id]
     })
 }

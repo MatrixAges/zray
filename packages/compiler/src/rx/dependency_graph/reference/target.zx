@@ -9,10 +9,7 @@ import { Role, Target } from "./model"
 
 import type { Output } from "./model"
 
-export type Input = {
-    tag: Tag,
-    graph_only: bool
-}
+export type Input = { tag: Tag, graph_only: bool }
 
 export default function (in: Input): Output {
     const graph_only = in.graph_only
@@ -79,11 +76,7 @@ export default function (in: Input): Output {
             target: Target.State,
             fallback_target: Target.State
         },
-        Tag.Route => {
-            ...absent,
-            primary: service_attribute,
-            required: true
-        },
+        Tag.Route => { ...absent, primary: service_attribute, required: true },
         Tag.Provider => {
             ...absent,
             primary: "with",

@@ -78,26 +78,16 @@ export default function (in: Input): Output {
                 ExpressionsKind.NullValue,
                 ExpressionsKind.Tuple
             ],
-            offsets: [
-                0,
-                0,
-                0
-            ],
+            offsets: [0, 0, 0],
             builtin_name: match in.is_void {
                 true => [],
                 _ => [ExpressionsBuiltinName.As]
             },
             builtin_arguments: match in.is_void {
                 true => [],
-                _ => [[
-                    in.type_expr,
-                    in.value
-                ]]
+                _ => [[in.type_expr, in.value]]
             },
-            tuple: [[
-                base + 1,
-                base
-            ]]
+            tuple: [[base + 1, base]]
         },
         statements,
         root: base + 2,

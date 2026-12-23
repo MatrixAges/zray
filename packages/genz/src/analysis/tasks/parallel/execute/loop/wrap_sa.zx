@@ -16,10 +16,7 @@ export type Input = {
     loop_expr: u32
 }
 
-export type Output = {
-    emit: EmitState,
-    value: u32
-}
+export type Output = { emit: EmitState, value: u32 }
 
 export default function (in: Input): Output {
     const { eval, emit, buf_names, init_names, loop_expr } = in
@@ -47,15 +44,9 @@ export default function (in: Input): Output {
                 variables: out.variables,
                 ownership: AstPayloadOwnership.Owned
             },
-            effects: effects([
-                out.serial,
-                false
-            ])
+            effects: effects([out.serial, false])
         }
     })
 
-    return {
-        emit: published.state,
-        value: out.root
-    }
+    return { emit: published.state, value: out.root }
 }

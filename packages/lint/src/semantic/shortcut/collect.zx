@@ -7,6 +7,7 @@ import { Kind } from "core/type_table/model"
 
 import collectByteMagic from "./byte_magic"
 import collectLinearSearch from "./linear_search"
+import matchSubject from "./match_subject"
 import collectNarrowAppend from "./narrow_append"
 
 import type { Span } from "@/source"
@@ -16,15 +17,12 @@ import type { Input, Output } from "./model"
 export default function (in: Input): Output {
     const empty: ShortcutIssue[] = []
 
-    const base = loop({
-        index: 0,
-        issues: empty
-    }, {
+    const base = loop({ index: 0, issues: empty }, {
         while: state => state.index < in.expr_kinds.length,
         next: state => {
             const first = inspectTupleField(in, state.index)
             const second = inspectRedundantBoolBinary(in, state.index)
-            const third = inspectRedundantBoolConditional(in, state.index)
+            const third = inspectConditional(in, state.index)
 
             const issue = match {
                 first.is_not_null => first,
@@ -194,7 +192,7 @@ function inspectRedundantBoolBinary(req: Input, index: u64): ShortcutIssue? {
     }
 }
 
-function inspectRedundantBoolConditional(req: Input, index: u64): ShortcutIssue? {
+function inspectConditional(req: Input, index: u64): ShortcutIssue? {
     if (req.expr_kinds[index] != ExpressionKind.Conditional) {
         return null
     }
@@ -209,6 +207,12 @@ function inspectRedundantBoolConditional(req: Input, index: u64): ShortcutIssue?
 
     if (extra_pos + 1 >= req.expr_extra.length) {
         return null
+    }
+
+    const subject_issue = matchSubject({ req, row: index, span })
+
+    if (subject_issue.is_not_null) {
+        return subject_issue
     }
 
     const cond: u64 = req.expr_rhs[index]

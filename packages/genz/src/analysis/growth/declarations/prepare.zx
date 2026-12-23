@@ -33,85 +33,23 @@ export default function (in: Input): Output {
         name: t_name.bytes,
     })
 
-    const allocator = makeIdentifier({
-        state: element.state,
-        name: allocator_name.bytes,
-    })
+    const allocator = makeIdentifier({ state: element.state, name: allocator_name.bytes })
+    const items = makeIdentifier({ state: allocator.state, name: items_name.bytes })
+    const count = makeIdentifier({ state: items.state, name: count_name.bytes })
+    const minimum = makeIdentifier({ state: count.state, name: minimum_name.bytes })
+    const exact = makeIdentifier({ state: minimum.state, name: exact_name.bytes })
+    const frontier = makeIdentifier({ state: exact.state, name: frontier_name.bytes })
+    const size = makePrimitive({ state: frontier.state, value: P.Usize })
+    const type_type = makePrimitive({ state: size.state, value: P.Type })
+    const boolean = makePrimitive({ state: type_type.state, value: P.Bool })
+    const unit = makePrimitive({ state: boolean.state, value: P.Void })
+    const byte_type = makePrimitive({ state: unit.state, value: P.U8 })
 
-    const items = makeIdentifier({
-        state: allocator.state,
-        name: items_name.bytes,
-    })
-
-    const count = makeIdentifier({
-        state: items.state,
-        name: count_name.bytes,
-    })
-
-    const minimum = makeIdentifier({
-        state: count.state,
-        name: minimum_name.bytes,
-    })
-
-    const exact = makeIdentifier({
-        state: minimum.state,
-        name: exact_name.bytes,
-    })
-
-    const frontier = makeIdentifier({
-        state: exact.state,
-        name: frontier_name.bytes,
-    })
-
-    const size = makePrimitive({
-        state: frontier.state,
-        value: P.Usize,
-    })
-
-    const type_type = makePrimitive({
-        state: size.state,
-        value: P.Type,
-    })
-
-    const boolean = makePrimitive({
-        state: type_type.state,
-        value: P.Bool,
-    })
-
-    const unit = makePrimitive({
-        state: boolean.state,
-        value: P.Void,
-    })
-
-    const byte_type = makePrimitive({
-        state: unit.state,
-        value: P.U8
-    })
-
-    const zero = makeInteger({
-        state: byte_type.state,
-        value: 0,
-    })
-
-    const one = makeInteger({
-        state: zero.state,
-        value: 1,
-    })
-
-    const two = makeInteger({
-        state: one.state,
-        value: renewal_pair_size,
-    })
-
-    const yes = makeBoolean({
-        state: two.state,
-        value: true,
-    })
-
-    const no = makeBoolean({
-        state: yes.state,
-        value: false,
-    })
+    const zero = makeInteger({ state: byte_type.state, value: 0 })
+    const one = makeInteger({ state: zero.state, value: 1 })
+    const two = makeInteger({ state: one.state, value: renewal_pair_size })
+    const yes = makeBoolean({ state: two.state, value: true })
+    const no = makeBoolean({ state: yes.state, value: false })
 
     return {
         source: in,

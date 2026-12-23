@@ -3,10 +3,7 @@ import { collectOutputs } from "../lower"
 import type { BlockResult } from "../lower"
 import type { Program, Row, Result } from "./model"
 
-export type Input = {
-    program: Program,
-    executed: BlockResult
-}
+export type Input = { program: Program, executed: BlockResult }
 
 export type Output = Result
 
@@ -16,10 +13,7 @@ export default function (in: Input): Output {
     if (!executed.state.valid) {
         return {
             graph: null,
-            diagnostic: {
-                message: executed.state.message,
-                unsupported: true
-            }
+            diagnostic: { message: executed.state.message, unsupported: true }
         }
     }
 
@@ -34,28 +28,19 @@ export default function (in: Input): Output {
     if (!collected.state.valid) {
         return {
             graph: null,
-            diagnostic: {
-                message: collected.state.message,
-                unsupported: true
-            }
+            diagnostic: { message: collected.state.message, unsupported: true }
         }
     }
 
     const src = collected.state.builder.nodes
     const init_rows: Row[] = []
 
-    const rows = loop({
-        index: 0,
-        arr: init_rows
-    }, {
+    const rows = loop({ index: 0, arr: init_rows }, {
         while: s => s.index < src.length,
         next: s => {
             const entry = src[s.index]
 
-            s.arr = s.arr.push({
-                node: entry.node,
-                origin: entry.origin
-            }).value
+            s.arr = s.arr.push({ node: entry.node, origin: entry.origin }).value
             s.index += 1
         },
         return: s => s.arr

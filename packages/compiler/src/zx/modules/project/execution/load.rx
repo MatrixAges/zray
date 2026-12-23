@@ -6,19 +6,12 @@
     <If on={$in.admit.is_not_null}>
         <Call
             fn="../load/admit"
-            in={[
-                $in.admit.states,
-                $in.admit.row,
-                $in.admit.depth
-            ]}
+            in={[$in.admit.states, $in.admit.row, $in.admit.depth]}
         />
 
         <Call
             fn="load/initial_effect"
-            in={[
-                $ctx.admit,
-                $in.admit.row
-            ]}
+            in={[$ctx.admit, $in.admit.row]}
         />
 
         <Return value={$ctx.initial_effect} />
@@ -31,10 +24,6 @@
     </If>
 
     <Return
-        value={{
-            action: Walk.Action.Skip,
-            first: 0,
-            parents: []
-        }}
+        value={{ action: Walk.Action.Skip, first: 0, parents: [] }}
     />
 </Module>

@@ -1,10 +1,6 @@
 import type { Lookup as Slot } from "core/bytes/index"
 
-export type Lookup = Slot & {
-    count: u64,
-    widths: u16[],
-    width: u16
-}
+export type Lookup = Slot & { count: u64, widths: u16[], width: u16 }
 
 export enum Action {
     Atom,
@@ -14,31 +10,12 @@ export enum Action {
     Limit
 }
 
-export type Selection = {
-    action: Action,
-    position: u64,
-    capacity: u64
-}
+export type Selection = { action: Action, position: u64, capacity: u64 }
 
-export type Commit = Slot.Omit("buckets") & {
-    count: u64,
-    resized: bool,
-    position: u64
-}
+export type Commit = Slot.Omit("buckets") & { count: u64, resized: bool, position: u64 }
 
-export type CommitResult = {
-    buckets: u64[],
-    slot: u64,
-    value: u64
-}
+export type CommitResult = { buckets: u64[], slot: u64, value: u64 }
 
-export type Identity = {
-    name: string,
-    file: string
-}
+export type Identity = { name: string, file: string }
 
-export type Origin = {
-    count: u64,
-    file: string,
-    previous?: string
-}
+export type Origin = { count: u64, file: string, previous?: string }

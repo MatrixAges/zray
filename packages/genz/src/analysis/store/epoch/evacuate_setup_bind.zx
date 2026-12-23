@@ -56,12 +56,10 @@ export default function (in: Input): Output {
         mutable: false
     })
 
-    const st_ed = errdeferExpr(
-        {
-            state: { ...in.state, statements: s1 },
-            value: in.errdefer_reset
-        }
-    )
+    const st_ed = errdeferExpr({
+        state: { ...in.state, statements: s1 },
+        value: in.errdefer_reset
+    })
 
     const s2 = binding({
         state: st_ed.statements,
@@ -79,9 +77,7 @@ export default function (in: Input): Output {
         mutable: true
     })
 
-    const st_md = deferExpr(
-        { state: { ...st_ed, statements: s3 }, value: in.map_deinit }
-    )
+    const st_md = deferExpr({ state: { ...st_ed, statements: s3 }, value: in.map_deinit })
 
     const s4 = binding({
         state: st_md.statements,

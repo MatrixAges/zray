@@ -56,10 +56,7 @@ export default function (in: Input): Output {
     }
 
     if (node.kind == ExprKind.Throw) {
-        if (
-            in.frames.drafts.is_not_empty ||
-                in.state.local.draft_symbol.is_not_null
-        ) {
+        if (in.frames.drafts.is_not_empty || in.state.local.draft_symbol.is_not_null) {
             return {
                 ...in,
                 state.diagnostic: {
@@ -71,10 +68,7 @@ export default function (in: Input): Output {
             }
         }
 
-        if (isErrorLiteral({
-            source: in.source,
-            index: node.first
-        })) {
+        if (isErrorLiteral({ source: in.source, index: node.first })) {
             const lit = errorLiteral({
                 state: in.state,
                 source: in.source,
@@ -82,10 +76,7 @@ export default function (in: Input): Output {
             })
 
             if (lit.state.diagnostic.message.is_not_empty) {
-                return {
-                    ...in,
-                    state: lit.state
-                }
+                return { ...in, state: lit.state }
             }
 
             const thrown = throwExpr({
@@ -114,10 +105,7 @@ export default function (in: Input): Output {
                 condition: 0,
                 yes: 0,
                 pending_empty: null,
-                mark: {
-                    nonnull: 0,
-                    captures: 0
-                }
+                mark: { nonnull: 0, captures: 0 }
             }).value
         }
     }
@@ -126,19 +114,13 @@ export default function (in: Input): Output {
     const async_first = in.state.local.expressions.kinds.length
     const async_symbols = in.state.local.symbols.names.length
 
-    const mark = {
-        nonnull: 0,
-        captures: 0
-    }
+    const mark = { nonnull: 0, captures: 0 }
 
     const pipelines = in.context.pipelines
 
     const unary_expected = match {
         node.kind == ExprKind.Unary =>
-            payload({
-                types: in.state.types,
-                expected
-            }),
+            payload({ types: in.state.types, expected }),
         _ => null
     }
 

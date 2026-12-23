@@ -13,23 +13,14 @@ export type Input = {
     ti: u32
 }
 
-export type Output = {
-    state: State,
-    branch: HashCase
-}
+export type Output = { state: State, branch: HashCase }
 
 export default function (in: Input): Output {
     const syms = in.state.symbols
 
-    const av_id = identifier({
-        state: in.state.context,
-        name: "av"
-    })
+    const av_id = identifier({ state: in.state.context, name: "av" })
 
-    const bv_id = identifier({
-        state: av_id.state,
-        name: "bv"
-    })
+    const bv_id = identifier({ state: av_id.state, name: "bv" })
 
     const call_opt_eql = callId({
         state: {
@@ -38,18 +29,12 @@ export default function (in: Input): Output {
             valid: in.state.valid && bv_id.state.valid
         },
         name: "eqlAny",
-        arguments: [
-            av_id.id,
-            bv_id.id
-        ]
+        arguments: [av_id.id, bv_id.id]
     })
 
     const b_some_start = stmtPos(call_opt_eql.state)
 
-    const bs_c = result({
-        state: call_opt_eql.state.context,
-        value: call_opt_eql.id
-    })
+    const bs_c = result({ state: call_opt_eql.state.context, value: call_opt_eql.id })
 
     const s_bs: State = {
         ...call_opt_eql.state,
@@ -70,16 +55,9 @@ export default function (in: Input): Output {
         capture: "bv"
     })
 
-    const as_c2 = result({
-        state: s_as1.context,
-        value: syms.no
-    })
+    const as_c2 = result({ state: s_as1.context, value: syms.no })
 
-    const s_as: State = {
-        ...s_as1,
-        context: as_c2,
-        valid: s_as1.valid && as_c2.valid
-    }
+    const s_as: State = { ...s_as1, context: as_c2, valid: s_as1.valid && as_c2.valid }
 
     const a_some_count = stmtPos(s_as) - a_some_start
 
@@ -108,31 +86,16 @@ export default function (in: Input): Output {
         capture: "av"
     })
 
-    const oy_c2 = result({
-        state: s_oy1.context,
-        value: b_is_null.id
-    })
+    const oy_c2 = result({ state: s_oy1.context, value: b_is_null.id })
 
-    const s_oy: State = {
-        ...s_oy1,
-        context: oy_c2,
-        valid: s_oy1.valid && oy_c2.valid
-    }
+    const s_oy: State = { ...s_oy1, context: oy_c2, valid: s_oy1.valid && oy_c2.valid }
 
     const opt_yes_count = stmtPos(s_oy) - opt_yes_start
 
-    const is_opt = tiTag({
-        state: s_oy,
-        ti: in.ti,
-        tag: "optional"
-    })
+    const is_opt = tiTag({ state: s_oy, ti: in.ti, tag: "optional" })
 
     return {
         state: is_opt.state,
-        branch: {
-            cond: is_opt.id,
-            yes_start: opt_yes_start,
-            yes_count: opt_yes_count
-        }
+        branch: { cond: is_opt.id, yes_start: opt_yes_start, yes_count: opt_yes_count }
     }
 }

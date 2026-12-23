@@ -18,14 +18,10 @@ export default function (in: Input): Output {
     const req_count = entryRequestCount(in.program)
     const body = buildEntryBody(in.program)
 
-    const raw_emit = initEmit({
-        program: in.program,
-        function_count: req_count
-    })
+    const raw_emit = initEmit({ program: in.program, function_count: req_count })
 
     const has_body = !in.program.type_only ||
-        (in.program.c_exports.is_not_null &&
-            in.program.c_exports.count.is_not_zero)
+        (in.program.c_exports.is_not_null && in.program.c_exports.count.is_not_zero)
 
     const emit: EmitState = match {
         has_body => {

@@ -7,18 +7,12 @@ import writeByte from "./write_byte"
 
 import type { State } from "./model"
 
-export type Input = {
-    state: State,
-    value: u32
-}
+export type Input = { state: State, value: u32 }
 
 export type Output = State
 
 export default function (in: Input): Output {
-    const opened = writeByte({
-        state: in.state,
-        byte: quote_byte
-    })
+    const opened = writeByte({ state: in.state, byte: quote_byte })
 
     const tag = builtin({
         state: opened.context,

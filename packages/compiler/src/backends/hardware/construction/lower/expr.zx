@@ -9,11 +9,7 @@ import exprOp from "./expr_op"
 import type { Program } from "../workflow/model"
 import type { ExprFrame, ExprResult, ExprWalk, State } from "./model"
 
-export type Input = {
-    program: Program,
-    state: State,
-    expr_id: u32
-}
+export type Input = { program: Program, state: State, expr_id: u32 }
 
 export type Output = ExprResult
 
@@ -24,18 +20,16 @@ export default function (in: Input): Output {
 
     const empty_u32: u32[] = []
 
-    const init_stack: Frame[] = [
-        {
-            expr_id: in.expr_id,
-            stage: 0,
-            val_a: 0,
-            safe_a: 0,
-            val_b: 0,
-            safe_b: 0,
-            items: empty_u32,
-            saved_env: empty_u32
-        }
-    ]
+    const init_stack: Frame[] = [{
+        expr_id: in.expr_id,
+        stage: 0,
+        val_a: 0,
+        safe_a: 0,
+        val_b: 0,
+        safe_b: 0,
+        items: empty_u32,
+        saved_env: empty_u32
+    }]
 
     const init_vals: u32[] = []
     const init_safes: u32[] = []
@@ -64,11 +58,7 @@ export default function (in: Input): Output {
     })
 
     if (!walk.st.valid || walk.res_vals.is_empty) {
-        return {
-            state: walk.st,
-            value: 0,
-            safe: 0
-        }
+        return { state: walk.st, value: 0, safe: 0 }
     }
 
     return {
@@ -97,16 +87,10 @@ function stepExpr(program: Program, walk: ExprWalk): ExprWalk {
 
     if (f.stage.is_zero) {
         if (isLeafKind(kind)) {
-            return exprLeaf({
-                program,
-                walk
-            })
+            return exprLeaf({ program, walk })
         }
 
-        return exprEnter({
-            program,
-            walk
-        })
+        return exprEnter({ program, walk })
     }
 
     const [rest_vals, top_val] = walk.res_vals.pop()

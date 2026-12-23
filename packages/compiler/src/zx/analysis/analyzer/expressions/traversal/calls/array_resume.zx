@@ -11,10 +11,7 @@ import { Action, ArrayStaticMethod, Phase } from "../model"
 
 import type { Work } from "../model"
 
-export type Input = {
-    work: Work,
-    action: Action
-}
+export type Input = { work: Work, action: Action }
 
 export type Output = Work
 
@@ -33,10 +30,7 @@ export default function (in: Input): Output {
             const element = match {
                 hint.is_null => empty_hint,
                 _ => row({
-                    tables: {
-                        base: state.types.context.base,
-                        delta: state.types.delta
-                    },
+                    tables: { base: state.types.context.base, delta: state.types.delta },
                     id: hint
                 }).first
             }
@@ -94,13 +88,15 @@ export default function (in: Input): Output {
         return {...work, state: list.state}
     }
 
-    if (hint.is_null && containsCapability({
-        tables: {
-            base: list.state.types.context.base,
-            delta: list.state.types.delta
-        },
-        id: list.id
-    }).has_capability) {
+    if (
+        hint.is_null && containsCapability({
+            tables: {
+                base: list.state.types.context.base,
+                delta: list.state.types.delta
+            },
+            id: list.id
+        }).has_capability
+    ) {
         return {
             ...work,
             state: {

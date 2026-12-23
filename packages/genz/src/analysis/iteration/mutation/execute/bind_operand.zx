@@ -7,15 +7,9 @@ import { emitOrigin, emitPublish } from "@/analysis/lower_state/emit"
 import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Binding } from "../model"
 
-export type Input = {
-    emit: EmitState,
-    value: u32
-}
+export type Input = { emit: EmitState, value: u32 }
 
-export type Output = {
-    emit: EmitState,
-    binding: Binding
-}
+export type Output = { emit: EmitState, binding: Binding }
 
 export default function (in: Input): Output {
     const { emit, value } = in
@@ -34,10 +28,7 @@ export default function (in: Input): Output {
     const next_emit = emitPublish({
         state: emit,
         publication: {
-            effects: {
-                serial: bound.serial,
-                allocation: null
-            },
+            effects: { serial: bound.serial, allocation: null },
             expression: {
                 source: identifierRows(name),
                 ownership: AstPayloadOwnership.Borrowed
@@ -45,12 +36,5 @@ export default function (in: Input): Output {
         }
     }).state
 
-    return {
-        emit: next_emit,
-        binding: {
-            name,
-            value,
-            reference: bound.root
-        }
-    }
+    return { emit: next_emit, binding: { name, value, reference: bound.root } }
 }

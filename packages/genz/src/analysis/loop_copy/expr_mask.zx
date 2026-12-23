@@ -2,10 +2,7 @@ import children from "../ir/children"
 
 import type { Expressions } from "core/expression_table/model"
 
-export type Input = {
-    expressions: Expressions,
-    root: u32
-}
+export type Input = { expressions: Expressions, root: u32 }
 
 export type Output = bool[]
 
@@ -21,11 +18,7 @@ export default function (in: Input): Output {
         return: s => s
     })
 
-    return loop({
-        stack: [in.root],
-        mask,
-        expressions: in.expressions
-    }, {
+    return loop({ stack: [in.root], mask, expressions: in.expressions }, {
         while: s => s.stack.is_not_empty,
         next: s => {
             const popped = s.stack.pop()
@@ -38,16 +31,9 @@ export default function (in: Input): Output {
 
                 if (idx < count && !s.mask[idx]) {
                     s.mask[idx] = true
-                    const kids = children({
-                        table: s.expressions,
-                        id: idx
-                    })
+                    const kids = children({ table: s.expressions, id: idx })
 
-                    s.stack = loop({
-                        pos: 0,
-                        stack: s.stack,
-                        kids
-                    }, {
+                    s.stack = loop({ pos: 0, stack: s.stack, kids }, {
                         while: k => k.pos < k.kids.length,
                         next: k => {
                             k.stack = k.stack.push(k.kids[k.pos]).value

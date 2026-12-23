@@ -6,15 +6,9 @@ import { application_name, std_name } from "./const"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const names = [
-        std_name,
-        application_name
-    ]
+    const names = [std_name, application_name]
 
-    return loop({
-        state: in,
-        index: 0
-    }, {
+    return loop({ state: in, index: 0 }, {
         while: current => current.index < names.length,
         next: current => {
             const name = names[current.index]
@@ -27,11 +21,7 @@ export default function (in: Input): Output {
 
             const declaration = constant({
                 state: current.state.declarations,
-                value: {
-                    name: name.bytes,
-                    value: imported.id,
-                    exported: false
-                }
+                value: { name: name.bytes, value: imported.id, exported: false }
             })
 
             current.state.context = imported.state

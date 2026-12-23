@@ -26,11 +26,7 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const empty: {
-        visit_payload: u32,
-        step_union: u32,
-        step_result: u32
-    } = {
+    const empty: { visit_payload: u32, step_union: u32, step_result: u32 } = {
         visit_payload: 0,
         step_union: 0,
         step_result: 0
@@ -38,22 +34,13 @@ export default function (in: Input): Output {
 
     const visit_payload = constructObject({
         state: in.state,
-        names: [
-            "context",
-            "node"
-        ],
-        types: [
-            in.context_type,
-            in.node_type
-        ],
+        names: ["context", "node"],
+        types: [in.context_type, in.node_type],
         span: in.span
     })
 
     if (visit_payload.state.diagnostic.message.is_not_empty) {
-        return {
-            state: visit_payload.state,
-            ...empty
-        }
+        return { state: visit_payload.state, ...empty }
     }
 
     const step_union = construct({
@@ -65,14 +52,8 @@ export default function (in: Input): Output {
             label: walk_step_label,
             children: [],
             fields: {
-                names: [
-                    "Visit",
-                    "Done"
-                ],
-                types: [
-                    visit_payload.id,
-                    in.value_type
-                ]
+                names: ["Visit", "Done"],
+                types: [visit_payload.id, in.value_type]
             },
             names: []
         },
@@ -80,24 +61,13 @@ export default function (in: Input): Output {
     })
 
     if (step_union.state.diagnostic.message.is_not_empty) {
-        return {
-            state: step_union.state,
-            ...empty
-        }
+        return { state: step_union.state, ...empty }
     }
 
     const step_result = constructObject({
         state: step_union.state,
-        names: [
-            "local",
-            "next",
-            "state"
-        ],
-        types: [
-            in.local_type,
-            step_union.id,
-            in.state_type
-        ],
+        names: ["local", "next", "state"],
+        types: [in.local_type, step_union.id, in.state_type],
         span: in.span
     })
 

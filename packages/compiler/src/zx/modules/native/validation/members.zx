@@ -34,16 +34,10 @@ export default function (in: Input): Output {
                 _ => current.input.native.errors[position]
             }
 
-            const name = text({
-                source: current.input.native.source,
-                span: span
-            })
+            const name = text({ source: current.input.native.source, span: span })
             const kind = current.input.parameter ? NameKind.Value : NameKind.TypeDecl
 
-            if (!checkName({
-                name: name.text,
-                kind
-            })) {
+            if (!checkName({ name: name.text, kind })) {
                 current.code = "naming"
                 current.message =
                     match {
@@ -53,10 +47,7 @@ export default function (in: Input): Output {
                 current.start = name.start
                 current.end = name.end
             } else {
-                const selected = slot({
-                    slots: current.slots,
-                    name: name.text
-                })
+                const selected = slot({ slots: current.slots, name: name.text })
 
                 if (selected.found) {
                     current.code = "name"

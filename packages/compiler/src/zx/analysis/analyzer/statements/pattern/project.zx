@@ -9,10 +9,7 @@ import { NameKind } from "../../source/state/model"
 
 import type { Work, Bound as Output } from "./model"
 
-export type Input = {
-    work: Work,
-    child: u64
-}
+export type Input = { work: Work, child: u64 }
 
 export default function (in: Input): Output {
     const { work, child } = in
@@ -51,31 +48,18 @@ export default function (in: Input): Output {
 
     const position = integer({
         table: work.state.local.expressions,
-        metadata: {
-            type_id: scalar_u64,
-            span_start: span.start,
-            span_end: span.end
-        },
+        metadata: { type_id: scalar_u64, span_start: span.start, span_end: span.end },
         value: frame.next,
         negative: false
     })
 
     const selected = index({
-        state: {
-            ...work.state,
-            local.expressions: position.table
-        },
+        state: { ...work.state, local.expressions: position.table },
         target: frame.value,
         index: position.id,
         index_span: span,
         span
     })
 
-    return {
-        work: {
-            ...work,
-            state: selected.state
-        },
-        value: selected.value
-    }
+    return { work: { ...work, state: selected.state }, value: selected.value }
 }

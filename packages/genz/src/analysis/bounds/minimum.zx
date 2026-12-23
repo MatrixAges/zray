@@ -15,10 +15,7 @@ export type Output = bool
 export default function (in: Input): Output {
     const { facts, key, length, amount } = in
 
-    return loop({
-        pos: facts.length,
-        found: false
-    }, {
+    return loop({ pos: facts.length, found: false }, {
         while: s => !s.found && s.pos.is_positive,
         next: s => {
             s.pos -= 1
@@ -29,10 +26,7 @@ export default function (in: Input): Output {
                 fact.kind == FactKind.Positive || fact.kind == FactKind.LessVar
             const matches = length ? array : positive
 
-            s.found = matches && fact.len >= amount && sameKey({
-                a: fact.arr,
-                b: key
-            })
+            s.found = matches && fact.len >= amount && sameKey({ a: fact.arr, b: key })
         },
         return: s => s.found
     })

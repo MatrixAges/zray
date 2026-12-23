@@ -2,9 +2,7 @@
     <Type from="../model" as="Installation" />
 
     <Args
-        in={Installation.ArchiveSource & {
-            fetched?: string
-        }}
+        in={Installation.ArchiveSource & { fetched?: string }}
         out={Installation.ArchiveOutcome}
     />
 
@@ -13,9 +11,7 @@
 
         <Call
             fn="../../manifest/input/read_request"
-            in={{
-                path: $ctx.manifest
-            }}
+            in={{ path: $ctx.manifest }}
         />
 
         <Call fn="../../manifest/input/ops.readPackageFile" />
@@ -23,16 +19,12 @@
         <If on={$ctx.readPackageFile.bytes.is_null}>
             <If on={$ctx.readPackageFile.error_name == "FileNotFound"}>
                 <Return
-                    value={{
-                        status: Installation.Status.InstalledManifestMissing
-                    }}
+                    value={{ status: Installation.Status.InstalledManifestMissing }}
                 />
             </If>
 
             <Return
-                value={{
-                    status: Installation.Status.InvalidInstalledManifest
-                }}
+                value={{ status: Installation.Status.InvalidInstalledManifest }}
             />
         </If>
 
@@ -56,9 +48,7 @@
         </If>
 
         <Return
-            value={{
-                status: Installation.Status.InvalidInstalledManifest
-            }}
+            value={{ status: Installation.Status.InvalidInstalledManifest }}
         />
     </If>
 

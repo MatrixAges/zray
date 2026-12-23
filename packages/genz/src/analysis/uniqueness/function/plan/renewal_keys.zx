@@ -27,10 +27,7 @@ export default function (in: Input): Output {
             state.index < in.source.context.renewed.count,
         next: state => {
             const source = in.source
-            const entry = get({
-                rows: source.context.renewed,
-                index: state.index
-            })
+            const entry = get({ rows: source.context.renewed, index: state.index })
             const own_value = entry.key >= value_renewal
             const packed = own_value ? entry.key - value_renewal : entry.key
             const node = packed / slot_stride
@@ -70,10 +67,7 @@ export default function (in: Input): Output {
                     }
                     state.frames = result.frames
 
-                    if (lacks({
-                        left: value(result.value),
-                        right: want
-                    })) {
+                    if (lacks({ left: value(result.value), right: want })) {
                         const key = node * sort_owner_stride +
                             (own_value ? slot_stride : 0) + slot
 

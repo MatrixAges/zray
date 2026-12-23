@@ -10,11 +10,7 @@ export type Input = State
 export type Output = State
 
 export default function (in: Input): Output {
-    return loop({
-        state: in,
-        index: 0,
-        count: count(in.context.source)
-    }, {
+    return loop({ state: in, index: 0, count: count(in.context.source) }, {
         while: current =>
             current.index < current.count && current.state.diagnostic.message.is_empty,
         next: current => {

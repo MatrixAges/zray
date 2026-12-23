@@ -38,10 +38,7 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const address = {
-        program: in.program,
-        index: in.unit
-    }
+    const address = { program: in.program, index: in.unit }
 
     const expressions = bodyExpressions(address)
     const symbols = copy(bodySymbols(address))
@@ -75,19 +72,9 @@ export default function (in: Input): Output {
         next: current => {
             current.remaining -= 1
             current.frames = current.frames
+                .push(frame({ op: InlineOp.Discard, mapping: 0, id: 0 })).value
                 .push(
-                    frame({
-                        op: InlineOp.Discard,
-                        mapping: 0,
-                        id: 0
-                    })
-                ).value
-                .push(
-                    frame({
-                        op: InlineOp.Map,
-                        mapping: 0,
-                        id: current.remaining
-                    })
+                    frame({ op: InlineOp.Map, mapping: 0, id: current.remaining })
                 ).value
         },
         return: state => state.frames
@@ -101,11 +88,7 @@ export default function (in: Input): Output {
         void_type: in.void_type,
         bool_type: in.bool_type,
         selected: in.marked,
-        tables: {
-            expressions: emptyExpressions(),
-            control: emptyControl(),
-            symbols
-        },
+        tables: { expressions: emptyExpressions(), control: emptyControl(), symbols },
         costs,
         depth: 0,
         failed: false,

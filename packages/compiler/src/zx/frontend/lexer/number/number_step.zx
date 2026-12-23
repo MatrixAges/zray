@@ -53,19 +53,12 @@ export default function (in: Input): Output {
             }
         }
 
-        return {
-            ...in.state,
-            phase: Phase.Done
-        }
+        return { ...in.state, phase: Phase.Done }
     }
 
     if (in.state.phase == Phase.HexDigits) {
         if (isHexDigit(in.byte)) {
-            return {
-                ...in.state,
-                end: in.state.end + 1,
-                last_byte: in.byte
-            }
+            return { ...in.state, end: in.state.end + 1, last_byte: in.byte }
         }
 
         if (in.byte == ascii_underscore) {
@@ -78,10 +71,7 @@ export default function (in: Input): Output {
             }
         }
 
-        return {
-            ...in.state,
-            phase: Phase.Done
-        }
+        return { ...in.state, phase: Phase.Done }
     }
 
     if (in.state.phase == Phase.BinPrefix) {
@@ -104,19 +94,12 @@ export default function (in: Input): Output {
             }
         }
 
-        return {
-            ...in.state,
-            phase: Phase.Done
-        }
+        return { ...in.state, phase: Phase.Done }
     }
 
     if (in.state.phase == Phase.BinDigits) {
         if (isBinDigit(in.byte)) {
-            return {
-                ...in.state,
-                end: in.state.end + 1,
-                last_byte: in.byte
-            }
+            return { ...in.state, end: in.state.end + 1, last_byte: in.byte }
         }
 
         if (in.byte == ascii_underscore) {
@@ -129,10 +112,7 @@ export default function (in: Input): Output {
             }
         }
 
-        return {
-            ...in.state,
-            phase: Phase.Done
-        }
+        return { ...in.state, phase: Phase.Done }
     }
 
     if (in.state.phase == Phase.OctPrefix) {
@@ -155,19 +135,12 @@ export default function (in: Input): Output {
             }
         }
 
-        return {
-            ...in.state,
-            phase: Phase.Done
-        }
+        return { ...in.state, phase: Phase.Done }
     }
 
     if (in.state.phase == Phase.OctDigits) {
         if (isOctDigit(in.byte)) {
-            return {
-                ...in.state,
-                end: in.state.end + 1,
-                last_byte: in.byte
-            }
+            return { ...in.state, end: in.state.end + 1, last_byte: in.byte }
         }
 
         if (in.byte == ascii_underscore) {
@@ -180,10 +153,7 @@ export default function (in: Input): Output {
             }
         }
 
-        return {
-            ...in.state,
-            phase: Phase.Done
-        }
+        return { ...in.state, phase: Phase.Done }
     }
 
     if (in.state.phase == Phase.FractionStart) {
@@ -198,10 +168,7 @@ export default function (in: Input): Output {
             }
         }
 
-        return {
-            ...in.state,
-            phase: Phase.Done
-        }
+        return { ...in.state, phase: Phase.Done }
     }
 
     const is_zero_prefix =
@@ -261,17 +228,12 @@ export default function (in: Input): Output {
                 _ => in.state.phase
             },
             last_byte: in.byte,
-            separators_valid: in.state.separators_valid && isDigit(
-                in.state.last_byte
-            )
+            separators_valid: in.state.separators_valid && isDigit(in.state.last_byte)
         }
     }
 
     if (in.state.phase == Phase.Integer && in.byte == ascii_dot) {
-        return {
-            ...in.state,
-            phase: Phase.FractionStart
-        }
+        return { ...in.state, phase: Phase.FractionStart }
     }
 
     const is_integer = in.state.phase == Phase.Integer
@@ -314,10 +276,7 @@ export default function (in: Input): Output {
         }
     }
 
-    return {
-        ...in.state,
-        phase: Phase.Done
-    }
+    return { ...in.state, phase: Phase.Done }
 }
 
 function isBinDigit(byte: u8): bool {

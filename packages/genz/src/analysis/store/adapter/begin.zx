@@ -18,22 +18,12 @@ export default function (in: Input): Output {
         mapping: in.state.source.mapping
     })
 
-    const self = identifier({
-        state: mapped.state,
-        name: self_name.bytes
-    })
+    const self = identifier({ state: mapped.state, name: self_name.bytes })
 
-    const parent = field({
-        state: self.state,
-        target: self.id,
-        name: parent_name.bytes
-    })
+    const parent = field({ state: self.state, target: self.id, name: parent_name.bytes })
 
     const args = parameters({
-        state: {
-            ...in.state,
-            context: parent.state
-        },
+        state: { ...in.state, context: parent.state },
         name: slots_name.bytes,
         comptime_parameter: true,
         self_any: false
@@ -41,16 +31,9 @@ export default function (in: Input): Output {
 
     const type_node = returnType(args.state)
 
-    const slots = comptimeValue({
-        state: type_node.state.context,
-        value: mapped.id
-    })
+    const slots = comptimeValue({ state: type_node.state.context, value: mapped.id })
 
-    const invoke = invokeBegin({
-        state: slots.state,
-        parent: parent.id,
-        slots: slots.id
-    })
+    const invoke = invokeBegin({ state: slots.state, parent: parent.id, slots: slots.id })
 
     const declared = declaration({
         table: type_node.state.declarations,
@@ -76,10 +59,7 @@ export default function (in: Input): Output {
         ...in,
         state: {
             ...type_node.state,
-            context: {
-                ...invoke.state,
-                valid: invoke.state.valid && declared.valid
-            },
+            context: { ...invoke.state, valid: invoke.state.valid && declared.valid },
             declarations: declared.table
         }
     }

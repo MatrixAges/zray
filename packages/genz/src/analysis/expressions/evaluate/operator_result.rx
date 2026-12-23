@@ -5,10 +5,7 @@
 
     <Args
         in={Parallel.OperatorInput}
-        out={{
-            emit: Emit.EmitState,
-            dispatch: Parallel.Dispatch.Omit("emit")
-        }}
+        out={{ emit: Emit.EmitState, dispatch: Parallel.Dispatch.Omit("emit") }}
     />
 
     <If on={$in.state.binary.is_not_null}>
@@ -37,10 +34,7 @@
         <Call
             module="binary/resolved"
             in={{
-                source: {
-                    ...$in.state.binary,
-                    emit: $in.emit
-                },
+                source: { ...$in.state.binary, emit: $in.emit },
                 conversion: $in.conversion,
                 left: $in.state.left.or_zero,
                 right: $in.value
@@ -62,11 +56,7 @@
     <If on={$in.state.unary.is_not_null}>
         <Call
             fn="unary_result"
-            in={{
-                ...$in.state.unary.omit("operand"),
-                emit: $in.emit,
-                value: $in.value
-            }}
+            in={{ ...$in.state.unary.omit("operand"), emit: $in.emit, value: $in.value }}
         />
 
         <Return
@@ -82,12 +72,6 @@
     </If>
 
     <Return
-        value={{
-            emit: $in.emit,
-            dispatch: {
-                uses_context: false,
-                uses_io: false
-            }
-        }}
+        value={{ emit: $in.emit, dispatch: { uses_context: false, uses_io: false } }}
     />
 </Module>

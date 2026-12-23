@@ -9,10 +9,7 @@ export default function (in: Input): Output {
     const changes = in.source.changes
 
     if (changes.is_not_null) {
-        return writeMulti({
-            state: in,
-            changes
-        })
+        return writeMulti({ state: in, changes })
     }
 
     const target = identifier({
@@ -26,10 +23,7 @@ export default function (in: Input): Output {
         value: in.source.value
     })
 
-    const value = identifier({
-        state: bound,
-        name: in.source.value_name
-    })
+    const value = identifier({ state: bound, name: in.source.value_name })
 
     const type_id: u64 = in.source.type_id
     const first: u64 = in.source.types.first[type_id]
@@ -47,17 +41,10 @@ export default function (in: Input): Output {
         value: value.id
     })
 
-    return clearOrigin({
-        ...in,
-        target: target.id,
-        context: written
-    })
+    return clearOrigin({ ...in, target: target.id, context: written })
 }
 
-function writeMulti(req: {
-    state: Input,
-    changes: Changes
-}): Output {
+function writeMulti(req: { state: Input, changes: Changes }): Output {
     const { state, changes } = req
 
     const target = identifier({
@@ -65,10 +52,7 @@ function writeMulti(req: {
         name: state.source.in_place ? "in" : state.source.target_name
     })
 
-    const bound_context = loop({
-        context: target.state,
-        index: 0
-    }, {
+    const bound_context = loop({ context: target.state, index: 0 }, {
         while: cur => cur.index < changes.values.length,
         next: cur => {
             cur.context = binding({
@@ -84,10 +68,7 @@ function writeMulti(req: {
     const type_id: u64 = state.source.type_id
     const fields: u64 = state.source.types.first[type_id]
 
-    const written_context = loop({
-        context: bound_context,
-        index: 0
-    }, {
+    const written_context = loop({ context: bound_context, index: 0 }, {
         while: cur => cur.index < changes.values.length,
         next: cur => {
             const position: u64 = changes.positions[cur.index]
@@ -115,16 +96,9 @@ function writeMulti(req: {
         return: cur => cur.context
     })
 
-    return clearOrigin({
-        ...state,
-        target: target.id,
-        context: written_context
-    })
+    return clearOrigin({ ...state, target: target.id, context: written_context })
 }
 
 function indexedValueName(base: u8[], index: u64): u8[] {
-    return integer({
-        output: copy(base).concatText("_").value,
-        value: index
-    })
+    return integer({ output: copy(base).concatText("_").value, value: index })
 }

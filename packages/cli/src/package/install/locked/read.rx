@@ -7,10 +7,7 @@
 
     <Call
         fn="../../graph/installed/lock_input"
-        in={[
-            null,
-            $ctx.lock_path
-        ]}
+        in={[null, $ctx.lock_path]}
     />
 
     <Call module="../../manifest/input/observed_file" />
@@ -31,10 +28,7 @@
 
     <Call
         module="../../graph/lock_document/validate"
-        in={[
-            $ctx.decodeUtf8,
-            $in.limit
-        ]}
+        in={[$ctx.decodeUtf8, $in.limit]}
     />
 
     <If on={$ctx.validate.origins.is_not_null}>
@@ -54,32 +48,21 @@
 
         <If on={$ctx.compare.is_null || $ctx.compare != $in.count}>
             <Return
-                value={{
-                    has_lock: true
-                }}
+                value={{ has_lock: true }}
             />
         </If>
 
         <Call
             fn="view"
-            in={{
-                origins: $ctx.validate.origins,
-                source: $ctx.decodeUtf8
-            }}
+            in={{ origins: $ctx.validate.origins, source: $ctx.decodeUtf8 }}
         />
 
         <Return
-            value={{
-                has_lock: true,
-                reuse: $ctx.view
-            }}
+            value={{ has_lock: true, reuse: $ctx.view }}
         />
     </If>
 
     <Return
-        value={{
-            has_lock: true,
-            error_name: $ctx.validate.error_name
-        }}
+        value={{ has_lock: true, error_name: $ctx.validate.error_name }}
     />
 </Module>

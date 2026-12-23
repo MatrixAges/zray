@@ -8,10 +8,7 @@ export type Output = Result?
 export default function (in: Input): Output {
     const position: u64? = null
 
-    const conflict = loop({
-        index: 0,
-        position
-    }, {
+    const conflict = loop({ index: 0, position }, {
         while: state => state.position.is_null && state.index < in.collisions.left.length,
         next: state => {
             const result = pair({
@@ -34,9 +31,5 @@ export default function (in: Input): Output {
         return null
     }
 
-    return {
-        action: Action.Conflict,
-        row: conflict,
-        value: 0
-    }
+    return { action: Action.Conflict, row: conflict, value: 0 }
 }

@@ -4,22 +4,14 @@
     <Type from="@/zx/frontend/parser/expressions/state/model" as="Syntax" />
 
     <Args
-        in={{
-            loop: M.LoopState,
-            rest: M.Frame[],
-            frame: M.Frame
-        }}
+        in={{ loop: M.LoopState, rest: M.Frame[], frame: M.Frame }}
         out={M.LoopState}
     />
 
     <If on={$in.loop.env.attr.tree.is_not_null}>
         <Call
             fn="head/eval_span"
-            in={[
-                $in.loop.env,
-                $in.loop.env.attr.tree,
-                $in.frame.node
-            ]}
+            in={[$in.loop.env, $in.loop.env.attr.tree, $in.frame.node]}
         />
 
         <Call
@@ -115,11 +107,7 @@
 
             <Call
                 fn="stack/finish_direct"
-                in={[
-                    $in.loop,
-                    $ctx.push_post,
-                    $ctx.eval_ref.value
-                ]}
+                in={[$in.loop, $ctx.push_post, $ctx.eval_ref.value]}
             />
 
             <Return value={$ctx.finish_direct} />
@@ -170,11 +158,7 @@
 
             <Call
                 fn="../graph/opt_node_span"
-                in={[
-                    $in.loop.spans.nodes,
-                    $ctx.optional.hint_root,
-                    $ctx.eval_span
-                ]}
+                in={[$in.loop.spans.nodes, $ctx.optional.hint_root, $ctx.eval_span]}
             />
 
             <Call

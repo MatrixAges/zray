@@ -12,11 +12,7 @@ import evalAnchor from "./anchor_eval"
 import type { Match, Nfa } from "../model"
 import type { Thread } from "./nfa_model"
 
-export type Input = {
-    nfa: Nfa,
-    text: u8[],
-    start: u64
-}
+export type Input = { nfa: Nfa, text: u8[], start: u64 }
 
 export type Output = Match?
 
@@ -185,11 +181,7 @@ function expandOne(req: {
     const at_start = req.pos.is_zero
     const at_eof = req.pos == req.text.length
 
-    return loop({
-        dfs: [req.init_state],
-        visited: req.visited,
-        expanded: req.expanded
-    }, {
+    return loop({ dfs: [req.init_state], visited: req.visited, expanded: req.expanded }, {
         while: w => w.dfs.is_not_empty,
         next: w => {
             const s = w.dfs[w.dfs.length - 1]
@@ -219,12 +211,7 @@ function expandOne(req: {
                         w.dfs = w.dfs.push(req.nfa.next[s]).value
                     }
                 } else {
-                    w.expanded = w.expanded.push(
-                        {
-                            state: s,
-                            start: req.start_pos
-                        }
-                    ).value
+                    w.expanded = w.expanded.push({ state: s, start: req.start_pos }).value
                 }
             }
         },
@@ -282,12 +269,7 @@ function stepExpanded(req: {
                             cc: cls,
                             byte: req.text[req.pos]
                         })) {
-                            w.next = w.next.push(
-                                {
-                                    state: nxt,
-                                    start: t.start
-                                }
-                            ).value
+                            w.next = w.next.push({ state: nxt, start: t.start }).value
                         }
                     }
 

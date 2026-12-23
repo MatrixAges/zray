@@ -20,23 +20,14 @@ export default function (in: Input): Output {
     const yes_scope = open(st.statements)
     const match_scope = open(yes_scope.state)
 
-    const hit_ret = result({
-        state: match_scope.state,
-        value: e.union_val
-    })
+    const hit_ret = result({ state: match_scope.state, value: e.union_val })
 
     const after_match = branch({
-        scope: {
-            ...match_scope,
-            state: hit_ret
-        },
+        scope: { ...match_scope, state: hit_ret },
         condition: e.tag_match
     })
 
-    const rec_ret = result({
-        state: after_match,
-        value: e.try_rec
-    })
+    const rec_ret = result({ state: after_match, value: e.try_rec })
 
     const yes_closed = close(rec_ret)
 
@@ -49,20 +40,11 @@ export default function (in: Input): Output {
     })
 
     const stmts = elseBranch({
-        scope: {
-            ...no_scope,
-            state: d_unreach
-        },
+        scope: { ...no_scope, state: d_unreach },
         condition: e.cond,
         yes_first: yes_closed.first,
         yes_count: yes_closed.count
     })
 
-    return complete({
-        state: {
-            ...st,
-            statements: stmts
-        },
-        method: Method.CopyUnion
-    })
+    return complete({ state: { ...st, statements: stmts }, method: Method.CopyUnion })
 }

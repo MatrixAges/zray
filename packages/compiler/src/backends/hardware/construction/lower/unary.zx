@@ -32,11 +32,7 @@ export default function (in: Input): Output {
     const op = decodeUnary(op_code)
 
     if (op == UnaryOperator.Copy) {
-        return {
-            state,
-            value: operand_val,
-            safe: operand_safe
-        }
+        return { state, value: operand_val, safe: operand_safe }
     }
 
     if (v.kind != ValueKind.Scalar) {
@@ -95,11 +91,7 @@ export default function (in: Input): Output {
         })
 
         return {
-            state: {
-                ...state,
-                builder: ext.builder,
-                values
-            },
+            state: { ...state, builder: ext.builder, values },
             value: vid,
             safe: operand_safe
         }
@@ -123,11 +115,7 @@ export default function (in: Input): Output {
         })
 
         return {
-            state: {
-                ...state,
-                builder: inv.builder,
-                values
-            },
+            state: { ...state, builder: inv.builder, values },
             value: vid,
             safe: operand_safe
         }
@@ -196,11 +184,7 @@ export default function (in: Input): Output {
     })
 
     return {
-        state: {
-            ...state,
-            builder: safe.builder,
-            values
-        },
+        state: { ...state, builder: safe.builder, values },
         value: vid,
         safe: safe.id
     }

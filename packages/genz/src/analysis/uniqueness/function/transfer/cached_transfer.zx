@@ -11,10 +11,7 @@ export type Input = {
     transfers: u64[]
 }
 
-export type Output = {
-    hit: bool,
-    value: bool
-}
+export type Output = { hit: bool, value: bool }
 
 export default function (in: Input): Output {
     const first = in.body.facts.usage.slot_first
@@ -23,10 +20,7 @@ export default function (in: Input): Output {
     const end = first[in.body.symbols + in.node + 1]
 
     if (in.slot >= end - base) {
-        return {
-            hit: false,
-            value: false
-        }
+        return { hit: false, value: false }
     }
 
     const base_u64: u64 = base
@@ -37,10 +31,7 @@ export default function (in: Input): Output {
     const word = bit / bits_per_word
 
     if (word >= in.transfers.length) {
-        return {
-            hit: false,
-            value: false
-        }
+        return { hit: false, value: false }
     }
 
     return {

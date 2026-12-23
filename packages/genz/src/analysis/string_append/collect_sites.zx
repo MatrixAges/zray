@@ -49,11 +49,7 @@ export default function (in: Input): Output {
         _ => empty_matches
     }
 
-    return loop({
-        b_idx: 0,
-        chain_syms: [state_sym],
-        sites: empty_sites
-    }, {
+    return loop({ b_idx: 0, chain_syms: [state_sym], sites: empty_sites }, {
         while: state => state.b_idx < binding_count,
         next: state => {
             const sym =
@@ -68,10 +64,7 @@ export default function (in: Input): Output {
                 const obj_first: u64 = in.expressions.lhs[val]
                 const obj_count: u64 = in.expressions.rhs[val]
 
-                state.sites = loop({
-                    f_i: 0,
-                    sites: state.sites
-                }, {
+                state.sites = loop({ f_i: 0, sites: state.sites }, {
                     while: f => f.f_i < obj_count,
                     next: f => {
                         const fld_index = in.expressions.extra[obj_first + 1 + f.f_i]

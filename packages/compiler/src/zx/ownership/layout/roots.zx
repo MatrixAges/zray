@@ -12,9 +12,7 @@ export enum Phase {
     Evaluation
 }
 
-export type Input = {
-    program: Program
-}
+export type Input = { program: Program }
 
 export type Output = Roots
 
@@ -45,9 +43,7 @@ export default function (in: Input): Output {
         while: current => current.active,
         next: current => {
             if (current.phase == Phase.Heads) {
-                if (
-                    current.heads.length < current.program.expressions.kinds.length
-                ) {
+                if (current.heads.length < current.program.expressions.kinds.length) {
                     current.heads = current.heads.push(0).value
                     current.tails = current.tails.push(0).value
                 } else {
@@ -79,9 +75,7 @@ export default function (in: Input): Output {
                     current.active = false
                 } else {
                     current.cached_first =
-                        current.cached_first.push(
-                            current.cached_positions.length
-                        ).value
+                        current.cached_first.push(current.cached_positions.length).value
 
                     if (
                         current.program.expressions.kinds[current.index] ==

@@ -121,22 +121,14 @@ export default function (in: Input): Output {
     }
 }
 
-function stepSingleFrame(
-    req: Input,
-    top: LowerFrame,
-    stmt_idx: u64
-): {
+function stepSingleFrame(req: Input, top: LowerFrame, stmt_idx: u64): {
     buf: AstBuf,
     ver: u64,
     stmts_out: u64[],
     cur_exprs: ExprRef[]
 }? {
     if (top.top_level) {
-        const bound = hookStmt({
-            buf: req.buf,
-            analyzed: req.analyzed,
-            stmt_idx
-        })
+        const bound = hookStmt({ buf: req.buf, analyzed: req.analyzed, stmt_idx })
 
         if (bound.handled) {
             return {
@@ -268,11 +260,7 @@ function openCondStmt(
         }
     }
 
-    const next_top: LowerFrame = {
-        ...top,
-        pos: top.pos + 1,
-        cur_exprs: plan.next_curs
-    }
+    const next_top: LowerFrame = { ...top, pos: top.pos + 1, cur_exprs: plan.next_curs }
 
     const stmt = req.orig_program.blocks.statements[req.stmt_idx]
     const empty_u: u64[] = []
@@ -335,10 +323,7 @@ function openCondStmt(
 function collectStmtCalls(calls: WriteCall[], stmt_idx: u64): WriteCall[] {
     const empty: WriteCall[] = []
 
-    return loop({
-        pos: 0,
-        out: empty
-    }, {
+    return loop({ pos: 0, out: empty }, {
         while: c => c.pos < calls.length,
         next: c => {
             if (calls[c.pos].stmt_idx == stmt_idx) {

@@ -5,18 +5,12 @@
 
     <Call
         fn="register"
-        in={{
-            retained: $in.retained,
-            empty: $in.empty
-        }}
+        in={{ retained: $in.retained, empty: $in.empty }}
     />
 
     <Call
         module="@/zx/modules/artifact/materializing/stores/remap"
-        in={{
-            source: $in.store_source,
-            mapping: $in.surface.types
-        }}
+        in={{ source: $in.store_source, mapping: $in.surface.types }}
     />
 
     <If on={$ctx.remap.is_not_null}>
@@ -27,21 +21,12 @@
 
         <Call
             module="entry"
-            in={{
-                entry: $in.retained,
-                wrapper: $ctx.surface.wrapper
-            }}
+            in={{ entry: $in.retained, wrapper: $ctx.surface.wrapper }}
         />
 
         <Call
             fn="@/zx/modules/artifact/validation/complete_program"
-            in={{
-                program: {
-                    ...$ctx.entry,
-                    stores: $ctx.remap
-                },
-                empty: $in.empty
-            }}
+            in={{ program: { ...$ctx.entry, stores: $ctx.remap }, empty: $in.empty }}
         />
 
         <Return

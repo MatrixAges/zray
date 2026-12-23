@@ -12,17 +12,9 @@ import projectField from "./project_field"
 import type { Prepared } from "@/zx/analysis/analyzer/model"
 import type { WalkFrame } from "./state/model"
 
-export type Input = {
-    state: Prepared,
-    frame: WalkFrame,
-    iter_sym: u32
-}
+export type Input = { state: Prepared, frame: WalkFrame, iter_sym: u32 }
 
-export type Output = {
-    state: Prepared,
-    top_sym: u32,
-    top_expr: u32
-}
+export type Output = { state: Prepared, top_sym: u32, top_expr: u32 }
 
 export default function (in: Input): Output {
     const { span, types } = in.frame
@@ -35,11 +27,7 @@ export default function (in: Input): Output {
         span
     })
 
-    const r_iter_len = reference({
-        state: sym_top.state,
-        symbol: in.iter_sym,
-        span
-    })
+    const r_iter_len = reference({ state: sym_top.state, symbol: in.iter_sym, span })
 
     const frames_len_src = projectField({
         state: r_iter_len.state,
@@ -56,29 +44,18 @@ export default function (in: Input): Output {
         span
     })
 
-    const one = integer({
-        state: len_frames.state,
-        value: 1,
-        span
-    })
+    const one = integer({ state: len_frames.state, value: 1, span })
 
     const last_idx = binary({
         table: one.state.local.expressions,
-        metadata: {
-            type_id: scalar_u64,
-            span_start: span.start,
-            span_end: span.end
-        },
+        metadata: { type_id: scalar_u64, span_start: span.start, span_end: span.end },
         operator: BinaryOperator.Subtract,
         left: len_frames.value,
         right: one.value
     })
 
     const r_iter_top = reference({
-        state: {
-            ...one.state,
-            local.expressions: last_idx.table
-        },
+        state: { ...one.state, local.expressions: last_idx.table },
         symbol: in.iter_sym,
         span
     })
@@ -104,10 +81,7 @@ export default function (in: Input): Output {
     })
 
     return {
-        state: {
-            ...frames_top_src.state,
-            local.expressions: top_elem.table
-        },
+        state: { ...frames_top_src.state, local.expressions: top_elem.table },
         top_sym: sym_top.symbol,
         top_expr: top_elem.id
     }

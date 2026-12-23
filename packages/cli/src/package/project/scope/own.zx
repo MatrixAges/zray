@@ -5,31 +5,15 @@ import ownManifest from "../../manifest/decode/own"
 import type { ManifestData } from "package_workspace_host"
 import type { Result } from "./bind/model"
 
-export type Input = Result.Pick("surfaces", "plans") & {
-    manifests: ManifestData[]
-}
+export type Input = Result.Pick("surfaces", "plans") & { manifests: ManifestData[] }
 
-export type Compiled = {
-    instance: string,
-    artifact: string,
-    name: string
-}
+export type Compiled = { instance: string, artifact: string, name: string }
 
-export type Package = {
-    specifier: string,
-    entry: string,
-    compiled?: Compiled
-}
+export type Package = { specifier: string, entry: string, compiled?: Compiled }
 
-export type Scope = {
-    root: string,
-    packages: Package[]
-}
+export type Scope = { root: string, packages: Package[] }
 
-export type Output = {
-    scopes: Scope[],
-    manifests: ManifestData[]
-}
+export type Output = { scopes: Scope[], manifests: ManifestData[] }
 
 export default function (in: Input): Output {
     const groups: Scope[] = in.surfaces.map(surface => {
@@ -65,10 +49,7 @@ export default function (in: Input): Output {
             }).value
         }
 
-        const scope: Scope = {
-            root,
-            packages
-        }
+        const scope: Scope = { root, packages }
 
         return scope
     }).value

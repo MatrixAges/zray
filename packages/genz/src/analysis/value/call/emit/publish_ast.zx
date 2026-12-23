@@ -35,24 +35,14 @@ export default function (in: Input): Output {
                 },
                 _ => null
             },
-            effects: {
-                serial: output.context.serial,
-                allocation: alloc_opt
-            }
+            effects: { serial: output.context.serial, allocation: alloc_opt }
         }
     })
 
     const span = match {
-        has_body => packSpan({
-            start: stmt_start,
-            len: integers.narrow(stmt_count)
-        }),
+        has_body => packSpan({ start: stmt_start, len: integers.narrow(stmt_count) }),
         _ => 0
     }
 
-    return {
-        emit: published.state,
-        root: output.root,
-        span
-    }
+    return { emit: published.state, root: output.root, span }
 }

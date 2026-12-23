@@ -15,10 +15,7 @@ export type Input = {
     values: u32[]
 }
 
-export type Output = {
-    emit: EmitState,
-    value: u32
-}
+export type Output = { emit: EmitState, value: u32 }
 
 export default function (in: Input): Output {
     const { emit, type_expr, names, indices, values } = in
@@ -33,20 +30,11 @@ export default function (in: Input): Output {
         values
     })
 
-    const expression = objectExpression({
-        type_expr,
-        first,
-        count: fields.name.length
-    })
+    const expression = objectExpression({ type_expr, first, count: fields.name.length })
 
     const published_fields = emitPublish({
         state: emit,
-        publication: {
-            field: {
-                source: fields,
-                borrow_text: true
-            }
-        }
+        publication: { field: { source: fields, borrow_text: true } }
     })
 
     const columns = operandsColumns({
@@ -69,8 +57,5 @@ export default function (in: Input): Output {
         }
     })
 
-    return {
-        emit: published_rows.state,
-        value: base
-    }
+    return { emit: published_rows.state, value: base }
 }

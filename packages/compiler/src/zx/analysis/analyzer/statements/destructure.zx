@@ -23,18 +23,12 @@ export type Input = {
     value: u32
 }
 
-export type Output = {
-    state: Prepared,
-    blocks: Blocks
-}
+export type Output = { state: Prepared, blocks: Blocks }
 
 export default function (in: Input): Output {
     const statement = in.source.blocks.statements[in.statement]
 
-    const tables = {
-        base: in.state.types.context.base,
-        delta: in.state.types.delta
-    }
+    const tables = { base: in.state.types.context.base, delta: in.state.types.delta }
 
     const target = row({
         tables,
@@ -42,10 +36,7 @@ export default function (in: Input): Output {
     })
 
     if (statement.second.is_not_zero) {
-        const simple = flat({
-            source: in.source,
-            root: statement.second - 1
-        })
+        const simple = flat({ source: in.source, root: statement.second - 1 })
 
         const captured =
             in.state.local.expressions.kinds[in.value] ==
@@ -101,10 +92,7 @@ export default function (in: Input): Output {
 
     const ids: u64[] = []
 
-    const order = loop({
-        index: 0,
-        ids
-    }, {
+    const order = loop({ index: 0, ids }, {
         while: current => current.index < statement.count,
         next: current => {
             current.ids = current.ids.push(
@@ -174,16 +162,10 @@ export default function (in: Input): Output {
     })
 
     if (result.state.diagnostic.message.is_not_empty) {
-        return {
-            state: result.state,
-            blocks: in.blocks
-        }
+        return { state: result.state, blocks: in.blocks }
     }
 
-    const symbols = pad({
-        values: result.symbols,
-        count: target.second
-    })
+    const symbols = pad({ values: result.symbols, count: target.second })
 
     const facts = refine({
         facts: result.state.local.refinement.facts,
@@ -195,17 +177,10 @@ export default function (in: Input): Output {
     })
 
     return {
-        state: {
-            ...result.state,
-            local.refinement.facts: facts
-        },
+        state: { ...result.state, local.refinement.facts: facts },
         blocks: {
             ...in.blocks,
-            pending: append({
-                table: in.blocks.pending,
-                value: in.value,
-                symbols
-            })
+            pending: append({ table: in.blocks.pending, value: in.value, symbols })
         }
     }
 }

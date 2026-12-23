@@ -39,38 +39,33 @@ export default function (in: Input): Output {
     const no = boolean({ state: one.state, value: false })
     const count_lit = integer({ state: no.state, value: in.source.objects.count })
 
-    const rc_id = identifier(
-        { state: count_lit.state, name: root_count_const_name.bytes }
-    )
+    const rc_id = identifier({
+        state: count_lit.state,
+        name: root_count_const_name.bytes
+    })
 
     const r_id = identifier({ state: rc_id.state, name: "r" })
     const sa_idx_id = identifier({ state: r_id.state, name: "sa_idx" })
 
-    const cells = field(
-        {
-            state: sa_idx_id.state,
-            target: in.self,
-            name: root_cells_field_name.bytes
-        }
-    )
+    const cells = field({
+        state: sa_idx_id.state,
+        target: in.self,
+        name: root_cells_field_name.bytes
+    })
 
     const cell_r = subscript({ state: cells.state, target: cells.id, index: r_id.id })
 
-    const initialized = field(
-        {
-            state: cell_r.state,
-            target: cell_r.id,
-            name: regions_initialized_name.bytes
-        }
-    )
+    const initialized = field({
+        state: cell_r.state,
+        target: cell_r.id,
+        name: regions_initialized_name.bytes
+    })
 
-    const regions = field(
-        {
-            state: initialized.state,
-            target: cell_r.id,
-            name: regions_name.bytes
-        }
-    )
+    const regions = field({
+        state: initialized.state,
+        target: cell_r.id,
+        name: regions_name.bytes
+    })
 
     const r0 = subscript({ state: regions.state, target: regions.id, index: zero.id })
     const r1 = subscript({ state: r0.state, target: regions.id, index: one.id })
@@ -103,53 +98,46 @@ export default function (in: Input): Output {
         right: one.id
     })
 
-    const sa_arr = field(
-        {
-            state: r_next.state,
-            target: in.self,
-            name: slice_arenas_field_name.bytes
-        }
-    )
+    const sa_arr = field({
+        state: r_next.state,
+        target: in.self,
+        name: slice_arenas_field_name.bytes
+    })
 
-    const sa_at = subscript(
-        { state: sa_arr.state, target: sa_arr.id, index: sa_idx_id.id }
-    )
+    const sa_at = subscript({
+        state: sa_arr.state,
+        target: sa_arr.id,
+        index: sa_idx_id.id
+    })
 
-    const sa_init = field(
-        {
-            state: sa_at.state,
-            target: sa_at.id,
-            name: regions_initialized_name.bytes
-        }
-    )
+    const sa_init = field({
+        state: sa_at.state,
+        target: sa_at.id,
+        name: regions_initialized_name.bytes
+    })
 
-    const sa_regs = field(
-        { state: sa_init.state, target: sa_at.id, name: regions_name.bytes }
-    )
+    const sa_regs = field({
+        state: sa_init.state,
+        target: sa_at.id,
+        name: regions_name.bytes
+    })
 
-    const sa_r0 = subscript(
-        { state: sa_regs.state, target: sa_regs.id, index: zero.id }
-    )
-
+    const sa_r0 = subscript({ state: sa_regs.state, target: sa_regs.id, index: zero.id })
     const sa_r1 = subscript({ state: sa_r0.state, target: sa_regs.id, index: one.id })
 
-    const sd0 = invoke(
-        {
-            state: sa_r1.state,
-            target: sa_r0.id,
-            path: [deinit_name],
-            arguments: []
-        }
-    )
+    const sd0 = invoke({
+        state: sa_r1.state,
+        target: sa_r0.id,
+        path: [deinit_name],
+        arguments: []
+    })
 
-    const sd1 = invoke(
-        {
-            state: sd0.state,
-            target: sa_r1.id,
-            path: [deinit_name],
-            arguments: []
-        }
-    )
+    const sd1 = invoke({
+        state: sd0.state,
+        target: sa_r1.id,
+        path: [deinit_name],
+        arguments: []
+    })
 
     const sa_lt = binary({
         state: sd1.state,
@@ -207,13 +195,11 @@ export default function (in: Input): Output {
     const lp_sa = whileLoop({
         scope: {
             ...sc_sa,
-            state: assignment(
-                {
-                    state: br_sa,
-                    target: sa_idx_id.id,
-                    value: sa_next.id
-                }
-            )
+            state: assignment({
+                state: br_sa,
+                target: sa_idx_id.id,
+                value: sa_next.id
+            })
         },
         columns: lp.columns,
         condition: sa_lt.id

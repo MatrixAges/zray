@@ -10,15 +10,9 @@ export default function (in: Input): Output {
     if (work.is_not_null && progress.is_not_null) {
         return {
             emit: in.emit,
-            outcome: Outcome.Work({
-                child: work,
-                kind: WorkKind.Sort(progress)
-            })
+            outcome: Outcome.Work({ child: work, kind: WorkKind.Sort(progress) })
         }
     }
 
-    return {
-        emit: in.emit,
-        outcome: Outcome.Root(in.root.or_zero)
-    }
+    return { emit: in.emit, outcome: Outcome.Root(in.root.or_zero) }
 }

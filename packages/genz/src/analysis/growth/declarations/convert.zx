@@ -9,28 +9,14 @@ import { Method } from "./model"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const dst = identifier({
-        state: in.context,
-        name: dst_name.bytes
-    })
-
-    const src = identifier({
-        state: dst.state,
-        name: src_name.bytes
-    })
-
-    const helper = identifier({
-        state: src.state,
-        name: convert_value_name.bytes
-    })
+    const dst = identifier({ state: in.context, name: dst_name.bytes })
+    const src = identifier({ state: dst.state, name: src_name.bytes })
+    const helper = identifier({ state: src.state, name: convert_value_name.bytes })
 
     const converted = call({
         state: helper.state,
         callee: helper.id,
-        arguments: [
-            dst.id,
-            src.id
-        ],
+        arguments: [dst.id, src.id],
         fallible: false
     })
 
@@ -38,10 +24,7 @@ export default function (in: Input): Output {
         state: {
             ...in,
             context: converted.state,
-            statements: result({
-                state: in.statements,
-                value: converted.id
-            })
+            statements: result({ state: in.statements, value: converted.id })
         },
         method: Method.Convert
     })

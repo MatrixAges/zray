@@ -4,10 +4,7 @@ import { StatementsKind } from "@/printer/model"
 import type { Scope } from "@/ast/statements/builder"
 import type { State } from "./model"
 
-export type Input = {
-    state: State,
-    scope: Scope
-}
+export type Input = { state: State, scope: Scope }
 
 export type Output = State
 
@@ -29,8 +26,6 @@ export default function (in: Input): Output {
         statements,
         control.defer_scope_start:
             in.state.control.defer_scope_start.push(body.first).value,
-        control.defer_scope_len: in.state.control.defer_scope_len.push(
-            body.count
-        ).value
+        control.defer_scope_len: in.state.control.defer_scope_len.push(body.count).value
     }
 }

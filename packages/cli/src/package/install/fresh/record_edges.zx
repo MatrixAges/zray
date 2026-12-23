@@ -4,10 +4,7 @@ import build from "./lock.state"
 
 import type { Build, Edge } from "./lock"
 
-export type Input = {
-    build: Build,
-    batches: Edge[][]
-}
+export type Input = { build: Build, batches: Edge[][] }
 
 export type Output = void
 
@@ -16,8 +13,5 @@ export default function (in: Input): Output {
 
     const { build, batches } = in
 
-    set_build({
-        ...build,
-        dependencies: build.dependencies.push(batches).value
-    })
+    set_build({ ...build, dependencies: build.dependencies.push(batches).value })
 }

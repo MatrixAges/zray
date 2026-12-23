@@ -9,36 +9,18 @@ import { compare_name, left_name, right_name, error_name } from "../const"
 import type { State as Input, State as Output } from "../model"
 
 export default function (in: Input): Output {
-    const compare = identifier({
-        state: in.context,
-        name: compare_name.bytes
-    })
-
-    const left = identifier({
-        state: compare.state,
-        name: left_name.bytes
-    })
-
-    const right = identifier({
-        state: left.state,
-        name: right_name.bytes
-    })
+    const compare = identifier({ state: in.context, name: compare_name.bytes })
+    const left = identifier({ state: compare.state, name: left_name.bytes })
+    const right = identifier({ state: left.state, name: right_name.bytes })
 
     const compared = call({
         state: right.state,
         callee: compare.id,
-        arguments: [
-            in.context_id,
-            left.id,
-            right.id
-        ],
+        arguments: [in.context_id, left.id, right.id],
         fallible: false
     })
 
-    const error = identifier({
-        state: compared.state,
-        name: error_name.bytes
-    })
+    const error = identifier({ state: compared.state, name: error_name.bytes })
 
     const start = integers.narrow(
         in.source.bases.statement_base +
@@ -51,10 +33,7 @@ export default function (in: Input): Output {
         value: error.id
     })
 
-    const stopped = result({
-        state: saved,
-        value: in.false_id
-    })
+    const stopped = result({ state: saved, value: in.false_id })
 
     const value = caught({
         table: {
@@ -95,10 +74,7 @@ export default function (in: Input): Output {
     return {
         ...in,
         context: comparison.state,
-        extra: {
-            ...in.extra,
-            ...value.table.omit("tags", "offsets")
-        },
+        extra: { ...in.extra, ...value.table.omit("tags", "offsets") },
         comparison_id: comparison.id
     }
 }

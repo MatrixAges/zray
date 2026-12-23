@@ -2,11 +2,7 @@ import type { Builtin, Literal } from "native_resource_host"
 import type { Flags } from "../collect/model"
 import type { Issue } from "../path/model"
 
-export type Input = {
-    name: string,
-    arguments: u64,
-    literal: bool
-}
+export type Input = { name: string, arguments: u64, literal: bool }
 
 export enum Action {
     Ignore,
@@ -18,11 +14,7 @@ export enum Action {
     Asset
 }
 
-export type Result = Flags & {
-    paths: string[],
-    sources: bool[],
-    issue?: Issue
-}
+export type Result = Flags & { paths: string[], sources: bool[], issue?: Issue }
 
 export type DecodeInput = {
     path: string,
@@ -31,14 +23,9 @@ export type DecodeInput = {
     sources: bool[]
 }
 
-export type DecodedLists = {
-    paths: string[],
-    sources: bool[]
-}
+export type DecodedLists = { paths: string[], sources: bool[] }
 
-export type RawResult = Result.Omit("paths") & {
-    literals: Literal[]
-}
+export type RawResult = Result.Omit("paths") & { literals: Literal[] }
 
 export type DecodeStep = {
     literals: Literal[],

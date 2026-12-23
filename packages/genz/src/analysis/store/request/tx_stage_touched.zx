@@ -7,41 +7,20 @@ import { root_count_const_name } from "../storage/const"
 import type { State as Context } from "@/ast/context"
 import type { State as Statements } from "@/ast/statements/builder"
 
-export type Input = {
-    context: Context,
-    statements: Statements,
-    root_count: u64
-}
+export type Input = { context: Context, statements: Statements, root_count: u64 }
 
-export type Output = {
-    context: Context,
-    statements: Statements,
-    touched_id: u32
-}
+export type Output = { context: Context, statements: Statements, touched_id: u32 }
 
 export default function (in: Input): Output {
     if (in.root_count <= 1) {
-        return {
-            context: in.context,
-            statements: in.statements,
-            touched_id: 0
-        }
+        return { context: in.context, statements: in.statements, touched_id: 0 }
     }
 
-    const bool_t = primitive({
-        state: in.context,
-        value: P.Bool
-    })
+    const bool_t = primitive({ state: in.context, value: P.Bool })
 
-    const no = boolean({
-        state: bool_t.state,
-        value: false
-    })
+    const no = boolean({ state: bool_t.state, value: false })
 
-    const rc_id = identifier({
-        state: no.state,
-        name: root_count_const_name.bytes
-    })
+    const rc_id = identifier({ state: no.state, name: root_count_const_name.bytes })
 
     const bool_arr_t = fixedArray({
         state: rc_id.state,
@@ -66,10 +45,7 @@ export default function (in: Input): Output {
         values: no_vals
     })
 
-    const t_id = identifier({
-        state: init_arr.state,
-        name: "zx_touched"
-    })
+    const t_id = identifier({ state: init_arr.state, name: "zx_touched" })
 
     const s_init = binding({
         state: in.statements,
@@ -79,9 +55,5 @@ export default function (in: Input): Output {
         mutable: true
     })
 
-    return {
-        context: t_id.state,
-        statements: s_init,
-        touched_id: t_id.id
-    }
+    return { context: t_id.state, statements: s_init, touched_id: t_id.id }
 }

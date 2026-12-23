@@ -21,13 +21,8 @@ export default function (in: Input): Output {
             const kind = current.program.contracts.kinds[current.index]
 
             current.valid =
-                !(
-                    kind == ContractKind.Requires && current.has_ensures
-                ) &&
-                predicate({
-                    program: current.program,
-                    index: current.index
-                })
+                !(kind == ContractKind.Requires && current.has_ensures) &&
+                predicate({ program: current.program, index: current.index })
             current.has_ensures = current.has_ensures || kind == ContractKind.Ensures
             current.index += 1
         },

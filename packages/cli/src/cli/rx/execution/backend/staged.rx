@@ -45,18 +45,11 @@
                 <If on={$ctx.stat_probe.opened && $ctx.stat_probe.file_size.is_not_null}>
                     <Call
                         fn="@/publication/ops.copyPublishedFile"
-                        in={[
-                            $ctx.artifact_cache.binary_path,
-                            $in.output,
-                            null
-                        ]}
+                        in={[$ctx.artifact_cache.binary_path, $in.output, null]}
                     />
 
                     <Return
-                        value={{
-                            phase: Backend.Phase.Done,
-                            status: IO.Status.Success
-                        }}
+                        value={{ phase: Backend.Phase.Done, status: IO.Status.Success }}
                     />
                 </If>
             </If>
@@ -66,18 +59,12 @@
 
         <Call
             fn="ops.spawnBackend"
-            in={{
-                argv: $in.prepared.arguments,
-                environment: $in.environment
-            }}
+            in={{ argv: $in.prepared.arguments, environment: $in.environment }}
         />
 
         <If on={!$ctx.spawnBackend.exited}>
             <Return
-                value={{
-                    phase: Backend.Phase.Done,
-                    status: IO.Status.Failed
-                }}
+                value={{ phase: Backend.Phase.Done, status: IO.Status.Failed }}
             />
         </If>
 
@@ -93,10 +80,7 @@
 
             <If on={$ctx.stage != IO.Status.Success}>
                 <Return
-                    value={{
-                        phase: Backend.Phase.Done,
-                        status: $ctx.stage
-                    }}
+                    value={{ phase: Backend.Phase.Done, status: $ctx.stage }}
                 />
             </If>
         </If>
@@ -104,22 +88,14 @@
         <If on={$in.files.assembly.is_not_null && $in.assembly.is_not_null}>
             <Call
                 fn="@/publication/ops.copyPublishedFile"
-                in={[
-                    $in.files.assembly,
-                    $in.assembly,
-                    null
-                ]}
+                in={[$in.files.assembly, $in.assembly, null]}
             />
         </If>
 
         <If on={$ctx.artifact_cache.cacheable}>
             <Call
                 fn="@/publication/ops.copyPublishedFile"
-                in={[
-                    $in.files.binary,
-                    $ctx.artifact_cache.binary_path,
-                    null
-                ]}
+                in={[$in.files.binary, $ctx.artifact_cache.binary_path, null]}
             />
 
             <Call
@@ -133,10 +109,7 @@
 
         <Call
             module="@/publication/staged/publish"
-            in={{
-                binary_source: $in.files.binary,
-                binary_target: $in.output
-            }}
+            in={{ binary_source: $in.files.binary, binary_target: $in.output }}
         />
 
         <Return
@@ -155,10 +128,7 @@
 
         <If on={$ctx.response_status != IO.Status.Success}>
             <Return
-                value={{
-                    phase: Backend.Phase.Done,
-                    status: $ctx.response_status
-                }}
+                value={{ phase: Backend.Phase.Done, status: $ctx.response_status }}
             />
         </If>
 
@@ -168,17 +138,11 @@
         />
 
         <Return
-            value={{
-                phase: Backend.Phase.ReportTranslation,
-                diagnostic: $ctx.report
-            }}
+            value={{ phase: Backend.Phase.ReportTranslation, diagnostic: $ctx.report }}
         />
     </If>
 
     <Return
-        value={{
-            phase: Backend.Phase.Done,
-            status: IO.Status.Failed
-        }}
+        value={{ phase: Backend.Phase.Done, status: IO.Status.Failed }}
     />
 </Module>

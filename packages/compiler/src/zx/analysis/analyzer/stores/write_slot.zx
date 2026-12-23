@@ -18,10 +18,7 @@ export type Input = {
     span: Span
 }
 
-export type Output = {
-    state: Prepared,
-    slot: u32
-}
+export type Output = { state: Prepared, slot: u32 }
 
 export default function (in: Input): Output {
     if (!in.state.local.allow_store || in.state.local.lambda_depth.is_not_zero) {
@@ -46,11 +43,7 @@ export default function (in: Input): Output {
         in.source.tree.nodes[node.kind == ExprKind.Field ? node.first : in.node]
 
     if (node.kind == ExprKind.Field && owner.kind == ExprKind.Identifier) {
-        const result = slot({
-            state: in.state,
-            source: in.source,
-            node: in.node
-        })
+        const result = slot({ state: in.state, source: in.source, node: in.node })
 
         if (result.state.diagnostic.message.is_not_empty) {
             return result
@@ -160,8 +153,5 @@ export default function (in: Input): Output {
         }
     }
 
-    return {
-        state: in.state,
-        slot: integers.narrow(found.index)
-    }
+    return { state: in.state, slot: integers.narrow(found.index) }
 }

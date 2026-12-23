@@ -14,11 +14,7 @@ import { publishSpan } from "../rows"
 import type { EmitState } from "@/analysis/lower_state/emit"
 import type { SpanOutput as Output } from "../rows"
 
-export type Input = {
-    emit: EmitState,
-    slot: u32,
-    value: u32
-}
+export type Input = { emit: EmitState, slot: u32, value: u32 }
 
 export default function (in: Input): Output {
     const { emit, slot, value } = in
@@ -30,10 +26,7 @@ export default function (in: Input): Output {
         name: context_name.bytes
     })
 
-    const idx = integer({
-        state: ctx.state,
-        value: slot_val
-    })
+    const idx = integer({ state: ctx.state, value: slot_val })
 
     const ptr = invokeZx({
         state: idx.state,
@@ -53,10 +46,7 @@ export default function (in: Input): Output {
         state: rel.state,
         target: ptr.id,
         path: ["store"],
-        arguments: [
-            value,
-            rel.id
-        ]
+        arguments: [value, rel.id]
     })
 
     requireAllocation(stored.state.valid)

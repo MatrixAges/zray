@@ -11,56 +11,27 @@ export type Input = [string, u64]
 export default function (in: Input): Output {
     const [source, start] = in
 
-    const key = readString([
-        source,
-        start
-    ])
+    const key = readString([source, start])
 
     if (key.status != Status.Valid) {
-        return {
-            status: key.status,
-            pos: key.pos,
-            key: ""
-        }
+        return { status: key.status, pos: key.pos, key: "" }
     }
 
-    const colon = skipWhitespace([
-        source,
-        key.pos
-    ])
+    const colon = skipWhitespace([source, key.pos])
 
     if (colon >= source.length) {
-        return {
-            status: Status.UnexpectedEndOfInput,
-            pos: colon,
-            key: ""
-        }
+        return { status: Status.UnexpectedEndOfInput, pos: colon, key: "" }
     }
 
     if (source[colon] != ascii_colon) {
-        return {
-            status: Status.SyntaxError,
-            pos: colon,
-            key: ""
-        }
+        return { status: Status.SyntaxError, pos: colon, key: "" }
     }
 
-    const value = skipWhitespace([
-        source,
-        colon + 1
-    ])
+    const value = skipWhitespace([source, colon + 1])
 
     if (value >= source.length) {
-        return {
-            status: Status.UnexpectedEndOfInput,
-            pos: value,
-            key: ""
-        }
+        return { status: Status.UnexpectedEndOfInput, pos: value, key: "" }
     }
 
-    return {
-        status: Status.Valid,
-        pos: value,
-        key: key.value
-    }
+    return { status: Status.Valid, pos: value, key: key.value }
 }

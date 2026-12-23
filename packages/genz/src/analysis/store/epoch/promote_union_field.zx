@@ -25,10 +25,7 @@ import { addFunction } from "./ast"
 import type { State } from "./model"
 import type { Ids } from "./promote_fields_common"
 
-export type Input = {
-    state: State,
-    ids: Ids
-}
+export type Input = { state: State, ids: Ids }
 
 export type Output = State
 
@@ -37,20 +34,14 @@ export default function (in: Input): Output {
 
     const active_tag = standard({
         state: state.context,
-        path: [
-            "meta",
-            "activeTag"
-        ],
+        path: ["meta", "activeTag"],
         arguments: [ids.val_id],
         fallible: false
     })
 
     const tag_type = standard({
         state: active_tag.state,
-        path: [
-            "meta",
-            "Tag"
-        ],
+        path: ["meta", "Tag"],
         arguments: [ids.t_id],
         fallible: false
     })
@@ -58,10 +49,7 @@ export default function (in: Input): Output {
     const tag_member = builtin({
         state: tag_type.state,
         name: Builtin.Field,
-        arguments: [
-            tag_type.id,
-            ids.f_name
-        ]
+        arguments: [tag_type.id, ids.f_name]
     })
 
     const tag_eq = binary({
@@ -84,24 +72,15 @@ export default function (in: Input): Output {
         right: ids.zero
     })
 
-    const ct_size_zero = comptime({
-        state: f_size_zero.state,
-        value: f_size_zero.id
-    })
+    const ct_size_zero = comptime({ state: f_size_zero.state, value: f_size_zero.id })
 
     const out_val_field = builtin({
         state: ct_size_zero.state,
         name: Builtin.Field,
-        arguments: [
-            ids.out_id,
-            ids.f_name
-        ]
+        arguments: [ids.out_id, ids.f_name]
     })
 
-    const puf_fn = identifier({
-        state: out_val_field.state,
-        name: "promoteUnionField"
-    })
+    const puf_fn = identifier({ state: out_val_field.state, name: "promoteUnionField" })
 
     const rec_puf = call({
         state: puf_fn.state,
@@ -152,13 +131,7 @@ export default function (in: Input): Output {
     const puf_zst = open(puf_tag.state)
 
     const puf_zst_done = branch({
-        scope: {
-            ...puf_zst,
-            state: result({
-                state: puf_zst.state,
-                value: ids.val_id
-            })
-        },
+        scope: { ...puf_zst, state: result({ state: puf_zst.state, value: ids.val_id }) },
         condition: ct_size_zero.id
     })
 
@@ -176,29 +149,17 @@ export default function (in: Input): Output {
         value: ids.promoted_field
     })
 
-    const puf_t3 = result({
-        state: puf_t2,
-        value: ids.out_id
-    })
+    const puf_t3 = result({ state: puf_t2, value: ids.out_id })
 
     const puf_after_tag = branch({
-        scope: {
-            ...puf_tag,
-            state: puf_t3
-        },
+        scope: { ...puf_tag, state: puf_t3 },
         condition: tag_eq.id
     })
 
-    const puf_rec = result({
-        state: puf_after_tag,
-        value: rec_puf.id
-    })
+    const puf_rec = result({ state: puf_after_tag, value: rec_puf.id })
 
     const puf_after_outer = branch({
-        scope: {
-            ...puf_outer,
-            state: puf_rec
-        },
+        scope: { ...puf_outer, state: puf_rec },
         condition: ids.ct_lt
     })
 
@@ -209,11 +170,7 @@ export default function (in: Input): Output {
     })
 
     return addFunction({
-        state: {
-            ...state,
-            context: unreach.state,
-            statements: puf_done
-        },
+        state: { ...state, context: unreach.state, statements: puf_done },
         name: "promoteUnionField",
         names: [
             "T",

@@ -16,27 +16,19 @@
 
     <If on={$ctx.plan.status != IO.Status.Success}>
         <Return
-            value={{
-                phase: Backend.Phase.Done,
-                status: $ctx.plan.status
-            }}
+            value={{ phase: Backend.Phase.Done, status: $ctx.plan.status }}
         />
     </If>
 
     <If on={$ctx.plan.paths.is_not_null && $in.declaration.is_null}>
         <Return
-            value={{
-                phase: Backend.Phase.RenderBindings
-            }}
+            value={{ phase: Backend.Phase.RenderBindings }}
         />
     </If>
 
     <Call
         fn="bindings/create"
-        in={{
-            paths: $ctx.plan.paths,
-            declaration: $in.declaration
-        }}
+        in={{ paths: $ctx.plan.paths, declaration: $in.declaration }}
     />
 
     <If on={$in.observed_result.is_not_null && $in.registration.is_not_null}>
@@ -60,10 +52,7 @@
 
         <Call
             fn="preload_dependencies"
-            in={{
-                previous: $in.previous_backend,
-                observed: $in.observed_paths
-            }}
+            in={{ previous: $in.previous_backend, observed: $in.observed_paths }}
         />
 
         <Loop on={$in.index < $in.paths.length}>
@@ -93,9 +82,6 @@
     </If>
 
     <Return
-        value={{
-            phase: Backend.Phase.Done,
-            status: IO.Status.Failed
-        }}
+        value={{ phase: Backend.Phase.Done, status: IO.Status.Failed }}
     />
 </Module>

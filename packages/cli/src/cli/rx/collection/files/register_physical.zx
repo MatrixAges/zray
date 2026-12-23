@@ -13,11 +13,7 @@ export default function (in: Input): Output {
 
     const count = in.seen.real_paths.length
 
-    const match_row = loop({
-        index: 0,
-        found: false,
-        logical: ""
-    }, {
+    const match_row = loop({ index: 0, found: false, logical: "" }, {
         while: row => !row.found && row.index < count,
         next: row => {
             if (in.seen.real_paths[row.index] == in.real) {
@@ -32,16 +28,10 @@ export default function (in: Input): Output {
 
     if (match_row.found) {
         if (match_row.logical == in.path) {
-            return {
-                status: PhysicalRegistration.SamePath,
-                previous: ""
-            }
+            return { status: PhysicalRegistration.SamePath, previous: "" }
         }
 
-        return {
-            status: PhysicalRegistration.AliasConflict,
-            previous: match_row.logical
-        }
+        return { status: PhysicalRegistration.AliasConflict, previous: match_row.logical }
     }
 
     set_seen({
@@ -49,8 +39,5 @@ export default function (in: Input): Output {
         logical_paths: in.seen.logical_paths.push(in.path).value
     })
 
-    return {
-        status: PhysicalRegistration.Registered,
-        previous: ""
-    }
+    return { status: PhysicalRegistration.Registered, previous: "" }
 }

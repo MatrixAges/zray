@@ -3,11 +3,7 @@ import { ascii_digit_first, ascii_underscore } from "core/const"
 
 import { octal_last, octal_radix } from "./const"
 
-export type Input = {
-    source: u8[],
-    start: u64,
-    width: u64
-}
+export type Input = { source: u8[], start: u64, width: u64 }
 
 export type Output = u64?
 
@@ -50,11 +46,7 @@ export default function (in: Input): Output {
         return null
     }
 
-    return loop({
-        index: digits,
-        value: 0,
-        valid: true
-    }, {
+    return loop({ index: digits, value: 0, valid: true }, {
         while: state => state.valid && state.index < last,
         next: state => {
             const byte = source[state.index]

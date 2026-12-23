@@ -14,11 +14,7 @@ export type Input = {
     root_field?: u32
 }
 
-export type Output = {
-    found: bool,
-    name: string,
-    span_start: u64
-}
+export type Output = { found: bool, name: string, span_start: u64 }
 
 export default function (in: Input): Output {
     const count = in.expressions.kinds.length
@@ -127,10 +123,6 @@ export default function (in: Input): Output {
 
             s.idx += 1
         },
-        return: s => ({
-            found: s.found,
-            name: s.name,
-            span_start: s.span_start
-        })
+        return: s => ({ found: s.found, name: s.name, span_start: s.span_start })
     })
 }

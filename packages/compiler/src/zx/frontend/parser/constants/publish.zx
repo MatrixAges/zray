@@ -5,10 +5,7 @@ import type { Parsed } from "../expressions/result"
 import type { Annotation } from "./model"
 import type { Result } from "./model"
 
-export type Input = {
-    annotation: Annotation,
-    parsed: Parsed
-}
+export type Input = { annotation: Annotation, parsed: Parsed }
 
 export type Output = Result
 
@@ -31,11 +28,7 @@ export default function (in: Input): Output {
     }
 
     if (diagnostic.message.is_not_empty) {
-        return {
-            constant: null,
-            index: control.index,
-            diagnostic
-        }
+        return { constant: null, index: control.index, diagnostic }
     }
 
     const is_semicolon = token.symbol == Symbol.Semicolon
@@ -45,9 +38,7 @@ export default function (in: Input): Output {
 
     const condition = (
         - is_semicolon
-        - or (
-            valid_token
-        )
+        - or (valid_token)
     )
 
     if (condition) {
@@ -73,10 +64,7 @@ export default function (in: Input): Output {
         end: in.annotation.header.name.end
     }
 
-    const span: Span = {
-        start: in.annotation.header.opening,
-        end: control.last_end
-    }
+    const span: Span = { start: in.annotation.header.opening, end: control.last_end }
 
     return {
         constant: {

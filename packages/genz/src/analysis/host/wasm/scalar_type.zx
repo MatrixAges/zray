@@ -32,36 +32,13 @@ import selection from "./selection"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const parameter = path({
-        state: in.tree.ast.context,
-        path: [type_parameter]
-    })
+    const parameter = path({ state: in.tree.ast.context, path: [type_parameter] })
 
-    const bits = path({
-        state: parameter.state,
-        path: [
-            value_name,
-            bits_name
-        ]
-    })
+    const bits = path({ state: parameter.state, path: [value_name, bits_name] })
+    const signedness = path({ state: bits.state, path: [value_name, signedness_name] })
 
-    const signedness = path({
-        state: bits.state,
-        path: [
-            value_name,
-            signedness_name
-        ]
-    })
-
-    const narrow = makeInteger({
-        state: signedness.state,
-        value: narrow_bits
-    })
-
-    const wide = makeInteger({
-        state: narrow.state,
-        value: wide_bits
-    })
+    const narrow = makeInteger({ state: signedness.state, value: narrow_bits })
+    const wide = makeInteger({ state: narrow.state, value: wide_bits })
 
     const fits = binary({
         state: wide.state,
@@ -73,19 +50,13 @@ export default function (in: Input): Output {
     const small = builtin({
         state: fits.state,
         name: Builtin.Int,
-        arguments: [
-            signedness.id,
-            narrow.id
-        ]
+        arguments: [signedness.id, narrow.id]
     })
 
     const large = builtin({
         state: small.state,
         name: Builtin.Int,
-        arguments: [
-            signedness.id,
-            wide.id
-        ]
+        arguments: [signedness.id, wide.id]
     })
 
     const integer = conditional({
@@ -95,10 +66,7 @@ export default function (in: Input): Output {
         no: large.id
     })
 
-    const unsigned = primitive({
-        state: integer.state,
-        value: P.U32
-    })
+    const unsigned = primitive({ state: integer.state, value: P.U32 })
 
     const selected_label_0 = text({
         state: unsigned.state,
@@ -156,10 +124,7 @@ export default function (in: Input): Output {
         value: selected.id
     })
 
-    const type_type = primitive({
-        state: selected.state.tree.ast.context,
-        value: P.Type
-    })
+    const type_type = primitive({ state: selected.state.tree.ast.context, value: P.Type })
 
     const declared = method({
         state: {
@@ -179,8 +144,5 @@ export default function (in: Input): Output {
         abi_export: false
     })
 
-    return {
-        ...selected.state,
-        tree: declared
-    }
+    return { ...selected.state, tree: declared }
 }

@@ -6,11 +6,7 @@ import scanIdent from "./scan_ident"
 import type { ExprNode } from "@/zx/frontend/parser/expressions/state"
 import type { Atom as Output } from "./model"
 
-export type Input = {
-    src: u8[],
-    start: u64,
-    nodes: ExprNode[]
-}
+export type Input = { src: u8[], start: u64, nodes: ExprNode[] }
 
 export default function (in: Input): Output {
     const { src, start, nodes } = in
@@ -18,9 +14,7 @@ export default function (in: Input): Output {
     const c = src[start]
 
     if (c >= '0' && c <= '9') {
-        const end = loop({
-            pos: start + 1
-        }, {
+        const end = loop({ pos: start + 1 }, {
             while: state =>
                 state.pos < src.length && src[state.pos] >= '0' && src[state.pos] <= '9',
             next: state => {
@@ -40,10 +34,7 @@ export default function (in: Input): Output {
                     end,
                     depth: 1
                 }),
-                name: {
-                    start,
-                    end
-                },
+                name: { start, end },
                 flag: false
             }
 
@@ -73,11 +64,7 @@ export default function (in: Input): Output {
     }
 
     if (c == '\"') {
-        const close = loop({
-            pos: start + 1,
-            ok: true,
-            done: false
-        }, {
+        const close = loop({ pos: start + 1, ok: true, done: false }, {
             while: state => state.ok && !state.done,
             next: state => {
                 if (state.pos >= src.length) {
@@ -95,10 +82,7 @@ export default function (in: Input): Output {
                     }
                 }
             },
-            return: state => ({
-                ok: state.ok,
-                pos: state.pos
-            })
+            return: state => ({ ok: state.ok, pos: state.pos })
         })
 
         if (close.ok) {
@@ -111,10 +95,7 @@ export default function (in: Input): Output {
                     end,
                     depth: 1
                 }),
-                name: {
-                    start,
-                    end
-                },
+                name: { start, end },
                 flag: false
             }
 
@@ -146,10 +127,7 @@ export default function (in: Input): Output {
     const maybe_lit = c == 't' || c == 'f' || c == 'n'
 
     if (maybe_lit) {
-        const end = scanIdent({
-            src,
-            start
-        })
+        const end = scanIdent({ src, start })
 
         const len = end - start
 
@@ -188,10 +166,7 @@ export default function (in: Input): Output {
                     end,
                     depth: 1
                 }),
-                name: {
-                    start,
-                    end
-                },
+                name: { start, end },
                 flag: is_true
             }
 

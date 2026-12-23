@@ -27,10 +27,7 @@ export default function (in: Input): Output {
     const mapped = in.mapped
     const offset = in.offset
 
-    const base = {
-        table: in.table,
-        metadata: in.metadata
-    }
+    const base = { table: in.table, metadata: in.metadata }
 
     if (in.kind == ExpressionKind.Scope) {
         return scope({
@@ -65,10 +62,7 @@ export default function (in: Input): Output {
         postcondition: source.rhs[payload].is_not_zero,
         environment_symbol: match {
             environment.is_null => null,
-            _ => shifted({
-                symbol: environment,
-                offset
-            })
+            _ => shifted({ symbol: environment, offset })
         }
     })
 }

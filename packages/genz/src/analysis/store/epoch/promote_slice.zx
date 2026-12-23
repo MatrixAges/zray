@@ -33,16 +33,10 @@ export default function (in: Input): Output {
 
     const { state, ids } = prog
 
-    const child_id = identifier({
-        state: state.context,
-        name: "Child"
-    })
+    const child_id = identifier({ state: state.context, name: "Child" })
 
     const s_many_child = manyPointer({
-        state: {
-            ...state,
-            context: child_id.state
-        },
+        state: { ...state, context: child_id.state },
         value: child_id.id
     })
 
@@ -52,11 +46,7 @@ export default function (in: Input): Output {
         name: "len"
     })
 
-    const val_ptr = field({
-        state: val_len.state,
-        target: ids.val_id,
-        name: "ptr"
-    })
+    const val_ptr = field({ state: val_len.state, target: ids.val_id, name: "ptr" })
 
     const len_zero = binary({
         state: val_ptr.state,
@@ -71,23 +61,13 @@ export default function (in: Input): Output {
         arguments: [val_ptr.id]
     })
 
-    const addr_id = identifier({
-        state: addr_expr.state,
-        name: "addr"
-    })
-
-    const ac_fn = identifier({
-        state: addr_id.state,
-        name: "arenaContains"
-    })
+    const addr_id = identifier({ state: addr_expr.state, name: "addr" })
+    const ac_fn = identifier({ state: addr_id.state, name: "arenaContains" })
 
     const in_arena = call({
         state: ac_fn.state,
         callee: ac_fn.id,
-        arguments: [
-            ids.src_id,
-            addr_id.id
-        ],
+        arguments: [ids.src_id, addr_id.id],
         fallible: false
     })
 
@@ -108,14 +88,8 @@ export default function (in: Input): Output {
 
     const fields_with_key = appendFields({
         table: s_many_child.state.fields,
-        names: [
-            "ptr",
-            "len"
-        ],
-        values: [
-            addr_id.id,
-            val_len.id
-        ]
+        names: ["ptr", "len"],
+        values: [addr_id.id, val_len.id]
     })
 
     const key_obj = object({
@@ -125,10 +99,7 @@ export default function (in: Input): Output {
         count: 2
     })
 
-    const key_id = identifier({
-        state: key_obj.state,
-        name: "key"
-    })
+    const key_id = identifier({ state: key_obj.state, name: "key" })
 
     const map_get = invoke({
         state: key_id.state,
@@ -137,10 +108,7 @@ export default function (in: Input): Output {
         arguments: [key_id.id]
     })
 
-    const cached_id = identifier({
-        state: map_get.state,
-        name: "cached"
-    })
+    const cached_id = identifier({ state: map_get.state, name: "cached" })
 
     const align_cached = builtin({
         state: cached_id.state,
@@ -154,10 +122,7 @@ export default function (in: Input): Output {
         arguments: [align_cached.id]
     })
 
-    const ptr_id = identifier({
-        state: ptr_cached.state,
-        name: "ptr"
-    })
+    const ptr_id = identifier({ state: ptr_cached.state, name: "ptr" })
 
     const cached_slice = slice({
         state: ptr_id.state,
@@ -171,10 +136,7 @@ export default function (in: Input): Output {
     const s0 = branch({
         scope: {
             ...s0_scope,
-            state: result({
-                state: s0_scope.state,
-                value: ids.val_id
-            })
+            state: result({ state: s0_scope.state, value: ids.val_id })
         },
         condition: len_zero.id
     })
@@ -192,10 +154,7 @@ export default function (in: Input): Output {
     const s2 = branch({
         scope: {
             ...s2_scope,
-            state: result({
-                state: s2_scope.state,
-                value: ids.val_id
-            })
+            state: result({ state: s2_scope.state, value: ids.val_id })
         },
         condition: not_in_arena.id
     })
@@ -218,16 +177,10 @@ export default function (in: Input): Output {
         mutable: false
     })
 
-    const hit_b2 = result({
-        state: hit_b1,
-        value: cached_slice.id
-    })
+    const hit_b2 = result({ state: hit_b1, value: cached_slice.id })
 
     const s4 = branch({
-        scope: {
-            ...hit_scope,
-            state: hit_b2
-        },
+        scope: { ...hit_scope, state: hit_b2 },
         condition: map_get.id,
         capture: "cached"
     })

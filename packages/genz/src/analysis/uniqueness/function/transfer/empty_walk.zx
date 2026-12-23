@@ -16,11 +16,7 @@ import repetitionTargets from "./repetition_targets"
 
 import type { Body } from "../levels"
 
-export type Input = {
-    body: Body,
-    node: u32,
-    slot: u32
-}
+export type Input = { body: Body, node: u32, slot: u32 }
 
 export type Output = bool
 
@@ -82,10 +78,7 @@ export default function emptyWalk(in: Input): Output {
                 }
 
                 const next_node = canonicalNode(body, child)
-                const key = integers.orBits(
-                    integers.shiftLeft(next_node, 32),
-                    step.slot
-                )
+                const key = integers.orBits(integers.shiftLeft(next_node, 32), step.slot)
                 const small = s.keys.length < 32
                 const hit = small ? s.keys.indexOf(key) : s.index.get(key)
 
@@ -145,11 +138,17 @@ function nextChild(body: Body, frame: Frame): Step {
         }
 
         if (cursor < count) {
-            return { ...done, node: expressions.extra[first + cursor] }
+            return {
+                ...done,
+                node: expressions.extra[first + cursor]
+            }
         }
 
         if (cursor == count) {
-            return { ...done, node: decodeOptional(expressions.extra[lhs + 1]) }
+            return {
+                ...done,
+                node: decodeOptional(expressions.extra[lhs + 1])
+            }
         }
 
         return done
@@ -167,7 +166,10 @@ function nextChild(body: Body, frame: Frame): Step {
             return failed
         }
 
-        return { ...done, node: expressions.extra[lhs + cursor] }
+        return {
+            ...done,
+            node: expressions.extra[lhs + cursor]
+        }
     }
 
     const defs = body.facts.definitions
@@ -201,7 +203,10 @@ function nextChild(body: Body, frame: Frame): Step {
     }
 
     if (kind == ExpressionKind.List || kind == ExpressionKind.Map) {
-        return { ...done, valid: expressions.rhs[node].is_zero }
+        return {
+            ...done,
+            valid: expressions.rhs[node].is_zero
+        }
     }
 
     if (kind == ExpressionKind.None || kind == ExpressionKind.Unit) {
@@ -209,7 +214,10 @@ function nextChild(body: Body, frame: Frame): Step {
     }
 
     if (is_ref && defs.kind[lhs] == Definition.Value) {
-        return { ...done, node: defs.value[lhs] }
+        return {
+            ...done,
+            node: defs.value[lhs]
+        }
     }
 
     const part = is_ref && defs.kind[lhs] == Definition.Part
@@ -242,13 +250,19 @@ function nextChild(body: Body, frame: Frame): Step {
     }
 
     if (kind == ExpressionKind.Scope) {
-        return { ...done, node: expressions.extra[lhs] }
+        return {
+            ...done,
+            node: expressions.extra[lhs]
+        }
     }
 
     const unwrap = kind == ExpressionKind.OptionalValue || kind == ExpressionKind.Some
 
     if (unwrap || kind == ExpressionKind.Capture) {
-        return { ...done, node: expressions.lhs[node] }
+        return {
+            ...done,
+            node: expressions.lhs[node]
+        }
     }
 
     if (kind == ExpressionKind.UnionValue) {

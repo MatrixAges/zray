@@ -9,16 +9,9 @@ import { NameKind } from "../source/state/model"
 import type { Source } from "../expressions"
 import type { Prepared } from "../model"
 
-export type Input = {
-    state: Prepared,
-    source: Source,
-    node: u64
-}
+export type Input = { state: Prepared, source: Source, node: u64 }
 
-export type Output = {
-    state: Prepared,
-    slot: u32
-}
+export type Output = { state: Prepared, slot: u32 }
 
 export default function (in: Input): Output {
     const node = in.source.tree.nodes[in.node]
@@ -78,11 +71,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const found = loop({
-        handles: in.state.local.stores.handles,
-        handle,
-        index: 0
-    }, {
+    const found = loop({ handles: in.state.local.stores.handles, handle, index: 0 }, {
         while: current =>
             current.index < current.handles.length &&
             current.handles[current.index] != current.handle,
@@ -104,8 +93,5 @@ export default function (in: Input): Output {
         }
     }
 
-    return {
-        state: in.state,
-        slot: integers.narrow(found.index)
-    }
+    return { state: in.state, slot: integers.narrow(found.index) }
 }

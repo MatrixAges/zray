@@ -17,10 +17,7 @@ export default function (in: Input): Output {
         return false
     }
 
-    const deps_clean = loop({
-        pos: in.dep_start,
-        ok: true
-    }, {
+    const deps_clean = loop({ pos: in.dep_start, ok: true }, {
         while: state => state.ok && state.pos < in.dep_end,
         next: state => {
             const dep = in.dep_targets[state.pos]

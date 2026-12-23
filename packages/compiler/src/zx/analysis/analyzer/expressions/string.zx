@@ -17,10 +17,7 @@ export type Input = {
 export type Output = Result
 
 export default function (in: Input): Output {
-    const text = decode({
-        source: in.source,
-        template: in.template
-    })
+    const text = decode({ source: in.source, template: in.template })
 
     if (text.is_null) {
         return {
@@ -47,11 +44,5 @@ export default function (in: Input): Output {
         value: text
     })
 
-    return {
-        state: {
-            ...in.state,
-            local.expressions: result.table
-        },
-        value: result.id
-    }
+    return { state: { ...in.state, local.expressions: result.table }, value: result.id }
 }

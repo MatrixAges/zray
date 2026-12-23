@@ -1,9 +1,6 @@
 import type { Native, Output } from "./model"
 
-export type Input = {
-    left?: Native,
-    right?: Native
-}
+export type Input = { left?: Native, right?: Native }
 
 export default function (in: Input): Output {
     const { left, right } = in
@@ -34,10 +31,7 @@ export default function (in: Input): Output {
         return false
     }
 
-    const member = loop({
-        index: 0,
-        equal: left.member.length == right.member.length
-    }, {
+    const member = loop({ index: 0, equal: left.member.length == right.member.length }, {
         while: row => row.equal && row.index < left.member.length,
         next: row => {
             row.equal = left.member[row.index] == right.member[row.index]
@@ -58,10 +52,7 @@ export default function (in: Input): Output {
     const input = match {
         left_input.is_null || right_input.is_null =>
             left_input.is_null && right_input.is_null,
-        _ => loop({
-            index: 0,
-            equal: left_input.length == right_input.length
-        }, {
+        _ => loop({ index: 0, equal: left_input.length == right_input.length }, {
             while: row => row.equal && row.index < left_input.length,
             next: row => {
                 row.equal = left_input[row.index] == right_input[row.index]
@@ -79,10 +70,7 @@ export default function (in: Input): Output {
         return left_errors.is_null && right_errors.is_null
     }
 
-    return loop({
-        index: 0,
-        equal: left_errors.length == right_errors.length
-    }, {
+    return loop({ index: 0, equal: left_errors.length == right_errors.length }, {
         while: row => row.equal && row.index < left_errors.length,
         next: row => {
             row.equal = left_errors[row.index] == right_errors[row.index]

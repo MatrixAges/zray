@@ -27,13 +27,19 @@ export default function (in: Input): Output {
     const argument = in.source.tree.nodes[call.arguments[call.index]]
 
     if (hint == collection) {
-        return constrain({ work: in, collection, actual: types[in.value] })
+        return constrain({
+            work: in,
+            collection,
+            actual: types[in.value]
+        })
     }
 
-    if (argument.kind == ExprKind.Number ||
-        !iteration.pending.some(item => item.element == hint)) {
-            return in
-        }
+    if (
+        argument.kind == ExprKind.Number ||
+            !iteration.pending.some(item => item.element == hint)
+    ) {
+        return in
+    }
 
     const map = call.kind == CollectionKind.MapSet
 

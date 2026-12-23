@@ -18,10 +18,7 @@ export type Input = {
 export type Output = GeneratorInfo?
 
 export default function (in: Input): Output {
-    const matched = loop({
-        pos: 0,
-        found: false
-    }, {
+    const matched = loop({ pos: 0, found: false }, {
         while: cur => !cur.found && cur.pos < in.generators.length,
         next: cur => {
             if (in.generators[cur.pos].name == in.name) {
@@ -64,11 +61,7 @@ export default function (in: Input): Output {
         return null
     }
 
-    if (find({
-        imports: in.imports,
-        namespace: null,
-        name: in.name
-    }).found) {
+    if (find({ imports: in.imports, namespace: null, name: in.name }).found) {
         return null
     }
 
@@ -81,10 +74,7 @@ function isCapturedName(arg: {
     floor: u64,
     name: string
 }): bool {
-    return loop({
-        index: 0,
-        found: false
-    }, {
+    return loop({ index: 0, found: false }, {
         while: cur => cur.index < arg.floor && !cur.found,
         next: cur => {
             cur.found = arg.names[arg.active[cur.index]] == arg.name

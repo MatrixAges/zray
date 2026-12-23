@@ -88,10 +88,7 @@ export type Input = {
     spec: CliSpec
 }
 
-export type Output = {
-    options?: Options,
-    diagnostic?: string
-}
+export type Output = { options?: Options, diagnostic?: string }
 
 export default function (in: Input): Output {
     const { ok, args, maximum, spec } = in
@@ -113,32 +110,19 @@ export default function (in: Input): Output {
         return usageFail(spec, cid, domain_err)
     }
 
-    const max_lines_raw = getString({
-        success: ok,
-        name: "max-lines"
-    })
+    const max_lines_raw = getString({ success: ok, name: "max-lines" })
 
     const max_lines: u64? = match {
         max_lines_raw.is_null => null,
-        _ => limit({
-            text: max_lines_raw,
-            maximum
-        })
+        _ => limit({ text: max_lines_raw, maximum })
     }
 
     if (max_lines_raw.is_not_null && max_lines.is_null) {
         return usageFail(spec, cid, "invalid '--max-lines' value")
     }
 
-    const no_c = getBool({
-        success: ok,
-        name: "no-comments"
-    })
-
-    const allow_c = getBool({
-        success: ok,
-        name: "allow-comments"
-    })
+    const no_c = getBool({ success: ok, name: "no-comments" })
+    const allow_c = getBool({ success: ok, name: "allow-comments" })
 
     const no_comments: bool? = match {
         no_c => true,
@@ -152,108 +136,42 @@ export default function (in: Input): Output {
         options: {
             input: resolved_inputs[0],
             inputs: resolved_inputs,
-            output: getString({
-                success: ok,
-                name: "out"
-            }),
-            project: getString({
-                success: ok,
-                name: "project"
-            }),
+            output: getString({ success: ok, name: "out" }),
+            project: getString({ success: ok, name: "project" }),
             formatting: cid == cmd_format,
             linting: cid == cmd_lint,
-            semantic_lint: getBool({
-                success: ok,
-                name: "semantic"
-            }),
-            workspace_lint: getBool({
-                success: ok,
-                name: "workspace"
-            }),
+            semantic_lint: getBool({ success: ok, name: "semantic" }),
+            workspace_lint: getBool({ success: ok, name: "workspace" }),
             config_kind: decoded.config_kind,
             no_comments,
             max_lines,
-            check: getBool({
-                success: ok,
-                name: "check"
-            }),
-            write: getBool({
-                success: ok,
-                name: "write"
-            }),
+            check: getBool({ success: ok, name: "check" }),
+            write: getBool({ success: ok, name: "write" }),
             native: cid == cmd_build,
             mode: decoded.mode,
             host: decoded.host,
-            node_library: getString({
-                success: ok,
-                name: "node-lib"
-            }),
+            node_library: getString({ success: ok, name: "node-lib" }),
             result: decoded.result,
             verifying: cid == cmd_verify,
             checking: cid == cmd_check,
             fpga: cid == cmd_fpga,
-            clocked: getBool({
-                success: ok,
-                name: "clocked"
-            }),
-            assembly: getString({
-                success: ok,
-                name: "asm"
-            }),
-            target: getString({
-                success: ok,
-                name: "target"
-            }),
-            cpu: getString({
-                success: ok,
-                name: "cpu"
-            }),
+            clocked: getBool({ success: ok, name: "clocked" }),
+            assembly: getString({ success: ok, name: "asm" }),
+            target: getString({ success: ok, name: "target" }),
+            cpu: getString({ success: ok, name: "cpu" }),
             backend: decoded.backend,
             optimize: decoded.optimize,
-            solver: getString({
-                success: ok,
-                name: "solver"
-            }),
-            cache: !getBool({
-                success: ok,
-                name: "no-cache"
-            }),
-            cache_stats: getBool({
-                success: ok,
-                name: "cache-stats"
-            }),
-            warn_loop_copy: getBool({
-                success: ok,
-                name: "warn-loop-copy"
-            }),
-            warn_shortcuts: getBool({
-                success: ok,
-                name: "warn-shortcuts"
-            }),
-            warn_redundant_widen: getBool({
-                success: ok,
-                name: "warn-redundant-widen"
-            }),
-            report_unreferenced: getBool({
-                success: ok,
-                name: "report-unreferenced"
-            }),
-            fail_on_findings: getBool({
-                success: ok,
-                name: "fail-on-findings"
-            }),
-            check_ownership: getBool({
-                success: ok,
-                name: "check-ownership"
-            }),
-            watch: getBool({
-                success: ok,
-                name: "watch"
-            }),
-            run: getBool({
-                success: ok,
-                name: "run"
-            }),
+            solver: getString({ success: ok, name: "solver" }),
+            cache: !getBool({ success: ok, name: "no-cache" }),
+            cache_stats: getBool({ success: ok, name: "cache-stats" }),
+            warn_loop_copy: getBool({ success: ok, name: "warn-loop-copy" }),
+            warn_shortcuts: getBool({ success: ok, name: "warn-shortcuts" }),
+            warn_redundant_widen: getBool({ success: ok, name: "warn-redundant-widen" }),
+            report_unreferenced: getBool({ success: ok, name: "report-unreferenced" }),
+            fail_on_findings: getBool({ success: ok, name: "fail-on-findings" }),
+            check_ownership: getBool({ success: ok, name: "check-ownership" }),
+            watch: getBool({ success: ok, name: "watch" }),
+            run: getBool({ success: ok, name: "run" }),
             run_args: ok.tail
         }
     }
@@ -265,10 +183,7 @@ function usageFail(spec: CliSpec, cid: u64, message: string): Output {
             "error: ",
             message,
             "\n",
-            formatUsage({
-                spec,
-                command_id: cid
-            }),
+            formatUsage({ spec, command_id: cid }),
             "\n"
         ])
     }
@@ -278,28 +193,19 @@ function resolveInputs(ok: ParseSuccess, explicit_input: bool): string[] {
     const cid = ok.command_id
     const is_style = cid == cmd_format || cid == cmd_lint
 
-    const main_input = getString({
-        success: ok,
-        name: "input"
-    }) ?? "."
+    const main_input = getString({ success: ok, name: "input" }) ?? "."
 
     if (!is_style || !explicit_input) {
         return [main_input]
     }
 
-    const extra = getStringList({
-        success: ok,
-        name: "extra-paths"
-    })
+    const extra = getStringList({ success: ok, name: "extra-paths" })
 
     return [main_input].concat(extra).value
 }
 
 function hasExplicit(opts: BoundOption[], name: string): bool {
-    return loop({
-        index: 0,
-        found: false
-    }, {
+    return loop({ index: 0, found: false }, {
         while: s => !s.found && s.index < opts.length,
         next: s => {
             const opt = opts[s.index]

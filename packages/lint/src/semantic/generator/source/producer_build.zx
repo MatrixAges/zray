@@ -9,11 +9,7 @@ import type { BlockTree } from "../../../../zx/frontend/parser/body/model"
 import type { ExprTree } from "../../../../zx/frontend/parser/expressions/state/model"
 import type { Program } from "../../../../zx/frontend/parser/syntax/model"
 
-export type Input = {
-    source: u8[],
-    header: Program,
-    body_block: u64
-}
+export type Input = { source: u8[], header: Program, body_block: u64 }
 
 export type Output = bool
 
@@ -84,10 +80,7 @@ function hasConstPushLoop(arg: {
 }): bool {
     const { source, blocks, exprs, stmts, ret_name } = arg
 
-    return loop({
-        i: 0,
-        found: false
-    }, {
+    return loop({ i: 0, found: false }, {
         while: st => !st.found && st.i < stmts.length,
         next: st => {
             const stmt = blocks.statements[stmts[st.i]]

@@ -82,11 +82,7 @@ export default function (in: Input): Output {
         return false
     }
 
-    const bounded = loop({
-        index: 0,
-        bounded: true,
-        cost: in.expressions.kinds.length
-    }, {
+    const bounded = loop({ index: 0, bounded: true, cost: in.expressions.kinds.length }, {
         while: state => state.bounded &&
             state.index < in.expressions.kinds.length,
         next: state => {

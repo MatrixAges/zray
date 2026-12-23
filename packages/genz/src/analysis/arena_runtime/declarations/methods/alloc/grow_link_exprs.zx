@@ -45,10 +45,7 @@ export default function (in: Input): Output {
         right: sym.null_val
     })
 
-    const unwrap_mem = optionalUnwrap({
-        state: maybe_eq_null.state,
-        value: e.maybe_id
-    })
+    const unwrap_mem = optionalUnwrap({ state: maybe_eq_null.state, value: e.maybe_id })
 
     const align_cast_mem = builtin({
         state: unwrap_mem.state,
@@ -62,10 +59,7 @@ export default function (in: Input): Output {
         arguments: [align_cast_mem.id]
     })
 
-    const chunk_deref = dereference({
-        state: ptr_cast_chunk.state,
-        value: e.chunk_id
-    })
+    const chunk_deref = dereference({ state: ptr_cast_chunk.state, value: e.chunk_id })
 
     const chunk_init = objectValues({
         state: {
@@ -73,14 +67,8 @@ export default function (in: Input): Output {
             context: chunk_deref.state,
             valid: s0.valid && chunk_deref.state.valid
         },
-        names: [
-            "next",
-            "size"
-        ],
-        values: [
-            sym.null_val,
-            e.size_id
-        ]
+        names: ["next", "size"],
+        values: [sym.null_val, e.size_id]
     })
 
     const tail_next = field({
@@ -140,17 +128,8 @@ export default function (in: Input): Output {
         right: in.header_id
     })
 
-    const self_cur = field({
-        state: new_end.state,
-        target: sym.self_id,
-        name: "current"
-    })
-
-    const self_end = field({
-        state: self_cur.state,
-        target: sym.self_id,
-        name: "end"
-    })
+    const self_cur = field({ state: new_end.state, target: sym.self_id, name: "current" })
+    const self_end = field({ state: self_cur.state, target: sym.self_id, name: "end" })
 
     const ret_slice = slice({
         state: self_end.state,
@@ -159,11 +138,7 @@ export default function (in: Input): Output {
         end: off_plus_len.id
     })
 
-    const ret_ptr = field({
-        state: ret_slice.state,
-        target: ret_slice.id,
-        name: "ptr"
-    })
+    const ret_ptr = field({ state: ret_slice.state, target: ret_slice.id, name: "ptr" })
 
     return {
         state: {

@@ -71,11 +71,7 @@ export default function decodeLiterals(in: Input): Output {
     const table = tree_res.table
 
     const literals = match {
-        hdr.size_format.is_zero => decodeOneStream(
-            streams_data,
-            hdr.regen_size,
-            table
-        ),
+        hdr.size_format.is_zero => decodeOneStream(streams_data, hdr.regen_size, table),
         _ => decodeFourStreams(streams_data, hdr.regen_size, table)
     }
 
@@ -199,10 +195,7 @@ function decodeOneStream(stream: u8[], count: u64, table: HuffTable): u8[] {
     const rev = initRevBits(stream)
     const out: u8[] = Array.withCapacity(count)
 
-    const res = loop({
-        bit_pos: rev.bit_pos,
-        out
-    }, {
+    const res = loop({ bit_pos: rev.bit_pos, out }, {
         while: s => s.out.length < count,
         next: s => {
             const peek = readRevBits({
@@ -273,13 +266,7 @@ function decodeFourStreams(stream: u8[], total: u64, table: HuffTable): u8[] {
 
     return out
         .appendSliceAssumeCapacity(p1)
-        .appendSliceAssumeCapacity(
-            p2
-        )
-        .appendSliceAssumeCapacity(
-            p3
-        )
-        .appendSliceAssumeCapacity(
-            p4
-        )
+        .appendSliceAssumeCapacity(p2)
+        .appendSliceAssumeCapacity(p3)
+        .appendSliceAssumeCapacity(p4)
 }

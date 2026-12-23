@@ -10,16 +10,9 @@ export type Input = {
     entry_expressions: bool
 }
 
-export type Table = {
-    index: u64,
-    location: Location
-}
+export type Table = { index: u64, location: Location }
 
-export type Batch = {
-    pass: Pass,
-    files: Location[],
-    tables: Table[]
-}
+export type Batch = { pass: Pass, files: Location[], tables: Table[] }
 
 export type Output = Batch[]
 
@@ -38,27 +31,15 @@ export default function (in: Input): Output {
         _ => empty
     }
 
-    const initial: Table[] = [{
-        index: 0,
-        location: entry
-    }]
+    const initial: Table[] = [{ index: 0, location: entry }]
 
-    const tables = loop({
-        index: 0,
-        rows: initial
-    }, {
+    const tables = loop({ index: 0, rows: initial }, {
         while: s => s.index < in.tables,
         next: s => {
-            const location = resolveSource({
-                ...context,
-                function_index: s.index
-            })
+            const location = resolveSource({ ...context, function_index: s.index })
 
             if (location.source.is_not_empty) {
-                s.rows = s.rows.push({
-                    index: s.index + 1,
-                    location
-                }).value
+                s.rows = s.rows.push({ index: s.index + 1, location }).value
             }
 
             s.index += 1
@@ -79,19 +60,13 @@ export default function (in: Input): Output {
 function sourceFiles(context: Context, entry: Location): Location[] {
     const initial: Location[] = [entry]
 
-    return loop({
-        index: 0,
-        rows: initial
-    }, {
+    return loop({ index: 0, rows: initial }, {
         while: s => s.index < context.imports.length,
         next: s => {
             const path = context.imports[s.index].path
 
             if (path != context.path && path != context.resolved) {
-                const row = resolveSource({
-                    ...context,
-                    source_index: s.index
-                })
+                const row = resolveSource({ ...context, source_index: s.index })
 
                 s.rows = s.rows.push(row).value
             }

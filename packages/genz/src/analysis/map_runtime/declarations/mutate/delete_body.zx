@@ -23,11 +23,7 @@ export type Input = {
     slot_upd_count: u32
 }
 
-export type Output = {
-    state: State,
-    body_start: u32,
-    body_count: u32
-}
+export type Output = { state: State, body_start: u32, body_count: u32 }
 
 export default function (in: Input): Output {
     const { ids, exprs } = in
@@ -42,11 +38,7 @@ export default function (in: Input): Output {
         value: exprs.found_cond
     })
 
-    const s2 = binding({
-        state: s1,
-        name: "del_slot",
-        value: exprs.del_slot_expr
-    })
+    const s2 = binding({ state: s1, name: "del_slot", value: exprs.del_slot_expr })
 
     const s3 = binding({
         state: s2,
@@ -56,10 +48,7 @@ export default function (in: Input): Output {
     })
 
     const s4 = branchStmt({
-        state: {
-            ...exprs.state,
-            context: s3
-        },
+        state: { ...exprs.state, context: s3 },
         condition: exprs.len_is_one,
         yes_start: in.one_start,
         yes_count: in.one_count,
@@ -82,10 +71,7 @@ export default function (in: Input): Output {
     })
 
     const s7 = branchStmt({
-        state: {
-            ...s4,
-            context: s6
-        },
+        state: { ...s4, context: s6 },
         condition: ids.excl_cap,
         yes_start: in.excl_yes_start,
         yes_count: in.excl_yes_count,
@@ -108,10 +94,7 @@ export default function (in: Input): Output {
     })
 
     const s10 = whileLoop({
-        state: {
-            ...s7,
-            context: s9
-        },
+        state: { ...s7, context: s9 },
         condition: exprs.ctrl_cur_nz,
         body_start: in.bshift_start,
         body_count: in.bshift_count
@@ -131,10 +114,7 @@ export default function (in: Input): Output {
     })
 
     const s13 = whileLoop({
-        state: {
-            ...s10,
-            context: s12
-        },
+        state: { ...s10, context: s12 },
         condition: exprs.e_shift_cond,
         body_start: in.e_shift_start,
         body_count: in.e_shift_count
@@ -154,29 +134,15 @@ export default function (in: Input): Output {
     })
 
     const s16 = whileLoop({
-        state: {
-            ...s13,
-            context: s15
-        },
+        state: { ...s13, context: s15 },
         condition: exprs.bi_lt_bc,
         body_start: in.slot_upd_start,
         body_count: in.slot_upd_count
     })
 
-    const s17 = result({
-        state: s16.context,
-        value: exprs.del_ret
-    })
+    const s17 = result({ state: s16.context, value: exprs.del_ret })
 
-    const after_body: State = {
-        ...s16,
-        context: s17,
-        valid: s16.valid && s17.valid
-    }
+    const after_body: State = { ...s16, context: s17, valid: s16.valid && s17.valid }
 
-    return {
-        state: after_body,
-        body_start,
-        body_count: stmtPos(after_body) - body_start
-    }
+    return { state: after_body, body_start, body_count: stmtPos(after_body) - body_start }
 }

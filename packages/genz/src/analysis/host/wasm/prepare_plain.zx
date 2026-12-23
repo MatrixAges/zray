@@ -20,19 +20,11 @@ import type { State as Input, State as Output } from "./model"
 export default function (in: Input): Output {
     const arena_allocator = path({
         state: in.tree.ast.context,
-        path: [
-            std_name,
-            heap_name,
-            wasm_allocator
-        ]
+        path: [std_name, heap_name, wasm_allocator]
     })
 
     const arena = invoke({
-        state: {
-            ...in.tree,
-            ast.context: arena_allocator.state,
-            extra: in.tree.extra
-        },
+        state: { ...in.tree, ast.context: arena_allocator.state, extra: in.tree.extra },
         path: [
             std_name,
             heap_name,
@@ -59,10 +51,7 @@ export default function (in: Input): Output {
         count: 1
     })
 
-    const request_target = path({
-        state: request_value.state,
-        path: [request_name]
-    })
+    const request_target = path({ state: request_value.state, path: [request_name] })
 
     const prepared = assignment({
         state: in.tree.ast.statements,

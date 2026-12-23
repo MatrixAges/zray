@@ -22,41 +22,24 @@ export type Input = {
     capture_unused: bool
 }
 
-export type Output = {
-    emit: EmitState,
-    dispatch: Dispatch.Omit("emit")
-}
+export type Output = { emit: EmitState, dispatch: Dispatch.Omit("emit") }
 
 export default function (in: Input): Output {
     const { emit, cursor, value, capture_unused } = in
 
     if (cursor.value.is_not_null) {
-        const emitted = emitValue({
-            emit,
-            cursor: cursor.value,
-            payload: value
-        })
+        const emitted = emitValue({ emit, cursor: cursor.value, payload: value })
 
         return {
             emit: emitted.emit,
-            dispatch: {
-                expression: emitted.value,
-                uses_context: false,
-                uses_io: false
-            }
+            dispatch: { expression: emitted.value, uses_context: false, uses_io: false }
         }
     }
 
     const active = cursor.match_cursor
 
     if (active.is_null) {
-        return {
-            emit,
-            dispatch: {
-                uses_context: false,
-                uses_io: false
-            }
-        }
+        return { emit, dispatch: { uses_context: false, uses_io: false } }
     }
 
     if (active.subject.is_null) {
@@ -72,9 +55,7 @@ export default function (in: Input): Output {
             return {
                 emit,
                 dispatch: {
-                    pending: PendingState.TaggedUnion({
-                        match_cursor: next_cursor
-                    }),
+                    pending: PendingState.TaggedUnion({ match_cursor: next_cursor }),
                     work: {
                         expression: {
                             id: active.results[0],
@@ -92,15 +73,8 @@ export default function (in: Input): Output {
             return {
                 emit,
                 dispatch: {
-                    pending: PendingState.TaggedUnion({
-                        match_cursor: next_cursor
-                    }),
-                    work: {
-                        expression: {
-                            id: active.fallback,
-                            layout: active.layout
-                        }
-                    },
+                    pending: PendingState.TaggedUnion({ match_cursor: next_cursor }),
+                    work: { expression: { id: active.fallback, layout: active.layout } },
                     uses_context: false,
                     uses_io: false
                 }
@@ -117,11 +91,7 @@ export default function (in: Input): Output {
 
         return {
             emit: emitted.emit,
-            dispatch: {
-                expression: emitted.value,
-                uses_context: false,
-                uses_io: false
-            }
+            dispatch: { expression: emitted.value, uses_context: false, uses_io: false }
         }
     }
 
@@ -192,9 +162,7 @@ export default function (in: Input): Output {
             return {
                 emit: published.state,
                 dispatch: {
-                    pending: PendingState.TaggedUnion({
-                        match_cursor: next_cursor
-                    }),
+                    pending: PendingState.TaggedUnion({ match_cursor: next_cursor }),
                     work: {
                         expression: {
                             id: active.results[next_index],
@@ -212,15 +180,8 @@ export default function (in: Input): Output {
             return {
                 emit: published.state,
                 dispatch: {
-                    pending: PendingState.TaggedUnion({
-                        match_cursor: next_cursor
-                    }),
-                    work: {
-                        expression: {
-                            id: active.fallback,
-                            layout: active.layout
-                        }
-                    },
+                    pending: PendingState.TaggedUnion({ match_cursor: next_cursor }),
+                    work: { expression: { id: active.fallback, layout: active.layout } },
                     uses_context: false,
                     uses_io: false
                 }
@@ -237,11 +198,7 @@ export default function (in: Input): Output {
 
         return {
             emit: emitted.emit,
-            dispatch: {
-                expression: emitted.value,
-                uses_context: false,
-                uses_io: false
-            }
+            dispatch: { expression: emitted.value, uses_context: false, uses_io: false }
         }
     }
 
@@ -255,10 +212,6 @@ export default function (in: Input): Output {
 
     return {
         emit: emitted.emit,
-        dispatch: {
-            expression: emitted.value,
-            uses_context: false,
-            uses_io: false
-        }
+        dispatch: { expression: emitted.value, uses_context: false, uses_io: false }
     }
 }

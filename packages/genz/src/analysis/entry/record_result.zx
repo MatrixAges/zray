@@ -6,17 +6,12 @@ import { maximum_result_fields } from "./const"
 
 import type { Table } from "core/type_table/model"
 
-export type Input = {
-    types: Table,
-    type_id: u32
-}
+export type Input = { types: Table, type_id: u32 }
 
 export type Output = bool
 
 export default function (in: Input): Output {
-    const type_id_initial = {
-        type_id: in.type_id
-    }
+    const type_id_initial = { type_id: in.type_id }
 
     const readonly_types = in.types
 
@@ -38,19 +33,12 @@ export default function (in: Input): Output {
         return false
     }
 
-    const loop_initial = {
-        index: 0,
-        valid: true
-    }
+    const loop_initial = { index: 0, valid: true }
 
     const first_u64: u64 = in.types.first[row]
     const count_u64: u64 = count
 
-    const loop_scope = {
-        types: in.types,
-        first: first_u64,
-        count: count_u64
-    }
+    const loop_scope = { types: in.types, first: first_u64, count: count_u64 }
 
     return loop(loop_initial, {
         while: current => current.valid && current.index < loop_scope.count,

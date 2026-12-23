@@ -17,34 +17,19 @@ export default function (in: Input): Output {
     const stores =
         in.store_types.map((type_id, index) => integers.narrow(index)).value
 
-    const call: u32[] = [
-        in.function_id,
-        reference_id
-    ]
+    const call: u32[] = [in.function_id, reference_id]
 
     return {
-        kinds: [
-            argument,
-            ExpressionKind.Call
-        ],
-        types: [
-            in.input_type,
-            in.output_type
-        ],
+        kinds: [argument, ExpressionKind.Call],
+        types: [in.input_type, in.output_type],
         spans: [
             parameter.span_start,
             parameter.span_end,
             parameter.span_start,
             parameter.span_end
         ],
-        lhs: [
-            in.unit ? 0 : parameter_id,
-            payload_index
-        ],
-        rhs: [
-            0,
-            integers.narrow(stores.length)
-        ],
+        lhs: [in.unit ? 0 : parameter_id, payload_index],
+        rhs: [0, integers.narrow(stores.length)],
         extra: call.concat(stores).value,
         strings: []
     }

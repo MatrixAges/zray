@@ -16,11 +16,7 @@ export type Input = {
 }
 
 export default function (in: Input): Output {
-    return loop({
-        next: 0,
-        items: in.items,
-        valid: true
-    }, {
+    return loop({ next: 0, items: in.items, valid: true }, {
         while: state => state.valid && state.next < in.count,
         next: state => {
             const identity =
@@ -49,10 +45,7 @@ export default function (in: Input): Output {
             state.valid = res.valid
             state.next += 1
         },
-        return: state => ({
-            valid: state.valid,
-            items: state.items
-        })
+        return: state => ({ valid: state.valid, items: state.items })
     })
 }
 
@@ -62,10 +55,7 @@ function appendMatched(req: {
     object: u64,
     matched: string[]
 }): Selected[] {
-    return loop({
-        pos: 0,
-        out: req.items
-    }, {
+    return loop({ pos: 0, out: req.items }, {
         while: c => c.pos < req.matched.length,
         next: c => {
             c.out = c.out.push({

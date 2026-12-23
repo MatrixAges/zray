@@ -8,11 +8,7 @@ import { classify } from "../scalar"
 
 export type Input = Operator
 
-export type Output = {
-    form: Form,
-    allowed?: u16,
-    use_hint: bool
-}
+export type Output = { form: Form, allowed?: u16, use_hint: bool }
 
 export default function (in: Input): Output {
     const bin: BinaryOperator? = match in {
@@ -43,11 +39,7 @@ export default function (in: Input): Output {
     }
 
     if (bin.is_null) {
-        return {
-            form: Form.Arithmetic,
-            allowed: null,
-            use_hint: false
-        }
+        return { form: Form.Arithmetic, allowed: null, use_hint: false }
     }
 
     const facts = classify(bin)

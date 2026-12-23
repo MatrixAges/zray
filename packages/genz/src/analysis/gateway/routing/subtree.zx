@@ -2,30 +2,17 @@ import commonPrefix from "./lcp"
 
 import type { Entry, Trie } from "./model"
 
-export type Input = {
-    trie: Trie,
-    entries: Entry[],
-    offset: u64
-}
+export type Input = { trie: Trie, entries: Entry[], offset: u64 }
 
-export type Output = {
-    trie: Trie,
-    node: u64
-}
+export type Output = { trie: Trie, node: u64 }
 
 export default function buildSubtree(in: Input): Output {
-    const lcp = commonPrefix({
-        entries: in.entries,
-        offset: in.offset
-    })
+    const lcp = commonPrefix({ entries: in.entries, offset: in.offset })
 
     const next_off = in.offset + lcp
     const empty_prefix: u8[] = []
 
-    const prefix = loop({
-        pos: in.offset,
-        out: empty_prefix
-    }, {
+    const prefix = loop({ pos: in.offset, out: empty_prefix }, {
         while: current => current.pos < next_off,
         next: current => {
             current.out = current.out.push(in.entries[0].path[current.pos]).value
@@ -71,11 +58,7 @@ export default function buildSubtree(in: Input): Output {
 
     const empty_ids: u64[] = []
 
-    const built_children = loop({
-        trie: in.trie,
-        index: 0,
-        child_ids: empty_ids
-    }, {
+    const built_children = loop({ trie: in.trie, index: 0, child_ids: empty_ids }, {
         while: current => current.index < split.buckets.length,
         next: current => {
             const sub = buildSubtree({

@@ -53,13 +53,11 @@ export default function (in: Input): Output {
     const io_id = identifier({ state: ev_id.state, name: "io_arg" })
     const pr_id = identifier({ state: io_id.state, name: "proc_arg" })
 
-    const depth = field(
-        {
-            state: pr_id.state,
-            target: st0.self,
-            name: tx_depth_field_name.bytes
-        }
-    )
+    const depth = field({
+        state: pr_id.state,
+        target: st0.self,
+        name: tx_depth_field_name.bytes
+    })
 
     const is_imm = binary({
         state: depth.state,
@@ -88,9 +86,11 @@ export default function (in: Input): Output {
         fallible: false
     })
 
-    const arena = field(
-        { state: imm_call.state, target: st0.self, name: arena_name.bytes }
-    )
+    const arena = field({
+        state: imm_call.state,
+        target: st0.self,
+        name: arena_name.bytes
+    })
 
     const ar_alloc = invoke({
         state: arena.state,
@@ -101,17 +101,13 @@ export default function (in: Input): Output {
 
     const ar_al_id = identifier({ state: ar_alloc.state, name: "arena_alloc" })
 
-    const env_t = builtin(
-        {
-            state: ar_al_id.state,
-            name: Builtin.TypeOf,
-            arguments: [ev_id.id]
-        }
-    )
+    const env_t = builtin({
+        state: ar_al_id.state,
+        name: Builtin.TypeOf,
+        arguments: [ev_id.id]
+    })
 
-    const cl_fn = identifier(
-        { state: env_t.state, name: clone_effect_value_name.bytes }
-    )
+    const cl_fn = identifier({ state: env_t.state, name: clone_effect_value_name.bytes })
 
     const cloned = checked(
         call({
@@ -201,10 +197,7 @@ export default function (in: Input): Output {
     const imm_sc = open(st0.statements)
 
     const imm_done = branch({
-        scope: {
-            ...imm_sc,
-            state: result({ state: imm_sc.state, value: imm_call.id })
-        },
+        scope: { ...imm_sc, state: result({ state: imm_sc.state, value: imm_call.id }) },
         condition: is_imm.id,
         capture: null
     })
@@ -234,13 +227,11 @@ export default function (in: Input): Output {
 
     const tf_ret = result({ state: tp_done, value: q_tf.id })
 
-    const after_io = branch(
-        {
-            scope: { ...io_sc, state: tf_ret },
-            condition: ui_id.id,
-            capture: null
-        }
-    )
+    const after_io = branch({
+        scope: { ...io_sc, state: tf_ret },
+        condition: ui_id.id,
+        capture: null
+    })
 
     const fp_sc = open(after_io)
 

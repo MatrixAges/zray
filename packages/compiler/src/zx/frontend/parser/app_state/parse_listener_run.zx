@@ -6,10 +6,7 @@ import parseExprSpan from "./parse_expr_span"
 import type { Diagnostic, Span, Token } from "@/zx/frontend/lexer"
 import type { PreparedInput } from "@/zx/frontend/parser/expressions/prepare"
 
-export type Input = {
-    prepared: PreparedInput,
-    start: u64
-}
+export type Input = { prepared: PreparedInput, start: u64 }
 
 export type Output = {
     param?: Span,
@@ -47,11 +44,7 @@ export default function (in: Input): Output {
                 arrow_idx: in.start + 3,
                 bad_span: no_sp
             },
-        _ => {
-            param: no_sp,
-            arrow_idx: in.start,
-            bad_span: opt_p0
-        }
+        _ => { param: no_sp, arrow_idx: in.start, bad_span: opt_p0 }
     }
 
     if (head.bad_span.is_not_null) {

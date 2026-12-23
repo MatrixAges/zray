@@ -3,19 +3,12 @@ import row from "core/type_table/row"
 
 import type { Tables } from "core/type_table/model"
 
-export type Input = {
-    types: Tables,
-    type_id: u32,
-    index: u64
-}
+export type Input = { types: Tables, type_id: u32, index: u64 }
 
 export type Output = u32
 
 export default function (in: Input): Output {
-    const target = row({
-        tables: in.types,
-        id: in.type_id
-    })
+    const target = row({ tables: in.types, id: in.type_id })
 
     const table = target.delta ? in.types.delta : in.types.base
     const position = target.first + in.index

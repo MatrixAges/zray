@@ -48,11 +48,7 @@ export default function (in: Input): Output {
                 while: inner => inner.row < catalog.count,
                 next: inner => {
                     const mod_idx: u64 = bytes.readU16Native(
-                        memory.readFixedBytes(
-                            catalog.module_indices,
-                            inner.row,
-                            2
-                        ),
+                        memory.readFixedBytes(catalog.module_indices, inner.row, 2),
                         0
                     )
 
@@ -110,26 +106,15 @@ export default function (in: Input): Output {
     })
 }
 
-function collectStdAdded(
-    catalog: Catalog,
-    bundle: u8[],
-    added_indices: u64[]
-): u64[] {
+function collectStdAdded(catalog: Catalog, bundle: u8[], added_indices: u64[]): u64[] {
     const empty: u64[] = []
 
-    return loop({
-        k: 0,
-        rows: empty
-    }, {
+    return loop({ k: 0, rows: empty }, {
         while: state => state.k < added_indices.length,
         next: state => {
             const item_idx = added_indices[state.k]
             const offset: u64 = bytes.readU32Native(
-                memory.readFixedBytes(
-                    catalog.offsets,
-                    item_idx,
-                    4
-                ),
+                memory.readFixedBytes(catalog.offsets, item_idx, 4),
                 0
             )
             const len: u64 = bytes.readU32Native(
@@ -162,10 +147,7 @@ function discoverTransitive(req: {
         return pkg_indices
     }
 
-    return loop({
-        meta_idx: 0,
-        pkg_indices
-    }, {
+    return loop({ meta_idx: 0, pkg_indices }, {
         while: state => state.meta_idx < catalog.meta_count,
         next: state => {
             const idx = state.meta_idx
@@ -177,35 +159,21 @@ function discoverTransitive(req: {
                     false
                 ).or_empty
 
-                const hit = loop({
-                    k: 0,
-                    matched: false
-                }, {
+                const hit = loop({ k: 0, matched: false }, {
                     while: inner => !inner.matched && inner.k < candidate_added.length,
                     next: inner => {
                         const item_idx = candidate_added[inner.k]
                         const offset: u64 = bytes.readU32Native(
-                            memory.readFixedBytes(
-                                catalog.offsets,
-                                item_idx,
-                                4
-                            ),
+                            memory.readFixedBytes(catalog.offsets, item_idx, 4),
                             0
                         )
                         const len: u64 = bytes.readU32Native(
-                            memory.readFixedBytes(
-                                catalog.lens,
-                                item_idx,
-                                4
-                            ),
+                            memory.readFixedBytes(catalog.lens, item_idx, 4),
                             0
                         )
                         const slice = bytes.slice(bundle, offset, offset + len)
 
-                        if (references({
-                            source: slice,
-                            specifier: spec
-                        })) {
+                        if (references({ source: slice, specifier: spec })) {
                             inner.matched = true
                         }
 
@@ -228,10 +196,7 @@ function discoverTransitive(req: {
 function collectStdSourcePaths(sources: Sources): Set<string> {
     const empty: Set<string> = Set.empty()
 
-    return loop({
-        row: 0,
-        items: empty
-    }, {
+    return loop({ row: 0, items: empty }, {
         while: state => state.row < sources.count,
         next: state => {
             const path =

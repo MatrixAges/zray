@@ -7,11 +7,7 @@ import { normalize_flag, renew_flag } from "@/analysis/uniqueness/function/plan"
 import type { Validate as Input, Output } from "./model"
 
 export default function (in: Input): Output {
-    const checked = loop({
-        borrowed: in.borrowed.values,
-        valid: true,
-        index: 0
-    }, {
+    const checked = loop({ borrowed: in.borrowed.values, valid: true, index: 0 }, {
         while: current => current.valid && current.index < in.plan.states.length,
         next: current => {
             const index = current.index

@@ -18,11 +18,7 @@ export default function (in: Input): Output {
     const paths: u64[] = []
     const reachable = bytes.repeat(in.root + 1, unvisited)
 
-    return loop({
-        paths,
-        reachable,
-        cursor: in.root + 1
-    }, {
+    return loop({ paths, reachable, cursor: in.root + 1 }, {
         while: state => state.cursor.is_not_zero,
         next: state => {
             state.cursor -= 1
@@ -31,11 +27,13 @@ export default function (in: Input): Output {
             if (index == in.root || state.reachable[index] == visited) {
                 const node = in.tree.nodes[index]
 
-                if (node.kind == ExprKind.Field && pathRoot({
-                    source: in.source,
-                    nodes: in.tree.nodes,
-                    target: node.first
-                })) {
+                if (
+                    node.kind == ExprKind.Field && pathRoot({
+                        source: in.source,
+                        nodes: in.tree.nodes,
+                        target: node.first
+                    })
+                ) {
                     state.paths = state.paths.push(index).value
                 }
 

@@ -30,20 +30,10 @@ export default function (in: Input): Output {
 
     const { symbols } = p.state
 
-    const src_deref = dereference({
-        state: p.state.context,
-        value: p.src
-    })
+    const src_deref = dereference({ state: p.state.context, value: p.src })
 
-    const copy_fn = identifier({
-        state: src_deref.state,
-        name: copy_name.bytes
-    })
-
-    const slice_fn = identifier({
-        state: copy_fn.state,
-        name: copy_slice_name.bytes
-    })
+    const copy_fn = identifier({ state: src_deref.state, name: copy_name.bytes })
+    const slice_fn = identifier({ state: copy_fn.state, name: copy_slice_name.bytes })
 
     const unwrap_call = call({
         state: slice_fn.state,
@@ -57,10 +47,7 @@ export default function (in: Input): Output {
         fallible: false
     })
 
-    const try_unwrap = tryValue({
-        state: unwrap_call.state,
-        value: unwrap_call.id
-    })
+    const try_unwrap = tryValue({ state: unwrap_call.state, value: unwrap_call.id })
 
     const src_view = method({
         state: try_unwrap.state,
@@ -81,10 +68,7 @@ export default function (in: Input): Output {
         fallible: false
     })
 
-    const slice_from_view = tryValue({
-        state: sfv_c.state,
-        value: sfv_c.id
-    })
+    const slice_from_view = tryValue({ state: sfv_c.state, value: sfv_c.id })
 
     const sfr_c = call({
         state: slice_from_view.state,
@@ -98,16 +82,10 @@ export default function (in: Input): Output {
         fallible: false
     })
 
-    const slice_from_raw = tryValue({
-        state: sfr_c.state,
-        value: sfr_c.id
-    })
+    const slice_from_raw = tryValue({ state: sfr_c.state, value: sfr_c.id })
 
     return {
-        p: {
-            ...p,
-            state.context: slice_from_raw.state
-        },
+        p: { ...p, state.context: slice_from_raw.state },
         copy_fn: copy_fn.id,
         slice_fn: slice_fn.id,
         src_deref: src_deref.id,

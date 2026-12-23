@@ -5,18 +5,12 @@ import { ExpressionsBuiltinName } from "@/printer/model"
 
 import type { Candidate, Input as Source, Written as Output } from "./model"
 
-export type Input = {
-    source: Source,
-    buffer: Candidate
-}
+export type Input = { source: Source, buffer: Candidate }
 
 export default function (in: Input): Output {
     if (in.source.aligned_slice && !in.source.in_place) {
         const discarded = evaluate({
-            state: {
-                context: in.buffer.context,
-                body: in.buffer.body
-            },
+            state: { context: in.buffer.context, body: in.buffer.body },
             value: in.source.value,
             discard: true
         })
@@ -36,17 +30,10 @@ export default function (in: Input): Output {
         arguments: [in.source.index]
     })
 
-    const slot = index({
-        state: offset.state,
-        target: in.buffer.id,
-        index: offset.id
-    })
+    const slot = index({ state: offset.state, target: in.buffer.id, index: offset.id })
 
     const written = assignment({
-        state: {
-            context: slot.state,
-            body: in.buffer.body
-        },
+        state: { context: slot.state, body: in.buffer.body },
         target: slot.id,
         value: in.source.value
     })

@@ -63,10 +63,10 @@ export default function (in: Input): Output {
             return {
                 ...work,
                 state.local.expressions: value.table,
-                scopes.frames: work.scopes.frames.with(parent_pos, {
-                    ...parent_frame,
-                    result: value.id
-                }),
+                scopes.frames: work.scopes.frames.with(
+                    parent_pos,
+                    { ...parent_frame, result: value.id }
+                ),
                 phase: Phase.ScopeNext,
                 frames.branches: work.frames.branches.pop().value
             }
@@ -74,10 +74,7 @@ export default function (in: Input): Output {
 
         const result = joinState({
             scopes: work.scopes,
-            local: {
-                ...work.state.local,
-                expressions: value.table
-            },
+            local: { ...work.state.local, expressions: value.table },
             value: value.id,
             span: statement.span
         })
@@ -128,19 +125,16 @@ export default function (in: Input): Output {
             const pushed_scopes = {
                 ...work.scopes,
                 frames: work.scopes.frames
-                    .with(parent_pos, {
-                        ...parent_frame,
-                        next: parent_frame.statements.length
-                    })
+                    .with(
+                        parent_pos,
+                        { ...parent_frame, next: parent_frame.statements.length }
+                    )
                     .push(rest_frame).value
             }
 
             const joined = joinState({
                 scopes: pushed_scopes,
-                local: {
-                    ...work.state.local,
-                    refinement: next_ref
-                },
+                local: { ...work.state.local, refinement: next_ref },
                 value: work.value,
                 span: statement.span
             })
@@ -190,20 +184,16 @@ export default function (in: Input): Output {
         const pushed_scopes = {
             ...work.scopes,
             frames: work.scopes.frames
-                .with(parent_pos, {
-                    ...parent_frame,
-                    next: parent_frame.statements.length
-                })
+                .with(
+                    parent_pos,
+                    { ...parent_frame, next: parent_frame.statements.length }
+                )
                 .push(rest_frame).value
         }
 
         const joined = joinState({
             scopes: pushed_scopes,
-            local: {
-                ...work.state.local,
-                expressions: neg.table,
-                refinement: next_ref
-            },
+            local: { ...work.state.local, expressions: neg.table, refinement: next_ref },
             value: frame.yes,
             span: statement.span
         })
@@ -214,11 +204,10 @@ export default function (in: Input): Output {
             state.diagnostic: joined.diagnostic,
             scopes: joined.scopes,
             phase: Phase.ScopeNext,
-            frames.branches: work.frames.branches.with(position, {
-                ...frame,
-                condition: neg.id,
-                yes: work.value
-            }),
+            frames.branches: work.frames.branches.with(
+                position,
+                { ...frame, condition: neg.id, yes: work.value }
+            ),
             frames.actions: work.frames.actions.push(Action.StateNo).value
         }
     }
@@ -244,10 +233,7 @@ export default function (in: Input): Output {
             expected: result_type,
             span: statement.span
         }),
-        _ => {
-            state: work.state,
-            value: work.value
-        }
+        _ => { state: work.state, value: work.value }
     }
 
     if (coerced.state.diagnostic.message.is_not_empty) {
@@ -298,14 +284,11 @@ export default function (in: Input): Output {
     if (sets_result) {
         return {
             ...work,
-            state: {
-                ...coerced.state,
-                local.expressions: value.table
-            },
-            scopes.frames: work.scopes.frames.with(parent_pos, {
-                ...parent_frame,
-                result: value.id
-            }),
+            state: { ...coerced.state, local.expressions: value.table },
+            scopes.frames: work.scopes.frames.with(
+                parent_pos,
+                { ...parent_frame, result: value.id }
+            ),
             phase: Phase.ScopeNext,
             frames.branches: work.frames.branches.pop().value
         }
@@ -313,21 +296,14 @@ export default function (in: Input): Output {
 
     const result = joinState({
         scopes: work.scopes,
-        local: {
-            ...coerced.state.local,
-            expressions: value.table
-        },
+        local: { ...coerced.state.local, expressions: value.table },
         value: value.id,
         span: statement.span
     })
 
     return {
         ...work,
-        state: {
-            ...coerced.state,
-            local: result.local,
-            diagnostic: result.diagnostic
-        },
+        state: { ...coerced.state, local: result.local, diagnostic: result.diagnostic },
         scopes: result.scopes,
         phase: Phase.ScopeNext,
         frames.branches: work.frames.branches.pop().value

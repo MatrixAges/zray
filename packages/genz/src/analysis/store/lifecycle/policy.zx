@@ -2,20 +2,14 @@ import { Policy } from "./model"
 
 import type { Objects } from "../objects"
 
-export type Input = {
-    objects: Objects
-}
+export type Input = { objects: Objects }
 
 export type Output = Policy
 
 export default function (in: Input): Output {
     const objects = in.objects
 
-    return loop({
-        index: 0,
-        policy: Policy.ReadOnly,
-        complete: false
-    }, {
+    return loop({ index: 0, policy: Policy.ReadOnly, complete: false }, {
         while: current => current.index < objects.count && !current.complete,
         next: current => {
             if (objects.writable[current.index]) {

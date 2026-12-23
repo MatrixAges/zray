@@ -9,19 +9,13 @@
         module="../verify"
         in={{
             gzip: $in.payload.omit("bytes", "names"),
-            tar: {
-                source: $in.payload.bytes,
-                maximum_name: $in.maximum_name
-            }
+            tar: { source: $in.payload.bytes, maximum_name: $in.maximum_name }
         }}
     />
 
     <If on={$ctx.verify != Extract.Status.Valid}>
         <Return
-            value={{
-                status: $ctx.verify,
-                files: []
-            }}
+            value={{ status: $ctx.verify, files: [] }}
         />
     </If>
 
@@ -41,9 +35,6 @@
     </Loop>
 
     <Return
-        value={{
-            status: $ctx.step.status,
-            files: $ctx.step.files
-        }}
+        value={{ status: $ctx.step.status, files: $ctx.step.files }}
     />
 </Module>

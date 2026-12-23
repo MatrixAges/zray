@@ -11,10 +11,7 @@
         <If on={$in.pending_references.is_not_empty}>
             <Call
                 fn="../enqueue"
-                in={{
-                    work: $state.work,
-                    paths: $in.pending_references
-                }}
+                in={{ work: $state.work, paths: $in.pending_references }}
             />
         </If>
 
@@ -38,10 +35,7 @@
         <Case value={Reference.Kind.Diagnostic}>
             <Call
                 module="reject"
-                in={{
-                    walk: $in,
-                    message: $ctx.current.path
-                }}
+                in={{ walk: $in, message: $ctx.current.path }}
             />
 
             <Return value={$ctx.reject} />
@@ -54,10 +48,7 @@
                 <Task name="invalid_import" out={$ctx.reject}>
                     <Call
                         module="reject"
-                        in={{
-                            walk: $in,
-                            message: "invalid module reference"
-                        }}
+                        in={{ walk: $in, message: "invalid module reference" }}
                     />
                 </Task>
 
@@ -81,10 +72,7 @@
             <Task name="native_import" out={$ctx.commit}>
                 <Call
                     module="commit"
-                    in={{
-                        ...$in,
-                        selected_reference: null
-                    }}
+                    in={{ ...$in, selected_reference: null }}
                 />
             </Task>
 
@@ -94,10 +82,7 @@
         <Case value={Reference.Kind.Qualified}>
             <Call
                 fn="../ops.resolvePathParts"
-                in={[
-                    $in.root,
-                    $ctx.current.path
-                ]}
+                in={[$in.root, $ctx.current.path]}
             />
 
             <Return
@@ -113,10 +98,7 @@
 
     <Call
         module="commit"
-        in={{
-            ...$in,
-            selected_reference: $ctx.current.path
-        }}
+        in={{ ...$in, selected_reference: $ctx.current.path }}
     />
 
     <Return value={$ctx.commit} />

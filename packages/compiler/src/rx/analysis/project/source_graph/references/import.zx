@@ -22,33 +22,18 @@ export default function (in: Input): Output {
     const { internal, reference, site, route } = in
 
     if (route == Route.Invalid) {
-        return send({
-            kind: DeliveryKind.Diagnostic,
-            site,
-            value: invalid_import
-        })
+        return send({ kind: DeliveryKind.Diagnostic, site, value: invalid_import })
     }
 
     if (route == Route.Intrinsic || route == Route.Interface) {
-        return send({
-            kind: DeliveryKind.Native,
-            site,
-            value: reference
-        })
+        return send({ kind: DeliveryKind.Native, site, value: reference })
     }
 
     if (route == Route.Package && internal.is_not_null) {
-        const name = findInternal({
-            registry: internal,
-            name: reference
-        })
+        const name = findInternal({ registry: internal, name: reference })
 
         if (name.is_not_null) {
-            return send({
-                kind: DeliveryKind.Native,
-                site,
-                value: name
-            })
+            return send({ kind: DeliveryKind.Native, site, value: name })
         }
     }
 

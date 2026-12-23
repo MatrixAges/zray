@@ -13,16 +13,10 @@ import type { ContainerState, Input, Output } from "./model"
 export default function (in: Input): Output {
     const src = in.bytes
 
-    const start = skipWs({
-        src,
-        start: 0
-    })
+    const start = skipWs({ src, start: 0 })
 
     if (start >= src.length) {
-        return {
-            matched: false,
-            is_list: false
-        }
+        return { matched: false, is_list: false }
     }
 
     const empty_nodes: ExprNode[] = []
@@ -33,23 +27,10 @@ export default function (in: Input): Output {
     const first = src[start]
 
     if (first != '[' && first != '{') {
-        const expr = parseExpr({
-            src,
-            start,
-            nodes: empty_nodes
-        })
+        const expr = parseExpr({ src, start, nodes: empty_nodes })
 
-        if (
-            !expr.ok ||
-                skipWs({
-                    src,
-                    start: expr.end
-                }) != src.length
-        ) {
-            return {
-                matched: false,
-                is_list: false
-            }
+        if (!expr.ok || skipWs({ src, start: expr.end }) != src.length) {
+            return { matched: false, is_list: false }
         }
 
         return build({
@@ -62,29 +43,15 @@ export default function (in: Input): Output {
 
     const root_kind = first == '{' ? ContainerKind.Object : ContainerKind.List
 
-    const after_open = skipWs({
-        src,
-        start: start + 1
-    })
+    const after_open = skipWs({ src, start: start + 1 })
 
     if (after_open >= src.length) {
-        return {
-            matched: false,
-            is_list: false
-        }
+        return { matched: false, is_list: false }
     }
 
     if (root_kind == ContainerKind.List && src[after_open] == ']') {
-        if (
-            skipWs({
-                src,
-                start: after_open + 1
-            }) != src.length
-        ) {
-            return {
-                matched: false,
-                is_list: false
-            }
+        if (skipWs({ src, start: after_open + 1 }) != src.length) {
+            return { matched: false, is_list: false }
         }
 
         const empty_list: ExprNode = {
@@ -107,10 +74,7 @@ export default function (in: Input): Output {
     }
 
     if (root_kind == ContainerKind.Object && src[after_open] == '}') {
-        return {
-            matched: false,
-            is_list: false
-        }
+        return { matched: false, is_list: false }
     }
 
     const initial: ContainerState = {
@@ -118,18 +82,16 @@ export default function (in: Input): Output {
         done: false,
         pos: after_open,
         is_list: false,
-        frames: [
-            {
-                kind: root_kind,
-                start,
-                base: 0,
-                count: 0,
-                max_depth: 0,
-                has_pending: false,
-                pending_start: 0,
-                pending_end: 0
-            }
-        ],
+        frames: [{
+            kind: root_kind,
+            start,
+            base: 0,
+            count: 0,
+            max_depth: 0,
+            has_pending: false,
+            pending_start: 0,
+            pending_end: 0
+        }],
         nodes: empty_nodes,
         fields: empty_fields,
         extra_data: empty_extra,
@@ -142,11 +104,7 @@ export default function (in: Input): Output {
             const top_idx = state.frames.length - 1
             const is_list = state.frames[top_idx].kind == ContainerKind.List
 
-            const step = {
-                src,
-                top_idx,
-                state
-            }
+            const step = { src, top_idx, state }
 
             const next = is_list ? listStep(step) : objectStep(step)
 
@@ -163,17 +121,8 @@ export default function (in: Input): Output {
         return: state => state
     })
 
-    if (
-        !parsed.ok ||
-            skipWs({
-                src,
-                start: parsed.pos
-            }) != src.length
-    ) {
-        return {
-            matched: false,
-            is_list: false
-        }
+    if (!parsed.ok || skipWs({ src, start: parsed.pos }) != src.length) {
+        return { matched: false, is_list: false }
     }
 
     return build({

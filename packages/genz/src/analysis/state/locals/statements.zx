@@ -15,10 +15,7 @@ export default function (in: Input): Output {
     const control = in.control
     const end = in.first + in.count
 
-    return loop({
-        index: in.index,
-        position: in.first
-    }, {
+    return loop({ index: in.index, position: in.first }, {
         while: current => current.position < end,
         next: current => {
             const position = current.position
@@ -51,11 +48,7 @@ export default function (in: Input): Output {
                         const symbol = control.destructure_symbols[item.position]
 
                         if (symbol.is_not_null) {
-                            item.index = add({
-                                facts,
-                                index: item.index,
-                                symbol
-                            })
+                            item.index = add({ facts, index: item.index, symbol })
                         }
 
                         item.position += 1

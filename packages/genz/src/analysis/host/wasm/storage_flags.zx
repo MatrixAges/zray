@@ -6,17 +6,10 @@ import variable from "./variable"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const no = boolean({
-        state: in.tree.ast.context,
-        value: false
-    })
+    const no = boolean({ state: in.tree.ast.context, value: false })
 
     const ready_declared = variable({
-        state: {
-            ...in,
-            tree.ast.context: no.state,
-            tree.extra: in.tree.extra
-        },
+        state: { ...in, tree.ast.context: no.state, tree.extra: in.tree.extra },
         name: ready_name,
         value: no.id
     })
@@ -24,9 +17,7 @@ export default function (in: Input): Output {
     const executing_declared = variable({
         state: {
             ...ready_declared,
-            tree.ast: {
-                ...ready_declared.tree.ast,
-            },
+            tree.ast: { ...ready_declared.tree.ast },
             tree.extra: ready_declared.tree.extra
         },
         name: executing_name,
@@ -35,9 +26,7 @@ export default function (in: Input): Output {
 
     return {
         ...executing_declared,
-        tree.ast: {
-            ...executing_declared.tree.ast,
-        },
+        tree.ast: { ...executing_declared.tree.ast },
         tree.extra: executing_declared.tree.extra
     }
 }

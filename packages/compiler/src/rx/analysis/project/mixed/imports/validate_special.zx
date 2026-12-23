@@ -54,10 +54,11 @@ export default function (in: Input): Output {
             const decl = in.declarations.imports[entry.row]
 
             const step = match {
-                entry.is_state_def => handleStateDef(entry, decl, {
-                    decls: in.declarations,
-                    defs: special.state_defs
-                }),
+                entry.is_state_def => handleStateDef(
+                    entry,
+                    decl,
+                    { decls: in.declarations, defs: special.state_defs }
+                ),
                 _ => handleGenerator(entry, decl, in.declarations)
             }
 
@@ -139,11 +140,7 @@ function handleStateDef(
     })
 
     if (!resolved.ok) {
-        return {
-            matches: empty_m,
-            gens: empty_g,
-            message: resolved.error_message
-        }
+        return { matches: empty_m, gens: empty_g, message: resolved.error_message }
     }
 
     const no_msg: string? = null

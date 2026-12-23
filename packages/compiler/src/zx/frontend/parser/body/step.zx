@@ -34,10 +34,7 @@ export default function (in: Input): Output {
             frames: in.frames,
             suspended: in.suspended,
             frame: in.frame,
-            control: {
-                ...in.control,
-                phase: Phase.Done
-            }
+            control: { ...in.control, phase: Phase.Done }
         }
     }
 
@@ -70,9 +67,7 @@ export default function (in: Input): Output {
         case Phase.BlockOpen:
             return match {
                 state.frame.kind == FrameKind.Statement => branch(state),
-                _ => block(
-                    state
-                )
+                _ => block(state)
             }
         case Phase.BlockNext: return block(state)
         case Phase.Statement: return statement(state)
@@ -149,10 +144,7 @@ export default function (in: Input): Output {
                 tree: state.tree,
                 frames: state.frames,
                 suspended: state.suspended,
-                frame: {
-                    ...state.frame,
-                    first: first
-                },
+                frame: { ...state.frame, first: first },
                 control: state.control
             })
         case Phase.CaseRangeColon:
@@ -179,21 +171,12 @@ export default function (in: Input): Output {
             const nodes = state.expression.tree.nodes.push(range_node).value
 
             return selection({
-                expression: {
-                    ...state.expression,
-                    tree.nodes: nodes
-                },
+                expression: { ...state.expression, tree.nodes: nodes },
                 tree: state.tree,
                 frames: state.frames,
                 suspended: state.suspended,
-                frame: {
-                    ...state.frame,
-                    first: range_id + 1
-                },
-                control: {
-                    ...state.control,
-                    phase: Phase.CaseColon
-                }
+                frame: { ...state.frame, first: range_id + 1 },
+                control: { ...state.control, phase: Phase.CaseColon }
             })
         case Phase.CaseBody:
             const start = state.expression.control.token.span.start
@@ -203,17 +186,8 @@ export default function (in: Input): Output {
                 tree: state.tree,
                 frames: state.frames,
                 suspended: state.suspended,
-                frame: {
-                    ...state.frame,
-                    name: {
-                        start,
-                        end: start
-                    }
-                },
-                control: {
-                    ...state.control,
-                    phase: Phase.CaseNext
-                }
+                frame: { ...state.frame, name: { start, end: start } },
+                control: { ...state.control, phase: Phase.CaseNext }
             }
         case Phase.CaseNext:
             const word = state.expression.control.token.word

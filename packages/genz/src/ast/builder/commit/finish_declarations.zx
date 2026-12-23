@@ -8,10 +8,7 @@ import type { AstState } from "../state"
 
 export type Input = AstState
 
-export type Output = {
-    state: AstState,
-    span: Span
-}
+export type Output = { state: AstState, span: Span }
 
 export default function (in: Input): Output {
     const layout = analyzeSpans({
@@ -26,10 +23,7 @@ export default function (in: Input): Output {
     }
 
     if (!layout.append) {
-        return {
-            state: in,
-            span
-        }
+        return { state: in, span }
     }
 
     const table = compactDeclarations({
@@ -47,15 +41,5 @@ export default function (in: Input): Output {
         integers.narrow(table.comptime_scope_start.length)
     ]
 
-    return {
-        state: {
-            ...in,
-            declarations: {
-                table,
-                counts
-            },
-            root_spans: [span]
-        },
-        span
-    }
+    return { state: { ...in, declarations: { table, counts }, root_spans: [span] }, span }
 }

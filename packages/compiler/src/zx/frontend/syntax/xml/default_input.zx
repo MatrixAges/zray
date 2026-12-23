@@ -5,10 +5,7 @@ import whitespace from "./whitespace"
 
 import type { OutputName } from "./model"
 
-export type Input = {
-    previous: OutputName,
-    raw: string
-}
+export type Input = { previous: OutputName, raw: string }
 
 export type Output = bool
 
@@ -16,9 +13,7 @@ export default function (in: Input): Output {
     const source = in.raw.bytes
     const prefix = in.previous.task ? "$ctx.task." : "$ctx."
 
-    const first = loop({
-        index: 0
-    }, {
+    const first = loop({ index: 0 }, {
         while: state =>
             state.index < source.length && whitespace(source[state.index]),
         next: state => {
@@ -43,9 +38,7 @@ export default function (in: Input): Output {
         return false
     }
 
-    return loop({
-        index: end
-    }, {
+    return loop({ index: end }, {
         while: state =>
             state.index < source.length && whitespace(source[state.index]),
         next: state => {

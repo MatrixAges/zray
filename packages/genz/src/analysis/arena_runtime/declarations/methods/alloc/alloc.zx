@@ -16,43 +16,15 @@ export default function (in: Input): Output {
     const sym = in.symbols
     const header_expr = headerConst(in)
 
-    const align_type = stdPath({
-        state: header_expr.state,
-        parts: [
-            "mem",
-            "Alignment"
-        ]
-    })
+    const align_type = stdPath({ state: header_expr.state, parts: ["mem", "Alignment"] })
 
-    const ctx_id = identifier({
-        state: align_type.state.context,
-        name: "context"
-    })
+    const ctx_id = identifier({ state: align_type.state.context, name: "context" })
 
-    const len_id = identifier({
-        state: ctx_id.state,
-        name: "len"
-    })
-
-    const align_id = identifier({
-        state: len_id.state,
-        name: "alignment"
-    })
-
-    const ret_addr_id = identifier({
-        state: align_id.state,
-        name: "ret_addr"
-    })
-
-    const hdr_id = identifier({
-        state: ret_addr_id.state,
-        name: "header"
-    })
-
-    const align_bytes_id = identifier({
-        state: hdr_id.state,
-        name: "align_bytes"
-    })
+    const len_id = identifier({ state: ctx_id.state, name: "len" })
+    const align_id = identifier({ state: len_id.state, name: "alignment" })
+    const ret_addr_id = identifier({ state: align_id.state, name: "ret_addr" })
+    const hdr_id = identifier({ state: ret_addr_id.state, name: "header" })
+    const align_bytes_id = identifier({ state: hdr_id.state, name: "align_bytes" })
 
     const align_cast_ctx = builtin({
         state: align_bytes_id.state,
@@ -83,11 +55,7 @@ export default function (in: Input): Output {
         name: "current"
     })
 
-    const self_end = field({
-        state: self_cur.state,
-        target: sym.self_id,
-        name: "end"
-    })
+    const self_end = field({ state: self_cur.state, target: sym.self_id, name: "end" })
 
     const s_prep: State = {
         ...to_bytes.state,
@@ -120,22 +88,10 @@ export default function (in: Input): Output {
         state: s_done.state,
         name: "alloc",
         params: [
-            {
-                name: "context",
-                value: sym.anyopaque_ptr
-            },
-            {
-                name: "len",
-                value: sym.usize_prim
-            },
-            {
-                name: "alignment",
-                value: align_type.id
-            },
-            {
-                name: "ret_addr",
-                value: sym.usize_prim
-            }
+            { name: "context", value: sym.anyopaque_ptr },
+            { name: "len", value: sym.usize_prim },
+            { name: "alignment", value: align_type.id },
+            { name: "ret_addr", value: sym.usize_prim }
         ],
         return_type: sym.opt_u8_many_ptr,
         body_start: s_done.body_start,

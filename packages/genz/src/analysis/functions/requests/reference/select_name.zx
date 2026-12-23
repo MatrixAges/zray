@@ -8,19 +8,11 @@ export default function (in: Input): Output {
     const { module, variant } = in
 
     if (module.is_null) {
-        return {
-            text: name(in.pick("id", "variant")),
-            module: null,
-            request: true
-        }
+        return { text: name(in.pick("id", "variant")), module: null, request: true }
     }
 
     const local_variant = variant != Variant.Regular || in.local_regular
     const local = in.recursive && local_variant
 
-    return {
-        text: member(variant).bytes,
-        module: local ? null : module,
-        request: false
-    }
+    return { text: member(variant).bytes, module: local ? null : module, request: false }
 }

@@ -31,11 +31,7 @@ export type Input = {
 export type Output = Result
 
 export default function (in: Input): Output {
-    const g_ref = reference({
-        state: in.state,
-        symbol: in.gen_sym,
-        span: in.span
-    })
+    const g_ref = reference({ state: in.state, symbol: in.gen_sym, span: in.span })
 
     const acc_in = projectField({
         state: g_ref.state,
@@ -113,10 +109,7 @@ export default function (in: Input): Output {
     })
 
     const c_first = reference({
-        state: {
-            ...opt_chk.state,
-            local.expressions: is_null.table
-        },
+        state: { ...opt_chk.state, local.expressions: is_null.table },
         symbol: in.cur_sym,
         span: in.span
     })
@@ -133,10 +126,7 @@ export default function (in: Input): Output {
     })
 
     const opt_val_ref = reference({
-        state: {
-            ...c_first.state,
-            local.expressions: first_some.table
-        },
+        state: { ...c_first.state, local.expressions: first_some.table },
         symbol: opt_sym.symbol,
         span: in.span
     })
@@ -153,10 +143,7 @@ export default function (in: Input): Output {
     })
 
     const c_second = reference({
-        state: {
-            ...opt_val_ref.state,
-            local.expressions: unwrapped.table
-        },
+        state: { ...opt_val_ref.state, local.expressions: unwrapped.table },
         symbol: in.cur_sym,
         span: in.span
     })
@@ -209,10 +196,7 @@ export default function (in: Input): Output {
     })
 
     const g_ref2 = reference({
-        state: {
-            ...scoped.state,
-            local.expressions: wrapped_opt.table
-        },
+        state: { ...scoped.state, local.expressions: wrapped_opt.table },
         symbol: in.gen_sym,
         span: in.span
     })

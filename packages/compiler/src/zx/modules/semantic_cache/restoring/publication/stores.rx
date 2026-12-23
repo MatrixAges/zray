@@ -16,10 +16,7 @@
         <If on={$in.body.is_not_null}>
             <Call
                 fn="@/zx/modules/artifact/materializing/stores/own"
-                in={{
-                    source: $in.source,
-                    types: $in.body.stores
-                }}
+                in={{ source: $in.source, types: $in.body.stores }}
             />
 
             <Return value={$ctx.own} />
@@ -28,18 +25,12 @@
 
     <Call
         fn="@/zx/modules/artifact/remapping/ids"
-        in={{
-            values: $in.source.types,
-            mapping: $in.mapping
-        }}
+        in={{ values: $in.source.types, mapping: $in.mapping }}
     />
 
     <Call
         fn="@/zx/modules/artifact/materializing/stores/own"
-        in={{
-            source: $in.source,
-            types: $ctx.ids
-        }}
+        in={{ source: $in.source, types: $ctx.ids }}
     />
 
     <Return value={$ctx.own} />

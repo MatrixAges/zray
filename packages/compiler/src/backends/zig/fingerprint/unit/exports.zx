@@ -15,27 +15,16 @@ export default function (in: Input): Output {
     const start_index: u64 = 0
 
     const { parts } = loop(
-        {
-            index: start_index,
-            parts: [
-                bytes.encodeU64Le(count)
-            ]
-        },
+        { index: start_index, parts: [bytes.encodeU64Le(count)] },
         {
             while: state => state.index < count,
             next: state => {
                 state.parts = state.parts
-                    .push(text(readRowName({
-                        rows,
-                        index: state.index
-                    }))).value
+                    .push(text(readRowName({ rows, index: state.index }))).value
                     .push(
                         typeKey({
                             prefix,
-                            id: readRowId({
-                                rows,
-                                index: state.index
-                            })
+                            id: readRowId({ rows, index: state.index })
                         })
                     ).value
                 state.index += 1

@@ -38,10 +38,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const seen_init: Seen = {
-        keys: empty_keys,
-        count: 0
-    }
+    const seen_init: Seen = { keys: empty_keys, count: 0 }
 
     const scope = in
 
@@ -64,11 +61,7 @@ export default function (in: Input): Output {
             if (scope.phase == Phase.Plan) {
                 if (fb.plan.is_not_null) {
                     st.plan_writes = st.plan_writes.push(
-                        publishPlan([
-                            scope.plan_count,
-                            fb.body,
-                            fb.plan
-                        ])
+                        publishPlan([scope.plan_count, fb.body, fb.plan])
                     ).value
                 }
             } else if (scope.phase == Phase.Settle) {

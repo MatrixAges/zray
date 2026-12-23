@@ -8,30 +8,18 @@ export default function (in: Input): Output {
     const count = span % word_radix
 
     if (count.is_zero) {
-        return {
-            last,
-            emit: null
-        }
+        return { last, emit: null }
     }
 
     if (last.is_zero) {
-        return {
-            last: span,
-            emit: null
-        }
+        return { last: span, emit: null }
     }
 
     const end = last / word_radix + last % word_radix
 
     if (end == span / word_radix) {
-        return {
-            last: last + count,
-            emit: null
-        }
+        return { last: last + count, emit: null }
     }
 
-    return {
-        last: span,
-        emit: last
-    }
+    return { last: span, emit: last }
 }

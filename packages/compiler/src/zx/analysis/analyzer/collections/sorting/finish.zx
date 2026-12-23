@@ -28,11 +28,7 @@ export default function (in: Input): Output {
 
     const sorted = append({
         table: options.state.local.expressions,
-        metadata: {
-            type_id,
-            span_start: options.span.start,
-            span_end: options.span.end
-        },
+        metadata: { type_id, span_start: options.span.start, span_end: options.span.end },
         kind: TransformKind.Sort,
         target: options.target,
         body: in.body,
@@ -41,10 +37,7 @@ export default function (in: Input): Output {
     })
 
     const binding = symbol({
-        state: {
-            ...options.state,
-            local.expressions: sorted.table
-        },
+        state: { ...options.state, local.expressions: sorted.table },
         name: result_name,
         type_id,
         ownership: Ownership.Copy,
@@ -83,10 +76,7 @@ export default function (in: Input): Output {
     })
 
     return {
-        state: {
-            ...selected.state,
-            local.expressions: result.table
-        },
+        state: { ...selected.state, local.expressions: result.table },
         value: result.id
     }
 }

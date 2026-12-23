@@ -2,10 +2,7 @@ import advance from "./advance"
 
 import type { LexerState } from "./model"
 
-export type Input = {
-    state: LexerState,
-    byte: u8
-}
+export type Input = { state: LexerState, byte: u8 }
 
 export type Output = LexerState
 
@@ -15,19 +12,11 @@ export default function (in: Input): Output {
     }
 
     if (in.state.warmed.is_zero) {
-        return {
-            ...in.state,
-            warmed: 1,
-            ahead_one: in.byte
-        }
+        return { ...in.state, warmed: 1, ahead_one: in.byte }
     }
 
     if (in.state.warmed == 1) {
-        return {
-            ...in.state,
-            warmed: 2,
-            ahead_two: in.byte
-        }
+        return { ...in.state, warmed: 2, ahead_two: in.byte }
     }
 
     const ahead_one = in.state.ahead_two

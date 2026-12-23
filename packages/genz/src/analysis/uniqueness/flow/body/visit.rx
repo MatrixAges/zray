@@ -6,40 +6,25 @@
     <If on={$in.cached.is_not_null}>
         <Call
             module="../memo/adopt"
-            in={{
-                current: $in.current,
-                cached: $in.cached
-            }}
+            in={{ current: $in.current, cached: $in.cached }}
         />
 
         <If on={$ctx.adopt}>
             <Return
-                value={{
-                    ...$in.cached,
-                    changed: false,
-                    hit: true
-                }}
+                value={{ ...$in.cached, changed: false, hit: true }}
             />
         </If>
     </If>
 
     <If on={$in.layered && $in.current.held.is_empty}>
         <Return
-            value={{
-                ...$in.current,
-                changed: false,
-                hit: false
-            }}
+            value={{ ...$in.current, changed: false, hit: false }}
         />
     </If>
 
     <Call
         module="select"
-        in={{
-            source: $in.source,
-            counts: $in.environment.counts,
-            facts: $in.facts
-        }}
+        in={{ source: $in.source, counts: $in.environment.counts, facts: $in.facts }}
     />
 
     <Call
@@ -61,9 +46,6 @@
     />
 
     <Return
-        value={{
-            ...$ctx.analyze,
-            hit: false
-        }}
+        value={{ ...$ctx.analyze, hit: false }}
     />
 </Module>

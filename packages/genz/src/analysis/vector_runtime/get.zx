@@ -38,13 +38,11 @@ export default function (in: Input): Output {
         right: in.value_len
     })
 
-    const failure = text(
-        {
-            state: invalid.state,
-            kind: ExpressionsKind.ErrorValue,
-            value: bounds_error.bytes
-        }
-    )
+    const failure = text({
+        state: invalid.state,
+        kind: ExpressionsKind.ErrorValue,
+        value: bounds_error.bytes
+    })
 
     const guard = branchStmt({
         state: {
@@ -58,9 +56,11 @@ export default function (in: Input): Output {
         no_count: 0
     })
 
-    const cast = builtin(
-        { state: guard.context, name: Fn.IntCast, arguments: [index.id] }
-    )
+    const cast = builtin({
+        state: guard.context,
+        name: Fn.IntCast,
+        arguments: [index.id]
+    })
 
     const array = fixedArray({
         state: cast.state,
@@ -68,9 +68,11 @@ export default function (in: Input): Output {
         element: in.item_type
     })
 
-    const lanes = builtin(
-        { state: array.state, name: Fn.As, arguments: [array.id, in.value] }
-    )
+    const lanes = builtin({
+        state: array.state,
+        name: Fn.As,
+        arguments: [array.id, in.value]
+    })
 
     const item = subscript({ state: lanes.state, target: lanes.id, index: cast.id })
     const done = result({ state: item.state, value: item.id })
@@ -80,10 +82,7 @@ export default function (in: Input): Output {
         rows: addFn({
             state: { ...guard, context: done },
             name: "get",
-            params: [
-                in.value_param,
-                { name: "index", value: index_type }
-            ],
+            params: [in.value_param, { name: "index", value: index_type }],
             return_type: target.id,
             body_start: start + 1,
             body_count: 2,

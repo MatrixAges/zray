@@ -15,10 +15,7 @@ export default function (in: Input): Output {
 
     const type_id = current.program.expressions.types[frame.subject]
 
-    const count: u64 = row({
-        tables: current.program.types,
-        id: type_id
-    }).second
+    const count: u64 = row({ tables: current.program.types, id: type_id }).second
 
     const empty: u64[] = []
 
@@ -48,9 +45,5 @@ export default function (in: Input): Output {
         count
     })
 
-    return {
-        ...current,
-        memory.forest: built.forest,
-        value: built.fact
-    }
+    return { ...current, memory.forest: built.forest, value: built.fact }
 }

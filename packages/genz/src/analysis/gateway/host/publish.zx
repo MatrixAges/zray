@@ -9,10 +9,7 @@ export default function (in: Input): Output {
     const body = publish(in.statements)
 
     return {
-        expressions: {
-            ...expressions(in.context),
-            ...in.extra
-        },
+        expressions: { ...expressions(in.context), ...in.extra },
         statements: {
             ...emptyStatements({}),
             ...body.statements,
@@ -20,19 +17,9 @@ export default function (in: Input): Output {
             ...in.control,
             defer_expression: in.deferred
         },
-        fields: {
-            ...in.fields,
-            alignment: []
-        },
-        declarations: {
-            ...emptyDeclarations({}),
-            ...in.declarations
-        },
-        arms: {
-            value: [],
-            capture: [],
-            result: []
-        },
+        fields: { ...in.fields, alignment: [] },
+        declarations: { ...emptyDeclarations({}), ...in.declarations },
+        arms: { value: [], capture: [], result: [] },
         first: 0,
         count: integers.narrow(in.declarations.tags.length),
         valid: in.valid && in.context.valid && body.valid

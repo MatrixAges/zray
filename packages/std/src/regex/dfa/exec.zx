@@ -18,25 +18,13 @@ export type Input = {
     start: u64
 }
 
-export type Output = {
-    matched: bool,
-    match?: Match,
-    count: u64
-}
+export type Output = { matched: bool, match?: Match, count: u64 }
 
 export default function exec(in: Input): Output {
     if (in.mode.is_zero) {
-        const hit = isMatch({
-            dfa: in.dfa,
-            pf: in.pf,
-            text: in.text
-        })
+        const hit = isMatch({ dfa: in.dfa, pf: in.pf, text: in.text })
 
-        return {
-            matched: hit,
-            match: null,
-            count: hit ? 1 : 0
-        }
+        return { matched: hit, match: null, count: hit ? 1 : 0 }
     }
 
     if (in.mode == 1) {
@@ -47,11 +35,7 @@ export default function exec(in: Input): Output {
             start: in.start
         })
 
-        return {
-            matched: m.is_not_null,
-            match: m,
-            count: m.is_not_null ? 1 : 0
-        }
+        return { matched: m.is_not_null, match: m, count: m.is_not_null ? 1 : 0 }
     }
 
     const dfa = in.dfa
@@ -67,28 +51,16 @@ export default function exec(in: Input): Output {
     if (no_empty && is_single_inner) {
         const cnt = countMatchesInner(dfa, pf, { text, start: in.start })
 
-        return {
-            matched: cnt.is_positive,
-            match: null,
-            count: cnt
-        }
+        return { matched: cnt.is_positive, match: null, count: cnt }
     }
 
     if (no_empty && pf.kind == pf_teddy) {
         const cnt = countMatchesTeddy(dfa, pf, { text, start: in.start })
 
-        return {
-            matched: cnt.is_positive,
-            match: null,
-            count: cnt
-        }
+        return { matched: cnt.is_positive, match: null, count: cnt }
     }
 
-    const cnt = loop({
-        pos: in.start,
-        count: 0,
-        done: false
-    }, {
+    const cnt = loop({ pos: in.start, count: 0, done: false }, {
         while: s => s.pos <= text.length && !s.done,
         next: s => {
             const m = findAt({
@@ -108,11 +80,7 @@ export default function exec(in: Input): Output {
         return: s => s.count
     })
 
-    return {
-        matched: cnt.is_positive,
-        match: null,
-        count: cnt
-    }
+    return { matched: cnt.is_positive, match: null, count: cnt }
 }
 
 function countMatchesInner(
@@ -226,11 +194,7 @@ function countMatchesInner(
                     s.pos = win.m_end > win.m_start ? win.m_end : win.m_end + 1
                     s.failed = 0
                 } else if (win.budget_hit) {
-                    const fb = unanchoredFallbackFind({
-                        dfa,
-                        text,
-                        start: win.pos
-                    })
+                    const fb = unanchoredFallbackFind({ dfa, text, start: win.pos })
 
                     if (fb.is_null) {
                         s.done = true
@@ -298,11 +262,7 @@ function countMatchesTeddy(
                     const next_failed = s.failed + anch.steps
 
                     if (next_failed > anti_redos_budget) {
-                        const fb = unanchoredFallbackFind({
-                            dfa,
-                            text,
-                            start: cand + 1
-                        })
+                        const fb = unanchoredFallbackFind({ dfa, text, start: cand + 1 })
 
                         if (fb.is_not_null) {
                             s.count += 1

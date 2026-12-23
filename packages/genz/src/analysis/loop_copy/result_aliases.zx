@@ -12,11 +12,7 @@ export type Input = Selection.Omit("slot")
 
 export type Output = Alias[]
 
-export type Candidate = {
-    slot: u64,
-    next: u64,
-    root: Origin
-}
+export type Candidate = { slot: u64, next: u64, root: Origin }
 
 export default function (in: Input): Output {
     const { expressions, bindings, slot_counts } = in
@@ -215,9 +211,7 @@ export default function (in: Input): Output {
                 next: p => {
                     const other = candidates.items[p.cursor - 1]
 
-                    if (
-                        item.slot != other.slot && shares(item.root, other.root)
-                    ) {
+                    if (item.slot != other.slot && shares(item.root, other.root)) {
                         p.found = other.root.embedded ? Alias.Snapshot : Alias.Direct
                     }
 

@@ -3,15 +3,9 @@ import type { Context } from "@/zx/analysis/semantic/resolving"
 import type { Output as Parsed } from "@/zx/frontend/parser/app_state/model"
 import type { Input as AppStateInput } from "./model"
 
-export type Input = {
-    request: AppStateInput,
-    parsed: Parsed
-}
+export type Input = { request: AppStateInput, parsed: Parsed }
 
-export type Output = {
-    context: Context,
-    origin: Origin
-}
+export type Output = { context: Context, origin: Origin }
 
 export default function (in: Input): Output {
     const { request, parsed } = in
@@ -28,18 +22,11 @@ export default function (in: Input): Output {
                 }
             },
             base: request.base,
-            resolved: {
-                names: [],
-                ids: []
-            },
+            resolved: { names: [], ids: [] },
             aliases: request.aliases,
             visiting: [],
             native_interface: false
         },
-        origin: {
-            kind: 0,
-            owner: request.owner,
-            member: ""
-        }
+        origin: { kind: 0, owner: request.owner, member: "" }
     }
 }

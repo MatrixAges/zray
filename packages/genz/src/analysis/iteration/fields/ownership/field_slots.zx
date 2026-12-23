@@ -21,19 +21,11 @@ export default function (in: Input): Output {
     const node = origin ?? body
     const first: u64 = facts.types.first[type_id]
 
-    const requests: Requests = {
-        fields: [],
-        types: [],
-        slots: []
-    }
+    const requests: Requests = { fields: [], types: [], slots: [] }
 
     const offset: u32 = 0
 
-    const selected = loop({
-        index: 0,
-        offset,
-        requests
-    }, {
+    const selected = loop({ index: 0, offset, requests }, {
         while: state => state.index < borrowed.length,
         next: state => {
             const child = facts.types.field_types[first + state.index]
@@ -62,9 +54,7 @@ export default function (in: Input): Output {
                 if (required) {
                     state.requests = {
                         fields: state.requests.fields.push(
-                            integers.narrow(
-                                state.index
-                            )
+                            integers.narrow(state.index)
                         ).value,
                         types: state.requests.types.push(child).value,
                         slots: state.requests.slots.push(slot).value
@@ -83,8 +73,5 @@ export default function (in: Input): Output {
         _ => borrowed.length
     }
 
-    return {
-        reads,
-        requests: selected
-    }
+    return { reads, requests: selected }
 }

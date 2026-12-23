@@ -38,11 +38,7 @@ export type Input = {
 export default function (in: Input): Output {
     const initial = initialize(in.origin)
 
-    const c_conv = text({
-        state: initial,
-        kind: ExpressionsKind.EnumLiteral,
-        value: "c"
-    })
+    const c_conv = text({ state: initial, kind: ExpressionsKind.EnumLiteral, value: "c" })
 
     const c_conv_id = c_conv.id
 
@@ -72,16 +68,10 @@ export default function (in: Input): Output {
 
     const input_arg_id = input_arg.id
 
-    const callee = identifier({
-        state: input_arg.state,
-        name: in.sig.name
-    })
+    const callee = identifier({ state: input_arg.state, name: in.sig.name })
 
     const call_args: u32[] = match {
-        in.sig.param_count >= 2 => [
-            alloc_arg_id,
-            input_arg_id
-        ],
+        in.sig.param_count >= 2 => [alloc_arg_id, input_arg_id],
         _ => [input_arg_id]
     }
 
@@ -104,11 +94,7 @@ export default function (in: Input): Output {
     const catch_extra = after_catch.catch_extra
     const call_expr = after_catch.call_expr
 
-    const finished = finishBody(
-        after_catch.state,
-        call_expr,
-        in.prepared.is_void
-    )
+    const finished = finishBody(after_catch.state, call_expr, in.prepared.is_void)
 
     const reserved_unreach: u32 = in.sig.returns_error ? 1 : 0
 
@@ -130,10 +116,7 @@ export default function (in: Input): Output {
         calling_convention: c_conv_id
     })
 
-    const span = blockSpan([
-        in.decl_base,
-        1
-    ])
+    const span = blockSpan([in.decl_base, 1])
 
     return {
         expressions: finished.expressions,
@@ -171,22 +154,12 @@ function prependUnreachable(
     }
 }
 
-function finishBody(
-    state: ContextState,
-    call_expr: u32,
-    is_void: bool
-): ContextState {
+function finishBody(state: ContextState, call_expr: u32, is_void: bool): ContextState {
     if (is_void) {
-        return expressionStatement({
-            state,
-            value: call_expr
-        })
+        return expressionStatement({ state, value: call_expr })
     }
 
-    return result({
-        state,
-        value: call_expr
-    })
+    return result({ state, value: call_expr })
 }
 
 function maybeApplyCatch(req: {
@@ -194,17 +167,9 @@ function maybeApplyCatch(req: {
     call_id: u32,
     origin: AstOrigin,
     returns_error: bool
-}): {
-    state: ContextState,
-    call_expr: u32,
-    catch_extra?: CatchExtra
-} {
+}): { state: ContextState, call_expr: u32, catch_extra?: CatchExtra } {
     if (!req.returns_error) {
-        return {
-            state: req.state,
-            call_expr: req.call_id,
-            catch_extra: null
-        }
+        return { state: req.state, call_expr: req.call_id, catch_extra: null }
     }
 
     const empty_ext = emptyExtensions({})

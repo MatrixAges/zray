@@ -50,25 +50,11 @@ export default function (in: Input): Output {
         }
 
         if (l_wide.is_not_null && traits(l_wide).is_all_ones) {
-            return {
-                hit: true,
-                result: {
-                    builder,
-                    id: right
-                },
-                rewrite: null
-            }
+            return { hit: true, result: { builder, id: right }, rewrite: null }
         }
 
         if (r_wide.is_not_null && traits(r_wide).is_all_ones) {
-            return {
-                hit: true,
-                result: {
-                    builder,
-                    id: left
-                },
-                rewrite: null
-            }
+            return { hit: true, result: { builder, id: left }, rewrite: null }
         }
     }
 
@@ -90,58 +76,23 @@ export default function (in: Input): Output {
         }
 
         if (l_wide.is_not_null && traits(l_wide).is_zero) {
-            return {
-                hit: true,
-                result: {
-                    builder,
-                    id: right
-                },
-                rewrite: null
-            }
+            return { hit: true, result: { builder, id: right }, rewrite: null }
         }
 
         if (r_wide.is_not_null && traits(r_wide).is_zero) {
-            return {
-                hit: true,
-                result: {
-                    builder,
-                    id: left
-                },
-                rewrite: null
-            }
+            return { hit: true, result: { builder, id: left }, rewrite: null }
         }
     }
 
     if (op == Operator.bit_xor) {
         if (l_wide.is_not_null && traits(l_wide).is_zero) {
-            return {
-                hit: true,
-                result: {
-                    builder,
-                    id: right
-                },
-                rewrite: null
-            }
+            return { hit: true, result: { builder, id: right }, rewrite: null }
         }
 
         if (r_wide.is_not_null && traits(r_wide).is_zero) {
-            return {
-                hit: true,
-                result: {
-                    builder,
-                    id: left
-                },
-                rewrite: null
-            }
+            return { hit: true, result: { builder, id: left }, rewrite: null }
         }
     }
 
-    return {
-        hit: false,
-        result: {
-            builder,
-            id: 0
-        },
-        rewrite: null
-    }
+    return { hit: false, result: { builder, id: 0 }, rewrite: null }
 }

@@ -29,10 +29,7 @@ import {
 import type { Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const state = identifier({
-        state: initialize(in.bases),
-        name: state_name.bytes
-    })
+    const state = identifier({ state: initialize(in.bases), name: state_name.bytes })
 
     const request_type = field({
         state: state.state,
@@ -40,10 +37,7 @@ export default function (in: Input): Output {
         name: request_type_name.bytes
     })
 
-    const request_pointer = pointer({
-        state: request_type.state,
-        value: request_type.id
-    })
+    const request_pointer = pointer({ state: request_type.state, value: request_type.id })
 
     const this_type = builtin({
         state: request_pointer.state,
@@ -51,27 +45,13 @@ export default function (in: Input): Output {
         arguments: []
     })
 
-    const request = identifier({
-        state: this_type.state,
-        name: request_name.bytes
-    })
-
-    const changes = identifier({
-        state: request.state,
-        name: changes_name.bytes
-    })
-
-    const self = identifier({
-        state: changes.state,
-        name: self_name.bytes
-    })
+    const request = identifier({ state: this_type.state, name: request_name.bytes })
+    const changes = identifier({ state: request.state, name: changes_name.bytes })
+    const self = identifier({ state: changes.state, name: self_name.bytes })
 
     const none = nullValue(self.state)
 
-    const unit = primitive({
-        state: none.state,
-        value: P.Void
-    })
+    const unit = primitive({ state: none.state, value: P.Void })
 
     const error = text({
         state: unit.state,

@@ -35,13 +35,7 @@ export default function (in: Input): Output {
             const frame = current.frames[current.frames.length - 1]
             const remaining_frames = current.frames.pop().value
 
-            const step_input = {
-                state: {
-                    ...current,
-                    frames: remaining_frames
-                },
-                frame
-            }
+            const step_input = { state: { ...current, frames: remaining_frames }, frame }
 
             current = match frame.op {
                 InlineOp.Map => map(step_input),
@@ -67,10 +61,7 @@ export default function (in: Input): Output {
                 InlineOp.BlockStart => blockStart(step_input),
                 InlineOp.BlockNext => next(step_input),
                 InlineOp.BlockCollect => collect(step_input),
-                _ => {
-                    ...step_input.state,
-                    stack: step_input.state.stack.pop().value
-                },
+                _ => { ...step_input.state, stack: step_input.state.stack.pop().value },
             }
         }
     })

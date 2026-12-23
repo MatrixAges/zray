@@ -8,22 +8,14 @@ import {
 
 import type { Program as Input } from "@/zx/ir/canonical/validation"
 
-export type Output = {
-    is_ref: bool,
-    valid: bool,
-    needs_ir_check: bool
-}
+export type Output = { is_ref: bool, valid: bool, needs_ir_check: bool }
 
 export default function (in: Input): Output {
     const out_idx: u64 = in.unit.output_type
     const table = in.context.table
 
     if (out_idx >= table.kinds.length) {
-        return {
-            is_ref: false,
-            valid: false,
-            needs_ir_check: false
-        }
+        return { is_ref: false, valid: false, needs_ir_check: false }
     }
 
     const ok_kind = table.kinds[out_idx]
@@ -37,11 +29,7 @@ export default function (in: Input): Output {
     const is_native_ref = ok_kind == kind_native_reference
 
     if (!is_native_ref && !is_local_atomic) {
-        return {
-            is_ref: false,
-            valid: false,
-            needs_ir_check: false
-        }
+        return { is_ref: false, valid: false, needs_ir_check: false }
     }
 
     const in_idx: u64 = in.unit.input_type
@@ -54,11 +42,7 @@ export default function (in: Input): Output {
         in.unit.body.stores.paths.is_empty && in.unit.contracts.kinds.is_empty
 
     if (!valid_input || !no_store_contract) {
-        return {
-            is_ref: true,
-            valid: false,
-            needs_ir_check: false
-        }
+        return { is_ref: true, valid: false, needs_ir_check: false }
     }
 
     if (is_local_atomic) {
@@ -76,11 +60,7 @@ export default function (in: Input): Output {
         const empty_sym = in.unit.body.symbols.names.is_empty
         const empty_ir = empty_expr && empty_sym && in.unit.body.root.is_null
 
-        return {
-            is_ref: true,
-            valid: empty_ir,
-            needs_ir_check: false
-        }
+        return { is_ref: true, valid: empty_ir, needs_ir_check: false }
     }
 
     return {

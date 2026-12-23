@@ -59,21 +59,23 @@ function emitInvoke(req: Output): Output {
     const io_id = identifier({ state: ev_id.state, name: "io_arg" })
     const pr_id = identifier({ state: io_id.state, name: "proc_arg" })
 
-    const to_fn = builtin(
-        { state: pr_id.state, name: Builtin.TypeOf, arguments: [fn_id.id] }
-    )
+    const to_fn = builtin({
+        state: pr_id.state,
+        name: Builtin.TypeOf,
+        arguments: [fn_id.id]
+    })
 
-    const ti_fn = builtin(
-        { state: to_fn.state, name: Builtin.TypeInfo, arguments: [to_fn.id] }
-    )
+    const ti_fn = builtin({
+        state: to_fn.state,
+        name: Builtin.TypeInfo,
+        arguments: [to_fn.id]
+    })
 
     const fn_field = field({ state: ti_fn.state, target: ti_fn.id, name: "fn" })
     const fi_id = identifier({ state: fn_field.state, name: "fn_info" })
     const pt_arr = field({ state: fi_id.state, target: fi_id.id, name: "param_types" })
 
-    const p0_raw = subscript(
-        { state: pt_arr.state, target: pt_arr.id, index: zero.id }
-    )
+    const p0_raw = subscript({ state: pt_arr.state, target: pt_arr.id, index: zero.id })
 
     const p0 = optionalUnwrap({ state: p0_raw.state, value: p0_raw.id })
     const p1_raw = subscript({ state: p0.state, target: pt_arr.id, index: one.id })
@@ -88,9 +90,11 @@ function emitInvoke(req: Output): Output {
         right: alloc_t.id
     })
 
-    const p1_ti = builtin(
-        { state: is_arena.state, name: Builtin.TypeInfo, arguments: [p1.id] }
-    )
+    const p1_ti = builtin({
+        state: is_arena.state,
+        name: Builtin.TypeInfo,
+        arguments: [p1.id]
+    })
 
     const l_ptr = text({ state: p1_ti.state, kind: K.EnumLiteral, value: "pointer" })
     const l_one = text({ state: l_ptr.state, kind: K.EnumLiteral, value: "one" })
@@ -113,13 +117,11 @@ function emitInvoke(req: Output): Output {
         right: l_one.id
     })
 
-    const ev_ty = builtin(
-        {
-            state: p1_is_one.state,
-            name: Builtin.TypeOf,
-            arguments: [ev_id.id]
-        }
-    )
+    const ev_ty = builtin({
+        state: p1_is_one.state,
+        name: Builtin.TypeOf,
+        arguments: [ev_id.id]
+    })
 
     const ev_is_child = binary({
         state: ev_ty.state,
@@ -142,13 +144,13 @@ function emitInvoke(req: Output): Output {
         right: ev_is_child.id
     })
 
-    const rt_ti = builtin(
-        { state: is_ptr.state, name: Builtin.TypeInfo, arguments: [rt.id] }
-    )
+    const rt_ti = builtin({
+        state: is_ptr.state,
+        name: Builtin.TypeInfo,
+        arguments: [rt.id]
+    })
 
-    const l_eu = text(
-        { state: rt_ti.state, kind: K.EnumLiteral, value: "error_union" }
-    )
+    const l_eu = text({ state: rt_ti.state, kind: K.EnumLiteral, value: "error_union" })
 
     const is_err = binary({
         state: l_eu.state,
@@ -157,9 +159,10 @@ function emitInvoke(req: Output): Output {
         right: l_eu.id
     })
 
-    const arena_cls = standardField(
-        { state: is_err.state, path: ["heap", "ArenaAllocator"] }
-    )
+    const arena_cls = standardField({
+        state: is_err.state,
+        path: ["heap", "ArenaAllocator"]
+    })
 
     const arena_init = invoke({
         state: arena_cls.state,
@@ -178,9 +181,7 @@ function emitInvoke(req: Output): Output {
         arguments: []
     })
 
-    const wa_fn = identifier(
-        { state: deinit_call.state, name: "invokeEffectWithAlloc" }
-    )
+    const wa_fn = identifier({ state: deinit_call.state, name: "invokeEffectWithAlloc" })
 
     const call_arena = call({
         state: wa_fn.state,
@@ -245,9 +246,7 @@ function emitInvoke(req: Output): Output {
 
     const ar_ret = result({ state: st_def.statements, value: call_arena.id })
 
-    const after_ar = branch(
-        { scope: { ...sc, state: ar_ret }, condition: is_arena.id }
-    )
+    const after_ar = branch({ scope: { ...sc, state: ar_ret }, condition: is_arena.id })
 
     const s_end = result({ state: after_ar, value: call_alloc.id })
 

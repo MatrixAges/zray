@@ -20,11 +20,7 @@ export default function (in: Input): Output {
     const size = word_width + count * (width + 1)
     const length: u64 = integers.narrow(count)
 
-    const header = loop({
-        output: bytes.repeat(size, 0),
-        offset: 0,
-        value: length
-    }, {
+    const header = loop({ output: bytes.repeat(size, 0), offset: 0, value: length }, {
         while: state => state.offset < word_width,
         next: state => {
             state.output[state.offset] = integers.narrowByte(state.value % byte_radix)
@@ -34,34 +30,16 @@ export default function (in: Input): Output {
         return: state => state.output
     })
 
-    return loop({
-        output: header,
-        index: 0,
-        start: word_width
-    }, {
+    return loop({ output: header, index: 0, start: word_width }, {
         while: state => state.index < count,
         next: state => {
-            const row = sourceRow({
-                order,
-                index: state.index
-            })
-            const key = storedKey({
-                keys,
-                wide,
-                index: row
-            })
-            const want = readByte({
-                column: wants,
-                row
-            })
+            const row = sourceRow({ order, index: state.index })
+            const key = storedKey({ keys, wide, index: row })
+            const want = readByte({ column: wants, row })
 
             const end = state.start + width
 
-            state.output = loop({
-                output: state.output,
-                offset: state.start,
-                value: key
-            }, {
+            state.output = loop({ output: state.output, offset: state.start, value: key }, {
                 while: write => write.offset < end,
                 next: write => {
                     write.output[write.offset] =

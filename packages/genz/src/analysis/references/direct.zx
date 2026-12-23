@@ -15,20 +15,12 @@ export default function (in: Input): Output {
     const first: u32? = members.is_single ? members[0] : null
     const contracts = in.contracts.expressions
 
-    const result = loop({
-        row: 0,
-        id: first,
-        multiple: false
-    }, {
+    const result = loop({ row: 0, id: first, multiple: false }, {
         while: state => state.row <= contracts.length && !state.multiple,
         next: state => {
             const table = state.row.is_zero ? expressions : contracts[state.row - 1]
 
-            const selected = loop({
-                index: 0,
-                id: state.id,
-                multiple: false
-            }, {
+            const selected = loop({ index: 0, id: state.id, multiple: false }, {
                 while: item => item.index < table.kinds.length && !item.multiple,
                 next: item => {
                     if (table.kinds[item.index] == ExpressionKind.Call) {

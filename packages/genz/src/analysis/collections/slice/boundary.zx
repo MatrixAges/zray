@@ -35,16 +35,10 @@ export default function (in: Input): Output {
         right: bad_finish.id
     })
 
-    const failed = failure({
-        context: invalid.state,
-        name: invalid_utf8_boundary.bytes
-    })
+    const failed = failure({ context: invalid.state, name: invalid_utf8_boundary.bytes })
 
     const selected = branch({
-        table: {
-            ...failed.context.statements,
-            ...in.body
-        },
+        table: { ...failed.context.statements, ...in.body },
         base: 0,
         condition: invalid.id,
         yes_start: failed.first,

@@ -17,16 +17,10 @@ export default function gcmTag(in: Input): Output {
     const after_aad = ghashSlice({ h, acc: zero, src: in.aad })
     const after_data = ghashSlice({ h, acc: after_aad, src: in.data })
 
-    const len_block: U128 = {
-        hi: in.aad.length *% 8,
-        lo: in.data.length *% 8
-    }
+    const len_block: U128 = { hi: in.aad.length *% 8, lo: in.data.length *% 8 }
 
     const final_acc = gfMul128({
-        x: {
-            hi: after_data.hi ^ len_block.hi,
-            lo: after_data.lo ^ len_block.lo
-        },
+        x: { hi: after_data.hi ^ len_block.hi, lo: after_data.lo ^ len_block.lo },
         y: h
     })
 
@@ -43,11 +37,7 @@ export default function gcmTag(in: Input): Output {
 function ghashSlice(req: { h: U128, acc: U128, src: u8[] }): U128 {
     const src = req.src
 
-    const after_full = loop({
-        pos: 0,
-        hi: req.acc.hi,
-        lo: req.acc.lo
-    }, {
+    const after_full = loop({ pos: 0, hi: req.acc.hi, lo: req.acc.lo }, {
         while: s => s.pos + 16 <= src.length,
         next: s => {
             const blk = readFullBlockBe(src, s.pos)
@@ -76,20 +66,13 @@ function ghashSlice(req: { h: U128, acc: U128, src: u8[] }): U128 {
 }
 
 function readFullBlockBe(src: u8[], off: u64): U128 {
-    return {
-        hi: readU64Be(src, off),
-        lo: readU64Be(src, off + 8)
-    }
+    return { hi: readU64Be(src, off), lo: readU64Be(src, off + 8) }
 }
 
 function readPartialBlockBe(src: u8[], off: u64): U128 {
     const zero64: u64 = 0
 
-    const res = loop({
-        j: 0,
-        hi: zero64,
-        lo: zero64
-    }, {
+    const res = loop({ j: 0, hi: zero64, lo: zero64 }, {
         while: s => s.j < 16,
         next: s => {
             const pos = off + s.j
@@ -136,10 +119,7 @@ function blockToU128(b: Block128): U128 {
     const c2: u64 = b.c2
     const c3: u64 = b.c3
 
-    return {
-        hi: (c0 << 32) | c1,
-        lo: (c2 << 32) | c3
-    }
+    return { hi: (c0 << 32) | c1, lo: (c2 << 32) | c3 }
 }
 
 function u128ToBlock(v: U128): Block128 {

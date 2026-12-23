@@ -21,11 +21,7 @@ export default function (in: Input): Output {
         span_end: in.end
     }
 
-    return loop({
-        table: in.table,
-        id: in.fallback,
-        index: in.conditions.length
-    }, {
+    return loop({ table: in.table, id: in.fallback, index: in.conditions.length }, {
         while: current => current.index.is_not_zero,
         next: current => {
             current.index -= 1

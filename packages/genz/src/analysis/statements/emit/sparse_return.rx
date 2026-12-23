@@ -18,11 +18,7 @@
     >
         <Call
             fn="apply_store_write"
-            in={{
-                emit: $in.emit,
-                target: $in.pending.write.target,
-                value: $in.value
-            }}
+            in={{ emit: $in.emit, target: $in.pending.write.target, value: $in.value }}
         />
 
         <If on={$in.fallthrough}>
@@ -32,10 +28,7 @@
                     emit: $ctx.apply_store_write.emit,
                     starts: [],
                     counts: [],
-                    parts: [
-                        $in.pending.write.branch,
-                        $ctx.apply_store_write.span
-                    ],
+                    parts: [$in.pending.write.branch, $ctx.apply_store_write.span],
                     last: 0,
                     at_tail: true,
                     declarations: false
@@ -45,10 +38,7 @@
             <Return
                 value={{
                     emit: $ctx.collectAstSpans.emit,
-                    body: {
-                        span: $ctx.collectAstSpans.span,
-                        consumed_previous: false
-                    }
+                    body: { span: $ctx.collectAstSpans.span, consumed_previous: false }
                 }}
             />
         </If>
@@ -59,10 +49,7 @@
                 emit: $ctx.apply_store_write.emit,
                 commit_apply: $in.context.commit_apply,
                 transaction: true,
-                parts: [
-                    $in.pending.write.branch,
-                    $ctx.apply_store_write.span
-                ],
+                parts: [$in.pending.write.branch, $ctx.apply_store_write.span],
                 value: $in.pending.write.result
             }}
         />
@@ -70,10 +57,7 @@
         <Return
             value={{
                 emit: $ctx.result_publish.emit,
-                body: {
-                    span: $ctx.result_publish.span,
-                    consumed_previous: true
-                }
+                body: { span: $ctx.result_publish.span, consumed_previous: true }
             }}
         />
     </If>
@@ -84,10 +68,7 @@
     >
         <Call
             fn="sparse_operand_result"
-            in={[
-                $in.pending.operands,
-                $in.value
-            ]}
+            in={[$in.pending.operands, $in.value]}
         />
 
         <If
@@ -108,10 +89,7 @@
 
         <Call
             fn="request_sparse"
-            in={[
-                $in.emit,
-                $ctx.sparse_operand_result
-            ]}
+            in={[$in.emit, $ctx.sparse_operand_result]}
         />
 
         <Return value={$ctx.request_sparse} />
@@ -119,18 +97,12 @@
 
     <Call
         fn="sparse_operands"
-        in={[
-            $in.edit,
-            $in.result
-        ]}
+        in={[$in.edit, $in.result]}
     />
 
     <Call
         fn="request_sparse"
-        in={[
-            $in.emit,
-            $ctx.sparse_operands
-        ]}
+        in={[$in.emit, $ctx.sparse_operands]}
     />
 
     <Return value={$ctx.request_sparse} />

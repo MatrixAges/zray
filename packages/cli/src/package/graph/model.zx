@@ -19,36 +19,17 @@ export enum Status {
     Overflow
 }
 
-export type Read = {
-    registration?: ObservationContext,
-    root: string
-}
+export type Read = { registration?: ObservationContext, root: string }
 
-export type Members = {
-    member_paths: Text,
-    member_count: u64
-}
+export type Members = { member_paths: Text, member_count: u64 }
 
-export type Installed = Read & Members & {
-    declarations: Manifests,
-    limit: u64
-}
+export type Installed = Read & Members & { declarations: Manifests, limit: u64 }
 
-export type Input = Workspace & {
-    registration?: ObservationContext
-}
+export type Input = Workspace & { registration?: ObservationContext }
 
-export type Workspace = Members & {
-    root: string,
-    declarations: Manifests,
-    limit: u64
-}
+export type Workspace = Members & { root: string, declarations: Manifests, limit: u64 }
 
-export type InstalledRow = {
-    path: string,
-    member?: u64,
-    manifest?: ManifestData
-}
+export type InstalledRow = { path: string, member?: u64, manifest?: ManifestData }
 
 export type Result = {
     status: Status,
@@ -60,15 +41,9 @@ export type Result = {
     receipt?: ReceiptStatus
 }
 
-export type Loaded = {
-    result: Result,
-    workspace_only: bool
-}
+export type Loaded = { result: Result, workspace_only: bool }
 
-export type WorkspaceEdges = {
-    edges: Edge[],
-    offsets: u64[]
-}
+export type WorkspaceEdges = { edges: Edge[], offsets: u64[] }
 
 export type InstalledLoaded = Members & {
     registration?: ObservationContext,
@@ -94,8 +69,4 @@ export type Archive = {
     digest: string
 }
 
-export type RowResult = {
-    status: Status,
-    row?: InstalledRow,
-    receipt?: ReceiptStatus
-}
+export type RowResult = { status: Status, row?: InstalledRow, receipt?: ReceiptStatus }

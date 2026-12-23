@@ -31,10 +31,7 @@ export type Input = State
 export type Output = State
 
 export default function (in: Input): Output {
-    const named = fresh({
-        state: in,
-        prefix: ws_prefix
-    })
+    const named = fresh({ state: in, prefix: ws_prefix })
 
     const label = named.name
     const state = named.state
@@ -45,16 +42,9 @@ export default function (in: Input): Output {
         name: len_name.bytes
     })
 
-    const zero = integer({
-        state: len.state,
-        value: 0
-    })
+    const zero = integer({ state: len.state, value: 0 })
 
-    const iter = range({
-        state: zero.state,
-        start: zero.id,
-        end: len.id
-    })
+    const iter = range({ state: zero.state, start: zero.id, end: len.id })
 
     const at_eof = binary({
         state: iter.state,
@@ -71,25 +61,10 @@ export default function (in: Input): Output {
         index: state.source.pos
     })
 
-    const sp = integer({
-        state: ch.state,
-        value: byte_space
-    })
-
-    const tb = integer({
-        state: sp.state,
-        value: byte_tab
-    })
-
-    const cr = integer({
-        state: tb.state,
-        value: byte_cr
-    })
-
-    const lf = integer({
-        state: cr.state,
-        value: byte_lf
-    })
+    const sp = integer({ state: ch.state, value: byte_space })
+    const tb = integer({ state: sp.state, value: byte_tab })
+    const cr = integer({ state: tb.state, value: byte_cr })
+    const lf = integer({ state: cr.state, value: byte_lf })
 
     const eq_sp = binary({
         state: lf.state,
@@ -140,10 +115,7 @@ export default function (in: Input): Output {
         right: ws2.id
     })
 
-    const one = integer({
-        state: is_ws.state,
-        value: 1
-    })
+    const one = integer({ state: is_ws.state, value: 1 })
 
     const next_pos = binary({
         state: one.state,
@@ -164,10 +136,7 @@ export default function (in: Input): Output {
     })
 
     const after_eof = branch({
-        scope: {
-            ...eof_scope,
-            state: eof_brk.state
-        },
+        scope: { ...eof_scope, state: eof_brk.state },
         condition: at_eof.id
     })
 
@@ -189,20 +158,14 @@ export default function (in: Input): Output {
     })
 
     const checked = elseBranch({
-        scope: {
-            ...yes_scope,
-            state: no_brk.state
-        },
+        scope: { ...yes_scope, state: no_brk.state },
         condition: is_ws.id,
         yes_first: yes_closed.first,
         yes_count: yes_closed.count
     })
 
     const looped = forLoop({
-        scope: {
-            ...loop_scope,
-            state: checked
-        },
+        scope: { ...loop_scope, state: checked },
         columns: state.loops,
         iterable: iter.id,
         capture: discard_name.bytes
@@ -231,11 +194,7 @@ export default function (in: Input): Output {
             expressions: blk.table,
             valid: next_pos.state.valid && blk.valid
         },
-        statements: evaluate({
-            state: restored,
-            value: blk.id,
-            discard: false
-        }),
+        statements: evaluate({ state: restored, value: blk.id, discard: false }),
         loops: looped.columns,
         breaks: no_brk.columns
     }

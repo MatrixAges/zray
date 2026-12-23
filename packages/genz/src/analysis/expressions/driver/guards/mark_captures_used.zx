@@ -2,10 +2,7 @@ import { markUsed } from "@/analysis/lower_state"
 
 import type { LowerState } from "@/analysis/lower_state"
 
-export type Input = {
-    lower: LowerState,
-    captures: u32[]
-}
+export type Input = { lower: LowerState, captures: u32[] }
 
 export type Output = LowerState
 
@@ -16,10 +13,7 @@ export default function (in: Input): Output {
         return lower
     }
 
-    const seeded: LowerState = {
-        ...lower,
-        used: copy(lower.used)
-    }
+    const seeded: LowerState = { ...lower, used: copy(lower.used) }
 
     return loop({ idx: 0, st: seeded }, {
         while: s => s.idx < captures.length,

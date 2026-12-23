@@ -13,10 +13,7 @@ export type Input = {
     additions: Addition[]
 }
 
-export type Output = {
-    members: u32[],
-    storage?: Storage
-}
+export type Output = { members: u32[], storage?: Storage }
 
 export default function (in: Input): Output {
     const { core, publish, frame, length, additions } = in
@@ -32,8 +29,10 @@ export default function (in: Input): Output {
         if (length == left_members.length) {
             const kept_names: string[] = match {
                 left_storage.is_not_null =>
-                    left_storage.names.slice(0, left_members.length).map(name =>
-                        name).value,
+                    left_storage.names.slice(0, left_members.length).map(
+                        name =>
+                            name
+                    ).value,
                 _ => empty_strings
             }
 
@@ -45,24 +44,16 @@ export default function (in: Input): Output {
                 _ => no_storage
             }
 
-            return {
-                members: left_members,
-                storage: kept_storage
-            }
+            return { members: left_members, storage: kept_storage }
         }
 
         const base_names: string[] = match {
             left_storage.is_not_null =>
-                left_storage.names.slice(0, left_members.length).map(name =>
-                    name).value,
+                left_storage.names.slice(0, left_members.length).map(name => name).value,
             _ => empty_strings
         }
 
-        const grown = loop({
-            idx: 0,
-            names: base_names,
-            values: left_members
-        }, {
+        const grown = loop({ idx: 0, names: base_names, values: left_members }, {
             while: s => s.idx < additions.length,
             next: s => {
                 const item = additions[s.idx]
@@ -82,18 +73,12 @@ export default function (in: Input): Output {
 
         return {
             members: grown.values,
-            storage: {
-                names: grown.names,
-                published: grown.values.length
-            }
+            storage: { names: grown.names, published: grown.values.length }
         }
     }
 
     if (publish.kind != Kind.Object || publish.members.is_empty) {
-        return {
-            members: publish.members,
-            storage: no_storage
-        }
+        return { members: publish.members, storage: no_storage }
     }
 
     const parent_idx: u64 = publish.parent
@@ -108,15 +93,11 @@ export default function (in: Input): Output {
 
     const copied_storage: Storage? = match {
         chosen.is_not_null => {
-            names: chosen.names.slice(0, publish.members.length).map(name =>
-                name).value,
+            names: chosen.names.slice(0, publish.members.length).map(name => name).value,
             published: publish.members.length
         },
         _ => no_storage
     }
 
-    return {
-        members: publish.members,
-        storage: copied_storage
-    }
+    return { members: publish.members, storage: copied_storage }
 }

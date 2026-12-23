@@ -6,16 +6,9 @@ import type {
 import type { Request, Result } from "../model"
 import type { Members, Outcome as Published } from "../publication"
 
-export type ExistingImports = {
-    ids: ReadColumn,
-    names: TextColumn,
-    count: u64
-}
+export type ExistingImports = { ids: ReadColumn, names: TextColumn, count: u64 }
 
-export type GeneratorImport = {
-    name: string,
-    module_idx: u64
-}
+export type GeneratorImport = { name: string, module_idx: u64 }
 
 export type Input = Request.Omit(
     "exports",
@@ -38,7 +31,4 @@ export type Input = Request.Omit(
 }
 
 export type Outcome = Result.Pick("message", "start", "end") &
-    Published & {
-        reexports: ReexportMember[],
-        generator_import?: GeneratorImport
-    }
+    Published & { reexports: ReexportMember[], generator_import?: GeneratorImport }

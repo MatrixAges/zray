@@ -7,10 +7,7 @@ import { ExpressionsKind, StatementsKind } from "@/printer/model"
 import type { Snapshot as Input, Bound as Output } from "./model"
 
 export default function (in: Input): Output {
-    const name = fresh({
-        serial: in.state.serial,
-        prefix: operand_prefix
-    })
+    const name = fresh({ serial: in.state.serial, prefix: operand_prefix })
 
     const value = expression({
         ...in.state.expressions.pick("tags", "offsets"),

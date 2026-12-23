@@ -241,11 +241,7 @@ function subLookup(req: {
     return req.table[sub_off + sub_idx]
 }
 
-function computeNextCap(req: {
-    cur: u64,
-    needed: u64,
-    max_output_length: u64
-}): u64 {
+function computeNextCap(req: { cur: u64, needed: u64, max_output_length: u64 }): u64 {
     const doubled = req.cur < 256 ? 512 : req.cur * 2
     const target = doubled > req.needed ? doubled : req.needed
 

@@ -6,16 +6,9 @@ import {
 
 import type { State as Context } from "@/ast/context"
 
-export type Input = {
-    context: Context,
-    ty_id: u32,
-    lits: u32[]
-}
+export type Input = { context: Context, ty_id: u32, lits: u32[] }
 
-export type Output = {
-    state: Context,
-    id: u32
-}
+export type Output = { state: Context, id: u32 }
 
 export default function (in: Input): Output {
     const ti = builtin({
@@ -73,8 +66,5 @@ export default function (in: Input): Output {
         right: a1.id
     })
 
-    return {
-        state: all.state,
-        id: all.id
-    }
+    return { state: all.state, id: all.id }
 }

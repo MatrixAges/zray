@@ -24,10 +24,7 @@ export type Input = string
 export type Output = Status
 
 export default function (in: Input): Output {
-    const valid = loop({
-        index: 0,
-        valid: in.is_not_empty
-    }, {
+    const valid = loop({ index: 0, valid: in.is_not_empty }, {
         while: current => current.valid && current.index < in.length,
         next: current => {
             const byte = in[current.index]

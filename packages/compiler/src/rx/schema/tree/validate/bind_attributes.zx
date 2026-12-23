@@ -7,38 +7,21 @@ import { DiagnosticCode } from "./model"
 import type { Visit } from "../model"
 import type { ElementSpec, Output } from "./model"
 
-export type Input = Visit & {
-    element: string,
-    spec: ElementSpec
-}
+export type Input = Visit & { element: string, spec: ElementSpec }
 
 export default function (in: Input): Output {
     const { tree, node, element, spec } = in
 
-    const count = attributeCount({
-        tree,
-        node
-    })
+    const count = attributeCount({ tree, node })
 
     const empty = initSlots(spec.fields.length)
     const missing: Output = null
 
-    const bound = loop({
-        row: 0,
-        slots: empty,
-        finding: missing
-    }, {
+    const bound = loop({ row: 0, slots: empty, finding: missing }, {
         while: state => state.finding.is_null && state.row < count,
         next: state => {
-            const attr = attributeAt({
-                tree,
-                node,
-                row: state.row
-            })
-            const slot = position({
-                name: attr.name,
-                names: spec.fields
-            })
+            const attr = attributeAt({ tree, node, row: state.row })
+            const slot = position({ name: attr.name, names: spec.fields })
 
             if (slot.is_null) {
                 state.finding = {
@@ -94,10 +77,7 @@ function initSlots(count: u64): u64[] {
 function checkRequired(args: Input, slots: u64[]): Output {
     const missing: Output = null
 
-    return loop({
-        idx: 0,
-        finding: missing
-    }, {
+    return loop({ idx: 0, finding: missing }, {
         while: state => state.finding.is_null && state.idx < args.spec.required.length,
         next: state => {
             const field = args.spec.required[state.idx]
@@ -122,10 +102,7 @@ function checkRequired(args: Input, slots: u64[]): Output {
 function checkGatewayValues(args: Input, slots: u64[]): Output {
     const missing: Output = null
 
-    return loop({
-        idx: 0,
-        finding: missing
-    }, {
+    return loop({ idx: 0, finding: missing }, {
         while: state => state.finding.is_null && state.idx < args.spec.fields.length,
         next: state => {
             const slot = slots[state.idx]

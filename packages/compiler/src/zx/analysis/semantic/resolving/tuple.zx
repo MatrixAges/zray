@@ -16,15 +16,8 @@ export default function (in: Input): Output {
 
     const state = match {
         previous.waiting => replace({
-            state: {
-                ...in,
-                scratch.types: in.scratch.types.push(in.result).value
-            },
-            frame: {
-                ...previous,
-                index: previous.index + 1,
-                waiting: false
-            }
+            state: { ...in, scratch.types: in.scratch.types.push(in.result).value },
+            frame: { ...previous, index: previous.index + 1, waiting: false }
         }),
         _ => in
     }
@@ -43,25 +36,14 @@ export default function (in: Input): Output {
 
     const waiting = replace({
         state,
-        frame: {
-            ...head,
-            position: selected.next,
-            waiting: true
-        }
+        frame: { ...head, position: selected.next, waiting: true }
     })
 
     const child = frame({
         operation: Operation.Node,
-        name: {
-            text: "",
-            start: 0,
-            end: 0
-        },
+        name: { text: "", start: 0, end: 0 },
         reference: selected.value
     })
 
-    return {
-        ...waiting,
-        frames: waiting.frames.push(child).value
-    }
+    return { ...waiting, frames: waiting.frames.push(child).value }
 }

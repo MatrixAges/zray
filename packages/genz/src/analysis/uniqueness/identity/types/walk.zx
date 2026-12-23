@@ -11,19 +11,11 @@ export default function (in: Input): Output {
     const empty: u8[][] = []
 
     const { parts } = loop(
-        {
-            index: start_index,
-            parts: empty
-        },
+        { index: start_index, parts: empty },
         {
             while: state => state.index < in.types.kinds.length,
             next: state => {
-                state.parts = state.parts.push(
-                    row({
-                        ...in,
-                        index: state.index
-                    })
-                ).value
+                state.parts = state.parts.push(row({ ...in, index: state.index })).value
                 state.index += 1
             }
         }

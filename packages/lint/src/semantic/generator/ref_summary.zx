@@ -7,22 +7,14 @@ import type { Input as Req } from "./model"
 
 export type Input = Req
 
-export type Output = {
-    live: bool[],
-    counts: u32[],
-    ref_first: u32[]
-}
+export type Output = { live: bool[], counts: u32[], ref_first: u32[] }
 
 export default function (in: Input): Output {
     const live = liveExprs(in)
     const sym_len = in.symbol_types.length
     const empty_u32: u32[] = []
 
-    const seeded = loop({
-        idx: 0,
-        counts: empty_u32,
-        ref_first: empty_u32
-    }, {
+    const seeded = loop({ idx: 0, counts: empty_u32, ref_first: empty_u32 }, {
         while: state => state.idx < sym_len,
         next: state => {
             state.counts = state.counts.push(0).value
@@ -31,11 +23,7 @@ export default function (in: Input): Output {
         }
     })
 
-    return loop({
-        row: 0,
-        counts: seeded.counts,
-        ref_first: seeded.ref_first
-    }, {
+    return loop({ row: 0, counts: seeded.counts, ref_first: seeded.ref_first }, {
         while: state => state.row < in.expr_kinds.length,
         next: state => {
             const is_live_ref =
@@ -60,10 +48,6 @@ export default function (in: Input): Output {
 
             state.row += 1
         },
-        return: state => ({
-            live,
-            counts: state.counts,
-            ref_first: state.ref_first
-        })
+        return: state => ({ live, counts: state.counts, ref_first: state.ref_first })
     })
 }

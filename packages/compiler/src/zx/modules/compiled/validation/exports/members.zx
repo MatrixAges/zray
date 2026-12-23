@@ -31,10 +31,7 @@ export default function (in: Input): Output {
     if (total > 1) {
         const names: string[] = []
 
-        const values = loop({
-            names,
-            index: 0
-        }, {
+        const values = loop({ names, index: 0 }, {
             while: state => state.index < total,
             next: state => {
                 const index = state.index
@@ -66,15 +63,9 @@ export default function (in: Input): Output {
         return true
     }
 
-    const intrinsics = selectColumn({
-        source: members.intrinsics,
-        row
-    })
+    const intrinsics = selectColumn({ source: members.intrinsics, row })
 
-    return loop({
-        index: 0,
-        valid: true
-    }, {
+    return loop({ index: 0, valid: true }, {
         while: current => current.valid && current.index < count,
         next: current => {
             const index = current.index

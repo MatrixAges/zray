@@ -4,23 +4,13 @@ import { max_u32 } from "core/const"
 import type { DeclarationsKind } from "@/printer/model"
 import type { State } from "./model"
 
-export type Input = {
-    state: State,
-    kind: DeclarationsKind,
-    offset: u64
-}
+export type Input = { state: State, kind: DeclarationsKind, offset: u64 }
 
 export type Output = State
 
 export default function (in: Input): Output {
-    if (
-        in.state.base + in.state.tags.length >=
-            max_u32
-    ) {
-        return {
-            ...in.state,
-            valid: false
-        }
+    if (in.state.base + in.state.tags.length >= max_u32) {
+        return { ...in.state, valid: false }
     }
 
     return {

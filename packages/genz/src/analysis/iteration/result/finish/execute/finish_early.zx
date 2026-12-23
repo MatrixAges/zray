@@ -11,10 +11,7 @@ import type { Input as Request } from "./model"
 
 export type Input = [Request.Pick("emit", "state"), Preparation]
 
-export type Output = {
-    emit: EmitState,
-    value: StateConversion
-}
+export type Output = { emit: EmitState, value: StateConversion }
 
 export default function (in: Input): Output {
     const [request, preparation] = in
@@ -32,24 +29,15 @@ export default function (in: Input): Output {
             null
         ])
 
-        return {
-            emit: finished.emit,
-            value: withoutStatements(finished.value)
-        }
+        return { emit: finished.emit, value: withoutStatements(finished.value) }
     }
 
     const next_emit = emitPublish({
         state: emit,
         publication: {
-            effects: {
-                serial: current.serial + 1,
-                allocation: null
-            }
+            effects: { serial: current.serial + 1, allocation: null }
         }
     }).state
 
-    return {
-        emit: next_emit,
-        value: withoutStatements(state)
-    }
+    return { emit: next_emit, value: withoutStatements(state) }
 }

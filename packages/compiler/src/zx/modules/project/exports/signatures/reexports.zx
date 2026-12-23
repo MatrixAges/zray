@@ -12,10 +12,7 @@ export default function (in: Input): Output {
 
     const empty: ReexportMember[] = []
 
-    return loop({
-        offset: 0,
-        items: empty
-    }, {
+    return loop({ offset: 0, items: empty }, {
         while: cur => cur.offset < names.length,
         next: cur => {
             const index = indices[cur.offset]
@@ -37,11 +34,7 @@ export default function (in: Input): Output {
                     cur.offset += 1
                 }
             } else {
-                const signature = fromBinding({
-                    kinds,
-                    facts,
-                    index
-                })
+                const signature = fromBinding({ kinds, facts, index })
 
                 if (signature.is_null) {
                     columns.requireColumnBounds(false)

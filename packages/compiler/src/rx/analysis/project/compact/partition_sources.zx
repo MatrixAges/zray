@@ -62,11 +62,7 @@ function normalizeStatePath(
         return { path: item, needs_rel: true }
     }
 
-    const rel = path.relative({
-        cwd: root_dir,
-        from: root_dir,
-        to: item
-    })
+    const rel = path.relative({ cwd: root_dir, from: root_dir, to: item })
 
     if (path.isAbsolute(rel)) {
         return { path: item, needs_rel: true }
@@ -74,8 +70,5 @@ function normalizeStatePath(
 
     const normalized = strings.replaceAll(rel, "\\", "/")
 
-    return {
-        path: normalized.is_empty ? "." : normalized,
-        needs_rel: false
-    }
+    return { path: normalized.is_empty ? "." : normalized, needs_rel: false }
 }

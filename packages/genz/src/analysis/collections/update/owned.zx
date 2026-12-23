@@ -8,23 +8,11 @@ import type { Written as Input, Written as Output } from "./model"
 
 export default function (in: Input): Output {
     if (in.source.direct) {
-        return {
-            ...in,
-            root: in.source.target
-        }
+        return { ...in, root: in.source.target }
     }
 
-    const ptr = field({
-        state: in.context,
-        target: in.root,
-        name: ptr_field.bytes
-    })
-
-    const len = field({
-        state: ptr.state,
-        target: in.root,
-        name: len_field.bytes
-    })
+    const ptr = field({ state: in.context, target: in.root, name: ptr_field.bytes })
+    const len = field({ state: ptr.state, target: in.root, name: len_field.bytes })
 
     const cap = match {
         in.source.transfer || in.source.in_place => capacity({
@@ -46,8 +34,5 @@ export default function (in: Input): Output {
         cap: cap.id
     })
 
-    return {
-        ...in,
-        ...result
-    }
+    return { ...in, ...result }
 }

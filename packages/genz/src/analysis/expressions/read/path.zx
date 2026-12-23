@@ -24,11 +24,7 @@ export type Source = Path & {
     names?: u8[][]
 }
 
-export type Cursor = {
-    source: Source,
-    target?: u32,
-    remaining: u64
-}
+export type Cursor = { source: Source, target?: u32, remaining: u64 }
 
 export type Output = {
     emit: EmitState,
@@ -45,10 +41,7 @@ export type Input = {
     value?: u32
 }
 
-export type RootedValue = {
-    emit: EmitState,
-    value: u32
-}
+export type RootedValue = { emit: EmitState, value: u32 }
 
 export type RootRequest = {
     source: Source,
@@ -87,15 +80,8 @@ export default function (in: Input): Output {
 
                     return {
                         emit: seg.emit,
-                        cursor: {
-                            source,
-                            remaining: keys.length,
-                            target: seg.value
-                        },
-                        request: {
-                            id: source.first_key,
-                            layout: false
-                        },
+                        cursor: { source, remaining: keys.length, target: seg.value },
+                        request: { id: source.first_key, layout: false },
                         used_symbol: symbol
                     }
                 }
@@ -109,36 +95,19 @@ export default function (in: Input): Output {
                     owned_names: source.owned_names
                 })
 
-                return {
-                    emit: final.emit,
-                    root: final.value,
-                    used_symbol: symbol
-                }
+                return { emit: final.emit, root: final.value, used_symbol: symbol }
             }
         }
 
         const request: Operand = match {
-            source.managed => {
-                id: anchor,
-                layout: false
-            },
+            source.managed => { id: anchor, layout: false },
             _ => {
-                ...anchorValue({
-                    operand: anchor,
-                    anchors: source.anchors
-                }),
+                ...anchorValue({ operand: anchor, anchors: source.anchors }),
                 allow_pointer: true
             }
         }
 
-        return {
-            emit,
-            cursor: {
-                source,
-                remaining: keys.length
-            },
-            request
-        }
+        return { emit, cursor: { source, remaining: keys.length }, request }
     }
 
     const pending: u32? = match {
@@ -203,26 +172,15 @@ export default function (in: Input): Output {
     if (has_first) {
         return {
             emit: step.emit,
-            cursor: {
-                source,
-                remaining,
-                target: step.value
-            },
-            request: {
-                id: first_key,
-                layout: false
-            }
+            cursor: { source, remaining, target: step.value },
+            request: { id: first_key, layout: false }
         }
     }
 
     if (has_more) {
         return {
             emit: step.emit,
-            cursor: {
-                source,
-                remaining: position,
-                target: step.value
-            },
+            cursor: { source, remaining: position, target: step.value },
             request: {
                 id: keys[position],
                 layout: false
@@ -230,10 +188,7 @@ export default function (in: Input): Output {
         }
     }
 
-    return {
-        emit: step.emit,
-        root: step.value
-    }
+    return { emit: step.emit, root: step.value }
 }
 
 function resolveRoot(emit: EmitState, req: RootRequest): RootedValue {
@@ -254,10 +209,7 @@ function resolveRoot(emit: EmitState, req: RootRequest): RootedValue {
         ])
     }
 
-    return {
-        emit,
-        value: req.value
-    }
+    return { emit, value: req.value }
 }
 
 function emitDirectReference(emit: EmitState, name: u8[]): RootedValue {
@@ -281,8 +233,5 @@ function emitDirectReference(emit: EmitState, name: u8[]): RootedValue {
         }
     })
 
-    return {
-        emit: published.state,
-        value: root
-    }
+    return { emit: published.state, value: root }
 }

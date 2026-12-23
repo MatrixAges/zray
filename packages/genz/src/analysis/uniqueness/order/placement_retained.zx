@@ -19,10 +19,7 @@ export default function (in: Input): Output {
     const { definitions, edges, setters, results } = order.graph
     const { repeated, time } = order.nodes
 
-    const uses = edges.child.map((child, edge) => classify([
-        in,
-        edge
-    ])).value
+    const uses = edges.child.map((child, edge) => classify([in, edge])).value
 
     const seed = expressions.kinds.map(kind => false).value
 
@@ -88,10 +85,7 @@ export default function (in: Input): Output {
     const member_head = narrowed.member_head
     const member_next = narrowed.member_next
 
-    return loop({
-        retained: roots,
-        changed: true
-    }, {
+    return loop({ retained: roots, changed: true }, {
         while: state => state.changed,
         next: state => {
             const joined = loop({
@@ -202,11 +196,7 @@ export default function (in: Input): Output {
     })
 }
 
-function resolveFieldOnlyOwner(
-    target: u64,
-    aliases: u32[],
-    field_only: bool[]
-): u32 {
+function resolveFieldOnlyOwner(target: u64, aliases: u32[], field_only: bool[]): u32 {
     if (field_only[target]) {
         return integers.narrow(target)
     }

@@ -9,11 +9,7 @@ export type Output = Result
 export default function (in: Input): Output {
     const value: u32 = 0
 
-    return loop({
-        row: in.start,
-        value,
-        action: Action.Done
-    }, {
+    return loop({ row: in.start, value, action: Action.Done }, {
         while: state => state.action == Action.Done && state.row < in.candidates.length,
         next: state => {
             const result = lookup({
@@ -33,10 +29,7 @@ export default function (in: Input): Output {
                     parents,
                     value: in.values[state.row]
                 })
-                const source = representative({
-                    parents,
-                    value: selected
-                })
+                const source = representative({ parents, value: selected })
 
                 if (target == source) {
                     state.row += 1

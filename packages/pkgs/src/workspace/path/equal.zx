@@ -2,9 +2,7 @@ import component from "./component"
 
 import type { Input as Relative } from "./valid"
 
-export type Input = Relative.Omit("kind") & {
-    target: string
-}
+export type Input = Relative.Omit("kind") & { target: string }
 
 export type Output = bool
 
@@ -21,25 +19,13 @@ export default function (in: Input): Output {
         while: s => s.equal && !s.done,
         next: s => {
             const text = s.relative ? path : owner
-            const part = component({
-                text,
-                end: s.left,
-                skip: 0
-            })
+            const part = component({ text, end: s.left, skip: 0 })
             const parent = s.relative && part.start == part.end
             const left = match {
-                parent => component({
-                    text: owner,
-                    end: owner.length,
-                    skip: part.skip
-                }),
+                parent => component({ text: owner, end: owner.length, skip: part.skip }),
                 _ => part
             }
-            const right = component({
-                text: target,
-                end: s.right,
-                skip: 0
-            })
+            const right = component({ text: target, end: s.right, skip: 0 })
             const source = parent ? owner : text
             const width = left.end - left.start
             const other = right.end - right.start

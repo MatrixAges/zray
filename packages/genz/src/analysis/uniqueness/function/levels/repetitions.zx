@@ -9,10 +9,7 @@ export type Output = Repetition[]
 export default function (in: Input): Output {
     const values: Repetition[] = []
 
-    return loop({
-        index: 0,
-        values
-    }, {
+    return loop({ index: 0, values }, {
         while: state => state.index < in.repeated.length,
         next: state => {
             const expressions = in.context.body.expressions

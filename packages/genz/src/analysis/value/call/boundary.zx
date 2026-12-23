@@ -6,20 +6,9 @@ import { Property, read as query } from "../../state/queries"
 import type { Facts as Input, Boundary as Output } from "./model"
 
 export default function (in: Input): Output {
-    const state_result = query({
-        value: in.output_query,
-        property: Property.Represented
-    })
-
-    const input_state = query({
-        value: in.input_query,
-        property: Property.Represented
-    })
-
-    const inline_rows = query({
-        value: in.input_query,
-        property: Property.InlineRows
-    })
+    const state_result = query({ value: in.output_query, property: Property.Represented })
+    const input_state = query({ value: in.input_query, property: Property.Represented })
+    const inline_rows = query({ value: in.input_query, property: Property.InlineRows })
 
     const state_callee = state_result || input_state || inline_rows
 
@@ -37,10 +26,7 @@ export default function (in: Input): Output {
     )
 
     const legacy = match {
-        eligible => query({
-            value: in.output_query,
-            property: Property.Nested
-        }),
+        eligible => query({ value: in.output_query, property: Property.Nested }),
         _ => false
     }
 

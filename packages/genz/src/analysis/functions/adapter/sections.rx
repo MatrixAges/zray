@@ -18,10 +18,7 @@
 
     <Call
         fn="return_rows"
-        in={{
-            ...$in,
-            emit: $ctx.collectAstSpans.emit
-        }}
+        in={{ ...$in, emit: $ctx.collectAstSpans.emit }}
     />
 
     <Call fn="@/analysis/statements/rows.publishSpan" />
@@ -29,11 +26,7 @@
     <Return
         value={{
             emit: $ctx.publishSpan.emit,
-            spans: [
-                $in.prelude.span,
-                $ctx.collectAstSpans.span,
-                $ctx.publishSpan.span
-            ]
+            spans: [$in.prelude.span, $ctx.collectAstSpans.span, $ctx.publishSpan.span]
         }}
     />
 </Module>

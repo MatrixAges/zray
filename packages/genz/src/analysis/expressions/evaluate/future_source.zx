@@ -5,18 +5,9 @@ import type { Input as Regular } from "./regular"
 import type { Receipt, Request as Work } from "./requests"
 import type { Expressions as AllExpressions } from "./state/model"
 
-export type Expressions = AllExpressions.Pick(
-    "kinds",
-    "lhs"
-)
+export type Expressions = AllExpressions.Pick("kinds", "lhs")
 
-export type Input = Regular.Pick(
-    "emit",
-    "id",
-    "kind"
-) & {
-    expressions: Expressions
-}
+export type Input = Regular.Pick("emit", "id", "kind") & { expressions: Expressions }
 
 export type Output = Regular.Pick("emit") & {
     child: u32,
@@ -24,22 +15,11 @@ export type Output = Regular.Pick("emit") & {
     inline_task: bool
 }
 
-export type Pending = {
-    source: Output.Omit("emit"),
-    name?: u8[]
-}
+export type Pending = { source: Output.Omit("emit"), name?: u8[] }
 
-export type Request = {
-    emit: EmitState,
-    pending?: Pending,
-    work?: Work
-}
+export type Request = { emit: EmitState, pending?: Pending, work?: Work }
 
-export type Resolved = {
-    emit: EmitState,
-    pending: Pending,
-    receipt: Receipt
-}
+export type Resolved = { emit: EmitState, pending: Pending, receipt: Receipt }
 
 export default function (in: Input): Output {
     const { expressions } = in

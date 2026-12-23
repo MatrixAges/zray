@@ -8,16 +8,9 @@ import { status_name, ok_tag, output_name, cancelled_error } from "../const"
 import type { ModelState as Input, ModelState as Output } from "@/analysis/host/tree"
 
 export default function (in: Input): Output {
-    const status = path({
-        state: in.ast.context,
-        path: [status_name]
-    })
+    const status = path({ state: in.ast.context, path: [status_name] })
 
-    const ok = text({
-        state: status.state,
-        kind: K.EnumLiteral,
-        value: ok_tag.bytes
-    })
+    const ok = text({ state: status.state, kind: K.EnumLiteral, value: ok_tag.bytes })
 
     const condition = binary({
         state: ok.state,
@@ -26,13 +19,7 @@ export default function (in: Input): Output {
         right: ok.id
     })
 
-    const output = path({
-        state: condition.state,
-        path: [
-            self_name,
-            output_name
-        ]
-    })
+    const output = path({ state: condition.state, path: [self_name, output_name] })
 
     const error = text({
         state: output.state,
@@ -52,10 +39,7 @@ export default function (in: Input): Output {
         ...in,
         ast.context: error.state,
         ast.statements: branch({
-            scope: {
-                ...scope,
-                state: assigned
-            },
+            scope: { ...scope, state: assigned },
             condition: condition.id
         })
     }

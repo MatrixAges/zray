@@ -25,14 +25,8 @@ export default function (in: Input): Output {
 
     return {
         expression: {
-            source: {
-                ...empty({}),
-                ...built.table.pick("tags", "offsets")
-            },
-            forms: {
-                ...forms({}),
-                ...built.table.omit("tags", "offsets")
-            },
+            source: { ...empty({}), ...built.table.pick("tags", "offsets") },
+            forms: { ...forms({}), ...built.table.omit("tags", "offsets") },
             ownership: AstPayloadOwnership.Borrowed
         },
         root: built.id,

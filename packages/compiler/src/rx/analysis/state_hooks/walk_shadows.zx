@@ -20,21 +20,14 @@ export default function (in: Input): Output {
     if (in.is_private) {
         const pf = in.program.private_functions[in.index]
 
-        return loop({
-            pos: 0,
-            sh: copy(in.shadows)
-        }, {
+        return loop({ pos: 0, sh: copy(in.shadows) }, {
             while: cur => cur.pos < pf.parameter_count,
             next: cur => {
                 const p = in.program.private_parameters[pf.first_parameter + cur.pos]
 
                 cur.sh =
                     cur.sh.push(
-                        encoding.sliceBytes(
-                            in.source,
-                            p.name.start,
-                            p.name.end
-                        )
+                        encoding.sliceBytes(in.source, p.name.start, p.name.end)
                     ).value
                 cur.pos += 1
             },
@@ -46,24 +39,13 @@ export default function (in: Input): Output {
 
     if (stmt.kind == StatementKind.Constant) {
         return copy(in.shadows).push(
-            encoding.sliceBytes(
-                in.source,
-                stmt.name.start,
-                stmt.name.end
-            )
+            encoding.sliceBytes(in.source, stmt.name.start, stmt.name.end)
         ).value
     }
 
-    const names = patternShadows({
-        source: in.source,
-        blocks: in.program.blocks,
-        stmt
-    })
+    const names = patternShadows({ source: in.source, blocks: in.program.blocks, stmt })
 
-    return loop({
-        pos: 0,
-        sh: copy(in.shadows)
-    }, {
+    return loop({ pos: 0, sh: copy(in.shadows) }, {
         while: cur => cur.pos < names.length,
         next: cur => {
             cur.sh = cur.sh.push(names[cur.pos]).value

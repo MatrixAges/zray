@@ -5,10 +5,7 @@ import { Phase } from "./workflow"
 import type { VisitResult } from "./model"
 import type { Input as Walk } from "./workflow"
 
-export type Input = {
-    walk: Walk,
-    visit: VisitResult
-}
+export type Input = { walk: Walk, visit: VisitResult }
 
 export type Output = Walk
 
@@ -16,21 +13,14 @@ export default function (in: Input): Output {
     const { walk, visit } = in
 
     if (visit.readiness != Readiness.Invalid) {
-        return {
-            ...walk,
-            phase: Phase.Next,
-            index: walk.index + 1
-        }
+        return { ...walk, phase: Phase.Next, index: walk.index + 1 }
     }
 
     const { selected } = walk
     const { problem } = visit
 
     if (selected.is_null || problem.is_null) {
-        return {
-            ...walk,
-            phase: Phase.Done
-        }
+        return { ...walk, phase: Phase.Done }
     }
 
     const reference = walk.reference
@@ -40,15 +30,8 @@ export default function (in: Input): Output {
             reference,
             problem
         }),
-        _ => ({
-            path: selected.relative,
-            message: problem
-        })
+        _ => ({ path: selected.relative, message: problem })
     }
 
-    return {
-        ...walk,
-        phase: Phase.Done,
-        issue
-    }
+    return { ...walk, phase: Phase.Done, issue }
 }

@@ -12,10 +12,7 @@ export type Input = {
     span: Span
 }
 
-export type Output = {
-    state: Prepared,
-    symbol: u32
-}
+export type Output = { state: Prepared, symbol: u32 }
 
 export default function (in: Input): Output {
     const result = append({
@@ -27,11 +24,5 @@ export default function (in: Input): Output {
         ownership: in.ownership
     })
 
-    return {
-        state: {
-            ...in.state,
-            local.symbols: result.table
-        },
-        symbol: result.id
-    }
+    return { state: { ...in.state, local.symbols: result.table }, symbol: result.id }
 }

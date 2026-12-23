@@ -34,10 +34,7 @@ export default function walk(in: Input): Output {
     }
 
     if (unsupported) {
-        return {
-            ...state,
-            supported: false
-        }
+        return { ...state, supported: false }
     }
 
     const composite = (
@@ -52,10 +49,7 @@ export default function walk(in: Input): Output {
         return state
     }
 
-    const expression = parent({
-        context: state.context,
-        id: in.id
-    })
+    const expression = parent({ context: state.context, id: in.id })
 
     const optional = target == Kind.Optional
     const scalar_child = optional || target == Kind.List
@@ -68,10 +62,7 @@ export default function walk(in: Input): Output {
         })
 
         return walk({
-            state: {
-                ...state,
-                context: source.context
-            },
+            state: { ...state, context: source.context },
             id: types.first[index],
             source: source.id,
             incoming: in.incoming
@@ -88,13 +79,7 @@ export default function walk(in: Input): Output {
     const count: u64 = types.second[index]
     const tuple = target == Kind.Tuple
 
-    return loop({
-        state: {
-            ...state,
-            context: layout.context
-        },
-        index: 0
-    }, {
+    return loop({ state: { ...state, context: layout.context }, index: 0 }, {
         while: current => current.state.supported && current.index < count,
         next: current => {
             const position = first + current.index
@@ -110,10 +95,7 @@ export default function walk(in: Input): Output {
             })
 
             current.state = walk({
-                state: {
-                    ...current.state,
-                    context: source.context
-                },
+                state: { ...current.state, context: source.context },
                 id,
                 source: source.id,
                 incoming: in.incoming

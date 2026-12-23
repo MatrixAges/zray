@@ -7,21 +7,14 @@ export type Input = Modules
 export type Output = bool
 
 export default function (in: Input): Output {
-    return loop({
-        modules: in,
-        index: 0,
-        valid: true
-    }, {
+    return loop({ modules: in, index: 0, valid: true }, {
         while: current =>
             current.valid && current.index < current.modules.specifiers.length,
         next: current => {
             const bindings = loop({
                 modules: current.modules,
                 module: current.index,
-                owner: key({
-                    modules: current.modules,
-                    index: current.index
-                }),
+                owner: key({ modules: current.modules, index: current.index }),
                 index: 0,
                 valid: true
             }, {
@@ -46,10 +39,12 @@ export default function (in: Input): Output {
                         while: previous =>
                             previous.valid && previous.index < previous.count,
                         next: previous => {
-                            if (key({
-                                modules: previous.modules,
-                                index: previous.index
-                            }) == previous.owner) {
+                            if (
+                                key({
+                                    modules: previous.modules,
+                                    index: previous.index
+                                }) == previous.owner
+                            ) {
                                 const matches = loop({
                                     names:
                                         previous.modules.type_names[previous

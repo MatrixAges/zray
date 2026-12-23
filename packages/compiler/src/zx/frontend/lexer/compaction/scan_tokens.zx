@@ -158,13 +158,11 @@ export default function (in: Input): Output {
                                     tail: zero,
                                     len: tok_len
                                 }),
-                                _ => matchKeywordSpan(
-                                    {
-                                        source,
-                                        start: pos,
-                                        end: end_pos
-                                    }
-                                )
+                                _ => matchKeywordSpan({
+                                    source,
+                                    start: pos,
+                                    end: end_pos
+                                })
                             }
                             const is_kw = is_lower_kw && isKeyword(word)
                             const tk = is_kw ? Kind.Keyword : Kind.Identifier

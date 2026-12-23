@@ -5,35 +5,16 @@ import fromBytes from "core/hash/base36/from_bytes"
 import { name as typeName } from "../abi"
 import { state_prefix, name_separator } from "./const"
 
-export type Input = {
-    names?: string[],
-    index: u64,
-    key: u8[]
-}
+export type Input = { names?: string[], index: u64, key: u8[] }
 
 export type Output = string
 
 export default function (in: Input): Output {
-    const base = typeName({
-        names: in.names,
-        index: in.index
-    })
+    const base = typeName({ names: in.names, index: in.index })
 
     const separator: u8[] = [name_separator]
 
-    const parts: u8[][] = [
-        base,
-        separator,
-        in.key
-    ]
+    const parts: u8[][] = [base, separator, in.key]
 
-    return strings.join(
-        "",
-        [
-            state_prefix,
-            fromBytes(crypto.sha256Parts(
-                parts
-            ))
-        ]
-    )
+    return strings.join("", [state_prefix, fromBytes(crypto.sha256Parts(parts))])
 }

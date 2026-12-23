@@ -30,35 +30,23 @@ import drainSlices from "./reader_drain_slices"
 import type { State } from "./model"
 import type { ReaderIds } from "./reader_common"
 
-export type Input = {
-    state: State,
-    ids: ReaderIds
-}
+export type Input = { state: State, ids: ReaderIds }
 
 export type Output = State
 
 export default function (in: Input): Output {
     const { state, ids } = in
 
-    const target_param = identifier({
-        state: state.context,
-        name: "target"
-    })
+    const target_param = identifier({ state: state.context, name: "target" })
 
     const load_slot_e = invoke({
         state: target_param.state,
         target: ids.slot_at,
-        path: [
-            "epoch",
-            "load"
-        ],
+        path: ["epoch", "load"],
         arguments: [ids.acq]
     })
 
-    const e_id = identifier({
-        state: load_slot_e.state,
-        name: "e"
-    })
+    const e_id = identifier({ state: load_slot_e.state, name: "e" })
 
     const e_ne_unp = binary({
         state: e_id.state,
@@ -102,35 +90,19 @@ export default function (in: Input): Output {
     const cd_if = open(cd_w1)
 
     const cd_w2 = branch({
-        scope: {
-            ...cd_if,
-            state: result({
-                state: cd_if.state,
-                value: ids.no
-            })
-        },
+        scope: { ...cd_if, state: result({ state: cd_if.state, value: ids.no }) },
         condition: blocking.id
     })
 
-    const cd_w3 = assignment({
-        state: cd_w2,
-        target: ids.idx_id,
-        value: ids.idx_next
-    })
+    const cd_w3 = assignment({ state: cd_w2, target: ids.idx_id, value: ids.idx_next })
 
     const cd_loop = whileLoop({
-        scope: {
-            ...cd_w,
-            state: cd_w3
-        },
+        scope: { ...cd_w, state: cd_w3 },
         columns: state.loops,
         condition: ids.idx_lt
     })
 
-    const cd_done = result({
-        state: cd_loop.state,
-        value: ids.yes
-    })
+    const cd_done = result({ state: cd_loop.state, value: ids.yes })
 
     const state3 = addFunction({
         state: {
@@ -140,23 +112,14 @@ export default function (in: Input): Output {
             loops: cd_loop.columns
         },
         name: "canDrainEpoch",
-        names: [
-            self_name.bytes,
-            "target"
-        ],
-        types: [
-            state.const_self_type,
-            ids.usize_t
-        ],
+        names: [self_name.bytes, "target"],
+        types: [state.const_self_type, ids.usize_t],
         return_type: ids.bool_t,
         exported: false,
         root: true
     })
 
-    const free_all_param = identifier({
-        state: state3.context,
-        name: "free_all"
-    })
+    const free_all_param = identifier({ state: state3.context, name: "free_all" })
 
     const pend_field = field({
         state: free_all_param.state,
@@ -184,10 +147,7 @@ export default function (in: Input): Output {
         right: active_field.id
     })
 
-    const standby_id = identifier({
-        state: standby_expr.state,
-        name: "standby"
-    })
+    const standby_id = identifier({ state: standby_expr.state, name: "standby" })
 
     const region_standby = subscript({
         state: standby_id.state,
@@ -238,57 +198,34 @@ export default function (in: Input): Output {
 
     const dp_if = open(dp_b0)
 
-    const dp_yes = close(evaluate({
-        state: dp_if.state,
-        value: reset_free.id,
-        discard: true
-    }))
+    const dp_yes = close(
+        evaluate({ state: dp_if.state, value: reset_free.id, discard: true })
+    )
 
-    const dp_no = evaluate({
-        state: dp_yes.state,
-        value: reset_retain.id,
-        discard: true
-    })
+    const dp_no = evaluate({ state: dp_yes.state, value: reset_retain.id, discard: true })
 
     const dp_b1 = elseBranch({
-        scope: {
-            ...dp_if,
-            state: dp_no
-        },
+        scope: { ...dp_if, state: dp_no },
         condition: free_all_param.id,
         yes_first: dp_yes.first,
         yes_count: dp_yes.count
     })
 
-    const dp_b2 = assignment({
-        state: dp_b1,
-        target: pend_field.id,
-        value: ids.nil
-    })
+    const dp_b2 = assignment({ state: dp_b1, target: pend_field.id, value: ids.nil })
 
     const dp_after_inner = branch({
-        scope: {
-            ...dp_inner,
-            state: dp_b2
-        },
+        scope: { ...dp_inner, state: dp_b2 },
         condition: can_drain_call.id
     })
 
     const dp_done = branch({
-        scope: {
-            ...dp_outer,
-            state: dp_after_inner
-        },
+        scope: { ...dp_outer, state: dp_after_inner },
         condition: pend_field.id,
         capture: "target"
     })
 
     const after_slices = drainSlices({
-        state: {
-            ...state3,
-            context: reset_retain.state,
-            fields: fields_with_retain
-        },
+        state: { ...state3, context: reset_retain.state, fields: fields_with_retain },
         ids,
         free_all: free_all_param.id,
         prev_stmts: dp_done
@@ -297,14 +234,8 @@ export default function (in: Input): Output {
     return addFunction({
         state: after_slices,
         name: "drainPending",
-        names: [
-            self_name.bytes,
-            "free_all"
-        ],
-        types: [
-            state.self_type,
-            ids.bool_t
-        ],
+        names: [self_name.bytes, "free_all"],
+        types: [state.self_type, ids.bool_t],
         return_type: state.unit,
         exported: false,
         root: true

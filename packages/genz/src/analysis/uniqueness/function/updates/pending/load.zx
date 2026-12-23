@@ -18,10 +18,7 @@ export default function (in: Input): Output {
 
     const value: u8? = null
 
-    const found = loop({
-        index: updates.length,
-        value
-    }, {
+    const found = loop({ index: updates.length, value }, {
         while: state => state.index.is_not_zero && state.value.is_null,
         next: state => {
             const entry = updates[state.index - 1]

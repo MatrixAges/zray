@@ -20,26 +20,21 @@ export default function (in: Input): Output {
 
     const alias_count = aliases.row_count + aliases.names.length
 
-    return loop({
-        input: in,
-        index: 0,
-        valid: true
-    }, {
+    return loop({ input: in, index: 0, valid: true }, {
         while: current =>
             current.valid && current.index < current.input.bindings.count,
         next: current => {
             const bindings = current.input.bindings
             const index = current.index
-            const binding = readBinding({
-                imports: bindings,
-                index
-            })
+            const binding = readBinding({ imports: bindings, index })
             const { name, namespace, id, input_type, output_type, intrinsic } = binding
 
             const internal_cursor =
                 namespace.is_null &&
-                (strings.startsWith(name, cursor_start_prefix) ||
-                    strings.startsWith(name, cursor_next_prefix))
+                (
+                    strings.startsWith(name, cursor_start_prefix) ||
+                        strings.startsWith(name, cursor_next_prefix)
+                )
 
             current.valid =
                 internal_cursor ||
@@ -63,10 +58,7 @@ export default function (in: Input): Output {
             }
 
             if (current.valid && constants.is_not_null) {
-                current.valid = position({
-                    names: constants.names,
-                    name: local
-                }).is_null
+                current.valid = position({ names: constants.names, name: local }).is_null
             }
 
             if (current.valid) {

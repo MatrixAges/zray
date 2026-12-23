@@ -30,10 +30,7 @@ export default function (in: Input): Output {
     const abi_decl_len = integers.narrow(in.abi.declarations.tags.length)
     const state_decl_len = integers.narrow(in.state.declarations.tags.length)
 
-    const abi_span: Span = {
-        start: in.declaration_base,
-        len: abi_decl_len
-    }
+    const abi_span: Span = { start: in.declaration_base, len: abi_decl_len }
 
     const state_span: Span = {
         start: in.declaration_base + abi_decl_len,
@@ -78,18 +75,10 @@ export default function (in: Input): Output {
 
     const r1 = match {
         in.growth.is_not_null => applyGrowth(
-            {
-                state: s2,
-                spans: empty_spans,
-                has_runtime: false
-            },
+            { state: s2, spans: empty_spans, has_runtime: false },
             in.growth
         ),
-        _ => {
-            state: s2,
-            spans: empty_spans,
-            has_runtime: false
-        }
+        _ => { state: s2, spans: empty_spans, has_runtime: false }
     }
 
     const r2 = match {
@@ -145,17 +134,9 @@ export default function (in: Input): Output {
 }
 
 function applyGrowth(
-    acc: {
-        state: MergedState,
-        spans: Span[],
-        has_runtime: bool
-    },
+    acc: { state: MergedState, spans: Span[], has_runtime: bool },
     chunk: GrowthChunk
-): {
-    state: MergedState,
-    spans: Span[],
-    has_runtime: bool
-} {
+): { state: MergedState, spans: Span[], has_runtime: bool } {
     const start = acc.state.declarations.table.tags.length + chunk.declaration_start
     const len = chunk.declarations.tags.length - chunk.declaration_start
 
@@ -199,17 +180,9 @@ function applyGrowth(
 }
 
 function applyMap(
-    acc: {
-        state: MergedState,
-        spans: Span[],
-        has_runtime: bool
-    },
+    acc: { state: MergedState, spans: Span[], has_runtime: bool },
     chunk: MapChunk
-): {
-    state: MergedState,
-    spans: Span[],
-    has_runtime: bool
-} {
+): { state: MergedState, spans: Span[], has_runtime: bool } {
     const start = acc.state.declarations.table.tags.length + chunk.declaration_start
     const len = chunk.declarations.tags.length - chunk.declaration_start
 
@@ -252,17 +225,9 @@ function applyMap(
 }
 
 function applyArena(
-    acc: {
-        state: MergedState,
-        spans: Span[],
-        has_runtime: bool
-    },
+    acc: { state: MergedState, spans: Span[], has_runtime: bool },
     chunk: ArenaChunk
-): {
-    state: MergedState,
-    spans: Span[],
-    has_runtime: bool
-} {
+): { state: MergedState, spans: Span[], has_runtime: bool } {
     const start = acc.state.declarations.table.tags.length + chunk.declaration_start
     const len = chunk.declarations.tags.length - chunk.declaration_start
 

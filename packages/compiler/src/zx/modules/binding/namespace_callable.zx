@@ -4,10 +4,7 @@ import readPorts from "./read_ports"
 
 import type { PortRows, PortShape } from "./model"
 
-export type Input = {
-    source: PortRows,
-    fallback?: PortShape
-}
+export type Input = { source: PortRows, fallback?: PortShape }
 
 export type Output = bool
 
@@ -18,16 +15,10 @@ export default function (in: Input): Output {
 
     const { source } = in
 
-    return loop({
-        row: 0,
-        found: false
-    }, {
+    return loop({ row: 0, found: false }, {
         while: state => !state.found && state.row < source.count,
         next: state => {
-            const port = readPorts({
-                source,
-                row: state.row
-            })
+            const port = readPorts({ source, row: state.row })
             const op = port.intrinsic
 
             state.found =

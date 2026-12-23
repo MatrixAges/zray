@@ -21,10 +21,7 @@
         <Call
             fn="transaction_sections"
             in={{
-                source: {
-                    ...$in.source,
-                    emit: $ctx.collectAstSpans.emit
-                },
+                source: { ...$in.source, emit: $ctx.collectAstSpans.emit },
                 plan: $in.state.tx_plan
             }}
         />
@@ -36,10 +33,7 @@
 
         <Call
             module="@/analysis/store/transaction/fallthrough"
-            in={{
-                ...$ctx.transaction_sections.fallthrough,
-                emit: $ctx.initialize.emit
-            }}
+            in={{ ...$ctx.transaction_sections.fallthrough, emit: $ctx.initialize.emit }}
         />
 
         <If on={$ctx.transaction_sections.skip_body}>

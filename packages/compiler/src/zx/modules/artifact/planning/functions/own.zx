@@ -2,10 +2,7 @@ import { Status } from "@/zx/analysis/semantic/extracting/planning"
 
 import type { Plan } from "./model"
 
-export type Input = {
-    plan: Plan,
-    own_function?: u32
-}
+export type Input = { plan: Plan, own_function?: u32 }
 
 export type Output = Plan
 
@@ -20,10 +17,7 @@ export default function (in: Input): Output {
         index >= in.plan.functions.mapping.length ||
             in.plan.functions.mapping[index].is_not_zero
     ) {
-        return {
-            ...in.plan,
-            state.status: Status.Invalid
-        }
+        return { ...in.plan, state.status: Status.Invalid }
     }
 
     const functions = in.plan.functions

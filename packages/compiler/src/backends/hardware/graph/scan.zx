@@ -20,16 +20,9 @@ export default function (in: Input): Output {
         while: state => state.count.is_not_null && state.index < state.graph.count,
         next: state => {
             const { graph, nodes, index } = state
-            const node = readNode({
-                nodes,
-                index
-            })
+            const node = readNode({ nodes, index })
 
-            const valid = check({
-                graph,
-                index,
-                node
-            })
+            const valid = check({ graph, index, node })
 
             const added = node.kind == Kind.Input ? 1 : 0
             const count = state.count.or_zero

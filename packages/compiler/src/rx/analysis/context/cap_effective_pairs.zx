@@ -4,11 +4,7 @@ import type { ActiveProvider, FnRemap } from "./cap_rewrite_model"
 
 export type Input = ActiveProvider[]
 
-export type Output = {
-    old_ids: u32[],
-    new_ids: u32[],
-    sig: string
-}
+export type Output = { old_ids: u32[], new_ids: u32[], sig: string }
 
 export default function (in: Input): Output {
     const empty_caps: string[] = []
@@ -30,11 +26,7 @@ export default function (in: Input): Output {
             if (!already) {
                 c.seen_caps = c.seen_caps.push(entry.capability_norm).value
 
-                const added = appendProviderPairs(
-                    entry.pairs,
-                    c.old_ids,
-                    c.new_ids
-                )
+                const added = appendProviderPairs(entry.pairs, c.old_ids, c.new_ids)
 
                 c.old_ids = added.old_ids
                 c.new_ids = added.new_ids
@@ -56,11 +48,7 @@ function appendProviderPairs(
     pairs: FnRemap[],
     init_old: u32[],
     init_new: u32[]
-): {
-    old_ids: u32[],
-    new_ids: u32[],
-    sig_parts: string[]
-} {
+): { old_ids: u32[], new_ids: u32[], sig_parts: string[] } {
     const empty_sig: string[] = []
 
     return loop({

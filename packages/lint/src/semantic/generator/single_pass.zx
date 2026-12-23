@@ -17,10 +17,7 @@ export default function (in: Input): Output {
     const summary = refSummary(in)
     const empty_issues: ShortcutIssue[] = []
 
-    return loop({
-        pos: 0,
-        issues: empty_issues
-    }, {
+    return loop({ pos: 0, issues: empty_issues }, {
         while: state => state.pos < in.control_statement_kinds.length,
         next: state => {
             if (in.control_statement_kinds[state.pos] == StatementKind.Constant) {
@@ -91,10 +88,7 @@ function builtByPushLoop(req: Input, raw_val: u64): bool {
         return false
     }
 
-    return loop({
-        row: 0,
-        found: false
-    }, {
+    return loop({ row: 0, found: false }, {
         while: state => !state.found && state.row < req.expr_kinds.length,
         next: state => {
             if (req.expr_kinds[state.row] == ExpressionKind.ListOperation) {
@@ -157,7 +151,10 @@ function checkConstant(args: {
         return null
     }
 
-    if (isTransformConsumer({ req, ref_row: ref_first[sym] })) {
+    if (isTransformConsumer({
+        req,
+        ref_row: ref_first[sym]
+    })) {
         const msg = match req.include_g2 {
             true =>
                 "generator candidate [G1 single-pass-list]: local list built with push is consumed once by a collection transform",

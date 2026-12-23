@@ -26,15 +26,9 @@ export type Input = {
 export type Output = Result
 
 export default function (in: Input): Output {
-    const tables = {
-        base: in.state.types.context.base,
-        delta: in.state.types.delta
-    }
+    const tables = { base: in.state.types.context.base, delta: in.state.types.delta }
 
-    const target = row({
-        tables,
-        id: in.type_id
-    })
+    const target = row({ tables, id: in.type_id })
 
     const table = target.delta ? tables.delta : tables.base
     const tagged_union = target.kind == Kind.TaggedUnion
@@ -62,10 +56,7 @@ export default function (in: Input): Output {
             })
 
             return {
-                state: {
-                    ...in.state,
-                    local.expressions: count_result.table
-                },
+                state: { ...in.state, local.expressions: count_result.table },
                 value: count_result.id
             }
         }
@@ -133,11 +124,5 @@ export default function (in: Input): Output {
         })
     }
 
-    return {
-        state: {
-            ...in.state,
-            local.expressions: result.table
-        },
-        value: result.id
-    }
+    return { state: { ...in.state, local.expressions: result.table }, value: result.id }
 }

@@ -8,15 +8,9 @@ import { length_member } from "../../intrinsics/index"
 
 import type { EmitState } from "@/analysis/lower_state/emit"
 
-export type Input = {
-    emit: EmitState,
-    items: u32
-}
+export type Input = { emit: EmitState, items: u32 }
 
-export type Output = {
-    emit: EmitState,
-    value: u32
-}
+export type Output = { emit: EmitState, value: u32 }
 
 export default function (in: Input): Output {
     const base = in.emit.log.expr_count
@@ -46,8 +40,5 @@ export default function (in: Input): Output {
         }
     })
 
-    return {
-        emit: published.state,
-        value: base
-    }
+    return { emit: published.state, value: base }
 }

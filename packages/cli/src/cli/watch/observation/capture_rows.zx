@@ -2,20 +2,13 @@ import type { Entry } from "./registry"
 
 export type Input = Entry?[]
 
-export type Output = {
-    entries: Entry[],
-    paths: string[]
-}
+export type Output = { entries: Entry[], paths: string[] }
 
 export default function (in: Input): Output {
     const entries: Entry[] = []
     const paths: string[] = []
 
-    return loop({
-        index: 0,
-        entries,
-        paths
-    }, {
+    return loop({ index: 0, entries, paths }, {
         while: state => state.index < in.length,
         next: state => {
             const entry = in[state.index]

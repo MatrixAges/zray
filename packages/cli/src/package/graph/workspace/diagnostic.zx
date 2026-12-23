@@ -21,11 +21,7 @@ import type { Result as Output } from "../model"
 
 export { Status as WorkspaceStatus } from "../../../package_rules/workspace/edges/model"
 
-export type Input = {
-    assembly: AssemblyOutcome,
-    paths: Text,
-    declarations: Manifests
-}
+export type Input = { assembly: AssemblyOutcome, paths: Text, declarations: Manifests }
 
 export default function (in: Input): Output {
     const { status, owner, edge } = in.assembly
@@ -37,16 +33,10 @@ export default function (in: Input): Output {
     }
 
     if (package_issue.is_not_empty) {
-        const owner_path = readText([
-            in.paths,
-            owner
-        ])
+        const owner_path = readText([in.paths, owner])
 
         const owner_name =
-            readText([
-                in.declarations.names,
-                owner
-            ])
+            readText([in.declarations.names, owner])
 
         return {
             status: Status.InvalidPackageGraph,
@@ -65,24 +55,14 @@ export default function (in: Input): Output {
     }
 
     if (message.is_not_empty) {
-        const owner_path = readText([
-            in.paths,
-            owner
-        ])
+        const owner_path = readText([in.paths, owner])
 
         const production = in.declarations.production_names
 
-        const production_count = count([
-            production,
-            owner
-        ])
+        const production_count = count([production, owner])
 
         const edge_name = match {
-            edge < production_count => read([
-                production,
-                owner,
-                edge
-            ]),
+            edge < production_count => read([production, owner, edge]),
             _ => read([
                 in.declarations.development_names,
                 owner,

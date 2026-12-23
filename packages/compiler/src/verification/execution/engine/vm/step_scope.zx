@@ -5,11 +5,7 @@ import exprFrame from "./expr_frame"
 
 import type { Frame, Vm } from "../model"
 
-export type Input = {
-    vm: Vm,
-    top: u64,
-    frame: Frame
-}
+export type Input = { vm: Vm, top: u64, frame: Frame }
 
 export type Output = Vm
 
@@ -27,11 +23,7 @@ export default function (in: Input): Output {
             return {
                 ...vm,
                 stack: vm.stack
-                    .with(top, {
-                        ...f,
-                        stage: 2,
-                        safe_a: smt_true
-                    })
+                    .with(top, { ...f, stage: 2, safe_a: smt_true })
                     .push(exprFrame({
                         active: f.active,
                         env: f.env,
@@ -64,16 +56,10 @@ export default function (in: Input): Output {
 
     const got = vm.evals[vm.evals.length - 1]
 
-    const vm1: Vm = {
-        ...vm,
-        evals: vm.evals.pop().value
-    }
+    const vm1: Vm = { ...vm, evals: vm.evals.pop().value }
 
     if (f.stage == 1) {
-        const next_safe = conjoin({
-            left: f.safe_a,
-            right: got.safe
-        })
+        const next_safe = conjoin({ left: f.safe_a, right: got.safe })
 
         const sym = exprs.extra[first + 1 + f.index]
 
@@ -83,10 +69,7 @@ export default function (in: Input): Output {
         const next_len = min_len > f.saved_env.length ? min_len : f.saved_env.length
         const empty_env: u32[] = []
 
-        const next_env = loop({
-            index: 0,
-            items: empty_env
-        }, {
+        const next_env = loop({ index: 0, items: empty_env }, {
             while: s => s.index < next_len,
             next: s => {
                 const elem = match {
@@ -147,10 +130,7 @@ export default function (in: Input): Output {
         stack: vm1.stack.pop().value,
         evals: vm1.evals.push({
             value: got.value,
-            safe: conjoin({
-                left: f.safe_a,
-                right: got.safe
-            })
+            safe: conjoin({ left: f.safe_a, right: got.safe })
         }).value
     }
 }

@@ -13,42 +13,20 @@ export type Input = {
     ct_opt: u32
 }
 
-export type Output = {
-    context: Context,
-    statements: Statements,
-    val_deref: u32
-}
+export type Output = { context: Context, statements: Statements, val_deref: u32 }
 
 export default function (in: Input): Output {
-    const ti_opt = field({
-        state: in.context,
-        target: in.ti_id,
-        name: "optional"
-    })
+    const ti_opt = field({ state: in.context, target: in.ti_id, name: "optional" })
+    const opt_child = field({ state: ti_opt.state, target: ti_opt.id, name: "child" })
 
-    const opt_child = field({
-        state: ti_opt.state,
-        target: ti_opt.id,
-        name: "child"
-    })
+    const val_deref = dereference({ state: opt_child.state, value: in.val_id })
 
-    const val_deref = dereference({
-        state: opt_child.state,
-        value: in.val_id
-    })
-
-    const inner_id = identifier({
-        state: val_deref.state,
-        name: "inner"
-    })
+    const inner_id = identifier({ state: val_deref.state, name: "inner" })
 
     const seal_opt = call({
         state: inner_id.state,
         callee: in.seal_fn,
-        arguments: [
-            opt_child.id,
-            inner_id.id
-        ],
+        arguments: [opt_child.id, inner_id.id],
         fallible: false
     })
 
@@ -72,13 +50,7 @@ export default function (in: Input): Output {
     return {
         context: seal_opt.state,
         statements: branch({
-            scope: {
-                ...sc_opt,
-                state: result({
-                    state: after_opt_in,
-                    value: null
-                })
-            },
+            scope: { ...sc_opt, state: result({ state: after_opt_in, value: null }) },
             condition: in.ct_opt
         }),
         val_deref: val_deref.id

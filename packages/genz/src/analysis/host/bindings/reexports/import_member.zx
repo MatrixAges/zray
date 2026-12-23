@@ -3,18 +3,10 @@ import { ExpressionsBuiltinName } from "@/printer/model"
 
 import type { State as Expressions, Node as Output } from "@/ast/expressions/builder"
 
-export type Input = {
-    expressions: Expressions,
-    module: string,
-    member: string
-}
+export type Input = { expressions: Expressions, module: string, member: string }
 
 export default function (in: Input): Output {
-    const path = named({
-        state: in.expressions,
-        name: in.module.bytes,
-        text: true
-    })
+    const path = named({ state: in.expressions, name: in.module.bytes, text: true })
 
     const imported = builtin({
         state: path.state,
@@ -22,9 +14,5 @@ export default function (in: Input): Output {
         arguments: [path.id]
     })
 
-    return field({
-        state: imported.state,
-        target: imported.id,
-        name: in.member.bytes
-    })
+    return field({ state: imported.state, target: imported.id, name: in.member.bytes })
 }

@@ -15,9 +15,7 @@ export type Output = bool[]
 
 export default function (in: Input): Output {
     return in.order.graph.repeated.owner
-        .map(
-            (iter_id, rep) => isThreadLoop(in, iter_id, rep)
-        ).value
+        .map((iter_id, rep) => isThreadLoop(in, iter_id, rep)).value
 }
 
 function isThreadLoop(placement: Placement, iter_id: u32, rep: u64): bool {
@@ -44,16 +42,10 @@ function isThreadLoop(placement: Placement, iter_id: u32, rep: u64): bool {
     const param = extra[first + 2]
     const body = extra[first + 5]
 
-    const resolved = loop({
-        id: body,
-        valid: true
-    }, {
+    const resolved = loop({ id: body, valid: true }, {
         while: sc => sc.valid && kinds[sc.id] == ExpressionKind.Scope,
         next: sc => {
-            const step = scope({
-                table,
-                payload: sc.id
-            })
+            const step = scope({ table, payload: sc.id })
 
             sc.valid = step.is_not_null
             if (step.is_not_null) {
@@ -93,8 +85,5 @@ function isThreadLoop(placement: Placement, iter_id: u32, rep: u64): bool {
         return false
     }
 
-    return callEligible([
-        source,
-        integers.narrow(callee)
-    ])
+    return callEligible([source, integers.narrow(callee)])
 }

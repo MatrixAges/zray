@@ -23,68 +23,26 @@ import { addFunction, fallibleType } from "./ast"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const type_t = primitive({
-        state: in.context,
-        value: P.Type
-    })
+    const type_t = primitive({ state: in.context, value: P.Type })
+    const any_t = primitive({ state: type_t.state, value: P.Anytype })
+    const bool_t = primitive({ state: any_t.state, value: P.Bool })
 
-    const any_t = primitive({
-        state: type_t.state,
-        value: P.Anytype
-    })
+    const alloc_t = standardField({ state: bool_t.state, path: ["mem", "Allocator"] })
 
-    const bool_t = primitive({
-        state: any_t.state,
-        value: P.Bool
-    })
-
-    const alloc_t = standardField({
-        state: bool_t.state,
-        path: [
-            "mem",
-            "Allocator"
-        ]
-    })
-
-    const zero = integer({
-        state: alloc_t.state,
-        value: 0
-    })
+    const zero = integer({ state: alloc_t.state, value: 0 })
 
     const s_void_err = fallibleType({
-        state: {
-            ...in,
-            context: zero.state
-        },
+        state: { ...in, context: zero.state },
         payload: in.unit
     })
 
     const st0 = s_void_err.state
 
-    const red_id = identifier({
-        state: st0.context,
-        name: "reducer_fn"
-    })
-
-    const has_p = identifier({
-        state: red_id.state,
-        name: "has_payload"
-    })
-
-    const dst_id = identifier({
-        state: has_p.state,
-        name: "dst"
-    })
-
-    const draft_id = identifier({
-        state: dst_id.state,
-        name: "draft"
-    })
-
-    const txn_id = identifier({
-        state: draft_id.state,
-        name: "txn"
-    })
+    const red_id = identifier({ state: st0.context, name: "reducer_fn" })
+    const has_p = identifier({ state: red_id.state, name: "has_payload" })
+    const dst_id = identifier({ state: has_p.state, name: "dst" })
+    const draft_id = identifier({ state: dst_id.state, name: "draft" })
+    const txn_id = identifier({ state: draft_id.state, name: "txn" })
 
     const draft_get = invoke({
         state: txn_id.state,
@@ -93,10 +51,7 @@ export default function (in: Input): Output {
         arguments: [zero.id]
     })
 
-    const inv_fn = identifier({
-        state: draft_get.state,
-        name: invoke_reducer_name.bytes
-    })
+    const inv_fn = identifier({ state: draft_get.state, name: invoke_reducer_name.bytes })
 
     const inv_call = checked(call({
         state: inv_fn.state,
@@ -111,19 +66,13 @@ export default function (in: Input): Output {
         fallible: false
     }))
 
-    const res_id = identifier({
-        state: inv_call.state,
-        name: "res"
-    })
+    const res_id = identifier({ state: inv_call.state, name: "res" })
 
     const draft_set = checked(invoke({
         state: res_id.state,
         target: draft_id.id,
         path: ["set"],
-        arguments: [
-            zero.id,
-            res_id.id
-        ]
+        arguments: [zero.id, res_id.id]
     }))
 
     const ra_decls_first =
@@ -141,35 +90,17 @@ export default function (in: Input): Output {
         state: {
             ...st0,
             context: draft_set.state,
-            statements: evaluate({
-                state: ra_b0,
-                value: draft_set.id,
-                discard: false
-            })
+            statements: evaluate({ state: ra_b0, value: draft_set.id, discard: false })
         },
         name: "apply",
-        names: [
-            "dst",
-            "draft",
-            "txn"
-        ],
-        types: [
-            alloc_t.id,
-            any_t.id,
-            any_t.id
-        ],
+        names: ["dst", "draft", "txn"],
+        types: [alloc_t.id, any_t.id, any_t.id],
         return_type: s_void_err.id,
         exported: true,
         root: false
     })
 
-    const disc_outer = tuple({
-        state: st_ra_fn.context,
-        values: [
-            red_id.id,
-            has_p.id
-        ]
-    })
+    const disc_outer = tuple({ state: st_ra_fn.context, values: [red_id.id, has_p.id] })
 
     const ra_cont = container({
         table: {
@@ -205,28 +136,13 @@ export default function (in: Input): Output {
                 },
                 valid: disc_outer.state.valid && ra_cont.valid
             },
-            extra: {
-                ...st_ra_fn.extra,
-                ...ra_cont.table.omit("tags", "offsets")
-            },
-            statements: result({
-                state: st_ra_disc,
-                value: ra_cont.id
-            })
+            extra: { ...st_ra_fn.extra, ...ra_cont.table.omit("tags", "offsets") },
+            statements: result({ state: st_ra_disc, value: ra_cont.id })
         },
         name: tx_reducer_apply_name.bytes,
-        names: [
-            "reducer_fn",
-            "has_payload"
-        ],
-        types: [
-            any_t.id,
-            bool_t.id
-        ],
-        comptime_flags: [
-            true,
-            true
-        ],
+        names: ["reducer_fn", "has_payload"],
+        types: [any_t.id, bool_t.id],
+        comptime_flags: [true, true],
         return_type: type_t.id,
         exported: false,
         root: true

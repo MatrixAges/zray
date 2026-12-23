@@ -12,10 +12,7 @@ export default function (in: Input): Output {
     const raw = in.bytes
     const empty: u8[] = []
 
-    const out = loop({
-        pos: 0,
-        bytes: empty
-    }, {
+    const out = loop({ pos: 0, bytes: empty }, {
         while: st => st.pos < raw.length,
         next: st => {
             const b = raw[st.pos]

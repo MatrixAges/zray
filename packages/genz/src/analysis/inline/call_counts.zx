@@ -2,9 +2,7 @@ import { ExpressionKind } from "core/expression_table/kinds"
 
 import type { Program } from "../model"
 
-export type Input = {
-    program: Program
-}
+export type Input = { program: Program }
 
 export type Output = u64[]
 
@@ -12,11 +10,7 @@ export default function (in: Input): Output {
     const empty: u64[] = in.program.functions.roots.map(root => 0).value
     const total = in.program.functions.expressions.length
 
-    return loop({
-        counts: empty,
-        unit: 0,
-        position: 0
-    }, {
+    return loop({ counts: empty, unit: 0, position: 0 }, {
         while: state => state.unit <= total,
         next: state => {
             const table = match {

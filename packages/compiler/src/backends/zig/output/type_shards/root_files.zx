@@ -5,47 +5,28 @@ import { types_file } from "../assembly"
 
 import type { File } from "../assembly"
 
-export type Input = {
-    head: File[],
-    functions: File[],
-    partitions: u32
-}
+export type Input = { head: File[], functions: File[], partitions: u32 }
 
-export type Output = {
-    root_files?: string[],
-    part_files?: string[]
-}
+export type Output = { root_files?: string[], part_files?: string[] }
 
 export default function (in: Input): Output {
     if (in.partitions.is_zero) {
-        return {
-            root_files: null,
-            part_files: null
-        }
+        return { root_files: null, part_files: null }
     }
 
     const root_name = "root.zig"
     const types_name = types_file.bytes
 
-    const has_root = in.head.some(
-        file => bytes.equals(file.path.bytes, root_name)
-    )
+    const has_root = in.head.some(file => bytes.equals(file.path.bytes, root_name))
 
     if (!has_root) {
-        return {
-            root_files: null,
-            part_files: null
-        }
+        return { root_files: null, part_files: null }
     }
 
     const empty_roots: string[] = []
     const empty_parts: string[] = []
 
-    const from_head = loop({
-        index: 0,
-        roots: empty_roots,
-        parts: empty_parts
-    }, {
+    const from_head = loop({ index: 0, roots: empty_roots, parts: empty_parts }, {
         while: state => state.index < in.head.length,
         next: state => {
             const file = in.head[state.index]
@@ -65,11 +46,7 @@ export default function (in: Input): Output {
         }
     })
 
-    const collected = loop({
-        index: 0,
-        roots: from_head.roots,
-        parts: from_head.parts
-    }, {
+    const collected = loop({ index: 0, roots: from_head.roots, parts: from_head.parts }, {
         while: state => state.index < in.functions.length,
         next: state => {
             const file = in.functions[state.index]
@@ -85,8 +62,5 @@ export default function (in: Input): Output {
         }
     })
 
-    return {
-        root_files: collected.roots,
-        part_files: collected.parts
-    }
+    return { root_files: collected.roots, part_files: collected.parts }
 }

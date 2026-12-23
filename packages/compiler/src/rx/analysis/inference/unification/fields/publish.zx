@@ -1,10 +1,6 @@
 import resize from "../../fields/growth/capacity"
 
-export type Addition = {
-    position: u64,
-    name: string,
-    value: u32
-}
+export type Addition = { position: u64, name: string, value: u32 }
 
 export type Input = {
     names: string[],
@@ -16,19 +12,13 @@ export type Input = {
     published: u64
 }
 
-export type Output = {
-    capacity?: u64,
-    additions: Addition[]
-}
+export type Output = { capacity?: u64, additions: Addition[] }
 
 export default function (in: Input): Output {
     const empty: Addition[] = []
 
     if (in.length == in.prefix) {
-        return {
-            capacity: null,
-            additions: empty
-        }
+        return { capacity: null, additions: empty }
     }
 
     const capacity = resize([
@@ -38,10 +28,7 @@ export default function (in: Input): Output {
         in.length
     ])
 
-    const additions = loop({
-        row: 0,
-        items: empty
-    }, {
+    const additions = loop({ row: 0, items: empty }, {
         while: state => state.row < in.positions.length,
         next: state => {
             const row = state.row
@@ -60,8 +47,5 @@ export default function (in: Input): Output {
         return: state => state.items
     })
 
-    return {
-        capacity,
-        additions
-    }
+    return { capacity, additions }
 }

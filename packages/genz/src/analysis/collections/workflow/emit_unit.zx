@@ -8,10 +8,7 @@ import type { EmitState } from "@/analysis/lower_state/emit"
 
 export type Input = EmitState
 
-export type Output = {
-    emit: EmitState,
-    value: u32
-}
+export type Output = { emit: EmitState, value: u32 }
 
 export default function (in: Input): Output {
     const base = in.log.expr_count
@@ -20,18 +17,11 @@ export default function (in: Input): Output {
         state: in,
         publication: {
             expression: {
-                source: {
-                    ...empty({}),
-                    tags: [ExpressionsKind.Unit],
-                    offsets: [0]
-                },
+                source: { ...empty({}), tags: [ExpressionsKind.Unit], offsets: [0] },
                 ownership: AstPayloadOwnership.BorrowingText
             }
         }
     })
 
-    return {
-        emit: published.state,
-        value: base
-    }
+    return { emit: published.state, value: base }
 }

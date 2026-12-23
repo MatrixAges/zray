@@ -43,10 +43,7 @@ export default function (in: Input): Output {
                     current.program.control.parallel_first[frame.subject]
                 const count: u64 =
                     current.program.control.parallel_count[frame.subject]
-                const invocations = {
-                    first,
-                    count
-                }
+                const invocations = { first, count }
 
                 if (frame.index < invocations.count) {
                     current.work = push({
@@ -165,10 +162,7 @@ export default function (in: Input): Output {
                     frame: frame.index,
                     action: Action.ReleaseNewLoans
                 })
-                current.snapshots = drop({
-                    stack: current.snapshots,
-                    frame: frame.index
-                })
+                current.snapshots = drop({ stack: current.snapshots, frame: frame.index })
                 const state =
                     match ownership {
                         Ownership.Copy => State.Copy,

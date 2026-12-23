@@ -5,10 +5,7 @@ import { freestanding, wasm32, wasm64, windows } from "./const"
 
 import type { BackendTarget as Input } from "native_build_host"
 
-export type Output = {
-    wasm: bool,
-    node: NodeTarget
-}
+export type Output = { wasm: bool, node: NodeTarget }
 
 export default function (in: Input): Output {
     const arch = in.arch ?? in.host_arch
@@ -27,8 +24,5 @@ export default function (in: Input): Output {
         _ => NodeTarget.Ready
     }
 
-    return {
-        wasm,
-        node
-    }
+    return { wasm, node }
 }

@@ -21,40 +21,23 @@ import type { Input, Output } from "./prepare_model"
 
 export default function (in: Input): Output {
     const allocator = parameter({
-        state: {
-            context: initialize(in.bases),
-            fields: emptyFields({})
-        },
+        state: { context: initialize(in.bases), fields: emptyFields({}) },
         name: allocator_name.bytes,
-        path: [
-            memory_name,
-            allocator_type_name
-        ]
+        path: [memory_name, allocator_type_name]
     })
 
-    const io = parameter({
-        state: allocator,
-        name: io_name.bytes,
-        path: [io_type_name]
-    })
+    const io = parameter({ state: allocator, name: io_name.bytes, path: [io_type_name] })
 
     const injected = match {
         in.process => parameter({
             state: io,
             name: process_name.bytes,
-            path: [
-                process_name,
-                process_init_name,
-                process_minimal_name
-            ]
+            path: [process_name, process_init_name, process_minimal_name]
         }),
         _ => io
     }
 
-    const fields = loop({
-        fields: injected.fields,
-        index: 0
-    }, {
+    const fields = loop({ fields: injected.fields, index: 0 }, {
         while: current => current.index < in.symbols.length,
         next: current => {
             const name = integer({

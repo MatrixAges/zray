@@ -94,11 +94,7 @@ export default function (in: Input): Output {
         }
 
         return {
-            state: {
-                log: log_res.log,
-                cache: in.state.cache,
-                lower: next_lower
-            },
+            state: { log: log_res.log, cache: in.state.cache, lower: next_lower },
             name: log_res.name,
             reference_span: log_res.reference_span
         }
@@ -139,10 +135,7 @@ export default function (in: Input): Output {
     const aux_res = match {
         in.publication.declaration.is_not_null =>
             applyAuxiliaryDeclaration(with_flags, in.publication.declaration),
-        _ => {
-            lower: with_flags,
-            name: []
-        }
+        _ => { lower: with_flags, name: [] }
     }
 
     const is_direct_fn = in.publication.declaration.is_not_null &&
@@ -150,8 +143,10 @@ export default function (in: Input): Output {
         in.publication.declaration.parameter_base.is_null
 
     const is_log_decl = is_direct_fn ||
-        (in.publication.declaration.is_not_null &&
-            in.publication.declaration.module_constants.is_not_null)
+        (
+            in.publication.declaration.is_not_null &&
+                in.publication.declaration.module_constants.is_not_null
+        )
 
     const log_res = match {
         in.publication.declaration.is_null || is_log_decl => appendPublication({
@@ -160,10 +155,7 @@ export default function (in: Input): Output {
         }),
         _ => appendPublication({
             log: in.state.log,
-            publication: {
-                ...in.publication,
-                declaration: null
-            }
+            publication: { ...in.publication, declaration: null }
         })
     }
 
@@ -182,46 +174,29 @@ export default function (in: Input): Output {
     }
 
     return {
-        state: {
-            log: log_res.log,
-            cache: in.state.cache,
-            lower: next_lower
-        },
+        state: { log: log_res.log, cache: in.state.cache, lower: next_lower },
         name,
         reference_span: log_res.reference_span
     }
 }
 
-function applyFunctionRequest(
-    lower: LowerState,
-    request: FunctionRequest
-): LowerState {
+function applyFunctionRequest(lower: LowerState, request: FunctionRequest): LowerState {
     const variant = match request.variant {
         1 => Variant.Value,
         2 => Variant.Thread,
         _ => Variant.Regular
     }
 
-    return pushFunctionRequest({
-        state: lower,
-        id: request.id,
-        variant
-    })
+    return pushFunctionRequest({ state: lower, id: request.id, variant })
 }
 
-function applyIterationSpans(
-    lower: LowerState,
-    spans: IterationSpans
-): LowerState {
+function applyIterationSpans(lower: LowerState, spans: IterationSpans): LowerState {
     const all_spans: u64[] = match {
         spans.parts.is_empty => [spans.last],
         _ => copy(spans.parts).push(spans.last).value
     }
 
-    return appendIterationSpans({
-        state: lower,
-        spans: all_spans
-    })
+    return appendIterationSpans({ state: lower, spans: all_spans })
 }
 
 function applyFlags(
@@ -236,10 +211,7 @@ function applyFlags(
     }
 
     if (effects.is_null) {
-        return {
-            ...lower,
-            flags.uses_allocator: alloc_from_span
-        }
+        return { ...lower, flags.uses_allocator: alloc_from_span }
     }
 
     const next_placement_used = match {
@@ -264,13 +236,7 @@ function applyFlags(
     )
 
     if (needs_input) {
-        return markUsed({
-            state: {
-                ...updated,
-                used: copy(updated.used)
-            },
-            index: 0
-        })
+        return markUsed({ state: { ...updated, used: copy(updated.used) }, index: 0 })
     }
 
     return updated
@@ -299,10 +265,7 @@ function applyAuxiliaryDeclaration(
         decl.constants.is_null
 
     if (no_constants || decl.constants.offsets.is_empty) {
-        return {
-            lower,
-            name: []
-        }
+        return { lower, name: [] }
     }
 
     const rows = decl.constants
@@ -326,10 +289,7 @@ function applyAuxiliaryDeclaration(
         }
     }
 
-    const updated = loop({
-        pos: 0,
-        aux: lower.auxiliary
-    }, {
+    const updated = loop({ pos: 0, aux: lower.auxiliary }, {
         while: s => s.pos < rows.offsets.length,
         next: s => {
             const idx = s.pos
@@ -349,10 +309,7 @@ function applyAuxiliaryDeclaration(
     })
 
     return {
-        lower: {
-            ...lower,
-            auxiliary: updated
-        },
+        lower: { ...lower, auxiliary: updated },
         name: rows.constant_name[0]
     }
 }

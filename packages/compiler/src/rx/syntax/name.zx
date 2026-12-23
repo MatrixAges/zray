@@ -12,15 +12,9 @@ import {
 import {no_diagnostic} from "../../const"
 import { ascii_name_required } from "./diagnostic/const"
 
-export type Input = {
-    source: u8[],
-    offset: u64
-}
+export type Input = { source: u8[], offset: u64 }
 
-export type Output = {
-    end: u64,
-    message: string
-}
+export type Output = { end: u64, message: string }
 
 export default function (in: Input): Output {
     const byte = in.offset < in.source.length ? in.source[in.offset] : ascii_null
@@ -35,18 +29,10 @@ export default function (in: Input): Output {
         )
 
     if (!alphabetic && byte != ascii_underscore) {
-        return {
-            end: in.offset,
-            message:
-                ascii_name_required
-        }
+        return { end: in.offset, message: ascii_name_required }
     }
 
-    const state = loop({
-        source: in.source,
-        offset: in.offset + 1,
-        done: false
-    }, {
+    const state = loop({ source: in.source, offset: in.offset + 1, done: false }, {
         while: value => !value.done && value.offset < value.source.length,
         next: value => {
             const current = value.source[value.offset]
@@ -68,16 +54,9 @@ export default function (in: Input): Output {
                 )
             const offset = value.offset + (accepted ? 1 : 0)
 
-            value = {
-                ...value,
-                offset,
-                done: !accepted
-            }
+            value = { ...value, offset, done: !accepted }
         }
     })
 
-    return {
-        end: state.offset,
-        message: no_diagnostic
-    }
+    return { end: state.offset, message: no_diagnostic }
 }

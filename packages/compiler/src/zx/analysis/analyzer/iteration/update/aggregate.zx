@@ -28,15 +28,9 @@ export default function (in: Input): Output {
         span_end: expressions.spans[parent_u64 * 2 + 1]
     }
 
-    const tables = {
-        base: in.state.types.context.base,
-        delta: in.state.types.delta
-    }
+    const tables = { base: in.state.types.context.base, delta: in.state.types.delta }
 
-    const target = row({
-        tables,
-        id: metadata.type_id
-    })
+    const target = row({ tables, id: metadata.type_id })
 
     const table = target.delta ? tables.delta : tables.base
     const ids: u32[] = []
@@ -72,10 +66,7 @@ export default function (in: Input): Output {
                 },
                 _ => project({
                     table: current.expressions,
-                    metadata: {
-                        ...current.metadata,
-                        type_id: type_id
-                    },
+                    metadata: { ...current.metadata, type_id: type_id },
                     target: current.parent,
                     index: integers.narrow(current.index),
                     tuple: current.tuple
@@ -84,11 +75,7 @@ export default function (in: Input): Output {
 
             current.expressions = value.table
             current.indices =
-                current.indices.push(
-                    integers.narrow(
-                        current.index
-                    )
-                ).value
+                current.indices.push(integers.narrow(current.index)).value
             current.values = current.values.push(value.id).value
             current.index += 1
         }
@@ -110,11 +97,5 @@ export default function (in: Input): Output {
         })
     }
 
-    return {
-        state: {
-            ...in.state,
-            local.expressions: result.table
-        },
-        value: result.id
-    }
+    return { state: { ...in.state, local.expressions: result.table }, value: result.id }
 }

@@ -22,20 +22,9 @@ export default function (in: Input): Output {
 
     const miss = deleteMiss(ids)
 
-    const fast = deleteFast({
-        ids,
-        state: miss.state
-    })
-
-    const cow = deleteCow({
-        env,
-        state: fast.state
-    })
-
-    const shift = deleteShift({
-        ids,
-        state: cow.state
-    })
+    const fast = deleteFast({ ids, state: miss.state })
+    const cow = deleteCow({ env, state: fast.state })
+    const shift = deleteShift({ ids, state: cow.state })
 
     const exprs = deleteExprs({
         ids,
@@ -65,23 +54,10 @@ export default function (in: Input): Output {
         state: body.state,
         name: "delete",
         params: [
-            {
-                name: "self",
-                value: symbols.this_type
-            },
-            {
-                name: "allocator",
-                value: env.alloc_type
-            },
-            {
-                name: "key",
-                value: symbols.k
-            },
-            {
-                name: "exclusive",
-                value: symbols.bool_prim,
-                comptime_parameter: true
-            }
+            { name: "self", value: symbols.this_type },
+            { name: "allocator", value: env.alloc_type },
+            { name: "key", value: symbols.k },
+            { name: "exclusive", value: symbols.bool_prim, comptime_parameter: true }
         ],
         return_type: env.ret_type,
         body_start: body.body_start,

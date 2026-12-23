@@ -55,9 +55,10 @@ export default function (in: Input): Output {
             if (objects.writable[c.i]) {
                 const sn = name({ prefix: store_prefix.bytes, index: c.i })
                 const idx_l = integer({ state: c.ctx, value: c.i })
-                const root_l = integer(
-                    { state: idx_l.state, value: objects.roots[c.i] }
-                )
+                const root_l = integer({
+                    state: idx_l.state,
+                    value: objects.roots[c.i]
+                })
                 const d_deref = dereference({ state: root_l.state, value: in.dirty_id })
                 const is_d = subscript({
                     state: d_deref.state,
@@ -77,21 +78,17 @@ export default function (in: Input): Output {
                     right: eq_r.id
                 })
                 const req_s = field({ state: cond.state, target: in.req_id, name: sn })
-                const post_s = field(
-                    { state: req_s.state, target: post_id.id, name: sn }
-                )
+                const post_s = field({ state: req_s.state, target: post_id.id, name: sn })
                 const sc_i = open(c.stmts)
                 c.ctx = post_s.state
                 c.stmts = branch({
                     scope: {
                         ...sc_i,
-                        state: assignment(
-                            {
-                                state: sc_i.state,
-                                target: req_s.id,
-                                value: post_s.id
-                            }
-                        )
+                        state: assignment({
+                            state: sc_i.state,
+                            target: req_s.id,
+                            value: post_s.id
+                        })
                     },
                     condition: cond.id
                 })

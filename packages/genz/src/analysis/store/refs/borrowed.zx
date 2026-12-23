@@ -86,31 +86,13 @@ export default function (in: Input): Output {
             expressions.offsets: refs_hdr.offsets,
             valid: built.ctx.valid && refs_hdr.valid
         },
-        path: [
-            heap_name,
-            arena_allocator_name
-        ]
+        path: [heap_name, arena_allocator_name]
     })
 
-    const arena_ptr = pointer({
-        state: arena_t.state,
-        value: arena_t.id
-    })
-
-    const refs_id = identifier({
-        state: arena_ptr.state,
-        name: refs_type_name.bytes
-    })
-
-    const self_t = identifier({
-        state: refs_id.state,
-        name: self_type_name.bytes
-    })
-
-    const arena_param = identifier({
-        state: self_t.state,
-        name: arena_name.bytes
-    })
+    const arena_ptr = pointer({ state: arena_t.state, value: arena_t.id })
+    const refs_id = identifier({ state: arena_ptr.state, name: refs_type_name.bytes })
+    const self_t = identifier({ state: refs_id.state, name: self_type_name.bytes })
+    const arena_param = identifier({ state: self_t.state, name: arena_name.bytes })
 
     const refs_param = identifier({
         state: arena_param.state,
@@ -147,29 +129,18 @@ export default function (in: Input): Output {
         state: {
             ...in,
             context: init_obj.state,
-            statements: result({
-                state: in.statements,
-                value: init_obj.id
-            }),
+            statements: result({ state: in.statements, value: init_obj.id }),
             fields: f2,
             declarations: refs_decl.state,
             roots: in.roots.push(refs_decl_id).value,
             extra.struct_type_start: in.extra.struct_type_start.push(fields_start).value,
             extra.struct_type_len:
-                in.extra.struct_type_len.push(integers.narrow(
-                    built.count
-                )).value,
+                in.extra.struct_type_len.push(integers.narrow(built.count)).value,
             valid: in.valid && refs_decl.valid
         },
         name: init_name.bytes,
-        names: [
-            arena_name.bytes,
-            refs_field_name.bytes
-        ],
-        types: [
-            arena_ptr.id,
-            refs_id.id
-        ],
+        names: [arena_name.bytes, refs_field_name.bytes],
+        types: [arena_ptr.id, refs_id.id],
         return_type: self_t.id,
         exported: true,
         root: true
@@ -182,25 +153,14 @@ function appendBorrowedField(req: {
     count: u64,
     objects: Objects,
     index: u64
-}): {
-    ctx: Context,
-    fields: Fields,
-    count: u64
-} {
+}): { ctx: Context, fields: Fields, count: u64 } {
     if (req.objects.ref_kinds[req.index] != 2) {
-        return {
-            ctx: req.ctx,
-            fields: req.fields,
-            count: req.count
-        }
+        return { ctx: req.ctx, fields: req.fields, count: req.count }
     }
 
     const init_mod = identifier({
         state: req.ctx,
-        name: name({
-            prefix: initial_prefix.bytes,
-            index: req.index
-        })
+        name: name({ prefix: initial_prefix.bytes, index: req.index })
     })
 
     const out_t = field({

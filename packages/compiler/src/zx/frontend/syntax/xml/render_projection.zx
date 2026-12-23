@@ -5,19 +5,12 @@ import type { ProjectionInput as Output, Op } from "../../../../lint/layout/mode
 import type { Result } from "../../lexer"
 import type { Mark } from "../program/order"
 
-export type Input = {
-    raw: string,
-    lexical: Result,
-    marks: Mark[]
-}
+export type Input = { raw: string, lexical: Result, marks: Mark[] }
 
 export default function (in: Input): Output {
     const ops: Op[] = []
 
-    const projected = loop({
-        row: 0,
-        ops
-    }, {
+    const projected = loop({ row: 0, ops }, {
         while: state => state.row < in.marks.length,
         next: state => {
             const mark = in.marks[state.row]

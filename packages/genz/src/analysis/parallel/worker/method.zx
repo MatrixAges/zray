@@ -17,15 +17,8 @@ export default function (in: Input): Output {
         arguments: []
     })
 
-    const self = pointer({
-        state: this_type.state,
-        value: this_type.id
-    })
-
-    const result = primitive({
-        state: self.state,
-        value: ExpressionsPrimitive.Void
-    })
+    const self = pointer({ state: this_type.state, value: this_type.id })
+    const result = primitive({ state: self.state, value: ExpressionsPrimitive.Void })
 
     const declaration = functionDeclaration({
         table: in.declarations,
@@ -48,10 +41,7 @@ export default function (in: Input): Output {
 
     return {
         ...in,
-        context: {
-            ...result.state,
-            valid: result.state.valid && declaration.valid
-        },
+        context: { ...result.state, valid: result.state.valid && declaration.valid },
         fields: appendField({
             table: in.fields,
             name: self_name.bytes,

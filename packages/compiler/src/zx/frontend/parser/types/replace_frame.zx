@@ -1,18 +1,11 @@
 import type { State, Frame } from "./model"
 
-export type Input = {
-    state: State,
-    frame: Frame
-}
+export type Input = { state: State, frame: Frame }
 
 export type Output = State
 
 export default function (in: Input): Output {
     const frames = in.state.frames.pop().value.push(in.frame).value
 
-    return {
-        tree: in.state.tree,
-        frames: frames,
-        control: in.state.control
-    }
+    return { tree: in.state.tree, frames: frames, control: in.state.control }
 }

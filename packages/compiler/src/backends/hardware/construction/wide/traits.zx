@@ -66,10 +66,7 @@ export default function (in: Input): Output {
 
     const trailing_zeros = match is_zero {
         true => w,
-        _ => nz_base + loop({
-            val: nz_limb,
-            cnt: 0
-        }, {
+        _ => nz_base + loop({ val: nz_limb, cnt: 0 }, {
             while: s => s.val.is_not_zero && integers.andBits(s.val, 1).is_zero,
             next: s => {
                 s.val = integers.shiftRight(s.val, 1)

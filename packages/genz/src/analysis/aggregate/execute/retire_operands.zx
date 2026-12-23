@@ -10,10 +10,7 @@ export type Input = {
     cache_reads: u64[]
 }
 
-export type Output = {
-    valid: bool,
-    rows?: BindingRows
-}
+export type Output = { valid: bool, rows?: BindingRows }
 
 export default function (in: Input): Output {
     const { evaluation, prior, references, cache_reads } = in
@@ -55,10 +52,7 @@ export default function (in: Input): Output {
     })
 
     if (retired.tags.is_empty) {
-        return {
-            valid: retired.valid,
-            rows: null
-        }
+        return { valid: retired.valid, rows: null }
     }
 
     return {

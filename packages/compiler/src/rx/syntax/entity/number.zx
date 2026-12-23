@@ -31,17 +31,11 @@ export type Input = {
     hexadecimal: bool
 }
 
-export type Output = {
-    codepoint: u64,
-    message: string
-}
+export type Output = { codepoint: u64, message: string }
 
 export default function (in: Input): Output {
     if (in.start == in.end) {
-        return {
-            codepoint: 0,
-            message: empty_reference
-        }
+        return { codepoint: 0, message: empty_reference }
     }
 
     const state = loop({
@@ -72,17 +66,11 @@ export default function (in: Input): Output {
     })
 
     if (!state.valid) {
-        return {
-            codepoint: 0,
-            message: invalid_reference
-        }
+        return { codepoint: 0, message: invalid_reference }
     }
 
     if (state.overflow) {
-        return {
-            codepoint: 0,
-            message: overflow_reference
-        }
+        return { codepoint: 0, message: overflow_reference }
     }
 
     const character = state.value

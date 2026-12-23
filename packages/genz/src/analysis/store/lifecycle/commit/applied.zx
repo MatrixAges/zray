@@ -16,11 +16,7 @@ import { Policy } from "../model"
 import type { State as Input, State as Output } from "../model"
 
 export default function (in: Input): Output {
-    const target = field({
-        state: in.context,
-        target: in.self,
-        name: apply_name.bytes
-    })
+    const target = field({ state: in.context, target: in.self, name: apply_name.bytes })
 
     const invoked = call({
         state: target.state,
@@ -37,11 +33,7 @@ export default function (in: Input): Output {
         })
 
         return finish({
-            state: {
-                ...in,
-                context: invoked.state,
-                statements: applied
-            },
+            state: { ...in, context: invoked.state, statements: applied },
             method: Method.Commit
         })
     }
@@ -49,25 +41,21 @@ export default function (in: Input): Output {
     if (in.source.objects.root_count > 1) {
         const rc = in.source.objects.root_count
 
-        const cells = field(
-            {
-                state: invoked.state,
-                target: in.self,
-                name: root_cells_field_name.bytes
-            }
-        )
+        const cells = field({
+            state: invoked.state,
+            target: in.self,
+            name: root_cells_field_name.bytes
+        })
 
         const lock_all = loop({ ctx: cells.state, stmts: in.statements, r: 0 }, {
             while: c => c.r < rc,
             next: c => {
                 const idx = integer({ state: c.ctx, value: c.r })
-                const cell = subscript(
-                    {
-                        state: idx.state,
-                        target: cells.id,
-                        index: idx.id
-                    }
-                )
+                const cell = subscript({
+                    state: idx.state,
+                    target: cells.id,
+                    index: idx.id
+                })
                 const lk = invoke({
                     state: cell.state,
                     target: cell.id,
@@ -92,13 +80,11 @@ export default function (in: Input): Output {
             while: c => c.rem.is_positive,
             next: c => {
                 const idx = integer({ state: c.ctx, value: c.rem - 1 })
-                const cell = subscript(
-                    {
-                        state: idx.state,
-                        target: cells.id,
-                        index: idx.id
-                    }
-                )
+                const cell = subscript({
+                    state: idx.state,
+                    target: cells.id,
+                    index: idx.id
+                })
                 const unlk = invoke({
                     state: cell.state,
                     target: cell.id,
@@ -126,33 +112,20 @@ export default function (in: Input): Output {
     const lock_call = invoke({
         state: invoked.state,
         target: in.self,
-        path: [
-            commit_lock_field_name,
-            "lock"
-        ],
+        path: [commit_lock_field_name, "lock"],
         arguments: []
     })
 
     const unlock_call = invoke({
         state: lock_call.state,
         target: in.self,
-        path: [
-            commit_lock_field_name,
-            "unlock"
-        ],
+        path: [commit_lock_field_name, "unlock"],
         arguments: []
     })
 
-    const res_id = identifier({
-        state: unlock_call.state,
-        name: "commit_result"
-    })
+    const res_id = identifier({ state: unlock_call.state, name: "commit_result" })
 
-    const s0 = evaluate({
-        state: in.statements,
-        value: lock_call.id,
-        discard: false
-    })
+    const s0 = evaluate({ state: in.statements, value: lock_call.id, discard: false })
 
     const s1 = binding({
         state: s0,
@@ -162,23 +135,12 @@ export default function (in: Input): Output {
         mutable: false
     })
 
-    const s2 = evaluate({
-        state: s1,
-        value: unlock_call.id,
-        discard: false
-    })
+    const s2 = evaluate({ state: s1, value: unlock_call.id, discard: false })
 
-    const s3 = result({
-        state: s2,
-        value: res_id.id
-    })
+    const s3 = result({ state: s2, value: res_id.id })
 
     return finish({
-        state: {
-            ...in,
-            context: res_id.state,
-            statements: s3
-        },
+        state: { ...in, context: res_id.state, statements: s3 },
         method: Method.Commit
     })
 }

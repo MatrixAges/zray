@@ -8,11 +8,7 @@
         <If on={$in.cursor.index.is_not_null}>
             <Call
                 module="../workflow/bind_operand"
-                in={{
-                    emit: $in.emit,
-                    value: $in.value,
-                    spans: $in.cursor.index.spans
-                }}
+                in={{ emit: $in.emit, value: $in.value, spans: $in.cursor.index.spans }}
             />
 
             <Call
@@ -57,11 +53,7 @@
 
         <Call
             module="../workflow/bind_operand"
-            in={{
-                emit: $in.emit,
-                value: $in.value,
-                spans: $in.cursor.target.spans
-            }}
+            in={{ emit: $in.emit, value: $in.value, spans: $in.cursor.target.spans }}
         />
 
         <If on={$in.cursor.source.proven}>
@@ -72,10 +64,7 @@
                         ...$in.cursor.omit("target", "index"),
                         target: {
                             ...$in.cursor.target.omit("spans"),
-                            spans: {
-                                parts: [],
-                                last: 0
-                            }
+                            spans: { parts: [], last: 0 }
                         },
                         index: {
                             root: $ctx.bind_operand.root,
@@ -103,10 +92,7 @@
 
         <Call
             module="../../intrinsics/guard/publish_children"
-            in={{
-                emit: $ctx.bind_operand.emit,
-                fragment: $ctx.check_bounds
-            }}
+            in={{ emit: $ctx.bind_operand.emit, fragment: $ctx.check_bounds }}
         />
 
         <Call
@@ -121,10 +107,7 @@
 
         <Call
             fn="../workflow/append_spans"
-            in={[
-                $ctx.bind_operand.spans,
-                [$ctx.publishSpan.span]
-            ]}
+            in={[$ctx.bind_operand.spans, [$ctx.publishSpan.span]]}
         />
 
         <Return
@@ -134,15 +117,9 @@
                     ...$in.cursor.omit("target", "index"),
                     target: {
                         ...$in.cursor.target.omit("spans"),
-                        spans: {
-                            parts: [],
-                            last: 0
-                        }
+                        spans: { parts: [], last: 0 }
                     },
-                    index: {
-                        root: $ctx.bind_operand.root,
-                        spans: $ctx.append_spans
-                    }
+                    index: { root: $ctx.bind_operand.root, spans: $ctx.append_spans }
                 },
                 child: $in.cursor.source.value
             }}
@@ -158,20 +135,14 @@
             evaluated: $in.value,
             represented: $in.cursor.source.represented,
             clip: false,
-            spans: {
-                parts: [],
-                last: 0
-            }
+            spans: { parts: [], last: 0 }
         }}
     />
 
     <Return
         value={{
             emit: $ctx.bind_target.emit,
-            cursor: {
-                ...$in.cursor,
-                target: $ctx.bind_target.omit("emit")
-            },
+            cursor: { ...$in.cursor, target: $ctx.bind_target.omit("emit") },
             child: $in.cursor.source.index
         }}
     />

@@ -42,10 +42,7 @@ export default function (in: Input): Output {
 
     const first = in.source.bases.field_base + integers.narrow(in.fields.name.length)
 
-    const fields = loop({
-        fields: in.fields,
-        index: 0
-    }, {
+    const fields = loop({ fields: in.fields, index: 0 }, {
         while: current => current.index < names.length,
         next: current => {
             current.fields = field({
@@ -78,10 +75,7 @@ export default function (in: Input): Output {
 
     const declaration = functionDeclaration({
         base: root,
-        name: integer({
-            output: copy(invoke_prefix.bytes),
-            value: in.source.index
-        }),
+        name: integer({ output: copy(invoke_prefix.bytes), value: in.source.index }),
         parameters_start: first,
         parameters_count: integers.narrow(names.length),
         return_type: returned.id,
@@ -106,10 +100,7 @@ export default function (in: Input): Output {
         statements: body.state,
         fields,
         declarations: declarations.state,
-        extra: {
-            ...in.extra,
-            ...returned.table.omit("tags", "offsets")
-        },
+        extra: { ...in.extra, ...returned.table.omit("tags", "offsets") },
         root,
         valid: in.valid && declaration.valid && declarations.valid
     }

@@ -41,18 +41,13 @@ function validContinuation(first: u8, offset: u64, byte: u8): bool {
 function replaceInvalidBytes(raw: u8[]): string {
     const output: u8[] = []
 
-    const repaired = loop({
-        index: 0,
-        output
-    }, {
+    const repaired = loop({ index: 0, output }, {
         while: s => s.index < raw.length,
         next: s => {
             const first = raw[s.index]
             const width = sequenceWidth(first)
             const remaining = raw.length - s.index
-            const count = loop({
-                offset: 1
-            }, {
+            const count = loop({ offset: 1 }, {
                 while: p => p.offset < width && p.offset < remaining &&
                     validContinuation(first, p.offset, raw[s.index + p.offset]),
                 next: p => {

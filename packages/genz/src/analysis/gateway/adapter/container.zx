@@ -28,10 +28,7 @@ export default function (in: Input): Output {
         declarations_count: integers.narrow(in.declarations.tags.length)
     })
 
-    const fields = concat({
-        left: in.fields,
-        right: in.members
-    })
+    const fields = concat({ left: in.fields, right: in.members })
 
     const root =
         in.source.declaration_base + integers.narrow(in.declarations.tags.length)
@@ -56,10 +53,7 @@ export default function (in: Input): Output {
         context.valid: in.context.valid && value.valid,
         fields,
         declarations: declaration.state,
-        extra: {
-            ...in.extra,
-            ...value.table.omit("tags", "offsets")
-        },
+        extra: { ...in.extra, ...value.table.omit("tags", "offsets") },
         root,
         valid: in.valid && declaration.valid
     }

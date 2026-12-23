@@ -43,10 +43,7 @@ export default function (in: Input): Output {
                         second: 0,
                         label: "",
                         children: [scalar_u64, cur.elem_type],
-                        fields: {
-                            names: [],
-                            types: []
-                        },
+                        fields: { names: [], types: [] },
                         names: []
                     },
                     span: in.source.tree.nodes[st.node].span
@@ -62,10 +59,7 @@ export default function (in: Input): Output {
     })
 
     if (adv.state.diagnostic.message.is_not_empty) {
-        return {
-            ...in,
-            state: adv.state
-        }
+        return { ...in, state: adv.state }
     }
 
     const updated_frame: GeneratorFrame = {
@@ -106,16 +100,10 @@ export default function (in: Input): Output {
         cb_frame: 0
     }
 
-    const entered_cons = enterConsumer({
-        local: adv_state.local,
-        frame: updated_frame
-    })
+    const entered_cons = enterConsumer({ local: adv_state.local, frame: updated_frame })
 
     const entered_cb = callbackEnter({
-        state: {
-            ...adv_state,
-            local: entered_cons.local
-        },
+        state: { ...adv_state, local: entered_cons.local },
         source: in.source,
         node: arg_node,
         types: [adv.elem_type]
@@ -130,20 +118,14 @@ export default function (in: Input): Output {
 
         return {
             ...in,
-            state: {
-                ...entered_cb.state,
-                local: left
-            },
+            state: { ...entered_cb.state, local: left },
             frames.generators: in.frames.generators.with(pos, updated_frame)
         }
     }
 
     const final_frame: GeneratorFrame = {
         ...updated_frame,
-        probe_mark: {
-            ...mark_pos,
-            cb_frame: entered_cb.frame
-        },
+        probe_mark: { ...mark_pos, cb_frame: entered_cb.frame },
         probe_saved_consumer: entered_cons.saved
     }
 

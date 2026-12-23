@@ -19,10 +19,7 @@ export default function (in: Input): Output {
     const state = in.state
     const first = state.stack_first[state.depth - 1]
 
-    const children = loop({
-        values: state.plan.children,
-        index: first
-    }, {
+    const children = loop({ values: state.plan.children, index: first }, {
         while: current => current.index < state.result_count,
         next: current => {
             current.values = current.values.push(state.results[current.index]).value
@@ -34,11 +31,7 @@ export default function (in: Input): Output {
     const [kinds, id] = state.plan.kinds.append(in.kind)
 
     const cache = match {
-        in.named => put({
-            state: state.cache,
-            key: in.type_id,
-            value: id
-        }),
+        in.named => put({ state: state.cache, key: in.type_id, value: id }),
         _ => state.cache
     }
 

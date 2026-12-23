@@ -7,21 +7,14 @@
 
     <Call
         fn="visit_input"
-        in={{
-            body: $in.omit("memo"),
-            cached: $ctx.memo_lookup.cached,
-            layered: true
-        }}
+        in={{ body: $in.omit("memo"), cached: $ctx.memo_lookup.cached, layered: true }}
     />
 
     <Call module="../body/visit" />
 
     <If on={$in.memo.is_null}>
         <Return
-            value={{
-                index: $in.index,
-                rows: $ctx.visit
-            }}
+            value={{ index: $in.index, rows: $ctx.visit }}
         />
     </If>
 

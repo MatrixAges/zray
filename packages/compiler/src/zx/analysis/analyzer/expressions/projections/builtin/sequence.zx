@@ -29,13 +29,7 @@ export type Input = Request
 export type Output = Outcome
 
 export default function (in: Input): Output {
-    const unhandled: Outcome = {
-        handled: false,
-        result: {
-            state: in.state,
-            value: 0
-        }
-    }
+    const unhandled: Outcome = { handled: false, result: { state: in.state, value: 0 } }
 
     if (in.name.text == "is_empty" || in.name.text == "is_not_empty") {
         const length = value({
@@ -202,13 +196,7 @@ export default function (in: Input): Output {
         })
 
         if (wrapped.state.diagnostic.message.is_not_empty) {
-            return {
-                handled: true,
-                result: {
-                    state: wrapped.state,
-                    value: 0
-                }
-            }
+            return { handled: true, result: { state: wrapped.state, value: 0 } }
         }
 
         const some = value({
@@ -219,11 +207,7 @@ export default function (in: Input): Output {
             value: idx.value
         })
 
-        const empty = none({
-            state: some.state,
-            span: in.span,
-            type_id: wrapped.id
-        })
+        const empty = none({ state: some.state, span: in.span, type_id: wrapped.id })
 
         const chosen = choice({
             state: empty.state,
@@ -235,11 +219,7 @@ export default function (in: Input): Output {
 
         return {
             handled: true,
-            result: finish({
-                result: chosen,
-                bindings: bound.bindings,
-                span: in.span
-            })
+            result: finish({ result: chosen, bindings: bound.bindings, span: in.span })
         }
     }
 

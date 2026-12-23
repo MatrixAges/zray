@@ -6,44 +6,24 @@ import storedType from "./stored_type"
 
 import type { EmitState } from "@/analysis/lower_state/emit"
 
-export type Input = {
-    state: EmitState,
-    id: u32,
-    kind: Resource
-}
+export type Input = { state: EmitState, id: u32, kind: Resource }
 
-export type Output = {
-    state: EmitState,
-    id: u32
-}
+export type Output = { state: EmitState, id: u32 }
 
 export default function (in: Input): Output {
     const { state, id, kind } = in
 
     if (kind == Resource.None) {
-        return {
-            state,
-            id: 0
-        }
+        return { state, id: 0 }
     }
 
     const representation = storedType(kind)
 
     if (representation == Representation.None) {
-        return {
-            state,
-            id: 0
-        }
+        return { state, id: 0 }
     }
 
-    const materialized = emitMaterialize({
-        state,
-        type_id: id,
-        representation
-    })
+    const materialized = emitMaterialize({ state, type_id: id, representation })
 
-    return {
-        state: materialized.state,
-        id: materialized.id
-    }
+    return { state: materialized.state, id: materialized.id }
 }

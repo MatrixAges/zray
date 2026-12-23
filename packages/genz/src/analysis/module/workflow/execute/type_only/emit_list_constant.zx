@@ -51,11 +51,7 @@ export default function (in: Input): Output {
                 s.index += 1
             }
         },
-        return: s => ({
-            ast: s.ast,
-            values: s.values,
-            valid: s.valid
-        })
+        return: s => ({ ast: s.ast, values: s.values, valid: s.valid })
     })
 
     if (!collected.valid) {
@@ -120,19 +116,11 @@ export default function (in: Input): Output {
         state: target.ast,
         source: {
             ...emptyExpressions({}),
-            ...list.nodes.omit(
-                "array_element_type",
-                "array_values",
-                "address_of"
-            )
+            ...list.nodes.omit("array_element_type", "array_values", "address_of")
         },
         forms: {
             ...emptyForms({}),
-            ...list.nodes.pick(
-                "array_element_type",
-                "array_values",
-                "address_of"
-            )
+            ...list.nodes.pick("array_element_type", "array_values", "address_of")
         }
     })
 

@@ -15,10 +15,7 @@ export type Input = {
 export type Output = Edit[]
 
 export default function (in: Input): Output {
-    const merged = loop({
-        edits: in.edits,
-        index: 0
-    }, {
+    const merged = loop({ edits: in.edits, index: 0 }, {
         while: state => state.index < in.append.length,
         next: state => {
             state.edits = state.edits.push(in.append[state.index]).value

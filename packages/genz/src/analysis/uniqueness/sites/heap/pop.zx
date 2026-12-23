@@ -1,12 +1,6 @@
-export type Input = {
-    heap: u32[],
-    finish: u32[]
-}
+export type Input = { heap: u32[], finish: u32[] }
 
-export type Output = {
-    heap: u32[],
-    node: u32
-}
+export type Output = { heap: u32[], node: u32 }
 
 export default function (in: Input): Output {
     const top = in.heap[0]
@@ -15,10 +9,7 @@ export default function (in: Input): Output {
     const last_opt = popped[1]
 
     if (shrunk.is_empty || last_opt.is_null) {
-        return {
-            heap: shrunk,
-            node: top
-        }
+        return { heap: shrunk, node: top }
     }
 
     const tail = last_opt
@@ -67,9 +58,6 @@ export default function (in: Input): Output {
                 }
             }
         },
-        return: state => ({
-            heap: state.heap.with(state.pos, state.tail),
-            node: top
-        })
+        return: state => ({ heap: state.heap.with(state.pos, state.tail), node: top })
     })
 }

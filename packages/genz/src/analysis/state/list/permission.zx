@@ -5,22 +5,12 @@ import { cap_field } from "../../types/state"
 
 import type { State, Node as Output } from "@/ast/context"
 
-export type Input = {
-    state: State,
-    value: u32
-}
+export type Input = { state: State, value: u32 }
 
 export default function (in: Input): Output {
-    const capacity = field({
-        state: in.state,
-        target: in.value,
-        name: cap_field.bytes
-    })
+    const capacity = field({ state: in.state, target: in.value, name: cap_field.bytes })
 
-    const zero = integer({
-        state: capacity.state,
-        value: 0
-    })
+    const zero = integer({ state: capacity.state, value: 0 })
 
     return binary({
         state: zero.state,

@@ -10,10 +10,7 @@ export default function (in: Input): Output {
     const contracts = in.contracts.expressions
     const empty: string[] = []
 
-    return loop({
-        table: 0,
-        values: empty
-    }, {
+    return loop({ table: 0, values: empty }, {
         while: state => state.table <= contracts.length + 1,
         next: state => {
             const ids = match {
@@ -23,10 +20,7 @@ export default function (in: Input): Output {
                 _ => members
             }
 
-            state.values = loop({
-                row: 0,
-                values: state.values
-            }, {
+            state.values = loop({ row: 0, values: state.values }, {
                 while: items => items.row < ids.length,
                 next: items => {
                     const id: u64 = ids[items.row]

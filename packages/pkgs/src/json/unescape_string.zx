@@ -24,11 +24,7 @@ import { Status } from "./model"
 
 import type { Cursor, TextValue as Output } from "./model"
 
-export type Input = {
-    source: string,
-    start: u64,
-    first_escape: u64
-}
+export type Input = { source: string, start: u64, first_escape: u64 }
 
 export default function (in: Input): Output {
     const { source, start, first_escape } = in
@@ -36,11 +32,7 @@ export default function (in: Input): Output {
     const bounds = findRawEnd(source, first_escape)
 
     if (bounds.status != Status.Valid) {
-        return {
-            status: bounds.status,
-            pos: bounds.pos,
-            value: ""
-        }
+        return { status: bounds.status, pos: bounds.pos, value: "" }
     }
 
     const raw_end = bounds.pos
@@ -48,12 +40,7 @@ export default function (in: Input): Output {
 
     const seeded = match {
         first_escape > start =>
-            initial.appendSliceAssumeCapacity(
-                source.bytes.slice(
-                    start,
-                    first_escape
-                )
-            ),
+            initial.appendSliceAssumeCapacity(source.bytes.slice(start, first_escape)),
         _ => initial
     }
 
@@ -71,10 +58,7 @@ export default function (in: Input): Output {
                 if (s.pos > s.chunk) {
                     s.out =
                         s.out.appendSliceAssumeCapacity(
-                            source.bytes.slice(
-                                s.chunk,
-                                s.pos
-                            )
+                            source.bytes.slice(s.chunk, s.pos)
                         )
                 }
 
@@ -134,20 +118,13 @@ export default function (in: Input): Output {
     })
 
     if (decoded_bytes.status != Status.Valid) {
-        return {
-            status: decoded_bytes.status,
-            pos: decoded_bytes.pos,
-            value: ""
-        }
+        return { status: decoded_bytes.status, pos: decoded_bytes.pos, value: "" }
     }
 
     const final_bytes = match {
         decoded_bytes.chunk < raw_end =>
             decoded_bytes.out.appendSliceAssumeCapacity(
-                source.bytes.slice(
-                    decoded_bytes.chunk,
-                    raw_end
-                )
+                source.bytes.slice(decoded_bytes.chunk, raw_end)
             ),
         _ => decoded_bytes.out
     }
@@ -155,26 +132,14 @@ export default function (in: Input): Output {
     const [failure, text] = try encoding.decodeUtf8(final_bytes)
 
     if (failure.is_not_null) {
-        return {
-            status: Status.SyntaxError,
-            pos: raw_end,
-            value: ""
-        }
+        return { status: Status.SyntaxError, pos: raw_end, value: "" }
     }
 
-    return {
-        status: Status.Valid,
-        pos: raw_end + 1,
-        value: text
-    }
+    return { status: Status.Valid, pos: raw_end + 1, value: text }
 }
 
 function findRawEnd(source: string, first_escape: u64): Cursor {
-    return loop({
-        pos: first_escape,
-        status: Status.Valid,
-        found: false
-    }, {
+    return loop({ pos: first_escape, status: Status.Valid, found: false }, {
         while: s => s.status == Status.Valid && !s.found && s.pos < source.length,
         next: s => {
             const byte = source[s.pos]
@@ -200,10 +165,7 @@ function findRawEnd(source: string, first_escape: u64): Cursor {
                 _ => Status.UnexpectedEndOfInput
             }
 
-            return {
-                status,
-                pos: s.pos
-            }
+            return { status, pos: s.pos }
         }
     })
 }
@@ -268,9 +230,7 @@ function appendUtf8(out: u8[], point: u64): u8[] {
     if (point < 2048) {
         return out
             .appendAssumeCapacity(
-                integer.narrowByte(
-                    192 | (point >> 6)
-                )
+                integer.narrowByte(192 | (point >> 6))
             )
             .appendAssumeCapacity(tail)
     }
@@ -280,9 +240,7 @@ function appendUtf8(out: u8[], point: u64): u8[] {
     if (point < 65536) {
         return out
             .appendAssumeCapacity(
-                integer.narrowByte(
-                    224 | (point >> 12)
-                )
+                integer.narrowByte(224 | (point >> 12))
             )
             .appendAssumeCapacity(middle)
             .appendAssumeCapacity(tail)
@@ -290,14 +248,10 @@ function appendUtf8(out: u8[], point: u64): u8[] {
 
     return out
         .appendAssumeCapacity(
-            integer.narrowByte(
-                240 | (point >> 18)
-            )
+            integer.narrowByte(240 | (point >> 18))
         )
         .appendAssumeCapacity(
-            integer.narrowByte(
-                128 | ((point >> 12) & 63)
-            )
+            integer.narrowByte(128 | ((point >> 12) & 63))
         )
         .appendAssumeCapacity(middle)
         .appendAssumeCapacity(tail)

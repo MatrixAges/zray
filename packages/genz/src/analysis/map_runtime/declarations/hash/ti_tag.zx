@@ -3,11 +3,7 @@ import { ExpressionsBinaryOperator, ExpressionsKind } from "@/printer/model"
 
 import type { Node as Output, State } from "../model"
 
-export type Input = {
-    state: State,
-    ti: u32,
-    tag: string
-}
+export type Input = { state: State, ti: u32, tag: string }
 
 export default function (in: Input): Output {
     const tag_lit = text({
@@ -23,10 +19,7 @@ export default function (in: Input): Output {
         right: tag_lit.id
     })
 
-    const res = comptime({
-        state: eq_expr.state,
-        value: eq_expr.id
-    })
+    const res = comptime({ state: eq_expr.state, value: eq_expr.id })
 
     return {
         id: res.id,

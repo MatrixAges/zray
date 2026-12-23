@@ -6,19 +6,13 @@
     <If on={$in.observed.references.is_empty && $in.source.evaluation.is_not_empty}>
         <Call
             fn="match_input"
-            in={{
-                environment: $in.environment,
-                id: $in.source.id
-            }}
+            in={{ environment: $in.environment, id: $in.source.id }}
         />
 
         <If on={$ctx.match_input.is_not_null}>
             <Call
                 fn="object_input"
-                in={[
-                    $in.source,
-                    $ctx.match_input
-                ]}
+                in={[$in.source, $ctx.match_input]}
             />
 
             <Call module="../match/candidate" in={$ctx.match_input} />
@@ -68,10 +62,7 @@
                     <Call
                         module="update_result"
                         in={{
-                            source: {
-                                ...$ctx.object_input,
-                                evaluation: []
-                            },
+                            source: { ...$ctx.object_input, evaluation: [] },
                             observed: $in.observed,
                             step: $ctx.update
                         }}
@@ -98,10 +89,7 @@
         <If on={$ctx.evaluate.complete.is_not_null}>
             <Call
                 fn="../../expressions/aggregate/execute/object/operands"
-                in={{
-                    emit: $ctx.evaluate.emit,
-                    evaluated: $ctx.evaluate.complete
-                }}
+                in={{ emit: $ctx.evaluate.emit, evaluated: $ctx.evaluate.complete }}
             />
 
             <Call
@@ -109,11 +97,7 @@
                 in={{
                     emit: $ctx.operands.emit,
                     source: $in.source,
-                    observed: $ctx.operands.pick(
-                        "references",
-                        "prior",
-                        "span"
-                    ),
+                    observed: $ctx.operands.pick("references", "prior", "span"),
                     environment: $in.environment
                 }}
             />
@@ -122,10 +106,7 @@
         </If>
 
         <Return
-            value={{
-                emit: $ctx.evaluate.emit,
-                operands: $ctx.evaluate.omit("emit")
-            }}
+            value={{ emit: $ctx.evaluate.emit, operands: $ctx.evaluate.omit("emit") }}
         />
     </If>
 

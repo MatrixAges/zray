@@ -7,11 +7,7 @@ import type { Span, Token } from "@/zx/frontend/lexer"
 import type { Expression } from "../model"
 import type { ExpressionLayout } from "./model"
 
-export type Input = {
-    syntax: Expression,
-    layout?: ExpressionLayout,
-    keep_lexical: bool
-}
+export type Input = { syntax: Expression, layout?: ExpressionLayout, keep_lexical: bool }
 
 export type Output = {
     capacity: u64
@@ -28,19 +24,10 @@ export default function (in: Input): Output {
         })
 
         const capacity = layout.base + tables +
-            rows([
-                syntax.tokens.length,
-                layout.tokens
-            ]) +
-            rows([
-                syntax.comments.length,
-                layout.comments
-            ])
+            rows([syntax.tokens.length, layout.tokens]) +
+            rows([syntax.comments.length, layout.comments])
 
-        return {
-            capacity,
-            retained: null
-        }
+        return { capacity, retained: null }
     }
 
     const tokens: Token[] = match {

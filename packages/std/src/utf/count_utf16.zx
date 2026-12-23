@@ -9,10 +9,7 @@ export default function countUtf16FromUtf8(in: Input): Output {
     const zero: Vec<u8, 16> = Vec.splat(0)
     const lead: Vec<u8, 16> = Vec.splat(240)
 
-    const blocks = loop({
-        pos: 0,
-        count: in.length
-    }, {
+    const blocks = loop({ pos: 0, count: in.length }, {
         while: s => in.length - s.pos >= 16,
         next: s => {
             const remaining = in.length - s.pos

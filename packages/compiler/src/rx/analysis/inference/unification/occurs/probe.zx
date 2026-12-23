@@ -6,14 +6,9 @@ import { Reach } from "./model"
 
 import type { Query } from "./model"
 
-export type Input = Query & {
-    remaining: u64
-}
+export type Input = Query & { remaining: u64 }
 
-export type Output = {
-    reach?: Reach,
-    remaining: u64
-}
+export type Output = { reach?: Reach, remaining: u64 }
 
 export default function probe(in: Input): Output {
     const reach: Reach? = null
@@ -29,10 +24,7 @@ export default function probe(in: Input): Output {
             if (state.depth >= max_recursion_depth) {
                 state.reach = Reach.Depth
             } else {
-                state.root = representative({
-                    parents: in.parents,
-                    value: state.root
-                })
+                state.root = representative({ parents: in.parents, value: state.root })
 
                 if (state.root == in.target) {
                     state.reach = Reach.Present
@@ -56,24 +48,15 @@ export default function probe(in: Input): Output {
     })
 
     if (start.reach.is_not_null || in.remaining.is_zero) {
-        return {
-            reach: start.reach,
-            remaining: in.remaining
-        }
+        return { reach: start.reach, remaining: in.remaining }
     }
 
     const children = in.graph.members[start.root]
     const depth = start.depth + 1
 
-    const initial: Output = {
-        reach: Reach.Absent,
-        remaining: in.remaining - 1
-    }
+    const initial: Output = { reach: Reach.Absent, remaining: in.remaining - 1 }
 
-    return loop({
-        position: 0,
-        result: initial
-    }, {
+    return loop({ position: 0, result: initial }, {
         while: state => {
             const reach = state.result.reach
 

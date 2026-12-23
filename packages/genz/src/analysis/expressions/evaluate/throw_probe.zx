@@ -9,11 +9,7 @@ export type Input = {
     id: u32
 }
 
-export type Output = {
-    matched: bool,
-    operand: u32,
-    type_id: u32
-}
+export type Output = { matched: bool, operand: u32, type_id: u32 }
 
 export default function (in: Input): Output {
     const pos: u64 = in.id
@@ -24,11 +20,7 @@ export default function (in: Input): Output {
         decodeUnaryOperator(in.rhs[pos]) == UnaryOperator.Throw
 
     if (!matched) {
-        return {
-            matched: false,
-            operand: 0,
-            type_id: 0
-        }
+        return { matched: false, operand: 0, type_id: 0 }
     }
 
     return {

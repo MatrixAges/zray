@@ -3,10 +3,7 @@ import addPart from "./add_part"
 
 import type { Graph } from "./model"
 
-export type Input = {
-    graph: Graph,
-    offset: u64
-}
+export type Input = { graph: Graph, offset: u64 }
 
 export type Output = Graph
 
@@ -16,10 +13,7 @@ export default function (in: Input): Output {
     const graph = addPart({
         graph: in.graph,
         kind: PartKind.Text,
-        span: {
-            start: start,
-            end: in.offset
-        },
+        span: { start: start, end: in.offset },
         interpolation: 0,
         text_start: in.offset + 2
     })

@@ -79,11 +79,7 @@ export default function (in: Input): Output {
     const owner = in.source.tree.nodes[callee.first]
 
     if (owner.kind != ExprKind.Identifier) {
-        return {
-            state: in.state,
-            route: Route.Method,
-            index: 0
-        }
+        return { state: in.state, route: Route.Method, index: 0 }
     }
 
     const namespace = readName({
@@ -111,17 +107,10 @@ export default function (in: Input): Output {
     }
 
     if (condition) {
-        return {
-            state: in.state,
-            route: Route.Method,
-            index: 0
-        }
+        return { state: in.state, route: Route.Method, index: 0 }
     }
 
-    const capture = captured({
-        state: in.state,
-        name: namespace
-    })
+    const capture = captured({ state: in.state, name: namespace })
 
     if (capture.state.diagnostic.message.is_not_empty || capture.found) {
         const route = match {
@@ -129,11 +118,7 @@ export default function (in: Input): Output {
             _ => Route.Failed
         }
 
-        return {
-            state: capture.state,
-            route,
-            index: 0
-        }
+        return { state: capture.state, route, index: 0 }
     }
 
     const name = readName({
@@ -149,11 +134,7 @@ export default function (in: Input): Output {
     })
 
     if (imported.found) {
-        return {
-            state: capture.state,
-            route: Route.Imported,
-            index: imported.index
-        }
+        return { state: capture.state, route: Route.Imported, index: imported.index }
     }
 
     if (imported.known_namespace) {
@@ -172,9 +153,5 @@ export default function (in: Input): Output {
         }
     }
 
-    return {
-        state: capture.state,
-        route: Route.Method,
-        index: 0
-    }
+    return { state: capture.state, route: Route.Method, index: 0 }
 }

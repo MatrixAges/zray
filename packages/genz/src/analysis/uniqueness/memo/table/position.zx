@@ -6,35 +6,22 @@ import memory from "memory"
 
 import type { Hit as Input } from "./model"
 
-export type Output = {
-    slot: u64,
-    found?: u32
-}
+export type Output = { slot: u64, found?: u32 }
 
 export default function (in: Input): Output {
     const { keys, key, buckets } = in
 
     if (buckets.is_empty) {
-        return {
-            slot: 0
-        }
+        return { slot: 0 }
     }
 
     const mask = buckets.length - 1
 
-    const hash = readU64({
-        source: key,
-        offset: 0,
-        little_endian: true
-    })
+    const hash = readU64({ source: key, offset: 0, little_endian: true })
 
     const missing: u32? = null
 
-    return loop({
-        slot: integers.andBits(hash, mask),
-        found: missing,
-        done: false
-    }, {
+    return loop({ slot: integers.andBits(hash, mask), found: missing, done: false }, {
         while: state => !state.done,
         next: state => {
             const entry = buckets[state.slot]
@@ -56,9 +43,6 @@ export default function (in: Input): Output {
                 }
             }
         },
-        return: state => ({
-            slot: state.slot,
-            found: state.found
-        })
+        return: state => ({ slot: state.slot, found: state.found })
     })
 }

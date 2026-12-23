@@ -20,10 +20,7 @@ export default function (in: Input): Output {
         _ => in.state
     }
 
-    const viewed = view({
-        ...in,
-        state: prepared
-    })
+    const viewed = view({ ...in, state: prepared })
 
     const frame = viewed.nodes[in.node]
     const first = viewed.context.statements.tags.length
@@ -35,10 +32,7 @@ export default function (in: Input): Output {
     })
 
     const body = match {
-        copied => expression({
-            state: bound,
-            value: frame.capacity
-        }),
+        copied => expression({ state: bound, value: frame.capacity }),
         _ => bound
     }
 
@@ -52,16 +46,10 @@ export default function (in: Input): Output {
             count: 1,
             index: null
         }),
-        _ => {
-            table: body.statements,
-            valid: true
-        }
+        _ => { table: body.statements, valid: true }
     }
 
-    const label = fresh({
-        serial: body.serial,
-        prefix: block_prefix
-    })
+    const label = fresh({ serial: body.serial, prefix: block_prefix })
 
     const value = block({
         state: {
@@ -78,9 +66,6 @@ export default function (in: Input): Output {
     return {
         ...viewed,
         context: value.state,
-        nodes: viewed.nodes.with(in.node, {
-            ...frame,
-            result: value.id
-        })
+        nodes: viewed.nodes.with(in.node, { ...frame, result: value.id })
     }
 }

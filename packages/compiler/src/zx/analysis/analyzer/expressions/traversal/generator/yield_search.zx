@@ -27,11 +27,7 @@ export type Input = {
 export type Output = Result
 
 export default function (in: Input): Output {
-    const c_ref = reference({
-        state: in.state,
-        symbol: in.cur_sym,
-        span: in.span
-    })
+    const c_ref = reference({ state: in.state, symbol: in.cur_sym, span: in.span })
 
     const pred = bindCbScope({
         state: c_ref.state,
@@ -60,13 +56,8 @@ export default function (in: Input): Output {
     const f_val = boolean({ state: t_val.state, value: false, span: in.span })
 
     if (kind == TerminalKind.Every) {
-        const g_ok = reference(
-            { state: f_val.state, symbol: in.gen_sym, span: in.span }
-        )
-
-        const g_bad = reference(
-            { state: g_ok.state, symbol: in.gen_sym, span: in.span }
-        )
+        const g_ok = reference({ state: f_val.state, symbol: in.gen_sym, span: in.span })
+        const g_bad = reference({ state: g_ok.state, symbol: in.gen_sym, span: in.span })
 
         const fail_st = updateState({
             state: g_bad.state,
@@ -127,11 +118,7 @@ function wrapSome(arg: {
     acc_type: u32,
     span: Span
 }): Result {
-    const v_ref = reference({
-        state: arg.state,
-        symbol: arg.val_sym,
-        span: arg.span
-    })
+    const v_ref = reference({ state: arg.state, symbol: arg.val_sym, span: arg.span })
 
     const some_v = appendValue({
         table: v_ref.state.local.expressions,
@@ -145,10 +132,7 @@ function wrapSome(arg: {
     })
 
     return {
-        state: {
-            ...v_ref.state,
-            local.expressions: some_v.table
-        },
+        state: { ...v_ref.state, local.expressions: some_v.table },
         value: some_v.id
     }
 }
@@ -163,21 +147,11 @@ function wrapCond(arg: {
 }): Result {
     const res = appendConditional({
         table: arg.state.local.expressions,
-        metadata: {
-            type_id: arg.ty,
-            span_start: arg.span.start,
-            span_end: arg.span.end
-        },
+        metadata: { type_id: arg.ty, span_start: arg.span.start, span_end: arg.span.end },
         condition: arg.cond,
         yes: arg.yes,
         no: arg.no
     })
 
-    return {
-        state: {
-            ...arg.state,
-            local.expressions: res.table
-        },
-        value: res.id
-    }
+    return { state: { ...arg.state, local.expressions: res.table }, value: res.id }
 }

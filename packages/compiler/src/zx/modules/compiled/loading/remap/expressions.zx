@@ -8,11 +8,7 @@ import ids from "./ids"
 
 import type { Expressions } from "core/expression_table/model"
 
-export type Input = {
-    source: Expressions,
-    mapping: u32[],
-    first: u64
-}
+export type Input = { source: Expressions, mapping: u32[], first: u64 }
 
 export type Output = Expressions
 
@@ -20,10 +16,7 @@ export default function (in: Input): Output {
     return own({
         source: in.source,
         strings: copyNames(in.source.strings),
-        types: ids({
-            values: in.source.types,
-            mapping: in.mapping
-        }),
+        types: ids({ values: in.source.types, mapping: in.mapping }),
         extra: remapExtra({
             expressions: in.source.pick("kinds", "lhs", "extra"),
             mapping: {

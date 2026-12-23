@@ -10,18 +10,9 @@ import { application_name, input_name, input_type } from "../const"
 import type { State as Input, State as Output } from "../model"
 
 export default function (in: Input): Output {
-    const target = path({
-        state: in.context,
-        path: [
-            application_name,
-            input_type
-        ]
-    })
+    const target = path({ state: in.context, path: [application_name, input_type] })
 
-    const unit = primitive({
-        state: target.state,
-        value: P.Void
-    })
+    const unit = primitive({ state: target.state, value: P.Void })
 
     const condition = binary({
         state: unit.state,

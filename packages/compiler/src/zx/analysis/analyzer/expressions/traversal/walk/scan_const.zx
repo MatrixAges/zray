@@ -23,30 +23,19 @@ export type Output = Prepared
 export default function (in: Input): Output {
     const stmt = in.source.blocks.statements[in.sid]
 
-    const cname = readName({
-        source: in.source,
-        kind: NameKind.Statement,
-        index: in.sid
-    })
+    const cname = readName({ source: in.source, kind: NameKind.Statement, index: in.sid })
 
     if (stmt.annotation.is_not_zero) {
         const ann = annotation({
             state: in.probe,
-            reference: reference({
-                source: in.source,
-                index: stmt.annotation - 1
-            })
+            reference: reference({ source: in.source, index: stmt.annotation - 1 })
         })
 
         if (ann.id.is_zero) {
             return ann.state
         }
 
-        const checked = checkAnnotation({
-            state: ann.state,
-            id: ann.id,
-            span: stmt.span
-        })
+        const checked = checkAnnotation({ state: ann.state, id: ann.id, span: stmt.span })
 
         if (checked.diagnostic.message.is_not_empty) {
             return checked

@@ -8,16 +8,10 @@ export type Output = bool
 export default function (in: Input): Output {
     const { count, nodes } = in
 
-    return loop({
-        index: 0,
-        found: false
-    }, {
+    return loop({ index: 0, found: false }, {
         while: s => !s.found && s.index < count,
         next: s => {
-            const node = readNode({
-                nodes,
-                index: s.index
-            })
+            const node = readNode({ nodes, index: s.index })
 
             if (node.kind == Kind.Binary && node.width >= 64) {
                 const op = fromCode(node.operator)

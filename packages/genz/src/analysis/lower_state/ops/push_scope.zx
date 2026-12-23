@@ -28,15 +28,9 @@ export default function (in: Input): Output {
         return {
             ...state,
             cache: emptyExpressionMap({}),
-            scope_stack: state.scope_stack.push({
-                ...frame,
-                cache: state.cache
-            }).value
+            scope_stack: state.scope_stack.push({ ...frame, cache: state.cache }).value
         }
     }
 
-    return {
-        ...state,
-        scope_stack: state.scope_stack.push(frame).value
-    }
+    return { ...state, scope_stack: state.scope_stack.push(frame).value }
 }

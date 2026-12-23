@@ -16,20 +16,13 @@ export type Input = {
     span: Span
 }
 
-export type Output = {
-    buf: AstBuf,
-    stmts: u64[]
-}
+export type Output = { buf: AstBuf, stmts: u64[] }
 
 export default function (in: Input): Output {
     const empty_s: string[] = []
     const empty_u: u64[] = []
 
-    return loop({
-        idx: in.start,
-        buf: in.buf,
-        stmts: copy(in.stmts)
-    }, {
+    return loop({ idx: in.start, buf: in.buf, stmts: copy(in.stmts) }, {
         while: st => st.idx < in.end,
         next: st => {
             const cap = in.captures[st.idx]
@@ -63,9 +56,6 @@ export default function (in: Input): Output {
             st.stmts = st.stmts.push(cs.id).value
             st.idx += 1
         },
-        return: st => ({
-            buf: st.buf,
-            stmts: st.stmts
-        })
+        return: st => ({ buf: st.buf, stmts: st.stmts })
     })
 }

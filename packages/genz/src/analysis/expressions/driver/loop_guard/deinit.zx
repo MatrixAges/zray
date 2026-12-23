@@ -10,10 +10,7 @@ import trimIterations from "./trim_iterations"
 import type { LowerState } from "@/analysis/lower_state"
 import type { LoopGuardFull, LoopParamsState } from "../model"
 
-export type Input = {
-    lower: LowerState,
-    guard: LoopGuardFull
-}
+export type Input = { lower: LowerState, guard: LoopGuardFull }
 
 export type Output = LowerState
 
@@ -30,10 +27,7 @@ export default function (in: Input): Output {
     const paused = after_upd.guard.paused_iterations
 
     const after_paused: LowerState = match {
-        paused.is_not_null => {
-            ...after_upd.lower,
-            iteration_stack: paused
-        },
+        paused.is_not_null => { ...after_upd.lower, iteration_stack: paused },
         _ => after_upd.lower
     }
 

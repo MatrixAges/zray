@@ -15,28 +15,17 @@ import type { Collection } from "./model"
 
 export type Input = Collection.Pick("ast", "kind", "result_type")
 
-export type Output = Prepare.Pick("name", "element", "map") & {
-    emit: EmitState
-}
+export type Output = Prepare.Pick("name", "element", "map") & { emit: EmitState }
 
 export default function (in: Input): Output {
     const map = in.kind == TransformKind.Map
 
     const named: { emit: EmitState, name: u8[] } = match map {
-        true => {
-            emit: in.ast.emit,
-            name: ""
-        },
-        _ => freshName({
-            emit: in.ast.emit,
-            prefix: items
-        })
+        true => { emit: in.ast.emit, name: "" },
+        _ => freshName({ emit: in.ast.emit, prefix: items })
     }
 
-    const elem = storage({
-        ...in.ast.elements,
-        list: in.result_type
-    })
+    const elem = storage({ ...in.ast.elements, list: in.result_type })
 
     const repr = resourceRepresentation(elem.table)
 

@@ -47,10 +47,7 @@ export default function (in: Input): Output {
     }
 
     if (in.name == "is_empty" || in.name == "is_not_empty") {
-        return {
-            route: Route.KnownMember,
-            value: scalar_bool
-        }
+        return { route: Route.KnownMember, value: scalar_bool }
     }
 
     if (is_map_or_set) {
@@ -58,39 +55,24 @@ export default function (in: Input): Output {
     }
 
     if (in.name == "is_single") {
-        return {
-            route: Route.KnownMember,
-            value: scalar_bool
-        }
+        return { route: Route.KnownMember, value: scalar_bool }
     }
 
     if (in.name == "last_index") {
-        return {
-            route: Route.WrapKnownOptional,
-            value: scalar_u64
-        }
+        return { route: Route.WrapKnownOptional, value: scalar_u64 }
     }
 
     if (in.name == "tail" || in.name == "init") {
         if (is_list_node) {
-            return {
-                route: Route.ReturnSelf,
-                value: 0
-            }
+            return { route: Route.ReturnSelf, value: 0 }
         }
 
-        return {
-            route: Route.KnownMember,
-            value: in.argument
-        }
+        return { route: Route.KnownMember, value: in.argument }
     }
 
     if (is_known_string) {
         if (in.name == "bytes") {
-            return {
-                route: Route.WrapKnownList,
-                value: scalar_u8
-            }
+            return { route: Route.WrapKnownList, value: scalar_u8 }
         }
 
         const is_trim = (
@@ -100,17 +82,11 @@ export default function (in: Input): Output {
         )
 
         if (is_trim) {
-            return {
-                route: Route.KnownMember,
-                value: scalar_string
-            }
+            return { route: Route.KnownMember, value: scalar_string }
         }
 
         if (in.name == "is_blank" || in.name == "is_not_blank") {
-            return {
-                route: Route.KnownMember,
-                value: scalar_bool
-            }
+            return { route: Route.KnownMember, value: scalar_bool }
         }
     }
 
@@ -130,10 +106,7 @@ export default function (in: Input): Output {
     }
 
     if (is_list_node) {
-        return {
-            route: Route.WrapNodeOptional,
-            value: in.argument
-        }
+        return { route: Route.WrapNodeOptional, value: in.argument }
     }
 
     return {

@@ -7,21 +7,12 @@
         <Case value={Application.Stage.Final}>
             <Call
                 fn="@/analysis/lower_state/emit.emitPublish"
-                in={{
-                    state: $in.emit,
-                    publication: {
-                        scoped_bindings: []
-                    }
-                }}
+                in={{ state: $in.emit, publication: { scoped_bindings: [] } }}
             />
 
             <Call
                 fn="final_dispatch"
-                in={[
-                    $ctx.emitPublish.state,
-                    $in.pending.stage.Final,
-                    $in.value
-                ]}
+                in={[$ctx.emitPublish.state, $in.pending.stage.Final, $in.value]}
             />
 
             <Return value={$ctx.final_dispatch} />
@@ -40,10 +31,7 @@
 
                 <Call
                     fn="direct_result"
-                    in={[
-                        $in.pending.stage.Direct,
-                        $ctx.project_resume
-                    ]}
+                    in={[$in.pending.stage.Direct, $ctx.project_resume]}
                 />
 
                 <Return value={$ctx.direct_result} />

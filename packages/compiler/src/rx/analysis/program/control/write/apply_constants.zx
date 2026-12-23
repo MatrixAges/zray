@@ -13,10 +13,7 @@ export type Input = {
     constants: ConstantColumns
 }
 
-export type Output = {
-    table: Table,
-    cursors: u32[]
-}
+export type Output = { table: Table, cursors: u32[] }
 
 export default function (in: Input): Output {
     const { table, cursors, layout, unit, constants } = in
@@ -24,10 +21,7 @@ export default function (in: Input): Output {
     const count = constants.constant_symbols.length
 
     if (count.is_zero) {
-        return {
-            table,
-            cursors
-        }
+        return { table, cursors }
     }
 
     const unit_u64: u64 = unit
@@ -57,10 +51,7 @@ export default function (in: Input): Output {
         return: state => state.omit("index")
     })
 
-    const next_cursors = loop({
-        done: false,
-        cursors
-    }, {
+    const next_cursors = loop({ done: false, cursors }, {
         while: state => !state.done,
         next: state => {
             state.cursors[base + statement_lane] = integers.narrow(stmt_start + count)
@@ -70,11 +61,5 @@ export default function (in: Input): Output {
         return: state => state.cursors
     })
 
-    return {
-        table: {
-            ...table,
-            ...updated
-        },
-        cursors: next_cursors
-    }
+    return { table: { ...table, ...updated }, cursors: next_cursors }
 }

@@ -3,19 +3,12 @@ import { append } from "@/ast/fields"
 
 import type { State } from "./model"
 
-export type Input = {
-    state: State,
-    name: u8[],
-    path: string[]
-}
+export type Input = { state: State, name: u8[], path: string[] }
 
 export type Output = State
 
 export default function (in: Input): Output {
-    const value = standardField({
-        state: in.state.context,
-        path: in.path
-    })
+    const value = standardField({ state: in.state.context, path: in.path })
 
     return {
         context: value.state,

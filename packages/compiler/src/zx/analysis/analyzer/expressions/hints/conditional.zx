@@ -8,33 +8,19 @@ import probe from "./probe"
 
 import type { Context, ProbeResult } from "./model"
 
-export type Input = {
-    context: Context,
-    node: u64,
-    expected?: u32
-}
+export type Input = { context: Context, node: u64, expected?: u32 }
 
 export type Output = ProbeResult
 
 export default function (in: Input): Output {
     if (in.expected.is_not_null) {
-        return {
-            type_id: in.expected,
-            list_depth: 0
-        }
+        return { type_id: in.expected, list_depth: 0 }
     }
 
     const node = in.context.source.tree.nodes[in.node]
 
-    const yes = probe({
-        context: in.context,
-        node: node.second
-    })
-
-    const no = probe({
-        context: in.context,
-        node: node.third
-    })
+    const yes = probe({ context: in.context, node: node.second })
+    const no = probe({ context: in.context, node: node.third })
 
     if (yes.type_id.is_not_null) {
         if (yes.list_depth.is_zero && yes.type_id == scalar_string) {

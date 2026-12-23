@@ -22,10 +22,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const site = spanSite([
-        app.site.spans,
-        app.site.row
-    ])
+    const site = spanSite([app.site.spans, app.site.row])
 
     if (app.message.is_not_null) {
         return {
@@ -50,17 +47,15 @@ export default function (in: Input): Output {
         watch_update,
         mark_index: idx.mark_row,
         unify: {
-            items: [
-                {
-                    left: app.left,
-                    right: app.right,
-                    left_wrap: app.declared ? WrapLeft.Known : WrapLeft.None,
-                    right_wrap: WrapRight.None,
-                    layers: 0,
-                    site,
-                    unify: true
-                }
-            ]
+            items: [{
+                left: app.left,
+                right: app.right,
+                left_wrap: app.declared ? WrapLeft.Known : WrapLeft.None,
+                right_wrap: WrapRight.None,
+                layers: 0,
+                site,
+                unify: true
+            }]
         }
     }
 }

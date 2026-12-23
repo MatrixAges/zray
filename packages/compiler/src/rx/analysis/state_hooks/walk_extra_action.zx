@@ -106,11 +106,7 @@ export default function (in: Input): Output {
             }
         }
 
-        return fail(
-            in,
-            act_call.span.start,
-            "no slice extraReducer handles this action"
-        )
+        return fail(in, act_call.span.start, "no slice extraReducer handles this action")
     }
 
     const empty_diag: DiagnosticOut? = null
@@ -122,10 +118,7 @@ export default function (in: Input): Output {
         diag: empty_diag
     }
 
-    const res = loop({
-        pos: 0,
-        st: init_res
-    }, {
+    const res = loop({ pos: 0, st: init_res }, {
         while: cur => cur.pos < targets.length && cur.st.diag.is_null,
         next: cur => {
             cur.st = stepExtraTarget(cur.st, targets[cur.pos], {
@@ -197,18 +190,12 @@ function attachLastListener(
 function resolveExtraTargets(hooks: HooksInput, action_type: string): ExtraTarget[] {
     const empty: ExtraTarget[] = []
 
-    return loop({
-        sl_pos: 0,
-        out: empty
-    }, {
+    return loop({ sl_pos: 0, out: empty }, {
         while: st => st.sl_pos < hooks.all_slices.length,
         next: st => {
             const slice = hooks.all_slices[st.sl_pos]
 
-            st.out = loop({
-                r_pos: 0,
-                arr: st.out
-            }, {
+            st.out = loop({ r_pos: 0, arr: st.out }, {
                 while: r => r.r_pos < slice.reducer_count,
                 next: r => {
                     const idx = slice.first_reducer + r.r_pos
@@ -304,11 +291,10 @@ function stepExtraTarget(
         _ => prev_u.first_write_offset
     }
 
-    const next_used = copy(ensured.used).with(ensured.used_idx, {
-        ...prev_u,
-        has_write: true,
-        first_write_offset: write_off
-    })
+    const next_used = copy(ensured.used).with(
+        ensured.used_idx,
+        { ...prev_u, has_write: true, first_write_offset: write_off }
+    )
 
     const reg = registerHelper({
         helpers: cur.helpers,
@@ -348,10 +334,6 @@ function fail(input: Input, offset: u64, message: string): Output {
         used_listeners: copy(input.used_listeners),
         emit_calls: copy(input.emit_calls),
         arg_to_walk: no_arg,
-        diagnostic: {
-            code: "contract",
-            offset,
-            message
-        }
+        diagnostic: { code: "contract", offset, message }
     }
 }

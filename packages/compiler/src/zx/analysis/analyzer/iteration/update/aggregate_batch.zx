@@ -22,15 +22,9 @@ export type Output = Result
 export default function (in: Input): Output {
     const type_id = in.state.local.symbols.types[in.state_symbol]
 
-    const tables = {
-        base: in.state.types.context.base,
-        delta: in.state.types.delta
-    }
+    const tables = { base: in.state.types.context.base, delta: in.state.types.delta }
 
-    const target = row({
-        tables,
-        id: type_id
-    })
+    const target = row({ tables, id: type_id })
 
     const table = target.delta ? tables.delta : tables.base
     const first: u64 = target.first
@@ -42,10 +36,7 @@ export default function (in: Input): Output {
             symbol: in.state_symbol,
             span: in.span
         }),
-        _ => {
-            state: in.state,
-            value: 0
-        }
+        _ => { state: in.state, value: 0 }
     }
 
     const ids: u32[] = []
@@ -91,21 +82,14 @@ export default function (in: Input): Output {
 
     const result = appendObject({
         table: updated.state.local.expressions,
-        metadata: {
-            type_id,
-            span_start: in.span.start,
-            span_end: in.span.end
-        },
+        metadata: { type_id, span_start: in.span.start, span_end: in.span.end },
         indices: updated.indices,
         values: updated.values,
         evaluation: []
     })
 
     return {
-        state: {
-            ...updated.state,
-            local.expressions: result.table
-        },
+        state: { ...updated.state, local.expressions: result.table },
         value: result.id
     }
 }
@@ -149,10 +133,7 @@ function projectField(arg: {
     })
 
     return {
-        state: {
-            ...arg.state,
-            local.expressions: projected.table
-        },
+        state: { ...arg.state, local.expressions: projected.table },
         value: projected.id
     }
 }

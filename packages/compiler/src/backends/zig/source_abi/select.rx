@@ -11,30 +11,19 @@
 
     <Call
         fn="scope"
-        in={{
-            root: $in.root,
-            count: $in.scopes.count,
-            roots: $in.scopes.roots
-        }}
+        in={{ root: $in.root, count: $in.scopes.count, roots: $in.scopes.roots }}
     />
 
     <Call
         fn="candidates"
-        in={{
-            ...$in.pick("modules", "scopes", "fallback"),
-            scope: $ctx.scope
-        }}
+        in={{ ...$in.pick("modules", "scopes", "fallback"), scope: $ctx.scope }}
     />
 
     <Call fn="unique" />
 
     <Call
         module="../../../genz/analysis/abi/view/build"
-        in={{
-            names: [],
-            aliases: $ctx.unique,
-            imported: false
-        }}
+        in={{ names: [], aliases: $ctx.unique, imported: false }}
     />
 
     <Call fn="printable" />

@@ -55,23 +55,13 @@ export default function (in: Input): Output {
             in.ast[0].expressions.tags[value] == ExpressionsKind.Block
 
         const prefix: Frame[] = match {
-            kind == StatementsKind.Discard => [{
-                ...frame,
-                token: Token.Discard
-            }],
+            kind == StatementsKind.Discard => [{ ...frame, token: Token.Discard }],
             _ => []
         }
 
         return prefix.concat([
-            {
-                ...frame,
-                action: Action.Expression,
-                id: value
-            },
-            {
-                ...frame,
-                token: block ? Token.Newline : Token.StatementEnd
-            }
+            { ...frame, action: Action.Expression, id: value },
+            { ...frame, token: block ? Token.Newline : Token.StatementEnd }
         ]).value
     }
 
@@ -82,46 +72,27 @@ export default function (in: Input): Output {
                 action: Action.Expression,
                 id: tree.assignment_target[row]
             },
-            {
-                ...frame,
-                token: Token.Assignment
-            },
+            { ...frame, token: Token.Assignment },
             {
                 ...frame,
                 action: Action.Expression,
                 id: tree.assignment_value[row]
             },
-            {
-                ...frame,
-                token: Token.StatementEnd
-            }
+            { ...frame, token: Token.StatementEnd }
         ]
     }
 
     if (kind == StatementsKind.BreakValue) {
         return [
-            {
-                ...frame,
-                token: Token.BreakLabel
-            },
-            {
-                ...frame,
-                action: Action.Identifier,
-                bytes: ByteSource.BreakLabel
-            },
-            {
-                ...frame,
-                token: Token.Space
-            },
+            { ...frame, token: Token.BreakLabel },
+            { ...frame, action: Action.Identifier, bytes: ByteSource.BreakLabel },
+            { ...frame, token: Token.Space },
             {
                 ...frame,
                 action: Action.Expression,
                 id: tree.break_value_value[row]
             },
-            {
-                ...frame,
-                token: Token.StatementEnd
-            }
+            { ...frame, token: Token.StatementEnd }
         ]
     }
 
@@ -139,28 +110,15 @@ export default function (in: Input): Output {
         })
     }
 
-    const prefix: Frame[] = [{
-        ...frame,
-        token: Token.Return
-    }]
+    const prefix: Frame[] = [{ ...frame, token: Token.Return }]
 
     const returned = match {
         value.is_null => prefix,
         _ => prefix.concat([
-            {
-                ...frame,
-                token: Token.Space
-            },
-            {
-                ...frame,
-                action: Action.Expression,
-                id: value
-            }
+            { ...frame, token: Token.Space },
+            { ...frame, action: Action.Expression, id: value }
         ]).value
     }
 
-    return returned.push({
-        ...frame,
-        token: Token.StatementEnd
-    }).value
+    return returned.push({ ...frame, token: Token.StatementEnd }).value
 }

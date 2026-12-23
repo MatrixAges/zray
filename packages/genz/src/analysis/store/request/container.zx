@@ -13,10 +13,7 @@ export default function (in: Input): Output {
     const public_end =
         in.source.declaration_base + integers.narrow(in.declarations.tags.length)
 
-    const fields = concat({
-        left: in.fields,
-        right: in.members
-    })
+    const fields = concat({ left: in.fields, right: in.members })
 
     const initial_expressions = {
         ...in.context.expressions.pick("tags", "offsets"),
@@ -77,10 +74,7 @@ export default function (in: Input): Output {
         fields,
         declarations: declared.state,
         roots: in.roots.push(public_end + 1).value,
-        extra: {
-            ...in.extra,
-            ...value.table.omit("tags", "offsets")
-        },
+        extra: { ...in.extra, ...value.table.omit("tags", "offsets") },
         valid: in.valid && zx_declared.valid && declared.valid
     }
 }

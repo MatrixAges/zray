@@ -1,16 +1,8 @@
-export type Cursor = {
-    values: u32[],
-    ids?: u32[]
-}
+export type Cursor = { values: u32[], ids?: u32[] }
 
-export type Input = Cursor & {
-    value?: u32
-}
+export type Input = Cursor & { value?: u32 }
 
-export type Output = {
-    cursor: Cursor,
-    child?: u32
-}
+export type Output = { cursor: Cursor, child?: u32 }
 
 export default function (in: Input): Output {
     const values = match {
@@ -23,11 +15,5 @@ export default function (in: Input): Output {
         _ => null
     }
 
-    return {
-        cursor: {
-            values,
-            ids: in.ids
-        },
-        child: next
-    }
+    return { cursor: { values, ids: in.ids }, child: next }
 }

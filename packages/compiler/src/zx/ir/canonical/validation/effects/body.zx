@@ -4,10 +4,7 @@ import { ExpressionKind } from "core/expression_table/kinds"
 import type { Table } from "core/type_table/model"
 import type { Unit, Context } from "../model"
 
-export type Input = {
-    context: Context,
-    unit: Unit
-}
+export type Input = { context: Context, unit: Unit }
 
 export type Output = bool
 
@@ -30,10 +27,7 @@ export default function (in: Input): Output {
     const functions = in.context.functions
 
     const context = {
-        types: {
-            base: in.context.table,
-            delta: empty
-        },
+        types: { base: in.context.table, delta: empty },
         functions: {
             input_types: functions.input_types,
             output_types: functions.output_types,

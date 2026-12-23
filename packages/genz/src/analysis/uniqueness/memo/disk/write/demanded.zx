@@ -24,32 +24,24 @@ export default function (in: Input): Output {
         wide: false
     }
 
-    const renewed = {
-        keys: table.renewed_keys,
-        wants: table.renewed_wants,
-        wide: true
-    }
+    const renewed = { keys: table.renewed_keys, wants: table.renewed_wants, wide: true }
 
     const mark_count = memory.listLength(table.functions, index)
     const normalized_count = memory.listLength(normalized.keys, index)
     const renewed_count = memory.listLength(renewed.keys, index)
 
-    const initial: u8[][] = [
-        in.digest,
-        bytes.encodeU32Le(integers.narrow(mark_count))
-    ]
+    const initial: u8[][] = [in.digest, bytes.encodeU32Le(integers.narrow(mark_count))]
 
-    const with_marks = loop({
-        member: 0,
-        parts: initial
-    }, {
+    const with_marks = loop({ member: 0, parts: initial }, {
         while: state => state.member < mark_count,
         next: state => {
-            const output = (readListByte({
-                column: table.output,
-                row: index,
-                member: state.member
-            }).is_not_zero)
+            const output = (
+                readListByte({
+                    column: table.output,
+                    row: index,
+                    member: state.member
+                }).is_not_zero
+            )
             const callee = readListWord({
                 column: table.functions,
                 row: index,
@@ -82,11 +74,7 @@ export default function (in: Input): Output {
     const with_normalized = loop({
         member: 0,
         parts:
-            with_marks.push(bytes.encodeU32Le(
-                integers.narrow(
-                    normalized_count
-                )
-            )).value
+            with_marks.push(bytes.encodeU32Le(integers.narrow(normalized_count))).value
     }, {
         while: state => state.member < normalized_count,
         next: state => {
@@ -96,10 +84,15 @@ export default function (in: Input): Output {
                 index: state.member
             })
 
-            state.parts = state.parts.push(bytes.join("", [
-                bytes.encodeU32Le(integers.narrow(entry.key)),
-                bytes.repeat(1, entry.want)
-            ])).value
+            state.parts = state.parts.push(
+                bytes.join(
+                    "",
+                    [
+                        bytes.encodeU32Le(integers.narrow(entry.key)),
+                        bytes.repeat(1, entry.want)
+                    ]
+                )
+            ).value
             state.member += 1
         },
         return: state => state.parts
@@ -109,38 +102,32 @@ export default function (in: Input): Output {
         member: 0,
         parts:
             with_normalized.push(
-                bytes.encodeU32Le(
-                    integers.narrow(
-                        renewed_count
-                    )
-                )
+                bytes.encodeU32Le(integers.narrow(renewed_count))
             ).value
     }, {
         while: state => state.member < renewed_count,
         next: state => {
-            const entry = growthRow({
-                source: renewed,
-                row: index,
-                index: state.member
-            })
+            const entry = growthRow({ source: renewed, row: index, index: state.member })
 
-            state.parts = state.parts.push(bytes.join("", [
-                bytes.encodeU64Le(entry.key),
-                bytes.repeat(1, entry.want)
-            ])).value
+            state.parts = state.parts.push(
+                bytes.join(
+                    "",
+                    [bytes.encodeU64Le(entry.key), bytes.repeat(1, entry.want)]
+                )
+            ).value
             state.member += 1
         },
         return: state => state.parts
     })
 
-    const grew = readBool({
-        column: table.grew,
-        row: index
-    })
+    const grew = readBool({ column: table.grew, row: index })
 
-    return bytes.join("", [
-        bytes.join("", with_renewed),
-        bytes.repeat(1, grew ? true_byte : false_byte),
-        bytes.repeat(1, true_byte)
-    ])
+    return bytes.join(
+        "",
+        [
+            bytes.join("", with_renewed),
+            bytes.repeat(1, grew ? true_byte : false_byte),
+            bytes.repeat(1, true_byte)
+        ]
+    )
 }

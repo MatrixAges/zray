@@ -1,17 +1,9 @@
-export type Input = {
-    starts: u64[],
-    ends: u64[],
-    max_offset: u64
-}
+export type Input = { starts: u64[], ends: u64[], max_offset: u64 }
 
 export type Output = bool
 
 export default function (in: Input): Output {
-    return loop({
-        input: in,
-        index: 0,
-        valid: true
-    }, {
+    return loop({ input: in, index: 0, valid: true }, {
         while: current =>
             current.valid && current.index < current.input.starts.length,
         next: current => {

@@ -28,10 +28,7 @@ export type Input = {
     env_is_tuple: bool
 }
 
-export type Output = {
-    state: Prepared,
-    value: u32
-}
+export type Output = { state: Prepared, value: u32 }
 
 export default function (in: Input): Output {
     const { frame } = in
@@ -57,11 +54,7 @@ export default function (in: Input): Output {
         span
     })
 
-    const r_rest1 = reference({
-        state: sym_f1.state,
-        symbol: in.rest_sym,
-        span
-    })
+    const r_rest1 = reference({ state: sym_f1.state, symbol: in.rest_sym, span })
 
     const r_pf = reference({
         state: r_rest1.state,
@@ -84,17 +77,8 @@ export default function (in: Input): Output {
         span
     })
 
-    const r_f1 = reference({
-        state: sym_f2.state,
-        symbol: sym_f1.symbol,
-        span
-    })
-
-    const r_cf = reference({
-        state: r_f1.state,
-        symbol: frames_built.child_sym,
-        span
-    })
+    const r_f1 = reference({ state: sym_f2.state, symbol: sym_f1.symbol, span })
+    const r_cf = reference({ state: r_f1.state, symbol: frames_built.child_sym, span })
 
     const push2 = push({
         state: r_cf.state,
@@ -103,37 +87,15 @@ export default function (in: Input): Output {
         span
     })
 
-    const r_f2 = reference({
-        state: push2.state,
-        symbol: sym_f2.symbol,
-        span
-    })
-
-    const r_vs = reference({
-        state: r_f2.state,
-        symbol: in.next_state_sym,
-        span
-    })
-
-    const r_vv = reference({
-        state: r_vs.state,
-        symbol: in.vals_sym,
-        span
-    })
+    const r_f2 = reference({ state: push2.state, symbol: sym_f2.symbol, span })
+    const r_vs = reference({ state: r_f2.state, symbol: in.next_state_sym, span })
+    const r_vv = reference({ state: r_vs.state, symbol: in.vals_sym, span })
 
     const visit_obj = buildObject({
         state: r_vv.state,
         fields: {
-            names: [
-                "frames",
-                "state",
-                "values"
-            ],
-            values: [
-                r_f2.value,
-                r_vs.value,
-                r_vv.value
-            ]
+            names: ["frames", "state", "values"],
+            values: [r_f2.value, r_vs.value, r_vv.value]
         },
         span
     })
@@ -179,11 +141,5 @@ export default function (in: Input): Output {
         borrows: guard_part.borrows.concat(base_borrows).value
     })
 
-    return {
-        state: {
-            ...guard_part.state,
-            local.expressions: res.table
-        },
-        value: res.id
-    }
+    return { state: { ...guard_part.state, local.expressions: res.table }, value: res.id }
 }

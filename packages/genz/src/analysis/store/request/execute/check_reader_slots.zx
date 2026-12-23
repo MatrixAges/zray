@@ -21,10 +21,7 @@ import method from "../method"
 import type { State as Input, State as Output } from "../model"
 
 export default function (in: Input): Output {
-    const return_type = fallible({
-        state: in,
-        payload: in.unit
-    })
+    const return_type = fallible({ state: in, payload: in.unit })
 
     const state = return_type.state
 
@@ -51,15 +48,8 @@ export default function (in: Input): Output {
         name: epoch_slot_name.bytes
     })
 
-    const slot_id = identifier({
-        state: epoch_slot.state,
-        name: "slot"
-    })
-
-    const limit = integer({
-        state: slot_id.state,
-        value: max_reader_slots_value
-    })
+    const slot_id = identifier({ state: epoch_slot.state, name: "slot" })
+    const limit = integer({ state: slot_id.state, value: max_reader_slots_value })
 
     const overflow = binary({
         state: limit.state,
@@ -81,20 +71,13 @@ export default function (in: Input): Output {
         })
 
         const guarded = branch({
-            scope: {
-                ...sc,
-                state: rej.statements
-            },
+            scope: { ...sc, state: rej.statements },
             condition: epoch_slot.id,
             capture: "slot"
         })
 
         return method({
-            state: {
-                ...state,
-                context: rej.context,
-                statements: guarded
-            },
+            state: { ...state, context: rej.context, statements: guarded },
             name: check_reader_slots_name.bytes,
             names: [self_name.bytes],
             types: [in.request_pointer],
@@ -102,17 +85,10 @@ export default function (in: Input): Output {
         })
     }
 
-    const res = loop({
-        context: overflow.state,
-        statements: state.statements,
-        r: 0
-    }, {
+    const res = loop({ context: overflow.state, statements: state.statements, r: 0 }, {
         while: c => c.r < rc,
         next: c => {
-            const idx_l = integer({
-                state: c.context,
-                value: c.r
-            })
+            const idx_l = integer({ state: c.context, value: c.r })
             const slot_at = subscript({
                 state: idx_l.state,
                 target: epoch_slot.id,
@@ -127,10 +103,7 @@ export default function (in: Input): Output {
             })
             c.context = rej.context
             c.statements = branch({
-                scope: {
-                    ...sc,
-                    state: rej.statements
-                },
+                scope: { ...sc, state: rej.statements },
                 condition: slot_at.id,
                 capture: "slot"
             })
@@ -140,11 +113,7 @@ export default function (in: Input): Output {
     })
 
     return method({
-        state: {
-            ...state,
-            context: res.context,
-            statements: res.statements
-        },
+        state: { ...state, context: res.context, statements: res.statements },
         name: check_reader_slots_name.bytes,
         names: [self_name.bytes],
         types: [in.request_pointer],

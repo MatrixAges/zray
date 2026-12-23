@@ -30,10 +30,7 @@ export default function convertSlow(in: Input): Output {
 
     const zero_i: i64 = 0
 
-    const after_right = loop({
-        d: d0,
-        exp2: zero_i
-    }, {
+    const after_right = loop({ d: d0, exp2: zero_i }, {
         while: s => s.d.decimal_point > 0 && s.d.decimal_point >= -2047,
         next: s => {
             const n: u64 = s.d.decimal_point.try_u32.or_zero
@@ -82,10 +79,7 @@ export default function convertSlow(in: Input): Output {
         return { f: 0, e: in.infinite_power }
     }
 
-    const normalized = loop({
-        d: after_left.d,
-        exp2: after_left.exp2 - 1
-    }, {
+    const normalized = loop({ d: after_left.d, exp2: after_left.exp2 - 1 }, {
         while: s => in.min_exponent + 1 > s.exp2,
         next: s => {
             const diff: u64 = ((in.min_exponent + 1) - s.exp2).try_u32.or_zero
@@ -117,10 +111,7 @@ export default function convertSlow(in: Input): Output {
             mantissa: roundDecimal(rightShift(d_shifted, 1)),
             exp2: normalized.exp2 + 1
         }),
-        _ => ({
-            mantissa: m0,
-            exp2: normalized.exp2
-        })
+        _ => ({ mantissa: m0, exp2: normalized.exp2 })
     }
 
     if (resolved.exp2 - in.min_exponent >= in.infinite_power) {
@@ -132,10 +123,7 @@ export default function convertSlow(in: Input): Output {
         _ => resolved.exp2 - in.min_exponent
     }
 
-    return {
-        f: resolved.mantissa & (hidden_bit - 1),
-        e: power2
-    }
+    return { f: resolved.mantissa & (hidden_bit - 1), e: power2 }
 }
 
 function getShift(n: u64): u64 {
@@ -263,10 +251,7 @@ function parseDecExp(raw: u8[], start: u64): i64 {
     const neg = raw[start] == '-'
     const pos = (neg || raw[start] == '+') ? start + 1 : start
 
-    const val = loop({
-        pos,
-        exp: zero_i
-    }, {
+    const val = loop({ pos, exp: zero_i }, {
         while: s =>
             s.pos < len && (isDecDigit(raw[s.pos]) || raw[s.pos] == '_'),
         next: s => {
@@ -298,10 +283,7 @@ function roundDecimal(d: DecimalState): u64 {
     const dp: u64 = d.decimal_point.try_u32.or_zero
     const zero: u64 = 0
 
-    const n = loop({
-        i: zero,
-        acc: zero
-    }, {
+    const n = loop({ i: zero, acc: zero }, {
         while: s => s.i < dp,
         next: s => {
             const digit: u64 = s.i < d.num_digits ? d.digits[s.i] : 0
@@ -406,11 +388,7 @@ function rightShift(d: DecimalState, shift: u64): DecimalState {
     const max_digits: u64 = 768
     const zero: u64 = 0
 
-    const init = loop({
-        read_idx: zero,
-        n: zero,
-        done_zero: false
-    }, {
+    const init = loop({ read_idx: zero, n: zero, done_zero: false }, {
         while: s => !s.done_zero && (s.n >> shift).is_zero,
         next: s => {
             if (s.read_idx < d.num_digits) {
@@ -503,11 +481,7 @@ function numberOfDigitsLeftShift(d: DecimalState, shift: u64): u64 {
     const cutoff = pow2_to_pow5_cutoff[shift].bytes
     const zero: u64 = 0
 
-    const cmp = loop({
-        i: zero,
-        decided: false,
-        less: false
-    }, {
+    const cmp = loop({ i: zero, decided: false, less: false }, {
         while: s => !s.decided && s.i < cutoff.length,
         next: s => {
             if (s.i >= d.num_digits) {

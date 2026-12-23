@@ -66,13 +66,9 @@ function emitFillPending(req: Input): Output {
         right: map_len.id
     })
 
-    const map_el = subscript(
-        { state: lt_map.state, target: map_id.id, index: idx_id.id }
-    )
+    const map_el = subscript({ state: lt_map.state, target: map_id.id, index: idx_id.id })
 
-    const fmt = text(
-        { state: map_el.state, kind: K.String, value: `${store_prefix}{d}` }
-    )
+    const fmt = text({ state: map_el.state, kind: K.String, value: `${store_prefix}{d}` })
 
     const cprint = standardField({ state: fmt.state, path: ["fmt", "comptimePrint"] })
     const src_tup = tuple({ state: cprint.state, values: [idx_id.id] })
@@ -98,9 +94,11 @@ function emitFillPending(req: Input): Output {
     const src_nm = identifier({ state: dst_ct.state, name: "src_name" })
     const dst_nm = identifier({ state: src_nm.state, name: "dst_name" })
 
-    const chg_t = builtin(
-        { state: dst_nm.state, name: Builtin.TypeOf, arguments: [chg_id.id] }
-    )
+    const chg_t = builtin({
+        state: dst_nm.state,
+        name: Builtin.TypeOf,
+        arguments: [chg_id.id]
+    })
 
     const has_src = builtin({
         state: chg_t.state,
@@ -142,9 +140,10 @@ function emitFillPending(req: Input): Output {
         right: one.id
     })
 
-    const self_fn = identifier(
-        { state: next_idx.state, name: fill_effect_pending_name.bytes }
-    )
+    const self_fn = identifier({
+        state: next_idx.state,
+        name: fill_effect_pending_name.bytes
+    })
 
     const rec = call({
         state: self_fn.state,
@@ -177,9 +176,11 @@ function emitFillPending(req: Input): Output {
 
     const inner_sc = open(b1)
 
-    const asgn = assignment(
-        { state: inner_sc.state, target: dst_fld.id, value: src_fld.id }
-    )
+    const asgn = assignment({
+        state: inner_sc.state,
+        target: dst_fld.id,
+        value: src_fld.id
+    })
 
     const b2 = branch({ scope: { ...inner_sc, state: asgn }, condition: has_both.id })
     const b3 = evaluate({ state: b2, value: rec.id, discard: false })
@@ -221,17 +222,13 @@ function emitComposeMap(req: Input): Output {
     const outer_id = identifier({ state: usize_t.state, name: "outer" })
     const inner_id = identifier({ state: outer_id.state, name: "inner" })
 
-    const inner_len = field(
-        { state: inner_id.state, target: inner_id.id, name: "len" }
-    )
+    const inner_len = field({ state: inner_id.state, target: inner_id.id, name: "len" })
 
-    const ret_t = fixedArray(
-        {
-            state: inner_len.state,
-            length: inner_len.id,
-            element: usize_t.id
-        }
-    )
+    const ret_t = fixedArray({
+        state: inner_len.state,
+        length: inner_len.id,
+        element: usize_t.id
+    })
 
     const zero = integer({ state: ret_t.state, value: 0 })
     const one = integer({ state: zero.state, value: 1 })
@@ -247,14 +244,13 @@ function emitComposeMap(req: Input): Output {
     })
 
     const out_el = subscript({ state: lt.state, target: out_id.id, index: i_id.id })
+    const in_el = subscript({ state: out_el.state, target: inner_id.id, index: i_id.id })
 
-    const in_el = subscript(
-        { state: out_el.state, target: inner_id.id, index: i_id.id }
-    )
-
-    const out_val = subscript(
-        { state: in_el.state, target: outer_id.id, index: in_el.id }
-    )
+    const out_val = subscript({
+        state: in_el.state,
+        target: outer_id.id,
+        index: in_el.id
+    })
 
     const next_i = binary({
         state: out_val.state,

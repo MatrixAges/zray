@@ -21,10 +21,7 @@ export type Input = {
     owner: Owner
 }
 
-export type Output = {
-    signatures: Table,
-    bindings: Binding[]
-}
+export type Output = { signatures: Table, bindings: Binding[] }
 
 export default function (in: Input): Output {
     const { specifier, members, intrinsics, hooks, owner } = in
@@ -64,10 +61,7 @@ export default function (in: Input): Output {
         next: state => {
             const row = state.row
             const source = declaration(members[row])
-            const record = own({
-                source,
-                owner
-            })
+            const record = own({ source, owner })
 
             const fields = signature(record.pick("signature", "flags"))
 
@@ -148,9 +142,6 @@ export default function (in: Input): Output {
 
     return {
         signatures: built.signatures,
-        bindings: publishHooks({
-            hooks,
-            existing: with_intrinsics
-        })
+        bindings: publishHooks({ hooks, existing: with_intrinsics })
     }
 }

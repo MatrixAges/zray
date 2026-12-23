@@ -1,16 +1,11 @@
 import type { Failure, Found } from "./workflow"
 
-export type Input = Found.Pick("first", "second") & {
-    message: string
-}
+export type Input = Found.Pick("first", "second") & { message: string }
 
 export type Output = Failure
 
 export default function (in: Input): Output {
     const { first, second, message } = in
 
-    return {
-        at: second.is_null ? first : second,
-        message
-    }
+    return { at: second.is_null ? first : second, message }
 }

@@ -56,10 +56,7 @@ export default function (in: Input): Output {
                 })
 
                 current.expression = frame.subject
-                current.memory = {
-                    ...current.memory,
-                    trail: located.trail
-                }
+                current.memory = { ...current.memory, trail: located.trail }
 
                 if (located.found) {
                     const moving = match {
@@ -85,10 +82,7 @@ export default function (in: Input): Output {
                     })
 
                     current.failed = decision.failed
-                    current.memory = {
-                        ...current.memory,
-                        forest: observed.forest
-                    }
+                    current.memory = { ...current.memory, forest: observed.forest }
                     current.value = observed.fact
 
                     if (decision.assign) {
@@ -101,9 +95,7 @@ export default function (in: Input): Output {
                             fact:
                                 match {
                                     decision.assigned ==
-                                        State.Moved => uniform(
-                                            State.Moved
-                                        ),
+                                        State.Moved => uniform(State.Moved),
                                     _ => observed.fact
                                 }
                         })

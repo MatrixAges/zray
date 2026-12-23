@@ -10,10 +10,7 @@ export type Output = u8[]
 export default function (in: Input): Output {
     const first: u8[][] = [magic.bytes]
 
-    const parts = loop({
-        index: 0,
-        parts: first
-    }, {
+    const parts = loop({ index: 0, parts: first }, {
         while: state => state.index < in.length,
         next: state => {
             const records = in[state.index]

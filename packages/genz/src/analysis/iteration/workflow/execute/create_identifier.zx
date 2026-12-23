@@ -7,26 +7,16 @@ import { fresh } from "@/ast"
 
 import type { EmitState as LowerEmit } from "@/analysis/lower_state/emit"
 
-export type Input = {
-    emit: LowerEmit,
-    prefix: string
-}
+export type Input = { emit: LowerEmit, prefix: string }
 
-export type Output = {
-    emit: LowerEmit,
-    name: u8[],
-    expression: u32
-}
+export type Output = { emit: LowerEmit, name: u8[], expression: u32 }
 
 export default function (in: Input): Output {
     const { emit, prefix } = in
 
     const current = emitOrigin(emit)
 
-    const generated = fresh({
-        serial: current.serial,
-        prefix
-    })
+    const generated = fresh({ serial: current.serial, prefix })
 
     requireAllocation(true)
 
@@ -35,10 +25,7 @@ export default function (in: Input): Output {
     const next_emit = emitPublish({
         state: emit,
         publication: {
-            effects: {
-                serial: generated.serial,
-                allocation: null
-            },
+            effects: { serial: generated.serial, allocation: null },
             expression: {
                 source: identifierRows(name),
                 ownership: AstPayloadOwnership.Borrowed
@@ -46,9 +33,5 @@ export default function (in: Input): Output {
         }
     }).state
 
-    return {
-        emit: next_emit,
-        name,
-        expression: current.expression_base
-    }
+    return { emit: next_emit, name, expression: current.expression_base }
 }

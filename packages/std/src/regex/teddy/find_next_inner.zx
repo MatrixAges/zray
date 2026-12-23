@@ -3,11 +3,7 @@ import singleLiteral from "./single_literal"
 
 import type { Prefilter } from "../model"
 
-export type Input = {
-    pf: Prefilter,
-    haystack: u8[],
-    start: u64
-}
+export type Input = { pf: Prefilter, haystack: u8[], start: u64 }
 
 export type Output = u64?
 
@@ -16,9 +12,5 @@ export default function findNextInner(in: Input): Output {
         return null
     }
 
-    return singleLiteral({
-        piece: in.pf.literal,
-        haystack: in.haystack,
-        start: in.start
-    })
+    return singleLiteral({ piece: in.pf.literal, haystack: in.haystack, start: in.start })
 }

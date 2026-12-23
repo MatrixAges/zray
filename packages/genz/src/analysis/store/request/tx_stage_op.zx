@@ -5,38 +5,16 @@ export type Input = {
     touched_id: u32
 }
 
-export type Output = {
-    names: u8[][],
-    values: u32[],
-    count: u32
-}
+export type Output = { names: u8[][], values: u32[], count: u32 }
 
 export default function (in: Input): Output {
     if (in.multi_root) {
         return {
-            names: [
-                "replay",
-                "payload",
-                "touched"
-            ],
-            values: [
-                in.replay_ptr,
-                in.chg_box,
-                in.touched_id
-            ],
+            names: ["replay", "payload", "touched"],
+            values: [in.replay_ptr, in.chg_box, in.touched_id],
             count: 3
         }
     }
 
-    return {
-        names: [
-            "replay",
-            "payload"
-        ],
-        values: [
-            in.replay_ptr,
-            in.chg_box
-        ],
-        count: 2
-    }
+    return { names: ["replay", "payload"], values: [in.replay_ptr, in.chg_box], count: 2 }
 }

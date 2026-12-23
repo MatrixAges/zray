@@ -44,34 +44,22 @@ export default function (in: Input): Output {
         }
 
         const queue = match {
-            aliased || (contents && nested({
-                body,
-                node: target
-            })) => push({
+            aliased || (contents && nested({ body, node: target })) => push({
                 queue: in.state.queue,
                 first: body.prepared.first,
-                point: {
-                    node: target,
-                    slot: buffer_slot
-                }
+                point: { node: target, slot: buffer_slot }
             }),
             _ => in.state.queue
         }
 
         if (!contents || removed) {
-            return {
-                ...in.state,
-                queue
-            }
+            return { ...in.state, queue }
         }
 
         const first: u64 = expressions.lhs[node] + 2
         const count: u64 = expressions.rhs[node]
 
-        const result_initial = {
-            queue,
-            index: first
-        }
+        const result_initial = { queue, index: first }
 
         const result_scope = {
             body,
@@ -95,16 +83,10 @@ export default function (in: Input): Output {
                         body: result_scope.body,
                         node
                     }),
-                    CollectionKind.Concat => nested({
-                        body: result_scope.body,
-                        node
-                    }),
+                    CollectionKind.Concat => nested({ body: result_scope.body, node }),
                     CollectionKind.Splice =>
                         state.index == result_scope.first + splice_replacement_argument &&
-                        nested({
-                            body: result_scope.body,
-                            node
-                        }),
+                        nested({ body: result_scope.body, node }),
                     _ => false
                 }
 
@@ -121,10 +103,7 @@ export default function (in: Input): Output {
             return: state => state.queue
         })
 
-        return {
-            ...in.state,
-            queue: result
-        }
+        return { ...in.state, queue: result }
     }
 
     if (kind == ExpressionKind.ListUpdate) {
@@ -135,10 +114,7 @@ export default function (in: Input): Output {
             body.counts[expressions.types[target]].is_not_zero => push({
                 queue: in.state.queue,
                 first: body.prepared.first,
-                point: {
-                    node: target,
-                    slot: buffer_slot
-                }
+                point: { node: target, slot: buffer_slot }
             }),
             _ => in.state.queue
         }
@@ -203,10 +179,7 @@ export default function (in: Input): Output {
 
     return {
         ...in.state,
-        queue: loop({
-            queue: in.state.queue,
-            index: first
-        }, {
+        queue: loop({ queue: in.state.queue, index: first }, {
             while: state => state.index < end,
             next: state => {
                 state.queue = whole({

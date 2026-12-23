@@ -21,10 +21,7 @@ export type Input = {
 export type Output = Result
 
 export default function (in: Input): Output {
-    if (!in.active || !query({
-        value: in.result,
-        property: Property.Represented
-    })) {
+    if (!in.active || !query({ value: in.result, property: Property.Represented })) {
         return Result.Direct
     }
 
@@ -32,19 +29,13 @@ export default function (in: Input): Output {
         return in.raw ? Result.Value : Result.Element
     }
 
-    if (!in.raw && query({
-        value: in.target,
-        property: Property.Represented
-    })) {
+    if (!in.raw && query({ value: in.target, property: Property.Represented })) {
         return Result.Direct
     }
 
     const list = kind(in.storage.kinds[in.type_id]) == Kind.List
 
-    if (list && !stored({
-        storage: in.storage,
-        list: in.type_id
-    })) {
+    if (list && !stored({ storage: in.storage, list: in.type_id })) {
         return Result.Borrowed
     }
 

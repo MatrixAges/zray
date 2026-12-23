@@ -6,23 +6,13 @@
     <Loop on={$in.index < $in.names.length}>
         <Call
             module="collect_step"
-            in={{
-                ...$in,
-                index: 0,
-                collected: {
-                    names: [],
-                    tags: []
-                }
-            }}
+            in={{ ...$in, index: 0, collected: { names: [], tags: [] } }}
         />
     </Loop>
 
     <Call
         fn="build_payload"
-        in={{
-            collected: $ctx.collect_step.collected,
-            all_entries: $in.all_entries
-        }}
+        in={{ collected: $ctx.collect_step.collected, all_entries: $in.all_entries }}
     />
 
     <Call fn="ops.sha256" />

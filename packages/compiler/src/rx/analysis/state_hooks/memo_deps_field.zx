@@ -15,11 +15,7 @@ export type Input = {
     in_branch: bool
 }
 
-export type Output = {
-    dep_idx?: u64,
-    dep_text: string,
-    next_expr?: u64
-}
+export type Output = { dep_idx?: u64, dep_text: string, next_expr?: u64 }
 
 export default function (in: Input): Output {
     const no_u: u64? = null
@@ -36,11 +32,7 @@ export default function (in: Input): Output {
     if (is_builtin) {
         const next_opt: u64? = in.node.first
 
-        return {
-            dep_idx: no_u,
-            dep_text: "",
-            next_expr: next_opt
-        }
+        return { dep_idx: no_u, dep_text: "", next_expr: next_opt }
     }
 
     const chain = loop({
@@ -68,21 +60,13 @@ export default function (in: Input): Output {
     if (root.kind != ExprKind.Identifier) {
         const next_opt: u64? = in.node.first
 
-        return {
-            dep_idx: no_u,
-            dep_text: "",
-            next_expr: next_opt
-        }
+        return { dep_idx: no_u, dep_text: "", next_expr: next_opt }
     }
 
     const rname = encoding.sliceBytes(in.source, root.span.start, root.span.end)
 
     if (!in.outer.includes(rname) || in.inner.includes(rname)) {
-        return {
-            dep_idx: no_u,
-            dep_text: "",
-            next_expr: no_u
-        }
+        return { dep_idx: no_u, dep_text: "", next_expr: no_u }
     }
 
     const picked: u64 = match {

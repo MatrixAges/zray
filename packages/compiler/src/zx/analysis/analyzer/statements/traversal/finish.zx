@@ -2,15 +2,9 @@ import type { Span } from "@/zx/frontend/lexer"
 import type { Prepared } from "../../model"
 import type { Body } from "./model"
 
-export type Input = {
-    body: Body,
-    span: Span
-}
+export type Input = { body: Body, span: Span }
 
-export type Output = {
-    state: Prepared,
-    root?: u32
-}
+export type Output = { state: Prepared, root?: u32 }
 
 export default function (in: Input): Output {
     const state = in.body.expression.state
@@ -33,8 +27,5 @@ export default function (in: Input): Output {
         }
     }
 
-    return {
-        state,
-        root: in.body.value
-    }
+    return { state, root: in.body.value }
 }

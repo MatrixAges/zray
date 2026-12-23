@@ -25,10 +25,7 @@ export type Input = ObjectInput & {
     fields_output: Fields.Omit("emit")
 }
 
-export type Output = {
-    emit: EmitState,
-    value: u32
-}
+export type Output = { emit: EmitState, value: u32 }
 
 export default function (in: Input): Output {
     const { emit, observed, updated } = in
@@ -55,10 +52,7 @@ export default function (in: Input): Output {
 
     requireAllocation(retired.valid)
 
-    const retired_span = publishRetired({
-        emit,
-        rows: retired.rows
-    })
+    const retired_span = publishRetired({ emit, rows: retired.rows })
 
     const unbox = (
         - updated.is_null
@@ -79,11 +73,7 @@ export default function (in: Input): Output {
         }
     )
 
-    const final_res = maybeConstruct(
-        lit_res,
-        in.type_id,
-        !unbox && layout.construct
-    )
+    const final_res = maybeConstruct(lit_res, in.type_id, !unbox && layout.construct)
 
     const first: StatementSpan[] = [observed.span]
 
@@ -121,10 +111,7 @@ function resolveLiteral(
     }
 ): Output {
     if (ctx.updated.is_not_null) {
-        return {
-            emit,
-            value: ctx.updated.root
-        }
+        return { emit, value: ctx.updated.root }
     }
 
     if (ctx.unbox) {
@@ -153,11 +140,7 @@ function resolveLiteral(
     })
 }
 
-function maybeConstruct(
-    lit: Output,
-    type_id: u32,
-    enabled: bool
-): Output {
+function maybeConstruct(lit: Output, type_id: u32, enabled: bool): Output {
     if (!enabled) {
         return lit
     }
@@ -171,10 +154,7 @@ function maybeConstruct(
         ownership: null
     })
 
-    return {
-        emit: converted.state,
-        value: converted.conversion.root
-    }
+    return { emit: converted.state, value: converted.conversion.root }
 }
 
 function emitObjectWithLayout(req: {

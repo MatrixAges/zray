@@ -2,24 +2,13 @@ import type { NamedRows } from "memory"
 import type { Source } from "../../artifact/surface"
 import type { PortShape, Result } from "../model"
 
-export type AliasRow = {
-    name: string,
-    type_id: u32
-}
+export type AliasRow = { name: string, type_id: u32 }
 
-export type ConstantRow = {
-    name: string,
-    index: u64
-}
+export type ConstantRow = { name: string, index: u64 }
 
-export type FunctionRow = PortShape & {
-    name: string,
-    namespace?: string
-}
+export type FunctionRow = PortShape & { name: string, namespace?: string }
 
-export type Aliases = {
-    source: NamedRows
-}
+export type Aliases = { source: NamedRows }
 
 export type Binding = PortShape
 
@@ -31,20 +20,11 @@ export type FunctionColumns =
         "intrinsic"
     )
 
-export type Members = {
-    named: FunctionColumns,
-    fallback?: Binding
-}
+export type Members = { named: FunctionColumns, fallback?: Binding }
 
-export type Destinations = {
-    aliases: Aliases,
-    functions?: Members
-}
+export type Destinations = { aliases: Aliases, functions?: Members }
 
-export type Input = {
-    selected: Result,
-    destinations: Destinations
-}
+export type Input = { selected: Result, destinations: Destinations }
 
 export type Outcome = {
     aliases: AliasRow[],

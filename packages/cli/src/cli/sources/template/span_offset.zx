@@ -3,21 +3,14 @@ import readU64 from "core/column_view/u64"
 
 import type { ReadColumn } from "memory"
 
-export type Input = {
-    column: ReadColumn,
-    row: u64,
-    wide: bool
-}
+export type Input = { column: ReadColumn, row: u64, wide: bool }
 
 export type Output = u64
 
 export default function (in: Input): Output {
     const { column, row, wide } = in
 
-    const position = {
-        ...column,
-        row
-    }
+    const position = { ...column, row }
 
     return match {
         wide => readU64(position),

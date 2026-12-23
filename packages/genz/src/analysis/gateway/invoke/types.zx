@@ -23,27 +23,18 @@ export default function (in: Input): Output {
         name: output_type_name.bytes
     })
 
-    const unit = primitive({
-        state: output.state,
-        value: P.Void
-    })
+    const unit = primitive({ state: output.state, value: P.Void })
 
     const parameters = requestTypes({
         state: unit.state,
         const_pointer: in.extra.const_pointer
     })
 
-    const timeout_ms_type = primitive({
-        state: parameters.state,
-        value: P.U64
-    })
+    const timeout_ms_type = primitive({ state: parameters.state, value: P.U64 })
 
     const empty = emptyObject(timeout_ms_type.state)
 
-    const zero = integer({
-        state: empty.state,
-        value: 0
-    })
+    const zero = integer({ state: empty.state, value: 0 })
 
     const error_value = text({
         state: zero.state,

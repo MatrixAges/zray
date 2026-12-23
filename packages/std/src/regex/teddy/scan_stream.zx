@@ -2,11 +2,7 @@ import integer from "std:integer"
 
 import type { LiteralPiece, SetMatch, StreamState, Teddy8 } from "../model"
 
-export type Input = {
-    teddy: Teddy8,
-    state: StreamState,
-    chunk: u8[]
-}
+export type Input = { teddy: Teddy8, state: StreamState, chunk: u8[] }
 
 export type Output = {
     matches: SetMatch[],
@@ -227,27 +223,25 @@ function collectBoundary(
                             const piece = patterns[w.pid]
                             const plen = piece.bytes.length
 
-                            if (
-                                plen > rem_tail && plen <= rem_tail + chunk_len
-                            ) {
+                            if (plen > rem_tail && plen <= rem_tail + chunk_len) {
                                 const ci = any_ci && piece.case_insensitive
 
                                 if (byteMatches(b0, piece.bytes[0], ci)) {
                                     const chunk_need = plen - rem_tail
 
-                                    const ok_tail = matchTailSlice(tail, piece, {
-                                        start: s.t,
-                                        rem_tail,
-                                        ci
-                                    })
+                                    const ok_tail = matchTailSlice(
+                                        tail,
+                                        piece,
+                                        { start: s.t, rem_tail, ci }
+                                    )
 
                                     if (
                                         ok_tail &&
-                                            matchChunkSlice(chunk, piece, {
-                                                chunk_need,
-                                                rem_tail,
-                                                ci
-                                            })
+                                            matchChunkSlice(
+                                                chunk,
+                                                piece,
+                                                { chunk_need, rem_tail, ci }
+                                            )
                                     ) {
                                         w.out = w.out.push({
                                             pattern_id: integer.narrow(w.pid),
@@ -300,10 +294,7 @@ function matchTailSlice(
     })
 }
 
-function tailByteAt(
-    tail: { packed: bool, word: u64, raw: u32[] },
-    idx: u64
-): u8 {
+function tailByteAt(tail: { packed: bool, word: u64, raw: u32[] }, idx: u64): u8 {
     if (tail.packed) {
         return integer.narrowByte((tail.word >> (idx * 8)) & 255)
     }

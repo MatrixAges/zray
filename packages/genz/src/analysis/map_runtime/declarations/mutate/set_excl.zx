@@ -67,10 +67,7 @@ export default function (in: Input): Output {
     })
 
     const tag_h2 = callId({
-        state: {
-            ...probe.state,
-            context: ctrl_nz.state
-        },
+        state: { ...probe.state, context: ctrl_nz.state },
         name: "h2",
         arguments: [in.h_id]
     })
@@ -81,24 +78,14 @@ export default function (in: Input): Output {
         index: in.idx_id
     })
 
-    const res_len = field({
-        state: self_slots_at.state,
-        target: env.res_id,
-        name: "len"
-    })
+    const res_len = field({ state: self_slots_at.state, target: env.res_id, name: "len" })
 
     const excl_ret = tuple({
         state: res_len.state,
-        values: [
-            env.res_id,
-            symbols.null_val
-        ]
+        values: [env.res_id, symbols.null_val]
     })
 
-    const start = stmtPos({
-        ...tag_h2.state,
-        context: excl_ret.state
-    })
+    const start = stmtPos({ ...tag_h2.state, context: excl_ret.state })
 
     const s1 = assignment({
         state: excl_ret.state,
@@ -114,10 +101,7 @@ export default function (in: Input): Output {
     })
 
     const s3 = whileLoop({
-        state: {
-            ...tag_h2.state,
-            context: s2
-        },
+        state: { ...tag_h2.state, context: s2 },
         condition: ctrl_nz.id,
         body_start: probe.start,
         body_count: probe.count
@@ -129,34 +113,16 @@ export default function (in: Input): Output {
         value: tag_h2.id
     })
 
-    const s5 = assignment({
-        state: s4,
-        target: self_slots_at.id,
-        value: env.self_len
-    })
+    const s5 = assignment({ state: s4, target: self_slots_at.id, value: env.self_len })
 
-    const s6 = variable({
-        state: s5,
-        name: "res",
-        value: symbols.self_id
-    })
+    const s6 = variable({ state: s5, name: "res", value: symbols.self_id })
 
-    const s7 = assignment({
-        state: s6,
-        target: res_len.id,
-        value: in.new_len_id
-    })
+    const s7 = assignment({ state: s6, target: res_len.id, value: in.new_len_id })
 
-    const s8 = result({
-        state: s7,
-        value: excl_ret.id
-    })
+    const s8 = result({ state: s7, value: excl_ret.id })
 
     const count =
-        stmtPos({
-            ...s3,
-            context: s8
-        }) - start
+        stmtPos({ ...s3, context: s8 }) - start
 
     const cap_nz = binary({
         state: s8,

@@ -2,10 +2,7 @@ import { record as append } from "@/analysis/node_headers/block/sequence"
 
 import type { Snapshot } from "./spans"
 
-export type Fragment = {
-    spans: u64[],
-    last?: u64
-}
+export type Fragment = { spans: u64[], last?: u64 }
 
 export type Input = [Snapshot, Fragment]
 
@@ -15,10 +12,7 @@ export default function (in: Input): Output {
     const [before, publication] = in
 
     const sequence = loop({
-        value: {
-            parts: copy(before.parts),
-            last: before.last
-        },
+        value: { parts: copy(before.parts), last: before.last },
         index: 0
     }, {
         while: state => state.index < publication.spans.length,
@@ -34,9 +28,5 @@ export default function (in: Input): Output {
         return: state => state.value
     })
 
-    return append([
-        sequence.parts,
-        sequence.last,
-        publication.last.or_zero
-    ])
+    return append([sequence.parts, sequence.last, publication.last.or_zero])
 }

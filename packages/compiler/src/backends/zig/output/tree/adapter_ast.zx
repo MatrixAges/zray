@@ -6,21 +6,16 @@ import {
     emptyStatements
 } from "../../../../genz/ast/snapshot"
 
-import type { Output as Input
+import type {
+    Output as Input
 } from
 "../../../../genz/analysis/host/bindings/reexports/model"
 import type { Published as Output } from "../../../../genz/printer/model"
 
 export default function (in: Input): Output {
     return {
-        expressions: {
-            ...emptyExpressions({}),
-            ...in.expressions
-        },
-        declarations: {
-            ...emptyDeclarations({}),
-            ...in.declarations
-        },
+        expressions: { ...emptyExpressions({}), ...in.expressions },
+        declarations: { ...emptyDeclarations({}), ...in.declarations },
         statements: emptyStatements({}),
         fields: {
             name: [],
@@ -29,11 +24,7 @@ export default function (in: Input): Output {
             comptime_parameter: [],
             alignment: []
         },
-        arms: {
-            value: [],
-            capture: [],
-            result: []
-        },
+        arms: { value: [], capture: [], result: [] },
         first: 0,
         count: integers.narrow(in.declarations.tags.length),
         valid: in.valid

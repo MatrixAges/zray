@@ -24,63 +24,32 @@ export default function (in: Input): Output {
     const raw_input = isInput(mode) || mode == Mode.AbiView || mode == Mode.ViewAbi
 
     const value = match {
-        raw_input => {
-            state: in.state.context,
-            id: frame.input
-        },
-        _ => view({
-            state: in.state.context,
-            target: frame.input
-        })
+        raw_input => { state: in.state.context, id: frame.input },
+        _ => view({ state: in.state.context, target: frame.input })
     }
 
-    const name = fresh({
-        serial: value.state.serial,
-        prefix: operand_prefix
-    })
+    const name = fresh({ serial: value.state.serial, prefix: operand_prefix })
 
     const bound = binding({
-        state: {
-            context: {
-                ...value.state,
-                serial: name.serial
-            },
-            body: in.state.body
-        },
+        state: { context: { ...value.state, serial: name.serial }, body: in.state.body },
         name: name.name,
         value: value.id
     })
 
-    const source = identifier({
-        state: bound.context,
-        name: name.name
-    })
+    const source = identifier({ state: bound.context, name: name.name })
 
     const element = in.source.elements[in.node]
 
-    const values = array({
-        state: source.state,
-        element,
-        values: []
-    })
+    const values = array({ state: source.state, element, values: [] })
 
-    const pointer = address({
-        state: values.state,
-        value: values.id
-    })
+    const pointer = address({ state: values.state, value: values.id })
 
-    const slice = constSlice({
-        state: pointer.state,
-        value: element
-    })
+    const slice = constSlice({ state: pointer.state, value: element })
 
     const empty = builtin({
         state: slice.state,
         name: ExpressionsBuiltinName.As,
-        arguments: [
-            slice.id,
-            pointer.id
-        ]
+        arguments: [slice.id, pointer.id]
     })
 
     const length = field({

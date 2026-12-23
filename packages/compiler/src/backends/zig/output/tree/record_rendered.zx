@@ -10,16 +10,10 @@ export default function (in: Input): Output {
     const [range, patches] = in
 
     if (patches.is_null) {
-        return {
-            ...range,
-            valid: false
-        }
+        return { ...range, valid: false }
     }
 
-    const files = loop({
-        row: 0,
-        files: range.files
-    }, {
+    const files = loop({ row: 0, files: range.files }, {
         while: state => state.row < patches.length,
         next: state => {
             const patch = patches[state.row]
@@ -33,9 +27,5 @@ export default function (in: Input): Output {
         return: state => state.files
     })
 
-    return {
-        ...range,
-        row: range.row + 1,
-        files
-    }
+    return { ...range, row: range.row + 1, files }
 }

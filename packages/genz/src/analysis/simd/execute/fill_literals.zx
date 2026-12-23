@@ -3,34 +3,21 @@ import append from "./literal_value"
 
 import type { Literals } from "./model"
 
-export type Input = {
-    cursor: Literals,
-    value?: u32
-}
+export type Input = { cursor: Literals, value?: u32 }
 
-export type Output = {
-    cursor: Literals,
-    child?: u32
-}
+export type Output = { cursor: Literals, child?: u32 }
 
 export default function (in: Input): Output {
     const { cursor, value } = in
 
     const ready = match {
-        value.is_not_null => append([
-            cursor,
-            value
-        ]),
+        value.is_not_null => append([cursor, value]),
         _ => cursor
     }
 
     const child: u32? = null
 
-    return loop({
-        cursor: ready,
-        running: true,
-        child
-    }, {
+    return loop({ cursor: ready, running: true, child }, {
         while: state => state.running,
         next: state => {
             const { index, nodes, vector_complete } = state.cursor
@@ -49,10 +36,7 @@ export default function (in: Input): Output {
                     state.child = node.source
                     state.running = false
                 } else {
-                    state.cursor = append([
-                        state.cursor,
-                        0
-                    ])
+                    state.cursor = append([state.cursor, 0])
                 }
             }
         },

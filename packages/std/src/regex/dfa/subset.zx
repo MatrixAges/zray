@@ -13,11 +13,7 @@ export type Input = {
     unanchored: bool
 }
 
-export type DfaTable = {
-    trans: u16[],
-    accept: bool[],
-    num_states: u64
-}
+export type DfaTable = { trans: u16[], accept: bool[], num_states: u64 }
 
 export type Output = DfaTable?
 
@@ -161,9 +157,7 @@ export default function subset(in: Input): Output {
                             sp: with_unanchored.sp
                         })
 
-                        if (
-                            !in.unanchored && isBitSetEmpty(ec.bits, num_words)
-                        ) {
+                        if (!in.unanchored && isBitSetEmpty(ec.bits, num_words)) {
                             rs.trans = rs.trans.appendAssumeCapacity(dead_state)
                             rs.work_bits = ec.bits
                             rs.stack = ec.stack
@@ -201,17 +195,13 @@ export default function subset(in: Input): Output {
                                         .appendSliceAssumeCapacity(
                                             rs.state_bits
                                         )
-                                        .appendSliceAssumeCapacity(
-                                            work_slice
-                                        )
+                                        .appendSliceAssumeCapacity(work_slice)
                                     rs.accept =
                                         bigger_acc
                                         .appendSliceAssumeCapacity(
                                             rs.accept
                                         )
-                                        .appendAssumeCapacity(
-                                            ec.is_accept
-                                        )
+                                        .appendAssumeCapacity(ec.is_accept)
                                     rs.cap_states = next_cap
                                 } else {
                                     rs.state_bits =
@@ -219,9 +209,7 @@ export default function subset(in: Input): Output {
                                             work_slice
                                         )
                                     rs.accept =
-                                        rs.accept.appendAssumeCapacity(
-                                            ec.is_accept
-                                        )
+                                        rs.accept.appendAssumeCapacity(ec.is_accept)
                                 }
 
                                 rs.ht_buckets[probe.slot] = new_id.try_u32.or_zero
@@ -240,9 +228,7 @@ export default function subset(in: Input): Output {
                                 }
 
                                 rs.trans =
-                                    rs.trans.appendAssumeCapacity(
-                                        new_id.try_u16.or_zero
-                                    )
+                                    rs.trans.appendAssumeCapacity(new_id.try_u16.or_zero)
                             }
 
                             rs.work_bits = ec.bits
@@ -272,11 +258,7 @@ export default function subset(in: Input): Output {
         return null
     }
 
-    return {
-        trans: res.trans,
-        accept: res.accept,
-        num_states: res.num_states
-    }
+    return { trans: res.trans, accept: res.accept, num_states: res.num_states }
 }
 
 function seedStart(args: {
@@ -312,11 +294,7 @@ function seedStart(args: {
             s.sp += 1
             s.done = true
         },
-        return: s => {
-            bits: s.bits,
-            stack: s.stack,
-            sp: s.sp
-        }
+        return: s => { bits: s.bits, stack: s.stack, sp: s.sp }
     })
 }
 

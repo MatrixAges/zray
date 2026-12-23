@@ -27,11 +27,7 @@
         <Call fn="base" />
 
         <Return
-            value={{
-                ...$ctx.base,
-
-                pop: true
-            }}
+            value={{ ...$ctx.base, pop: true }}
         />
     </If>
 
@@ -43,12 +39,7 @@
         <If on={!$ctx.domain.valid}>
             <Call
                 fn="cases/diagnostic"
-                in={{
-                    coverage: $ctx.domain,
-                    failure: {
-                        duplicate: false
-                    }
-                }}
+                in={{ coverage: $ctx.domain, failure: { duplicate: false } }}
             />
 
             <Call fn="base" in={$in[1]} />
@@ -69,18 +60,12 @@
 
         <Call
             fn="@/rx/analysis/selection/scan_all"
-            in={[
-                $ctx.scan_start,
-                $ctx.read_selection.labels
-            ]}
+            in={[$ctx.scan_start, $ctx.read_selection.labels]}
         />
 
         <Call
             fn="cases/diagnostic"
-            in={{
-                coverage: $ctx.domain,
-                failure: $ctx.scan_all.failure
-            }}
+            in={{ coverage: $ctx.domain, failure: $ctx.scan_all.failure }}
         />
 
         <If on={$ctx.diagnostic.is_not_null}>
@@ -118,12 +103,7 @@
         <Call fn="base" />
 
         <Return
-            value={{
-                ...$ctx.base,
-
-                pop: true,
-                write: $ctx.publish_step
-            }}
+            value={{ ...$ctx.base, pop: true, write: $ctx.publish_step }}
         />
     </If>
 

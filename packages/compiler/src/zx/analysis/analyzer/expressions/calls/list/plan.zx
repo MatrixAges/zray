@@ -87,10 +87,7 @@ export default function (in: Input): Output {
     const push_like = kind == CollectionKind.Push || kind == CollectionKind.Append
 
     const hints: u32[] = match {
-        replacement => [
-            type_id_u64,
-            in.element
-        ],
+        replacement => [type_id_u64, in.element],
         last_nth => [type_id_u64],
         search => [in.element],
         same_storage => [in.list],
@@ -98,15 +95,8 @@ export default function (in: Input): Output {
         kind == CollectionKind.AppendSliceAssumeCapacity => [in.list],
         kind == CollectionKind.AssumeCapacitySlice => [type_id_u64],
         kind == CollectionKind.Concat => [text ? type_id_string : in.list],
-        kind == CollectionKind.Splice => [
-            type_id_u64,
-            type_id_u64,
-            in.list
-        ],
-        slice_range => [
-            type_id_u64,
-            type_id_u64
-        ],
+        kind == CollectionKind.Splice => [type_id_u64, type_id_u64, in.list],
+        slice_range => [type_id_u64, type_id_u64],
         _ => [],
     }
 

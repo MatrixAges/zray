@@ -5,10 +5,7 @@ import { operand_prefix } from "./const"
 
 import type { Value } from "./model"
 
-export type Input = {
-    value: Value,
-    guard?: u32
-}
+export type Input = { value: Value, guard?: u32 }
 
 export type Output = Value
 
@@ -18,10 +15,7 @@ export default function (in: Input): Output {
 
     const initializer = match {
         guard.is_not_null => undefinedValue(state.context),
-        _ => ({
-            state: state.context,
-            id: in.value.id
-        })
+        _ => ({ state: state.context, id: in.value.id })
     }
 
     const guarded = match {
@@ -57,11 +51,5 @@ export default function (in: Input): Output {
         value: saved.id
     })
 
-    return {
-        id: result.id,
-        state: {
-            ...state,
-            context: result.state
-        }
-    }
+    return { id: result.id, state: { ...state, context: result.state } }
 }

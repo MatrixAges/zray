@@ -5,10 +5,7 @@ import { commitFunctions } from "@/ast/builder/commit"
 import type { FunctionRows } from "ast_rows"
 import type { AstLog } from "./model"
 
-export type Input = {
-    log: AstLog,
-    rows: FunctionRows
-}
+export type Input = { log: AstLog, rows: FunctionRows }
 
 export type Output = AstLog
 
@@ -21,14 +18,7 @@ export default function (in: Input): Output {
 
     const decl_delta: u32 = integers.narrow(rows.tags.length)
 
-    const next_state = commitFunctions({
-        state: log.state,
-        functions: rows
-    })
+    const next_state = commitFunctions({ state: log.state, functions: rows })
 
-    return {
-        ...log,
-        state: next_state,
-        decl_count: log.decl_count + decl_delta
-    }
+    return { ...log, state: next_state, decl_count: log.decl_count + decl_delta }
 }

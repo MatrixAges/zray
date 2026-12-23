@@ -18,10 +18,7 @@
         <If on={$ctx.native_artifact.is_not_null}>
             <Call
                 fn="ops.resolvePath"
-                in={[
-                    $in.window.scope.owner,
-                    $ctx.native_artifact
-                ]}
+                in={[$in.window.scope.owner, $ctx.native_artifact]}
             />
 
             <Return
@@ -40,11 +37,7 @@
 
         <If on={$ctx.externals != Host.Admission.Valid}>
             <Return
-                value={{
-                    ...$in,
-                    phase: Scopes.Phase.Done,
-                    status: $ctx.externals
-                }}
+                value={{ ...$in, phase: Scopes.Phase.Done, status: $ctx.externals }}
             />
         </If>
 
@@ -54,19 +47,13 @@
                 phase: Scopes.Phase.Interfaces,
                 window: {
                     ...$in.window,
-                    scope: {
-                        ...$in.window.scope,
-                        compiled: $in.library.is_not_null
-                    }
+                    scope: { ...$in.window.scope, compiled: $in.library.is_not_null }
                 }
             }}
         />
     </If>
 
     <Return
-        value={{
-            ...$in,
-            phase: Scopes.Phase.Done
-        }}
+        value={{ ...$in, phase: Scopes.Phase.Done }}
     />
 </Module>

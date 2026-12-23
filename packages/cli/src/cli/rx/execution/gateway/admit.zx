@@ -2,10 +2,7 @@ import { build_mode } from "./const"
 
 import type { Settings as Input } from "@/compilation"
 
-export type Output = {
-    valid: bool,
-    diagnostic?: string
-}
+export type Output = { valid: bool, diagnostic?: string }
 
 export default function (in: Input): Output {
     const permitted = (
@@ -15,8 +12,5 @@ export default function (in: Input): Output {
         - and in.json_result
     )
 
-    return {
-        valid: permitted,
-        diagnostic: permitted ? null : build_mode
-    }
+    return { valid: permitted, diagnostic: permitted ? null : build_mode }
 }

@@ -6,31 +6,20 @@ import modules from "./registry.state"
 
 import type { Index } from "../core/bytes/index"
 
-export type Input = {
-    modules: {
-        index: Index
-    },
-    name: string
-}
+export type Input = { modules: { index: Index }, name: string }
 
 export type Output = bool
 
 export default function (in: Input): Output {
     const [_, set_modules] = useState(modules)
 
-    const claimed = claim({
-        index: in.modules.index,
-        key: in.name.bytes,
-        value: 0
-    })
+    const claimed = claim({ index: in.modules.index, key: in.name.bytes, value: 0 })
 
     if (claimed.previous.is_not_null) {
         return false
     }
 
-    set_modules({
-        index: claimed.index
-    })
+    set_modules({ index: claimed.index })
 
     return true
 }

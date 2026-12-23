@@ -3,20 +3,11 @@ import type { Probe } from "@/analysis/uniqueness/memo/encoding/body/model"
 import type { Step } from "@/analysis/uniqueness/replay/model"
 import type { Origin } from "../model"
 
-export type History = {
-    selection: Step,
-    states: ListColumn
-}
+export type History = { selection: Step, states: ListColumn }
 
-export type Cache = {
-    memo?: Probe,
-    history?: History,
-    recording: bool
-}
+export type Cache = { memo?: Probe, history?: History, recording: bool }
 
-export type ProbeInput = Cache.Omit("history") & {
-    following: bool
-}
+export type ProbeInput = Cache.Omit("history") & { following: bool }
 
 export type Found = {
     trace_row?: u64,
@@ -27,14 +18,9 @@ export type Found = {
     digest?: u8[]
 }
 
-export type Input = Cache & {
-    following_trace: bool
-}
+export type Input = Cache & { following_trace: bool }
 
-export type Record = {
-    trace: bool,
-    row: u64
-}
+export type Record = { trace: bool, row: u64 }
 
 export type Output = Found.Omit("trace_row") & {
     origin: Origin,

@@ -20,14 +20,14 @@ export default function (in: Input): Output {
     const position = checked.frames.lists.length - 1
     const frame = checked.frames.lists[position]
 
-    const lists = checked.frames.lists.with(position, {
-        ...frame,
-        index: frame.index + 1,
-        values: frame.values.push(checked.value).value
-    })
+    const lists = checked.frames.lists.with(
+        position,
+        {
+            ...frame,
+            index: frame.index + 1,
+            values: frame.values.push(checked.value).value
+        }
+    )
 
-    return next({
-        ...checked,
-        frames.lists: lists
-    })
+    return next({ ...checked, frames.lists: lists })
 }

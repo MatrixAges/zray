@@ -12,10 +12,7 @@ export default function (in: Input): Output {
     const first: u64 = in.source.types.first[id]
     const count: u64 = in.source.types.second[id]
 
-    const updated = loop({
-        state: in,
-        index: 0
-    }, {
+    const updated = loop({ state: in, index: 0 }, {
         while: current => current.index < count,
         next: current => {
             const position = first + current.index
@@ -36,14 +33,7 @@ export default function (in: Input): Output {
         value: invalid_union_tag.bytes
     })
 
-    const returned = result({
-        state: updated.tree.ast.statements,
-        value: invalid.id
-    })
+    const returned = result({ state: updated.tree.ast.statements, value: invalid.id })
 
-    return {
-        ...updated,
-        tree.ast.context: invalid.state,
-        tree.ast.statements: returned
-    }
+    return { ...updated, tree.ast.context: invalid.state, tree.ast.statements: returned }
 }

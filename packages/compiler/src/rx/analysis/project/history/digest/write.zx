@@ -4,10 +4,7 @@ import readReferencedBytes from "core/column_view/referenced_bytes"
 
 import type { Cache, DigestRow } from "./model"
 
-export type Input = {
-    cache: Cache,
-    path: string
-}
+export type Input = { cache: Cache, path: string }
 
 export type Output = DigestRow
 
@@ -23,17 +20,11 @@ export default function (in: Input): Output {
     }
 
     if (entry.is_zero) {
-        return {
-            present: false,
-            bytes: []
-        }
+        return { present: false, bytes: [] }
     }
 
     return {
         present: true,
-        bytes: readReferencedBytes({
-            column: cache.digests,
-            index: entry - 1
-        })
+        bytes: readReferencedBytes({ column: cache.digests, index: entry - 1 })
     }
 }

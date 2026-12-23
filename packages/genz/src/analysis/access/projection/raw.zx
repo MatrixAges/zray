@@ -27,10 +27,8 @@ export default function (in: Input): Output {
     const target = kind(in.storage.kinds[row])
 
     if (!in.nested) {
-        return query({
-            value: in.query,
-            property: Property.Represented
-        }) && (target == Kind.Object || target == Kind.Tuple)
+        return query({ value: in.query, property: Property.Represented }) &&
+            (target == Kind.Object || target == Kind.Tuple)
     }
 
     return target == Kind.List

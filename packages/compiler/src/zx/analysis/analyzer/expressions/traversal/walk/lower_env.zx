@@ -8,11 +8,7 @@ import type { Captures } from "@/zx/analysis/analyzer/collections/model"
 import type { Prepared } from "@/zx/analysis/analyzer/model"
 import type { WalkFrame } from "./state/model"
 
-export type Input = {
-    state: Prepared,
-    frame: WalkFrame,
-    captures: Captures
-}
+export type Input = { state: Prepared, frame: WalkFrame, captures: Captures }
 
 export type Output = {
     state: Prepared,
@@ -132,11 +128,7 @@ export default function (in: Input): Output {
         span
     })
 
-    const with_caps = loop({
-        state: built_lim.state,
-        items: built_lim.items,
-        idx: 0
-    }, {
+    const with_caps = loop({ state: built_lim.state, items: built_lim.items, idx: 0 }, {
         while: c => c.idx < captures.sources.length,
         next: c => {
             const rc = reference({
@@ -151,11 +143,7 @@ export default function (in: Input): Output {
         }
     })
 
-    const env_tuple = tuple({
-        state: with_caps.state,
-        values: with_caps.items,
-        span
-    })
+    const env_tuple = tuple({ state: with_caps.state, values: with_caps.items, span })
 
     const env_type =
         env_tuple.state.local.expressions.types[env_tuple.value]

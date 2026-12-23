@@ -152,6 +152,7 @@ test('standalone ZX/RX documentation examples match their expected check and lin
 
     let zxCount = 0
     let rxCount = 0
+    let matchCount = 0
     let rejected = 0
     let skipped = 0
     let syntaxOnly = 0
@@ -224,6 +225,16 @@ export default function (in: Input): Output {
             if (block.kind === 'zx') zxCount++
             else rxCount++
 
+            if (block.kind === 'zx' && /\bmatch\b/.test(block.code)) {
+                matchCount++
+
+                const semantic = runZxc(['lint', '--semantic', fileName], nestedDir)
+                if (!semantic.ok) report('lint', semantic.output)
+
+                const format = runZxc(['format', '--check', fileName], nestedDir)
+                if (!format.ok) report('format', format.output)
+            }
+
             if (!check.ok) report('check', check.output)
             if (!lint.ok) report('lint', lint.output)
         }
@@ -246,6 +257,7 @@ export default function (in: Input): Output {
     }
 
     assert.ok(zxCount >= 22, `expected at least 22 standalone ZX examples, got ${zxCount}`)
+    assert.ok(matchCount > 0, 'missing standalone ZX match examples')
     assert.ok(rxCount > 0, 'missing standalone RX examples')
     assert.ok(rejected >= 2, 'missing standalone negative examples')
 })

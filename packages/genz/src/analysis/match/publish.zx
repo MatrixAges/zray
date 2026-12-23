@@ -10,10 +10,7 @@ import type { Output as Emission } from "./model"
 
 export type Input = [EmitState, Emission]
 
-export type Output = {
-    emit: EmitState,
-    root: u32
-}
+export type Output = { emit: EmitState, root: u32 }
 
 export default function (in: Input): Output {
     const [emit, emission] = in
@@ -23,10 +20,7 @@ export default function (in: Input): Output {
         state: emit,
         publication: {
             expression: {
-                source: {
-                    ...emptyExpressions({}),
-                    ...nodes.pick("tags", "offsets")
-                },
+                source: { ...emptyExpressions({}), ...nodes.pick("tags", "offsets") },
                 forms: {
                     ...emptyForms({}),
                     ...nodes.omit(
@@ -52,8 +46,5 @@ export default function (in: Input): Output {
         }
     })
 
-    return {
-        emit: published.state,
-        root: emission.root
-    }
+    return { emit: published.state, root: emission.root }
 }

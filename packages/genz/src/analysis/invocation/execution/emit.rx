@@ -5,23 +5,12 @@
 
     <Call
         module="target"
-        in={{
-            ...$in.pick(
-                "emit",
-                "target",
-                "store"
-            ),
-            value: $in.argument.root
-        }}
+        in={{ ...$in.pick("emit", "target", "store"), value: $in.argument.root }}
     />
 
     <Call
         module="finish"
-        in={{
-            ...$in,
-            emit: $ctx.target.emit,
-            call: $ctx.target.pick("root", "span")
-        }}
+        in={{ ...$in, emit: $ctx.target.emit, call: $ctx.target.pick("root", "span") }}
     />
 
     <Return value={$ctx.finish} />

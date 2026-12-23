@@ -57,39 +57,41 @@ export type Input = {
     nil: u32
 }
 
-export type Output = {
-    ctx: Context,
-    fields: Fields,
-    ids: SingleIds
-}
+export type Output = { ctx: Context, fields: Fields, ids: SingleIds }
 
 export default function (in: Input): Output {
     const m0 = subscript({ state: in.ctx, target: in.map_arg, index: in.zero })
     const s_slot_id = identifier({ state: m0.state, name: "s_slot" })
 
-    const sa_arr = field(
-        {
-            state: s_slot_id.state,
-            target: in.self_id,
-            name: slice_arenas_field_name.bytes
-        }
-    )
+    const sa_arr = field({
+        state: s_slot_id.state,
+        target: in.self_id,
+        name: slice_arenas_field_name.bytes
+    })
 
-    const sa_at = subscript(
-        { state: sa_arr.state, target: sa_arr.id, index: s_slot_id.id }
-    )
+    const sa_at = subscript({
+        state: sa_arr.state,
+        target: sa_arr.id,
+        index: s_slot_id.id
+    })
 
-    const sa_regs = field(
-        { state: sa_at.state, target: sa_at.id, name: regions_name.bytes }
-    )
+    const sa_regs = field({
+        state: sa_at.state,
+        target: sa_at.id,
+        name: regions_name.bytes
+    })
 
-    const sa_act = field(
-        { state: sa_regs.state, target: sa_at.id, name: active_name.bytes }
-    )
+    const sa_act = field({
+        state: sa_regs.state,
+        target: sa_at.id,
+        name: active_name.bytes
+    })
 
-    const reg_at = subscript(
-        { state: sa_act.state, target: sa_regs.id, index: sa_act.id }
-    )
+    const reg_at = subscript({
+        state: sa_act.state,
+        target: sa_regs.id,
+        index: sa_act.id
+    })
 
     const reg_al = invoke({
         state: reg_at.state,
@@ -101,16 +103,16 @@ export default function (in: Input): Output {
     const sca_id = identifier({ state: reg_al.state, name: "slice_ca" })
     const sca_addr = address({ state: sca_id.state, value: sca_id.id })
 
-    const sca_bytes = field(
-        { state: sca_addr.state, target: sca_id.id, name: "bytes" }
-    )
+    const sca_bytes = field({ state: sca_addr.state, target: sca_id.id, name: "bytes" })
 
     const sdst_id = identifier({ state: sca_bytes.state, name: "slice_dst" })
     const f_start = in.field_base + integers.narrow(in.fields.name.length)
 
-    const ca_fields = appendFields(
-        { table: in.fields, names: ["child"], values: [reg_al.id] }
-    )
+    const ca_fields = appendFields({
+        table: in.fields,
+        names: ["child"],
+        values: [reg_al.id]
+    })
 
     const sca_obj = object({
         state: sdst_id.state,
@@ -119,9 +121,7 @@ export default function (in: Input): Output {
         count: 1
     })
 
-    const ca_fn = identifier(
-        { state: sca_obj.state, name: counting_alloc_fn_name.bytes }
-    )
+    const ca_fn = identifier({ state: sca_obj.state, name: counting_alloc_fn_name.bytes })
 
     const sca_call = call({
         state: ca_fn.state,
@@ -184,13 +184,11 @@ export default function (in: Input): Output {
         fallible: false
     }))
 
-    const sa_add_at = subscript(
-        {
-            state: ams_one.state,
-            target: in.slot_added_id,
-            index: s_slot_id.id
-        }
-    )
+    const sa_add_at = subscript({
+        state: ams_one.state,
+        target: in.slot_added_id,
+        index: s_slot_id.id
+    })
 
     return {
         ctx: sa_add_at.state,

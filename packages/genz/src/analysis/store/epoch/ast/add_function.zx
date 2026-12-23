@@ -38,10 +38,7 @@ export default function (in: Input): Output {
     const base_len = state.fields.comptime_parameter.length
     const flags = in.comptime_flags.or_empty
 
-    const comptime_params = loop({
-        arr: fields.comptime_parameter,
-        idx: 0
-    }, {
+    const comptime_params = loop({ arr: fields.comptime_parameter, idx: 0 }, {
         while: cur => cur.idx < flags.length,
         next: cur => {
             if (flags[cur.idx]) {
@@ -79,10 +76,7 @@ export default function (in: Input): Output {
     return {
         ...state,
         statements: body.state,
-        fields: {
-            ...fields,
-            comptime_parameter: comptime_params
-        },
+        fields: { ...fields, comptime_parameter: comptime_params },
         declarations: declared.state,
         roots: match {
             in.root => state.roots.push(decl_id).value,

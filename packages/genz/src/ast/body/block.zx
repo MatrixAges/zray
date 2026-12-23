@@ -4,10 +4,7 @@ import fresh from "../fresh"
 import type { Node } from "../context"
 import type { StateBody } from "./model"
 
-export type Input = {
-    state: StateBody,
-    value: u32
-}
+export type Input = { state: StateBody, value: u32 }
 
 export type Output = Node
 
@@ -15,16 +12,10 @@ export default function (in: Input): Output {
     const context = in.state.context
 
     if (in.state.body.tags.is_empty) {
-        return {
-            id: in.value,
-            state: context
-        }
+        return { id: in.value, state: context }
     }
 
-    const label = fresh({
-        serial: context.serial,
-        prefix: block_prefix
-    })
+    const label = fresh({ serial: context.serial, prefix: block_prefix })
 
     const first = context.statements.tags.length
 

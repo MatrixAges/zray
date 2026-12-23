@@ -5,19 +5,12 @@ import finishComponent from "./finish_component"
 
 import type { Components, Workspace } from "./model"
 
-export type Input = {
-    callees: u32[][],
-    state: Workspace
-}
+export type Input = { callees: u32[][], state: Workspace }
 
 export type Output = Components
 
 export default function (in: Input): Output {
-    const result = loop({
-        callees: in.callees,
-        state: in.state,
-        root: 0
-    }, {
+    const result = loop({ callees: in.callees, state: in.state, root: 0 }, {
         while: current =>
             current.root < current.callees.length ||
             current.state.frame_count.is_not_zero,
@@ -31,9 +24,7 @@ export default function (in: Input): Output {
                     current.state.ordinal += 1
                     current.state.on_stack[current.root] = true
                     current.state.stack[current.state.stack_count] =
-                        integers.narrow(
-                            current.root
-                        )
+                        integers.narrow(current.root)
                     current.state.starts[frame] = current.state.stack_count
                     current.state.stack_count += 1
                     current.state.nodes[frame] = integers.narrow(current.root)
@@ -89,10 +80,7 @@ export default function (in: Input): Output {
                     }
 
                     if (current.state.low[node] == current.state.order[node]) {
-                        current.state = finishComponent({
-                            state: current.state,
-                            start
-                        })
+                        current.state = finishComponent({ state: current.state, start })
                     }
                 }
             }

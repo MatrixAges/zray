@@ -3,10 +3,7 @@ import { Phase } from "./model"
 
 import type { State, Node, Field, Frame } from "./model"
 
-export type Input = {
-    start: u64,
-    depth: u64
-}
+export type Input = { start: u64, depth: u64 }
 
 export type Output = State
 
@@ -18,11 +15,7 @@ export default function (in: Input): Output {
     const scratch: u32[] = []
 
     return {
-        tree: {
-            nodes,
-            fields,
-            extra_data
-        },
+        tree: { nodes, fields, extra_data },
         frames,
         control: {
             phase: Phase.Start,
@@ -30,24 +23,15 @@ export default function (in: Input): Output {
             start: in.start,
             depth: in.depth,
             result: 0,
-            name: {
-                start: 0,
-                end: 0
-            },
-            member: {
-                start: 0,
-                end: 0
-            },
+            name: { start: 0, end: 0 },
+            member: { start: 0, end: 0 },
             qualifier_end: 0,
             pending_greater: false,
             token: {
                 kind: Kind.Eof,
                 word: Keyword.Root,
                 symbol: Symbol.None,
-                span: {
-                    start: 0,
-                    end: 0
-                },
+                span: { start: 0, end: 0 },
                 line_break: false,
                 dollar: false
             },

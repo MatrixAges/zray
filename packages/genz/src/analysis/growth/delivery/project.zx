@@ -8,24 +8,14 @@ import type { Continuation as Request } from "./execute_model"
 
 export type Input = [Request, bool]
 
-export type Output = {
-    emit: EmitState,
-    value: ConvertedValue
-}
+export type Output = { emit: EmitState, value: ConvertedValue }
 
 export default function (in: Input): Output {
     const [request, project] = in
     const { owner, value, type_id } = request.expression
 
     if (!project) {
-        return {
-            emit: request.emit,
-            value: {
-                root: value,
-                binding: 0,
-                body: 0
-            }
-        }
+        return { emit: request.emit, value: { root: value, binding: 0, body: 0 } }
     }
 
     const projected = convertStateValue({
@@ -34,10 +24,7 @@ export default function (in: Input): Output {
         value,
         mode: StateValueMode.ProjectOwnership,
         bind: false,
-        ownership: {
-            origin: owner,
-            slot: null
-        }
+        ownership: { origin: owner, slot: null }
     })
 
     const binding: u64 = match {

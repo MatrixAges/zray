@@ -20,11 +20,7 @@
     <Loop on={$in.row < $in.paths.length}>
         <Call
             module="external_step"
-            in={{
-                paths: $in.external,
-                prefix: $ctx.blake3Init,
-                row: 0
-            }}
+            in={{ paths: $in.external, prefix: $ctx.blake3Init, row: 0 }}
         />
     </Loop>
 
@@ -47,10 +43,7 @@
 
     <Call
         fn="append_path"
-        in={{
-            parent: $in.objects,
-            child: "state"
-        }}
+        in={{ parent: $in.objects, child: "state" }}
     />
 
     <Call fn="ops.read_file_optional" />
@@ -59,28 +52,18 @@
 
     <Call
         fn="ops.mkdir"
-        in={{
-            path: $in.objects,
-            recursive: true
-        }}
+        in={{ path: $in.objects, recursive: true }}
     />
 
     <Call
         fn="../request/object_paths"
-        in={{
-            objects: $in.objects,
-            count: $ctx.key_step.digests.length
-        }}
+        in={{ objects: $in.objects, count: $ctx.key_step.digests.length }}
     />
 
     <Loop on={$in.row < $in.paths.length}>
         <Call
             module="presence_step"
-            in={{
-                paths: $ctx.object_paths,
-                present: [],
-                row: 0
-            }}
+            in={{ paths: $ctx.object_paths, present: [], row: 0 }}
         />
     </Loop>
 
@@ -125,10 +108,7 @@
 
     <Call
         fn="../state/complete"
-        in={{
-            pending: $ctx.schedule.pending,
-            failures: $ctx.spawn_batch_sync
-        }}
+        in={{ pending: $ctx.schedule.pending, failures: $ctx.spawn_batch_sync }}
     />
 
     <Call

@@ -8,10 +8,7 @@ export default function (in: Input): Output {
 
     if (in.source.slice) {
         return {
-            state: {
-                context: in.context,
-                body: in.body
-            },
+            state: { context: in.context, body: in.body },
             fields: in.fields,
             root: in.root,
             serial: in.context.serial,
@@ -20,19 +17,10 @@ export default function (in: Input): Output {
         }
     }
 
-    const value = tuple({
-        state: in.context,
-        values: [
-            in.root,
-            in.source.unit
-        ]
-    })
+    const value = tuple({ state: in.context, values: [in.root, in.source.unit] })
 
     return {
-        state: {
-            context: value.state,
-            body: in.body
-        },
+        state: { context: value.state, body: in.body },
         fields: in.fields,
         root: value.id,
         serial: value.state.serial,

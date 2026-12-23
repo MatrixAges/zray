@@ -43,17 +43,10 @@ export type Input = {
     seal_call: u32?
 }
 
-export type Output = {
-    context: Context,
-    statements: Statements
-}
+export type Output = { context: Context, statements: Statements }
 
 export default function (in: Input): Output {
-    const phase1 = loop({
-        context: in.context,
-        statements: in.statements,
-        index: 0
-    }, {
+    const phase1 = loop({ context: in.context, statements: in.statements, index: 0 }, {
         while: cur => cur.index < in.count,
         next: cur => {
             const step = evacuatePhase1Slot({
@@ -84,25 +77,14 @@ export default function (in: Input): Output {
         state: phase1.context,
         target: in.root_field,
         path: ["store"],
-        arguments: [
-            in.next_root_id,
-            in.rel
-        ]
+        arguments: [in.next_root_id, in.rel]
     })
 
     const before_pub = prefixSeal({ stmts: phase1.statements, seal_call: in.seal_call })
 
-    const pub_eval = evaluate({
-        state: before_pub,
-        value: pub_store.id,
-        discard: false
-    })
+    const pub_eval = evaluate({ state: before_pub, value: pub_store.id, discard: false })
 
-    return loop({
-        context: pub_store.state,
-        statements: pub_eval,
-        index: 0
-    }, {
+    return loop({ context: pub_store.state, statements: pub_eval, index: 0 }, {
         while: cur => cur.index < in.count,
         next: cur => {
             const step = evacuatePhase2Slot({
@@ -119,22 +101,13 @@ export default function (in: Input): Output {
             cur.statements = step.statements
             cur.index += 1
         },
-        return: cur => ({
-            context: cur.context,
-            statements: cur.statements
-        })
+        return: cur => ({ context: cur.context, statements: cur.statements })
     })
 }
 
 function prefixSeal(args: { stmts: Statements, seal_call: u32? }): Statements {
     if (!args.seal_call.is_null) {
-        return evaluate(
-            {
-                state: args.stmts,
-                value: args.seal_call,
-                discard: false
-            }
-        )
+        return evaluate({ state: args.stmts, value: args.seal_call, discard: false })
     }
 
     return args.stmts
@@ -158,10 +131,7 @@ function evacuatePhase1Slot(req: {
     nil: u32
 }): Output {
     if (req.index < req.ref_kinds.length && !req.ref_kinds[req.index].is_zero) {
-        return {
-            context: req.context,
-            statements: req.statements
-        }
+        return { context: req.context, statements: req.statements }
     }
 
     const idx_lit = integer({ state: req.context, value: req.index })
@@ -175,10 +145,7 @@ function evacuatePhase1Slot(req: {
 
     const init_mod = identifier({
         state: match_slot.state,
-        name: name({
-            prefix: initial_prefix.bytes,
-            index: req.index
-        })
+        name: name({ prefix: initial_prefix.bytes, index: req.index })
     })
 
     const out_t = field({
@@ -193,10 +160,7 @@ function evacuatePhase1Slot(req: {
         arguments: [out_t.id]
     })
 
-    const slot_name = name({
-        prefix: store_prefix.bytes,
-        index: req.index
-    })
+    const slot_name = name({ prefix: store_prefix.bytes, index: req.index })
 
     const cur_ptr = field({
         state: sizeof_out.state,
@@ -204,10 +168,7 @@ function evacuatePhase1Slot(req: {
         name: slot_name
     })
 
-    const cur_val = dereference({
-        state: cur_ptr.state,
-        value: cur_ptr.id
-    })
+    const cur_val = dereference({ state: cur_ptr.state, value: cur_ptr.id })
 
     const prom_call = checked(call({
         state: cur_val.state,
@@ -237,9 +198,11 @@ function evacuatePhase1Slot(req: {
     const box_id = identifier({ state: box_call.state, name: "box_val" })
     const box_deref = dereference({ state: box_id.state, value: box_id.id })
 
-    const next_ptr = field(
-        { state: box_deref.state, target: req.next_root_id, name: slot_name }
-    )
+    const next_ptr = field({
+        state: box_deref.state,
+        target: req.next_root_id,
+        name: slot_name
+    })
 
     const sc = open(req.statements)
 
@@ -259,17 +222,8 @@ function evacuatePhase1Slot(req: {
         mutable: false
     })
 
-    const b_set = assignment({
-        state: b_box,
-        target: box_deref.id,
-        value: next_id.id
-    })
-
-    const b_ptr = assignment({
-        state: b_set,
-        target: next_ptr.id,
-        value: box_id.id
-    })
+    const b_set = assignment({ state: b_box, target: box_deref.id, value: next_id.id })
+    const b_ptr = assignment({ state: b_set, target: next_ptr.id, value: box_id.id })
 
     const b_sz = assignment({
         state: b_ptr,
@@ -279,10 +233,7 @@ function evacuatePhase1Slot(req: {
 
     return {
         context: next_ptr.state,
-        statements: branch({
-            scope: { ...sc, state: b_sz },
-            condition: match_slot.id
-        })
+        statements: branch({ scope: { ...sc, state: b_sz }, condition: match_slot.id })
     }
 }
 
@@ -296,10 +247,7 @@ function evacuatePhase2Slot(req: {
     next_root_id: u32
 }): Output {
     if (req.index < req.ref_kinds.length && !req.ref_kinds[req.index].is_zero) {
-        return {
-            context: req.context,
-            statements: req.statements
-        }
+        return { context: req.context, statements: req.statements }
     }
 
     const idx_lit = integer({ state: req.context, value: req.index })
@@ -314,19 +262,13 @@ function evacuatePhase2Slot(req: {
     const val_field = field({
         state: match_slot.state,
         target: req.self,
-        name: name({
-            prefix: value_prefix.bytes,
-            index: req.index
-        })
+        name: name({ prefix: value_prefix.bytes, index: req.index })
     })
 
     const nr_ptr = field({
         state: val_field.state,
         target: req.next_root_id,
-        name: name({
-            prefix: store_prefix.bytes,
-            index: req.index
-        })
+        name: name({ prefix: store_prefix.bytes, index: req.index })
     })
 
     const nr_deref = dereference({ state: nr_ptr.state, value: nr_ptr.id })

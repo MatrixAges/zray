@@ -1,19 +1,11 @@
 import type { ValidationInput } from "./model"
 
-export type Selection = {
-    root: u64
-}
+export type Selection = { root: u64 }
 
 export type Input = ValidationInput.Pick("offsets", "targets") &
-    Selection & {
-        order: u64[],
-        count: u64
-    }
+    Selection & { order: u64[], count: u64 }
 
-export type Output = {
-    marks: u32[],
-    reachable_count: u64
-}
+export type Output = { marks: u32[], reachable_count: u64 }
 
 export default function (in: Input): Output {
     const { offsets, targets, order } = in

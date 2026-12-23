@@ -10,9 +10,7 @@ import { Action } from "./model"
 import type { ResourceEntry } from "publication_host"
 import type { Decision as Output } from "./model"
 
-export type Input = {
-    entry: ResourceEntry
-}
+export type Input = { entry: ResourceEntry }
 
 export default function (in: Input): Output {
     const { entry } = in
@@ -29,20 +27,13 @@ export default function (in: Input): Output {
         })
 
         if (!valid) {
-            return {
-                action: Action.Invalid
-            }
+            return { action: Action.Invalid }
         }
 
-        return {
-            action: Action.Keep,
-            path: portable
-        }
+        return { action: Action.Keep, path: portable }
     }
 
     const skipped = entry.kind == ResourceKind.Directory || regular
 
-    return {
-        action: skipped ? Action.Skip : Action.Invalid
-    }
+    return { action: skipped ? Action.Skip : Action.Invalid }
 }

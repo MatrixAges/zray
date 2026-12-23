@@ -24,24 +24,15 @@ import type { State as Input, State as Output } from "./model"
 export default function (in: Input): Output {
     const input_type_node = path({
         state: in.tree.ast.context,
-        path: [
-            application_name,
-            input_type
-        ]
+        path: [application_name, input_type]
     })
 
     const output_type_node = path({
         state: input_type_node.state,
-        path: [
-            application_name,
-            output_type
-        ]
+        path: [application_name, output_type]
     })
 
-    const void_type_node = primitive({
-        state: output_type_node.state,
-        value: P.Void
-    })
+    const void_type_node = primitive({ state: output_type_node.state, value: P.Void })
 
     const supported = scalarSupported({
         state: {
@@ -68,25 +59,11 @@ export default function (in: Input): Output {
         right: void_type_node.id
     })
 
-    const plain = path({
-        state: empty_input.state,
-        path: [scalar_call]
-    })
+    const plain = path({ state: empty_input.state, path: [scalar_call] })
+    const empty = path({ state: plain.state, path: [scalar_call_void] })
 
-    const empty = path({
-        state: plain.state,
-        path: [scalar_call_void]
-    })
-
-    const plain_address = address({
-        state: empty.state,
-        value: plain.id
-    })
-
-    const empty_address = address({
-        state: plain_address.state,
-        value: empty.id
-    })
+    const plain_address = address({ state: empty.state, value: plain.id })
+    const empty_address = address({ state: plain_address.state, value: empty.id })
 
     const call_target = conditional({
         state: empty_address.state,
@@ -117,10 +94,7 @@ export default function (in: Input): Output {
 
     const result_scope = result_scope_opened.pick("parent_tags", "parent_offsets")
 
-    const result_function = path({
-        state: has_result.state,
-        path: [scalar_result_fn]
-    })
+    const result_function = path({ state: has_result.state, path: [scalar_result_fn] })
 
     const result_address = address({
         state: result_function.state,
@@ -139,27 +113,19 @@ export default function (in: Input): Output {
     })
 
     const result_guarded = branch({
-        scope: {
-            ...result_scope,
-            state: result_exported.tree.ast.statements
-        },
+        scope: { ...result_scope, state: result_exported.tree.ast.statements },
         condition: has_result.id
     })
 
     const scalar_guarded = branch({
-        scope: {
-            ...body,
-            state: result_guarded
-        },
+        scope: { ...body, state: result_guarded },
         condition: supported.id
     })
 
     const exports_scope_body = close(scalar_guarded)
 
     const [comptime_scope_start, scope_off] =
-        result_exported.declarations.comptime_scope_start.append(
-            exports_scope_body.first
-        )
+        result_exported.declarations.comptime_scope_start.append(exports_scope_body.first)
 
     const exports_scope_extra = {
         ...result_exported.declarations,

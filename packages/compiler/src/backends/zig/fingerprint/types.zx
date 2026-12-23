@@ -7,12 +7,5 @@ import type { TypePrefix as Input } from "./model"
 export type Output = u8[]
 
 export default function (in: Input): Output {
-    return bytes.join(
-        "",
-        [
-            bytes.encodeU64Le(in.key_count),
-            in.keys,
-            strings(in.names)
-        ]
-    )
+    return bytes.join("", [bytes.encodeU64Le(in.key_count), in.keys, strings(in.names)])
 }

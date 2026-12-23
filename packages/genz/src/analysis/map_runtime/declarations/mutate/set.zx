@@ -21,15 +21,9 @@ export default function (in: Input): Output {
     const { env } = ids
     const { symbols } = env.state
 
-    const hit = setHit({
-        env,
-        val_id: ids.val_id
-    })
+    const hit = setHit({ env, val_id: ids.val_id })
 
-    const hit_env = {
-        ...env,
-        state: hit.state
-    }
+    const hit_env = { ...env, state: hit.state }
 
     const excl = setExcl({
         env: hit_env,
@@ -42,10 +36,7 @@ export default function (in: Input): Output {
         init_idx: ids.init_idx
     })
 
-    const excl_env = {
-        ...hit_env,
-        state: excl.state
-    }
+    const excl_env = { ...hit_env, state: excl.state }
 
     const rehash = setRehash({
         env: excl_env,
@@ -58,10 +49,7 @@ export default function (in: Input): Output {
     })
 
     const ins = setInsert({
-        env: {
-            ...excl_env,
-            state: rehash.state
-        },
+        env: { ...excl_env, state: rehash.state },
         h_id: ids.h_id,
         new_len_id: ids.new_len_id,
         new_mask_id: ids.new_mask_id,
@@ -73,16 +61,9 @@ export default function (in: Input): Output {
         new_slots_id: ids.new_slots_id
     })
 
-    const plan = setPlan({
-        ids,
-        state: ins.state
-    })
+    const plan = setPlan({ ids, state: ins.state })
 
-    const alloc = setAlloc({
-        ids,
-        state: plan.state,
-        final_ret_obj: ins.final_ret_obj
-    })
+    const alloc = setAlloc({ ids, state: plan.state, final_ret_obj: ins.final_ret_obj })
 
     const body = setBody({
         ids,
@@ -107,27 +88,11 @@ export default function (in: Input): Output {
         state: body.state,
         name: "set",
         params: [
-            {
-                name: "self",
-                value: symbols.this_type
-            },
-            {
-                name: "allocator",
-                value: env.alloc_type
-            },
-            {
-                name: "key",
-                value: symbols.k
-            },
-            {
-                name: "val",
-                value: symbols.v
-            },
-            {
-                name: "exclusive",
-                value: symbols.bool_prim,
-                comptime_parameter: true
-            }
+            { name: "self", value: symbols.this_type },
+            { name: "allocator", value: env.alloc_type },
+            { name: "key", value: symbols.k },
+            { name: "val", value: symbols.v },
+            { name: "exclusive", value: symbols.bool_prim, comptime_parameter: true }
         ],
         return_type: env.ret_type,
         body_start: body.body_start,

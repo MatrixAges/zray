@@ -86,17 +86,10 @@ function fail(message: string): Output {
     }
 }
 
-function findRootInDef(
-    roots: RootInfo[],
-    def_idx: u64,
-    member: string?
-): RootInfo? {
+function findRootInDef(roots: RootInfo[], def_idx: u64, member: string?): RootInfo? {
     const empty_root: RootInfo? = null
 
-    return loop({
-        pos: 0,
-        found: empty_root
-    }, {
+    return loop({ pos: 0, found: empty_root }, {
         while: c => c.pos < roots.length && c.found.is_null,
         next: c => {
             const rt = roots[c.pos]
@@ -122,11 +115,7 @@ function findRootInDef(
 function findUniqueRootByExport(roots: RootInfo[], name: string): RootInfo? {
     const empty_root: RootInfo? = null
 
-    return loop({
-        pos: 0,
-        found: empty_root,
-        ambiguous: false
-    }, {
+    return loop({ pos: 0, found: empty_root, ambiguous: false }, {
         while: c => c.pos < roots.length && !c.ambiguous,
         next: c => {
             const rt = roots[c.pos]

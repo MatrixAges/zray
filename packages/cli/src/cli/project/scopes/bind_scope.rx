@@ -9,20 +9,13 @@
 
         <If on={$ctx.modules.status != Host.Admission.Valid}>
             <Return
-                value={{
-                    ...$in,
-                    phase: Scopes.Phase.Done,
-                    status: $ctx.modules.status
-                }}
+                value={{ ...$in, phase: Scopes.Phase.Done, status: $ctx.modules.status }}
             />
         </If>
 
         <Call
             fn="resolve_names"
-            in={{
-                window: $in.window,
-                modules: $in.manifest.native_modules
-            }}
+            in={{ window: $in.window, modules: $in.manifest.native_modules }}
         />
 
         <Loop
@@ -51,20 +44,13 @@
 
         <If on={$ctx.bind_row.status != Host.Admission.Valid}>
             <Return
-                value={{
-                    ...$in,
-                    phase: Scopes.Phase.Done,
-                    status: $ctx.bind_row.status
-                }}
+                value={{ ...$in, phase: Scopes.Phase.Done, status: $ctx.bind_row.status }}
             />
         </If>
 
         <Call
             module="publish"
-            in={{
-                declarations: $in.interfaces,
-                resolved: $ctx.bind_row.resolved
-            }}
+            in={{ declarations: $in.interfaces, resolved: $ctx.bind_row.resolved }}
         />
 
         <Call fn="declaration_specifiers" in={$in.manifest} />
@@ -88,9 +74,6 @@
     </If>
 
     <Return
-        value={{
-            ...$in,
-            phase: Scopes.Phase.Done
-        }}
+        value={{ ...$in, phase: Scopes.Phase.Done }}
     />
 </Module>

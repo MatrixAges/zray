@@ -38,17 +38,10 @@ export default function (in: Input): Output {
 
     if (has_tail_expr) {
         if (node.first.is_zero) {
-            return {
-                work: in.work
-            }
+            return { work: in.work }
         }
 
-        return {
-            work: in.work.push({
-                ...expression,
-                row: node.first - 1
-            }).value
-        }
+        return { work: in.work.push({ ...expression, row: node.first - 1 }).value }
     }
 
     if (node.kind == StatementKind.Branch) {
@@ -66,11 +59,7 @@ export default function (in: Input): Output {
         if (message.is_not_null) {
             return {
                 work: in.work,
-                issue: {
-                    span: condition.span,
-                    naming: false,
-                    message
-                }
+                issue: { span: condition.span, naming: false, message }
             }
         }
 
@@ -95,10 +84,7 @@ export default function (in: Input): Output {
     if (node.kind == StatementKind.Switch) {
         const start = node.head
 
-        const work = loop({
-            work: in.work,
-            remaining: node.count
-        }, {
+        const work = loop({ work: in.work, remaining: node.count }, {
             while: state => state.remaining.is_not_zero,
             next: state => {
                 state.remaining -= 1
@@ -123,19 +109,13 @@ export default function (in: Input): Output {
             return: state => state.work
         })
 
-        return {
-            work: work.push(expression).value
-        }
+        return { work: work.push(expression).value }
     }
 
     if (node.kind == StatementKind.Constant) {
         return {
             work: in.work.push(expression).value,
-            issue: binding({
-                source: in.source,
-                span: node.name,
-                kind: NameKind.Value
-            })
+            issue: binding({ source: in.source, span: node.name, kind: NameKind.Value })
         }
     }
 
@@ -154,10 +134,7 @@ export default function (in: Input): Output {
 
         const start = node.head
 
-        const names = loop({
-            remaining: node.count,
-            work
-        }, {
+        const names = loop({ remaining: node.count, work }, {
             while: state => state.remaining.is_not_zero,
             next: state => {
                 state.remaining -= 1
@@ -170,23 +147,16 @@ export default function (in: Input): Output {
             return: state => state.work
         })
 
-        return {
-            work: names
-        }
+        return { work: names }
     }
 
     const two = node.kind == StatementKind.StateUpdate ||
         node.kind == StatementKind.StoreSet
 
     const work = match {
-        two => in.work.push({
-            ...expression,
-            row: node.second
-        }).value,
+        two => in.work.push({ ...expression, row: node.second }).value,
         _ => in.work
     }
 
-    return {
-        work: work.push(expression).value
-    }
+    return { work: work.push(expression).value }
 }

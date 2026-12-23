@@ -15,10 +15,7 @@
 
     <If on={$ctx.init_switch.match_outcome.is_not_null}>
         <Return
-            value={{
-                ...$ctx.init_switch.match_outcome,
-                emit: $in.source.emit
-            }}
+            value={{ ...$ctx.init_switch.match_outcome, emit: $in.source.emit }}
         />
     </If>
 
@@ -26,10 +23,7 @@
         <Loop on={$in.running}>
             <Call
                 module="lower_switch_step"
-                in={{
-                    ...$ctx.init_switch.cursor,
-                    emit: $in.source.emit
-                }}
+                in={{ ...$ctx.init_switch.cursor, emit: $in.source.emit }}
             />
         </Loop>
 
@@ -53,10 +47,7 @@
 
         <Else>
             <Return
-                value={{
-                    ...$ctx.init_switch.fallback,
-                    emit: $in.source.emit
-                }}
+                value={{ ...$ctx.init_switch.fallback, emit: $in.source.emit }}
             />
         </Else>
     </If>

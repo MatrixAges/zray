@@ -15,10 +15,7 @@ export default function (in: Input): Output {
     const empty_errs: u8[][] = []
     const src_errs: string[] = errs.or_empty
 
-    const converted_errs = loop({
-        items: empty_errs,
-        pos: 0
-    }, {
+    const converted_errs = loop({ items: empty_errs, pos: 0 }, {
         while: x => x.pos < src_errs.length,
         next: x => {
             x.items = x.items.push(src_errs[x.pos].bytes).value
@@ -48,10 +45,7 @@ export default function (in: Input): Output {
         id: res.id,
         state: {
             ...s,
-            extra: {
-                ...s.extra,
-                ...res.table.omit("tags", "offsets")
-            },
+            extra: { ...s.extra, ...res.table.omit("tags", "offsets") },
             context.expressions: {
                 ...s.context.expressions,
                 ...res.table.pick("tags", "offsets")

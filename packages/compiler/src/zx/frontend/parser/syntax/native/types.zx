@@ -7,16 +7,9 @@ import type { Span } from "@/zx/frontend/lexer"
 import type { TypeTree } from "../../types"
 import type { Name } from "./names"
 
-export type Input = {
-    source: string,
-    types: TypeTree
-}
+export type Input = { source: string, types: TypeTree }
 
-export type Field = {
-    name: Name,
-    value: u64,
-    alignment: u32
-}
+export type Field = { name: Name, value: u64, alignment: u32 }
 
 export enum Kind {
     named,
@@ -35,21 +28,9 @@ export type Row = {
     named?: Name,
     optional?: u64,
     list?: u64,
-    application?: {
-        name: Name,
-        argument: u64,
-        arguments: u64[]
-    },
-    intersection?: {
-        left: u64,
-        right: u64,
-        span: Span
-    },
-    selection?: {
-        name: Name,
-        base: u64,
-        keys: Name[]
-    },
+    application?: { name: Name, argument: u64, arguments: u64[] },
+    intersection?: { left: u64, right: u64, span: Span },
+    selection?: { name: Name, base: u64, keys: Name[] },
     object?: Field[],
     tuple?: u64[]
 }
@@ -81,11 +62,7 @@ export default function (in: Input): Output {
                     state.fields = state.fields.push({
                         name: {
                             span,
-                            text: encoding.sliceBytes(
-                                source,
-                                span.start,
-                                span.end
-                            )
+                            text: encoding.sliceBytes(source, span.start, span.end)
                         },
                         value: field.value,
                         alignment: decodeAlignment(
@@ -99,11 +76,7 @@ export default function (in: Input): Output {
 
                     state.keys = state.keys.push({
                         span,
-                        text: encoding.sliceBytes(
-                            source,
-                            span.start,
-                            span.end
-                        )
+                        text: encoding.sliceBytes(source, span.start, span.end)
                     }).value
                 } else {
                     state.items = state.items.push(target).value
@@ -120,18 +93,9 @@ export default function (in: Input): Output {
         }
 
         const row: Row = match node.kind {
-            TypeKind.Named => {
-                kind: Kind.named,
-                named: name
-            },
-            TypeKind.Optional => {
-                kind: Kind.optional,
-                optional: node.child
-            },
-            TypeKind.List => {
-                kind: Kind.list,
-                list: node.child
-            },
+            TypeKind.Named => { kind: Kind.named, named: name },
+            TypeKind.Optional => { kind: Kind.optional, optional: node.child },
+            TypeKind.List => { kind: Kind.list, list: node.child },
             TypeKind.Application => {
                 kind: Kind.application,
                 application: {
@@ -146,31 +110,15 @@ export default function (in: Input): Output {
             },
             TypeKind.Intersection => {
                 kind: Kind.intersection,
-                intersection: {
-                    left: node.child,
-                    right: node.head,
-                    span
-                }
+                intersection: { left: node.child, right: node.head, span }
             },
             TypeKind.Selection => {
                 kind: Kind.selection,
-                selection: {
-                    name,
-                    base: node.child,
-                    keys: parts.keys
-                }
+                selection: { name, base: node.child, keys: parts.keys }
             },
-            TypeKind.Object => {
-                kind: Kind.object,
-                object: parts.fields
-            },
-            TypeKind.Tuple => {
-                kind: Kind.tuple,
-                tuple: parts.items
-            },
-            _ => {
-                kind: Kind.group
-            }
+            TypeKind.Object => { kind: Kind.object, object: parts.fields },
+            TypeKind.Tuple => { kind: Kind.tuple, tuple: parts.items },
+            _ => { kind: Kind.group }
         }
 
         return row
@@ -192,11 +140,7 @@ function decodeAlignment(source: string, kw: Span, val: Span): u32 {
         return 536870913
     }
 
-    const parsed = loop({
-        pos: 0,
-        value: 0,
-        ok: true
-    }, {
+    const parsed = loop({ pos: 0, value: 0, ok: true }, {
         while: cur => cur.ok && cur.pos < digits.length,
         next: cur => {
             const ch = digits[cur.pos]

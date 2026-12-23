@@ -61,11 +61,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const start = runStart({
-        kinds: rows.statement_kinds,
-        first,
-        cursor: local.cursor
-    })
+    const start = runStart({ kinds: rows.statement_kinds, first, cursor: local.cursor })
 
     if (start < local.cursor) {
         return {
@@ -111,15 +107,8 @@ export default function (in: Input): Output {
     }
 }
 
-function runStart(req: {
-    kinds: StatementKind[],
-    first: u64,
-    cursor: u64
-}): u64 {
-    return loop({
-        cursor: req.cursor,
-        stop: false
-    }, {
+function runStart(req: { kinds: StatementKind[], first: u64, cursor: u64 }): u64 {
+    return loop({ cursor: req.cursor, stop: false }, {
         while: state => !state.stop && state.cursor > req.first,
         next: state => {
             const kind = req.kinds[state.cursor - 1]

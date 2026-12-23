@@ -11,10 +11,7 @@ import parseSlice from "./parse_slice"
 import type { Diagnostic, Span, Token } from "@/zx/frontend/lexer"
 import type { Cursor } from "./model"
 
-export type Input = {
-    cursor: Cursor,
-    tok: Token
-}
+export type Input = { cursor: Cursor, tok: Token }
 
 export type Output = Cursor
 
@@ -47,8 +44,9 @@ export default function (in: Input): Output {
     const source = cur.prepared.source
     const next_bytes = source.slice(next.span.start, next.span.end)
 
-    const is_context = cur.context_callees.some(item =>
-        bytes.equals(source.slice(item.start, item.end), next_bytes)
+    const is_context = cur.context_callees.some(
+        item =>
+            bytes.equals(source.slice(item.start, item.end), next_bytes)
     ) || bytes.equals(next_bytes, "createContext")
 
     if (is_context) {
@@ -77,8 +75,9 @@ export default function (in: Input): Output {
         }
     }
 
-    const is_root = cur.root_callees.some(item =>
-        bytes.equals(source.slice(item.start, item.end), next_bytes)
+    const is_root = cur.root_callees.some(
+        item =>
+            bytes.equals(source.slice(item.start, item.end), next_bytes)
     ) || bytes.equals(next_bytes, "configureState")
 
     if (is_root) {
@@ -104,8 +103,9 @@ export default function (in: Input): Output {
         }
     }
 
-    const is_ref = cur.ref_callees.some(item =>
-        bytes.equals(source.slice(item.start, item.end), next_bytes)
+    const is_ref = cur.ref_callees.some(
+        item =>
+            bytes.equals(source.slice(item.start, item.end), next_bytes)
     ) || bytes.equals(next_bytes, "createRef")
 
     if (is_ref) {
@@ -134,8 +134,9 @@ export default function (in: Input): Output {
         }
     }
 
-    const is_listener = cur.listener_callees.some(item =>
-        bytes.equals(source.slice(item.start, item.end), next_bytes)
+    const is_listener = cur.listener_callees.some(
+        item =>
+            bytes.equals(source.slice(item.start, item.end), next_bytes)
     ) || bytes.equals(next_bytes, "createListener")
 
     if (is_listener) {
@@ -205,8 +206,5 @@ function tokenAt(tokens: Token[], index: u64): Token {
 }
 
 function fail(cur: Cursor, diag: Diagnostic): Output {
-    return {
-        ...cur,
-        diagnostic: diag
-    }
+    return { ...cur, diagnostic: diag }
 }

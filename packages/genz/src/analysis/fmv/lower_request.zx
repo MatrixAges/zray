@@ -91,10 +91,7 @@ export default function (in: Input): Output {
     }
 
     if (prior.is_null) {
-        return {
-            emit,
-            request: StmtRequest.Start(start)
-        }
+        return { emit, request: StmtRequest.Start(start) }
     }
 
     const request = match prior {
@@ -148,8 +145,5 @@ export default function (in: Input): Output {
         StmtOutcome.Result(_) => StmtRequest.Start(start)
     }
 
-    return {
-        emit,
-        request
-    }
+    return { emit, request }
 }

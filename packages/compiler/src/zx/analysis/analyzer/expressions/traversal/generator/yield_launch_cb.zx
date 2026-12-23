@@ -38,23 +38,14 @@ export default function (in: Input): Output {
     }
 
     const work_cb = match c_mod.is_not_null {
-        true => switchModule({
-            work: in.work,
-            target: c_mod
-        }),
+        true => switchModule({ work: in.work, target: c_mod }),
         _ => in.work
     }
 
-    const entered_cons = enterConsumer({
-        local: work_cb.state.local,
-        frame: gframe
-    })
+    const entered_cons = enterConsumer({ local: work_cb.state.local, frame: gframe })
 
     const entered_cb = callbackEnter({
-        state: {
-            ...work_cb.state,
-            local: entered_cons.local
-        },
+        state: { ...work_cb.state, local: entered_cons.local },
         source: work_cb.source,
         node: in.cb_node,
         types: in.param_types
@@ -74,10 +65,7 @@ export default function (in: Input): Output {
         }
 
         if (active_mod.is_not_null) {
-            return switchModule({
-                work: err_work,
-                target: active_mod
-            })
+            return switchModule({ work: err_work, target: active_mod })
         }
 
         return err_work
@@ -89,19 +77,13 @@ export default function (in: Input): Output {
         ...ywork,
         in_terminal: in.in_terminal,
         has_saved_consumer: true,
-        saved_consumer: {
-            ...entered_cons.saved,
-            saved_module: active_mod
-        },
+        saved_consumer: { ...entered_cons.saved, saved_module: active_mod },
         callback_frame: entered_cb.frame,
         callback_params: entered_cb.parameters,
         callback_span: cb_span
     }
 
-    const g_busy = {
-        ...gframe,
-        in_consumer: true
-    }
+    const g_busy = { ...gframe, in_consumer: true }
 
     return {
         ...work_cb,

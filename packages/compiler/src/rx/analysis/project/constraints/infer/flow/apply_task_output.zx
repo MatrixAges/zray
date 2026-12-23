@@ -10,10 +10,7 @@ export type Output = FlowState
 export default function (in: Input): Output {
     const [flow, bind] = in
 
-    const bindings = truncateBindings([
-        flow.bindings,
-        bind.bindings
-    ])
+    const bindings = truncateBindings([flow.bindings, bind.bindings])
 
     const req = bind.request
 
@@ -26,8 +23,5 @@ export default function (in: Input): Output {
         }
     }
 
-    return {
-        ...flow,
-        bindings
-    }
+    return { ...flow, bindings }
 }

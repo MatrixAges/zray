@@ -10,10 +10,7 @@ import { Phase } from "./model"
 import type { Token } from "../../lexer"
 import type { State } from "./model"
 
-export type Input = {
-    state: State,
-    token: Token
-}
+export type Input = { state: State, token: Token }
 
 export type Output = State
 
@@ -25,16 +22,10 @@ export default function (in: Input): Output {
     if (in.state.control.index < in.state.control.start) {
         const index = in.state.control.index + 1
 
-        return {
-            ...in.state,
-            control.index: index
-        }
+        return { ...in.state, control.index: index }
     }
 
-    const state = {
-        ...in.state,
-        control.token: in.token
-    }
+    const state = { ...in.state, control.token: in.token }
 
     const phase = state.control.phase
 
@@ -63,11 +54,7 @@ export default function (in: Input): Output {
     )
 
     if (condition) {
-        return {
-            ...state,
-            control.type_only: true,
-            control.index: index
-        }
+        return { ...state, control.type_only: true, control.index: index }
     }
 
     const condition_2 = (
@@ -113,11 +100,7 @@ export default function (in: Input): Output {
     )
 
     if (condition_5) {
-        return fail({
-            state,
-            span,
-            message: default_alias
-        })
+        return fail({ state, span, message: default_alias })
     }
 
     if (phase == Phase.Binding && symbol == Symbol.OpenBrace) {
@@ -136,11 +119,7 @@ export default function (in: Input): Output {
     )
 
     if (condition_6) {
-        return {
-            ...state,
-            control.phase: Phase.From,
-            control.index: index
-        }
+        return { ...state, control.phase: Phase.From, control.index: index }
     }
 
     if (phase == Phase.Binding || phase == Phase.Name) {
@@ -149,42 +128,22 @@ export default function (in: Input): Output {
 
     if (phase == Phase.Separator) {
         if (symbol != Symbol.Comma) {
-            return fail({
-                state,
-                span,
-                message: "expected }"
-            })
+            return fail({ state, span, message: "expected }" })
         }
 
-        return {
-            ...state,
-            control.phase: Phase.Name,
-            control.index: index
-        }
+        return { ...state, control.phase: Phase.Name, control.index: index }
     }
 
     if (phase == Phase.From) {
         if (word != Keyword.From) {
-            return fail({
-                state,
-                span,
-                message: "expected from"
-            })
+            return fail({ state, span, message: "expected from" })
         }
 
-        return {
-            ...state,
-            control.phase: Phase.Path,
-            control.index: index
-        }
+        return { ...state, control.phase: Phase.Path, control.index: index }
     }
 
     if (kind != Kind.String) {
-        return fail({
-            state,
-            span,
-            message: "import path must be a string literal"
-        })
+        return fail({ state, span, message: "import path must be a string literal" })
     }
 
     return {

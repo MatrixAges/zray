@@ -10,10 +10,7 @@ import pairState from "./pair_state"
 import type { Frame } from "@/zx/analysis/analyzer/statements/scopes"
 import type { Work } from "../model"
 
-export type Input = {
-    work: Work,
-    action: Action
-}
+export type Input = { work: Work, action: Action }
 
 export type Output = Work
 
@@ -35,10 +32,7 @@ export default function (in: Input): Output {
             truth: true
         })
 
-        const local = {
-            ...work.state.local,
-            refinement: refinement
-        }
+        const local = { ...work.state.local, refinement: refinement }
 
         const yes_expected: u32? = match {
             parent_frame.value_block && statement.third.is_not_zero =>
@@ -57,11 +51,10 @@ export default function (in: Input): Output {
             expected: yes_expected
         })
 
-        const branches = work.frames.branches.with(position, {
-            ...frame,
-            condition: work.value,
-            mark: before
-        })
+        const branches = work.frames.branches.with(
+            position,
+            { ...frame, condition: work.value, mark: before }
+        )
 
         return {
             ...work,
@@ -116,10 +109,7 @@ export default function (in: Input): Output {
                 mark: frame.mark
             })
 
-            const restored = {
-                ...work.state.local.refinement,
-                facts: facts
-            }
+            const restored = { ...work.state.local.refinement, facts: facts }
 
             const refinement = assume({
                 state: restored,
@@ -128,15 +118,12 @@ export default function (in: Input): Output {
                 truth: false
             })
 
-            const state = {
-                ...work.state,
-                local.refinement: refinement
-            }
+            const state = { ...work.state, local.refinement: refinement }
 
-            const branches = work.frames.branches.with(position, {
-                ...frame,
-                yes: work.value
-            })
+            const branches = work.frames.branches.with(
+                position,
+                { ...frame, yes: work.value }
+            )
 
             const frames = {
                 ...work.frames,
@@ -165,10 +152,10 @@ export default function (in: Input): Output {
                 }
 
                 const next_frames = work.scopes.frames
-                    .with(parent_pos, {
-                        ...parent_frame,
-                        next: parent_frame.statements.length
-                    })
+                    .with(
+                        parent_pos,
+                        { ...parent_frame, next: parent_frame.statements.length }
+                    )
                     .push(rest_frame).value
 
                 return {
@@ -200,10 +187,7 @@ export default function (in: Input): Output {
             mark: frame.mark
         })
 
-        const restored = {
-            ...work.state.local.refinement,
-            facts: facts
-        }
+        const restored = { ...work.state.local.refinement, facts: facts }
 
         const refinement = assume({
             state: restored,
@@ -212,15 +196,12 @@ export default function (in: Input): Output {
             truth: false
         })
 
-        const state = {
-            ...work.state,
-            local.refinement: refinement
-        }
+        const state = { ...work.state, local.refinement: refinement }
 
-        const branches = work.frames.branches.with(position, {
-            ...frame,
-            yes: work.value
-        })
+        const branches = work.frames.branches.with(
+            position,
+            { ...frame, yes: work.value }
+        )
 
         const frames = {
             ...work.frames,
@@ -254,13 +235,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const facts = restore({
-        facts: work.state.local.refinement.facts,
-        mark: frame.mark
-    })
+    const facts = restore({ facts: work.state.local.refinement.facts, mark: frame.mark })
 
-    return branchFinish({
-        ...work,
-        state.local.refinement.facts: facts
-    })
+    return branchFinish({ ...work, state.local.refinement.facts: facts })
 }

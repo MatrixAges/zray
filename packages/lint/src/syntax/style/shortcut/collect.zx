@@ -35,10 +35,7 @@ export default function (in: Input): Output {
         _ => []
     }
 
-    const with_contracts = loop({
-        remaining: contracts.length,
-        work: start
-    }, {
+    const with_contracts = loop({ remaining: contracts.length, work: start }, {
         while: state => state.remaining.is_not_zero,
         next: state => {
             state.remaining -= 1
@@ -55,10 +52,7 @@ export default function (in: Input): Output {
 
     const visits = match {
         header.is_null => with_contracts,
-        _ => loop({
-            remaining: header.private_functions.length,
-            work: with_contracts
-        }, {
+        _ => loop({ remaining: header.private_functions.length, work: with_contracts }, {
             while: state => state.remaining.is_not_zero,
             next: state => {
                 state.remaining -= 1
@@ -76,10 +70,7 @@ export default function (in: Input): Output {
 
     const issues: ShortcutIssue[] = []
 
-    return loop({
-        work: visits,
-        issues
-    }, {
+    return loop({ work: visits, issues }, {
         while: state => state.work.is_not_empty,
         next: state => {
             const [next_work, visit] = state.work.pop()
@@ -122,11 +113,7 @@ export default function (in: Input): Output {
                         kind: Kind.Expression
                     }).value
                 } else {
-                    const checked = checkNode({
-                        body,
-                        source,
-                        row: visit.row
-                    })
+                    const checked = checkNode({ body, source, row: visit.row })
 
                     if (checked.issue.is_not_null) {
                         state.issues = state.issues.push(checked.issue).value

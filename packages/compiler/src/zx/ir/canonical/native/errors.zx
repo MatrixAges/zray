@@ -5,11 +5,7 @@ export type Input = string[]
 export type Output = bool
 
 export default function (in: Input): Output {
-    return loop({
-        names: in,
-        index: 0,
-        valid: true
-    }, {
+    return loop({ names: in, index: 0, valid: true }, {
         while: current => current.valid && current.index < current.names.length,
         next: current => {
             const name = current.names[current.index]
@@ -27,10 +23,7 @@ export default function (in: Input): Output {
                 }
             })
 
-            current.valid = check({
-                name,
-                kind: NameKind.TypeDecl
-            }) && !previous.found
+            current.valid = check({ name, kind: NameKind.TypeDecl }) && !previous.found
             current.index += 1
         },
         return: state => state.valid

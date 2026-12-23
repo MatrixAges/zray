@@ -14,26 +14,16 @@ import result from "./result"
 import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Plan } from "./lower"
 
-export type Input = {
-    emit: EmitState,
-    plan: Plan,
-    value: u32
-}
+export type Input = { emit: EmitState, plan: Plan, value: u32 }
 
-export type Output = {
-    emit: EmitState,
-    value: u32
-}
+export type Output = { emit: EmitState, value: u32 }
 
 export default function (in: Input): Output {
     const { source, layout, type_id, is_void, boundary } = in.plan
     const { label } = boundary
 
     const inner = match {
-        is_void => ({
-            emit: in.emit,
-            value: 0
-        }),
+        is_void => ({ emit: in.emit, value: 0 }),
         _ => materializeInnerType(in.emit, in.plan)
     }
 
@@ -52,10 +42,7 @@ export default function (in: Input): Output {
         state: inner.emit,
         publication: {
             statement: {
-                source: {
-                    ...emptyStatements({}),
-                    ...success.statements
-                },
+                source: { ...emptyStatements({}), ...success.statements },
                 ownership: AstPayloadOwnership.BorrowingText
             }
         }
@@ -65,14 +52,8 @@ export default function (in: Input): Output {
         state: published_statement.state,
         publication: {
             expression: {
-                source: {
-                    ...emptyExpressions({}),
-                    ...success.nodes.omit("tuple")
-                },
-                forms: {
-                    ...emptyForms({}),
-                    tuple: success.nodes.tuple
-                },
+                source: { ...emptyExpressions({}), ...success.nodes.omit("tuple") },
+                forms: { ...emptyForms({}), tuple: success.nodes.tuple },
                 ownership: AstPayloadOwnership.BorrowingText
             }
         }
@@ -102,10 +83,7 @@ export default function (in: Input): Output {
         state: succeeded.state,
         publication: {
             statement: {
-                source: {
-                    ...emptyStatements({}),
-                    ...completed.statements
-                },
+                source: { ...emptyStatements({}), ...completed.statements },
                 ownership: AstPayloadOwnership.BorrowingText
             }
         }
@@ -115,20 +93,14 @@ export default function (in: Input): Output {
         state: published_statement_2.state,
         publication: {
             expression: {
-                source: {
-                    ...emptyExpressions({}),
-                    ...completed.nodes
-                },
+                source: { ...emptyExpressions({}), ...completed.nodes },
                 ownership: AstPayloadOwnership.BorrowingText
             }
         }
     })
 
     if (source.by_value) {
-        return {
-            emit: published_expression_3.state,
-            value: completed.root
-        }
+        return { emit: published_expression_3.state, value: completed.root }
     }
 
     const constructed = convertStateValue({
@@ -140,10 +112,7 @@ export default function (in: Input): Output {
         ownership: null
     })
 
-    return {
-        emit: constructed.state,
-        value: constructed.conversion.root
-    }
+    return { emit: constructed.state, value: constructed.conversion.root }
 }
 
 function materializeInnerType(
@@ -160,8 +129,5 @@ function materializeInnerType(
         representation: Representation.Type
     })
 
-    return {
-        emit: res.state,
-        value: res.id
-    }
+    return { emit: res.state, value: res.id }
 }

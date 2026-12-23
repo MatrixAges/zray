@@ -3,10 +3,7 @@ import strings from "std:string"
 
 import validateUtf8 from "@/zx/frontend/lexer/utf8/validate"
 
-export type Input = {
-    text: string,
-    indent: string
-}
+export type Input = { text: string, indent: string }
 
 export type Output = string
 
@@ -17,18 +14,10 @@ export default function (in: Input): Output {
         const values = raw.map(byte => `${byte}`).value
 
         if (in.indent.is_empty) {
-            return strings.concatAll([
-                "[",
-                strings.join(",", values),
-                "]"
-            ])
+            return strings.concatAll(["[", strings.join(",", values), "]"])
         }
 
-        const prefix = strings.concatAll([
-            "\n",
-            in.indent,
-            "  "
-        ])
+        const prefix = strings.concatAll(["\n", in.indent, "  "])
 
         return strings.concatAll([
             "[",
@@ -42,11 +31,7 @@ export default function (in: Input): Output {
 
     const parts: string[] = ["\""]
 
-    const result = loop({
-        i: 0,
-        start: 0,
-        parts
-    }, {
+    const result = loop({ i: 0, start: 0, parts }, {
         while: s => s.i < raw.length,
         next: s => {
             const escape = escapeByte(raw[s.i])

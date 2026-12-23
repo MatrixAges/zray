@@ -43,28 +43,12 @@ export default function (in: Input): Output {
         right: symbols.zero
     })
 
-    const items = view({
-        state: borrowed.state,
-        target: in.value
-    })
+    const items = view({ state: borrowed.state, target: in.value })
 
-    const length = field({
-        state: items.state,
-        target: in.value,
-        name: len_field.bytes
-    })
+    const length = field({ state: items.state, target: in.value, name: len_field.bytes })
+    const ptr = field({ state: length.state, target: in.value, name: ptr_field.bytes })
 
-    const ptr = field({
-        state: length.state,
-        target: in.value,
-        name: ptr_field.bytes
-    })
-
-    const ptr_type = builtin({
-        state: ptr.state,
-        name: F.TypeOf,
-        arguments: [ptr.id]
-    })
+    const ptr_type = builtin({ state: ptr.state, name: F.TypeOf, arguments: [ptr.id] })
 
     const info = builtin({
         state: ptr_type.state,
@@ -103,10 +87,7 @@ export default function (in: Input): Output {
         fallible: true
     })
 
-    const allocate = identifier({
-        state: grown.state,
-        name: allocate_name.bytes
-    })
+    const allocate = identifier({ state: grown.state, name: allocate_name.bytes })
 
     const copied = call({
         state: allocate.state,
@@ -122,10 +103,7 @@ export default function (in: Input): Output {
         fallible: true
     })
 
-    const layout = identifier({
-        state: copied.state,
-        name: v_name.bytes
-    })
+    const layout = identifier({ state: copied.state, name: v_name.bytes })
 
     const no_capacity = nullValue(layout.state)
 
@@ -133,10 +111,7 @@ export default function (in: Input): Output {
         state: no_capacity.state,
         target: layout.id,
         path: ["fromSlice"],
-        arguments: [
-            copied.id,
-            no_capacity.id
-        ]
+        arguments: [copied.id, no_capacity.id]
     })
 
     const renewed = conditional({
@@ -155,10 +130,7 @@ export default function (in: Input): Output {
     })
 
     const updated = branch({
-        scope: {
-            ...body,
-            state: assigned
-        },
+        scope: { ...body, state: assigned },
         condition: borrowed.id
     })
 
@@ -172,9 +144,6 @@ export default function (in: Input): Output {
             root_tags: parent.parent_tags,
             root_offsets: parent.parent_offsets
         },
-        wrapped_body: {
-            first: wrapped.first,
-            count: wrapped.count
-        }
+        wrapped_body: { first: wrapped.first, count: wrapped.count }
     }
 }

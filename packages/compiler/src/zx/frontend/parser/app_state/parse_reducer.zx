@@ -40,18 +40,12 @@ export default function (in: Input): Output {
         tok2.kind == Kind.Identifier
 
     if (is_adapter_method && tokenAt(tokens, in.index + 3).symbol != Symbol.Arrow) {
-        const empty_span: Span = {
-            start: 0,
-            end: 0
-        }
+        const empty_span: Span = { start: 0, end: 0 }
 
         return {
             reducer: {
                 name: in.name,
-                span: {
-                    start: in.name.start,
-                    end: tok2.span.end
-                },
+                span: { start: in.name.start, end: tok2.span.end },
                 is_extra: in.is_extra,
                 state_param: empty_span,
                 payload_param: null,
@@ -71,11 +65,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const header = parseHeader({
-        tokens,
-        types: in.types,
-        index: in.index
-    })
+    const header = parseHeader({ tokens, types: in.types, index: in.index })
 
     if (header.diagnostic.message.is_not_empty) {
         return {
@@ -89,30 +79,21 @@ export default function (in: Input): Output {
     const arrow = tokenAt(tokens, header.index)
 
     if (arrow.symbol != Symbol.Arrow) {
-        return {
-            ...fail(header.types, arrow, "expected =>"),
-            index: header.index
-        }
+        return { ...fail(header.types, arrow, "expected =>"), index: header.index }
     }
 
     const body_index = header.index + 1
     const brace = tokenAt(tokens, body_index)
 
     if (brace.symbol != Symbol.OpenBrace) {
-        return {
-            ...fail(header.types, brace, "expected {"),
-            index: body_index
-        }
+        return { ...fail(header.types, brace, "expected {"), index: body_index }
     }
 
     const parsed_body = loop(bodyInitial({
         expression: exprStart({
             prepared: in.prepared,
             tree: emptyTree(),
-            types: typeInitial({
-                start: body_index,
-                depth: 0
-            }),
+            types: typeInitial({ start: body_index, depth: 0 }),
             start: body_index,
             depth: 0,
             minimum: 0,
@@ -153,18 +134,12 @@ export default function (in: Input): Output {
     return {
         reducer: {
             name: in.name,
-            span: {
-                start: in.name.start,
-                end: control.last_end
-            },
+            span: { start: in.name.start, end: control.last_end },
             is_extra: in.is_extra,
             state_param: header.state_param,
             payload_param: header.payload_param,
             payload_type: header.payload_type,
-            body_span: {
-                start: brace.span.start,
-                end: control.last_end
-            },
+            body_span: { start: brace.span.start, end: control.last_end },
             adapter_name: null,
             adapter_method: null
         },

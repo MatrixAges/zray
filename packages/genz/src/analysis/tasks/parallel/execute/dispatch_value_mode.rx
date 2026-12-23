@@ -55,10 +55,7 @@
                     <If on={$in.call.operation.is_null && $in.call.local.is_null}>
                         <Call
                             fn="with_scratch"
-                            in={[
-                                $ctx.run,
-                                $in.scratch
-                            ]}
+                            in={[$ctx.run, $in.scratch]}
                         />
 
                         <Return value={$ctx.with_scratch} />
@@ -86,10 +83,7 @@
                     <If on={$in.call.operation.is_null && $in.call.local.is_null}>
                         <Call
                             fn="with_scratch"
-                            in={[
-                                $ctx.run,
-                                $in.scratch
-                            ]}
+                            in={[$ctx.run, $in.scratch]}
                         />
 
                         <Return value={$ctx.with_scratch} />
@@ -103,10 +97,7 @@
                 <Case value={Parallel.LowerTerm.Transform}>
                     <Call
                         module="dispatch_value_mode_ext"
-                        in={{
-                            eval: $in.omit("emit"),
-                            value_run: $ctx.value_run
-                        }}
+                        in={{ eval: $in.omit("emit"), value_run: $ctx.value_run }}
                     />
 
                     <Return value={$ctx.dispatch_value_mode_ext} />
@@ -146,10 +137,7 @@
                     />
 
                     <Return
-                        value={{
-                            ...$ctx.start.dispatch,
-                            emit: $ctx.start.emit
-                        }}
+                        value={{ ...$ctx.start.dispatch, emit: $ctx.start.emit }}
                     />
                 </Case>
 
@@ -174,10 +162,7 @@
                     />
 
                     <Return
-                        value={{
-                            ...$ctx.start.dispatch,
-                            emit: $ctx.start.emit
-                        }}
+                        value={{ ...$ctx.start.dispatch, emit: $ctx.start.emit }}
                     />
                 </Case>
 
@@ -187,10 +172,7 @@
                         in={{
                             ...$in.omit("emit"),
                             emit: $ctx.value_run.emit,
-                            object: {
-                                ...$in.object,
-                                layout_only: true
-                            }
+                            object: { ...$in.object, layout_only: true }
                         }}
                     />
 
@@ -200,10 +182,7 @@
                 <Case value={Parallel.LowerTerm.CollectionLayout}>
                     <Call
                         module="dispatch_value_mode_ext"
-                        in={{
-                            eval: $in.omit("emit"),
-                            value_run: $ctx.value_run
-                        }}
+                        in={{ eval: $in.omit("emit"), value_run: $ctx.value_run }}
                     />
 
                     <Return value={$ctx.dispatch_value_mode_ext} />
@@ -215,10 +194,7 @@
                         in={{
                             ...$in.omit("emit"),
                             emit: $ctx.value_run.emit,
-                            scope: {
-                                ...$in.scope,
-                                layout: true
-                            }
+                            scope: { ...$in.scope, layout: true }
                         }}
                     />
 
@@ -255,11 +231,7 @@
 
         <Else>
             <Return
-                value={{
-                    emit: $in.emit,
-                    uses_context: false,
-                    uses_io: false
-                }}
+                value={{ emit: $in.emit, uses_context: false, uses_io: false }}
             />
         </Else>
     </If>

@@ -78,42 +78,20 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const opened = expectStarter({
-        state: in.state,
-        byte: byte_open_brace
-    })
+    const opened = expectStarter({ state: in.state, byte: byte_open_brace })
 
-    const cb = integer({
-        state: opened.state.context,
-        value: byte_close_brace
-    })
+    const cb = integer({ state: opened.state.context, value: byte_close_brace })
 
-    const cm = integer({
-        state: cb.state,
-        value: byte_comma
-    })
+    const cm = integer({ state: cb.state, value: byte_comma })
 
-    const st_open = expectEof(skipWs({
-        ...opened.state,
-        context: cm.state
-    }))
+    const st_open = expectEof(skipWs({ ...opened.state, context: cm.state }))
 
-    const u8_t = primitive({
-        state: st_open.context,
-        value: P.U8
-    })
+    const u8_t = primitive({ state: st_open.context, value: P.U8 })
 
     const undef = undefinedValue(u8_t.state)
 
-    const false_lit = boolean({
-        state: undef.state,
-        value: false
-    })
-
-    const true_lit = boolean({
-        state: false_lit.state,
-        value: true
-    })
+    const false_lit = boolean({ state: undef.state, value: false })
+    const true_lit = boolean({ state: false_lit.state, value: true })
 
     const len = field({
         state: true_lit.state,
@@ -121,16 +99,9 @@ export default function (in: Input): Output {
         name: len_name.bytes
     })
 
-    const zero = integer({
-        state: len.state,
-        value: 0
-    })
+    const zero = integer({ state: len.state, value: 0 })
 
-    const iter = range({
-        state: zero.state,
-        start: zero.id,
-        end: len.id
-    })
+    const iter = range({ state: zero.state, start: zero.id, end: len.id })
 
     const void_val = unit(iter.state)
 
@@ -154,18 +125,12 @@ export default function (in: Input): Output {
         right: cm.id
     })
 
-    const val_t = unwrapPointerType({
-        state: is_cm.state,
-        target: in.type_expr
-    })
+    const val_t = unwrapPointerType({ state: is_cm.state, target: in.type_expr })
 
     const empty_ids: u32[] = []
 
     const decls = loop({
-        state: {
-            ...st_open,
-            context: val_t.state
-        },
+        state: { ...st_open, context: val_t.state },
         idx: 0,
         val_ids: empty_ids,
         seen_ids: empty_ids,
@@ -175,27 +140,15 @@ export default function (in: Input): Output {
         next: cur => {
             const fname =
                 cur.state.source.types.field_names[in.first + cur.idx].bytes
-            const nv = fresh({
-                state: cur.state,
-                prefix: var_prefix
-            })
-            const ns = fresh({
-                state: nv.state,
-                prefix: var_prefix
-            })
+            const nv = fresh({ state: cur.state, prefix: var_prefix })
+            const ns = fresh({ state: nv.state, prefix: var_prefix })
             const ft = fieldType({
                 state: ns.state.context,
                 target: val_t.id,
                 name: fname
             })
-            const vid = identifier({
-                state: ft.state,
-                name: nv.name
-            })
-            const sid = identifier({
-                state: vid.state,
-                name: ns.name
-            })
+            const vid = identifier({ state: ft.state, name: nv.name })
+            const sid = identifier({ state: vid.state, name: ns.name })
             const bv = binding({
                 state: ns.state.statements,
                 name: nv.name,
@@ -210,11 +163,7 @@ export default function (in: Input): Output {
                 mutable: true
             })
 
-            cur.state = {
-                ...ns.state,
-                context: sid.state,
-                statements: bs
-            }
+            cur.state = { ...ns.state, context: sid.state, statements: bs }
             cur.val_ids = cur.val_ids.push(vid.id).value
             cur.seen_ids = cur.seen_ids.push(sid.id).value
             cur.field_type_exprs = cur.field_type_exprs.push(ft.id).value
@@ -223,31 +172,17 @@ export default function (in: Input): Output {
         return: cur => cur
     })
 
-    const n_lp = fresh({
-        state: decls.state,
-        prefix: loop_prefix
-    })
-
-    const n_mat = fresh({
-        state: n_lp.state,
-        prefix: var_prefix
-    })
+    const n_lp = fresh({ state: decls.state, prefix: loop_prefix })
+    const n_mat = fresh({ state: n_lp.state, prefix: var_prefix })
 
     const st0 = n_mat.state
 
-    const mat_id = identifier({
-        state: st0.context,
-        name: n_mat.name
-    })
+    const mat_id = identifier({ state: st0.context, name: n_mat.name })
 
     const emp_sc = open(st0.statements)
 
     const emp_adv = advancePos({
-        state: {
-            ...st0,
-            context: mat_id.state,
-            statements: emp_sc.state
-        },
+        state: { ...st0, context: mat_id.state, statements: emp_sc.state },
         delta: 1
     })
 
@@ -255,10 +190,7 @@ export default function (in: Input): Output {
     const outer = open(emp_cl.state)
     const lp_sc = open(outer.state)
 
-    const kw = expectEof(skipWs({
-        ...emp_adv,
-        statements: lp_sc.state
-    }))
+    const kw = expectEof(skipWs({ ...emp_adv, statements: lp_sc.state }))
 
     const kch = subscript({
         state: kw.context,
@@ -266,10 +198,7 @@ export default function (in: Input): Output {
         index: kw.source.pos
     })
 
-    const kqt = integer({
-        state: kch.state,
-        value: byte_quote
-    })
+    const kqt = integer({ state: kch.state, value: byte_quote })
 
     const not_kqt = binary({
         state: kqt.state,
@@ -279,20 +208,14 @@ export default function (in: Input): Output {
     })
 
     const k_fl = failIf({
-        state: {
-            ...kw,
-            context: not_kqt.state
-        },
+        state: { ...kw, context: not_kqt.state },
         condition: not_kqt.id,
         error: err_syntax
     })
 
     const key_res = decodeString(k_fl)
 
-    const after_colon = expectByte({
-        state: key_res.state,
-        byte: byte_colon
-    })
+    const after_colon = expectByte({ state: key_res.state, byte: byte_colon })
 
     const b_mat = binding({
         state: after_colon.statements,
@@ -302,10 +225,7 @@ export default function (in: Input): Output {
     })
 
     return {
-        state: {
-            ...after_colon,
-            statements: b_mat
-        },
+        state: { ...after_colon, statements: b_mat },
         type_expr: in.type_expr,
         value_type: val_t.id,
         first: in.first,
@@ -321,14 +241,8 @@ export default function (in: Input): Output {
         },
         emp_first: emp_cl.first,
         emp_count: emp_cl.count,
-        outer: {
-            parent_tags: outer.parent_tags,
-            parent_offsets: outer.parent_offsets
-        },
-        lp_sc: {
-            parent_tags: lp_sc.parent_tags,
-            parent_offsets: lp_sc.parent_offsets
-        },
+        outer: { parent_tags: outer.parent_tags, parent_offsets: outer.parent_offsets },
+        lp_sc: { parent_tags: lp_sc.parent_tags, parent_offsets: lp_sc.parent_offsets },
         lp_name: n_lp.name,
         is_cb: is_cb.id,
         is_cm: is_cm.id,

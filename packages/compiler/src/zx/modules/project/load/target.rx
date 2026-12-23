@@ -6,9 +6,7 @@
 
     <If on={$in.standard_source}>
         <Return
-            value={{
-                route: Target.Route.Package
-            }}
+            value={{ route: Target.Route.Package }}
         />
     </If>
 
@@ -21,34 +19,22 @@
         <Call module="../interface/route" in={$in.interfaces} />
 
         <Return
-            value={{
-                route: $ctx.classify,
-                interface: $ctx.route
-            }}
+            value={{ route: $ctx.classify, interface: $ctx.route }}
         />
     </If>
 
     <If on={$ctx.classify == Target.Route.Package && $in.internal.length.is_positive}>
         <Call
             fn="../target/select"
-            in={{
-                specifiers: $in.internal,
-                name: $in.path,
-                check_duplicates: false
-            }}
+            in={{ specifiers: $in.internal, name: $in.path, check_duplicates: false }}
         />
 
         <Return
-            value={{
-                route: $ctx.classify,
-                internal: $ctx.select.first
-            }}
+            value={{ route: $ctx.classify, internal: $ctx.select.first }}
         />
     </If>
 
     <Return
-        value={{
-            route: $ctx.classify
-        }}
+        value={{ route: $ctx.classify }}
     />
 </Module>

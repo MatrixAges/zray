@@ -6,10 +6,7 @@
     <If on={$in.next.fresh.is_not_null}>
         <Call
             module="fresh/resume"
-            in={[
-                $in.next.fresh,
-                $in.directory
-            ]}
+            in={[$in.next.fresh, $in.directory]}
         />
 
         <Return value={$ctx.resume} />
@@ -18,11 +15,7 @@
     <If on={$in.next.locked.is_not_null}>
         <Call
             module="locked/replay"
-            in={{
-                ...$in.next.locked.replay,
-                pending: null,
-                fetched: $in.directory
-            }}
+            in={{ ...$in.next.locked.replay, pending: null, fetched: $in.directory }}
         />
 
         <Call
@@ -38,8 +31,6 @@
     </If>
 
     <Return
-        value={{
-            status: Installation.Status.InvalidWorkspace
-        }}
+        value={{ status: Installation.Status.InvalidWorkspace }}
     />
 </Module>

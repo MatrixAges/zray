@@ -11,25 +11,15 @@
     <If on={$ctx.link.is_not_null}>
         <Call
             fn="append"
-            in={{
-                empty: $in.empty,
-                value: $ctx.link,
-                rows: []
-            }}
+            in={{ empty: $in.empty, value: $ctx.link, rows: [] }}
         />
 
         <Return
-            value={{
-                status: Publication.PublicationStatus.Complete,
-                rows: $ctx.append
-            }}
+            value={{ status: Publication.PublicationStatus.Complete, rows: $ctx.append }}
         />
     </If>
 
     <Return
-        value={{
-            status: Publication.PublicationStatus.Invalid,
-            rows: []
-        }}
+        value={{ status: Publication.PublicationStatus.Invalid, rows: [] }}
     />
 </Module>

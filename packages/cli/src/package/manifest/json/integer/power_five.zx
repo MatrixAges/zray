@@ -9,10 +9,7 @@ export default function (in: Input): Output {
 
     const max_factors_per_limb_mul: u64 = 13
 
-    return loop({
-        remaining: in,
-        limbs: initial
-    }, {
+    return loop({ remaining: in, limbs: initial }, {
         while: state => state.remaining.is_not_zero,
         next: state => {
             const full = state.remaining >= max_factors_per_limb_mul
@@ -20,10 +17,7 @@ export default function (in: Input): Output {
 
             const factor = match {
                 full => 1220703125,
-                _ => loop({
-                    remaining: count,
-                    value: 1
-                }, {
+                _ => loop({ remaining: count, value: 1 }, {
                     while: step => step.remaining.is_not_zero,
                     next: step => {
                         step.remaining -= 1
@@ -33,11 +27,7 @@ export default function (in: Input): Output {
                 })
             }
 
-            const converted = loop({
-                index: 0,
-                carry: 0,
-                limbs: state.limbs
-            }, {
+            const converted = loop({ index: 0, carry: 0, limbs: state.limbs }, {
                 while: step => step.index < step.limbs.length,
                 next: step => {
                     const product = step.limbs[step.index] * factor + step.carry

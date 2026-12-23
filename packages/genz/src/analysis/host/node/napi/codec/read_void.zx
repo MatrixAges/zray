@@ -7,15 +7,9 @@ import { value_name } from "../../task"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const env = path({
-        state: in.tree.ast.context,
-        path: [env_name]
-    })
+    const env = path({ state: in.tree.ast.context, path: [env_name] })
 
-    const value = path({
-        state: env.state,
-        path: [value_name]
-    })
+    const value = path({ state: env.state, path: [value_name] })
 
     const env_discard = evaluate({
         state: in.tree.ast.statements,
@@ -23,22 +17,11 @@ export default function (in: Input): Output {
         discard: true
     })
 
-    const value_discard = evaluate({
-        state: env_discard,
-        value: value.id,
-        discard: true
-    })
+    const value_discard = evaluate({ state: env_discard, value: value.id, discard: true })
 
     const unit_value = unit(value.state)
 
-    const returned = result({
-        state: value_discard,
-        value: unit_value.id
-    })
+    const returned = result({ state: value_discard, value: unit_value.id })
 
-    return {
-        ...in,
-        tree.ast.context: unit_value.state,
-        tree.ast.statements: returned
-    }
+    return { ...in, tree.ast.context: unit_value.state, tree.ast.statements: returned }
 }

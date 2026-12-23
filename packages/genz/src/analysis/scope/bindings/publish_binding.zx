@@ -9,15 +9,9 @@ import type { Input as Publication } from "../../binding/execute/model"
 import type { BorrowedOperand } from "../../value/call/argument/borrow/model"
 import type { Binding, Input as Scope } from "./model"
 
-export type BindingInput = {
-    binding: Binding,
-    type_id: u32
-}
+export type BindingInput = { binding: Binding, type_id: u32 }
 
-export type Resolved = {
-    request: BindingInput,
-    prepared?: BorrowedOperand
-}
+export type Resolved = { request: BindingInput, prepared?: BorrowedOperand }
 
 export type Input = [Scope, Resolved, u32]
 
@@ -75,11 +69,9 @@ export default function (in: Input): Output {
     }
 }
 
-function isAtomicCaptureTuple(req: {
-    expressions: Expressions,
-    types: Table,
-    expr_id: u32
-}): bool {
+function isAtomicCaptureTuple(
+    req: { expressions: Expressions, types: Table, expr_id: u32 }
+): bool {
     const idx: u64 = req.expr_id
 
     if (req.expressions.kinds[idx] != ExpressionKind.Tuple) {
@@ -89,10 +81,7 @@ function isAtomicCaptureTuple(req: {
     const offset: u64 = req.expressions.lhs[idx]
     const count: u64 = req.expressions.rhs[idx]
 
-    return loop({
-        j: 0,
-        ok: true
-    }, {
+    return loop({ j: 0, ok: true }, {
         while: st => st.ok && st.j < count,
         next: st => {
             const elem: u64 = req.expressions.extra[offset + st.j]

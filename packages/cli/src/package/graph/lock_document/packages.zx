@@ -4,23 +4,13 @@ import read from "./package"
 import type { Package as Row } from "../../../package_rules/lock/rows"
 import type { LockCursor as Input } from "./model"
 
-export type Output = {
-    value?: Row[],
-    after: u64,
-    error_name?: string
-}
+export type Output = { value?: Row[], after: u64, error_name?: string }
 
 export default function (in: Input): Output {
-    const open = peek({
-        source: in.source,
-        offset: in.offset
-    })
+    const open = peek({ source: in.source, offset: in.offset })
 
     if (open.kind != Kind.OpenArray) {
-        return {
-            after: open.offset,
-            error_name: tokenProblem(open.kind)
-        }
+        return { after: open.offset, error_name: tokenProblem(open.kind) }
     }
 
     const values: Row[] = []
@@ -46,10 +36,7 @@ export default function (in: Input): Output {
             state.error_name = next.error_name
 
             if (!next.done) {
-                const item = read({
-                    ...in,
-                    offset: next.offset
-                })
+                const item = read({ ...in, offset: next.offset })
 
                 state.offset = item.after
                 state.error_name = item.error_name

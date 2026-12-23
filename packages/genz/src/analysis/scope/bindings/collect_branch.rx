@@ -4,9 +4,7 @@
     <Type from="@/analysis/lower_state/emit" as="Emit" />
 
     <Args
-        in={Step.Input & {
-            emit: Emit.EmitState
-        }}
+        in={Step.Input & { emit: Emit.EmitState }}
         out={Collect.Step}
     />
 
@@ -19,10 +17,7 @@
         >
             <Call
                 fn="../../aggregate/execute/publish_operand"
-                in={{
-                    emit: $in.emit,
-                    value: $in.cursor.receipt.expression
-                }}
+                in={{ emit: $in.emit, value: $in.cursor.receipt.expression }}
             />
 
             <Return
@@ -49,10 +44,7 @@
                 cursor: {
                     ...$in.cursor,
                     work: {
-                        expression: {
-                            id: $ctx.branch_step.subject,
-                            layout: false
-                        }
+                        expression: { id: $ctx.branch_step.subject, layout: false }
                     }
                 }
             }}
@@ -68,10 +60,7 @@
                 module="branch_condition"
                 in={{
                     emit: $in.emit,
-                    ...$in.cursor.source.pick(
-                        "types",
-                        "shared"
-                    ),
+                    ...$in.cursor.source.pick("types", "shared"),
                     expressions: $in.cursor.source.expressions.pick("kinds", "types"),
                     step: $ctx.branch_step,
                     value: $in.cursor.receipt.expression
@@ -108,10 +97,7 @@
             fn="arm_span"
             in={{
                 emit: $in.emit,
-                cursor: {
-                    ...$in.cursor,
-                    nested_span: null
-                },
+                cursor: { ...$in.cursor, nested_span: null },
                 step: $ctx.branch_step,
                 span: $in.cursor.nested_span
             }}
@@ -131,10 +117,7 @@
         />
 
         <Return
-            value={{
-                emit: $in.emit,
-                cursor: $ctx.enter_branch
-            }}
+            value={{ emit: $in.emit, cursor: $ctx.enter_branch }}
         />
     </If>
 
@@ -145,10 +128,7 @@
         >
             <Call
                 fn="discard_scope"
-                in={{
-                    emit: $in.emit,
-                    value: $in.cursor.receipt.expression
-                }}
+                in={{ emit: $in.emit, value: $in.cursor.receipt.expression }}
             />
 
             <Call
@@ -171,10 +151,7 @@
                     ...$in.cursor,
                     forward_loop_state: $in.change.previous,
                     work: {
-                        expression: {
-                            id: $ctx.branch_step.scope,
-                            layout: false
-                        }
+                        expression: { id: $ctx.branch_step.scope, layout: false }
                     }
                 }
             }}
@@ -184,10 +161,7 @@
     <If on={$ctx.branch_step.write}>
         <Call
             fn="reuse_step"
-            in={{
-                cursor: $in.cursor,
-                change: $ctx.branch_step.change
-            }}
+            in={{ cursor: $in.cursor, change: $ctx.branch_step.change }}
         />
 
         <If on={$ctx.reuse_step.values.is_not_null}>
@@ -215,10 +189,7 @@
         </If>
 
         <Return
-            value={{
-                emit: $in.emit,
-                cursor: $ctx.reuse_step.cursor
-            }}
+            value={{ emit: $in.emit, cursor: $ctx.reuse_step.cursor }}
         />
     </If>
 

@@ -35,11 +35,7 @@ export default function emitSequences(in: Input): Output {
     const start_bw = match in.bw.bitcount >= 32 {
         true => {
             out: in.bw.out.appendSliceAssumeCapacity(
-                simd.u32ToBytesLe(
-                    (
-                        in.bw.bitbuf & 0xffffffff
-                    ).try_u32.or_zero
-                )
+                simd.u32ToBytesLe((in.bw.bitbuf & 0xffffffff).try_u32.or_zero)
             ),
             bitbuf: in.bw.bitbuf >> 32,
             bitcount: in.bw.bitcount - 32
@@ -67,11 +63,7 @@ export default function emitSequences(in: Input): Output {
 
                 if (cnt >= 32) {
                     s.out = s.out.appendSliceAssumeCapacity(
-                        simd.u32ToBytesLe(
-                            (
-                                buf & 0xffffffff
-                            ).try_u32.or_zero
-                        )
+                        simd.u32ToBytesLe((buf & 0xffffffff).try_u32.or_zero)
                     )
                     s.bitbuf = buf >> 32
                     s.bitcount = cnt - 32
@@ -97,11 +89,7 @@ export default function emitSequences(in: Input): Output {
 
                 const out1 = match {
                     f1 => s.out.appendSliceAssumeCapacity(
-                        simd.u32ToBytesLe(
-                            (
-                                buf1 & 0xffffffff
-                            ).try_u32.or_zero
-                        )
+                        simd.u32ToBytesLe((buf1 & 0xffffffff).try_u32.or_zero)
                     ),
                     _ => s.out
                 }
@@ -125,11 +113,7 @@ export default function emitSequences(in: Input): Output {
 
                 if (cnt2 >= 32) {
                     s.out = out1.appendSliceAssumeCapacity(
-                        simd.u32ToBytesLe(
-                            (
-                                buf2 & 0xffffffff
-                            ).try_u32.or_zero
-                        )
+                        simd.u32ToBytesLe((buf2 & 0xffffffff).try_u32.or_zero)
                     )
                     s.bitbuf = buf2 >> 32
                     s.bitcount = cnt2 - 32
@@ -142,11 +126,7 @@ export default function emitSequences(in: Input): Output {
 
             s.i += 1
         },
-        return: s => ({
-            out: s.out,
-            bitbuf: s.bitbuf,
-            bitcount: s.bitcount
-        })
+        return: s => ({ out: s.out, bitbuf: s.bitbuf, bitcount: s.bitcount })
     })
 
     const eob_cw: u64 = in.litlen_cw[256]

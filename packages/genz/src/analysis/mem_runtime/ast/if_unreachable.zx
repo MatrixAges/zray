@@ -3,10 +3,7 @@ import { StatementsKind } from "@/printer/model"
 
 import type { State } from "../model"
 
-export type Input = {
-    state: State,
-    condition: u32
-}
+export type Input = { state: State, condition: u32 }
 
 export type Output = State
 
@@ -19,17 +16,7 @@ export default function (in: Input): Output {
         offset: 0
     })
 
-    const done = branch({
-        scope: {
-            ...scope,
-            state: stmt
-        },
-        condition: in.condition
-    })
+    const done = branch({ scope: { ...scope, state: stmt }, condition: in.condition })
 
-    return {
-        ...in.state,
-        statements: done,
-        valid: in.state.valid && done.valid
-    }
+    return { ...in.state, statements: done, valid: in.state.valid && done.valid }
 }

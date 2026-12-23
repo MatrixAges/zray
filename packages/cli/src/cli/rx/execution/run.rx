@@ -8,9 +8,7 @@
         <Return
             value={{
                 phase: Execution.Phase.Done,
-                outcome: {
-                    status: $in.valid ? IO.Status.success : IO.Status.failed
-                }
+                outcome: { status: $in.valid ? IO.Status.success : IO.Status.failed }
             }}
         />
     </If>
@@ -21,17 +19,12 @@
 
             <If on={$ctx.admit.is_not_null}>
                 <Return
-                    value={{
-                        phase: Execution.Phase.Done,
-                        outcome: $ctx.admit
-                    }}
+                    value={{ phase: Execution.Phase.Done, outcome: $ctx.admit }}
                 />
             </If>
 
             <Return
-                value={{
-                    phase: Execution.Phase.Load
-                }}
+                value={{ phase: Execution.Phase.Load }}
             />
         </Case>
 
@@ -51,10 +44,7 @@
             <Call module="text" in={$in} />
 
             <Return
-                value={{
-                    phase: Execution.Phase.Done,
-                    outcome: $ctx.text
-                }}
+                value={{ phase: Execution.Phase.Done, outcome: $ctx.text }}
             />
         </Case>
     </Switch>

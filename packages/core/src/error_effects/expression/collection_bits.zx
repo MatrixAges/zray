@@ -93,9 +93,9 @@ export default function (in: Input): Output {
             _ => bit_out_of_memory
         }
 
-        return match {
-            operation == CollectionKind.Splice => with_overflow + bit_index_out_of_bounds,
-            operation == CollectionKind.Append => with_overflow + bit_table_full,
+        return match operation {
+            CollectionKind.Splice => with_overflow + bit_index_out_of_bounds,
+            CollectionKind.Append => with_overflow + bit_table_full,
             _ => with_overflow
         }
     }
@@ -125,10 +125,7 @@ export default function (in: Input): Output {
         _ => false
     }
 
-    const valid = loop({
-        index: 0,
-        valid: supported
-    }, {
+    const valid = loop({ index: 0, valid: supported }, {
         while: state => state.valid && state.index < count,
         next: state => {
             const item = expressions.extra[first + state.index]

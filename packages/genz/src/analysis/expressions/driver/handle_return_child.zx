@@ -87,11 +87,7 @@ function handleRegularChildReturn(ctx: Input): Output {
     const lop = reg.loop_pending_op
 
     if (lc.is_not_null && lop.is_not_null) {
-        const next_cap = recordLoopCapValue({
-            cap: lc,
-            op: lop,
-            value: val
-        })
+        const next_cap = recordLoopCapValue({ cap: lc, op: lop, value: val })
 
         const next_reg: RegularFrame = { ...reg, loop_cap: next_cap }
 
@@ -194,11 +190,7 @@ function handleWorkerReturn(ctx: Input): Output {
     const parent_reg = popped.frame
 
     if (parent_reg.is_null) {
-        return cont(
-            exited.lower,
-            rest,
-            NextAction.ResumeRegular
-        )
+        return cont(exited.lower, rest, NextAction.ResumeRegular)
     }
 
     const next_reg: RegularFrame = { ...parent_reg, action_reply: exited.reply }

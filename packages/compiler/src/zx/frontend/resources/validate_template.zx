@@ -13,10 +13,7 @@ export type Output = Template
 export default function (in: Input): Output {
     const end = in.length + 2
 
-    const scanned = loop(openTemplate(initial({
-        start: 0,
-        end
-    })), {
+    const scanned = loop(openTemplate(initial({ start: 0, end })), {
         while: state => {
             return state.offset + 1 < end &&
                 state.mode != Mode.Idle &&
@@ -70,8 +67,5 @@ export default function (in: Input): Output {
         }
     }
 
-    return {
-        content: in,
-        located: false
-    }
+    return { content: in, located: false }
 }

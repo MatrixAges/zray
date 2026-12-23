@@ -28,25 +28,16 @@ export default function (in: Input): Output {
         tree: in.tree,
         frames: in.frames,
         suspended: in.suspended,
-        frame: {
-            ...in.frame,
-            statement: kind
-        },
+        frame: { ...in.frame, statement: kind },
         control: in.control
     }
 
     if (word == Keyword.Const) {
-        return consume({
-            state,
-            phase: Phase.ConstName
-        })
+        return consume({ state, phase: Phase.ConstName })
     }
 
     if (word == Keyword.Throw) {
-        return consume({
-            state,
-            phase: Phase.ThrowValue
-        })
+        return consume({ state, phase: Phase.ThrowValue })
     }
 
     if (word == Keyword.Return || word == Keyword.Yield) {
@@ -70,10 +61,7 @@ export default function (in: Input): Output {
                 tree: state.tree,
                 frames: state.frames,
                 suspended: state.suspended,
-                frame: {
-                    ...state.frame,
-                    statement: StatementKind.StoreSet
-                },
+                frame: { ...state.frame, statement: StatementKind.StoreSet },
                 control: state.control
             },
             resume: Phase.StoreAssign,

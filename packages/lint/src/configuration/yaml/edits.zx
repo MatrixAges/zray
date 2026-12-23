@@ -5,10 +5,7 @@ import { multiline, scan } from "./gap"
 
 import type { BoundaryEdit, Field } from "./model"
 
-export type Input = {
-    source: u8[],
-    fields: Field[]
-}
+export type Input = { source: u8[], fields: Field[] }
 
 export type Output = BoundaryEdit[]
 
@@ -19,10 +16,7 @@ export default function (in: Input): Output {
         return edits
     }
 
-    return loop({
-        edits,
-        index: 0
-    }, {
+    return loop({ edits, index: 0 }, {
         while: state => state.index + 1 < in.fields.length,
         next: state => {
             const left = in.fields[state.index]

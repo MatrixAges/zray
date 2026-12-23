@@ -13,11 +13,7 @@ export type Input = {
     in_place?: bool
 }
 
-export type Output = {
-    lower: LowerState,
-    guard: LoopGuardFull,
-    reply: LoopHostReply
-}
+export type Output = { lower: LowerState, guard: LoopGuardFull, reply: LoopHostReply }
 
 export default function (in: Input): Output {
     const { lower, guard, op } = in
@@ -53,10 +49,9 @@ export default function (in: Input): Output {
     }
 }
 
-function drainSpanFrame(lower: LowerState): {
-    lower: LowerState,
-    spans: { parts: u64[], last: u64 }?
-} {
+function drainSpanFrame(
+    lower: LowerState
+): { lower: LowerState, spans: { parts: u64[], last: u64 }? } {
     if (lower.iteration_spans.is_empty) {
         return { lower, spans: { parts: [], last: 0 } }
     }

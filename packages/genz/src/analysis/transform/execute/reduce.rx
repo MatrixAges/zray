@@ -26,10 +26,7 @@
                 "shared",
                 "renewal_source"
             ),
-            ast: {
-                ...$in.ast,
-                emit: $ctx.convertInitial.emit
-            }
+            ast: { ...$in.ast, emit: $ctx.convertInitial.emit }
         }}
     />
 
@@ -46,10 +43,7 @@
     <Call
         module="capture_element"
         in={{
-            ast: {
-                ...$in.ast,
-                emit: $ctx.convertCallback.emit
-            },
+            ast: { ...$in.ast, emit: $ctx.convertCallback.emit },
             list: $in.source_type,
             symbol: $in.element_symbol
         }}
@@ -57,13 +51,7 @@
 
     <Call
         fn="block_name"
-        in={{
-            ast: {
-                ...$in.ast,
-                emit: $ctx.capture_element.state
-            },
-            predicate: false
-        }}
+        in={{ ast: { ...$in.ast, emit: $ctx.capture_element.state }, predicate: false }}
     />
 
     <Task name="outer_block" out={$ctx.collectSpans}>
@@ -73,10 +61,7 @@
                 emit: $ctx.block_name.emit,
                 starts: [],
                 counts: [],
-                parts: [
-                    $in.source.span,
-                    $ctx.convertInitial.value.binding
-                ],
+                parts: [$in.source.span, $ctx.convertInitial.value.binding],
                 last: $ctx.convertInitial.value.body,
                 at_tail: false,
                 declarations: false
@@ -122,14 +107,8 @@
             fn="rows.collectSpans"
             in={{
                 emit: $ctx.task.element_block.emit,
-                starts: [
-                    $ctx.reduceElementRange.start,
-                    $ctx.reduceCallbackRange.start
-                ],
-                counts: [
-                    $ctx.reduceElementRange.count,
-                    $ctx.reduceCallbackRange.count
-                ],
+                starts: [$ctx.reduceElementRange.start, $ctx.reduceCallbackRange.start],
+                counts: [$ctx.reduceElementRange.count, $ctx.reduceCallbackRange.count],
                 parts: [],
                 last: 0,
                 at_tail: false,
@@ -183,9 +162,6 @@
     <Call module="../publication/append" />
 
     <Return
-        value={{
-            emit: $ctx.append,
-            root: $ctx.build.root
-        }}
+        value={{ emit: $ctx.append, root: $ctx.build.root }}
     />
 </Module>

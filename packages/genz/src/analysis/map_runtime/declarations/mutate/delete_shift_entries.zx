@@ -45,34 +45,16 @@ export default function (in: Input): Output {
         index: ei_plus.id
     })
 
-    const e_shift_start = stmtPos({
-        ...in.state,
-        context: src_e.state
-    })
+    const e_shift_start = stmtPos({ ...in.state, context: src_e.state })
 
-    const es1 = assignment({
-        state: src_e.state,
-        target: dst_e.id,
-        value: src_e.id
-    })
+    const es1 = assignment({ state: src_e.state, target: dst_e.id, value: src_e.id })
 
-    const es2 = assignment({
-        state: es1,
-        target: in.ei_id,
-        value: ei_plus.id
-    })
+    const es2 = assignment({ state: es1, target: in.ei_id, value: ei_plus.id })
 
     const e_shift_count =
-        stmtPos({
-            ...in.state,
-            context: es2
-        }) - e_shift_start
+        stmtPos({ ...in.state, context: es2 }) - e_shift_start
 
-    const slot_bi = subscript({
-        state: es2,
-        target: ids.res_slots,
-        index: in.bi_id
-    })
+    const slot_bi = subscript({ state: es2, target: ids.res_slots, index: in.bi_id })
 
     const slot_dec = binary({
         state: slot_bi.state,
@@ -81,10 +63,7 @@ export default function (in: Input): Output {
         right: symbols.one
     })
 
-    const dec_start = stmtPos({
-        ...in.state,
-        context: slot_dec.state
-    })
+    const dec_start = stmtPos({ ...in.state, context: slot_dec.state })
 
     const ds1 = assignment({
         state: slot_dec.state,
@@ -93,16 +72,9 @@ export default function (in: Input): Output {
     })
 
     const dec_count =
-        stmtPos({
-            ...in.state,
-            context: ds1
-        }) - dec_start
+        stmtPos({ ...in.state, context: ds1 }) - dec_start
 
-    const ctrl_bi = subscript({
-        state: ds1,
-        target: ids.res_ctrl,
-        index: in.bi_id
-    })
+    const ctrl_bi = subscript({ state: ds1, target: ids.res_ctrl, index: in.bi_id })
 
     const ctrl_nz = binary({
         state: ctrl_bi.state,
@@ -132,16 +104,10 @@ export default function (in: Input): Output {
         right: symbols.one
     })
 
-    const slot_upd_start = stmtPos({
-        ...in.state,
-        context: bi_plus.state
-    })
+    const slot_upd_start = stmtPos({ ...in.state, context: bi_plus.state })
 
     const u1 = branchStmt({
-        state: {
-            ...in.state,
-            context: bi_plus.state
-        },
+        state: { ...in.state, context: bi_plus.state },
         condition: upd_cond.id,
         yes_start: dec_start,
         yes_count: dec_count,
@@ -149,17 +115,9 @@ export default function (in: Input): Output {
         no_count: 0
     })
 
-    const u2 = assignment({
-        state: u1.context,
-        target: in.bi_id,
-        value: bi_plus.id
-    })
+    const u2 = assignment({ state: u1.context, target: in.bi_id, value: bi_plus.id })
 
-    const done: State = {
-        ...u1,
-        context: u2,
-        valid: u1.valid && u2.valid
-    }
+    const done: State = { ...u1, context: u2, valid: u1.valid && u2.valid }
 
     return {
         state: done,

@@ -29,13 +29,7 @@ export type Output = {
 export default function (in: Input): Output {
     const header_expr = headerConst(in)
 
-    const align_type = stdPath({
-        state: header_expr.state,
-        parts: [
-            "mem",
-            "Alignment"
-        ]
-    })
+    const align_type = stdPath({ state: header_expr.state, parts: ["mem", "Alignment"] })
 
     const chunk_align = methodCall({
         state: align_type.state,
@@ -74,31 +68,12 @@ export default function (in: Input): Output {
         name: "child"
     })
 
-    const next_id = identifier({
-        state: self_child.state,
-        name: "next"
-    })
+    const next_id = identifier({ state: self_child.state, name: "next" })
+    const chunk_var = identifier({ state: next_id.state, name: "chunk" })
+    const raw_var = identifier({ state: chunk_var.state, name: "raw" })
+    const hdr_var = identifier({ state: raw_var.state, name: "header" })
 
-    const chunk_var = identifier({
-        state: next_id.state,
-        name: "chunk"
-    })
-
-    const raw_var = identifier({
-        state: chunk_var.state,
-        name: "raw"
-    })
-
-    const hdr_var = identifier({
-        state: raw_var.state,
-        name: "header"
-    })
-
-    const chunk_next = field({
-        state: hdr_var.state,
-        target: chunk_var.id,
-        name: "next"
-    })
+    const chunk_next = field({ state: hdr_var.state, target: chunk_var.id, name: "next" })
 
     const chunk_size = field({
         state: chunk_next.state,
@@ -113,10 +88,7 @@ export default function (in: Input): Output {
         right: in.symbols.null_val
     })
 
-    const unwrap_next = optionalUnwrap({
-        state: next_ne_null.state,
-        value: next_id.id
-    })
+    const unwrap_next = optionalUnwrap({ state: next_ne_null.state, value: next_id.id })
 
     const cast_raw = builtin({
         state: unwrap_next.state,
@@ -148,11 +120,7 @@ export default function (in: Input): Output {
         state: deinit_base,
         target: self_child.id,
         member: "rawFree",
-        arguments: [
-            raw_slice.id,
-            chunk_align.id,
-            in.symbols.zero
-        ]
+        arguments: [raw_slice.id, chunk_align.id, in.symbols.zero]
     })
 
     return {

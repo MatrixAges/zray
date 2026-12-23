@@ -28,10 +28,7 @@ export default function (in: Input): Output {
         ...cursor,
         binding: null,
         remaining: position,
-        bindings: {
-            ...bindings,
-            values: copy(bindings.values).with(position, value)
-        }
+        bindings: { ...bindings, values: copy(bindings.values).with(position, value) }
     }
 
     if (value.is_not_null && symbol.is_not_null) {
@@ -58,8 +55,5 @@ export default function (in: Input): Output {
         }
     }
 
-    return {
-        emit,
-        cursor: next
-    }
+    return { emit, cursor: next }
 }

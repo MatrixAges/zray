@@ -34,11 +34,7 @@ export default function (in: Input): Output {
             start: in.state.start,
             end: in.state.offset,
             comment: true,
-            state: {
-                ...in.state,
-                mode: Mode.Idle,
-                line_break: true
-            }
+            state: { ...in.state, mode: Mode.Idle, line_break: true }
         })
     }
 
@@ -59,16 +55,9 @@ export default function (in: Input): Output {
             start: in.state.start,
             end: in.state.offset + 2,
             comment: true,
-            state: {
-                ...in.state,
-                skip_until: return_input,
-                mode: Mode.Idle
-            }
+            state: { ...in.state, skip_until: return_input, mode: Mode.Idle }
         })
     }
 
-    return {
-        ...in.state,
-        line_break
-    }
+    return { ...in.state, line_break }
 }

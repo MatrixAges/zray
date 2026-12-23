@@ -11,26 +11,18 @@
 
     <Call
         module="collect"
-        in={{
-            collect: $ctx.init_ports,
-            request: $ctx.prepare_request
-        }}
+        in={{ collect: $ctx.init_ports, request: $ctx.prepare_request }}
     />
 
     <Call
         module="defaults"
-        in={{
-            collect: $ctx.collect,
-            request: $ctx.prepare_request
-        }}
+        in={{ collect: $ctx.collect, request: $ctx.prepare_request }}
     />
 
     <If on={$ctx.defaults.reject.is_not_null}>
         <Call
             fn="collect/finish"
-            in={{
-                collect: $ctx.defaults
-            }}
+            in={{ collect: $ctx.defaults }}
         />
 
         <Return value={$ctx.finish} />
@@ -46,10 +38,7 @@
             <If on={$ctx.run.outcome.action != Solve.Action.Done}>
                 <Call
                     fn="collect/finish"
-                    in={{
-                        tail: $ctx.to_solve.tail,
-                        solve: $ctx.run
-                    }}
+                    in={{ tail: $ctx.to_solve.tail, solve: $ctx.run }}
                 />
 
                 <Return value={$ctx.finish} />

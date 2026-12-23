@@ -4,11 +4,7 @@ import memory from "memory"
 
 import type { Snapshot as Digests } from "@/rx/analysis/project/history/digest/model"
 
-export type Input = {
-    earlier: Digests,
-    current: Digests,
-    index: u64
-}
+export type Input = { earlier: Digests, current: Digests, index: u64 }
 
 export type Output = bool
 
@@ -22,11 +18,7 @@ export default function (in: Input): Output {
     const first = index * sha256_digest_width
 
     return bytes.equals(
-        memory.borrowU8Range(
-            earlier.data,
-            first,
-            sha256_digest_width
-        ),
+        memory.borrowU8Range(earlier.data, first, sha256_digest_width),
         memory.borrowU8Range(current.data, first, sha256_digest_width)
     )
 }

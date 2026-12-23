@@ -6,10 +6,7 @@ import type { Input, Walk } from "./model"
 
 export default function (in: Input): Output {
     if (!in.enabled) {
-        return {
-            state: in.context,
-            id: in.value
-        }
+        return { state: in.context, id: in.value }
     }
 
     const state: Walk = {
@@ -23,14 +20,8 @@ export default function (in: Input): Output {
 
     const result = loop(state, {
         while: current => current.depth.is_not_zero,
-        next: current => { current = advance({
-            source: in,
-            state: current
-        }) }
+        next: current => { current = advance({ source: in, state: current }) }
     })
 
-    return {
-        state: result.context,
-        id: result.result
-    }
+    return { state: result.context, id: result.result }
 }

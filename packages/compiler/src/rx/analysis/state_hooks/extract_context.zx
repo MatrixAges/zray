@@ -107,10 +107,7 @@ export default function (in: Input): Output {
         const ensured = ensureUsedContext(empty_used, ctx_imp.context_index)
 
         return {
-            hook: {
-                used_ctx_slot: ensured.slot,
-                stmt_idx: in.stmt_idx
-            },
+            hook: { used_ctx_slot: ensured.slot, stmt_idx: in.stmt_idx },
             used_contexts: ensured.used_contexts,
             diagnostic: null
         }
@@ -119,10 +116,7 @@ export default function (in: Input): Output {
     const ensured = ensureUsedContext(empty_used, ctx_imp.context_index)
 
     return {
-        hook: {
-            used_ctx_slot: ensured.slot,
-            stmt_idx: in.stmt_idx
-        },
+        hook: { used_ctx_slot: ensured.slot, stmt_idx: in.stmt_idx },
         used_contexts: ensured.used_contexts,
         diagnostic: null
     }
@@ -131,23 +125,14 @@ export default function (in: Input): Output {
 function ensureUsedContext(
     used_contexts: u64[],
     context_index: u64
-): {
-    used_contexts: u64[],
-    slot: u64
-} {
+): { used_contexts: u64[], slot: u64 } {
     const found = used_contexts.findIndex(idx => idx == context_index)
 
     if (found.is_not_null) {
-        return {
-            used_contexts: copy(used_contexts),
-            slot: found
-        }
+        return { used_contexts: copy(used_contexts), slot: found }
     }
 
     const slot = used_contexts.length
 
-    return {
-        used_contexts: copy(used_contexts).push(context_index).value,
-        slot
-    }
+    return { used_contexts: copy(used_contexts).push(context_index).value, slot }
 }

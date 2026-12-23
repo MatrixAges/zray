@@ -156,10 +156,7 @@ export default function (in: Input): Output {
         return null
     }
 
-    const root = peelRoot({
-        expressions: in.expressions,
-        expr_id: classified.target
-    })
+    const root = peelRoot({ expressions: in.expressions, expr_id: classified.target })
 
     const aw = match {
         !in.include_non_loop && root.has_root && in.loop_body.is_not_null =>
@@ -171,11 +168,7 @@ export default function (in: Input): Output {
                 root_field: root.root_field,
                 op_expr_id: in.expr_id
             }),
-        _ => ({
-            found: false,
-            name: "",
-            span_start: 0
-        })
+        _ => ({ found: false, name: "", span_start: 0 })
     }
 
     const no_root_reason = match {
@@ -238,8 +231,7 @@ export default function (in: Input): Output {
     const reason = match {
         unsafe_append => ConflictReason.MissingCapacity,
         missing_capacity &&
-            (!witness.found ||
-                witness.reason == ConflictReason.ReadonlyConstant) =>
+            (!witness.found || witness.reason == ConflictReason.ReadonlyConstant) =>
             ConflictReason.MissingCapacity,
         _ => witness.reason
     }

@@ -9,16 +9,9 @@ import { initial as typeInitial } from "@/zx/frontend/parser/types"
 import type { Diagnostic, Span } from "@/zx/frontend/lexer"
 import type { PreparedInput } from "@/zx/frontend/parser/expressions/prepare"
 
-export type Input = {
-    prepared: PreparedInput,
-    brace_idx: u64
-}
+export type Input = { prepared: PreparedInput, brace_idx: u64 }
 
-export type Output = {
-    span: Span,
-    index: u64,
-    diagnostic: Diagnostic
-}
+export type Output = { span: Span, index: u64, diagnostic: Diagnostic }
 
 export default function (in: Input): Output {
     const { prepared, brace_idx } = in
@@ -30,10 +23,7 @@ export default function (in: Input): Output {
         expression: exprStart({
             prepared,
             tree: emptyTree(),
-            types: typeInitial({
-                start: brace_idx,
-                depth: 0
-            }),
+            types: typeInitial({ start: brace_idx, depth: 0 }),
             start: brace_idx,
             depth: 0,
             minimum: 0,
@@ -62,10 +52,7 @@ export default function (in: Input): Output {
     }
 
     return {
-        span: {
-            start: brace.span.start,
-            end: control.last_end
-        },
+        span: { start: brace.span.start, end: control.last_end },
         index: control.index,
         diagnostic
     }

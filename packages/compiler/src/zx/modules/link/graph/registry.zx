@@ -11,11 +11,7 @@ export default function (in: Input): Output {
     const empty = initialize(in.length)
 
     return loop({
-        index: {
-            keys: in,
-            values: empty.values,
-            buckets: empty.buckets
-        },
+        index: { keys: in, values: empty.values, buckets: empty.buckets },
         row: 0,
         valid: true
     }, {
@@ -26,10 +22,7 @@ export default function (in: Input): Output {
             if (path.is_empty) {
                 state.valid = false
             } else {
-                const slot = probe({
-                    index: state.index,
-                    key: path
-                })
+                const slot = probe({ index: state.index, key: path })
 
                 if (state.index.buckets[slot].is_null) {
                     state.index.buckets[slot] = integers.narrow(state.row)
@@ -40,9 +33,6 @@ export default function (in: Input): Output {
 
             state.row += 1
         },
-        return: state => ({
-            index: state.index,
-            valid: state.valid
-        })
+        return: state => ({ index: state.index, valid: state.valid })
     })
 }

@@ -19,13 +19,11 @@ export type Input = PlanInput
 export type Output = PlanOutput
 
 export default function (in: Input): Output {
-    const init_frames: RootFrame[] = [
-        {
-            next_idx: in.root.first,
-            end_idx: in.root.first + in.root.count,
-            saved_roots: 0
-        }
-    ]
+    const init_frames: RootFrame[] = [{
+        next_idx: in.root.first,
+        end_idx: in.root.first + in.root.count,
+        saved_roots: 0
+    }]
 
     const empty_s: string[] = []
     const empty_clones: CloneSpec[] = []
@@ -130,9 +128,7 @@ function stepItem(args: {
 }
 
 function truncateRoots(items: string[], target_len: u64): string[] {
-    return loop({
-        arr: items
-    }, {
+    return loop({ arr: items }, {
         while: c => c.arr.length > target_len,
         next: c => {
             c.arr = c.arr.pop().value
@@ -141,11 +137,7 @@ function truncateRoots(items: string[], target_len: u64): string[] {
     })
 }
 
-function pushUnitFrame(
-    frames: RootFrame[],
-    body: Unit,
-    saved_roots: u64
-): RootFrame[] {
+function pushUnitFrame(frames: RootFrame[], body: Unit, saved_roots: u64): RootFrame[] {
     return frames.push({
         next_idx: body.first,
         end_idx: body.first + body.count,
@@ -154,10 +146,7 @@ function pushUnitFrame(
 }
 
 function pushCases(args: PushRootCasesArgs): RootFrame[] {
-    return loop({
-        frames: args.frames,
-        rem: args.count
-    }, {
+    return loop({ frames: args.frames, rem: args.count }, {
         while: c => c.rem.is_positive,
         next: c => {
             const idx = args.start + c.rem - 1

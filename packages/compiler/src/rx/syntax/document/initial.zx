@@ -5,11 +5,7 @@ import { Phase, ValueKind } from "./model"
 import type { Part } from "../model"
 import type { State, Node, Attribute, Text } from "./model"
 
-export type Input = {
-    source: u8[],
-    message: string,
-    expressions: bool
-}
+export type Input = { source: u8[], message: string, expressions: bool }
 
 export type Output = State
 
@@ -30,15 +26,8 @@ export default function (in: Input): Output {
             parts
         },
         frame: {
-            name: {
-                start: 0,
-                end: 0
-            },
-            location: {
-                offset: 0,
-                line: 1,
-                column: 1
-            },
+            name: { start: 0, end: 0 },
+            location: { offset: 0, line: 1, column: 1 },
             attribute_start: 0,
             attribute_count: 0,
             children: 0,
@@ -49,27 +38,12 @@ export default function (in: Input): Output {
         },
         control: {
             phase: failed ? Phase.Done : Phase.Prelude,
-            location: {
-                offset: 0,
-                line: 1,
-                column: 1
-            },
+            location: { offset: 0, line: 1, column: 1 },
             expressions: in.expressions,
             result: 0,
-            attribute: {
-                start: 0,
-                end: 0
-            },
-            attribute_location: {
-                offset: 0,
-                line: 1,
-                column: 1
-            },
-            value_location: {
-                offset: 0,
-                line: 1,
-                column: 1
-            },
+            attribute: { start: 0, end: 0 },
+            attribute_location: { offset: 0, line: 1, column: 1 },
+            value_location: { offset: 0, line: 1, column: 1 },
             value_kind: ValueKind.Attribute,
             terminator: 0,
             value_start: 0,
@@ -77,11 +51,7 @@ export default function (in: Input): Output {
             decoded_start: 0,
             decoded_length: 0,
             message: in.message,
-            issue: {
-                offset: 0,
-                line: 1,
-                column: 1
-            }
+            issue: { offset: 0, line: 1, column: 1 }
         }
     }
 }

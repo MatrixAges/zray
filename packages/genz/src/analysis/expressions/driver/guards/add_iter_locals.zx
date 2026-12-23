@@ -2,10 +2,7 @@ import insertMemberIdx from "@/analysis/members/add"
 
 import type { LowerState } from "@/analysis/lower_state"
 
-export type Input = {
-    lower: LowerState,
-    locals: u32[]
-}
+export type Input = { lower: LowerState, locals: u32[] }
 
 export type Output = LowerState
 
@@ -29,7 +26,10 @@ export default function (in: Input): Output {
     }, {
         while: s => s.idx < locals.length,
         next: s => {
-            s.syms = insertMemberIdx({ index: s.syms, key: locals[s.idx] })
+            s.syms = insertMemberIdx({
+                index: s.syms,
+                key: locals[s.idx]
+            })
             s.idx += 1
         },
         return: s => s.syms

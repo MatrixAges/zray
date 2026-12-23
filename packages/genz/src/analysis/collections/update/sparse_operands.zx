@@ -17,10 +17,7 @@ export type Input = Operands & Change
 export type Output = Operands & Evaluated
 
 export default function (in: Input): Output {
-    const word = primitive({
-        state: in.context,
-        value: ExpressionsPrimitive.Usize
-    })
+    const word = primitive({ state: in.context, value: ExpressionsPrimitive.Usize })
 
     const list_type = builtin({
         state: word.state,
@@ -30,10 +27,7 @@ export default function (in: Input): Output {
 
     const element = standard({
         state: list_type.state,
-        path: [
-            "meta",
-            "Elem"
-        ],
+        path: ["meta", "Elem"],
         arguments: [list_type.id],
         fallible: false
     })
@@ -50,22 +44,12 @@ export default function (in: Input): Output {
             type_expr: element.id
         })
 
-        const one = integer({
-            state: replacement.context,
-            value: 1
-        })
+        const one = integer({ state: replacement.context, value: 1 })
 
         const addition = standard({
             state: one.state,
-            path: [
-                "math",
-                "add"
-            ],
-            arguments: [
-                word.id,
-                in.count,
-                one.id
-            ],
+            path: ["math", "add"],
+            arguments: [word.id, in.count, one.id],
             fallible: true
         })
 

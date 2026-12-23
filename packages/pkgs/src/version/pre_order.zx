@@ -3,10 +3,7 @@ import identifier from "./parse/identifier"
 
 import type { Text } from "./model"
 
-export type Input = Text & {
-    pre: string,
-    prerelease: bool
-}
+export type Input = Text & { pre: string, prerelease: bool }
 
 export type Output = Order
 
@@ -23,27 +20,15 @@ export default function (in: Input): Output {
         return Order.Less
     }
 
-    return loop({
-        a: 0,
-        b: start,
-        order: Order.Equal
-    }, {
+    return loop({ a: 0, b: start, order: Order.Equal }, {
         while: s => {
             const available = s.a < pre.length && s.b < end
 
             return s.order == Order.Equal && available
         },
         next: s => {
-            const left = identifier({
-                text: pre,
-                start: s.a,
-                end: pre.length
-            })
-            const right = identifier({
-                text,
-                start: s.b,
-                end: end
-            })
+            const left = identifier({ text: pre, start: s.a, end: pre.length })
+            const right = identifier({ text, start: s.b, end: end })
             const alen = left.end - s.a
             const blen = right.end - s.b
 

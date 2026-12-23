@@ -19,10 +19,7 @@ export type Plan = {
     need_rehash_expr: u32
 }
 
-export type Input = {
-    ids: SetIds,
-    state: State
-}
+export type Input = { ids: SetIds, state: State }
 
 export type Output = Plan
 
@@ -38,10 +35,7 @@ export default function (in: Input): Output {
         right: symbols.two
     })
 
-    const grow_start = stmtPos({
-        ...in.state,
-        context: doubled_bc.state
-    })
+    const grow_start = stmtPos({ ...in.state, context: doubled_bc.state })
 
     const grow_stmt = assignment({
         state: doubled_bc.state,
@@ -50,16 +44,10 @@ export default function (in: Input): Output {
     })
 
     const grow_count =
-        stmtPos({
-            ...in.state,
-            context: grow_stmt
-        }) - grow_start
+        stmtPos({ ...in.state, context: grow_stmt }) - grow_start
 
     const hash_call = callId({
-        state: {
-            ...in.state,
-            context: grow_stmt
-        },
+        state: { ...in.state, context: grow_stmt },
         name: "hashKey",
         arguments: [env.key_id]
     })
@@ -68,10 +56,7 @@ export default function (in: Input): Output {
         state: hash_call.state,
         target: symbols.self_id,
         member: "findBucket",
-        arguments: [
-            env.key_id,
-            ids.h_id
-        ]
+        arguments: [env.key_id, ids.h_id]
     })
 
     const add_len = binary({
@@ -103,10 +88,7 @@ export default function (in: Input): Output {
     })
 
     const len_u64 = asType({
-        state: {
-            ...find_call.state,
-            context: init_bcount.state
-        },
+        state: { ...find_call.state, context: init_bcount.state },
         target_type: symbols.u64_prim,
         value: ids.new_len_id
     })

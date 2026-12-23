@@ -14,9 +14,7 @@ export type Input = Invocation.Pick(
 
 export default function (in: Input): Output {
     if (!in.node) {
-        return {
-            status: Status.Success
-        }
+        return { status: Status.Success }
     }
 
     const plan = bindingPaths({
@@ -32,8 +30,5 @@ export default function (in: Input): Output {
         _ => Status.Success
     }
 
-    return {
-        status,
-        paths: plan.paths
-    }
+    return { status, paths: plan.paths }
 }

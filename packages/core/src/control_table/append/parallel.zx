@@ -5,11 +5,7 @@ import header from "./header"
 
 import type { Control } from "../model"
 
-export type Input = {
-    table: Control,
-    symbols: u32?[],
-    values: u32[]
-}
+export type Input = { table: Control, symbols: u32?[], values: u32[] }
 
 export type Output = Control
 
@@ -24,16 +20,10 @@ export default function (in: Input): Output {
         ...table,
         parallel_first:
             table.parallel_first.push(
-                integers.narrow(
-                    table.parallel_symbols.length
-                )
+                integers.narrow(table.parallel_symbols.length)
             ).value,
         parallel_count:
-            table.parallel_count.push(
-                integers.narrow(
-                    in.symbols.length
-                )
-            ).value,
+            table.parallel_count.push(integers.narrow(in.symbols.length)).value,
         parallel_symbols: table.parallel_symbols.concat(in.symbols).value,
         parallel_values: table.parallel_values.concat(in.values).value
     }

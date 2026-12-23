@@ -15,24 +15,14 @@ export type Input = {
     expected?: u32
 }
 
-export type Output = {
-    parameters: u32[],
-    body?: u32,
-    result: u32
-}
+export type Output = { parameters: u32[], body?: u32, result: u32 }
 
 export default function (in: Input): Output {
     const source = in.state.local.expressions.types[in.target]
 
-    const tables = {
-        base: in.state.types.context.base,
-        delta: in.state.types.delta
-    }
+    const tables = { base: in.state.types.context.base, delta: in.state.types.delta }
 
-    const element = row({
-        tables,
-        id: source
-    }).first
+    const element = row({ tables, id: source }).first
 
     const second = in.second
 
@@ -44,15 +34,9 @@ export default function (in: Input): Output {
             _ => element
         }
 
-    const hint = payload({
-        types: in.state.types,
-        expected: in.expected
-    })
+    const hint = payload({ types: in.state.types, expected: in.expected })
 
-    const target = row({
-        tables,
-        id: hint.or_zero
-    })
+    const target = row({ tables, id: hint.or_zero })
 
     const is_predicate = match in.kind {
         TransformOp.Filter => true,
@@ -72,25 +56,15 @@ export default function (in: Input): Output {
     }
 
     const parameters: u32[] = match in.kind {
-        TransformOp.Sort => [
-            element,
-            element
-        ],
-        TransformOp.ParallelMap => [
-            element,
-            type_id_u64
-        ],
+        TransformOp.Sort => [element, element],
+        TransformOp.ParallelMap => [element, type_id_u64],
         TransformOp.Reduce => [
             accumulator,
             element,
             type_id_u64,
             source
         ],
-        _ => [
-            element,
-            type_id_u64,
-            source
-        ]
+        _ => [element, type_id_u64, source]
     }
 
     return {

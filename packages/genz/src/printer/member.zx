@@ -26,38 +26,18 @@ export default function (in: Input): Output {
 
         const opening: Frame[] = [
             match {
-                value.is_null => {
-                    ...frame,
-                    token: Token.Else
-                },
-                _ => {
-                    ...frame,
-                    action: Action.Expression,
-                    id: value
-                }
+                value.is_null => { ...frame, token: Token.Else },
+                _ => { ...frame, action: Action.Expression, id: value }
             },
-            {
-                ...frame,
-                token: Token.ArmArrow
-            }
+            { ...frame, token: Token.ArmArrow }
         ]
 
         const captured = match {
             arms.capture[row].is_null => opening,
             _ => opening.concat([
-                {
-                    ...frame,
-                    token: Token.CaptureOpen
-                },
-                {
-                    ...frame,
-                    action: Action.Identifier,
-                    bytes: ByteSource.ArmCapture
-                },
-                {
-                    ...frame,
-                    token: Token.CaptureClose
-                }
+                { ...frame, token: Token.CaptureOpen },
+                { ...frame, action: Action.Identifier, bytes: ByteSource.ArmCapture },
+                { ...frame, token: Token.CaptureClose }
             ]).value
         }
 
@@ -67,10 +47,7 @@ export default function (in: Input): Output {
                 action: Action.Expression,
                 id: arms.result[row]
             },
-            {
-                ...frame,
-                token: Token.CommaSpace
-            }
+            { ...frame, token: Token.CommaSpace }
         ]).value
     }
 
@@ -78,28 +55,15 @@ export default function (in: Input): Output {
 
     if (in.frame.action == Action.ObjectField) {
         return [
-            {
-                ...frame,
-                token: Token.ObjectField
-            },
-            {
-                ...frame,
-                action: Action.Identifier,
-                bytes: ByteSource.MemberName
-            },
-            {
-                ...frame,
-                token: Token.Assignment
-            },
+            { ...frame, token: Token.ObjectField },
+            { ...frame, action: Action.Identifier, bytes: ByteSource.MemberName },
+            { ...frame, token: Token.Assignment },
             {
                 ...frame,
                 action: Action.Expression,
                 id: fields.value[row]
             },
-            {
-                ...frame,
-                token: Token.Comma
-            }
+            { ...frame, token: Token.Comma }
         ]
     }
 
@@ -119,10 +83,7 @@ export default function (in: Input): Output {
             action: parameter ? Action.BindingIdentifier : Action.Identifier,
             bytes: ByteSource.MemberName
         },
-        {
-            ...frame,
-            token: Token.Colon
-        },
+        { ...frame, token: Token.Colon },
         {
             ...frame,
             action: Action.Expression,
@@ -139,19 +100,9 @@ export default function (in: Input): Output {
     const aligned = match {
         field_align.is_zero => typed,
         _ => typed.concat([
-            {
-                ...frame,
-                token: Token.AlignOpen
-            },
-            {
-                ...frame,
-                action: Action.Integer,
-                number: field_align
-            },
-            {
-                ...frame,
-                token: Token.Close
-            }
+            { ...frame, token: Token.AlignOpen },
+            { ...frame, action: Action.Integer, number: field_align },
+            { ...frame, token: Token.Close }
         ]).value
     }
 
@@ -160,20 +111,10 @@ export default function (in: Input): Output {
     const initialized = match {
         initial.is_null => aligned,
         _ => aligned.concat([
-            {
-                ...frame,
-                token: Token.Assignment
-            },
-            {
-                ...frame,
-                action: Action.Expression,
-                id: initial
-            }
+            { ...frame, token: Token.Assignment },
+            { ...frame, action: Action.Expression, id: initial }
         ]).value
     }
 
-    return initialized.push({
-        ...frame,
-        token: Token.FieldEnd
-    }).value
+    return initialized.push({ ...frame, token: Token.FieldEnd }).value
 }

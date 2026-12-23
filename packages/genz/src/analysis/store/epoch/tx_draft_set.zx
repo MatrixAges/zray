@@ -31,15 +31,9 @@ export type Input = {
 export default function (in: Input): Output {
     const st_get = in.state
 
-    const slot_idx_id = identifier({
-        state: st_get.context,
-        name: "slot_idx"
-    })
+    const slot_idx_id = identifier({ state: st_get.context, name: "slot_idx" })
 
-    const slot_ct = comptime({
-        state: slot_idx_id.state,
-        value: in.map_idx
-    })
+    const slot_ct = comptime({ state: slot_idx_id.state, value: in.map_idx })
 
     const slot_rst = call({
         state: slot_ct.state,
@@ -55,29 +49,16 @@ export default function (in: Input): Output {
         arguments: [slot_rst.id]
     }))
 
-    const box_id = identifier({
-        state: box_create.state,
-        name: "box"
-    })
+    const box_id = identifier({ state: box_create.state, name: "box" })
 
-    const box_deref = dereference({
-        state: box_id.state,
-        value: box_id.id
-    })
+    const box_deref = dereference({ state: box_id.state, value: box_id.id })
 
-    const srs_fn = identifier({
-        state: box_deref.state,
-        name: "setRootSlot"
-    })
+    const srs_fn = identifier({ state: box_deref.state, name: "setRootSlot" })
 
     const srs_call = call({
         state: srs_fn.state,
         callee: srs_fn.id,
-        arguments: [
-            slot_idx_id.id,
-            in.self_root,
-            box_id.id
-        ],
+        arguments: [slot_idx_id.id, in.self_root, box_id.id],
         fallible: false
     })
 
@@ -103,46 +84,18 @@ export default function (in: Input): Output {
         mutable: false
     })
 
-    const s2 = assignment({
-        state: s1,
-        target: box_deref.id,
-        value: in.val_id
-    })
+    const s2 = assignment({ state: s1, target: box_deref.id, value: in.val_id })
 
-    const s3 = evaluate({
-        state: s2,
-        value: srs_call.id,
-        discard: false
-    })
+    const s3 = evaluate({ state: s2, value: srs_call.id, discard: false })
 
-    const s4 = assignment({
-        state: s3,
-        target: dirty_slot.id,
-        value: in.yes
-    })
+    const s4 = assignment({ state: s3, target: dirty_slot.id, value: in.yes })
 
     return addFunction({
-        state: {
-            ...st_get,
-            context: dirty_slot.state,
-            statements: s4
-        },
+        state: { ...st_get, context: dirty_slot.state, statements: s4 },
         name: "set",
-        names: [
-            "self",
-            "idx",
-            "val"
-        ],
-        types: [
-            in.this_t,
-            in.usize_t,
-            in.rst_call
-        ],
-        comptime_flags: [
-            false,
-            true,
-            false
-        ],
+        names: ["self", "idx", "val"],
+        types: [in.this_t, in.usize_t, in.rst_call],
+        comptime_flags: [false, true, false],
         return_type: in.s_void_err_id,
         exported: true,
         root: false

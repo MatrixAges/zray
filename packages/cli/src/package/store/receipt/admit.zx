@@ -10,24 +10,15 @@ export default function (in: Input): Output {
     const remaining = maximum_unpacked - in.bytes
 
     if (in.visited == maximum_entries) {
-        return {
-            status: Status.TooManyPackageEntries,
-            remaining
-        }
+        return { status: Status.TooManyPackageEntries, remaining }
     }
 
     if (in.entry.kind == ResourceKind.Directory) {
-        return {
-            status: Status.Valid,
-            remaining
-        }
+        return { status: Status.Valid, remaining }
     }
 
     const row = match in.entry.kind {
-        ResourceKind.Regular => lookup({
-            paths: in.paths,
-            path: in.entry.path
-        }),
+        ResourceKind.Regular => lookup({ paths: in.paths, path: in.entry.path }),
         _ => null
     }
 

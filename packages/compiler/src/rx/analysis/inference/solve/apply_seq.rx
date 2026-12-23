@@ -6,10 +6,7 @@
     <If on={$in.outcome.expect.is_not_null}>
         <Call
             fn="seq_in"
-            in={{
-                state: $in.state,
-                expect: $in.outcome.expect
-            }}
+            in={{ state: $in.state, expect: $in.outcome.expect }}
         />
 
         <If on={$ctx.seq_in.repeated}>
@@ -18,9 +15,7 @@
                     module="../graph/known"
                     in={{
                         state: $in.state,
-                        types: [
-                            $ctx.seq_in.argument
-                        ],
+                        types: [$ctx.seq_in.argument],
                         site: $ctx.seq_in.site
                     }}
                 />
@@ -71,11 +66,7 @@
             />
 
             <Return
-                value={{
-                    ...$in,
-                    state: $ctx.expect.state,
-                    reject: $ctx.expect.reject
-                }}
+                value={{ ...$in, state: $ctx.expect.state, reject: $ctx.expect.reject }}
             />
         </If>
 
@@ -92,11 +83,7 @@
         />
 
         <Return
-            value={{
-                ...$in,
-                state: $ctx.expect.state,
-                reject: $ctx.expect.reject
-            }}
+            value={{ ...$in, state: $ctx.expect.state, reject: $ctx.expect.reject }}
         />
     </If>
 

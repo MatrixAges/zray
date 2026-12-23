@@ -8,28 +8,19 @@
     <If on={$ctx.prepare.options.is_not_null}>
         <Call
             module="@/zx/analysis/analyzer/collections/lower"
-            in={{
-                ...$ctx.prepare.options,
-                state: $ctx.prepare.state
-            }}
+            in={{ ...$ctx.prepare.options, state: $ctx.prepare.state }}
         />
 
         <Call
             fn="publish"
-            in={{
-                work: $ctx.prepare.work,
-                result: $ctx.lower
-            }}
+            in={{ work: $ctx.prepare.work, result: $ctx.lower }}
         />
 
         <Return value={$ctx.publish} />
 
         <Else>
             <Return
-                value={{
-                    ...$ctx.prepare.work,
-                    state: $ctx.prepare.state
-                }}
+                value={{ ...$ctx.prepare.work, state: $ctx.prepare.state }}
             />
         </Else>
     </If>

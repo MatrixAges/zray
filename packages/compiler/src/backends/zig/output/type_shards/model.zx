@@ -17,21 +17,11 @@ export type Catalog = {
     shards: File[]
 }
 
-export type Prepared = Catalog.Omit("shards") & {
-    rows?: u32[],
-    root_used?: bool[]
-}
+export type Prepared = Catalog.Omit("shards") & { rows?: u32[], root_used?: bool[] }
 
-export type BatchInput = Catalog.Pick("types", "buckets") & {
-    start: u64,
-    end: u64
-}
+export type BatchInput = Catalog.Pick("types", "buckets") & { start: u64, end: u64 }
 
-export type Batch = BatchInput & {
-    files: File[],
-    row: u64,
-    valid: bool
-}
+export type Batch = BatchInput & { files: File[], row: u64, valid: bool }
 
 export type BatchOutput = Batch.Pick("files")
 

@@ -21,21 +21,20 @@ export default function (in: Input): Output {
     const empty_u64: u64[] = []
     const empty_str: string[] = []
 
-    const added_pkg_indices = loop({
-        row: 0,
-        items: empty_u64
-    }, {
+    const added_pkg_indices = loop({ row: 0, items: empty_u64 }, {
         while: state => state.row < all_std_indices.length,
         next: state => {
             const cat_idx = all_std_indices[state.row]
             const spec =
                 memory.readTextColumn(catalog.specifiers, cat_idx, false).or_empty
 
-            if (!hasText({
-                column: packages.specifiers,
-                count: packages.count,
-                value: spec
-            })) {
+            if (
+                !hasText({
+                    column: packages.specifiers,
+                    count: packages.count,
+                    value: spec
+                })
+            ) {
                 state.items = state.items.push(cat_idx).value
             }
 
@@ -82,20 +81,12 @@ function planScopes(req: {
     const empty_u64: u64[] = []
     const empty_str: string[] = []
 
-    const pkgs = loop({
-        scope: 0,
-        counts: empty_u64,
-        indices: empty_u64
-    }, {
+    const pkgs = loop({ scope: 0, counts: empty_u64, indices: empty_u64 }, {
         while: state => state.scope < scopes.count,
         next: state => {
             const pkg_count = memory.listLength(scopes.pkg_specifiers, state.scope)
 
-            const added = loop({
-                row: 0,
-                count: 0,
-                indices: state.indices
-            }, {
+            const added = loop({ row: 0, count: 0, indices: state.indices }, {
                 while: inner => inner.row < all_std_indices.length,
                 next: inner => {
                     const cat_idx = all_std_indices[inner.row]
@@ -123,23 +114,14 @@ function planScopes(req: {
             state.indices = added.indices
             state.scope += 1
         },
-        return: state => ({
-            counts: state.counts,
-            indices: state.indices
-        })
+        return: state => ({ counts: state.counts, indices: state.indices })
     })
 
-    const roots = loop({
-        row: 0,
-        items: empty_str
-    }, {
+    const roots = loop({ row: 0, items: empty_str }, {
         while: state => state.row < std_roots.length,
         next: state => {
             const rel_root = std_roots[state.row]
-            const resolved_root = resolvePath({
-                root: root_dir,
-                path: rel_root
-            })
+            const resolved_root = resolvePath({ root: root_dir, path: rel_root })
 
             const has_resolved = hasText({
                 column: scopes.roots,
@@ -164,11 +146,7 @@ function planScopes(req: {
         return: state => state.items
     })
 
-    return {
-        counts: pkgs.counts,
-        indices: pkgs.indices,
-        roots
-    }
+    return { counts: pkgs.counts, indices: pkgs.indices, roots }
 }
 
 function hasScopePackage(req: {
@@ -179,15 +157,10 @@ function hasScopePackage(req: {
 }): bool {
     const { scopes, scope, pkg_count, spec } = req
 
-    return loop({
-        row: 0,
-        found: false
-    }, {
+    return loop({ row: 0, found: false }, {
         while: state => !state.found && state.row < pkg_count,
         next: state => {
-            if (
-                memory.readListText(scopes.pkg_specifiers, scope, state.row) == spec
-            ) {
+            if (memory.readListText(scopes.pkg_specifiers, scope, state.row) == spec) {
                 state.found = true
             }
 

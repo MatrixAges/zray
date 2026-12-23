@@ -9,19 +9,13 @@ import type { Input, Output } from "./model"
 export default function (in: Input): Output {
     const table = in.source.expressions
 
-    const resolved = loop({
-        id: in.body,
-        valid: true
-    }, {
+    const resolved = loop({ id: in.body, valid: true }, {
         while: state => state.valid &&
             table.kinds[state.id] == ExpressionKind.Scope,
         next: state => {
             const payload: u64 = state.id
 
-            const next = scope({
-                table,
-                payload
-            })
+            const next = scope({ table, payload })
 
             if (next.is_null) {
                 state.valid = false

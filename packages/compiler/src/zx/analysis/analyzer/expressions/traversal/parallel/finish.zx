@@ -18,14 +18,8 @@ export default function (in: Input): Output {
     const frame = in.frames.parallels[in.frames.parallels.length - 1]
     const span = in.source.tree.nodes[frame.node].span
 
-    const type_id: {
-        state: Prepared,
-        id: u32
-    } = match {
-        frame.types.is_empty => {
-            state: in.state,
-            id: 0
-        },
+    const type_id: { state: Prepared, id: u32 } = match {
+        frame.types.is_empty => { state: in.state, id: 0 },
         _ => construct({
             state: in.state,
             candidate: {
@@ -34,10 +28,7 @@ export default function (in: Input): Output {
                 second: 0,
                 label: "",
                 children: [],
-                fields: {
-                    names: frame.type_names,
-                    types: frame.types
-                },
+                fields: { names: frame.type_names, types: frame.types },
                 names: []
             },
             span
@@ -45,10 +36,7 @@ export default function (in: Input): Output {
     }
 
     if (type_id.state.diagnostic.message.is_not_empty) {
-        return {
-            ...in,
-            state: type_id.state
-        }
+        return { ...in, state: type_id.state }
     }
 
     const tables = {
@@ -56,10 +44,7 @@ export default function (in: Input): Output {
         delta: type_id.state.types.delta
     }
 
-    const target = row({
-        tables,
-        id: type_id.id
-    })
+    const target = row({ tables, id: type_id.id })
 
     const table = target.delta ? tables.delta : tables.base
     const fields: u32?[] = []
@@ -93,9 +78,7 @@ export default function (in: Input): Output {
                 current.indices.push(
                     match {
                         found.index == current.count => null,
-                        _ => integers.narrow(
-                            found.index
-                        )
+                        _ => integers.narrow(found.index)
                     }
                 ).value
             current.index += 1
@@ -105,21 +88,14 @@ export default function (in: Input): Output {
 
     const result = append({
         table: type_id.state.local.expressions,
-        metadata: {
-            type_id: type_id.id,
-            span_start: span.start,
-            span_end: span.end
-        },
+        metadata: { type_id: type_id.id, span_start: span.start, span_end: span.end },
         tasks: frame.tasks,
         fields: mapped
     })
 
     return {
         ...in,
-        state: {
-            ...type_id.state,
-            local.expressions: result.table
-        },
+        state: { ...type_id.state, local.expressions: result.table },
         value: result.id,
         phase: Phase.Complete,
         frames.parallels: in.frames.parallels.pop().value

@@ -7,59 +7,37 @@
 
     <Call
         fn="entry"
-        in={{
-            directory: $ctx.identity,
-            separator: $in.separator
-        }}
+        in={{ directory: $ctx.identity, separator: $in.separator }}
     />
 
     <Call
         module="retain_file"
-        in={{
-            path: $ctx.entry.entry,
-            source: $in.identity.entry
-        }}
+        in={{ path: $ctx.entry.entry, source: $in.identity.entry }}
     />
 
     <Call
         module="retain_file"
-        in={{
-            path: $ctx.entry.abi,
-            source: $in.identity.abi
-        }}
+        in={{ path: $ctx.entry.abi, source: $in.identity.abi }}
     />
 
     <Call
         module="write_views"
-        in={{
-            directory: $ctx.identity,
-            separator: $in.separator,
-            files: $in.views
-        }}
+        in={{ directory: $ctx.identity, separator: $in.separator, files: $in.views }}
     />
 
     <Call
         fn="runner"
-        in={{
-            directory: $ctx.identity,
-            separator: $in.separator
-        }}
+        in={{ directory: $ctx.identity, separator: $in.separator }}
     />
 
     <Call
         module="retain_file"
-        in={{
-            path: $ctx.runner.runner,
-            source: $in.identity.runner
-        }}
+        in={{ path: $ctx.runner.runner, source: $in.identity.runner }}
     />
 
     <Call
         module="retain_file"
-        in={{
-            path: $ctx.runner.result,
-            source: $in.identity.result
-        }}
+        in={{ path: $ctx.runner.result, source: $in.identity.result }}
     />
 
     <Call
@@ -68,9 +46,6 @@
     />
 
     <Return
-        value={{
-            directory: $ctx.identity,
-            module_paths: $ctx.write_modules
-        }}
+        value={{ directory: $ctx.identity, module_paths: $ctx.write_modules }}
     />
 </Module>

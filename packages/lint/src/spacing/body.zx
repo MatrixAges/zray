@@ -11,19 +11,13 @@ export default function (in: Input): Output {
 
     const empty_edits: Edit[] = []
 
-    return loop({
-        index: 0,
-        edits: empty_edits
-    }, {
+    return loop({ index: 0, edits: empty_edits }, {
         while: state => state.index < boundaries.length,
         next: state => {
             const item = boundaries[state.index]
 
             if (item.adjacent) {
-                const separate = separation({
-                    source: source,
-                    item
-                })
+                const separate = separation({ source: source, item })
 
                 if (separate.is_not_null) {
                     const edit = resolve({

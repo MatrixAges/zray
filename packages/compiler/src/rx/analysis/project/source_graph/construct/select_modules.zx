@@ -2,11 +2,7 @@ import memory from "memory"
 
 import type { Ranges, Selection } from "./model"
 
-export type Input = {
-    selection?: Selection,
-    ranges: Ranges,
-    order: u64[]
-}
+export type Input = { selection?: Selection, ranges: Ranges, order: u64[] }
 
 export type Output = u8[][]?
 
@@ -21,10 +17,7 @@ export default function (in: Input): Output {
     const end = in.ranges.rx_end
     const records: u8[][] = []
 
-    return loop({
-        position: 0,
-        records
-    }, {
+    return loop({ position: 0, records }, {
         while: state => state.position < in.order.length,
         next: state => {
             const row = in.order[state.position]

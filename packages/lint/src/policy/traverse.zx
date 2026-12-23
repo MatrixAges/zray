@@ -51,11 +51,7 @@ export default function (in: Input): Output {
                         }
                     }
 
-                    state.work = expression({
-                        tree,
-                        node,
-                        work: state.work
-                    })
+                    state.work = expression({ tree, node, work: state.work })
                 } else {
                     state.work = statement({
                         rows: tables.blocks,
@@ -145,8 +141,9 @@ function forbidden(aliases: Aliases, name: u8[], member: u8[]): bool {
         return true
     }
 
-    return suffixes.some(suffix =>
-        member.length >= suffix.length &&
-        bytes.startsWithText(member, member.length - suffix.length, suffix)
+    return suffixes.some(
+        suffix =>
+            member.length >= suffix.length &&
+            bytes.startsWithText(member, member.length - suffix.length, suffix)
     )
 }

@@ -158,17 +158,12 @@ export default function (in: Input): Output {
     const large = callId({
         state: { ...in, context: eq3.state },
         name: "eqlBytesLarge",
-        arguments: [
-            syms.a,
-            syms.b
-        ]
+        arguments: [syms.a, syms.b]
     })
 
     const fn_scope = open(large.state.statements)
 
-    const g_len = guard(
-        { state: fn_scope.state, condition: len_bad.id, value: syms.no }
-    )
+    const g_len = guard({ state: fn_scope.state, condition: len_bad.id, value: syms.no })
 
     const g_zero = guard({ state: g_len, condition: n_zero.id, value: syms.yes })
 
@@ -180,9 +175,11 @@ export default function (in: Input): Output {
         right_name: "bp"
     })
 
-    const g_ptr = guard(
-        { state: s_ptrs.statements, condition: ptr_eq.id, value: syms.yes }
-    )
+    const g_ptr = guard({
+        state: s_ptrs.statements,
+        condition: ptr_eq.id,
+        value: syms.yes
+    })
 
     const arms_scope = open(g_ptr)
     const sc1 = open(arms_scope.state)
@@ -230,12 +227,10 @@ export default function (in: Input): Output {
 
     const sc32 = open(p16.state.statements)
 
-    const s32 = eql17To32Result(
-        {
-            state: { ...p16.state, statements: sc32.state },
-            len_expr: syms.n
-        }
-    )
+    const s32 = eql17To32Result({
+        state: { ...p16.state, statements: sc32.state },
+        len_expr: syms.n
+    })
 
     const cl32 = close(s32.statements)
     const arm32: BranchArm = { cond: c_le32.id, first: cl32.first, count: cl32.count }

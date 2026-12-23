@@ -17,43 +17,23 @@ export default function (in: Input): Output {
 
     const scope = open(in.state.tree.ast.statements)
 
-    const env = path({
-        state: in.state.tree.ast.context,
-        path: [env_name]
-    })
+    const env = path({ state: in.state.tree.ast.context, path: [env_name] })
 
-    const value = path({
-        state: env.state,
-        path: [value_name]
-    })
+    const value = path({ state: env.state, path: [value_name] })
 
-    const value_field = field({
-        state: value.state,
-        target: value.id,
-        name: info.name
-    })
+    const value_field = field({ state: value.state, target: value.id, name: info.name })
 
-    const cache = path({
-        state: value_field.state,
-        path: [cache_name]
-    })
+    const cache = path({ state: value_field.state, path: [cache_name] })
 
     const converted_name = identifier({
         state: cache.state,
-        name: typeName({
-            prefix: write_prefix,
-            id: info.child
-        })
+        name: typeName({ prefix: write_prefix, id: info.child })
     })
 
     const converted = call({
         state: converted_name.state,
         callee: converted_name.id,
-        arguments: [
-            env.id,
-            cache.id,
-            value_field.id
-        ],
+        arguments: [env.id, cache.id, value_field.id],
         fallible: true
     })
 
@@ -76,10 +56,7 @@ export default function (in: Input): Output {
     })
 
     const closed = closeScope({
-        scope: {
-            ...scope,
-            state: updated.ast.statements
-        },
+        scope: { ...scope, state: updated.ast.statements },
         columns: in.state.scopes
     })
 

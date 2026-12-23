@@ -3,30 +3,15 @@ import readText from "../../../package_rules/metadata/text"
 import type { Release as Output } from "installation_host"
 import type { LockedArchives } from "../model"
 
-export type Input = {
-    archives: LockedArchives,
-    row: u64
-}
+export type Input = { archives: LockedArchives, row: u64 }
 
 export default function (in: Input): Output {
     const { archives, row } = in
 
     return {
-        name: readText([
-            archives.names,
-            row
-        ]),
-        version: readText([
-            archives.versions,
-            row
-        ]),
-        archive: readText([
-            archives.sources,
-            row
-        ]),
-        sha256: readText([
-            archives.digests,
-            row
-        ])
+        name: readText([archives.names, row]),
+        version: readText([archives.versions, row]),
+        archive: readText([archives.sources, row]),
+        sha256: readText([archives.digests, row])
     }
 }

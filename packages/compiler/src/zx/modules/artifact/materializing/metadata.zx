@@ -5,24 +5,16 @@ import copyExternal from "./copy_external"
 
 import type { Output as External } from "./copy_external"
 
-export type Output = {
-    file: string,
-    external?: External
-}
+export type Output = { file: string, external?: External }
 
-export type Input = Output & {
-    instance?: string
-}
+export type Input = Output & { instance?: string }
 
 export default function (in: Input): Output {
     const { instance, external } = in
 
     const file = match {
         instance.is_null => strings.copy(in.file),
-        _ => scope({
-            instance,
-            value: in.file
-        })
+        _ => scope({ instance, value: in.file })
     }
 
     return {

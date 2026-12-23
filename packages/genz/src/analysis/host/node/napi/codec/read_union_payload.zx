@@ -14,16 +14,9 @@ import typeName from "./name"
 import type { ModelState as Tree } from "@/analysis/host/tree"
 import type { State } from "./model"
 
-export type Input = {
-    state: State,
-    tree: Tree,
-    child: u32
-}
+export type Input = { state: State, tree: Tree, child: u32 }
 
-export type Output = {
-    tree: Tree,
-    id: u32
-}
+export type Output = { tree: Tree, id: u32 }
 
 export default function (in: Input): Output {
     const child_index: u64 = in.child
@@ -35,24 +28,12 @@ export default function (in: Input): Output {
     if (is_void) {
         const empty = unit(in.tree.ast.context)
 
-        return {
-            tree: {
-                ...in.tree,
-                ast.context: empty.state
-            },
-            id: empty.id
-        }
+        return { tree: { ...in.tree, ast.context: empty.state }, id: empty.id }
     }
 
     const nil = nullValue(in.tree.ast.context)
 
-    const value_type_node = path({
-        state: nil.state,
-        path: [
-            api_name,
-            value_type
-        ]
-    })
+    const value_type_node = path({ state: nil.state, path: [api_name, value_type] })
 
     const declared_item = binding({
         state: in.tree.ast.statements,
@@ -62,40 +43,17 @@ export default function (in: Input): Output {
         type_expr: value_type_node.id
     })
 
-    const item = path({
-        state: value_type_node.state,
-        path: [item_name]
-    })
+    const item = path({ state: value_type_node.state, path: [item_name] })
 
-    const pointer = address({
-        state: item.state,
-        value: item.id
-    })
+    const pointer = address({ state: item.state, value: item.id })
 
-    const env = path({
-        state: pointer.state,
-        path: [env_name]
-    })
+    const env = path({ state: pointer.state, path: [env_name] })
+    const value = path({ state: env.state, path: [value_name] })
 
-    const value = path({
-        state: env.state,
-        path: [value_name]
-    })
-
-    const cache = path({
-        state: value.state,
-        path: [
-            bridge_name,
-            cache_name
-        ]
-    })
+    const cache = path({ state: value.state, path: [bridge_name, cache_name] })
 
     const read_prop = check({
-        state: {
-            ...in.tree,
-            ast.context: cache.state,
-            ast.statements: declared_item
-        },
+        state: { ...in.tree, ast.context: cache.state, ast.statements: declared_item },
         name: get_value_property,
         arguments: [
             cache.id,
@@ -105,22 +63,13 @@ export default function (in: Input): Output {
         ]
     })
 
-    const allocator = path({
-        state: read_prop.ast.context,
-        path: [allocator_name]
-    })
+    const allocator = path({ state: read_prop.ast.context, path: [allocator_name] })
 
-    const bridge = path({
-        state: allocator.state,
-        path: [bridge_name]
-    })
+    const bridge = path({ state: allocator.state, path: [bridge_name] })
 
     const callee = identifier({
         state: bridge.state,
-        name: typeName({
-            prefix: read_prefix,
-            id: in.child
-        })
+        name: typeName({ prefix: read_prefix, id: in.child })
     })
 
     const converted = call({
@@ -135,11 +84,5 @@ export default function (in: Input): Output {
         fallible: true
     })
 
-    return {
-        tree: {
-            ...read_prop,
-            ast.context: converted.state
-        },
-        id: converted.id
-    }
+    return { tree: { ...read_prop, ast.context: converted.state }, id: converted.id }
 }

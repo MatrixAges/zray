@@ -34,31 +34,12 @@ export type Input = State
 export type Output = Renewal
 
 export default function (in: Input): Output {
-    const target = makeIdentifier({
-        state: in.context,
-        name: target_name.bytes,
-    })
+    const target = makeIdentifier({ state: in.context, name: target_name.bytes })
+    const value = makeDereference({ state: target.state, value: target.id })
+    const info = makeIdentifier({ state: value.state, name: info_name.bytes })
+    const path = makeIdentifier({ state: info.state, name: path_name.bytes })
 
-    const value = makeDereference({
-        state: target.state,
-        value: target.id,
-    })
-
-    const info = makeIdentifier({
-        state: value.state,
-        name: info_name.bytes,
-    })
-
-    const path = makeIdentifier({
-        state: info.state,
-        name: path_name.bytes,
-    })
-
-    const step = makeIndex({
-        state: path.state,
-        target: path.id,
-        index: in.symbols.zero,
-    })
+    const step = makeIndex({ state: path.state, target: path.id, index: in.symbols.zero })
 
     const field_name = makeIndex({
         state: step.state,
@@ -136,10 +117,7 @@ export default function (in: Input): Output {
         mutable: false,
     })
 
-    const type_reference = makeIdentifier({
-        state: value_type.state,
-        name: v_name.bytes,
-    })
+    const type_reference = makeIdentifier({ state: value_type.state, name: v_name.bytes })
 
     const type_info = makeBuiltin({
         state: type_reference.state,
@@ -154,17 +132,10 @@ export default function (in: Input): Output {
         mutable: false,
     })
 
-    const writable = makeIdentifier({
-        state: type_info.state,
-        name: writable_name.bytes,
-    })
+    const writable = makeIdentifier({ state: type_info.state, name: writable_name.bytes })
 
     return {
-        state: {
-            ...in,
-            context: writable.state,
-            statements: statement_info,
-        },
+        state: { ...in, context: writable.state, statements: statement_info },
         value: value.id,
         info: info.id,
         path: path.id,
@@ -175,21 +146,9 @@ export default function (in: Input): Output {
         pointer: pointer.id,
         terminal: terminal.id,
         writable: writable.id,
-        optional_body: {
-            first: 0,
-            count: 0
-        },
-        pointer_body: {
-            first: 0,
-            count: 0
-        },
-        fields_body: {
-            first: 0,
-            count: 0
-        },
-        wrapped_body: {
-            first: 0,
-            count: 0
-        },
+        optional_body: { first: 0, count: 0 },
+        pointer_body: { first: 0, count: 0 },
+        fields_body: { first: 0, count: 0 },
+        wrapped_body: { first: 0, count: 0 },
     }
 }

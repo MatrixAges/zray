@@ -27,18 +27,12 @@ export type Output = Renewal
 export default function (in: Input): Output {
     const parent = makeOpen(in.state.statements)
 
-    const value_type = makeIdentifier({
-        state: in.state.context,
-        name: v_name.bytes,
-    })
+    const value_type = makeIdentifier({ state: in.state.context, name: v_name.bytes })
 
     const has_origin = makeBuiltin({
         state: value_type.state,
         name: F.HasField,
-        arguments: [
-            value_type.id,
-            in.origin_name
-        ],
+        arguments: [value_type.id, in.origin_name],
     })
 
     const clear = makeOpen(parent.state)
@@ -46,10 +40,7 @@ export default function (in: Input): Output {
     const origin = makeBuiltin({
         state: has_origin.state,
         name: F.Field,
-        arguments: [
-            in.value,
-            in.origin_name
-        ],
+        arguments: [in.value, in.origin_name],
     })
 
     const missing = makeNullValue(origin.state)
@@ -61,26 +52,17 @@ export default function (in: Input): Output {
     })
 
     const clear_origin = makeBranch({
-        scope: {
-            ...clear,
-            state: cleared
-        },
+        scope: { ...clear, state: cleared },
         condition: has_origin.id,
     })
 
     const field = makeBuiltin({
         state: missing.state,
         name: F.Field,
-        arguments: [
-            in.value,
-            in.field_name
-        ],
+        arguments: [in.value, in.field_name],
     })
 
-    const child_address = makeAddress({
-        state: field.state,
-        value: field.id,
-    })
+    const child_address = makeAddress({ state: field.state, value: field.id })
 
     const rest = makeSlice({
         state: child_address.state,
@@ -88,10 +70,7 @@ export default function (in: Input): Output {
         start: in.state.symbols.one,
     })
 
-    const renew = makeIdentifier({
-        state: rest.state,
-        name: renew_name.bytes,
-    })
+    const renew = makeIdentifier({ state: rest.state, name: renew_name.bytes })
 
     const renewed = makeCall({
         state: renew.state,
@@ -124,9 +103,6 @@ export default function (in: Input): Output {
         ...in,
         state.context: renewed.state,
         state.statements: restored,
-        fields_body: {
-            first: body.first,
-            count: body.count
-        }
+        fields_body: { first: body.first, count: body.count }
     }
 }

@@ -6,21 +6,13 @@ import { publishBasic } from "../rows"
 import type { EmitState } from "@/analysis/lower_state/emit"
 import type { SpanOutput as Output } from "../rows"
 
-export type Input = {
-    emit: EmitState,
-    value: u32
-}
+export type Input = { emit: EmitState, value: u32 }
 
 export default function (in: Input): Output {
-    const prepared = discardOperand({
-        emit: in.emit,
-        value: in.value
-    })
+    const prepared = discardOperand({ emit: in.emit, value: in.value })
 
     return publishBasic({
         emit: prepared.emit,
-        basic: discard({
-            value: prepared.value
-        })
+        basic: discard({ value: prepared.value })
     })
 }

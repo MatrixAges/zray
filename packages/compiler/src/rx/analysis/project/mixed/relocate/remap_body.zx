@@ -44,10 +44,7 @@ export default function (in: Input): Output {
 
     const init: RemappedFunction[] = []
 
-    return loop({
-        fid: f0,
-        out: init
-    }, {
+    return loop({ fid: f0, out: init }, {
         while: state => state.fid < f1,
         next: state => {
             const fid = state.fid
@@ -86,22 +83,14 @@ export default function (in: Input): Output {
                     id: in.prev_fn_output_types[fid]
                 }),
                 symbol_types: remapTypeBytes({
-                    raw: rowList({
-                        row: s_bytes,
-                        offset: layout.symbol_types,
-                        width: 4
-                    }),
+                    raw: rowList({ row: s_bytes, offset: layout.symbol_types, width: 4 }),
                     little_endian: layout.little_endian,
                     type_map,
                     t0,
                     before_t
                 }),
                 expr_types: remapTypeBytes({
-                    raw: rowList({
-                        row: e_bytes,
-                        offset: layout.expr_types,
-                        width: 4
-                    }),
+                    raw: rowList({ row: e_bytes, offset: layout.expr_types, width: 4 }),
                     little_endian: layout.little_endian,
                     type_map,
                     t0,
@@ -115,11 +104,7 @@ export default function (in: Input): Output {
                     before_f
                 }),
                 store_types: remapTypeBytes({
-                    raw: rowList({
-                        row: st_bytes,
-                        offset: layout.store_types,
-                        width: 4
-                    }),
+                    raw: rowList({ row: st_bytes, offset: layout.store_types, width: 4 }),
                     little_endian: layout.little_endian,
                     type_map,
                     t0,

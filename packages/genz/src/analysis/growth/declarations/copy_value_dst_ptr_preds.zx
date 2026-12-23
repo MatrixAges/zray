@@ -15,11 +15,7 @@ import {
 
 import type { State } from "./model"
 
-export type Input = {
-    state: State,
-    dst_ti: u32,
-    src_unwrap_ok: u32
-}
+export type Input = { state: State, dst_ti: u32, src_unwrap_ok: u32 }
 
 export type Output = {
     state: State,
@@ -33,23 +29,10 @@ export type Output = {
 export default function (in: Input): Output {
     const ctx = in.state.context
 
-    const ptr_lit = text({
-        state: ctx,
-        kind: K.EnumLiteral,
-        value: "pointer"
-    })
+    const ptr_lit = text({ state: ctx, kind: K.EnumLiteral, value: "pointer" })
 
-    const one_lit = text({
-        state: ptr_lit.state,
-        kind: K.EnumLiteral,
-        value: "one"
-    })
-
-    const slice_lit = text({
-        state: one_lit.state,
-        kind: K.EnumLiteral,
-        value: "slice"
-    })
+    const one_lit = text({ state: ptr_lit.state, kind: K.EnumLiteral, value: "one" })
+    const slice_lit = text({ state: one_lit.state, kind: K.EnumLiteral, value: "slice" })
 
     const opaque_lit = text({
         state: slice_lit.state,
@@ -64,17 +47,8 @@ export default function (in: Input): Output {
         right: ptr_lit.id
     })
 
-    const dst_ptr = field({
-        state: dst_is_ptr.state,
-        target: in.dst_ti,
-        name: "pointer"
-    })
-
-    const dst_ptr_sz = field({
-        state: dst_ptr.state,
-        target: dst_ptr.id,
-        name: "size"
-    })
+    const dst_ptr = field({ state: dst_is_ptr.state, target: in.dst_ti, name: "pointer" })
+    const dst_ptr_sz = field({ state: dst_ptr.state, target: dst_ptr.id, name: "size" })
 
     const dst_ptr_child = field({
         state: dst_ptr_sz.state,
@@ -116,10 +90,7 @@ export default function (in: Input): Output {
         right: not_dst_one.id
     })
 
-    const c_unwrap = comptimeExpr({
-        state: unwrap_and.state,
-        value: unwrap_and.id
-    })
+    const c_unwrap = comptimeExpr({ state: unwrap_and.state, value: unwrap_and.id })
 
     const dst_child_ti = builtin({
         state: c_unwrap.state,
@@ -141,26 +112,12 @@ export default function (in: Input): Output {
         right: dst_not_opaque.id
     })
 
-    const c_ptr = comptimeExpr({
-        state: one_non_opaque.state,
-        value: dst_is_ptr.id
-    })
-
-    const c_slice = comptimeExpr({
-        state: c_ptr.state,
-        value: dst_ptr_slice.id
-    })
-
-    const c_one_ptr = comptimeExpr({
-        state: c_slice.state,
-        value: one_non_opaque.id
-    })
+    const c_ptr = comptimeExpr({ state: one_non_opaque.state, value: dst_is_ptr.id })
+    const c_slice = comptimeExpr({ state: c_ptr.state, value: dst_ptr_slice.id })
+    const c_one_ptr = comptimeExpr({ state: c_slice.state, value: one_non_opaque.id })
 
     return {
-        state: {
-            ...in.state,
-            context: c_one_ptr.state
-        },
+        state: { ...in.state, context: c_one_ptr.state },
         c_unwrap: c_unwrap.id,
         c_ptr: c_ptr.id,
         c_slice: c_slice.id,

@@ -26,9 +26,7 @@ export default function (in: Input): Output {
     )
 
     if (invalid_envelope) {
-        return {
-            text: null
-        }
+        return { text: null }
     }
 
     const limit = raw.length - 1
@@ -104,23 +102,12 @@ export default function (in: Input): Output {
                 }
             }
         },
-        return: s => ({
-            ok: !s.failed && s.count == decls.length,
-            parts: s.parts
-        })
+        return: s => ({ ok: !s.failed && s.count == decls.length, parts: s.parts })
     })
 
     if (!result.ok) {
-        return {
-            text: null
-        }
+        return { text: null }
     }
 
-    return {
-        text: strings.concatAll([
-            "(\n",
-            strings.concatAll(result.parts),
-            ")"
-        ])
-    }
+    return { text: strings.concatAll(["(\n", strings.concatAll(result.parts), ")"]) }
 }

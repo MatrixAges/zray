@@ -4,11 +4,7 @@ import { ExpressionsKind as K } from "@/printer/model"
 
 import type { ModelState as State, ModelState as Output } from "@/analysis/host/tree"
 
-export type Input = {
-    state: State,
-    condition: u32,
-    error: string
-}
+export type Input = { state: State, condition: u32, error: string }
 
 export default function (in: Input): Output {
     const value = text({
@@ -19,19 +15,13 @@ export default function (in: Input): Output {
 
     const scope = open(in.state.ast.statements)
 
-    const returned = result({
-        state: scope.state,
-        value: value.id
-    })
+    const returned = result({ state: scope.state, value: value.id })
 
     return {
         ...in.state,
         ast.context: value.state,
         ast.statements: branch({
-            scope: {
-                ...scope,
-                state: returned
-            },
+            scope: { ...scope, state: returned },
             condition: in.condition
         })
     }

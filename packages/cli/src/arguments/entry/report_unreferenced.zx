@@ -24,19 +24,13 @@ export default function (in: Input): Output {
     const expanded = expandReportsArgv(rest)
     const cmd_head: string[] = ["report-unreferenced"]
 
-    const parsed = parse({
-        spec,
-        argv: cmd_head.concat(expanded).value
-    })
+    const parsed = parse({ spec, argv: cmd_head.concat(expanded).value })
 
     return match parsed {
         ParseResult.Help(cid) => ({
             action: Action.Help,
             diagnostic: strings.concatAll([
-                formatHelp({
-                    spec,
-                    command_id: cid
-                }),
+                formatHelp({ spec, command_id: cid }),
                 "\n"
             ])
         }),
@@ -46,10 +40,7 @@ export default function (in: Input): Output {
                 "[report_unreferenced] ERROR: ",
                 err.message,
                 "\n",
-                formatUsage({
-                    spec,
-                    command_id: cmd_report_unreferenced
-                }),
+                formatUsage({ spec, command_id: cmd_report_unreferenced }),
                 "\n"
             ])
         }),
@@ -57,10 +48,7 @@ export default function (in: Input): Output {
         _ => ({
             action: Action.UsageError,
             diagnostic: strings.concatAll([
-                formatUsage({
-                    spec,
-                    command_id: cmd_report_unreferenced
-                }),
+                formatUsage({ spec, command_id: cmd_report_unreferenced }),
                 "\n"
             ])
         })
@@ -81,10 +69,7 @@ function matchedReports(spec: CliSpec, rest: string[], ok: ParseSuccess): Output
                 "error: duplicate option '",
                 dup,
                 "'\n",
-                formatUsage({
-                    spec,
-                    command_id: cmd_report_unreferenced
-                }),
+                formatUsage({ spec, command_id: cmd_report_unreferenced }),
                 "\n"
             ])
         }
@@ -93,22 +78,10 @@ function matchedReports(spec: CliSpec, rest: string[], ok: ParseSuccess): Output
     return {
         action: Action.ReportUnreferenced,
         report_unreferenced: {
-            reports: getStringList({
-                success: ok,
-                name: "reports"
-            }),
-            json_mode: getBool({
-                success: ok,
-                name: "json"
-            }),
-            out_json: getString({
-                success: ok,
-                name: "out-json"
-            }).or_empty,
-            fail_on_findings: getBool({
-                success: ok,
-                name: "fail-on-findings"
-            })
+            reports: getStringList({ success: ok, name: "reports" }),
+            json_mode: getBool({ success: ok, name: "json" }),
+            out_json: getString({ success: ok, name: "out-json" }).or_empty,
+            fail_on_findings: getBool({ success: ok, name: "fail-on-findings" })
         }
     }
 }
@@ -116,11 +89,7 @@ function matchedReports(spec: CliSpec, rest: string[], ok: ParseSuccess): Output
 function expandReportsArgv(raw: string[]): string[] {
     const empty_args: string[] = []
 
-    return loop({
-        index: 0,
-        collecting: false,
-        out: empty_args
-    }, {
+    return loop({ index: 0, collecting: false, out: empty_args }, {
         while: s => s.index < raw.length,
         next: s => {
             const token = raw[s.index]

@@ -26,55 +26,17 @@ import { addFunction } from "./ast"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const any_t = primitive({
-        state: in.context,
-        value: P.Anytype
-    })
+    const any_t = primitive({ state: in.context, value: P.Anytype })
+    const usize_t = primitive({ state: any_t.state, value: P.Usize })
 
-    const usize_t = primitive({
-        state: any_t.state,
-        value: P.Usize
-    })
-
-    const zero = integer({
-        state: usize_t.state,
-        value: 0
-    })
-
-    const one = integer({
-        state: zero.state,
-        value: 1
-    })
-
-    const claim_id = identifier({
-        state: one.state,
-        name: "claim"
-    })
-
-    const slot_id = identifier({
-        state: claim_id.state,
-        name: "slot"
-    })
-
-    const zx_claim_id = identifier({
-        state: slot_id.state,
-        name: "zx_claim"
-    })
-
-    const count_id = identifier({
-        state: zx_claim_id.state,
-        name: "count"
-    })
-
-    const keys_id = identifier({
-        state: count_id.state,
-        name: "keys"
-    })
-
-    const ci_id = identifier({
-        state: keys_id.state,
-        name: "ci"
-    })
+    const zero = integer({ state: usize_t.state, value: 0 })
+    const one = integer({ state: zero.state, value: 1 })
+    const claim_id = identifier({ state: one.state, name: "claim" })
+    const slot_id = identifier({ state: claim_id.state, name: "slot" })
+    const zx_claim_id = identifier({ state: slot_id.state, name: "zx_claim" })
+    const count_id = identifier({ state: zx_claim_id.state, name: "count" })
+    const keys_id = identifier({ state: count_id.state, name: "keys" })
+    const ci_id = identifier({ state: keys_id.state, name: "ci" })
 
     const count_call = invoke({
         state: ci_id.state,
@@ -104,17 +66,8 @@ export default function (in: Input): Output {
         right: count_id.id
     })
 
-    const k_at = index({
-        state: ci_lt.state,
-        target: keys_id.id,
-        index: ci_id.id
-    })
-
-    const k0 = index({
-        state: k_at.state,
-        target: k_at.id,
-        index: zero.id
-    })
+    const k_at = index({ state: ci_lt.state, target: keys_id.id, index: ci_id.id })
+    const k0 = index({ state: k_at.state, target: k_at.id, index: zero.id })
 
     const hit = binary({
         state: k0.state,
@@ -161,41 +114,21 @@ export default function (in: Input): Output {
     const if_hit = open(w.state)
 
     const cleared = result({
-        state: evaluate({
-            state: if_hit.state,
-            value: clear_call.id,
-            discard: false
-        })
+        state: evaluate({ state: if_hit.state, value: clear_call.id, discard: false })
     })
 
-    const after_hit = branch({
-        scope: {
-            ...if_hit,
-            state: cleared
-        },
-        condition: hit.id
-    })
+    const after_hit = branch({ scope: { ...if_hit, state: cleared }, condition: hit.id })
 
-    const w_inc = assignment({
-        state: after_hit,
-        target: ci_id.id,
-        value: ci_next.id
-    })
+    const w_inc = assignment({ state: after_hit, target: ci_id.id, value: ci_next.id })
 
     const loop_done = whileLoop({
-        scope: {
-            ...w,
-            state: w_inc
-        },
+        scope: { ...w, state: w_inc },
         columns: in.loops,
         condition: ci_lt.id
     })
 
     const after_opt = branch({
-        scope: {
-            ...outer,
-            state: loop_done.state
-        },
+        scope: { ...outer, state: loop_done.state },
         condition: claim_id.id,
         capture: "zx_claim"
     })
@@ -208,14 +141,8 @@ export default function (in: Input): Output {
             loops: loop_done.columns
         },
         name: invalidate_claim_name.bytes,
-        names: [
-            "claim",
-            "slot"
-        ],
-        types: [
-            any_t.id,
-            usize_t.id
-        ],
+        names: ["claim", "slot"],
+        types: [any_t.id, usize_t.id],
         return_type: in.unit,
         exported: false,
         root: true

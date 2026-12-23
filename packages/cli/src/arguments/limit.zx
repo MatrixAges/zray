@@ -6,10 +6,7 @@ import {
     decimal_radix
 } from "core/const"
 
-export type Input = {
-    text: string,
-    maximum: u64
-}
+export type Input = { text: string, maximum: u64 }
 
 export type Output = u64?
 
@@ -34,11 +31,7 @@ export default function (in: Input): Output {
     const cutoff = maximum / decimal_radix
     const last = maximum % decimal_radix
 
-    return loop({
-        index: first,
-        value: 0,
-        valid: true
-    }, {
+    return loop({ index: first, value: 0, valid: true }, {
         while: state => state.valid && state.index < text.length,
         next: state => {
             const byte = text[state.index]

@@ -6,10 +6,7 @@ import describe from "./describe"
 
 import type { Inline, InlineFrame } from "../model"
 
-export type Input = {
-    state: Inline,
-    frame: InlineFrame
-}
+export type Input = { state: Inline, frame: InlineFrame }
 
 export type Output = Inline
 
@@ -31,17 +28,11 @@ export default function (in: Input): Output {
         start: in.frame.start
     })
 
-    const made = block({
-        table: appended,
-        first
-    })
+    const made = block({ table: appended, first })
 
     return {
         ...state,
-        pool: truncate({
-            items: state.pool,
-            length: in.frame.start
-        }),
+        pool: truncate({ items: state.pool, length: in.frame.start }),
         tables.control: made.table,
         stack: state.stack.push(made.id).value
     }

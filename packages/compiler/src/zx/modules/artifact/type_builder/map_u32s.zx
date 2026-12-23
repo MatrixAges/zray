@@ -1,17 +1,11 @@
-export type Input = {
-    values: u32[],
-    map: u32[]
-}
+export type Input = { values: u32[], map: u32[] }
 
 export type Output = u32[]
 
 export default function (in: Input): Output {
     const empty: u32[] = []
 
-    return loop({
-        items: empty,
-        index: 0
-    }, {
+    return loop({ items: empty, index: 0 }, {
         while: state => state.index < in.values.length,
         next: state => {
             const mapped = in.map[in.values[state.index]]

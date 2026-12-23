@@ -7,11 +7,7 @@
 
     <Call
         fn="layout"
-        in={[
-            $in,
-            $ctx.parse.declarations,
-            $ctx.parse.diagnostic
-        ]}
+        in={[$in, $ctx.parse.declarations, $ctx.parse.diagnostic]}
     />
 
     <If on={$ctx.layout.walk.is_not_null}>
@@ -24,10 +20,7 @@
 
         <Call
             fn="../../../lint/source/edit_parts"
-            in={[
-                $in,
-                $ctx.layout_next.edits
-            ]}
+            in={[$in, $ctx.layout_next.edits]}
         />
 
         <Return
@@ -39,10 +32,7 @@
 
         <Else>
             <Return
-                value={{
-                    parts: [],
-                    diagnostic: $ctx.layout.diagnostic
-                }}
+                value={{ parts: [], diagnostic: $ctx.layout.diagnostic }}
             />
         </Else>
     </If>

@@ -8,11 +8,7 @@ export type Input = {
     extra_len: u64
 }
 
-export type Output = {
-    start: u64,
-    length: u64,
-    fallback_offset?: u64
-}?
+export type Output = { start: u64, length: u64, fallback_offset?: u64 }?
 
 export default function (in: Input): Output {
     if (!isRangeKind(in.kind)) {
@@ -46,11 +42,7 @@ export default function (in: Input): Output {
 
     const fallback_offset: u64? = has_fallback ? in.first + 1 : null
 
-    return {
-        start,
-        length,
-        fallback_offset
-    }
+    return { start, length, fallback_offset }
 }
 
 function isRangeKind(kind: ExpressionKind): bool {

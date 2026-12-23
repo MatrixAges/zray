@@ -23,46 +23,27 @@ export default function (in: Input): Output {
     const st1 = in.state
     const count = st1.source.objects.count
 
-    const r1 = loop({
-        ctx: st1.context,
-        stmts: st1.statements,
-        i: 0
-    }, {
+    const r1 = loop({ ctx: st1.context, stmts: st1.statements, i: 0 }, {
         while: c => c.i < count,
         next: c => {
-            const lit = integer({
-                state: c.ctx,
-                value: c.i
-            })
+            const lit = integer({ state: c.ctx, value: c.i })
             const eq = binary({
                 state: lit.state,
                 operator: Op.Equal,
                 left: in.idx_id,
                 right: lit.id
             })
-            const ct = comptime({
-                state: eq.state,
-                value: eq.id
-            })
+            const ct = comptime({ state: eq.state, value: eq.id })
             const slot_f = field({
                 state: ct.state,
                 target: in.root_id,
-                name: name({
-                    prefix: store_prefix.bytes,
-                    index: c.i
-                })
+                name: name({ prefix: store_prefix.bytes, index: c.i })
             })
             const sc = open(c.stmts)
 
             c.ctx = slot_f.state
             c.stmts = branch({
-                scope: {
-                    ...sc,
-                    state: result({
-                        state: sc.state,
-                        value: slot_f.id
-                    })
-                },
+                scope: { ...sc, state: result({ state: sc.state, value: slot_f.id }) },
                 condition: ct.id
             })
             c.i += 1
@@ -80,68 +61,36 @@ export default function (in: Input): Output {
             })
         },
         name: "getRootSlot",
-        names: [
-            "idx",
-            "root"
-        ],
-        types: [
-            in.usize_t,
-            in.s_const_root
-        ],
-        comptime_flags: [
-            true,
-            false
-        ],
+        names: ["idx", "root"],
+        types: [in.usize_t, in.s_const_root],
+        comptime_flags: [true, false],
         return_type: in.rst_ptr,
         exported: false,
         root: true
     })
 
-    const r2 = loop({
-        ctx: st2.context,
-        stmts: st2.statements,
-        i: 0
-    }, {
+    const r2 = loop({ ctx: st2.context, stmts: st2.statements, i: 0 }, {
         while: c => c.i < count,
         next: c => {
-            const lit = integer({
-                state: c.ctx,
-                value: c.i
-            })
+            const lit = integer({ state: c.ctx, value: c.i })
             const eq = binary({
                 state: lit.state,
                 operator: Op.Equal,
                 left: in.idx_id,
                 right: lit.id
             })
-            const ct = comptime({
-                state: eq.state,
-                value: eq.id
-            })
+            const ct = comptime({ state: eq.state, value: eq.id })
             const slot_f = field({
                 state: ct.state,
                 target: in.root_id,
-                name: name({
-                    prefix: store_prefix.bytes,
-                    index: c.i
-                })
+                name: name({ prefix: store_prefix.bytes, index: c.i })
             })
             const sc = open(c.stmts)
-            const a = assignment({
-                state: sc.state,
-                target: slot_f.id,
-                value: in.val_id
-            })
+            const a = assignment({ state: sc.state, target: slot_f.id, value: in.val_id })
 
             c.ctx = slot_f.state
             c.stmts = branch({
-                scope: {
-                    ...sc,
-                    state: result({
-                        state: a,
-                        value: null
-                    })
-                },
+                scope: { ...sc, state: result({ state: a, value: null }) },
                 condition: ct.id
             })
             c.i += 1
@@ -159,21 +108,9 @@ export default function (in: Input): Output {
             })
         },
         name: "setRootSlot",
-        names: [
-            "idx",
-            "root",
-            "val"
-        ],
-        types: [
-            in.usize_t,
-            in.root_ptr,
-            in.rst_ptr
-        ],
-        comptime_flags: [
-            true,
-            false,
-            false
-        ],
+        names: ["idx", "root", "val"],
+        types: [in.usize_t, in.root_ptr, in.rst_ptr],
+        comptime_flags: [true, false, false],
         return_type: st2.unit,
         exported: false,
         root: true

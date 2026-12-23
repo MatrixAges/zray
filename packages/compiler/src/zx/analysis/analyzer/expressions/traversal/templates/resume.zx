@@ -14,13 +14,12 @@ export default function (in: Input): Output {
     const frame = in.frames.templates[position]
     const type_id = in.state.local.expressions.types[in.value]
 
-    if (type_id.is_zero || row({
-        tables: {
-            base: in.state.types.context.base,
-            delta: in.state.types.delta
-        },
-        id: type_id
-    }).kind != Kind.Scalar) {
+    if (
+        type_id.is_zero || row({
+            tables: { base: in.state.types.context.base, delta: in.state.types.delta },
+            id: type_id
+        }).kind != Kind.Scalar
+    ) {
         const span = in.source.tree.nodes[frame.node].span
 
         return {
@@ -34,14 +33,10 @@ export default function (in: Input): Output {
         }
     }
 
-    const templates = in.frames.templates.with(position, {
-        ...frame,
-        index: frame.index + 1,
-        values: frame.values.push(in.value).value
-    })
+    const templates = in.frames.templates.with(
+        position,
+        { ...frame, index: frame.index + 1, values: frame.values.push(in.value).value }
+    )
 
-    return next({
-        ...in,
-        frames.templates: templates
-    })
+    return next({ ...in, frames.templates: templates })
 }

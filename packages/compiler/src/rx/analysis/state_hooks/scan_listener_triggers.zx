@@ -7,10 +7,7 @@ import type { BlockTree, Statement } from "@/zx/frontend/parser/body"
 import type { ExprNode, ExprTree } from "@/zx/frontend/parser/expressions/state"
 import type { ActionImportMeta } from "./model"
 
-export type TriggerStateImport = {
-    local_name: string,
-    slice_identity: string
-}
+export type TriggerStateImport = { local_name: string, slice_identity: string }
 
 export type Input = {
     source: string,
@@ -24,10 +21,7 @@ export type Input = {
 
 export type Output = string[]
 
-export type DestructAction = {
-    local_name: string,
-    action_key: string
-}
+export type DestructAction = { local_name: string, action_key: string }
 
 export type HookBindings = {
     disp_vars: string[],
@@ -39,10 +33,7 @@ export default function (in: Input): Output {
     const empty_s: string[] = []
     const bindings = collectHookBindings(in)
 
-    return loop({
-        pos: 0,
-        keys: empty_s
-    }, {
+    return loop({ pos: 0, keys: empty_s }, {
         while: st => st.pos < in.expressions.nodes.length,
         next: st => {
             const node = in.expressions.nodes[st.pos]
@@ -92,10 +83,7 @@ function collectHookBindings(spec: Input): HookBindings {
                 ) {
                     const cname = nodeText(spec.source, callee)
 
-                    if (
-                        stmt.kind == StatementKind.Constant &&
-                            init_node.count.is_zero
-                    ) {
+                    if (stmt.kind == StatementKind.Constant && init_node.count.is_zero) {
                         const vname = encoding.sliceBytes(
                             spec.source,
                             stmt.name.start,
@@ -120,11 +108,7 @@ function collectHookBindings(spec: Input): HookBindings {
                         if (destruct_hit && stmt.second.is_positive) {
                             st.destruct_acts = collectSliceActions(
                                 spec,
-                                {
-                                    stmt,
-                                    init_node,
-                                    out: st.destruct_acts
-                                }
+                                { stmt, init_node, out: st.destruct_acts }
                             )
                         }
                     }
@@ -158,9 +142,7 @@ function collectSliceActions(
 
     const slice_local = nodeText(spec.source, arg0)
 
-    const slice_imp = spec.state_imports.find(
-        item => item.local_name == slice_local
-    )
+    const slice_imp = spec.state_imports.find(item => item.local_name == slice_local)
 
     if (slice_imp.is_null) {
         return req.out
@@ -174,10 +156,7 @@ function collectSliceActions(
 
     const sl_id = slice_imp.slice_identity
 
-    return loop({
-        pos: 0,
-        out: copy(req.out)
-    }, {
+    return loop({ pos: 0, out: copy(req.out) }, {
         while: c => c.pos < pat.count,
         next: c => {
             const child =
@@ -211,11 +190,7 @@ function collectSliceActions(
     })
 }
 
-function classifyCallTrigger(
-    spec: Input,
-    call: ExprNode,
-    ctx: HookBindings
-): string? {
+function classifyCallTrigger(spec: Input, call: ExprNode, ctx: HookBindings): string? {
     const no_s: string? = null
     const nodes = spec.expressions.nodes
     const callee = nodes[call.first]

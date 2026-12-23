@@ -58,23 +58,10 @@ export default function (in: Input): Output {
     const body = statements(in.statements)
 
     return {
-        expressions: {
-            ...expressions(in.context),
-            ...in.extra
-        },
-        statements: {
-            ...emptyStatements({}),
-            ...body.statements,
-            ...body.variables
-        },
-        declarations: {
-            ...emptyDeclarations({}),
-            ...output.functions
-        },
-        fields: {
-            ...output.fields,
-            alignment: []
-        },
+        expressions: { ...expressions(in.context), ...in.extra },
+        statements: { ...emptyStatements({}), ...body.statements, ...body.variables },
+        declarations: { ...emptyDeclarations({}), ...output.functions },
+        fields: { ...output.fields, alignment: [] },
         next: advance({
             context: in.context,
             statement_count: body.statements.tags.length,

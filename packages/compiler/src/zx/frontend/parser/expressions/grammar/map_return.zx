@@ -7,10 +7,7 @@ import finish from "./map_finish"
 
 import type { ExprState, ExprFrame, ExprControl } from "../state"
 
-export type Input = {
-    state: ExprState,
-    frame: ExprFrame
-}
+export type Input = { state: ExprState, frame: ExprFrame }
 
 export type Output = ExprState
 
@@ -26,19 +23,12 @@ export default function (in: Input): Output {
         tree: in.state.tree,
         types: in.state.types,
         frames: in.state.frames,
-        control: {
-            ...in.state.control,
-            scratch
-        }
+        control: { ...in.state.control, scratch }
     }
 
     if (in.frame.kind == FrameKind.MapKey) {
         if (state.control.token.symbol != Symbol.Colon) {
-            return fail({
-                state,
-                code: "syntax",
-                message: "expected ':' after map key"
-            })
+            return fail({ state, code: "syntax", message: "expected ':' after map key" })
         }
 
         const frames = state.frames.push({
@@ -89,15 +79,8 @@ export default function (in: Input): Output {
     }
 
     if (state.control.token.symbol != Symbol.CloseBrace) {
-        return fail({
-            state,
-            code: "syntax",
-            message: ","
-        })
+        return fail({ state, code: "syntax", message: "," })
     }
 
-    return finish({
-        state,
-        frame: continuation
-    })
+    return finish({ state, frame: continuation })
 }

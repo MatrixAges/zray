@@ -13,16 +13,10 @@ export type Input = {
     span: Span
 }
 
-export type Output = {
-    state: Prepared,
-    bindings: Bindings
-}
+export type Output = { state: Prepared, bindings: Bindings }
 
 export default function (in: Input): Output {
-    return loop({
-        ...in,
-        index: 0
-    }, {
+    return loop({ ...in, index: 0 }, {
         while: active => active.index < active.targets.length,
         next: active => {
             const target = active.targets[active.index]
@@ -45,9 +39,6 @@ export default function (in: Input): Output {
             active.bindings.borrows = active.bindings.borrows.push(true).value
             active.index += 1
         },
-        return: state => ({
-            state: state.state,
-            bindings: state.bindings
-        })
+        return: state => ({ state: state.state, bindings: state.bindings })
     })
 }

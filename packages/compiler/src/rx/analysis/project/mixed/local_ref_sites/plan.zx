@@ -26,17 +26,9 @@ export type Input = {
     fn_store_paths: string[]
 }
 
-export type Scoped = {
-    orig: string,
-    scoped: string,
-    is_state: bool
-}
+export type Scoped = { orig: string, scoped: string, is_state: bool }
 
-export type Output = {
-    cloned_root_id?: u32,
-    clones: CloneSpec[],
-    scoped: Scoped[]
-}
+export type Output = { cloned_root_id?: u32, clones: CloneSpec[], scoped: Scoped[] }
 
 export type Frame = {
     fn_id: u32,
@@ -160,17 +152,14 @@ function enter(src: Input, stack: Frame[], id: u32): Frame[] {
     }).value
 }
 
-function scopePaths(paths: string[], site: string, scoped: Scoped[]): {
+function scopePaths(
     paths: string[],
+    site: string,
     scoped: Scoped[]
-} {
+): { paths: string[], scoped: Scoped[] } {
     const empty: string[] = []
 
-    return loop({
-        pos: 0,
-        paths: empty,
-        scoped
-    }, {
+    return loop({ pos: 0, paths: empty, scoped }, {
         while: c => c.pos < paths.length,
         next: c => {
             const orig = paths[c.pos]
@@ -180,11 +169,7 @@ function scopePaths(paths: string[], site: string, scoped: Scoped[]): {
             const identity = `${prefix}${site}${tail}`
 
             c.paths = c.paths.push(identity).value
-            c.scoped = c.scoped.push({
-                orig,
-                scoped: identity,
-                is_state
-            }).value
+            c.scoped = c.scoped.push({ orig, scoped: identity, is_state }).value
             c.pos += 1
         },
         return: c => ({ paths: c.paths, scoped: c.scoped })

@@ -54,10 +54,7 @@ export default function (in: Input): Output {
             }
         }
 
-        const pair = pushThreadPair({
-            state: layout.ast,
-            layout: layout.id
-        })
+        const pair = pushThreadPair({ state: layout.ast, layout: layout.id })
 
         return {
             ast: pair.state,
@@ -111,10 +108,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const mode = planMode({
-        value: in.value,
-        public_value: in.public_value
-    })
+    const mode = planMode({ value: in.value, public_value: in.public_value })
 
     const input_rep = match mode.input {
         SignatureRepresentation.View => Representation.ViewType,
@@ -177,28 +171,14 @@ function wrapInput(spec: {
     value: u32,
     has_atomic: bool,
     borrow_input: bool
-}): {
-    state: AstState,
-    id: u32
-} {
+}): { state: AstState, id: u32 } {
     if (spec.has_atomic) {
-        return pushPointer({
-            state: spec.ast,
-            value: spec.value,
-            is_const: false
-        })
+        return pushPointer({ state: spec.ast, value: spec.value, is_const: false })
     }
 
     if (spec.borrow_input) {
-        return pushPointer({
-            state: spec.ast,
-            value: spec.value,
-            is_const: true
-        })
+        return pushPointer({ state: spec.ast, value: spec.value, is_const: true })
     }
 
-    return {
-        state: spec.ast,
-        id: spec.value
-    }
+    return { state: spec.ast, id: spec.value }
 }

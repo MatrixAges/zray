@@ -5,10 +5,7 @@ import { HostAction, PendingState } from "../model"
 import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Dispatch as Output } from "../model"
 
-export type Input = {
-    emit: EmitState,
-    outcome: Outcome
-}
+export type Input = { emit: EmitState, outcome: Outcome }
 
 export default function (in: Input): Output {
     const emit = in.emit
@@ -24,12 +21,7 @@ export default function (in: Input): Output {
             emit,
             uses_context: false,
             uses_io: false,
-            work: {
-                expression: {
-                    id: w.child,
-                    layout: false
-                }
-            },
+            work: { expression: { id: w.child, layout: false } },
             pending: PendingState.Transform(in.outcome)
         },
         Outcome.Collection(tail) => {

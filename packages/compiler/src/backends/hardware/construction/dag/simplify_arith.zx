@@ -34,38 +34,17 @@ export default function (in: Input): Output {
 
     if (op == Operator.add) {
         if (l_wide.is_not_null && traits(l_wide).is_zero) {
-            return {
-                hit: true,
-                result: {
-                    builder,
-                    id: right
-                },
-                rewrite: null
-            }
+            return { hit: true, result: { builder, id: right }, rewrite: null }
         }
 
         if (r_wide.is_not_null && traits(r_wide).is_zero) {
-            return {
-                hit: true,
-                result: {
-                    builder,
-                    id: left
-                },
-                rewrite: null
-            }
+            return { hit: true, result: { builder, id: left }, rewrite: null }
         }
     }
 
     if (op == Operator.subtract && r_wide.is_not_null) {
         if (traits(r_wide).is_zero) {
-            return {
-                hit: true,
-                result: {
-                    builder,
-                    id: left
-                },
-                rewrite: null
-            }
+            return { hit: true, result: { builder, id: left }, rewrite: null }
         }
     }
 
@@ -87,14 +66,7 @@ export default function (in: Input): Output {
             }
 
             if (lt.is_one) {
-                return {
-                    hit: true,
-                    result: {
-                        builder,
-                        id: right
-                    },
-                    rewrite: null
-                }
+                return { hit: true, result: { builder, id: right }, rewrite: null }
             }
 
             if (lt.is_pow2) {
@@ -114,11 +86,7 @@ export default function (in: Input): Output {
                 return {
                     hit: true,
                     result: sh,
-                    rewrite: {
-                        op: Operator.shift_left,
-                        left: right,
-                        right: sh.id
-                    }
+                    rewrite: { op: Operator.shift_left, left: right, right: sh.id }
                 }
             }
         }
@@ -140,14 +108,7 @@ export default function (in: Input): Output {
             }
 
             if (rt.is_one) {
-                return {
-                    hit: true,
-                    result: {
-                        builder,
-                        id: left
-                    },
-                    rewrite: null
-                }
+                return { hit: true, result: { builder, id: left }, rewrite: null }
             }
 
             if (rt.is_pow2) {
@@ -167,11 +128,7 @@ export default function (in: Input): Output {
                 return {
                     hit: true,
                     result: sh,
-                    rewrite: {
-                        op: Operator.shift_left,
-                        left,
-                        right: sh.id
-                    }
+                    rewrite: { op: Operator.shift_left, left, right: sh.id }
                 }
             }
         }
@@ -181,14 +138,7 @@ export default function (in: Input): Output {
         const rt = traits(r_wide)
 
         if (rt.is_one) {
-            return {
-                hit: true,
-                result: {
-                    builder,
-                    id: left
-                },
-                rewrite: null
-            }
+            return { hit: true, result: { builder, id: left }, rewrite: null }
         }
 
         if (rt.is_pow2) {
@@ -208,25 +158,14 @@ export default function (in: Input): Output {
             return {
                 hit: true,
                 result: sh,
-                rewrite: {
-                    op: Operator.unsigned_shift_right,
-                    left,
-                    right: sh.id
-                }
+                rewrite: { op: Operator.unsigned_shift_right, left, right: sh.id }
             }
         }
     }
 
     if (op == Operator.signed_divide && r_wide.is_not_null) {
         if (traits(r_wide).is_one) {
-            return {
-                hit: true,
-                result: {
-                    builder,
-                    id: left
-                },
-                rewrite: null
-            }
+            return { hit: true, result: { builder, id: left }, rewrite: null }
         }
     }
 
@@ -251,21 +190,13 @@ export default function (in: Input): Output {
                 builder,
                 width: res_width,
                 boolean: false,
-                value: addOp({
-                    op: ArithOp.Sub,
-                    left: r_wide,
-                    right: one_w
-                })
+                value: addOp({ op: ArithOp.Sub, left: r_wide, right: one_w })
             })
 
             return {
                 hit: true,
                 result: m,
-                rewrite: {
-                    op: Operator.bit_and,
-                    left,
-                    right: m.id
-                }
+                rewrite: { op: Operator.bit_and, left, right: m.id }
             }
         }
     }
@@ -285,12 +216,5 @@ export default function (in: Input): Output {
         }
     }
 
-    return {
-        hit: false,
-        result: {
-            builder,
-            id: 0
-        },
-        rewrite: null
-    }
+    return { hit: false, result: { builder, id: 0 }, rewrite: null }
 }

@@ -7,10 +7,7 @@ import prepare from "./prepare"
 
 import type { Work } from "../model"
 
-export type Input = {
-    work: Work,
-    type_id: u32
-}
+export type Input = { work: Work, type_id: u32 }
 
 export type Output = Work
 
@@ -21,20 +18,19 @@ export default function (in: Input): Output {
     const node = work.source.tree.nodes[frame.node]
 
     const target = row({
-        tables: {
-            base: work.state.types.context.base,
-            delta: work.state.types.delta
-        },
+        tables: { base: work.state.types.context.base, delta: work.state.types.delta },
         id: in.type_id
     })
 
-    if (isCapability({
-        tables: {
-            base: work.state.types.context.base,
-            delta: work.state.types.delta
-        },
-        id: in.type_id
-    })) {
+    if (
+        isCapability({
+            tables: {
+                base: work.state.types.context.base,
+                delta: work.state.types.delta
+            },
+            id: in.type_id
+        })
+    ) {
         return {
             ...work,
             state.diagnostic: {

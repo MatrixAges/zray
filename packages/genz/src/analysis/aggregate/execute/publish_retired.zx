@@ -8,24 +8,15 @@ import { bindingColumns } from "@/ast/statements"
 import type { BindingRows } from "ast_rows"
 import type { EmitState } from "@/analysis/lower_state/emit"
 
-export type Input = {
-    emit: EmitState,
-    rows?: BindingRows
-}
+export type Input = { emit: EmitState, rows?: BindingRows }
 
-export type Output = {
-    emit: EmitState,
-    value: u64
-}
+export type Output = { emit: EmitState, value: u64 }
 
 export default function (in: Input): Output {
     const { emit, rows } = in
 
     if (rows.is_null) {
-        return {
-            emit,
-            value: 0
-        }
+        return { emit, value: 0 }
     }
 
     const columns = bindingColumns(rows)
@@ -46,11 +37,5 @@ export default function (in: Input): Output {
         _ => emit
     }
 
-    return {
-        emit: next_emit,
-        value: packSpan({
-            start,
-            len: count
-        })
-    }
+    return { emit: next_emit, value: packSpan({ start, len: count }) }
 }

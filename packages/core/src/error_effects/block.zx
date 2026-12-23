@@ -7,10 +7,7 @@ import sideEffects from "./side_effects"
 
 import type { State, Frame } from "./model"
 
-export type Input = {
-    state: State,
-    frame: Frame
-}
+export type Input = { state: State, frame: Frame }
 
 export type Output = State
 
@@ -76,10 +73,7 @@ export default function (in: Input): Output {
                 count: 0
             }).value
 
-        return {
-            ...in.state,
-            frames: pending
-        }
+        return { ...in.state, frames: pending }
     }
 
     if (kind == StatementKind.Switch) {
@@ -143,20 +137,14 @@ export default function (in: Input): Output {
     }
 
     if (value.is_null) {
-        return {
-            ...in.state,
-            frames
-        }
+        return { ...in.state, frames }
     }
 
     if (
         kind == StatementKind.Destructure &&
             source.expressions.kinds[value] == ExpressionKind.Capture
     ) {
-        return {
-            ...in.state,
-            frames
-        }
+        return { ...in.state, frames }
     }
 
     const pending = frames.push({
@@ -190,8 +178,5 @@ export default function (in: Input): Output {
         }
     }
 
-    return {
-        ...in.state,
-        frames: pending
-    }
+    return { ...in.state, frames: pending }
 }

@@ -47,11 +47,7 @@ export default function (in: Input): Output {
     }
 
     if (k == StatementKind.StateUpdate || k == StatementKind.StoreSet) {
-        return pushExpr(
-            pushExpr(in.work, s.second, in.in_branch),
-            s.first,
-            in.in_branch
-        )
+        return pushExpr(pushExpr(in.work, s.second, in.in_branch), s.first, in.in_branch)
     }
 
     if (k == StatementKind.Evaluate) {
@@ -96,10 +92,7 @@ export default function (in: Input): Output {
     }
 
     if (k == StatementKind.Switch) {
-        const with_cases = loop({
-            rem: s.count,
-            items: copy(in.work)
-        }, {
+        const with_cases = loop({ rem: s.count, items: copy(in.work) }, {
             while: c => c.rem.is_positive,
             next: c => {
                 const pos = c.rem - 1
@@ -156,10 +149,7 @@ function pushBlk(req: {
         mark: req.inner_len
     }).value
 
-    return loop({
-        rem: blk.count,
-        items: w1
-    }, {
+    return loop({ rem: blk.count, items: w1 }, {
         while: c => c.rem.is_positive,
         next: c => {
             const pos = c.rem - 1

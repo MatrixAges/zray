@@ -10,10 +10,7 @@ export type Output = Interpolation[]
 export default function (in: Input): Output {
     const [source, initial] = in
 
-    const completed = source.reduce((state, byte) => step({
-        state,
-        byte
-    }), initial).part
+    const completed = source.reduce((state, byte) => step({ state, byte }), initial).part
 
     return completed.interpolations
 }

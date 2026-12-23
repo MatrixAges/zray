@@ -125,21 +125,16 @@ export default function (in: Input): Output {
 
     return {
         pool: lp.buf.pool,
-        program: {
-            ...body_prog,
-            expressions: lp.buf.expressions,
-            blocks: lp.buf.blocks
-        },
+        program: { ...body_prog, expressions: lp.buf.expressions, blocks: lp.buf.blocks },
         local_probe_body: lp.probe_body,
         diagnostic: no_diag
     }
 }
 
-function initRootLists(analyzed: Analyzed): {
-    draft_targets: ExprRef[],
-    cur_exprs: ExprRef[],
-    later_slices: bool[]
-} {
+function initRootLists(
+    analyzed:
+        Analyzed
+): { draft_targets: ExprRef[], cur_exprs: ExprRef[], later_slices: bool[] } {
     const empty_refs: ExprRef[] = []
     const empty_curs: ExprRef[] = []
     const empty_bools: bool[] = []
@@ -159,10 +154,7 @@ function initRootLists(analyzed: Analyzed): {
             }
 
             c.draft_targets = c.draft_targets.push(empty_ref).value
-            c.cur_exprs = c.cur_exprs.push({
-                base_name,
-                field_name: ""
-            }).value
+            c.cur_exprs = c.cur_exprs.push({ base_name, field_name: "" }).value
             c.later_slices = c.later_slices.push(false).value
             c.pos += 1
         },

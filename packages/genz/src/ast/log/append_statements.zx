@@ -4,11 +4,7 @@ import { commitStatementRows } from "@/ast/builder/commit"
 
 import type { AstLog, StatementChunk } from "./model"
 
-export type Input = {
-    log: AstLog,
-    chunk: StatementChunk,
-    selected?: bool
-}
+export type Input = { log: AstLog, chunk: StatementChunk, selected?: bool }
 
 export type Output = AstLog
 
@@ -35,9 +31,5 @@ export default function (in: Input): Output {
         selected: in.selected.or_false
     }).state
 
-    return {
-        ...log,
-        state: next_state,
-        stmt_count: log.stmt_count + stmt_delta
-    }
+    return { ...log, state: next_state, stmt_count: log.stmt_count + stmt_delta }
 }

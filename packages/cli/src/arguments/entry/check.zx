@@ -26,46 +26,29 @@ export default function (in: Input): Output {
             action: Action.UsageError,
             diagnostic: strings.concatAll([
                 "check-rx requires the complete set of ordinary RX module paths\n",
-                formatUsage({
-                    spec,
-                    command_id: cmd_check_rx
-                }),
+                formatUsage({ spec, command_id: cmd_check_rx }),
                 "\n"
             ])
         }
     }
 
     if (!hasFlagToken(rest)) {
-        return {
-            action: Action.RxSources
-        }
+        return { action: Action.RxSources }
     }
 
-    const parsed = parse({
-        spec,
-        argv: in
-    })
+    const parsed = parse({ spec, argv: in })
 
     return match parsed {
         ParseResult.Help(cid) => ({
             action: Action.Help,
             diagnostic: strings.concatAll([
-                formatHelp({
-                    spec,
-                    command_id: cid
-                }),
+                formatHelp({ spec, command_id: cid }),
                 "\n"
             ])
         }),
         ParseResult.Error(err) => ({
             action: Action.UsageError,
-            diagnostic: strings.concatAll([
-                formatError({
-                    error: err,
-                    spec
-                }),
-                "\n"
-            ])
+            diagnostic: strings.concatAll([formatError({ error: err, spec }), "\n"])
         }),
         ParseResult.Matched(ok) => matchedCheck(spec, rest, ok),
         _ => usageError(spec)
@@ -76,10 +59,7 @@ function usageError(spec: CliSpec): Output {
     return {
         action: Action.UsageError,
         diagnostic: strings.concatAll([
-            formatUsage({
-                spec,
-                command_id: cmd_check_rx
-            }),
+            formatUsage({ spec, command_id: cmd_check_rx }),
             "\n"
         ])
     }
@@ -99,19 +79,13 @@ function matchedCheck(spec: CliSpec, rest: string[], ok: ParseSuccess): Output {
                 "error: duplicate option '",
                 dup,
                 "'\n",
-                formatUsage({
-                    spec,
-                    command_id: cmd_check_rx
-                }),
+                formatUsage({ spec, command_id: cmd_check_rx }),
                 "\n"
             ])
         }
     }
 
-    const entry = getString({
-        success: ok,
-        name: "entry"
-    })
+    const entry = getString({ success: ok, name: "entry" })
 
     const valid_entry = entry.is_not_null && ok.positionals.is_empty
 
@@ -119,10 +93,7 @@ function matchedCheck(spec: CliSpec, rest: string[], ok: ParseSuccess): Output {
         return {
             action: Action.RxEntry,
             path: entry,
-            project: getString({
-                success: ok,
-                name: "project"
-            })
+            project: getString({ success: ok, name: "project" })
         }
     }
 
@@ -130,10 +101,7 @@ function matchedCheck(spec: CliSpec, rest: string[], ok: ParseSuccess): Output {
 }
 
 function hasFlagToken(tokens: string[]): bool {
-    return loop({
-        index: 0,
-        found: false
-    }, {
+    return loop({ index: 0, found: false }, {
         while: s => !s.found && s.index < tokens.length,
         next: s => {
             if (strings.startsWith(tokens[s.index], "-")) {

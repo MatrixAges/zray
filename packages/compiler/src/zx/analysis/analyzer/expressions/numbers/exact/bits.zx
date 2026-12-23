@@ -1,16 +1,10 @@
 export type Input = u64[]
 
-export type Output = {
-    significant: u64,
-    trailing: u64
-}
+export type Output = { significant: u64, trailing: u64 }
 
 export default function (in: Input): Output {
     if (in.is_empty) {
-        return {
-            significant: 0,
-            trailing: 0
-        }
+        return { significant: 0, trailing: 0 }
     }
 
     const high = loop({
@@ -24,10 +18,7 @@ export default function (in: Input): Output {
         }
     })
 
-    const low = loop({
-        limbs: in,
-        index: 0
-    }, {
+    const low = loop({ limbs: in, index: 0 }, {
         while: current =>
             current.index < current.limbs.length &&
             current.limbs[current.index].is_zero,
@@ -47,8 +38,5 @@ export default function (in: Input): Output {
         }
     })
 
-    return {
-        significant: high.bits,
-        trailing: zeros.count
-    }
+    return { significant: high.bits, trailing: zeros.count }
 }

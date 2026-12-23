@@ -116,10 +116,7 @@ export default function (in: Input): Output {
 function lookupMap(keys: u32[], vals: u32[], needle: u32): u32? {
     const none_u: u32? = null
 
-    return loop({
-        pos: 0,
-        found: none_u
-    }, {
+    return loop({ pos: 0, found: none_u }, {
         while: c => c.pos < keys.length && c.found.is_null,
         next: c => {
             if (keys[c.pos] == needle) {

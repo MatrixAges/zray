@@ -4,10 +4,7 @@ import type { Diagnostic } from "@/zx/analysis/semantic/resolving"
 import type { BlockTree } from "@/zx/frontend/parser/body"
 import type { Blocks } from "./model"
 
-export type Input = {
-    blocks: Blocks,
-    tree: BlockTree
-}
+export type Input = { blocks: Blocks, tree: BlockTree }
 
 export type Output = {
     blocks: Blocks,
@@ -36,11 +33,13 @@ export default function (in: Input): Output {
 
     const source = frame.statements[frame.next]
 
-    if (terminates({
-        table: in.blocks.pending,
-        first: frame.pending_mark.statements,
-        returns: in.blocks.returns
-    })) {
+    if (
+        terminates({
+            table: in.blocks.pending,
+            first: frame.pending_mark.statements,
+            returns: in.blocks.returns
+        })
+    ) {
         const span = in.tree.statements[source].span
 
         return {
@@ -56,16 +55,10 @@ export default function (in: Input): Output {
         }
     }
 
-    const frames = in.blocks.frames.with(index, {
-        ...frame,
-        next: frame.next + 1
-    })
+    const frames = in.blocks.frames.with(index, { ...frame, next: frame.next + 1 })
 
     return {
-        blocks: {
-            ...in.blocks,
-            frames: frames
-        },
+        blocks: { ...in.blocks, frames: frames },
         done: false,
         source,
         diagnostic: {

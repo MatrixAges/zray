@@ -15,15 +15,11 @@ export type Input = {
 export type Output = u64
 
 export default function (in: Input): Output {
-    return uniform(state({
-        left: summary({
-            forest: in.forest,
-            fact: in.left
-        }),
-        right: summary({
-            forest: in.forest,
-            fact: in.right
-        }),
-        action: in.action
-    }))
+    return uniform(
+        state({
+            left: summary({ forest: in.forest, fact: in.left }),
+            right: summary({ forest: in.forest, fact: in.right }),
+            action: in.action
+        })
+    )
 }

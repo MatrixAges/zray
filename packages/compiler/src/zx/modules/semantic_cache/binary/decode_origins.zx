@@ -9,10 +9,7 @@ import type { Stream } from "./model"
 
 export type Input = Stream
 
-export type Output = {
-    stream: Stream,
-    origins: Origins
-}
+export type Output = { stream: Stream, origins: Origins }
 
 export default function (in: Input): Output {
     const ids = readU32s(in)
@@ -30,10 +27,7 @@ export default function (in: Input): Output {
         - and names.values.length == count
     )
 
-    const valid_shape = same_len && loop({
-        index: 0,
-        ok: true
-    }, {
+    const valid_shape = same_len && loop({ index: 0, ok: true }, {
         while: state => state.ok && state.index < count,
         next: state => {
             const kind = kinds.values[state.index]
@@ -46,10 +40,7 @@ export default function (in: Input): Output {
     })
 
     return {
-        stream: {
-            ...names.stream,
-            valid: valid_shape
-        },
+        stream: { ...names.stream, valid: valid_shape },
         origins: {
             ids: ids.values,
             kinds: kinds.values,

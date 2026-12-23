@@ -8,44 +8,28 @@ import type { Probe } from "../../expressions/cache"
 import type { Dispatch as Input, DispatchResult as Output } from "./model"
 
 export default function (in: Input): Output {
-    const unchecked: Probe = {
-        checked: false,
-        value: null
-    }
+    const unchecked: Probe = { checked: false, value: null }
 
-    const ordinary = in.normalize || (in.active && query({
-        value: in.query,
-        property: Property.Represented
-    }))
+    const ordinary = in.normalize || (
+        in.active && query({ value: in.query, property: Property.Represented })
+    )
 
     if (ordinary) {
-        return {
-            route: Expression.Value,
-            probe: unchecked
-        }
+        return { route: Expression.Value, probe: unchecked }
     }
 
     const fallback = Expression.Value
 
     if (in.renew) {
-        return {
-            route: fallback,
-            probe: unchecked
-        }
+        return { route: fallback, probe: unchecked }
     }
 
     const value = read(in.cache)
 
-    const probe: Probe = {
-        checked: true,
-        value
-    }
+    const probe: Probe = { checked: true, value }
 
     if (value.is_not_null) {
-        return {
-            route: fallback,
-            probe
-        }
+        return { route: fallback, probe }
     }
 
     const route = match in.kind {
@@ -63,8 +47,5 @@ export default function (in: Input): Output {
         _ => fallback
     }
 
-    return {
-        route,
-        probe
-    }
+    return { route, probe }
 }

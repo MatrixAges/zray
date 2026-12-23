@@ -57,25 +57,12 @@ import {
 import type { ModelState as Input, ModelState as Output } from "../../tree"
 
 export default function (in: Input): Output {
-    const context = path({
-        state: in.ast.context,
-        path: [context_type]
-    })
+    const context = path({ state: in.ast.context, path: [context_type] })
 
-    const pointed = pointer({
-        state: context.state,
-        value: context.id
-    })
+    const pointed = pointer({ state: context.state, value: context.id })
+    const byte = primitive({ state: pointed.state, value: P.U8 })
 
-    const byte = primitive({
-        state: pointed.state,
-        value: P.U8
-    })
-
-    const buf_len = integer({
-        state: byte.state,
-        value: inline_buf_bytes
-    })
+    const buf_len = integer({ state: byte.state, value: inline_buf_bytes })
 
     const inline_buf = fixedArray({
         state: buf_len.state,
@@ -85,107 +72,39 @@ export default function (in: Input): Output {
 
     const backing = path({
         state: inline_buf.state,
-        path: [
-            std_name,
-            heap_name,
-            job_arena_type
-        ]
+        path: [std_name, heap_name, job_arena_type]
     })
 
-    const arena = path({
-        state: backing.state,
-        path: [
-            std_name,
-            heap_name,
-            arena_type
-        ]
-    })
+    const arena = path({ state: backing.state, path: [std_name, heap_name, arena_type] })
 
-    const pins = path({
-        state: arena.state,
-        path: [
-            api_name,
-            pin_list_type
-        ]
-    })
-
-    const deferred = path({
-        state: pins.state,
-        path: [
-            api_name,
-            deferred_type
-        ]
-    })
-
-    const input = path({
-        state: deferred.state,
-        path: [
-            application_name,
-            input_type
-        ]
-    })
-
-    const output = path({
-        state: input.state,
-        path: [
-            application_name,
-            output_type
-        ]
-    })
+    const pins = path({ state: arena.state, path: [api_name, pin_list_type] })
+    const deferred = path({ state: pins.state, path: [api_name, deferred_type] })
+    const input = path({ state: deferred.state, path: [application_name, input_type] })
+    const output = path({ state: input.state, path: [application_name, output_type] })
 
     const returned = errorUnion({
-        state: {
-            ...in,
-            ast.context: output.state
-        },
+        state: { ...in, ast.context: output.state },
         payload: output.id,
         inferred: false
     })
 
-    const request = path({
-        state: returned.state.ast.context,
-        path: [request_type]
-    })
+    const request = path({ state: returned.state.ast.context, path: [request_type] })
 
     const nullable = optional({
-        state: {
-            ...returned.state.ast,
-            context: request.state
-        },
+        state: { ...returned.state.ast, context: request.state },
         value: request.id
     })
 
-    const work = path({
-        state: nullable.state.context,
-        path: [
-            api_name,
-            work_type
-        ]
-    })
+    const work = path({ state: nullable.state.context, path: [api_name, work_type] })
 
-    const reference = path({
-        state: work.state,
-        path: [
-            api_name,
-            ref_type
-        ]
-    })
+    const reference = path({ state: work.state, path: [api_name, ref_type] })
 
-    const self = path({
-        state: reference.state,
-        path: [self_type]
-    })
+    const self = path({ state: reference.state, path: [self_type] })
 
-    const next_pointer = pointer({
-        state: self.state,
-        value: self.id
-    })
+    const next_pointer = pointer({ state: self.state, value: self.id })
 
     const next = optional({
-        state: {
-            ...nullable.state,
-            context: next_pointer.state
-        },
+        state: { ...nullable.state, context: next_pointer.state },
         value: next_pointer.id
     })
 
@@ -199,11 +118,7 @@ export default function (in: Input): Output {
 
     const nil = nullValue(unexecuted.state)
 
-    const empty_object = object({
-        state: nil.state,
-        first: 0,
-        count: 0
-    })
+    const empty_object = object({ state: nil.state, first: 0, count: 0 })
 
     const names = [
         context_name,
@@ -253,13 +168,7 @@ export default function (in: Input): Output {
         nil.id
     ]
 
-    const ast = loop({
-        ast: {
-            ...next.state,
-            context: empty_object.state
-        },
-        index: 0
-    }, {
+    const ast = loop({ ast: { ...next.state, context: empty_object.state }, index: 0 }, {
         while: current => current.index < names.length,
         next: current => {
             current.ast.members = append({
@@ -273,17 +182,12 @@ export default function (in: Input): Output {
                 current.ast.declarations.tags.push(D.Field).value
             current.ast.declarations.offsets =
                 current.ast.declarations.offsets.push(
-                    integers.narrow(
-                        current.index
-                    )
+                    integers.narrow(current.index)
                 ).value
             current.index += 1
         },
         return: current => current.ast
     })
 
-    return {
-        ...returned.state,
-        ast
-    }
+    return { ...returned.state, ast }
 }

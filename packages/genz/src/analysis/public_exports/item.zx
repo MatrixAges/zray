@@ -12,19 +12,12 @@ import type { Item as Input, State as Output } from "./types"
 export default function (in: Input): Output {
     const source = in.state.source
 
-    const function_id: u64 = readU32({
-        ...source.functions,
-        row: in.index
-    })
+    const function_id: u64 = readU32({ ...source.functions, row: in.index })
 
     const member_name = memory.readTextColumn(source.names, in.index, false).or_empty
     const path = in.state.source.paths[function_id]
 
-    const file = named({
-        state: in.state.expressions,
-        name: path,
-        text: true
-    })
+    const file = named({ state: in.state.expressions, name: path, text: true })
 
     const imported = builtin({
         state: file.state,
@@ -50,11 +43,7 @@ export default function (in: Input): Output {
         function_id < source.values.length && source.values[function_id]
 
     if (!has_value) {
-        return {
-            ...in.state,
-            expressions: value.state,
-            declarations
-        }
+        return { ...in.state, expressions: value.state, declarations }
     }
 
     const value_export = `${member_name}${value_suffix}`
@@ -84,18 +73,10 @@ export default function (in: Input): Output {
     )
 
     if (collides) {
-        return {
-            ...in.state,
-            expressions: value.state,
-            declarations
-        }
+        return { ...in.state, expressions: value.state, declarations }
     }
 
-    const value_file = named({
-        state: value.state,
-        name: path,
-        text: true
-    })
+    const value_file = named({ state: value.state, name: path, text: true })
 
     const value_imported = builtin({
         state: value_file.state,
@@ -117,9 +98,5 @@ export default function (in: Input): Output {
         exported: true
     })
 
-    return {
-        ...in.state,
-        expressions: value_entry.state,
-        declarations: with_value
-    }
+    return { ...in.state, expressions: value_entry.state, declarations: with_value }
 }

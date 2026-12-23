@@ -14,11 +14,7 @@ import type { Scope } from "@/ast/statements/builder"
 import type { State } from "./model"
 import type { Output as Opened } from "./object_open"
 
-export type Input = {
-    opened: Opened,
-    state: State,
-    index: u64
-}
+export type Input = { opened: Opened, state: State, index: u64 }
 
 export type Output = {
     state: State,
@@ -32,28 +28,14 @@ export default function (in: Input): Output {
     const fname =
         in.state.source.types.field_names[in.opened.first + in.index].bytes
 
-    const lit = text({
-        state: in.state.context,
-        kind: K.String,
-        value: fname
-    })
+    const lit = text({ state: in.state.context, kind: K.String, value: fname })
 
-    const eql_fn = standardField({
-        state: lit.state,
-        path: [
-            mem_name,
-            eql_name
-        ]
-    })
+    const eql_fn = standardField({ state: lit.state, path: [mem_name, eql_name] })
 
     const cond = call({
         state: eql_fn.state,
         callee: eql_fn.id,
-        arguments: [
-            in.opened.u8_t,
-            in.opened.key_id,
-            lit.id
-        ],
+        arguments: [in.opened.u8_t, in.opened.key_id, lit.id],
         fallible: false
     })
 
@@ -61,11 +43,7 @@ export default function (in: Input): Output {
     const dup_sc = open(f_sc.state)
 
     const dup_fl = fail({
-        state: {
-            ...in.state,
-            context: cond.state,
-            statements: dup_sc.state
-        },
+        state: { ...in.state, context: cond.state, statements: dup_sc.state },
         error: err_duplicate
     })
 
@@ -91,10 +69,7 @@ export default function (in: Input): Output {
     })
 
     return {
-        state: {
-            ...dup_fl,
-            statements: s_mat
-        },
+        state: { ...dup_fl, statements: s_mat },
         scope: {
             state: initializeStatements(0),
             parent_tags: f_sc.parent_tags,

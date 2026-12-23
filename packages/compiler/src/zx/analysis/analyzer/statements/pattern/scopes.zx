@@ -13,10 +13,7 @@ export type Input = {
     value: u32
 }
 
-export type Output = {
-    state: Prepared,
-    scopes: Scopes
-}
+export type Output = { state: Prepared, scopes: Scopes }
 
 export default function (in: Input): Output {
     const frame = in.scopes.frames[in.scopes.frames.length - 1]
@@ -32,16 +29,10 @@ export default function (in: Input): Output {
     })
 
     if (result.state.diagnostic.message.is_not_empty) {
-        return {
-            state: result.state,
-            scopes: in.scopes
-        }
+        return { state: result.state, scopes: in.scopes }
     }
 
-    const bindings = loop({
-        values: in.scopes.bindings,
-        index: 0
-    }, {
+    const bindings = loop({ values: in.scopes.bindings, index: 0 }, {
         while: current => current.index < result.bindings.symbols.length,
         next: current => {
             const value = result.bindings.values[current.index]
@@ -64,11 +55,5 @@ export default function (in: Input): Output {
         return: current => current.values
     })
 
-    return {
-        state: result.state,
-        scopes: {
-            ...in.scopes,
-            bindings
-        }
-    }
+    return { state: result.state, scopes: { ...in.scopes, bindings } }
 }

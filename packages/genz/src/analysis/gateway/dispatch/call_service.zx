@@ -8,16 +8,10 @@ import type { Service as Input, Node as Output } from "./model"
 export default function (in: Input): Output {
     const target = identifier({
         state: in.state.context,
-        name: integer({
-            output: copy(invoke_prefix.bytes),
-            value: in.index
-        })
+        name: integer({ output: copy(invoke_prefix.bytes), value: in.index })
     })
 
-    const timeout = integerNode({
-        state: target.state,
-        value: in.timeout_ms
-    })
+    const timeout = integerNode({ state: target.state, value: in.timeout_ms })
 
     const value = call({
         state: timeout.state,
@@ -33,11 +27,5 @@ export default function (in: Input): Output {
         fallible: false
     })
 
-    return {
-        id: value.id,
-        state: {
-            ...in.state,
-            context: value.state
-        }
-    }
+    return { id: value.id, state: { ...in.state, context: value.state } }
 }

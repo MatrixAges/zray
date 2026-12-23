@@ -15,38 +15,18 @@ import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
     const io_path: string[] = match {
-        in.tree.ast.stateful => [
-            context_type,
-            state_name,
-            requires_io
-        ],
-        _ => [
-            application_name,
-            requires_io
-        ]
+        in.tree.ast.stateful => [context_type, state_name, requires_io],
+        _ => [application_name, requires_io]
     }
 
     const proc_path: string[] = match {
-        in.tree.ast.stateful => [
-            context_type,
-            state_name,
-            requires_process
-        ],
-        _ => [
-            application_name,
-            requires_process
-        ]
+        in.tree.ast.stateful => [context_type, state_name, requires_process],
+        _ => [application_name, requires_process]
     }
 
-    const io = path({
-        state: in.tree.ast.context,
-        path: io_path
-    })
+    const io = path({ state: in.tree.ast.context, path: io_path })
 
-    const process = path({
-        state: io.state,
-        path: proc_path
-    })
+    const process = path({ state: io.state, path: proc_path })
 
     const needed = binary({
         state: process.state,
@@ -69,19 +49,9 @@ export default function (in: Input): Output {
         arguments: [message.id]
     })
 
-    const failed = evaluate({
-        state: scope.state,
-        value: failure.id,
-        discard: false
-    })
+    const failed = evaluate({ state: scope.state, value: failure.id, discard: false })
 
-    const guarded = branch({
-        scope: {
-            ...scope,
-            state: failed
-        },
-        condition: needed.id
-    })
+    const guarded = branch({ scope: { ...scope, state: failed }, condition: needed.id })
 
     const body = close(guarded)
 

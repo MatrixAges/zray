@@ -5,10 +5,7 @@ import range from "./range"
 
 import type { Expressions } from "core/expression_table/model"
 
-export type Input = {
-    table: Expressions,
-    id: u64
-}
+export type Input = { table: Expressions, id: u64 }
 
 export type Output = u32[]
 
@@ -175,12 +172,10 @@ export default function (in: Input): Output {
             while: current => current.position < current.end,
             next: current => {
                 current.items =
-                    current.items.concat(
-                        [
-                            current.table.extra[current.position],
-                            current.table.extra[current.position + count]
-                        ]
-                    ).value
+                    current.items.concat([
+                        current.table.extra[current.position],
+                        current.table.extra[current.position + count]
+                    ]).value
                 current.position += 1
             },
             return: state => state.items

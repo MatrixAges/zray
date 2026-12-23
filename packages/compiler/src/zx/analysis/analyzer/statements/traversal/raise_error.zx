@@ -17,10 +17,7 @@ export default function (in: Input): Output {
     const source = in.expression.source
     const index = source.blocks.statements[in.statement].first - 1
 
-    if (!isErrorLiteral({
-        source,
-        index
-    })) {
+    if (!isErrorLiteral({ source, index })) {
         return request({
             body: in,
             node: index,
@@ -29,17 +26,10 @@ export default function (in: Input): Output {
         })
     }
 
-    const resolved = errorLiteral({
-        state: in.expression.state,
-        source,
-        index
-    })
+    const resolved = errorLiteral({ state: in.expression.state, source, index })
 
     if (resolved.state.diagnostic.message.is_not_empty) {
-        return {
-            ...in,
-            expression.state: resolved.state
-        }
+        return { ...in, expression.state: resolved.state }
     }
 
     return {

@@ -11,44 +11,25 @@ import { request_type_name } from "./const"
 import type { Policy } from "../lifecycle"
 import type { Input as Source, State as Output } from "./model"
 
-export type Input = {
-    source: Source,
-    policy: Policy
-}
+export type Input = { source: Source, policy: Policy }
 
 export default function (in: Input): Output {
-    const self = identifier({
-        state: initialize(in.source.bases),
-        name: self_name.bytes
-    })
+    const self = identifier({ state: initialize(in.source.bases), name: self_name.bytes })
 
     const arena = standardField({
         state: self.state,
-        path: [
-            heap_name,
-            arena_allocator_name
-        ]
+        path: [heap_name, arena_allocator_name]
     })
 
-    const parent = identifier({
-        state: arena.state,
-        name: self_type_name.bytes
-    })
-
-    const parent_pointer = pointer({
-        state: parent.state,
-        value: parent.id
-    })
+    const parent = identifier({ state: arena.state, name: self_type_name.bytes })
+    const parent_pointer = pointer({ state: parent.state, value: parent.id })
 
     const request = identifier({
         state: parent_pointer.state,
         name: request_type_name.bytes
     })
 
-    const request_pointer = pointer({
-        state: request.state,
-        value: request.id
-    })
+    const request_pointer = pointer({ state: request.state, value: request.id })
 
     const unit = primitive({
         state: request_pointer.state,

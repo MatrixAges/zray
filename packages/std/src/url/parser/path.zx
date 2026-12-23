@@ -38,11 +38,7 @@ export default function (in: Input): Output {
                     if (end) {
                         s.parts = s.parts.push("").value
                     }
-                } else if (
-                    first && isWindowsDrive(
-                        {input: part, normalized: false}
-                    )
-                ) {
+                } else if (first && isWindowsDrive({ input: part, normalized: false })) {
                     const [_, letter] = try encoding.sliceBytes(part, 0, 1)
                     s.parts = s.parts.push(`${letter.or_empty}:`).value
                 } else {

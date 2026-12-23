@@ -29,15 +29,8 @@ export default function (in: Input): Output {
         value: offset.id
     })
 
-    const index_name = fresh({
-        serial: tail.serial,
-        prefix: index_prefix
-    })
-
-    const element_name = fresh({
-        serial: index_name.serial,
-        prefix: element_prefix
-    })
+    const index_name = fresh({ serial: tail.serial, prefix: index_prefix })
+    const element_name = fresh({ serial: index_name.serial, prefix: element_prefix })
 
     const index = identifier({
         table: tail.expressions,

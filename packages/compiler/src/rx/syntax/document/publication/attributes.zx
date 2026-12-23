@@ -10,21 +10,14 @@ export type Input = Publication.Pick("source", "decoded", "indexed") & {
     rows: Attribute[]
 }
 
-export type Output = {
-    extent: u64,
-    items: PublishedAttribute[]
-}
+export type Output = { extent: u64, items: PublishedAttribute[] }
 
 export default function (in: Input): Output {
     const { source, decoded, indexed, rows } = in
 
     const empty: PublishedAttribute[] = []
 
-    return loop({
-        row: 0,
-        extent: 0,
-        items: empty
-    }, {
+    return loop({ row: 0, extent: 0, items: empty }, {
         while: state => state.row < rows.length,
         next: state => {
             const item = rows[state.row]

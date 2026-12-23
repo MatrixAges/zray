@@ -37,39 +37,37 @@ export default function (in: Input): Output {
     const slot_idx_id = identifier({ state: r_id.state, name: "slot_idx" })
     const force_id = identifier({ state: slot_idx_id.state, name: "force" })
 
-    const cells = field(
-        {
-            state: force_id.state,
-            target: in.self,
-            name: root_cells_field_name.bytes
-        }
-    )
+    const cells = field({
+        state: force_id.state,
+        target: in.self,
+        name: root_cells_field_name.bytes
+    })
 
     const cell_r = subscript({ state: cells.state, target: cells.id, index: r_id.id })
 
-    const dis = field(
-        {
-            state: cell_r.state,
-            target: in.self,
-            name: release_disabled_name.bytes
-        }
-    )
+    const dis = field({
+        state: cell_r.state,
+        target: in.self,
+        name: release_disabled_name.bytes
+    })
 
-    const pend = field(
-        {
-            state: dis.state,
-            target: cell_r.id,
-            name: pending_reset_epoch_name.bytes
-        }
-    )
+    const pend = field({
+        state: dis.state,
+        target: cell_r.id,
+        name: pending_reset_epoch_name.bytes
+    })
 
-    const dead = field(
-        { state: pend.state, target: cell_r.id, name: dead_bytes_name.bytes }
-    )
+    const dead = field({
+        state: pend.state,
+        target: cell_r.id,
+        name: dead_bytes_name.bytes
+    })
 
-    const live = field(
-        { state: dead.state, target: cell_r.id, name: live_bytes_name.bytes }
-    )
+    const live = field({
+        state: dead.state,
+        target: cell_r.id,
+        name: live_bytes_name.bytes
+    })
 
     const not_dis = unary({ state: live.state, operator: UOp.Not, operand: dis.id })
 
@@ -146,12 +144,10 @@ export default function (in: Input): Output {
     const st_root = addFunction({
         state: {
             ...disc,
-            statements: branch(
-                {
-                    scope: { ...sc, state: disc.statements },
-                    condition: c_and.id
-                }
-            )
+            statements: branch({
+                scope: { ...sc, state: disc.statements },
+                condition: c_and.id
+            })
         },
         name: "tryEvacuateRoot",
         names: ["self", "r", "force"],
@@ -161,49 +157,53 @@ export default function (in: Input): Output {
         root: true
     })
 
-    const sa_arr = field(
-        {
-            state: st_root.context,
-            target: st_root.self,
-            name: "slice_arenas"
-        }
-    )
+    const sa_arr = field({
+        state: st_root.context,
+        target: st_root.self,
+        name: "slice_arenas"
+    })
 
-    const sa_at = subscript(
-        { state: sa_arr.state, target: sa_arr.id, index: slot_idx_id.id }
-    )
+    const sa_at = subscript({
+        state: sa_arr.state,
+        target: sa_arr.id,
+        index: slot_idx_id.id
+    })
 
-    const sa_init = field(
-        { state: sa_at.state, target: sa_at.id, name: "regions_initialized" }
-    )
+    const sa_init = field({
+        state: sa_at.state,
+        target: sa_at.id,
+        name: "regions_initialized"
+    })
 
-    const sa_dis = field(
-        {
-            state: sa_init.state,
-            target: st_root.self,
-            name: release_disabled_name.bytes
-        }
-    )
+    const sa_dis = field({
+        state: sa_init.state,
+        target: st_root.self,
+        name: release_disabled_name.bytes
+    })
 
-    const sa_pend = field(
-        {
-            state: sa_dis.state,
-            target: sa_at.id,
-            name: pending_reset_epoch_name.bytes
-        }
-    )
+    const sa_pend = field({
+        state: sa_dis.state,
+        target: sa_at.id,
+        name: pending_reset_epoch_name.bytes
+    })
 
-    const sa_dead = field(
-        { state: sa_pend.state, target: sa_at.id, name: dead_bytes_name.bytes }
-    )
+    const sa_dead = field({
+        state: sa_pend.state,
+        target: sa_at.id,
+        name: dead_bytes_name.bytes
+    })
 
-    const sa_live = field(
-        { state: sa_dead.state, target: sa_at.id, name: live_bytes_name.bytes }
-    )
+    const sa_live = field({
+        state: sa_dead.state,
+        target: sa_at.id,
+        name: live_bytes_name.bytes
+    })
 
-    const sa_not_dis = unary(
-        { state: sa_live.state, operator: UOp.Not, operand: sa_dis.id }
-    )
+    const sa_not_dis = unary({
+        state: sa_live.state,
+        operator: UOp.Not,
+        operand: sa_dis.id
+    })
 
     const sa_no_pend = binary({
         state: sa_not_dis.state,
@@ -285,12 +285,10 @@ export default function (in: Input): Output {
     return addFunction({
         state: {
             ...sa_disc,
-            statements: branch(
-                {
-                    scope: { ...sa_sc, state: sa_disc.statements },
-                    condition: s_cand.id
-                }
-            )
+            statements: branch({
+                scope: { ...sa_sc, state: sa_disc.statements },
+                condition: s_cand.id
+            })
         },
         name: "tryEvacuateSliceRoot",
         names: [

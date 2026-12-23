@@ -8,27 +8,17 @@
     <If on={$in.function_rows.is_not_null && $in.index < $in.function_rows.length}>
         <Call
             fn="root_values"
-            in={{
-                row: $in.index,
-                sources: $in.function_rows,
-                registered: $state.known
-            }}
+            in={{ row: $in.index, sources: $in.function_rows, registered: $state.known }}
         />
 
         <Call
             fn="@/sources/discovery/has_seen"
-            in={{
-                paths: $in.seen,
-                path: $ctx.root_values.path
-            }}
+            in={{ paths: $in.seen, path: $ctx.root_values.path }}
         />
 
         <If on={$ctx.has_seen}>
             <Return
-                value={{
-                    ...$in,
-                    index: $in.index + 1
-                }}
+                value={{ ...$in, index: $in.index + 1 }}
             />
         </If>
 
@@ -69,10 +59,6 @@
     </If>
 
     <Return
-        value={{
-            ...$in,
-            phase: Preparation.Phase.Infer,
-            waiting: true
-        }}
+        value={{ ...$in, phase: Preparation.Phase.Infer, waiting: true }}
     />
 </Module>

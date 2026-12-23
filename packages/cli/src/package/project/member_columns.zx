@@ -5,10 +5,7 @@ import type { Entry } from "../../package_rules/workspace/manifest/declarations"
 
 export type Input = [string[], ManifestData[]]
 
-export type Output = {
-    paths: Column,
-    declarations: Manifests
-}
+export type Output = { paths: Column, declarations: Manifests }
 
 export default function (in: Input): Output {
     const [paths, manifests] = in
@@ -38,30 +35,14 @@ export default function (in: Input): Output {
     })
 
     return {
-        paths: {
-            values: paths
-        },
+        paths: { values: paths },
         declarations: {
-            names: {
-                values: rows.names
-            },
-            versions: {
-                values: rows.versions
-            },
-            production_names: {
-                rows: rows.production
-            },
-            production_requirements: {
-                rows: rows.production,
-                requirement: true
-            },
-            development_names: {
-                rows: rows.development
-            },
-            development_requirements: {
-                rows: rows.development,
-                requirement: true
-            }
+            names: { values: rows.names },
+            versions: { values: rows.versions },
+            production_names: { rows: rows.production },
+            production_requirements: { rows: rows.production, requirement: true },
+            development_names: { rows: rows.development },
+            development_requirements: { rows: rows.development, requirement: true }
         }
     }
 }

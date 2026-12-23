@@ -14,20 +14,13 @@ import identifierByte from "./identifier_byte"
 
 export type Input = string
 
-export type Output = {
-    names: string[],
-    has_default: bool
-}
+export type Output = { names: string[], has_default: bool }
 
 export default function (in: Input): Output {
     const raw = in.bytes
     const empty_names: string[] = []
 
-    return loop({
-        offset: 0,
-        names: empty_names,
-        has_default: false
-    }, {
+    return loop({ offset: 0, names: empty_names, has_default: false }, {
         while: state => state.offset < raw.length,
         next: state => {
             const offset = state.offset
@@ -61,9 +54,7 @@ export default function (in: Input): Output {
                         }
                     }
                 } else {
-                    const end = loop({
-                        position: name_start
-                    }, {
+                    const end = loop({ position: name_start }, {
                         while: cursor => cursor.position < raw.length &&
                             identifierByte(raw[cursor.position]),
                         next: cursor => {

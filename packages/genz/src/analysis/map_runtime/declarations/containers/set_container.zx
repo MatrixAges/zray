@@ -24,34 +24,19 @@ export type Output = State
 export default function (in: Input): Output {
     const { symbols } = in
 
-    const alloc_type = stdPath({
-        state: in,
-        parts: [
-            "mem",
-            "Allocator"
-        ]
-    })
+    const alloc_type = stdPath({ state: in, parts: ["mem", "Allocator"] })
 
     const inner_type = callId({
         state: alloc_type.state,
         name: map_type_name,
-        arguments: [
-            symbols.k,
-            symbols.void_prim
-        ]
+        arguments: [symbols.k, symbols.void_prim]
     })
 
     const empty_obj = emptyObject(inner_type.state.context)
 
     const ret_tuple = tupleType({
-        state: {
-            ...inner_type.state,
-            context: empty_obj.state
-        },
-        items: [
-            symbols.this_type,
-            symbols.bool_prim
-        ]
+        state: { ...inner_type.state, context: empty_obj.state },
+        items: [symbols.this_type, symbols.bool_prim]
     })
 
     const ret_fallible = errorUnion({
@@ -61,15 +46,9 @@ export default function (in: Input): Output {
         inferred: false
     })
 
-    const key_id = identifier({
-        state: ret_fallible.state.context,
-        name: "key"
-    })
+    const key_id = identifier({ state: ret_fallible.state.context, name: "key" })
 
-    const excl_id = identifier({
-        state: key_id.state,
-        name: "exclusive"
-    })
+    const excl_id = identifier({ state: key_id.state, name: "exclusive" })
 
     const self_inner = field({
         state: excl_id.state,
@@ -96,10 +75,7 @@ export default function (in: Input): Output {
         arguments: []
     })
 
-    const sz_stmt = result({
-        state: sz_call.state.context,
-        value: sz_call.id
-    })
+    const sz_stmt = result({ state: sz_call.state.context, value: sz_call.id })
 
     const sz_state: State = {
         ...sz_call.state,
@@ -110,12 +86,7 @@ export default function (in: Input): Output {
     const after_sz = addFn({
         state: sz_state,
         name: "size",
-        params: [
-            {
-                name: "self",
-                value: symbols.this_type
-            }
-        ],
+        params: [{ name: "self", value: symbols.this_type }],
         return_type: symbols.u64_prim,
         body_start: sz_start,
         body_count: stmtPos(sz_state) - sz_start,
@@ -131,10 +102,7 @@ export default function (in: Input): Output {
         arguments: [key_id.id]
     })
 
-    const has_stmt = result({
-        state: has_call.state.context,
-        value: has_call.id
-    })
+    const has_stmt = result({ state: has_call.state.context, value: has_call.id })
 
     const has_state: State = {
         ...has_call.state,
@@ -146,14 +114,8 @@ export default function (in: Input): Output {
         state: has_state,
         name: "has",
         params: [
-            {
-                name: "self",
-                value: symbols.this_type
-            },
-            {
-                name: "key",
-                value: symbols.k
-            }
+            { name: "self", value: symbols.this_type },
+            { name: "key", value: symbols.k }
         ],
         return_type: symbols.bool_prim,
         body_start: has_start,
@@ -189,19 +151,10 @@ export default function (in: Input): Output {
 
     const container = containerType({
         state: after_del,
-        fields: [
-            {
-                name: "inner",
-                value: inner_type.id,
-                default_value: empty_obj.id
-            }
-        ],
+        fields: [{ name: "inner", value: inner_type.id, default_value: empty_obj.id }],
         decls_start: set_decls_start,
         decls_count: 4
     })
 
-    return {
-        ...container.state,
-        set_container: container.id
-    }
+    return { ...container.state, set_container: container.id }
 }

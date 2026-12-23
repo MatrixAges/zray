@@ -10,10 +10,7 @@ export default function (in: Input): Output {
     const index: u64 = 0
     const calls: u32[] = []
 
-    return loop({
-        index,
-        calls
-    }, {
+    return loop({ index, calls }, {
         while: state => state.index < in.kinds.length,
         next: state => {
             if (in.kinds[state.index] == ExpressionKind.Call) {

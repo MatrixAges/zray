@@ -21,12 +21,7 @@ export default function (in: Input): Output {
     const { source } = cursor
 
     if (source.selected) {
-        return {
-            emit,
-            ready: {
-                spans: []
-            }
-        }
+        return { emit, ready: { spans: [] } }
     }
 
     const { positions } = source.change
@@ -39,9 +34,7 @@ export default function (in: Input): Output {
         cursor.box_progress.is_not_null => cursor.box_progress,
         _ => {
             row: 0,
-            values: loop({
-                values: empty
-            }, {
+            values: loop({ values: empty }, {
                 while: state => state.values.length < source.field_names.length,
                 next: state => {
                     state.values = state.values.push(null).value
@@ -59,10 +52,7 @@ export default function (in: Input): Output {
             progress,
             value
         }),
-        _ => {
-            emit,
-            progress
-        }
+        _ => { emit, progress }
     }
 
     if (resolved.progress.row == count) {
@@ -71,10 +61,7 @@ export default function (in: Input): Output {
         return {
             emit: resolved.emit,
             ready: {
-                boxed: {
-                    values: resolved.progress.values,
-                    field_base
-                },
+                boxed: { values: resolved.progress.values, field_base },
                 spans: resolved.progress.spans
             }
         }
@@ -85,9 +72,5 @@ export default function (in: Input): Output {
         _ => source.fields[positions[resolved.progress.row]]
     }
 
-    return {
-        emit: resolved.emit,
-        progress: resolved.progress,
-        child
-    }
+    return { emit: resolved.emit, progress: resolved.progress, child }
 }

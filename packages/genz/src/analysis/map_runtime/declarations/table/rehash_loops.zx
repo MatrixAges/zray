@@ -31,11 +31,7 @@ export type Output = {
 export default function (in: Input): Output {
     const s0 = in.state
 
-    const ctrl_z = subscript({
-        state: s0.context,
-        target: in.ctrl,
-        index: in.z
-    })
+    const ctrl_z = subscript({ state: s0.context, target: in.ctrl, index: in.z })
 
     const z_next = binary({
         state: ctrl_z.state,
@@ -44,11 +40,7 @@ export default function (in: Input): Output {
         right: s0.symbols.one
     })
 
-    const s1 = {
-        ...s0,
-        context: z_next.state,
-        valid: s0.valid && z_next.state.valid
-    }
+    const s1 = { ...s0, context: z_next.state, valid: s0.valid && z_next.state.valid }
 
     const zero_start = stmtPos(s1)
 
@@ -58,25 +50,13 @@ export default function (in: Input): Output {
         value: s0.symbols.zero
     })
 
-    const zero_a2 = assignment({
-        state: zero_a1,
-        target: in.z,
-        value: z_next.id
-    })
+    const zero_a2 = assignment({ state: zero_a1, target: in.z, value: z_next.id })
 
-    const s2 = {
-        ...s1,
-        context: zero_a2,
-        valid: s1.valid && zero_a2.valid
-    }
+    const s2 = { ...s1, context: zero_a2, valid: s1.valid && zero_a2.valid }
 
     const zero_count = stmtPos(s2) - zero_start
 
-    const next_idx = probeNext({
-        state: s2,
-        idx: in.idx,
-        mask: in.mask
-    })
+    const next_idx = probeNext({ state: s2, idx: in.idx, mask: in.mask })
 
     const probe_start = stmtPos(next_idx.state)
 

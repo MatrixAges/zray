@@ -17,16 +17,10 @@ export type Output = Work
 export default function (in: Input): Output {
     const node = in.source.tree.nodes[in.node]
 
-    const hint = payload({
-        types: in.state.types,
-        expected: in.expected
-    })
+    const hint = payload({ types: in.state.types, expected: in.expected })
 
     const target = row({
-        tables: {
-            base: in.state.types.context.base,
-            delta: in.state.types.delta
-        },
+        tables: { base: in.state.types.context.base, delta: in.state.types.delta },
         id: hint.or_zero
     })
 
@@ -52,13 +46,12 @@ export default function (in: Input): Output {
         }
     }
 
-    if (hint.is_not_null && containsCapability({
-        tables: {
-            base: in.state.types.context.base,
-            delta: in.state.types.delta
-        },
-        id: hint
-    }).has_capability) {
+    if (
+        hint.is_not_null && containsCapability({
+            tables: { base: in.state.types.context.base, delta: in.state.types.delta },
+            id: hint
+        }).has_capability
+    ) {
         return {
             ...in,
             state.diagnostic: {
@@ -85,8 +78,5 @@ export default function (in: Input): Output {
         values: []
     }
 
-    return next({
-        ...in,
-        frames.maps: in.frames.maps.push(frame).value
-    })
+    return next({ ...in, frames.maps: in.frames.maps.push(frame).value })
 }

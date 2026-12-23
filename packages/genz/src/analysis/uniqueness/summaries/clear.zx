@@ -8,10 +8,7 @@ export default function (in: Input): Output {
     const empty = encode(Knowledge.None)
     const initial: u8[] = []
 
-    return loop({
-        index: 0,
-        cells: initial
-    }, {
+    return loop({ index: 0, cells: initial }, {
         while: state => state.index < in.count,
         next: state => {
             state.cells = state.cells.push(empty).value

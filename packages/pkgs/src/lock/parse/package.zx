@@ -55,10 +55,7 @@ export default function (in: Input): Output {
     }, {
         while: s => s.status == Status.Valid && !s.done,
         next: s => {
-            const key = nextKey([
-                source,
-                s.pos
-            ])
+            const key = nextKey([source, s.pos])
 
             if (key.status != Status.Valid) {
                 s.status = key.status
@@ -68,10 +65,7 @@ export default function (in: Input): Output {
                     if (s.has_name) {
                         s.status = Status.DuplicateField
                     } else {
-                        const value = readString([
-                            source,
-                            key.pos
-                        ])
+                        const value = readString([source, key.pos])
 
                         s.status = value.status
                         s.pos = value.pos
@@ -85,10 +79,7 @@ export default function (in: Input): Output {
                     if (s.has_version) {
                         s.status = Status.DuplicateField
                     } else {
-                        const value = readString([
-                            source,
-                            key.pos
-                        ])
+                        const value = readString([source, key.pos])
 
                         s.status = value.status
                         s.pos = value.pos
@@ -102,10 +93,7 @@ export default function (in: Input): Output {
                     if (s.has_source) {
                         s.status = Status.DuplicateField
                     } else {
-                        const value = parseSource({
-                            source,
-                            pos: key.pos
-                        })
+                        const value = parseSource({ source, pos: key.pos })
 
                         s.status = value.status
                         s.pos = value.pos
@@ -189,11 +177,10 @@ function empty(status: Status, pos: u64): Output {
     }
 }
 
-function readDependencies(source: string, start: u64): {
-    status: Status,
-    pos: u64,
-    items: Edge[]
-} {
+function readDependencies(
+    source: string,
+    start: u64
+): { status: Status, pos: u64, items: Edge[] } {
     const opened = beginContainer({
         source,
         pos: start,
@@ -202,11 +189,7 @@ function readDependencies(source: string, start: u64): {
     })
 
     if (opened.status != Status.Valid || opened.done) {
-        return {
-            status: opened.status,
-            pos: opened.pos,
-            items: []
-        }
+        return { status: opened.status, pos: opened.pos, items: [] }
     }
 
     const initial_items: Edge[] = []
@@ -219,10 +202,7 @@ function readDependencies(source: string, start: u64): {
     }, {
         while: s => s.status == Status.Valid && !s.done,
         next: s => {
-            const item = parseDependency({
-                source,
-                pos: s.pos
-            })
+            const item = parseDependency({ source, pos: s.pos })
 
             if (item.status != Status.Valid) {
                 s.status = item.status
@@ -241,11 +221,7 @@ function readDependencies(source: string, start: u64): {
             }
         },
         return: s => {
-            return {
-                status: s.status,
-                pos: s.pos,
-                items: s.items
-            }
+            return { status: s.status, pos: s.pos, items: s.items }
         }
     })
 }

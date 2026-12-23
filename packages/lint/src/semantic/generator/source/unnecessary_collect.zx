@@ -8,11 +8,7 @@ import type { ShortcutIssue } from "@/syntax/style/shortcut/model"
 import type { ExprTree } from "../../../../zx/frontend/parser/expressions/state/model"
 import type { Program } from "../../../../zx/frontend/parser/syntax/model"
 
-export type Input = {
-    source: u8[],
-    header: Program,
-    parents: u64?[]
-}
+export type Input = { source: u8[], header: Program, parents: u64?[] }
 
 export type Output = ShortcutIssue[]
 
@@ -21,10 +17,7 @@ export default function (in: Input): Output {
 
     const empty_issues: ShortcutIssue[] = []
 
-    return loop({
-        idx: 0,
-        issues: empty_issues
-    }, {
+    return loop({ idx: 0, issues: empty_issues }, {
         while: cur => cur.idx < header.private_functions.length,
         next: cur => {
             const priv = header.private_functions[cur.idx]
@@ -65,11 +58,7 @@ function collectAllDirectCollects(arg: {
 
     const empty_issues: ShortcutIssue[] = []
 
-    const checked = loop({
-        i: 0,
-        ok: true,
-        issues: empty_issues
-    }, {
+    const checked = loop({ i: 0, ok: true, issues: empty_issues }, {
         while: st => st.ok && st.i < all_refs.length,
         next: st => {
             const sp = directCollectSpan({

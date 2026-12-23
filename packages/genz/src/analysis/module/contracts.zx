@@ -2,24 +2,15 @@ import bytes from "std:bytes"
 
 import { input_type_name, output_type_name } from "./const"
 
-export type Input = {
-    names: u8[][]
-}
+export type Input = { names: u8[][] }
 
-export type Output = {
-    input: bool,
-    output: bool
-}
+export type Output = { input: bool, output: bool }
 
 export default function (in: Input): Output {
     const input_name = input_type_name.bytes
     const output_name = output_type_name.bytes
 
-    return loop({
-        input: true,
-        output: true,
-        index: 0
-    }, {
+    return loop({ input: true, output: true, index: 0 }, {
         while: current => current.index < in.names.length,
         next: current => {
             const name = in.names[current.index]

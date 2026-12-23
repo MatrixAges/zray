@@ -19,22 +19,11 @@ export default function (in: Input): Output {
 
     const previous = revisions.visited[in.body]
 
-    if (
-        previous.is_zero ||
-            containsIndex({
-                items: in.pending_reset,
-                target: in.body
-            })
-    ) {
+    if (previous.is_zero || containsIndex({ items: in.pending_reset, target: in.body })) {
         return false
     }
 
-    if (
-        containsIndex({
-            items: in.pending_own,
-            target: in.body
-        })
-    ) {
+    if (containsIndex({ items: in.pending_own, target: in.body })) {
         return false
     }
 
@@ -49,20 +38,14 @@ export default function (in: Input): Output {
         return false
     }
 
-    return loop({
-        position: 0,
-        ok: true
-    }, {
+    return loop({ position: 0, ok: true }, {
         while: state => state.ok && state.position < in.callees.length,
         next: state => {
             const callee: u64 = in.callees[state.position]
 
             if (
                 called[callee] > previous ||
-                    containsIndex({
-                        items: in.pending_called,
-                        target: callee
-                    })
+                    containsIndex({ items: in.pending_called, target: callee })
             ) {
                 state.ok = false
             }

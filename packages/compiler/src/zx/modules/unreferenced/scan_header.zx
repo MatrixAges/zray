@@ -8,11 +8,7 @@ export default function (in: Input): Output {
     const wildcards: string[] = []
     const referenced: CollectorReference[] = []
 
-    return loop({
-        i: 0,
-        wildcards,
-        referenced
-    }, {
+    return loop({ i: 0, wildcards, referenced }, {
         while: s => s.i < in.imports.length,
         next: s => {
             const item = in.imports[s.i]
@@ -28,10 +24,7 @@ export default function (in: Input): Output {
 
             s.i += 1
         },
-        return: s => ({
-            wildcards: s.wildcards,
-            referenced: s.referenced
-        })
+        return: s => ({ wildcards: s.wildcards, referenced: s.referenced })
     })
 }
 
@@ -40,10 +33,7 @@ function appendNames(
     path: string,
     names: string[]
 ): CollectorReference[] {
-    return loop({
-        i: 0,
-        refs
-    }, {
+    return loop({ i: 0, refs }, {
         while: s => s.i < names.length,
         next: s => {
             s.refs = s.refs.push({

@@ -50,13 +50,11 @@ export default function (in: Input): Output {
     const fl_v = boolean({ state: tr_v.state, value: false })
     const req_deref = dereference({ state: fl_v.state, value: req_id.id })
 
-    const req_t = builtin(
-        {
-            state: req_deref.state,
-            name: Builtin.TypeOf,
-            arguments: [req_deref.id]
-        }
-    )
+    const req_t = builtin({
+        state: req_deref.state,
+        name: Builtin.TypeOf,
+        arguments: [req_deref.id]
+    })
 
     const adp_fn = identifier({ state: req_t.state, name: effect_adapter_name.bytes })
 
@@ -185,9 +183,7 @@ export default function (in: Input): Output {
 
     const hs_ret = result({ state: hs_p_ret, value: c_st_val.id })
 
-    const after_hs = branch(
-        { scope: { ...hs_sc, state: hs_ret }, condition: hs_id.id }
-    )
+    const after_hs = branch({ scope: { ...hs_sc, state: hs_ret }, condition: hs_id.id })
 
     const no_p_sc = open(after_hs)
 

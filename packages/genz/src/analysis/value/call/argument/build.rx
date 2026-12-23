@@ -13,10 +13,7 @@
 
     <Call
         fn="@/analysis/aggregate/binding/operand_rows"
-        in={{
-            name: $ctx.reference.name,
-            value: $ctx.prepare.value
-        }}
+        in={{ name: $ctx.reference.name, value: $ctx.prepare.value }}
     />
 
     <Call
@@ -32,10 +29,7 @@
 
     <Call
         fn="rows.publishBinding"
-        in={{
-            emit: $in.emit,
-            rows: $ctx.operand_rows.statements
-        }}
+        in={{ emit: $in.emit, rows: $ctx.operand_rows.statements }}
     />
 
     <If on={$ctx.object.is_not_null}>
@@ -45,10 +39,7 @@
                 in={{
                     state: $ctx.publishBinding.emit,
                     publication: {
-                        field: {
-                            source: $ctx.object.fields,
-                            borrow_text: true
-                        }
+                        field: { source: $ctx.object.fields, borrow_text: true }
                     }
                 }}
             />
@@ -64,26 +55,18 @@
                         forms: $ctx.result.expressions.forms,
                         ownership: AST.AstPayloadOwnership.BorrowingText
                     },
-                    effects: {
-                        serial: $ctx.reference.serial
-                    }
+                    effects: { serial: $ctx.reference.serial }
                 }
             }}
         />
 
         <Call
             fn="@/ast/statements/published"
-            in={[
-                $ctx.result.root,
-                $ctx.publishBinding.span
-            ]}
+            in={[$ctx.result.root, $ctx.publishBinding.span]}
         />
 
         <Return
-            value={{
-                emit: $ctx.emitPublish.state,
-                value: $ctx.published
-            }}
+            value={{ emit: $ctx.emitPublish.state, value: $ctx.published }}
         />
     </If>
 
@@ -97,25 +80,17 @@
                     forms: $ctx.result.expressions.forms,
                     ownership: AST.AstPayloadOwnership.BorrowingText
                 },
-                effects: {
-                    serial: $ctx.reference.serial
-                }
+                effects: { serial: $ctx.reference.serial }
             }
         }}
     />
 
     <Call
         fn="@/ast/statements/published"
-        in={[
-            $ctx.result.root,
-            $ctx.publishBinding.span
-        ]}
+        in={[$ctx.result.root, $ctx.publishBinding.span]}
     />
 
     <Return
-        value={{
-            emit: $ctx.emitPublish.state,
-            value: $ctx.published
-        }}
+        value={{ emit: $ctx.emitPublish.state, value: $ctx.published }}
     />
 </Module>

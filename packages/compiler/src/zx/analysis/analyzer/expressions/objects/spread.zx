@@ -17,16 +17,10 @@ export type Input = {
     span: Span
 }
 
-export type Output = {
-    state: Prepared,
-    entries: Entries
-}
+export type Output = { state: Prepared, entries: Entries }
 
 export default function (in: Input): Output {
-    const tables = {
-        base: in.state.types.context.base,
-        delta: in.state.types.delta
-    }
+    const tables = { base: in.state.types.context.base, delta: in.state.types.delta }
 
     const target = row({
         tables,
@@ -52,10 +46,7 @@ export default function (in: Input): Output {
     const first: u64 = target.first
     const count: u64 = target.second
 
-    if (canFuse({
-        expressions: in.state.local.expressions,
-        value: in.value
-    })) {
+    if (canFuse({ expressions: in.state.local.expressions, value: in.value })) {
         const expressions = in.state.local.expressions
         const start: u64 = expressions.lhs[in.value]
         const indices = start + 1
@@ -116,10 +107,7 @@ export default function (in: Input): Output {
     })
 
     return {
-        state: {
-            ...in.state,
-            local.expressions: result.expressions
-        },
+        state: { ...in.state, local.expressions: result.expressions },
         entries: result.entries
     }
 }

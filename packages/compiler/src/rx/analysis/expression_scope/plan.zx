@@ -16,10 +16,7 @@ export type Output = u32[]
 export default function (in: Input): Output {
     const positions: u32[] = []
 
-    return loop({
-        index: 0,
-        positions
-    }, {
+    return loop({ index: 0, positions }, {
         while: state => state.index < in.names.length,
         next: state => {
             const used = mentioned({

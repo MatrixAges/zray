@@ -13,25 +13,15 @@ export default function (in: Input): Output {
     const offset = space(in)
 
     if (offset == source.length) {
-        return {
-            kind: Kind.End,
-            text: "",
-            after: offset
-        }
+        return { kind: Kind.End, text: "", after: offset }
     }
 
     const byte = source[offset]
 
-    const cursor: Input = {
-        source,
-        offset
-    }
+    const cursor: Input = { source, offset }
 
     if (byte == '\"') {
-        return text({
-            ...cursor,
-            first_part: false
-        })
+        return text({ ...cursor, first_part: false })
     }
 
     const digit = byte >= '0' && byte <= '9'
@@ -55,11 +45,7 @@ export default function (in: Input): Output {
         }
 
         if (bytes.startsWithText(source.bytes, offset, literal)) {
-            return {
-                kind,
-                text: literal,
-                after: offset + literal.length
-            }
+            return { kind, text: literal, after: offset + literal.length }
         }
 
         const available = source.length - offset
@@ -74,11 +60,7 @@ export default function (in: Input): Output {
             })
 
             if (prefix == available) {
-                return {
-                    kind: Kind.End,
-                    text: "",
-                    after: source.length
-                }
+                return { kind: Kind.End, text: "", after: source.length }
             }
         }
     }

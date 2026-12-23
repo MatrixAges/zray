@@ -6,15 +6,9 @@ import type { Alias } from "@/analysis/bounds/model"
 
 export type { Alias } from "@/analysis/bounds/model"
 
-export type Input = {
-    expressions: Expressions,
-    value: u32
-}
+export type Input = { expressions: Expressions, value: u32 }
 
-export type Output = {
-    value: u32,
-    aliases: Alias[]
-}
+export type Output = { value: u32, aliases: Alias[] }
 
 export default function (in: Input): Output {
     const initial_aliases: Alias[] = []
@@ -31,10 +25,7 @@ export default function (in: Input): Output {
             const first: u64 = current.expressions.lhs[row]
             const count: u64 = current.expressions.rhs[row]
 
-            current.aliases = loop({
-                list: current.aliases,
-                i: 0
-            }, {
+            current.aliases = loop({ list: current.aliases, i: 0 }, {
                 while: a => a.i < count,
                 next: a => {
                     const sym = decodeOptional(
@@ -56,9 +47,6 @@ export default function (in: Input): Output {
 
             current.value = current.expressions.extra[first]
         },
-        return: state => ({
-            value: state.value,
-            aliases: state.aliases
-        })
+        return: state => ({ value: state.value, aliases: state.aliases })
     })
 }

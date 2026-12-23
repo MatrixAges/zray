@@ -1,28 +1,13 @@
 import insert from "core/integer/index/insert_columns"
 
-export type Input = {
-    keys: u32[],
-    buckets: u32[],
-    key: u32
-}
+export type Input = { keys: u32[], buckets: u32[], key: u32 }
 
-export type Output = {
-    keys: u32[],
-    buckets: u32[],
-    position: u64
-}
+export type Output = { keys: u32[], buckets: u32[], position: u64 }
 
 export default function (in: Input): Output {
     const count = in.keys.length
 
-    const entry = insert({
-        count,
-        ...in
-    })
+    const entry = insert({ count, ...in })
 
-    return {
-        keys: entry.keys,
-        buckets: entry.buckets,
-        position: entry.position
-    }
+    return { keys: entry.keys, buckets: entry.buckets, position: entry.position }
 }

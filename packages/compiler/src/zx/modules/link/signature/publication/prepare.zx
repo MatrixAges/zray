@@ -6,10 +6,7 @@ import type { Record } from "./model"
 
 export type Input = Record
 
-export type Output = {
-    signature: Signature,
-    flags: Flags
-}
+export type Output = { signature: Signature, flags: Flags }
 
 export default function (in: Input): Output {
     const { source, row, ports } = in
@@ -32,9 +29,6 @@ export default function (in: Input): Output {
             ports,
             external
         },
-        flags: flags({
-            source: source.pick("ownership", "externals", "external"),
-            row
-        })
+        flags: flags({ source: source.pick("ownership", "externals", "external"), row })
     }
 }

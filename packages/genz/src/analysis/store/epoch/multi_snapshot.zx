@@ -42,10 +42,7 @@ export default function (in: Input): Output {
     const one = integer({ state: zero.state, value: 1 })
     const acq = text({ state: one.state, kind: K.EnumLiteral, value: "acquire" })
     const rc_id = identifier({ state: acq.state, name: root_count_const_name.bytes })
-
-    const rt_id = identifier(
-        { state: rc_id.state, name: published_root_type_name.bytes }
-    )
+    const rt_id = identifier({ state: rc_id.state, name: published_root_type_name.bytes })
 
     const rt_cptr = constPointer({
         state: { ...in, context: rt_id.state },

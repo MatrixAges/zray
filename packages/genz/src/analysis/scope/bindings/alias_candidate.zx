@@ -90,10 +90,7 @@ export default function (in: Input): Output {
     const resolved_src: u32? = match {
         is_ref => source.expressions.lhs[row],
         tuple_alias =>
-            resolveAtomicTupleSource({
-                expressions: source.expressions,
-                row
-            }),
+            resolveAtomicTupleSource({ expressions: source.expressions, row }),
         _ => null
     }
 
@@ -126,31 +123,19 @@ export default function (in: Input): Output {
 
     const not_stack = match {
         env.is_null => true,
-        _ => get({
-            index: env.stack_members,
-            key: sym_id
-        }).is_null &&
-            get({
-                index: env.stack_members,
-                key: src
-            }).is_null
+        _ => get({ index: env.stack_members, key: sym_id }).is_null &&
+            get({ index: env.stack_members, key: src }).is_null
     }
 
     const sym_in_state = match {
         env.is_null || !env.state_active => false,
-        _ => get({
-            index: env.state_members,
-            key: sym_id
-        }).is_not_null
+        _ => get({ index: env.state_members, key: sym_id }).is_not_null
     }
 
     const src_in_state = match {
         env.is_null || !env.state_active => false,
         src.is_zero => src_thread,
-        _ => get({
-            index: env.state_members,
-            key: src
-        }).is_not_null
+        _ => get({ index: env.state_members, key: src }).is_not_null
     }
 
     const same_state = match {
@@ -228,10 +213,7 @@ export default function (in: Input): Output {
     }
 }
 
-function resolveAtomicTupleSource(req: {
-    expressions: Expressions,
-    row: u64
-}): u32? {
+function resolveAtomicTupleSource(req: { expressions: Expressions, row: u64 }): u32? {
     const expressions = req.expressions
     const tuple_ref: u64 = expressions.lhs[req.row]
     const field_idx: u64 = expressions.rhs[req.row]
@@ -244,20 +226,14 @@ function resolveAtomicTupleSource(req: {
     const expr_count = expressions.kinds.length
     const no_sym: u32? = null
 
-    return loop({
-        idx: 0,
-        found: no_sym
-    }, {
+    return loop({ idx: 0, found: no_sym }, {
         while: st => st.found.is_null && st.idx < expr_count,
         next: st => {
             if (expressions.kinds[st.idx] == ExpressionKind.Scope) {
                 const offset: u64 = expressions.lhs[st.idx]
                 const sc: u64 = expressions.rhs[st.idx]
 
-                const hit = loop({
-                    j: 0,
-                    sym: no_sym
-                }, {
+                const hit = loop({ j: 0, sym: no_sym }, {
                     while: bs => bs.sym.is_null && bs.j < sc,
                     next: bs => {
                         const bound =

@@ -12,22 +12,14 @@ import type { Literal } from "../../literals"
 
 export type Input = [EmitState, Literal]
 
-export type Output = {
-    expression: ExpressionPublication,
-    root: u32,
-    valid: bool
-}
+export type Output = { expression: ExpressionPublication, root: u32, valid: bool }
 
 export default function (in: Input): Output {
     const [state, literal] = in
 
     const base = state.log.expr_count
 
-    const emitted = emit({
-        literal,
-        base,
-        type_expr: 0
-    })
+    const emitted = emit({ literal, base, type_expr: 0 })
 
     const floating = literal.kind == ExpressionsKind.Float
 

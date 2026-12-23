@@ -26,11 +26,7 @@ export default function countMatches(in: Input): Output {
 
         const step = r.exact_len.is_positive ? r.exact_len : 1
 
-        return loop({
-            pos: 0,
-            count: 0,
-            done: false
-        }, {
+        return loop({ pos: 0, count: 0, done: false }, {
             while: s => s.pos <= in.text.length && !s.done,
             next: s => {
                 const cand = findNext({
@@ -69,18 +65,10 @@ export default function countMatches(in: Input): Output {
         }).count
     }
 
-    return loop({
-        pos: 0,
-        count: 0,
-        done: false
-    }, {
+    return loop({ pos: 0, count: 0, done: false }, {
         while: s => s.pos <= in.text.length && !s.done,
         next: s => {
-            const m = findAt({
-                regex: r,
-                text: in.text,
-                start: s.pos
-            })
+            const m = findAt({ regex: r, text: in.text, start: s.pos })
 
             if (m.is_null) {
                 s.done = true

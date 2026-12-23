@@ -9,17 +9,12 @@ import { Action } from "./model"
 import type { Path } from "@/zx/analysis/binding_path"
 import type { Fact as Output, Scope } from "./model"
 
-export type Input = Scope & {
-    node: u64
-}
+export type Input = Scope & { node: u64 }
 
 export default function (in: Input): Output {
     const { node } = in
 
-    const skip: Output = {
-        action: Action.Scan,
-        view: []
-    }
+    const skip: Output = { action: Action.Scan, view: [] }
 
     const kind = in.nodes[node].kind
 
@@ -27,10 +22,7 @@ export default function (in: Input): Output {
         return skip
     }
 
-    const path = layout({
-        nodes: in.nodes,
-        node
-    })
+    const path = layout({ nodes: in.nodes, node })
 
     if (path.is_null) {
         return skip
@@ -53,16 +45,9 @@ export default function (in: Input): Output {
         _ => []
     }
 
-    if (!rooted({
-        names: in.names,
-        implicit_input: in.implicit_input,
-        path: view
-    })) {
+    if (!rooted({ names: in.names, implicit_input: in.implicit_input, path: view })) {
         return skip
     }
 
-    return {
-        action: path.contiguous ? Action.Borrow : Action.Render,
-        view
-    }
+    return { action: path.contiguous ? Action.Borrow : Action.Render, view }
 }

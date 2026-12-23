@@ -25,20 +25,10 @@ export default function (in: Input): Output {
     }
 
     if (in.source.is_not_null) {
-        return {
-            ...result,
-            ...in.source
-        }
+        return { ...result, ...in.source }
     }
 
-    const shape = describe({
-        columns: view.graph.columns,
-        root
-    })
+    const shape = describe({ columns: view.graph.columns, root })
 
-    return {
-        ...result,
-        source: shape.pick("names", "values"),
-        mode: shape.mode
-    }
+    return { ...result, source: shape.pick("names", "values"), mode: shape.mode }
 }

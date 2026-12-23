@@ -47,17 +47,11 @@ export default function (in: Input): Output {
         "(= ",
         tag,
         " ",
-        bvLit({
-            val: v,
-            width: tag_w
-        }),
+        bvLit({ val: v, width: tag_w }),
         ")"
     ])
 
-    const any_arm = disjoin({
-        left: cond,
-        right: prev_any
-    })
+    const any_arm = disjoin({ left: cond, right: prev_any })
 
     const arm_env = match {
         cap != none_id => setBinding({

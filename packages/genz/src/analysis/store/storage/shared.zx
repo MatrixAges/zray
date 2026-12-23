@@ -50,10 +50,7 @@ import type { State as Input, State as Output } from "./model"
 export default function (in: Input): Output {
     const enabled = in.policy == Policy.Independent
 
-    const permission = boolean({
-        state: in.context,
-        value: enabled
-    })
+    const permission = boolean({ state: in.context, value: enabled })
 
     const decl_can_release = constant({
         state: in.declarations,
@@ -65,16 +62,10 @@ export default function (in: Input): Output {
 
     const arena_type = standardField({
         state: permission.state,
-        path: [
-            heap_name,
-            arena_allocator_name
-        ]
+        path: [heap_name, arena_allocator_name]
     })
 
-    const arena_ptr = pointer({
-        state: arena_type.state,
-        value: arena_type.id
-    })
+    const arena_ptr = pointer({ state: arena_type.state, value: arena_type.id })
 
     if (!enabled) {
         return {
@@ -105,37 +96,15 @@ export default function (in: Input): Output {
         value: ExpressionsPrimitive.Bool
     })
 
-    const false_lit = boolean({
-        state: bool_type.state,
-        value: false
-    })
-
-    const zero_lit = integer({
-        state: false_lit.state,
-        value: 0
-    })
-
-    const one_lit = integer({
-        state: zero_lit.state,
-        value: 1
-    })
-
-    const two_lit = integer({
-        state: one_lit.state,
-        value: 2
-    })
-
-    const max_slots_lit = integer({
-        state: two_lit.state,
-        value: max_reader_slots_value
-    })
+    const false_lit = boolean({ state: bool_type.state, value: false })
+    const zero_lit = integer({ state: false_lit.state, value: 0 })
+    const one_lit = integer({ state: zero_lit.state, value: 1 })
+    const two_lit = integer({ state: one_lit.state, value: 2 })
+    const max_slots_lit = integer({ state: two_lit.state, value: max_reader_slots_value })
 
     const unpinned_val = standard({
         state: max_slots_lit.state,
-        path: [
-            math_name,
-            max_int_name
-        ],
+        path: [math_name, max_int_name],
         arguments: [usize_type.id],
         fallible: false
     })
@@ -149,10 +118,7 @@ export default function (in: Input): Output {
     })
 
     const optional_u64 = optionalType({
-        table: {
-            ...regions_type.state.expressions.pick("tags", "offsets"),
-            ...in.extra
-        },
+        table: { ...regions_type.state.expressions.pick("tags", "offsets"), ...in.extra },
         base: in.source.bases.expression_base,
         value: usize_type.id
     })
@@ -168,10 +134,7 @@ export default function (in: Input): Output {
 
     const atomic_u64 = standard({
         state: nil.state,
-        path: [
-            atomic_name,
-            atomic_value_name
-        ],
+        path: [atomic_name, atomic_value_name],
         arguments: [usize_type.id],
         fallible: false
     })
@@ -315,17 +278,11 @@ export default function (in: Input): Output {
         name: published_root_type_name.bytes
     })
 
-    const root_ptr = pointer({
-        state: root_type_ref.state,
-        value: root_type_ref.id
-    })
+    const root_ptr = pointer({ state: root_type_ref.state, value: root_type_ref.id })
 
     const atomic_root_ptr = standard({
         state: root_ptr.state,
-        path: [
-            atomic_name,
-            atomic_value_name
-        ],
+        path: [atomic_name, atomic_value_name],
         arguments: [root_ptr.id],
         fallible: false
     })

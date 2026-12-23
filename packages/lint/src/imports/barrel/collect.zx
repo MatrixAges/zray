@@ -27,21 +27,14 @@ export default function (in: Input): Output {
     const check_groups = in.mode == 2
     const empty_issues: ShortcutIssue[] = []
 
-    const res = loop({
-        row: 0,
-        local_count: 0,
-        issues: empty_issues
-    }, {
+    const res = loop({ row: 0, local_count: 0, issues: empty_issues }, {
         while: state => state.row < header.imports.length,
         next: state => {
             const span = header.imports[state.row].path
             const norm = normAt(source, span)
 
             if (in.mode.is_zero) {
-                if (
-                    norm.length >= 9 &&
-                        bytes.startsWithText(norm, 0, "../../../")
-                ) {
+                if (norm.length >= 9 && bytes.startsWithText(norm, 0, "../../../")) {
                     state.issues = state.issues.push({
                         span,
                         message: msg_deep_relative
@@ -51,10 +44,7 @@ export default function (in: Input): Output {
                 const syntax_msg = syntaxIssue(norm)
 
                 if (syntax_msg.is_not_null) {
-                    state.issues = state.issues.push({
-                        span,
-                        message: syntax_msg
-                    }).value
+                    state.issues = state.issues.push({ span, message: syntax_msg }).value
                 }
 
                 const is_self = syntax_msg.or_empty == msg_self_import
@@ -97,16 +87,10 @@ export default function (in: Input): Output {
     if (is_index && res.local_count < 2) {
         const span = match header.imports.is_not_empty {
             true => header.imports[0].path,
-            _ => {
-                start: 0,
-                end: 0
-            }
+            _ => { start: 0, end: 0 }
         }
 
-        return res.issues.push({
-            span,
-            message: msg_min_sources
-        }).value
+        return res.issues.push({ span, message: msg_min_sources }).value
     }
 
     return res.issues
@@ -231,11 +215,7 @@ function isLocalExport(path: u8[]): bool {
 }
 
 function isPureAncestor(dir: u8[]): bool {
-    return loop({
-        pos: 0,
-        seg: 0,
-        ok: dir.is_not_empty
-    }, {
+    return loop({ pos: 0, seg: 0, ok: dir.is_not_empty }, {
         while: state => state.ok && state.pos < dir.length,
         next: state => {
             const b = dir[state.pos]

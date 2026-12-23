@@ -9,17 +9,8 @@ export default function (in: Input): Output {
     const progress = in.progress
 
     if (child.is_not_null && progress.is_not_null) {
-        return {
-            emit,
-            work: {
-                child,
-                progress: ProjectProgress.Buffered(progress)
-            }
-        }
+        return { emit, work: { child, progress: ProjectProgress.Buffered(progress) } }
     }
 
-    return {
-        emit,
-        value: in.root
-    }
+    return { emit, value: in.root }
 }

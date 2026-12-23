@@ -3,16 +3,9 @@ import { evaluate } from "@/ast/statements/builder"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const values = [
-        in.symbols.io,
-        in.symbols.process,
-        in.symbols.request
-    ]
+    const values = [in.symbols.io, in.symbols.process, in.symbols.request]
 
-    return loop({
-        statements: in.statements,
-        index: 0
-    }, {
+    return loop({ statements: in.statements, index: 0 }, {
         while: current => current.index < values.length,
         next: current => {
             current.statements = evaluate({
@@ -22,9 +15,6 @@ export default function (in: Input): Output {
             })
             current.index += 1
         },
-        return: current => {
-            ...in,
-            statements: current.statements
-        }
+        return: current => { ...in, statements: current.statements }
     })
 }

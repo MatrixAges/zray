@@ -7,11 +7,7 @@ import type {
     Input as PlanInput
 } from "./cap_rewrite_model"
 
-export type Input = {
-    src: PlanInput,
-    st: CapScanState,
-    item: u32
-}
+export type Input = { src: PlanInput, st: CapScanState, item: u32 }
 
 export type Output = CapScanState
 
@@ -93,16 +89,10 @@ export default function (in: Input): Output {
     }
 }
 
-function findDecl(
-    decls: CapProviderDecl[],
-    call_idx: u32
-): CapProviderDecl? {
+function findDecl(decls: CapProviderDecl[], call_idx: u32): CapProviderDecl? {
     const none_decl: CapProviderDecl? = null
 
-    return loop({
-        pos: 0,
-        found: none_decl
-    }, {
+    return loop({ pos: 0, found: none_decl }, {
         while: c => c.pos < decls.length && c.found.is_null,
         next: c => {
             if (decls[c.pos].call_idx == call_idx) {

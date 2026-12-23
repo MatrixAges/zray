@@ -41,15 +41,12 @@ export default function (in: Input): Output {
     )
 
     const local_aggregate = match {
-        local => !descendant({
-            types: source.types,
-            parent: result,
-            root: type_id
-        }) && !descendant({
-            types: source.types,
-            parent: source.output_type,
-            root: type_id
-        }),
+        local => !descendant({ types: source.types, parent: result, root: type_id }) &&
+            !descendant({
+                types: source.types,
+                parent: source.output_type,
+                root: type_id
+            }),
         _ => false
     }
 
@@ -84,10 +81,7 @@ export default function (in: Input): Output {
         return false
     }
 
-    if (get({
-        index: in.index,
-        key: in.symbol
-    }).is_not_null) {
+    if (get({ index: in.index, key: in.symbol }).is_not_null) {
         return false
     }
 

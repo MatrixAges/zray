@@ -3,15 +3,9 @@ import type { Expressions } from "core/expression_table/model"
 import type { Diagnostic } from "../../frontend/lexer"
 import type { Value } from "./scalar"
 
-export type Request = {
-    expressions: Expressions,
-    root: u32
-}
+export type Request = { expressions: Expressions, root: u32 }
 
-export type Frame = {
-    id: u32,
-    arm: u64
-}
+export type Frame = { id: u32, arm: u64 }
 
 export type Cursor = {
     frames: Frame[],
@@ -20,10 +14,7 @@ export type Cursor = {
     diagnostic: Diagnostic
 }
 
-export type Step = {
-    input: Request,
-    cursor: Cursor
-}
+export type Step = { input: Request, cursor: Cursor }
 
 export type Action = {
     frame: Frame,
@@ -33,13 +24,6 @@ export type Action = {
     message: string
 }
 
-export type Next = {
-    input: Request,
-    cursor: Cursor,
-    frame: Frame
-}
+export type Next = { input: Request, cursor: Cursor, frame: Frame }
 
-export type Result = {
-    value?: Literal,
-    diagnostic: Diagnostic
-}
+export type Result = { value?: Literal, diagnostic: Diagnostic }

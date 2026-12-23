@@ -7,10 +7,7 @@ export type Output = Knowledge[]
 export default function (in: Input): Output {
     const empty: Knowledge[] = []
 
-    return loop({
-        values: empty,
-        remaining: in
-    }, {
+    return loop({ values: empty, remaining: in }, {
         while: state => state.remaining.is_positive,
         next: state => {
             state.values = state.values.push(Knowledge.Unknown).value

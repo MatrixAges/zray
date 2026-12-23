@@ -1,29 +1,15 @@
 import type { Result, Entry } from "@/rx/dependency_graph"
 import type { Sources } from "@/rx/dependency_graph/edge/scan"
 
-export type Request = {
-    sources: Sources,
-    selection?: Entry
-}
+export type Request = { sources: Sources, selection?: Entry }
 
-export type Site = {
-    location: u8[],
-    element: string,
-    attribute: string
-}
+export type Site = { location: u8[], element: string, attribute: string }
 
-export type Diagnostic = {
-    site?: Site,
-    owner: u64,
-    message: string
-}
+export type Diagnostic = { site?: Site, owner: u64, message: string }
 
 export type Output = Result.Pick("order", "count") & {
     diagnostic?: Diagnostic,
     selected?: u64[]
 }
 
-export type Locate = {
-    sources: Sources,
-    result: Result
-}
+export type Locate = { sources: Sources, result: Result }

@@ -6,11 +6,7 @@ import fieldTypes from "../prepare/resolve_types"
 import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Request as Input } from "./model"
 
-export type Output = {
-    emit: EmitState,
-    field_types: u32[],
-    abi_type: u32
-}
+export type Output = { emit: EmitState, field_types: u32[], abi_type: u32 }
 
 export default function (in: Input): Output {
     const row: u64 = in.type_id
@@ -30,9 +26,5 @@ export default function (in: Input): Output {
         representation: Representation.AbiType
     })
 
-    return {
-        emit: abi.state,
-        field_types: fields.values,
-        abi_type: abi.id
-    }
+    return { emit: abi.state, field_types: fields.values, abi_type: abi.id }
 }

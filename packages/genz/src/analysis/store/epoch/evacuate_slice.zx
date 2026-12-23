@@ -59,13 +59,15 @@ export default function (in: Input): Output {
         arguments: [ids.root_t]
     }))
 
-    const cur_root_deref = dereference(
-        { state: next_root_create.state, value: ids.cur_root_id }
-    )
+    const cur_root_deref = dereference({
+        state: next_root_create.state,
+        value: ids.cur_root_id
+    })
 
-    const next_root_deref = dereference(
-        { state: cur_root_deref.state, value: ids.next_root_id }
-    )
+    const next_root_deref = dereference({
+        state: cur_root_deref.state,
+        value: ids.next_root_id
+    })
 
     const errdefer_root = invoke({
         state: next_root_deref.state,
@@ -132,21 +134,17 @@ export default function (in: Input): Output {
 
     const old_ep_id = identifier({ state: ep_add.state, name: "old_epoch" })
 
-    const root_dead = field(
-        {
-            state: old_ep_id.state,
-            target: in.self,
-            name: dead_bytes_name.bytes
-        }
-    )
+    const root_dead = field({
+        state: old_ep_id.state,
+        target: in.self,
+        name: dead_bytes_name.bytes
+    })
 
-    const root_live = field(
-        {
-            state: root_dead.state,
-            target: in.self,
-            name: live_bytes_name.bytes
-        }
-    )
+    const root_live = field({
+        state: root_dead.state,
+        target: in.self,
+        name: live_bytes_name.bytes
+    })
 
     const root_live_zero = binary({
         state: root_live.state,
@@ -193,21 +191,15 @@ export default function (in: Input): Output {
 
     const sc_rl = open(s_ep)
 
-    const rl_yes = close(assignment(
-        {
-            state: sc_rl.state,
-            target: root_live.id,
-            value: ids.root_size
-        }
-    ))
-
-    const rl_no = assignment(
-        {
-            state: rl_yes.state,
-            target: root_dead.id,
-            value: root_dead_sum.id
-        }
+    const rl_yes = close(
+        assignment({ state: sc_rl.state, target: root_live.id, value: ids.root_size })
     )
+
+    const rl_no = assignment({
+        state: rl_yes.state,
+        target: root_dead.id,
+        value: root_dead_sum.id
+    })
 
     const s_rd = elseBranch({
         scope: { ...sc_rl, state: rl_no },
@@ -216,23 +208,31 @@ export default function (in: Input): Output {
         yes_count: rl_yes.count
     })
 
-    const s_act = assignment(
-        { state: s_rd, target: ids.sa_active_f, value: ids.standby_id }
-    )
+    const s_act = assignment({
+        state: s_rd,
+        target: ids.sa_active_f,
+        value: ids.standby_id
+    })
 
-    const s_slv = assignment(
-        { state: s_act, target: ids.sa_live_f, value: sa_live_sum.id }
-    )
+    const s_slv = assignment({
+        state: s_act,
+        target: ids.sa_live_f,
+        value: sa_live_sum.id
+    })
 
     const s_sdd = assignment({ state: s_slv, target: ids.sa_dead_f, value: ids.zero })
 
-    const s_spnd = assignment(
-        { state: s_sdd, target: ids.sa_pend_f, value: old_ep_id.id }
-    )
+    const s_spnd = assignment({
+        state: s_sdd,
+        target: ids.sa_pend_f,
+        value: old_ep_id.id
+    })
 
-    const s_sevc = assignment(
-        { state: s_spnd, target: ids.sa_evac_f, value: evac_inc.id }
-    )
+    const s_sevc = assignment({
+        state: s_spnd,
+        target: ids.sa_evac_f,
+        value: evac_inc.id
+    })
 
     const s_dr = evaluate({ state: s_sevc, value: drain_call.id, discard: false })
 

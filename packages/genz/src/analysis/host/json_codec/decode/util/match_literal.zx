@@ -19,27 +19,16 @@ import { eql_name, len_name, mem_name } from "../const"
 import type { State as Context, Node } from "@/ast/context"
 import type { Source } from "../model"
 
-export type Input = {
-    source: Source,
-    context: Context,
-    literal: string
-}
+export type Input = { source: Source, context: Context, literal: string }
 
 export type Output = Node
 
 export default function (in: Input): Output {
     const lit_bytes = in.literal.bytes
 
-    const len = field({
-        state: in.context,
-        target: in.source.src,
-        name: len_name.bytes
-    })
+    const len = field({ state: in.context, target: in.source.src, name: len_name.bytes })
 
-    const count = integer({
-        state: len.state,
-        value: lit_bytes.length
-    })
+    const count = integer({ state: len.state, value: lit_bytes.length })
 
     const end = binary({
         state: count.state,
@@ -55,10 +44,7 @@ export default function (in: Input): Output {
         right: len.id
     })
 
-    const u8_type = primitive({
-        state: fits.state,
-        value: P.U8
-    })
+    const u8_type = primitive({ state: fits.state, value: P.U8 })
 
     const chunk = slice({
         state: u8_type.state,
@@ -67,28 +53,14 @@ export default function (in: Input): Output {
         end: end.id
     })
 
-    const expected = text({
-        state: chunk.state,
-        kind: K.String,
-        value: lit_bytes
-    })
+    const expected = text({ state: chunk.state, kind: K.String, value: lit_bytes })
 
-    const eql_fn = standardField({
-        state: expected.state,
-        path: [
-            mem_name,
-            eql_name
-        ]
-    })
+    const eql_fn = standardField({ state: expected.state, path: [mem_name, eql_name] })
 
     const eq = call({
         state: eql_fn.state,
         callee: eql_fn.id,
-        arguments: [
-            u8_type.id,
-            chunk.id,
-            expected.id
-        ],
+        arguments: [u8_type.id, chunk.id, expected.id],
         fallible: false
     })
 

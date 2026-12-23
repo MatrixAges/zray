@@ -2,20 +2,14 @@ import bytes from "std:bytes"
 
 import type { Shape } from "./operand_shape"
 
-export type Input = {
-    shape: Shape,
-    name: u8[]
-}
+export type Input = { shape: Shape, name: u8[] }
 
 export type Output = u32?
 
 export default function (in: Input): Output {
     const initial: u32? = null
 
-    return loop({
-        index: in.shape.start,
-        member: initial
-    }, {
+    return loop({ index: in.shape.start, member: initial }, {
         while: state => state.member.is_null && state.index < in.shape.end,
         next: state => {
             if (bytes.equals(in.shape.names[state.index], in.name)) {

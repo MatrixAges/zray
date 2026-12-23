@@ -2,10 +2,7 @@ import type { EmitState } from "@/analysis/lower_state/emit"
 import type { State as Context } from "@/ast/context"
 import type { State as Statements } from "@/ast/statements/builder"
 
-export type Change = {
-    replacement: u32,
-    index?: u32
-}
+export type Change = { replacement: u32, index?: u32 }
 
 export type Column = {
     source: u32,
@@ -14,22 +11,11 @@ export type Column = {
     changes: Change[]
 }
 
-export type Edit = {
-    columns: Column[],
-    slot: u32,
-    candidate: u32
-}
+export type Edit = { columns: Column[], slot: u32, candidate: u32 }
 
-export type LoweredColumn = {
-    field: u8[],
-    changes: Change[]
-}
+export type LoweredColumn = { field: u8[], changes: Change[] }
 
-export type Emit = {
-    emit: EmitState,
-    context: Context,
-    statements: Statements
-}
+export type Emit = { emit: EmitState, context: Context, statements: Statements }
 
 export type Target = {
     receiver: u32,
@@ -40,17 +26,8 @@ export type Target = {
     result?: u32
 }
 
-export type Operands = Emit & Target & {
-    column: u32,
-    count: u32
-}
+export type Operands = Emit & Target & { column: u32, count: u32 }
 
-export type Evaluated = {
-    position: u32,
-    replacement: u32
-}
+export type Evaluated = { position: u32, replacement: u32 }
 
-export type Buffer = Operands & {
-    items: u32,
-    capacity: u32
-}
+export type Buffer = Operands & { items: u32, capacity: u32 }

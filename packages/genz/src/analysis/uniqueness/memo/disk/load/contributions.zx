@@ -12,22 +12,12 @@ export default function (in: Input): Output {
 
     const count: u64 = in.count
 
-    const passed: Output = {
-        callees: [],
-        guarantees: []
-    }
+    const passed: Output = { callees: [], guarantees: [] }
 
-    return loop({
-        offset: start,
-        index: 0,
-        passed
-    }, {
+    return loop({ offset: start, index: 0, passed }, {
         while: state => state.index < count,
         next: state => {
-            const row = contribution({
-                source,
-                start: state.offset
-            })
+            const row = contribution({ source, start: state.offset })
             const guarantees = bytes.readU8s(source, row.start, row.end)
 
             state.passed.callees = state.passed.callees.push(row.callee).value

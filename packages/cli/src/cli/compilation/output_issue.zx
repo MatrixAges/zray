@@ -59,9 +59,7 @@ function sourceSnippet(source: u8[], line_start: u64, end: u64): string? {
         return null
     }
 
-    const raw_end = loop({
-        index: end
-    }, {
+    const raw_end = loop({ index: end }, {
         while: state =>
             state.index < source.length && source[state.index] != ascii_line_feed,
         next: state => {
@@ -99,10 +97,7 @@ function buildCaretPad(source: u8[], line_start: u64, caret_end: u64): string? {
     const utf8_continuation_tag: u8 = 0x80
     const empty: u8[] = []
 
-    const pad_bytes = loop({
-        index: line_start,
-        bytes: empty
-    }, {
+    const pad_bytes = loop({ index: line_start, bytes: empty }, {
         while: state => state.index < caret_end,
         next: state => {
             const byte = source[state.index]

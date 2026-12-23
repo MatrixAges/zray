@@ -3,32 +3,21 @@ import { text } from "@/zx/analysis/semantic/resolving/source"
 import type { Span } from "@/zx/frontend/lexer"
 import type { Function } from "@/zx/frontend/parser/native/model"
 
-export type Input = {
-    source: u8[],
-    declaration: Function,
-    errors: Span[]
-}
+export type Input = { source: u8[], declaration: Function, errors: Span[] }
 
 export type Output = string[]
 
 export default function (in: Input): Output {
     const names: string[] = []
 
-    return loop({
-        input: in,
-        names,
-        index: 0
-    }, {
+    return loop({ input: in, names, index: 0 }, {
         while: current => current.index < current.input.declaration.error_count,
         next: current => {
             const span = current.input
                 .errors[current.input.declaration.first_error +
                     current.index]
 
-            const name = text({
-                source: current.input.source,
-                span: span
-            }).text
+            const name = text({ source: current.input.source, span: span }).text
 
             current.names = current.names.push(name).value
             current.index += 1

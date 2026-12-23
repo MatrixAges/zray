@@ -7,32 +7,21 @@ import { context_type, context_name } from "./task"
 
 import type { ModelState as Tree } from "../tree"
 
-export type Input = {
-    tree: Tree
-}
+export type Input = { tree: Tree }
 
 export type Output = Tree
 
 export default function (in: Input): Output {
-    const context_type_node = path({
-        state: in.tree.ast.context,
-        path: [context_type]
-    })
+    const context_type_node = path({ state: in.tree.ast.context, path: [context_type] })
 
     const pointed = pointer({
         state: context_type_node.state,
         value: context_type_node.id
     })
 
-    const data = path({
-        state: pointed.state,
-        path: [data_name]
-    })
+    const data = path({ state: pointed.state, path: [data_name] })
 
-    const unwrapped = unwrap({
-        state: data.state,
-        value: data.id
-    })
+    const unwrapped = unwrap({ state: data.state, value: data.id })
 
     const aligned = builtin({
         state: unwrapped.state,

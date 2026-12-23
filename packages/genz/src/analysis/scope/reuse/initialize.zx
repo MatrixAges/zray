@@ -6,11 +6,7 @@ export default function (in: Input): Output {
     const changes: u32?[] = []
     const variables: bool[] = []
 
-    return loop({
-        changes,
-        variables,
-        index: 0
-    }, {
+    return loop({ changes, variables, index: 0 }, {
         while: state => state.index < in.source.symbols.length,
         next: state => {
             state.changes = state.changes.push(null).value
@@ -20,10 +16,7 @@ export default function (in: Input): Output {
         return: state => ({
             source: in.source,
             last: in.last,
-            bound: {
-                index: empty({}),
-                positions: []
-            },
+            bound: { index: empty({}), positions: [] },
             changes: state.changes,
             variables: state.variables,
             alias_symbols: [],

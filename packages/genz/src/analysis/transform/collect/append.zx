@@ -13,10 +13,7 @@ import type { Body as Input, Update as Output } from "./model"
 export default function (in: Input): Output {
     const source = in.source
 
-    const buffer = identifier({
-        state: in.context,
-        name: source.name
-    })
+    const buffer = identifier({ state: in.context, name: source.name })
 
     const append = field({
         state: buffer.state,
@@ -32,10 +29,7 @@ export default function (in: Input): Output {
     const write = call({
         state: allocator.state,
         callee: append.id,
-        arguments: [
-            allocator.id,
-            source.value
-        ],
+        arguments: [allocator.id, source.value],
         fallible: true
     })
 

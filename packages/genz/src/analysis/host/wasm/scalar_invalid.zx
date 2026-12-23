@@ -16,15 +16,9 @@ import {
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const running = path({
-        state: in.tree.ast.context,
-        path: [executing_name]
-    })
+    const running = path({ state: in.tree.ast.context, path: [executing_name] })
 
-    const busy = integer({
-        state: running.state,
-        value: busy_code
-    })
+    const busy = integer({ state: running.state, value: busy_code })
 
     const busy_guard = guard({
         state: in.tree.ast.statements,
@@ -44,11 +38,7 @@ export default function (in: Input): Output {
         fallible: false
     })
 
-    const reset_called = evaluate({
-        state: busy_guard,
-        value: reset.id,
-        discard: false
-    })
+    const reset_called = evaluate({ state: busy_guard, value: reset.id, discard: false })
 
     const message = text({
         state: reset.state.ast.context,
@@ -56,10 +46,7 @@ export default function (in: Input): Output {
         value: invalid_scalar_input.bytes
     })
 
-    const result_target = path({
-        state: message.state,
-        path: [result_name]
-    })
+    const result_target = path({ state: message.state, path: [result_name] })
 
     const message_assigned = assignment({
         state: reset_called,
@@ -67,20 +54,11 @@ export default function (in: Input): Output {
         value: message.id
     })
 
-    const failed = integer({
-        state: result_target.state,
-        value: failure_code
-    })
+    const failed = integer({ state: result_target.state, value: failure_code })
 
-    const returned = result({
-        state: message_assigned,
-        value: failed.id
-    })
+    const returned = result({ state: message_assigned, value: failed.id })
 
-    const return_type = primitive({
-        state: failed.state,
-        value: P.U32
-    })
+    const return_type = primitive({ state: failed.state, value: P.U32 })
 
     const declared = method({
         state: {
@@ -96,8 +74,5 @@ export default function (in: Input): Output {
         abi_export: false
     })
 
-    return {
-        ...in,
-        tree: declared
-    }
+    return { ...in, tree: declared }
 }

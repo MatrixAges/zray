@@ -24,10 +24,7 @@ export default function (in: Input): Output {
     const values = request.elements[row]
     const first: u64 = shape.argument
 
-    return loop({
-        index: 0,
-        assigned: true
-    }, {
+    return loop({ index: 0, assigned: true }, {
         while: state => state.assigned && state.index < values.length,
         next: state => {
             const target = match {
@@ -36,10 +33,7 @@ export default function (in: Input): Output {
                 _ => request.graph.members[shape.root][state.index]
             }
             const node: u32? = match {
-                shape.declared => known({
-                    known: request.known,
-                    type_id: target
-                }),
+                shape.declared => known({ known: request.known, type_id: target }),
                 _ => target
             }
 

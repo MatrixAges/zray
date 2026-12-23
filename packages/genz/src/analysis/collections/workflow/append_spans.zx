@@ -9,15 +9,9 @@ export type Output = Sequence
 export default function (in: Input): Output {
     const [before, spans] = in
 
-    const initial: Sequence = {
-        ...before,
-        parts: copy(before.parts)
-    }
+    const initial: Sequence = { ...before, parts: copy(before.parts) }
 
-    return loop({
-        sequence: initial,
-        index: 0
-    }, {
+    return loop({ sequence: initial, index: 0 }, {
         while: state => state.index < spans.length,
         next: state => {
             state.sequence = append([

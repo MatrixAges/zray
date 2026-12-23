@@ -16,15 +16,9 @@ export type StorageInput = Input.Pick(
     "renewal_source",
     "expressions",
     "initial_plan"
-) & {
-    renewals: RenewalPlan,
-    initial_value: u32
-}
+) & { renewals: RenewalPlan, initial_value: u32 }
 
-export type StorageResult = {
-    emit: LowerEmit,
-    value: u32
-}
+export type StorageResult = { emit: LowerEmit, value: u32 }
 
 export type Update = {
     condition: u32,
@@ -34,17 +28,10 @@ export type Update = {
     mark?: Tracker
 }
 
-export type Renewals = Input.Pick("renewal_source") & {
-    owner: u32,
-    schedule: StepPlan
-}
+export type Renewals = Input.Pick("renewal_source") & { owner: u32, schedule: StepPlan }
 
 export type Evaluate =
-    Input.Pick(
-        "emit",
-        "type_id",
-        "initial_plan"
-    ) & {
+    Input.Pick("emit", "type_id", "initial_plan") & {
         schedule: StepPlan,
         renewals: RenewalPlan,
         name: u8[],
@@ -53,24 +40,13 @@ export type Evaluate =
         initial_state: u32
     }
 
-export type EvaluateState = Evaluate.Omit(
-    "emit",
-    "type_id",
-    "initial_plan"
-)
+export type EvaluateState = Evaluate.Omit("emit", "type_id", "initial_plan")
 
 export type Declaration = Evaluate.Pick(
     "emit",
     "type_id",
     "initial_state",
     "changed_name"
-) & {
-    name: u8[],
-    layout: Layout,
-    mutable: bool
-}
+) & { name: u8[], layout: Layout, mutable: bool }
 
-export type DeclarationResult = {
-    emit: LowerEmit,
-    mark?: Tracker
-}
+export type DeclarationResult = { emit: LowerEmit, mark?: Tracker }

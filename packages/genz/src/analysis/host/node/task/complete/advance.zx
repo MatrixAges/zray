@@ -8,21 +8,9 @@ import { context_name, next_capture } from "../const"
 import type { ModelState as Input, ModelState as Output } from "@/analysis/host/tree"
 
 export default function (in: Input): Output {
-    const head = path({
-        state: in.ast.context,
-        path: [
-            context_name,
-            head_name
-        ]
-    })
+    const head = path({ state: in.ast.context, path: [context_name, head_name] })
 
-    const next = path({
-        state: head.state,
-        path: [
-            next_capture,
-            next_name
-        ]
-    })
+    const next = path({ state: head.state, path: [next_capture, next_name] })
 
     const advanced = assignment({
         state: in.ast.statements,
@@ -39,30 +27,17 @@ export default function (in: Input): Output {
         right: nil.id
     })
 
-    const tail = path({
-        state: empty.state,
-        path: [
-            context_name,
-            tail_name
-        ]
-    })
+    const tail = path({ state: empty.state, path: [context_name, tail_name] })
 
     const scope = open(advanced)
 
-    const cleared = assignment({
-        state: scope.state,
-        target: tail.id,
-        value: nil.id
-    })
+    const cleared = assignment({ state: scope.state, target: tail.id, value: nil.id })
 
     return {
         ...in,
         ast.context: tail.state,
         ast.statements: branch({
-            scope: {
-                ...scope,
-                state: cleared
-            },
+            scope: { ...scope, state: cleared },
             condition: empty.id
         })
     }

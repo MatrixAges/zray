@@ -6,9 +6,9 @@ import { Form, Variant } from "./model"
 import type { Push as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const mask = match {
-        in.variant == Variant.Regular => regular_mask,
-        in.variant == Variant.Value => value_mask,
+    const mask = match in.variant {
+        Variant.Regular => regular_mask,
+        Variant.Value => value_mask,
         _ => thread_mask
     }
 
@@ -22,9 +22,9 @@ export default function (in: Input): Output {
 
     const first = previous.is_zero
 
-    const form = match {
-        in.variant == Variant.Regular => first ? Form.FirstRegular : Form.Regular,
-        in.variant == Variant.Value => first ? Form.FirstValue : Form.Value,
+    const form = match in.variant {
+        Variant.Regular => first ? Form.FirstRegular : Form.Regular,
+        Variant.Value => first ? Form.FirstValue : Form.Value,
         _ => first ? Form.FirstThread : Form.Thread
     }
 

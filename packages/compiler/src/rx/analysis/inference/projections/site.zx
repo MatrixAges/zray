@@ -9,15 +9,9 @@ export enum SpanSource {
     Selection
 }
 
-export type Site = {
-    spans: SpanSource,
-    row: u64
-}
+export type Site = { spans: SpanSource, row: u64 }
 
-export type Diagnostic = Site & {
-    message: string,
-    unsupported: bool
-}
+export type Diagnostic = Site & { message: string, unsupported: bool }
 
 export type Input = [SpanSource, u64]
 
@@ -26,8 +20,5 @@ export type Output = Site
 export default function (in: Input): Output {
     const [spans, row] = in
 
-    return {
-        spans,
-        row
-    }
+    return { spans, row }
 }

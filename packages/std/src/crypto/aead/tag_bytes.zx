@@ -1,19 +1,13 @@
 import type { Block128 } from "./model"
 
-export type Input = {
-    block: Block128,
-    little_endian: bool
-}
+export type Input = { block: Block128, little_endian: bool }
 
 export type Output = u8[]
 
 export default function tagBytes(in: Input): Output {
     const out: u8[] = Array.withCapacity(16)
 
-    return loop({
-        j: 0,
-        out
-    }, {
+    return loop({ j: 0, out }, {
         while: s => s.j < 16,
         next: s => {
             const word = selectWord(in.block, s.j >> 2)

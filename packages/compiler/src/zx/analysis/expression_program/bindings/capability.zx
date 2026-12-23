@@ -7,11 +7,7 @@ import check from "./check"
 
 import type { Analysis } from "../model"
 
-export type Input = {
-    analysis: Analysis,
-    name?: string,
-    type_id?: u32
-}
+export type Input = { analysis: Analysis, name?: string, type_id?: u32 }
 
 export type Output = Analysis
 
@@ -46,18 +42,11 @@ export default function (in: Input): Output {
             start: span.start,
             end: span.end
         },
-        _ => check({
-            local: in.analysis.state.local,
-            name,
-            span
-        }),
+        _ => check({ local: in.analysis.state.local, name, span }),
     }
 
     if (diagnostic.message.is_not_empty) {
-        return {
-            ...in.analysis,
-            state.diagnostic: diagnostic
-        }
+        return { ...in.analysis, state.diagnostic: diagnostic }
     }
 
     const binding = symbol({
@@ -71,11 +60,7 @@ export default function (in: Input): Output {
 
     const value = appendValue({
         table: in.analysis.state.local.expressions,
-        metadata: {
-            type_id,
-            span_start: span.start,
-            span_end: span.end
-        },
+        metadata: { type_id, span_start: span.start, span_end: span.end },
         kind: ValueKind.EnumValue,
         value: 0
     })
@@ -87,9 +72,7 @@ export default function (in: Input): Output {
             symbols: binding.table,
             active: in.analysis.state.local.active.push(binding.id).value,
             expression_bindings:
-                in.analysis.state.local.expression_bindings.push(
-                    binding.id
-                ).value,
+                in.analysis.state.local.expression_bindings.push(binding.id).value,
             expressions: value.table
         },
         binding_values: in.analysis.binding_values.push(value.id).value

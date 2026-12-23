@@ -44,17 +44,10 @@ export default function (in: Input): Output {
         }
     }
 
-    const resolved = resolveName([
-        in,
-        name
-    ])
+    const resolved = resolveName([in, name])
 
     if (resolved.is_not_null) {
-        return {
-            ...in,
-            result: resolved,
-            frames: in.frames.pop().value
-        }
+        return { ...in, result: resolved, frames: in.frames.pop().value }
     }
 
     const aliases = in.context.aliases
@@ -66,33 +59,21 @@ export default function (in: Input): Output {
     })
 
     if (alias.is_not_null) {
-        return {
-            ...in,
-            result: alias,
-            frames: in.frames.pop().value
-        }
+        return { ...in, result: alias, frames: in.frames.pop().value }
     }
 
-    const active_shell = lookupCache({
-        cache: in.shells,
-        name
-    })
+    const active_shell = lookupCache({ cache: in.shells, name })
 
     if (active_shell.is_not_null) {
-        return {
-            ...in,
-            result: active_shell,
-            frames: in.frames.pop().value
-        }
+        return { ...in, result: active_shell, frames: in.frames.pop().value }
     }
 
-    if (contains({
-        names: in.active,
-        name
-    }) || contains({
-        names: in.context.visiting,
-        name
-    })) {
+    if (
+        contains({ names: in.active, name }) || contains({
+            names: in.context.visiting,
+            name
+        })
+    ) {
         return fail({
             state: in,
             code: "type_mismatch",
@@ -112,33 +93,20 @@ export default function (in: Input): Output {
 
     const declaration_index = in.declaration_index ?? declarations(in.context.source)
 
-    const selected = indexed([
-        declaration_index,
-        name,
-        count(in.context.source)
-    ])
+    const selected = indexed([declaration_index, name, count(in.context.source)])
 
     if (!selected.found) {
         const normalized = normalize(name)
 
         if (normalized != name) {
             return replace({
-                state: {
-                    ...in,
-                    declaration_index
-                },
-                frame: {
-                    ...head,
-                    name.text: normalized
-                }
+                state: { ...in, declaration_index },
+                frame: { ...head, name.text: normalized }
             })
         }
 
         if (name == memory_order_label) {
-            const existing = findMemoryOrder({
-                base: in.context.base,
-                delta: in.delta
-            })
+            const existing = findMemoryOrder({ base: in.context.base, delta: in.delta })
 
             if (existing.is_not_null) {
                 return {
@@ -150,43 +118,28 @@ export default function (in: Input): Output {
             }
 
             const built = construct({
-                state: {
-                    ...in,
-                    declaration_index
-                },
+                state: { ...in, declaration_index },
                 candidate: memoryOrderCandidate({})
             })
 
-            return {
-                ...built,
-                frames: built.frames.pop().value
-            }
+            return { ...built, frames: built.frames.pop().value }
         }
 
         if (name == "PageRegion") {
             const built = construct({
-                state: {
-                    ...in,
-                    declaration_index
-                },
+                state: { ...in, declaration_index },
                 candidate: {
                     kind: Kind.PageRegion,
                     first: 0,
                     second: 0,
                     label: "",
                     children: [],
-                    fields: {
-                        names: [],
-                        types: []
-                    },
+                    fields: { names: [], types: [] },
                     names: []
                 }
             })
 
-            return {
-                ...built,
-                frames: built.frames.pop().value
-            }
+            return { ...built, frames: built.frames.pop().value }
         }
 
         return fail({
@@ -197,10 +150,7 @@ export default function (in: Input): Output {
         })
     }
 
-    const declared = declaration({
-        source: in.context.source,
-        index: selected.index
-    })
+    const declared = declaration({ source: in.context.source, index: selected.index })
 
     return openDeclaration({
         state: in,

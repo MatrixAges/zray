@@ -13,10 +13,7 @@ export default function (in: Input): Output {
     const mark = outcome.mark_index
 
     const next_watch = match {
-        watch_update.is_not_null => applyWatch([
-            state.watch,
-            watch_update
-        ]),
+        watch_update.is_not_null => applyWatch([state.watch, watch_update]),
         _ => state.watch
     }
 
@@ -32,19 +29,13 @@ export default function (in: Input): Output {
     }
 
     const before_extent: Extent? = match {
-        extent_node.is_not_null => extent([
-            next_state,
-            extent_node
-        ]),
+        extent_node.is_not_null => extent([next_state, extent_node]),
         _ => null
     }
 
     return {
         state: next_state,
         before_extent,
-        outcome: {
-            ...outcome,
-            watch_update: null
-        }
+        outcome: { ...outcome, watch_update: null }
     }
 }

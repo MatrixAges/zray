@@ -3,11 +3,7 @@ import type { Input, Scanned } from "./model"
 export type Output = Scanned
 
 export default function (in: Input): Output {
-    const scanned = loop({
-        source: in.source,
-        start: in.offset,
-        has_tab: false
-    }, {
+    const scanned = loop({ source: in.source, start: in.offset, has_tab: false }, {
         while: current =>
             current.start.is_positive &&
             (

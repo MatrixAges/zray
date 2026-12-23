@@ -31,20 +31,11 @@ export type StatementCases = {
 
 export type Control = ControlTable
 
-export type StackView = {
-    keys: u32[],
-    buckets: u32[]
-}
+export type StackView = { keys: u32[], buckets: u32[] }
 
-export type ScopeCheckpoint = {
-    state_base: u64,
-    stack_base: u64
-}
+export type ScopeCheckpoint = { state_base: u64, stack_base: u64 }
 
-export type Opened = {
-    routes: u8[],
-    checkpoint: ScopeCheckpoint
-}
+export type Opened = { routes: u8[], checkpoint: ScopeCheckpoint }
 
 export type State = {
     scope_writes: Write[][],
@@ -105,10 +96,7 @@ export type Input = {
     symbols: LocalsStorage
 }
 
-export type Planned = Input & {
-    plan: Schedule,
-    effects: Effects
-}
+export type Planned = Input & { plan: Schedule, effects: Effects }
 
 export type Run = Planned.Pick(
     "context",
@@ -117,11 +105,7 @@ export type Run = Planned.Pick(
     "symbols"
 )
 
-export type OpenSelection = {
-    payload: u32,
-    subject: u32,
-    name: u8[]
-}
+export type OpenSelection = { payload: u32, subject: u32, name: u8[] }
 
 export type BinaryMeta = Binary.Omit("emit")
 
@@ -144,10 +128,7 @@ export type Step = Input.Pick("context") & {
     child: u64
 }
 
-export type SelectionBinding = {
-    subject: u32,
-    reference?: u32
-}
+export type SelectionBinding = { subject: u32, reference?: u32 }
 
 export type StepResult = {
     emit: EmitState,
@@ -159,22 +140,11 @@ export type StepResult = {
     state: State
 }
 
-export type StepInput = {
-    emit: EmitState,
-    step: Step
-}
+export type StepInput = { emit: EmitState, step: Step }
 
-export type StateResult = {
-    binding?: SelectionBinding,
-    ok: bool,
-    state: State
-}
+export type StateResult = { binding?: SelectionBinding, ok: bool, state: State }
 
-export type Scope = Step.Pick(
-    "context",
-    "first",
-    "count"
-) & {
+export type Scope = Step.Pick("context", "first", "count") & {
     routes: u8[],
     writes: Write[],
     effects: Effects,
@@ -205,22 +175,14 @@ export type ScopeWalk =
         step?: ScopeStep
     }
 
-export type ScopeRun = {
-    emit: EmitState,
-    walk: ScopeWalk
-}
+export type ScopeRun = { emit: EmitState, walk: ScopeWalk }
 
 export type FlatInput = {
     emit: EmitState,
-    planned: Planned & {
-        checkpoint: ScopeCheckpoint
-    }
+    planned: Planned & { checkpoint: ScopeCheckpoint }
 }
 
-export type PlannedInput = {
-    emit: EmitState,
-    planned: Planned
-}
+export type PlannedInput = { emit: EmitState, planned: Planned }
 
 export type FlatRowsInput = {
     emit: EmitState,
@@ -246,10 +208,7 @@ export type ScheduleWalk = Run & {
     pause?: SchedulePause
 }
 
-export type WalkRun = {
-    emit: EmitState,
-    walk: ScheduleWalk
-}
+export type WalkRun = { emit: EmitState, walk: ScheduleWalk }
 
 export type ExecuteRowsInput = {
     emit: EmitState,

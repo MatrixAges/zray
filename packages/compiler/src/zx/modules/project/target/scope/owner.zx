@@ -4,16 +4,9 @@ import contains from "./contains"
 
 import type { Rows } from "../select"
 
-export type Owner = {
-    index?: u64,
-    width: u64
-}
+export type Owner = { index?: u64, width: u64 }
 
-export type Input = {
-    roots: Rows,
-    path: string,
-    windows: bool
-}
+export type Input = { roots: Rows, path: string, windows: bool }
 
 export type Output = Owner
 
@@ -23,30 +16,19 @@ export default function (in: Input): Output {
     const path = in.path.bytes
     const index: u64? = null
 
-    return loop({
-        row: 0,
-        index,
-        width: 0
-    }, {
+    return loop({ row: 0, index, width: 0 }, {
         while: state => state.row < roots.length,
         next: state => {
             const root = (memory.readTextColumn(roots.items, state.row, false).or_empty)
             const preferred = state.index.is_null || root.length > state.width
 
-            if (preferred && contains({
-                path,
-                root,
-                windows
-            })) {
+            if (preferred && contains({ path, root, windows })) {
                 state.index = state.row
                 state.width = root.length
             }
 
             state.row += 1
         },
-        return: state => ({
-            index: state.index,
-            width: state.width
-        })
+        return: state => ({ index: state.index, width: state.width })
     })
 }

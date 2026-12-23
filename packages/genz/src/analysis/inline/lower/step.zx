@@ -49,11 +49,7 @@ export default function (in: Input): Output {
     const kind = control.statement_kinds[statement]
     const payload: u64 = control.statement_payloads[statement]
 
-    const next = {
-        ...current,
-        a: position,
-        f: payload
-    }
+    const next = { ...current, a: position, f: payload }
 
     const map = InlineOp.Map
 
@@ -72,25 +68,15 @@ export default function (in: Input): Output {
 
             return {
                 ...made.state,
-                frames: made.state.frames.push({
-                    ...next,
-                    b: made_id + 1
-                }).value
+                frames: made.state.frames.push({ ...next, b: made_id + 1 }).value
             }
         }
 
         return {
             ...state,
             frames: state.frames.concat([
-                {
-                    ...next,
-                    op: InlineOp.LowerResult
-                },
-                frame({
-                    op: map,
-                    mapping: current.mapping,
-                    id: value
-                })
+                { ...next, op: InlineOp.LowerResult },
+                frame({ op: map, mapping: current.mapping, id: value })
             ]).value
         }
     }
@@ -99,10 +85,7 @@ export default function (in: Input): Output {
         return {
             ...state,
             frames: state.frames.concat([
-                {
-                    ...next,
-                    op: InlineOp.LowerConstant
-                },
+                { ...next, op: InlineOp.LowerConstant },
                 frame({
                     op: map,
                     mapping: current.mapping,
@@ -116,10 +99,7 @@ export default function (in: Input): Output {
         return {
             ...state,
             frames: state.frames.concat([
-                {
-                    ...next,
-                    op: InlineOp.LowerEvaluate
-                },
+                { ...next, op: InlineOp.LowerEvaluate },
                 frame({
                     op: map,
                     mapping: current.mapping,
@@ -133,10 +113,7 @@ export default function (in: Input): Output {
         return {
             ...state,
             frames: state.frames.concat([
-                {
-                    ...next,
-                    op: InlineOp.LowerDestructure
-                },
+                { ...next, op: InlineOp.LowerDestructure },
                 frame({
                     op: map,
                     mapping: current.mapping,
@@ -150,10 +127,7 @@ export default function (in: Input): Output {
         return {
             ...state,
             frames: state.frames.concat([
-                {
-                    ...next,
-                    op: InlineOp.LowerBranch
-                },
+                { ...next, op: InlineOp.LowerBranch },
                 frame({
                     op: map,
                     mapping: current.mapping,
@@ -166,10 +140,7 @@ export default function (in: Input): Output {
     return {
         ...state,
         frames: state.frames.concat([
-            {
-                ...next,
-                op: InlineOp.LowerSwitch
-            },
+            { ...next, op: InlineOp.LowerSwitch },
             frame({
                 op: map,
                 mapping: current.mapping,

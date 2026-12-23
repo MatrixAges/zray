@@ -14,10 +14,7 @@ export type Input = {
     s: ValidatedSlice
 }
 
-export type Output = {
-    state: State,
-    slice?: PreparedSlice
-}
+export type Output = { state: State, slice?: PreparedSlice }
 
 export default function (in: Input): Output {
     const { source, adapters, state, s } = in
@@ -28,11 +25,14 @@ export default function (in: Input): Output {
     const no_span: Span? = null
 
     if (adapter.is_null) {
-        return failSlice(state, {
-            code: "contract",
-            span: s.initial_span,
-            message: "unknown createAdapter referenced in initialState"
-        })
+        return failSlice(
+            state,
+            {
+                code: "contract",
+                span: s.initial_span,
+                message: "unknown createAdapter referenced in initialState"
+            }
+        )
     }
 
     const extra_trimmed = match {
@@ -64,11 +64,14 @@ export default function (in: Input): Output {
         })
 
         if (obj_fields.is_null) {
-            return failSlice(resolved, {
-                code: "contract",
-                span: s.span,
-                message: "createState initialState must have an object type"
-            })
+            return failSlice(
+                resolved,
+                {
+                    code: "contract",
+                    span: s.span,
+                    message: "createState initialState must have an object type"
+                }
+            )
         }
 
         const ids_idx = obj_fields.names.findIndex(n => n == "ids")
@@ -81,44 +84,35 @@ export default function (in: Input): Output {
             obj_fields.types[ent_idx] == adapter.entities_map_type
 
         if (!ids_ok || !ent_ok) {
-            return failSlice(resolved, {
-                code: "contract",
-                span: s.span,
-                message:
-                    "createState type argument is incompatible with createAdapter state"
-            })
+            return failSlice(
+                resolved,
+                {
+                    code: "contract",
+                    span: s.span,
+                    message:
+                        "createState type argument is incompatible with createAdapter state"
+                }
+            )
         }
 
-        return okSlice(resolved, s, {
-            state_type: tid,
-            extra_span,
-            adapter
-        })
+        return okSlice(resolved, s, { state_type: tid, extra_span, adapter })
     }
 
     if (extra_trimmed.is_empty) {
-        return okSlice(state, s, {
-            state_type: adapter.state_type,
-            extra_span: no_span,
-            adapter
-        })
+        return okSlice(
+            state,
+            s,
+            { state_type: adapter.state_type, extra_span: no_span, adapter }
+        )
     }
 
-    return okSlice(state, s, {
-        state_type: no_tid,
-        extra_span,
-        adapter
-    })
+    return okSlice(state, s, { state_type: no_tid, extra_span, adapter })
 }
 
 function okSlice(
     state: State,
     s: ValidatedSlice,
-    info: {
-        state_type?: u32,
-        extra_span?: Span,
-        adapter: ResolvedAdapter
-    }
+    info: { state_type?: u32, extra_span?: Span, adapter: ResolvedAdapter }
 ): Output {
     return {
         state,
@@ -167,8 +161,5 @@ function resolveNode(state: State, node_index: u64): State {
         reference: { enumeration: false, index: node_index }
     })
 
-    return run({
-        ...state,
-        frames: copy(state.frames).push(entry).value
-    })
+    return run({ ...state, frames: copy(state.frames).push(entry).value })
 }

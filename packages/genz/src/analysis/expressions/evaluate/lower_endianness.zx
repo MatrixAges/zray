@@ -13,25 +13,16 @@ export { requireAllocation } from "memory"
 
 export { emitPublish } from "@/analysis/lower_state/emit"
 
-export type Output = {
-    emit: EmitState,
-    value?: u32
-}
+export type Output = { emit: EmitState, value?: u32 }
 
 export default function (in: Input): Output {
     const comparison = recognize(in.omit("emit"))
 
     if (comparison.is_null) {
-        return {
-            emit: in.emit,
-            value: null
-        }
+        return { emit: in.emit, value: null }
     }
 
-    const folded = rows({
-        base: in.emit.log.expr_count,
-        comparison
-    })
+    const folded = rows({ base: in.emit.log.expr_count, comparison })
 
     requireAllocation(folded.valid)
 
@@ -46,8 +37,5 @@ export default function (in: Input): Output {
         }
     })
 
-    return {
-        emit: published.state,
-        value: folded.root
-    }
+    return { emit: published.state, value: folded.root }
 }

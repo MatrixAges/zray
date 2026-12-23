@@ -2,28 +2,19 @@
     <Type from="../model" as="Model" />
 
     <Args
-        in={{
-            max_offset: u64,
-            unit: Model.Unit
-        }}
+        in={{ max_offset: u64, unit: Model.Unit }}
         out={bool}
     />
 
     <Call
         module="../../body_check"
-        in={{
-            body: $in.unit.body,
-            max_offset: $in.max_offset
-        }}
+        in={{ body: $in.unit.body, max_offset: $in.max_offset }}
     />
 
     <If on={$ctx.body_check}>
         <Call
             module="../../contract_tables_check"
-            in={[
-                $in.unit.contracts,
-                $in.max_offset
-            ]}
+            in={[$in.unit.contracts, $in.max_offset]}
         />
 
         <Return value={$ctx.contract_tables_check} />

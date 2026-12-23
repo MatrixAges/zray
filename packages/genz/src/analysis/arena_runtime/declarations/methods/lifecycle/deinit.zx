@@ -24,11 +24,7 @@ export default function (in: Input): Output {
         value: e.unwrap_next
     })
 
-    const w_ctx1 = assignment({
-        state: w_ctx0,
-        target: e.next_id,
-        value: e.chunk_next
-    })
+    const w_ctx1 = assignment({ state: w_ctx0, target: e.next_id, value: e.chunk_next })
 
     const w_ctx2 = binding({
         state: w_ctx1,
@@ -37,10 +33,7 @@ export default function (in: Input): Output {
         value: e.cast_raw
     })
 
-    const w_ctx3 = expression({
-        state: w_ctx2,
-        value: e.free_call
-    })
+    const w_ctx3 = expression({ state: w_ctx2, value: e.free_call })
 
     const s_d1: State = {
         ...e.state,
@@ -58,17 +51,9 @@ export default function (in: Input): Output {
         value: e.header_expr
     })
 
-    const d_ctx1 = variable({
-        state: d_ctx0,
-        name: "next",
-        value: e.self_first
-    })
+    const d_ctx1 = variable({ state: d_ctx0, name: "next", value: e.self_first })
 
-    const s_d0: State = {
-        ...s_d1,
-        context: d_ctx1,
-        valid: s_d1.valid && d_ctx1.valid
-    }
+    const s_d0: State = { ...s_d1, context: d_ctx1, valid: s_d1.valid && d_ctx1.valid }
 
     const s_d2 = whileLoop({
         state: s_d0,
@@ -110,12 +95,7 @@ export default function (in: Input): Output {
     return addFn({
         state: s_deinit,
         name: "deinit",
-        params: [
-            {
-                name: "self",
-                value: s_deinit.symbols.this_ptr
-            }
-        ],
+        params: [{ name: "self", value: s_deinit.symbols.this_ptr }],
         return_type: s_deinit.symbols.void_prim,
         body_start: deinit_start,
         body_count: stmtPos(s_deinit) - deinit_start,

@@ -20,24 +20,15 @@ export type Input = {
     owned_names?: bool
 }
 
-export type Output = {
-    emit: EmitState,
-    value: u32
-}
+export type Output = { emit: EmitState, value: u32 }
 
-export type Emitted = {
-    rows: AstAccessRows,
-    root: u32
-}
+export type Emitted = { rows: AstAccessRows, root: u32 }
 
 export default function (in: Input): Output {
     const { emit, target, fields, start, end } = in
 
     if (start >= end) {
-        return {
-            emit,
-            value: target
-        }
+        return { emit, value: target }
     }
 
     const base = emit.log.expr_count
@@ -86,10 +77,7 @@ export default function (in: Input): Output {
         }
     })
 
-    const columns = accessColumns({
-        rows: emitted.rows,
-        arguments: []
-    })
+    const columns = accessColumns({ rows: emitted.rows, arguments: [] })
 
     const ownership = match {
         in.owned_names.or_false => AstPayloadOwnership.Owned,
@@ -99,16 +87,9 @@ export default function (in: Input): Output {
     const published = emitPublish({
         state: emit,
         publication: {
-            expression: {
-                source: columns.rows,
-                forms: columns.forms,
-                ownership
-            }
+            expression: { source: columns.rows, forms: columns.forms, ownership }
         }
     })
 
-    return {
-        emit: published.state,
-        value: emitted.root
-    }
+    return { emit: published.state, value: emitted.root }
 }

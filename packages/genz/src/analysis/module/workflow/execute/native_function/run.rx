@@ -16,9 +16,7 @@
 
     <If on={!$ctx.initialize.valid}>
         <Return
-            value={{
-                valid: false
-            }}
+            value={{ valid: false }}
         />
     </If>
 
@@ -34,9 +32,7 @@
 
     <If on={!$ctx.pending_store.valid}>
         <Return
-            value={{
-                valid: false
-            }}
+            value={{ valid: false }}
         />
     </If>
 
@@ -51,9 +47,7 @@
 
     <If on={!$ctx.native_import.valid}>
         <Return
-            value={{
-                valid: false
-            }}
+            value={{ valid: false }}
         />
     </If>
 
@@ -69,17 +63,12 @@
 
     <Call
         fn="emit_body"
-        in={{
-            ast: $ctx.native_import.ast,
-            source: $ctx.call_source
-        }}
+        in={{ ast: $ctx.native_import.ast, source: $ctx.call_source }}
     />
 
     <If on={!$ctx.emit_body.valid}>
         <Return
-            value={{
-                valid: false
-            }}
+            value={{ valid: false }}
         />
     </If>
 
@@ -95,9 +84,7 @@
 
     <If on={!$ctx.emit_signature.valid}>
         <Return
-            value={{
-                valid: false
-            }}
+            value={{ valid: false }}
         />
     </If>
 
@@ -118,10 +105,7 @@
 
     <Call
         fn="finish"
-        in={{
-            ast: $ctx.emit_function.ast,
-            valid: $ctx.emit_function.valid
-        }}
+        in={{ ast: $ctx.emit_function.ast, valid: $ctx.emit_function.valid }}
     />
 
     <Return value={$ctx.finish} />

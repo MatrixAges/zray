@@ -3,10 +3,7 @@
     <Type from="@/analysis/lower_state/emit" as="Emit" />
 
     <Args
-        in={{
-            emit: Emit.EmitState,
-            cursor: Argument.Fields
-        }}
+        in={{ emit: Emit.EmitState, cursor: Argument.Fields }}
         out={Argument.Outcome}
     />
 
@@ -18,9 +15,7 @@
                     id: $in.cursor.observation.source.fields[$in.cursor.index],
                     layout: false
                 },
-                pending: {
-                    fields: $in.cursor
-                }
+                pending: { fields: $in.cursor }
             }}
         />
 
@@ -28,10 +23,7 @@
             <Call module="object" in={$in} />
 
             <Return
-                value={{
-                    emit: $ctx.object.emit,
-                    value: $ctx.object.conversion
-                }}
+                value={{ emit: $ctx.object.emit, value: $ctx.object.conversion }}
             />
         </Else>
     </If>

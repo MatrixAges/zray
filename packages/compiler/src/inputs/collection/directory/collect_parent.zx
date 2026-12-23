@@ -8,10 +8,7 @@ import type { DirectoryEntry } from "std:fs"
 import type { File } from "./model"
 import type { Level } from "./scan_shape"
 
-export type Input = {
-    level: Level,
-    entries: DirectoryEntry[]
-}
+export type Input = { level: Level, entries: DirectoryEntry[] }
 
 export type Entry = DirectoryEntry
 
@@ -24,11 +21,7 @@ export default function (in: Input): Output {
     const parent = level.step.parents[level.row]
     const empty: File[] = []
 
-    const found = loop({
-        row: 0,
-        children: level.children,
-        files: empty
-    }, {
+    const found = loop({ row: 0, children: level.children, files: empty }, {
         while: state => state.row < entries.length,
         next: state => {
             const entry = entries[state.row]
@@ -43,11 +36,7 @@ export default function (in: Input): Output {
                 )
 
                 if (condition) {
-                    const relative = qualify({
-                        prefix: "",
-                        parent,
-                        name: entry.name
-                    })
+                    const relative = qualify({ prefix: "", parent, name: entry.name })
 
                     state.children = state.children.push(relative).value
                 }
@@ -60,9 +49,7 @@ export default function (in: Input): Output {
                 })
 
                 if (route.is_not_null) {
-                    const complete: Entry = {
-                        ...entry
-                    }
+                    const complete: Entry = { ...entry }
 
                     state.files = state.files.push({
                         path: route.path,

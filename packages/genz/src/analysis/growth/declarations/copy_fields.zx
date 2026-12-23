@@ -18,25 +18,9 @@ export default function (in: Input): Output {
         value: e.copied
     })
 
-    const rec = evaluate({
-        state: assigned,
-        value: e.step,
-        discard: false
-    })
+    const rec = evaluate({ state: assigned, value: e.step, discard: false })
 
-    const stmts = branch({
-        scope: {
-            ...yes_scope,
-            state: rec
-        },
-        condition: e.cond
-    })
+    const stmts = branch({ scope: { ...yes_scope, state: rec }, condition: e.cond })
 
-    return complete({
-        state: {
-            ...st,
-            statements: stmts
-        },
-        method: Method.CopyFields
-    })
+    return complete({ state: { ...st, statements: stmts }, method: Method.CopyFields })
 }

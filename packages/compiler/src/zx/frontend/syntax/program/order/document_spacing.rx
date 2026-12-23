@@ -5,20 +5,14 @@
 
     <Call
         fn="../../../../../lint/syntax/spacing_header"
-        in={[
-            $in.original,
-            $in.program
-        ]}
+        in={[$in.original, $in.program]}
     />
 
     <Call module="document_body" in={$in.program} />
 
     <Call
         fn="../../../../../lint/syntax/boundaries"
-        in={[
-            $ctx.document_body,
-            $in.program.private_functions
-        ]}
+        in={[$ctx.document_body, $in.program.private_functions]}
     />
 
     <Call
@@ -52,19 +46,12 @@
 
     <Call
         fn="../../../../../lint/source/merge"
-        in={{
-            ordered: $ctx.plan,
-            header: $ctx.header,
-            body: $ctx.body
-        }}
+        in={{ ordered: $ctx.plan, header: $ctx.header, body: $ctx.body }}
     />
 
     <Call
         fn="../../../../../lint/source/apply_edits"
-        in={[
-            $in.formatted,
-            $ctx.merge
-        ]}
+        in={[$in.formatted, $ctx.merge]}
     />
 
     <Call

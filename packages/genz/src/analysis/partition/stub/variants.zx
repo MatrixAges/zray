@@ -3,10 +3,7 @@ import item from "./item"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    return loop({
-        state: in,
-        index: 0
-    }, {
+    return loop({ state: in, index: 0 }, {
         while: current => current.state.expressions.valid &&
             current.state.declarations.valid &&
             current.index < in.source.variants.length,

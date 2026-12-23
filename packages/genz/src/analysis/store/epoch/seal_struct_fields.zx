@@ -25,30 +25,16 @@ export type Output = State
 export default function (in: Input): Output {
     const s = in.state
 
-    const ti_str = field({
-        state: s.context,
-        target: in.ti_id,
-        name: "struct"
-    })
+    const ti_str = field({ state: s.context, target: in.ti_id, name: "struct" })
 
-    const ct_str = comptime({
-        state: ti_str.state,
-        value: ti_str.id
-    })
+    const ct_str = comptime({ state: ti_str.state, value: ti_str.id })
 
-    const ssf_fn = identifier({
-        state: ct_str.state,
-        name: "sealStructFields"
-    })
+    const ssf_fn = identifier({ state: ct_str.state, name: "sealStructFields" })
 
     const rec_ssf = call({
         state: ssf_fn.state,
         callee: ssf_fn.id,
-        arguments: [
-            in.t_id,
-            in.next_idx,
-            in.val_id
-        ],
+        arguments: [in.t_id, in.next_idx, in.val_id],
         fallible: false
     })
 
@@ -78,46 +64,19 @@ export default function (in: Input): Output {
         mutable: false
     })
 
-    const s_e1 = evaluate({
-        state: s_b2,
-        value: in.call_seal,
-        discard: false
-    })
-
-    const s_e2 = evaluate({
-        state: s_e1,
-        value: rec_ssf.id,
-        discard: false
-    })
+    const s_e1 = evaluate({ state: s_b2, value: in.call_seal, discard: false })
+    const s_e2 = evaluate({ state: s_e1, value: rec_ssf.id, discard: false })
 
     return addFunction({
         state: {
             ...s,
             context: rec_ssf.state,
-            statements: branch({
-                scope: {
-                    ...sc,
-                    state: s_e2
-                },
-                condition: in.ct_lt
-            })
+            statements: branch({ scope: { ...sc, state: s_e2 }, condition: in.ct_lt })
         },
         name: "sealStructFields",
-        names: [
-            "T",
-            "index",
-            "value"
-        ],
-        types: [
-            in.type_t,
-            in.usize_t,
-            in.t_ptr
-        ],
-        comptime_flags: [
-            true,
-            true,
-            false
-        ],
+        names: ["T", "index", "value"],
+        types: [in.type_t, in.usize_t, in.t_ptr],
+        comptime_flags: [true, true, false],
         return_type: s.unit,
         exported: false,
         root: true

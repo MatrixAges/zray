@@ -14,25 +14,14 @@ export default function (in: Input): Output {
 
     const exports = in.c_exports
 
-    return loop({
-        emit: in.emit,
-        index: 0
-    }, {
+    return loop({ emit: in.emit, index: 0 }, {
         while: state => state.index < exports.count,
         next: state => {
-            const id = readU32({
-                ...exports.function_ids,
-                row: state.index
-            })
+            const id = readU32({ ...exports.function_ids, row: state.index })
 
             state.emit = emitPublish({
                 state: state.emit,
-                publication: {
-                    function_request: {
-                        id,
-                        variant: 0
-                    }
-                }
+                publication: { function_request: { id, variant: 0 } }
             }).state
 
             state.index += 1

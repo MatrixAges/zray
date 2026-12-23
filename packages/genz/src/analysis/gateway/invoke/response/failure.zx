@@ -15,18 +15,10 @@ import type { State as Input, State as Output } from "../model"
 export default function (in: Input): Output {
     const scope = open(in.statements)
 
-    const name = text({
-        state: in.context,
-        kind: K.String,
-        value: non_finite_name.bytes
-    })
+    const name = text({ state: in.context, kind: K.String, value: non_finite_name.bytes })
 
     const logged = log({
-        state: {
-            ...in,
-            context: name.state,
-            statements: scope.state
-        },
+        state: { ...in, context: name.state, statements: scope.state },
         value: name.id
     })
 
@@ -36,10 +28,7 @@ export default function (in: Input): Output {
         message: service_failure_message
     })
 
-    const body = close(result({
-        state: sent.state.statements,
-        value: sent.id
-    }))
+    const body = close(result({ state: sent.state.statements, value: sent.id }))
 
     return {
         ...sent.state,

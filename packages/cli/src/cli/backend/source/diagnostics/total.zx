@@ -14,18 +14,12 @@ export default function (in: Input): Output {
     const start: u64 = words[root_start]
     const end = start + words[root_length]
 
-    return loop({
-        at: start,
-        sum: 0,
-        overflow: false
-    }, {
+    return loop({ at: start, sum: 0, overflow: false }, {
         while: state => !state.overflow && state.at < end,
         next: state => {
             const key: u64 = words[state.at]
-            const metric = get({
-                index: metrics,
-                key: bytes.encodeU64Le(key)
-            }) ?? visiting
+            const metric = get({ index: metrics, key: bytes.encodeU64Le(key) }) ??
+                visiting
 
             const metric_u64: u64 = metric
             const expanded = metric_u64 % metric_stride

@@ -4,10 +4,7 @@
 
     <Args
         in={SIMD.Emit}
-        out={{
-            emit: Emit.EmitState,
-            root: u32
-        }}
+        out={{ emit: Emit.EmitState, root: u32 }}
     />
 
     <Call fn="literal_operands" in={$in} />
@@ -16,10 +13,7 @@
 
     <Call
         module="../../node_headers/publication/dense"
-        in={{
-            ...$ctx.build.omit("root"),
-            emit: $in.emit
-        }}
+        in={{ ...$ctx.build.omit("root"), emit: $in.emit }}
     />
 
     <Call fn="../../state/list/selected" in={$in.input.list_selection} />
@@ -37,17 +31,11 @@
         />
 
         <Return
-            value={{
-                emit: $ctx.emit_owned.state,
-                root: $ctx.emit_owned.root
-            }}
+            value={{ emit: $ctx.emit_owned.state, root: $ctx.emit_owned.root }}
         />
     </If>
 
     <Return
-        value={{
-            emit: $ctx.dense.emit,
-            root: $ctx.build.root
-        }}
+        value={{ emit: $ctx.dense.emit, root: $ctx.build.root }}
     />
 </Module>

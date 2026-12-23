@@ -23,11 +23,7 @@ export default function (in: Input): Output {
     const empty_u8: u8[] = []
     const empty_str: string[] = []
 
-    const ctx = {
-        source,
-        origin_index,
-        type_map
-    }
+    const ctx = { source, origin_index, type_map }
 
     const empty_origins: Origins = {
         ids: empty_u32,
@@ -51,9 +47,7 @@ function typeOrder(arg: {
     type_start: u64,
     type_end: u64
 }): Seq<u32> {
-    loop({
-        index: 0
-    }, {
+    loop({ index: 0 }, {
         while: it => it.index < arg.scalars,
         next: it => {
             yield integers.narrow(it.index)
@@ -61,9 +55,7 @@ function typeOrder(arg: {
         }
     })
 
-    loop({
-        index: 0
-    }, {
+    loop({ index: 0 }, {
         while: it => it.index < arg.ext_types.length,
         next: it => {
             yield arg.ext_types[it.index]
@@ -71,9 +63,7 @@ function typeOrder(arg: {
         }
     })
 
-    loop({
-        index: arg.type_start
-    }, {
+    loop({ index: arg.type_start }, {
         while: it => it.index < arg.type_end,
         next: it => {
             yield integers.narrow(it.index)
@@ -85,11 +75,7 @@ function typeOrder(arg: {
 function appendOrigins(
     acc: Origins,
     gid_val: u32,
-    ctx: {
-        source: Origins,
-        origin_index: OriginIndex,
-        type_map: u32[]
-    }
+    ctx: { source: Origins, origin_index: OriginIndex, type_map: u32[] }
 ): Origins {
     const gid: u64 = gid_val
     const mapped = ctx.type_map[gid]

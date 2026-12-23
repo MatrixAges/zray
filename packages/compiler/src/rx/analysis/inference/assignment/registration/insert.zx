@@ -45,11 +45,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const current = locate([
-        storage,
-        work,
-        pair.key
-    ])
+    const current = locate([storage, work, pair.key])
 
     if (current.found) {
         return {
@@ -80,10 +76,7 @@ export default function (in: Input): Output {
                 rows,
                 buckets,
                 slots,
-                status: {
-                    ...status,
-                    overflow: true
-                }
+                status: { ...status, overflow: true }
             }
         }
     }
@@ -99,11 +92,7 @@ export default function (in: Input): Output {
 
     const next_next = next + 1
 
-    const next_rows = rows.push({
-        ...pair,
-        slot: current.slot,
-        span_index: next
-    }).value
+    const next_rows = rows.push({ ...pair, slot: current.slot, span_index: next }).value
 
     if (next_capacity != capacity) {
         return {
@@ -115,11 +104,7 @@ export default function (in: Input): Output {
                 next: next_next,
                 rows: next_rows,
                 slots: empty({}),
-                buckets: rebuild([
-                    storage.keys,
-                    next_rows,
-                    next_capacity
-                ]),
+                buckets: rebuild([storage.keys, next_rows, next_capacity]),
                 status
             }
         }
@@ -157,10 +142,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const indexed = insertSlot({
-        index: slots,
-        key: current.slot
-    })
+    const indexed = insertSlot({ index: slots, key: current.slot })
 
     return {
         storage,

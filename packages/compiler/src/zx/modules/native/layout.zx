@@ -6,26 +6,18 @@ import type { Walk } from "./layout_model"
 
 export type Input = [u8[], Declaration[], Diagnostic]
 
-export type Output = {
-    walk?: Walk,
-    diagnostic: Diagnostic
-}
+export type Output = { walk?: Walk, diagnostic: Diagnostic }
 
 export default function (in: Input): Output {
     const [source, declarations, diagnostic] = in
 
     if (diagnostic.message.is_not_empty) {
-        return {
-            diagnostic
-        }
+        return { diagnostic }
     }
 
     const spans: Span[] = []
 
-    const state = loop({
-        index: 0,
-        spans
-    }, {
+    const state = loop({ index: 0, spans }, {
         while: current => current.index < declarations.length,
         next: current => {
             const declaration = declarations[current.index]

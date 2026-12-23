@@ -33,10 +33,7 @@ export default function (in: Input): Output {
 
     const flags = in.comptime_flags.or_empty
 
-    const marked = loop({
-        arr: appended.comptime_parameter,
-        idx: 0
-    }, {
+    const marked = loop({ arr: appended.comptime_parameter, idx: 0 }, {
         while: cur => cur.idx < flags.length,
         next: cur => {
             if (flags[cur.idx]) {
@@ -48,10 +45,7 @@ export default function (in: Input): Output {
         return: cur => cur.arr
     })
 
-    const parameters = {
-        ...appended,
-        comptime_parameter: marked
-    }
+    const parameters = { ...appended, comptime_parameter: marked }
 
     const function_value = functionDeclaration({
         base: state.source.declaration_base +

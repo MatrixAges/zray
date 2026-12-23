@@ -1,20 +1,13 @@
 import integers from "std:integer"
 
-export type Input = {
-    stack: u64[],
-    start: u64
-}
+export type Input = { stack: u64[], start: u64 }
 
 export type Output = u32[]
 
 export default function (in: Input): Output {
     const none: u32[] = []
 
-    return loop({
-        stack: in.stack,
-        position: in.start,
-        mapped: none
-    }, {
+    return loop({ stack: in.stack, position: in.start, mapped: none }, {
         while: current => current.position < current.stack.length,
         next: current => {
             current.mapped =

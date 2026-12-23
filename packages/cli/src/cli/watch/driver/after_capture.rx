@@ -16,28 +16,19 @@
     <If on={$in.status == Driver.Status.success}>
         <Call
             fn="notice"
-            in={{
-                kind: Driver.Notice.Built,
-                detail: $in.settings.output_path
-            }}
+            in={{ kind: Driver.Notice.Built, detail: $in.settings.output_path }}
         />
 
         <Return
             value={{
                 ...$in,
                 phase: Driver.Phase.Built,
-                request: {
-                    operation: Driver.Operation.Write,
-                    message: $ctx.notice
-                }
+                request: { operation: Driver.Operation.Write, message: $ctx.notice }
             }}
         />
     </If>
 
     <Return
-        value={{
-            ...$in,
-            phase: Driver.Phase.Flush
-        }}
+        value={{ ...$in, phase: Driver.Phase.Flush }}
     />
 </Module>

@@ -32,47 +32,27 @@ export default function (in: Input): Output {
     const t_id = symbols.element
     const alloc_id = symbols.allocator
 
-    const dupe_fn = field({
-        state: st.context,
-        target: alloc_id,
-        name: "dupe"
-    })
+    const dupe_fn = field({ state: st.context, target: alloc_id, name: "dupe" })
 
     const call_dupe = call({
         state: dupe_fn.state,
         callee: dupe_fn.id,
-        arguments: [
-            t_id,
-            p.src_id
-        ],
+        arguments: [t_id, p.src_id],
         fallible: false
     })
 
-    const try_dupe = tryValue({
-        state: call_dupe.state,
-        value: call_dupe.id
-    })
+    const try_dupe = tryValue({ state: call_dupe.state, value: call_dupe.id })
 
-    const alloc_fn = field({
-        state: try_dupe.state,
-        target: alloc_id,
-        name: "alloc"
-    })
+    const alloc_fn = field({ state: try_dupe.state, target: alloc_id, name: "alloc" })
 
     const call_alloc = call({
         state: alloc_fn.state,
         callee: alloc_fn.id,
-        arguments: [
-            t_id,
-            p.src_len
-        ],
+        arguments: [t_id, p.src_len],
         fallible: false
     })
 
-    const try_alloc = tryValue({
-        state: call_alloc.state,
-        value: call_alloc.id
-    })
+    const try_alloc = tryValue({ state: call_alloc.state, value: call_alloc.id })
 
     const lt_len = binary({
         state: try_alloc.state,
@@ -81,11 +61,7 @@ export default function (in: Input): Output {
         right: p.src_len
     })
 
-    const buf_elem = subscript({
-        state: lt_len.state,
-        target: p.buf_id,
-        index: p.idx_id
-    })
+    const buf_elem = subscript({ state: lt_len.state, target: p.buf_id, index: p.idx_id })
 
     const src_elem = subscript({
         state: buf_elem.state,
@@ -93,10 +69,7 @@ export default function (in: Input): Output {
         index: p.idx_id
     })
 
-    const copy_fn = identifier({
-        state: src_elem.state,
-        name: copy_name.bytes
-    })
+    const copy_fn = identifier({ state: src_elem.state, name: copy_name.bytes })
 
     const call_copy = call({
         state: copy_fn.state,
@@ -110,10 +83,7 @@ export default function (in: Input): Output {
         fallible: false
     })
 
-    const try_copy = tryValue({
-        state: call_copy.state,
-        value: call_copy.id
-    })
+    const try_copy = tryValue({ state: call_copy.state, value: call_copy.id })
 
     const next_idx = binary({
         state: try_copy.state,
@@ -123,10 +93,7 @@ export default function (in: Input): Output {
     })
 
     return {
-        state: {
-            ...st,
-            context: next_idx.state
-        },
+        state: { ...st, context: next_idx.state },
         idx_id: p.idx_id,
         buf_id: p.buf_id,
         is_empty: p.is_empty,

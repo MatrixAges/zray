@@ -18,14 +18,9 @@ import sequence from "./sequence"
 
 import type { Input as Base } from "./model"
 
-export type Input = Base & {
-    facts: u32[]
-}
+export type Input = Base & { facts: u32[] }
 
-export type Output = {
-    flags: u32,
-    facts: u32[]
-}
+export type Output = { flags: u32, facts: u32[] }
 
 export default function (in: Input): Output {
     const is_sequence = match in.tag {
@@ -38,11 +33,7 @@ export default function (in: Input): Output {
     }
 
     if (is_sequence) {
-        const result = sequence({
-            view: in.view,
-            head: in.head,
-            facts: in.facts
-        })
+        const result = sequence({ view: in.view, head: in.head, facts: in.facts })
 
         const extra = match in.tag {
             Tag.Task => task_action,
@@ -51,23 +42,13 @@ export default function (in: Input): Output {
             _ => 0
         }
 
-        return {
-            flags: result.flags + extra,
-            facts: result.facts
-        }
+        return { flags: result.flags + extra, facts: result.facts }
     }
 
     if (in.tag == Tag.If) {
-        const result = conditional({
-            view: in.view,
-            head: in.head,
-            facts: in.facts
-        })
+        const result = conditional({ view: in.view, head: in.head, facts: in.facts })
 
-        return {
-            flags: result.flags + if_action,
-            facts: result.facts
-        }
+        return { flags: result.flags + if_action, facts: result.facts }
     }
 
     const flags = match in.tag {
@@ -82,17 +63,11 @@ export default function (in: Input): Output {
         Tag.Provider => call_action,
         Tag.Loop => call_action,
         Tag.Parallel => parallel_action,
-        Tag.Switch => selection({
-            view: in.view,
-            head: in.head,
-            facts: in.facts
-        }) + switch_action,
+        Tag.Switch => selection({ view: in.view, head: in.head, facts: in.facts }) +
+            switch_action,
         Tag.Return => returns + terminates + return_action,
         _ => 0
     }
 
-    return {
-        flags,
-        facts: in.facts
-    }
+    return { flags, facts: in.facts }
 }

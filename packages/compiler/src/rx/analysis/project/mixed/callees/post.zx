@@ -46,9 +46,7 @@ export default function (in: Input): Output {
                         if (!authorized) {
                             st.unauthorized_row = row
                         } else {
-                            st.specialize_rows = st.specialize_rows.push(
-                                row
-                            ).value
+                            st.specialize_rows = st.specialize_rows.push(row).value
                         }
                     }
                 }
@@ -67,11 +65,7 @@ export default function (in: Input): Output {
         }
     }
 
-    return loop({
-        pos: 0,
-        tx_begin_fns: empty_fns,
-        tx_commit_fns: empty_fns
-    }, {
+    return loop({ pos: 0, tx_begin_fns: empty_fns, tx_commit_fns: empty_fns }, {
         while: st => st.pos < in.calls.kinds.length,
         next: st => {
             const op = in.post.tx_ops[st.pos]

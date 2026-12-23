@@ -37,21 +37,12 @@ export default function (in: Input): Output {
                 source: result.statements,
                 ownership: AstPayloadOwnership.Owned
             },
-            body: {
-                source: result.body,
-                ownership: AstPayloadOwnership.Owned
-            },
+            body: { source: result.body, ownership: AstPayloadOwnership.Owned },
             field: match {
                 fields.is_null => null,
-                _ => {
-                    source: fields,
-                    borrow_text: true
-                }
+                _ => { source: fields, borrow_text: true }
             },
-            effects: effects([
-                result.serial,
-                output.uses_allocator
-            ])
+            effects: effects([result.serial, output.uses_allocator])
         }
     })
 

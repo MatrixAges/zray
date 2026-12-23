@@ -20,11 +20,7 @@ export default function (in: Input): Output {
     if (in.with_io) {
         const name = in.unlock ? unlock_name : lock_name
 
-        const callee = field({
-            state: in.state,
-            target: in.mutex,
-            name: name.bytes
-        })
+        const callee = field({ state: in.state, target: in.mutex, name: name.bytes })
 
         return call({
             state: callee.state,
@@ -38,17 +34,10 @@ export default function (in: Input): Output {
 
     const callee = standardField({
         state: in.state,
-        path: [
-            io_type_name,
-            threaded_name,
-            name
-        ]
+        path: [io_type_name, threaded_name, name]
     })
 
-    const mutex = address({
-        state: callee.state,
-        value: in.mutex
-    })
+    const mutex = address({ state: callee.state, value: in.mutex })
 
     return call({
         state: mutex.state,

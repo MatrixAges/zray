@@ -1,18 +1,11 @@
-export type Input = {
-    order: u64[],
-    first: u64,
-    end: u64
-}
+export type Input = { order: u64[], first: u64, end: u64 }
 
 export type Output = u64[]
 
 export default function (in: Input): Output {
     const empty: u64[] = []
 
-    return loop({
-        position: 0,
-        entries: empty
-    }, {
+    return loop({ position: 0, entries: empty }, {
         while: state => state.position < in.order.length,
         next: state => {
             const row = in.order[state.position]

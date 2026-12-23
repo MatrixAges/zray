@@ -14,25 +14,16 @@ export type Output = string[]
 export default function (in: Input): Output {
     const empty_obs: Observation[] = []
 
-    const groups: Observation[][] = [
-        in.success ?? empty_obs,
-        in.failure ?? empty_obs
-    ]
+    const groups: Observation[][] = [in.success ?? empty_obs, in.failure ?? empty_obs]
 
     const empty_raw: string[] = []
 
-    const raw = loop({
-        g: 0,
-        items: empty_raw
-    }, {
+    const raw = loop({ g: 0, items: empty_raw }, {
         while: outer => outer.g < groups.length,
         next: outer => {
             const entries = groups[outer.g]
 
-            outer.items = loop({
-                idx: 0,
-                items: outer.items
-            }, {
+            outer.items = loop({ idx: 0, items: outer.items }, {
                 while: s => s.idx < entries.length,
                 next: s => {
                     const entry = entries[s.idx]
@@ -42,11 +33,7 @@ export default function (in: Input): Output {
                             s.items = s.items.push(entry.path).value
 
                             const has_sep =
-                                bytes.indexOfAny(
-                                    entry.path.bytes,
-                                    0,
-                                    "/\\"
-                                ).is_not_null
+                                bytes.indexOfAny(entry.path.bytes, 0, "/\\").is_not_null
 
                             if (has_sep) {
                                 const parent = path.dirname(entry.path)
@@ -80,19 +67,13 @@ export default function (in: Input): Output {
         return raw
     }
 
-    const sorted = loop({
-        i: 1,
-        items: raw
-    }, {
+    const sorted = loop({ i: 1, items: raw }, {
         while: s => s.i < s.items.length,
         next: s => {
             const key = s.items[s.i]
             const key_bytes = key.bytes
 
-            const pos = loop({
-                j: s.i,
-                items: s.items
-            }, {
+            const pos = loop({ j: s.i, items: s.items }, {
                 while: it =>
                     it.j.is_positive &&
                     bytes.lessThan(
@@ -113,10 +94,7 @@ export default function (in: Input): Output {
 
     const empty_unique: string[] = []
 
-    return loop({
-        idx: 0,
-        items: empty_unique
-    }, {
+    return loop({ idx: 0, items: empty_unique }, {
         while: s => s.idx < sorted.length,
         next: s => {
             const candidate = sorted[s.idx]

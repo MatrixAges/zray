@@ -5,10 +5,7 @@ import {
     resolvePublicationPath
 } from "../../publication/file_metadata"
 
-export type Input = {
-    targets: string[],
-    physical: string
-}
+export type Input = { targets: string[], physical: string }
 
 export type Output = bool
 
@@ -18,9 +15,6 @@ export default function (in: Input): Output {
     return targets.some(
         target =>
             readPublicationFileKind(target) == PublicationFileKind.Regular &&
-            resolvePublicationPath([
-                target,
-                false
-            ]) == physical
+            resolvePublicationPath([target, false]) == physical
     )
 }

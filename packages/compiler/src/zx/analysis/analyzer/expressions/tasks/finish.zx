@@ -43,10 +43,7 @@ export default function (in: Input): Output {
     })
 
     if (captured.state.diagnostic.message.is_not_empty) {
-        return {
-            state: captured.state,
-            value: 0
-        }
+        return { state: captured.state, value: 0 }
     }
 
     const members = errors({
@@ -78,10 +75,7 @@ export default function (in: Input): Output {
             second: 0,
             label: "",
             children: [],
-            fields: {
-                names: [],
-                types: []
-            },
+            fields: { names: [], types: [] },
             names: members
         },
         span: in.span
@@ -96,38 +90,22 @@ export default function (in: Input): Output {
             second: error_type.id,
             label: "",
             children: [],
-            fields: {
-                names: [],
-                types: []
-            },
+            fields: { names: [], types: [] },
             names: []
         },
         span: in.span
     })
 
     if (task.state.diagnostic.message.is_not_empty) {
-        return {
-            state: task.state,
-            value: 0
-        }
+        return { state: task.state, value: 0 }
     }
 
     const result = append({
         table: task.state.local.expressions,
-        metadata: {
-            type_id: task.id,
-            span_start: in.span.start,
-            span_end: in.span.end
-        },
+        metadata: { type_id: task.id, span_start: in.span.start, span_end: in.span.end },
         body: in.body,
         captures: captured.captures
     })
 
-    return {
-        state: {
-            ...task.state,
-            local.expressions: result.table
-        },
-        value: result.id
-    }
+    return { state: { ...task.state, local.expressions: result.table }, value: result.id }
 }

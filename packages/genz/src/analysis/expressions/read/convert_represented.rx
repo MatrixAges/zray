@@ -7,19 +7,12 @@
 
     <Call
         module="../../state/conversion/emit/execute"
-        in={{
-            ...$in,
-            mode: Conversion.Mode.Value,
-            bind: true
-        }}
+        in={{ ...$in, mode: Conversion.Mode.Value, bind: true }}
     />
 
     <Call
         fn="finish_represented"
-        in={[
-            $ctx.execute.state,
-            $ctx.execute.pick("root", "parts", "last")
-        ]}
+        in={[$ctx.execute.state, $ctx.execute.pick("root", "parts", "last")]}
     />
 
     <Return value={$ctx.finish_represented} />

@@ -18,11 +18,7 @@ export default function (in: Input): Output {
         _ => regular
     }
 
-    const base = [
-        text(domain),
-        text(label),
-        bytes.encodeU64Le(in.version)
-    ]
+    const base = [text(domain), text(label), bytes.encodeU64Le(in.version)]
 
     const with_entry = match {
         in.unit == Unit.Entry && entry_flags.is_not_null => base.push(entry_flags).value,
@@ -31,16 +27,12 @@ export default function (in: Input): Output {
 
     const with_value = match {
         value_function.is_null => with_entry,
-        _ => with_entry.push([
-            value_function ? 1 : 0
-        ]).value
+        _ => with_entry.push([value_function ? 1 : 0]).value
     }
 
     const with_thread = match {
         thread_needed.is_null => with_value,
-        _ => with_value.push([
-            thread_needed ? 1 : 0
-        ]).value
+        _ => with_value.push([thread_needed ? 1 : 0]).value
     }
 
     return bytes.join("", with_thread)

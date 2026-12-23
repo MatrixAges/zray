@@ -23,10 +23,7 @@ export type Input =
         "initial_value"
     )
 
-export type Output = {
-    emit: LowerEmit,
-    value: StateConversion
-}
+export type Output = { emit: LowerEmit, value: StateConversion }
 
 export default function (in: Input): Output {
     const { emit, initial_plan, initial_value } = in
@@ -48,26 +45,14 @@ export default function (in: Input): Output {
             value: initial_value
         })
 
-        return {
-            emit: clipped.emit,
-            value: withoutStatements(clipped.value)
-        }
+        return { emit: clipped.emit, value: withoutStatements(clipped.value) }
     }
 
     if (initial_plan.storage == Storage.Dereference) {
-        const deref = emitDereference({
-            emit,
-            value: initial_value
-        })
+        const deref = emitDereference({ emit, value: initial_value })
 
-        return {
-            emit: deref.emit,
-            value: withoutStatements(deref.value)
-        }
+        return { emit: deref.emit, value: withoutStatements(deref.value) }
     }
 
-    return {
-        emit,
-        value: withoutStatements(initial_value)
-    }
+    return { emit, value: withoutStatements(initial_value) }
 }

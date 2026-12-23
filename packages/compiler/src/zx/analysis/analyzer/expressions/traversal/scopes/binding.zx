@@ -16,10 +16,7 @@ import { throwExpr } from "./divergence"
 import type { Source } from "../../request"
 import type { Work } from "../model"
 
-export type Input = {
-    work: Work,
-    action: Action
-}
+export type Input = { work: Work, action: Action }
 
 export type Output = Work
 
@@ -45,10 +42,7 @@ export default function (in: Input): Output {
             })
 
             if (target.state.diagnostic.message.is_not_empty) {
-                return {
-                    ...work,
-                    state: target.state
-                }
+                return { ...work, state: target.state }
             }
 
             const thrown = throwExpr({
@@ -59,26 +53,20 @@ export default function (in: Input): Output {
             })
 
             if (thrown.state.diagnostic.message.is_not_empty) {
-                return {
-                    ...work,
-                    state: thrown.state
-                }
+                return { ...work, state: thrown.state }
             }
 
             return {
                 ...work,
                 state: thrown.state,
-                scopes.frames: work.scopes.frames.with(frame_pos, {
-                    ...cur_frame,
-                    result: thrown.value
-                })
+                scopes.frames: work.scopes.frames.with(
+                    frame_pos,
+                    { ...cur_frame, result: thrown.value }
+                )
             }
         }
 
-        if (isDiverging({
-            expressions: work.state.local.expressions,
-            id: work.value
-        })) {
+        if (isDiverging({ expressions: work.state.local.expressions, id: work.value })) {
             const target = blockType({
                 state: work.state,
                 frame: cur_frame,
@@ -86,10 +74,7 @@ export default function (in: Input): Output {
             })
 
             if (target.state.diagnostic.message.is_not_empty) {
-                return {
-                    ...work,
-                    state: target.state
-                }
+                return { ...work, state: target.state }
             }
 
             return {
@@ -102,10 +87,10 @@ export default function (in: Input): Output {
                         type_id: target.type_id
                     })
                 },
-                scopes.frames: work.scopes.frames.with(frame_pos, {
-                    ...cur_frame,
-                    result: work.value
-                })
+                scopes.frames: work.scopes.frames.with(
+                    frame_pos,
+                    { ...cur_frame, result: work.value }
+                )
             }
         }
 
@@ -119,10 +104,7 @@ export default function (in: Input): Output {
 
         const result =
             match {
-                is_iter || is_gen_loop => {
-                    state: work.state,
-                    value: work.value
-                },
+                is_iter || is_gen_loop => { state: work.state, value: work.value },
                 _ => coerce({
                     state: work.state,
                     value: work.value,
@@ -138,10 +120,7 @@ export default function (in: Input): Output {
             state: result.state,
             scopes: match skip_void_push {
                 true => work.scopes,
-                _ => evaluate({
-                    scopes: work.scopes,
-                    value: result.value
-                }),
+                _ => evaluate({ scopes: work.scopes, value: result.value }),
             }
         }
     }
@@ -155,11 +134,7 @@ export default function (in: Input): Output {
             value: work.value
         })
 
-        return {
-            ...work,
-            state: result.state,
-            scopes: result.scopes
-        }
+        return { ...work, state: result.state, scopes: result.scopes }
     }
 
     const frame = work.scopes.frames[work.scopes.frames.length - 1]
@@ -167,11 +142,7 @@ export default function (in: Input): Output {
     const result = bind({
         scopes: work.scopes,
         local: work.state.local,
-        name: readName({
-            source: work.source,
-            kind: NameKind.Statement,
-            index: id
-        }),
+        name: readName({ source: work.source, kind: NameKind.Statement, index: id }),
         value: work.value,
         scope_start: frame.value_block ? work.state.local.scope_floor : frame.active_mark
     })
@@ -197,9 +168,6 @@ function isLoopCall(source: Source, node_id: u64): bool {
         return false
     }
 
-    return readName({
-        source,
-        kind: NameKind.Expression,
-        index: node.first
-    }).text == "loop"
+    return readName({ source, kind: NameKind.Expression, index: node.first }).text ==
+        "loop"
 }

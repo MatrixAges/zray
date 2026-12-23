@@ -9,22 +9,10 @@ import { api_module } from "./const"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const modules = [
-        std_name,
-        application_name,
-        api_module
-    ]
+    const modules = [std_name, application_name, api_module]
+    const names = [std_name, application_name, api_name]
 
-    const names = [
-        std_name,
-        application_name,
-        api_name
-    ]
-
-    return loop({
-        state: in,
-        index: 0
-    }, {
+    return loop({ state: in, index: 0 }, {
         while: current => current.index < names.length,
         next: current => {
             const tree = current.state.codec.tree

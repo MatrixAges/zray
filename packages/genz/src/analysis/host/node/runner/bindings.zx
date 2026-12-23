@@ -9,31 +9,15 @@ import property from "./property"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const names = [
-        execute_name,
-        execute_task,
-        execute_async
-    ]
+    const names = [execute_name, execute_task, execute_async]
+    const callbacks = [callback_name, enqueue_name, enqueue_promise_name]
 
-    const callbacks = [
-        callback_name,
-        enqueue_name,
-        enqueue_promise_name
-    ]
-
-    return loop({
-        tree: in.tree,
-        scopes: in.scopes,
-        index: 0
-    }, {
+    return loop({ tree: in.tree, scopes: in.scopes, index: 0 }, {
         while: current => current.index < names.length,
         next: current => {
             const child = open(current.tree.ast.statements)
             const created = binding({
-                state: {
-                    ...current.tree,
-                    ast.statements: child.state
-                },
+                state: { ...current.tree, ast.statements: child.state },
                 name: names[current.index],
                 callback: callbacks[current.index]
             })
@@ -44,24 +28,14 @@ export default function (in: Input): Output {
             })
 
             const closed = scope({
-                scope: {
-                    ...child,
-                    state: defined.ast.statements
-                },
+                scope: { ...child, state: defined.ast.statements },
                 columns: current.scopes
             })
 
-            current.tree = {
-                ...defined,
-                ast.statements: closed.state
-            }
+            current.tree = { ...defined, ast.statements: closed.state }
             current.scopes = closed.columns
             current.index += 1
         },
-        return: current => {
-            ...in,
-            tree: current.tree,
-            scopes: current.scopes
-        }
+        return: current => { ...in, tree: current.tree, scopes: current.scopes }
     })
 }

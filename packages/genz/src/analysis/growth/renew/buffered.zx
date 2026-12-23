@@ -17,16 +17,10 @@ export default function (in: Input): Output {
         return false
     }
 
-    const result = loop({
-        type_id: in.type_id,
-        index: 0,
-        valid: true
-    }, {
+    const result = loop({ type_id: in.type_id, index: 0, valid: true }, {
         while: state => state.valid && state.index < in.path.length,
         next: state => {
-            const owner = loop({
-                id: state.type_id
-            }, {
+            const owner = loop({ id: state.type_id }, {
                 while: current =>
                     kind(in.types.kinds[current.id]) == Kind.Optional,
                 next: current => {

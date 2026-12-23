@@ -1,10 +1,7 @@
 import type { Reference } from "../../semantic/resolving/source"
 import type { Source } from "../expressions"
 
-export type Input = {
-    source: Source,
-    index: u64
-}
+export type Input = { source: Source, index: u64 }
 
 export type Output = Reference
 
@@ -12,10 +9,7 @@ export default function (in: Input): Output {
     const native = in.source.native
 
     return match {
-        native.is_null => {
-            enumeration: false,
-            index: in.index
-        },
+        native.is_null => { enumeration: false, index: in.index },
         _ => native.text.type_references[in.index]
     }
 }

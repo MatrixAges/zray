@@ -12,10 +12,7 @@ export type Input = {
     error: u8[]
 }
 
-export type Output = {
-    context: Context,
-    statements: Statements
-}
+export type Output = { context: Context, statements: Statements }
 
 export default function (in: Input): Output {
     const failure = text({
@@ -26,18 +23,12 @@ export default function (in: Input): Output {
 
     const scope = open(in.statements)
 
-    const failed = result({
-        state: scope.state,
-        value: failure.id
-    })
+    const failed = result({ state: scope.state, value: failure.id })
 
     return {
         context: failure.state,
         statements: branch({
-            scope: {
-                ...scope,
-                state: failed
-            },
+            scope: { ...scope, state: failed },
             condition: in.condition
         })
     }

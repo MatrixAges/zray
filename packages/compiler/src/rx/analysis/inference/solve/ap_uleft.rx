@@ -7,23 +7,14 @@
     <Switch on={$in.item.left_wrap}>
         <Case value={Solve.WrapLeft.None}>
             <Return
-                value={{
-                    state: $in.state,
-                    id: $in.item.left
-                }}
+                value={{ state: $in.state, id: $in.item.left }}
             />
         </Case>
 
         <Case value={Solve.WrapLeft.Known}>
             <Call
                 module="../graph/known"
-                in={{
-                    state: $in.state,
-                    types: [
-                        $in.item.left
-                    ],
-                    site: $in.item.site
-                }}
+                in={{ state: $in.state, types: [$in.item.left], site: $in.item.site }}
             />
 
             <Return

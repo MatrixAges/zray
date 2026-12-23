@@ -5,13 +5,7 @@ import type { Body } from "@/ast/body"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const pair = tuple({
-        state: in.state.context,
-        values: [
-            in.remaining,
-            in.root
-        ]
-    })
+    const pair = tuple({ state: in.state.context, values: [in.remaining, in.root] })
 
     const with_origin = in.source.origin && in.source.arity == 2
 
@@ -23,11 +17,7 @@ export default function (in: Input): Output {
     const values = match {
         with_origin => tuple({
             state: origin.state,
-            values: [
-                in.remaining,
-                in.root,
-                origin.id
-            ]
+            values: [in.remaining, in.root, origin.id]
         }),
         _ => origin
     }
@@ -41,19 +31,10 @@ export default function (in: Input): Output {
 
     const value = match {
         body.tags.is_empty => values,
-        _ => block({
-            state: {
-                context: values.state,
-                body
-            },
-            value: values_id
-        })
+        _ => block({ state: { context: values.state, body }, value: values_id })
     }
 
-    const empty: Body = {
-        tags: [],
-        offsets: []
-    }
+    const empty: Body = { tags: [], offsets: [] }
 
     return {
         ...in,

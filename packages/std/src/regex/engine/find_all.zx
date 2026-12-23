@@ -19,18 +19,10 @@ export default function findAll(in: Input): Output {
 
     const empty: Match[] = []
 
-    return loop({
-        pos: 0,
-        out: empty,
-        done: false
-    }, {
+    return loop({ pos: 0, out: empty, done: false }, {
         while: s => s.pos <= in.text.length && !s.done,
         next: s => {
-            const m = findAt({
-                regex: in.regex,
-                text: in.text,
-                start: s.pos
-            })
+            const m = findAt({ regex: in.regex, text: in.text, start: s.pos })
 
             if (m.is_null) {
                 s.done = true

@@ -23,10 +23,7 @@ export default function (in: Input): Output {
     ] = in
 
     if (facade.is_null) {
-        return {
-            ...state,
-            valid: false
-        }
+        return { ...state, valid: false }
     }
 
     const stem = `${part_prefix}${state.row}`
@@ -36,18 +33,8 @@ export default function (in: Input): Output {
         source: facade
     }).value.push({
         path: `${stem}/${abi_hash_file}`,
-        source: digest(text([
-            [],
-            paths.push(facade).value
-        ]))
-    }).value.push({
-        path: `${stem}/${signatures_file}`,
-        source: signatures
-    }).value
+        source: digest(text([[], paths.push(facade).value]))
+    }).value.push({ path: `${stem}/${signatures_file}`, source: signatures }).value
 
-    return {
-        ...state,
-        files,
-        row: state.row + 1
-    }
+    return { ...state, files, row: state.row + 1 }
 }

@@ -3,10 +3,7 @@ import { slot as probe } from "core/bytes/index"
 
 import type { Table } from "core/bytes/index"
 
-export type Input = {
-    path: string,
-    index: Table
-}
+export type Input = { path: string, index: Table }
 
 export type Output = u64?
 
@@ -15,10 +12,7 @@ export default function (in: Input): Output {
         return null
     }
 
-    const found = probe({
-        ...in.index,
-        key: in.path.bytes
-    })
+    const found = probe({ ...in.index, key: in.path.bytes })
 
     return found.entry.is_zero ? null : found.entry - 1
 }

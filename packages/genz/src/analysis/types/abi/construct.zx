@@ -34,11 +34,7 @@ export default function (in: Input): Output {
             const named = isNamed(target)
             const string =
                 target == Kind.Scalar && in.source.types.first[index] == scalar_string
-            const count = span({
-                target,
-                named,
-                string
-            })
+            const count = span({ target, named, string })
 
             const base =
                 in.source.base + current.expressions.tags.length
@@ -97,10 +93,7 @@ export default function (in: Input): Output {
                 })
 
                 current.entries = current.entries.push({
-                    request: {
-                        id,
-                        mode: Mode.Abi
-                    },
+                    request: { id, mode: Mode.Abi },
                     value,
                     layout
                 }).value

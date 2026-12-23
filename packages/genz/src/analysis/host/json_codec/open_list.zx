@@ -24,10 +24,7 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const opened = writeByte({
-        state: in,
-        byte: open_bracket_byte
-    })
+    const opened = writeByte({ state: in, byte: open_bracket_byte })
 
     const item_name = integerText({
         output: copy(capture_prefix.bytes),
@@ -39,20 +36,9 @@ export default function (in: Input): Output {
         value: opened.sequence
     })
 
-    const item = identifier({
-        state: opened.context,
-        name: item_name
-    })
-
-    const idx = identifier({
-        state: item.state,
-        name: index_name
-    })
-
-    const zero = integerNode({
-        state: idx.state,
-        value: 0
-    })
+    const item = identifier({ state: opened.context, name: item_name })
+    const idx = identifier({ state: item.state, name: index_name })
+    const zero = integerNode({ state: idx.state, value: 0 })
 
     const not_first = binary({
         state: zero.state,
@@ -84,10 +70,7 @@ export default function (in: Input): Output {
     })
 
     return {
-        state: {
-            ...comma_written,
-            statements: comma_checked
-        },
+        state: { ...comma_written, statements: comma_checked },
         scope: {
             state: initializeStatements(0),
             parent_tags: scope.parent_tags,

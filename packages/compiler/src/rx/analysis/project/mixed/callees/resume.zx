@@ -11,10 +11,7 @@ import type { Functions, Reply } from "./model"
 
 export type Input = [Reply?, Functions]
 
-export type Output = {
-    function_id?: u32,
-    message?: string
-}
+export type Output = { function_id?: u32, message?: string }
 
 export default function (in: Input): Output {
     const [reply, functions] = in
@@ -36,31 +33,18 @@ export default function (in: Input): Output {
             _ => null
         }
 
-        const permitted = admit({
-            member,
-            setter: reply.setter
-        })
+        const permitted = admit({ member, setter: reply.setter })
 
         return match permitted.status {
-            CompiledCallStatus.Ready => {
-                function_id: id
-            },
-            CompiledCallStatus.MissingFunction => {
-                message: not_executable_library
-            },
-            _ => {
-                message: unauthorized_transaction
-            }
+            CompiledCallStatus.Ready => { function_id: id },
+            CompiledCallStatus.MissingFunction => { message: not_executable_library },
+            _ => { message: unauthorized_transaction }
         }
     }
 
     if (id.is_null) {
-        return {
-            message: not_executable_zx
-        }
+        return { message: not_executable_zx }
     }
 
-    return {
-        function_id: id
-    }
+    return { function_id: id }
 }

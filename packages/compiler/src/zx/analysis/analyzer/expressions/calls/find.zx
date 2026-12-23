@@ -2,17 +2,9 @@ import { identity } from "../../imports"
 
 import type { FunctionImports } from "../../context"
 
-export type Input = {
-    imports: FunctionImports,
-    namespace?: string,
-    name: string
-}
+export type Input = { imports: FunctionImports, namespace?: string, name: string }
 
-export type Output = {
-    found: bool,
-    known_namespace: bool,
-    index: u64
-}
+export type Output = { found: bool, known_namespace: bool, index: u64 }
 
 export default function (in: Input): Output {
     const result = loop({
@@ -26,10 +18,7 @@ export default function (in: Input): Output {
         while: current =>
             current.index < current.imports.count && !current.found,
         next: current => {
-            const imported = identity({
-                imports: current.imports,
-                index: current.index
-            })
+            const imported = identity({ imports: current.imports, index: current.index })
 
             if (imported.namespace == current.namespace) {
                 current.known_namespace = current.namespace.is_not_null

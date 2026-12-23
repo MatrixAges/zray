@@ -6,10 +6,7 @@ import type { SlotRange } from "./model"
 
 export type Input = [SlotRange, u64]
 
-export type Output = {
-    index: u64,
-    writable: bool
-}
+export type Output = { index: u64, writable: bool }
 
 export default function (in: Input): Output {
     const [slots, row] = in
@@ -24,21 +21,12 @@ export default function (in: Input): Output {
 
     if (rows.is_not_null) {
         return {
-            index: readU64({
-                ...rows.indices,
-                row
-            }),
-            writable: readBool({
-                column: rows.writable,
-                row
-            })
+            index: readU64({ ...rows.indices, row }),
+            writable: readBool({ column: rows.writable, row })
         }
     }
 
     requireColumnBounds(false)
 
-    return {
-        index: 0,
-        writable: false
-    }
+    return { index: 0, writable: false }
 }

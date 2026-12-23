@@ -3,11 +3,7 @@ import emptyFrame from "./empty_frame"
 
 import type { Ast, Frame } from "../model"
 
-export type Input = {
-    ast: Ast[],
-    stack: Frame[],
-    id: u32
-}
+export type Input = { ast: Ast[], stack: Frame[], id: u32 }
 
 export type Output = Frame[]
 
@@ -39,17 +35,11 @@ export default function (in: Input): Output {
     }
 
     const pushed =
-        in.stack.push({
-            ...base,
-            token: Token.StatementEnd
-        }).value.push({
+        in.stack.push({ ...base, token: Token.StatementEnd }).value.push({
             ...base,
             action: Action.Expression,
             id: val_expr
-        }).value.push({
-            ...base,
-            token: Token.Assignment
-        }).value
+        }).value.push({ ...base, token: Token.Assignment }).value
 
     const typed = match {
         type_expr.is_null => pushed,
@@ -57,10 +47,7 @@ export default function (in: Input): Output {
             ...base,
             action: Action.Expression,
             id: type_expr
-        }).value.push({
-            ...base,
-            token: Token.Colon
-        }).value
+        }).value.push({ ...base, token: Token.Colon }).value
     }
 
     const named =
@@ -78,10 +65,7 @@ export default function (in: Input): Output {
         }).value
 
     return match {
-        exported => named.push({
-            ...base,
-            token: Token.PubPrefix
-        }).value,
+        exported => named.push({ ...base, token: Token.PubPrefix }).value,
         _ => named
     }
 }

@@ -2,11 +2,7 @@ import { max_u32 } from "core/const"
 
 import { ExpressionsKind, ExpressionsBuiltinName } from "../../printer/model"
 
-export type Input = {
-    base: u32,
-    type_expr?: u32,
-    value?: u32
-}
+export type Input = { base: u32, type_expr?: u32, value?: u32 }
 
 export type Rows = {
     tags: ExpressionsKind[],
@@ -16,11 +12,7 @@ export type Rows = {
     builtin_arguments: u32[][]
 }
 
-export type Output = {
-    rows: Rows,
-    root: u32,
-    valid: bool
-}
+export type Output = { rows: Rows, root: u32, valid: bool }
 
 export default function (in: Input): Output {
     const { type_expr, value } = in
@@ -51,10 +43,7 @@ export default function (in: Input): Output {
                 offsets: [0],
                 optional_unwrap: [],
                 builtin_name: [ExpressionsBuiltinName.As],
-                builtin_arguments: [[
-                    type_expr,
-                    value
-                ]]
+                builtin_arguments: [[type_expr, value]]
             },
             root: in.base,
             valid: in.base < max_u32
@@ -63,20 +52,11 @@ export default function (in: Input): Output {
 
     return {
         rows: {
-            tags: [
-                ExpressionsKind.NullValue,
-                ExpressionsKind.Builtin
-            ],
-            offsets: [
-                0,
-                0
-            ],
+            tags: [ExpressionsKind.NullValue, ExpressionsKind.Builtin],
+            offsets: [0, 0],
             optional_unwrap: [],
             builtin_name: [ExpressionsBuiltinName.As],
-            builtin_arguments: [[
-                type_expr,
-                in.base
-            ]]
+            builtin_arguments: [[type_expr, in.base]]
         },
         root: in.base < max_u32 ? in.base + 1 : in.base,
         valid: in.base < max_u32 - 1

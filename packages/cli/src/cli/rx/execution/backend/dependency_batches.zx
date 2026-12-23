@@ -6,10 +6,12 @@ import type { BatchInput as Input } from "./turn"
 export type Output = Batch[]
 
 export default function (in: Input): Output {
-    const batches = in.history.map(item => ({
-        rows: item.response.paths.rows,
-        complete: item.response.status == ProtocolStatus.SuccessWithInputs
-    })).value
+    const batches = in.history.map(
+        item => ({
+            rows: item.response.paths.rows,
+            complete: item.response.status == ProtocolStatus.SuccessWithInputs
+        })
+    ).value
 
     return batches.push({
         rows: in.response.response.paths.rows,

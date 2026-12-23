@@ -22,16 +22,9 @@ export type Output = Node
 export default function (in: Input): Output {
     const name = in.method == Method.Await ? await_name : cancel_name
 
-    const callee = field({
-        state: in.state,
-        target: in.future,
-        name: name.bytes
-    })
+    const callee = field({ state: in.state, target: in.future, name: name.bytes })
 
-    const io = identifier({
-        state: callee.state,
-        name: io_name.bytes
-    })
+    const io = identifier({ state: callee.state, name: io_name.bytes })
 
     return call({
         state: io.state,

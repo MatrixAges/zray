@@ -9,36 +9,24 @@ import type { Work } from "../model"
 
 export type Input = Work
 
-export type Output = {
-    handled: bool,
-    work: Work
-}
+export type Output = { handled: bool, work: Work }
 
 export default function (in: Input): Output {
     if (in.context.walks.is_empty) {
-        return {
-            handled: false,
-            work: in
-        }
+        return { handled: false, work: in }
     }
 
     const node = in.source.tree.nodes[in.node]
     const callee = in.source.tree.nodes[node.first]
 
     if (callee.kind != ExprKind.Field) {
-        return {
-            handled: false,
-            work: in
-        }
+        return { handled: false, work: in }
     }
 
     const owner = in.source.tree.nodes[callee.first]
 
     if (owner.kind != ExprKind.Identifier) {
-        return {
-            handled: false,
-            work: in
-        }
+        return { handled: false, work: in }
     }
 
     const owner_name = readName({
@@ -48,10 +36,7 @@ export default function (in: Input): Output {
     }).text
 
     if (owner_name != "Walk") {
-        return {
-            handled: false,
-            work: in
-        }
+        return { handled: false, work: in }
     }
 
     const method = readName({

@@ -14,30 +14,17 @@ export default function (in: Input): Output {
         serial: 0
     })
 
-    const left = identifier({
-        state: context,
-        name: left_name.bytes
-    })
+    const left = identifier({ state: context, name: left_name.bytes })
 
-    const right = identifier({
-        state: left.state,
-        name: right_name.bytes
-    })
-
-    const discarded = identifier({
-        state: right.state,
-        name: context_name.bytes
-    })
+    const right = identifier({ state: left.state, name: right_name.bytes })
+    const discarded = identifier({ state: right.state, name: context_name.bytes })
 
     const scalar = in.naming.scalar
 
     return {
         source: in,
         context: discarded.state,
-        body: {
-            tags: [StatementsKind.Discard],
-            offsets: [0]
-        },
+        body: { tags: [StatementsKind.Discard], offsets: [0] },
         left: left.id,
         right: right.id,
         discard: [discarded.id],

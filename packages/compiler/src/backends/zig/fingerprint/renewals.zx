@@ -22,10 +22,7 @@ export default function (in: Input): Output {
     const empty_parts: u8[][] = []
 
     const { parts } = loop(
-        {
-            index: start_index,
-            parts: empty_parts
-        },
+        { index: start_index, parts: empty_parts },
         {
             while: state => state.index < count,
             next: state => {
@@ -37,10 +34,7 @@ export default function (in: Input): Output {
                 }
 
                 const owner: u64 = match {
-                    rows.is_not_null => readU32({
-                        ...rows.owner,
-                        row
-                    }),
+                    rows.is_not_null => readU32({ ...rows.owner, row }),
                     _ => group / 2
                 }
 
@@ -50,10 +44,7 @@ export default function (in: Input): Output {
                 }
 
                 const value = match {
-                    rows.is_not_null => readBool({
-                        column: rows.value,
-                        row
-                    }),
+                    rows.is_not_null => readBool({ column: rows.value, row }),
                     _ => group.is_odd
                 }
 
@@ -61,9 +52,7 @@ export default function (in: Input): Output {
 
                 state.parts = state.parts.push(bytes.encodeU64Le(owner)).value
                 state.parts = state.parts.push(words(path)).value
-                state.parts = state.parts.push([
-                    tail
-                ]).value
+                state.parts = state.parts.push([tail]).value
                 state.index += 1
             }
         }

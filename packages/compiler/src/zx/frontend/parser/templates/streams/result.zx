@@ -4,10 +4,7 @@ import type { Token, Span } from "@/zx/frontend/lexer"
 import type { Interpolation } from "../model"
 import type { Session } from "./model"
 
-export type Input = {
-    session: Session,
-    end: u64
-}
+export type Input = { session: Session, end: u64 }
 
 export type Output = Interpolation
 
@@ -18,15 +15,8 @@ export default function (in: Input): Output {
         const token_templates: u64[] = []
 
         return {
-            span: {
-                start: in.session.start,
-                end: in.end
-            },
-            lexed: {
-                tokens,
-                comments,
-                diagnostic: in.session.lexer.diagnostic
-            },
+            span: { start: in.session.start, end: in.end },
+            lexed: { tokens, comments, diagnostic: in.session.lexer.diagnostic },
             token_templates
         }
     }
@@ -38,19 +28,13 @@ export default function (in: Input): Output {
         kind: Kind.Eof,
         word: Keyword.Root,
         symbol: Symbol.None,
-        span: {
-            start: in.end,
-            end: in.end
-        },
+        span: { start: in.end, end: in.end },
         line_break: return_input,
         dollar: false
     }).value
 
     return {
-        span: {
-            start: in.session.start,
-            end: in.end
-        },
+        span: { start: in.session.start, end: in.end },
         lexed: {
             tokens: return_step,
             comments: in.session.lexer.comments,

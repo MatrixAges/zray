@@ -6,29 +6,19 @@
 
     <Call
         fn="../signature/batch_request"
-        in={{
-            source: $in.source,
-            native_ids: $in.native_ids,
-            index: $in.row
-        }}
+        in={{ source: $in.source, native_ids: $in.native_ids, index: $in.row }}
     />
 
     <Call
         module="../signature/bind"
-        in={{
-            ...$ctx.batch_request,
-            pending: $in.rows
-        }}
+        in={{ ...$ctx.batch_request, pending: $in.rows }}
     />
 
     <Switch on={$ctx.bind.status}>
         <Case value={Signature.Status.Reuse}>
             <Call
                 fn="signature_advance"
-                in={{
-                    state: $in,
-                    id: $ctx.bind.row
-                }}
+                in={{ state: $in, id: $ctx.bind.row }}
             />
 
             <Return value={$ctx.signature_advance} />
@@ -51,11 +41,7 @@
 
             <Call
                 fn="signature_advance"
-                in={{
-                    state: $in,
-                    id: $ctx.bind.row,
-                    inserted: $ctx.publish
-                }}
+                in={{ state: $in, id: $ctx.bind.row, inserted: $ctx.publish }}
             />
 
             <Return value={$ctx.signature_advance} />
@@ -63,21 +49,13 @@
 
         <Case value={Signature.Status.Conflict}>
             <Return
-                value={{
-                    ...$in,
-                    status: Binding.Status.Conflict,
-                    running: false
-                }}
+                value={{ ...$in, status: Binding.Status.Conflict, running: false }}
             />
         </Case>
 
         <Default>
             <Return
-                value={{
-                    ...$in,
-                    status: Binding.Status.Invalid,
-                    running: false
-                }}
+                value={{ ...$in, status: Binding.Status.Invalid, running: false }}
             />
         </Default>
     </Switch>

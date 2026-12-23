@@ -7,19 +7,12 @@
 
     <Call
         module="build"
-        in={{
-            ...$ctx.call_source,
-            emit: $in.emit
-        }}
+        in={{ ...$ctx.call_source, emit: $in.emit }}
     />
 
     <Call
         module="function_signature"
-        in={{
-            emit: $ctx.build.emit,
-            signatures: $in.signatures,
-            id: $in.id
-        }}
+        in={{ emit: $ctx.build.emit, signatures: $in.signatures, id: $in.id }}
     />
 
     <Call
@@ -41,19 +34,13 @@
     <Task name="after_decl" out={$ctx.emitPublish}>
         <Call
             fn="model.emitPublish"
-            in={{
-                state: $ctx.function_signature.emit,
-                publication: $ctx.function_rows
-            }}
+            in={{ state: $ctx.function_signature.emit, publication: $ctx.function_rows }}
         />
     </Task>
 
     <Call
         fn="../node_headers/block/span"
-        in={[
-            $ctx.function_signature.emit.log.decl_count,
-            1
-        ]}
+        in={[$ctx.function_signature.emit.log.decl_count, 1]}
     />
 
     <Return

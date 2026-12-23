@@ -5,18 +5,9 @@ import type { Candidate as Output } from "./model"
 
 export default function (in: Input): Output {
     const result = bind({
-        state: {
-            context: in.state,
-            body: {
-                tags: [],
-                offsets: []
-            }
-        },
+        state: { context: in.state, body: { tags: [], offsets: [] } },
         value: in.id
     })
 
-    return {
-        ...result.state,
-        id: result.id
-    }
+    return { ...result.state, id: result.id }
 }

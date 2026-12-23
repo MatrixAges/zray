@@ -35,37 +35,14 @@ export type Output = {
 export default function (in: Input): Output {
     const { symbols } = in
 
-    const dst = identifier({
-        state: in.context,
-        name: dst_name.bytes
-    })
+    const dst = identifier({ state: in.context, name: dst_name.bytes })
+    const idx = identifier({ state: dst.state, name: idx_name.bytes })
+    const src = identifier({ state: idx.state, name: src_name.bytes })
+    const writable = identifier({ state: src.state, name: writable_name.bytes })
 
-    const idx = identifier({
-        state: dst.state,
-        name: idx_name.bytes
-    })
+    const ti = builtin({ state: writable.state, name: F.TypeInfo, arguments: [dst.id] })
 
-    const src = identifier({
-        state: idx.state,
-        name: src_name.bytes
-    })
-
-    const writable = identifier({
-        state: src.state,
-        name: writable_name.bytes
-    })
-
-    const ti = builtin({
-        state: writable.state,
-        name: F.TypeInfo,
-        arguments: [dst.id]
-    })
-
-    const ti_union = field({
-        state: ti.state,
-        target: ti.id,
-        name: "union"
-    })
+    const ti_union = field({ state: ti.state, target: ti.id, name: "union" })
 
     const field_names = field({
         state: ti_union.state,
@@ -79,11 +56,7 @@ export default function (in: Input): Output {
         name: "field_types"
     })
 
-    const len = field({
-        state: field_types.state,
-        target: field_names.id,
-        name: "len"
-    })
+    const len = field({ state: field_types.state, target: field_names.id, name: "len" })
 
     const less = binary({
         state: len.state,
@@ -92,28 +65,13 @@ export default function (in: Input): Output {
         right: len.id
     })
 
-    const cond = comptimeExpr({
-        state: less.state,
-        value: less.id
-    })
+    const cond = comptimeExpr({ state: less.state, value: less.id })
 
-    const fname = subscript({
-        state: cond.state,
-        target: field_names.id,
-        index: idx.id
-    })
-
-    const ftype = subscript({
-        state: fname.state,
-        target: field_types.id,
-        index: idx.id
-    })
+    const fname = subscript({ state: cond.state, target: field_names.id, index: idx.id })
+    const ftype = subscript({ state: fname.state, target: field_types.id, index: idx.id })
 
     const tag = tagCheck({
-        state: {
-            ...in,
-            context: ftype.state
-        },
+        state: { ...in, context: ftype.state },
         src: src.id,
         fname: fname.id
     })
@@ -121,16 +79,10 @@ export default function (in: Input): Output {
     const src_payload = builtin({
         state: tag.state.context,
         name: F.Field,
-        arguments: [
-            tag.src_deref,
-            fname.id
-        ]
+        arguments: [tag.src_deref, fname.id]
     })
 
-    const copy_fn = identifier({
-        state: src_payload.state,
-        name: copy_name.bytes
-    })
+    const copy_fn = identifier({ state: src_payload.state, name: copy_name.bytes })
 
     const call_copy = call({
         state: copy_fn.state,
@@ -144,19 +96,12 @@ export default function (in: Input): Output {
         fallible: false
     })
 
-    const try_copy = tryValue({
-        state: call_copy.state,
-        value: call_copy.id
-    })
+    const try_copy = tryValue({ state: call_copy.state, value: call_copy.id })
 
     const union_val = builtin({
         state: try_copy.state,
         name: F.UnionInit,
-        arguments: [
-            dst.id,
-            fname.id,
-            try_copy.id
-        ]
+        arguments: [dst.id, fname.id, try_copy.id]
     })
 
     const next_idx = binary({
@@ -166,10 +111,7 @@ export default function (in: Input): Output {
         right: symbols.one
     })
 
-    const rec_fn = identifier({
-        state: next_idx.state,
-        name: copy_union_name.bytes
-    })
+    const rec_fn = identifier({ state: next_idx.state, name: copy_union_name.bytes })
 
     const rec_call = call({
         state: rec_fn.state,
@@ -184,18 +126,12 @@ export default function (in: Input): Output {
         fallible: false
     })
 
-    const try_rec = tryValue({
-        state: rec_call.state,
-        value: rec_call.id
-    })
+    const try_rec = tryValue({ state: rec_call.state, value: rec_call.id })
 
     const unreach = unreachableValue(try_rec.state)
 
     return {
-        state: {
-            ...in,
-            context: unreach.state
-        },
+        state: { ...in, context: unreach.state },
         src: src.id,
         cond: cond.id,
         tag_match: tag.tag_match,

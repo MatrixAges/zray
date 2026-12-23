@@ -3,21 +3,14 @@ import { ExprKind } from "@/zx/frontend/parser/expressions/state"
 
 import type { ExprTree } from "@/zx/frontend/parser/expressions/state"
 
-export type Input = {
-    tree: ExprTree,
-    node: u64
-}
+export type Input = { tree: ExprTree, node: u64 }
 
 export type Output = bool
 
 export default function (in: Input): Output {
     const pending: u64[] = [in.node]
 
-    return loop({
-        tree: in.tree,
-        pending,
-        untyped: true
-    }, {
+    return loop({ tree: in.tree, pending, untyped: true }, {
         while: current => current.untyped && current.pending.is_not_empty,
         next: current => {
             const id = current.pending[current.pending.length - 1]

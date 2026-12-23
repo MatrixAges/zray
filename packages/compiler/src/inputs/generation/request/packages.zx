@@ -2,16 +2,9 @@ import memory from "memory"
 
 import type { TextColumn } from "memory"
 
-export type Fields = {
-    specifiers: TextColumn,
-    entries: TextColumn,
-    count: u64
-}
+export type Fields = { specifiers: TextColumn, entries: TextColumn, count: u64 }
 
-export type Package = {
-    specifier: string,
-    entry: string
-}
+export type Package = { specifier: string, entry: string }
 
 export type Input = Fields
 
@@ -22,10 +15,7 @@ export default function (in: Input): Output {
 
     const empty: Package[] = []
 
-    return loop({
-        row: 0,
-        items: empty
-    }, {
+    return loop({ row: 0, items: empty }, {
         while: state => state.row < fields.count,
         next: state => {
             const row = state.row
@@ -33,10 +23,7 @@ export default function (in: Input): Output {
                 (memory.readTextColumn(fields.specifiers, row, false).or_empty)
             const entry = (memory.readTextColumn(fields.entries, row, false).or_empty)
 
-            state.items = state.items.push({
-                specifier,
-                entry
-            }).value
+            state.items = state.items.push({ specifier, entry }).value
 
             state.row += 1
         },

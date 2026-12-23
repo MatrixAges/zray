@@ -8,18 +8,12 @@ export default function (in: Input): Output {
     const routes = in.state.source.routes
     const path = routes[in.index].path
 
-    return loop({
-        group: in,
-        index: 0
-    }, {
+    return loop({ group: in, index: 0 }, {
         while: current =>
             !current.group.state.invalid_route && current.index < routes.length,
         next: current => {
             if (bytes.equals(path, routes[current.index].path)) {
-                current.group = method({
-                    group: current.group,
-                    index: current.index
-                })
+                current.group = method({ group: current.group, index: current.index })
             }
 
             current.index += 1

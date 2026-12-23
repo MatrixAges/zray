@@ -4,32 +4,18 @@ import type { Entry } from "../../project/declarations"
 
 export type Input = Entry[]
 
-export type Output = {
-    names: string[],
-    paths: string[],
-    types: u32[]
-}
+export type Output = { names: string[], paths: string[], types: u32[] }
 
 export default function (in: Input): Output {
-    const empty: Output = {
-        names: [],
-        paths: [],
-        types: []
-    }
+    const empty: Output = { names: [], paths: [], types: [] }
 
-    return loop({
-        row: 0,
-        output: empty
-    }, {
+    return loop({ row: 0, output: empty }, {
         while: state => state.row < in.length,
         next: state => {
             const rows = in[state.row].bindings.or_empty
             const previous = state.output
 
-            state.output = loop({
-                row: 0,
-                ...previous
-            }, {
+            state.output = loop({ row: 0, ...previous }, {
                 while: group => group.row < rows.length,
                 next: group => {
                     const binding = rows[group.row]

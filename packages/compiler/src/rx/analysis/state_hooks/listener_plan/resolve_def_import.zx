@@ -14,11 +14,7 @@ export default function (in: Input): Output {
             const member = defaultMember(in, in.local_names[0])
 
             if (member.is_not_null) {
-                return {
-                    ok: true,
-                    error_message: "",
-                    matches: [member]
-                }
+                return { ok: true, error_message: "", matches: [member] }
             }
         }
 
@@ -29,10 +25,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const result = loop({
-        matches,
-        ok: true
-    }, {
+    const result = loop({ matches, ok: true }, {
         while: st => st.ok && st.matches.length < in.orig_names.length,
         next: st => {
             const k = st.matches.length
@@ -47,47 +40,27 @@ export default function (in: Input): Output {
     })
 
     if (!result.ok) {
-        return {
-            ok: false,
-            error_message: "unknown exported state member",
-            matches
-        }
+        return { ok: false, error_message: "unknown exported state member", matches }
     }
 
-    return {
-        ok: true,
-        error_message: "",
-        matches: result.matches
-    }
+    return { ok: true, error_message: "", matches: result.matches }
 }
 
 function defaultMember(req: Input, local_name: string): DefImportMatch? {
     const context = req.context_defaults.findIndex(flag => flag)
 
     if (context.is_not_null) {
-        return {
-            kind: DefMemberKind.Context,
-            index: context,
-            local_name
-        }
+        return { kind: DefMemberKind.Context, index: context, local_name }
     }
 
     const ref_index = req.ref_defaults.findIndex(flag => flag)
 
     if (ref_index.is_not_null) {
-        return {
-            kind: DefMemberKind.Ref,
-            index: ref_index,
-            local_name
-        }
+        return { kind: DefMemberKind.Ref, index: ref_index, local_name }
     }
 
     if (req.default_slice) {
-        return {
-            kind: DefMemberKind.Slice,
-            index: 0,
-            local_name
-        }
+        return { kind: DefMemberKind.Slice, index: 0, local_name }
     }
 
     return null
@@ -99,35 +72,19 @@ function namedMember(req: Input, name: string, local_name: string): DefImportMat
     )
 
     if (slice_index.is_not_null) {
-        return {
-            kind: DefMemberKind.Slice,
-            index: slice_index,
-            local_name
-        }
+        return { kind: DefMemberKind.Slice, index: slice_index, local_name }
     }
 
-    const selector_index = req.selector_names.findIndex(
-        item => item == name
-    )
+    const selector_index = req.selector_names.findIndex(item => item == name)
 
     if (selector_index.is_not_null) {
-        return {
-            kind: DefMemberKind.Selector,
-            index: selector_index,
-            local_name
-        }
+        return { kind: DefMemberKind.Selector, index: selector_index, local_name }
     }
 
-    const action_index = req.action_names.findIndex(
-        item => item == name
-    )
+    const action_index = req.action_names.findIndex(item => item == name)
 
     if (action_index.is_not_null) {
-        return {
-            kind: DefMemberKind.Action,
-            index: action_index,
-            local_name
-        }
+        return { kind: DefMemberKind.Action, index: action_index, local_name }
     }
 
     const context_index = req.context_exports.findIndex(
@@ -135,23 +92,13 @@ function namedMember(req: Input, name: string, local_name: string): DefImportMat
     )
 
     if (context_index.is_not_null) {
-        return {
-            kind: DefMemberKind.Context,
-            index: context_index,
-            local_name
-        }
+        return { kind: DefMemberKind.Context, index: context_index, local_name }
     }
 
-    const ref_index = req.ref_exports.findIndex(
-        item => item.is_not_null && item == name
-    )
+    const ref_index = req.ref_exports.findIndex(item => item.is_not_null && item == name)
 
     if (ref_index.is_not_null) {
-        return {
-            kind: DefMemberKind.Ref,
-            index: ref_index,
-            local_name
-        }
+        return { kind: DefMemberKind.Ref, index: ref_index, local_name }
     }
 
     return null

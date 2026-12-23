@@ -131,10 +131,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const alloc_ident = identifier({
-        state: key.state,
-        name: "allocator"
-    })
+    const alloc_ident = identifier({ state: key.state, name: "allocator" })
 
     const excl_lit = boolean({
         state: alloc_ident.state,
@@ -203,11 +200,7 @@ export default function (in: Input): Output {
     const call_node = call({
         state: fn_field.state,
         callee: fn_field.id,
-        arguments: [
-            alloc_ident.id,
-            key.id,
-            excl_lit.id
-        ],
+        arguments: [alloc_ident.id, key.id, excl_lit.id],
         fallible: true
     })
 

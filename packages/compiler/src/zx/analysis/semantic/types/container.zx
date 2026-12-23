@@ -6,10 +6,7 @@ import { Violation } from "./container_model"
 import type { Tables } from "core/type_table/model"
 import type { Candidate } from "./model"
 
-export type Input = {
-    tables: Tables,
-    candidate: Candidate
-}
+export type Input = { tables: Tables, candidate: Candidate }
 
 export type Output = Violation
 
@@ -22,10 +19,7 @@ export default function (in: Input): Output {
     }
 
     if (single_container) {
-        if (row({
-            tables: in.tables,
-            id: in.candidate.first
-        }).kind == Kind.Task) {
+        if (row({ tables: in.tables, id: in.candidate.first }).kind == Kind.Task) {
             return Violation.TaskContainer
         }
 
@@ -37,15 +31,11 @@ export default function (in: Input): Output {
     }
 
     if (in.candidate.kind == Kind.Map) {
-        const key_task = row({
-            tables: in.tables,
-            id: in.candidate.first
-        }).kind == Kind.Task
+        const key_task = row({ tables: in.tables, id: in.candidate.first }).kind ==
+            Kind.Task
 
-        const val_task = row({
-            tables: in.tables,
-            id: in.candidate.second
-        }).kind == Kind.Task
+        const val_task = row({ tables: in.tables, id: in.candidate.second }).kind ==
+            Kind.Task
 
         if (key_task || val_task) {
             return Violation.TaskContainer

@@ -1,27 +1,14 @@
-export type Update = {
-    symbol: u32,
-    name: u8[]
-}
+export type Update = { symbol: u32, name: u8[] }
 
-export type Input = {
-    symbols: u32[],
-    sources: u32[],
-    names: u8[][]
-}
+export type Input = { symbols: u32[], sources: u32[], names: u8[][] }
 
-export type Output = {
-    updates: Update[],
-    restore: Update[]
-}
+export type Output = { updates: Update[], restore: Update[] }
 
 export default function (in: Input): Output {
     const empty: Update[] = []
     const empty_names: u8[][] = []
 
-    const copied_names = loop({
-        i: 0,
-        out: empty_names
-    }, {
+    const copied_names = loop({ i: 0, out: empty_names }, {
         while: s => s.i < in.names.length,
         next: s => {
             s.out = s.out.push(in.names[s.i]).value
@@ -48,10 +35,7 @@ export default function (in: Input): Output {
                 name: state.names[position]
             }).value
             state.names[position] = name
-            state.updates = state.updates.push({
-                symbol,
-                name
-            }).value
+            state.updates = state.updates.push({ symbol, name }).value
 
             state.index += 1
         },

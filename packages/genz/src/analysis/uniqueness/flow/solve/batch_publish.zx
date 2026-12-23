@@ -2,20 +2,13 @@ import type { MemoWrite, Visit } from "./model"
 
 export type Input = Visit[]
 
-export type Output = {
-    keep: u32[],
-    publish: MemoWrite[]
-}
+export type Output = { keep: u32[], publish: MemoWrite[] }
 
 export default function (in: Input): Output {
     const empty_keep: u32[] = []
     const empty_publish: MemoWrite[] = []
 
-    return loop({
-        keep: empty_keep,
-        publish: empty_publish,
-        position: 0
-    }, {
+    return loop({ keep: empty_keep, publish: empty_publish, position: 0 }, {
         while: state => state.position < in.length,
         next: state => {
             const visit = in[state.position]

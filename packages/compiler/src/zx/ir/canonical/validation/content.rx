@@ -10,10 +10,7 @@
             fn="@/zx/analysis/constants/validation/rows"
             in={{
                 constants: $in.constant_exports,
-                types: {
-                    base: $in.context.table,
-                    delta: $ctx.empty
-                }
+                types: { base: $in.context.table, delta: $ctx.empty }
             }}
         />
 
@@ -24,10 +21,7 @@
 
     <Call
         module="unit/check"
-        in={{
-            context: $in.context,
-            unit: $in.unit
-        }}
+        in={{ context: $in.context, unit: $in.unit }}
     />
 
     <If on={$ctx.check.is_null}>
@@ -42,12 +36,7 @@
 
     <Call
         fn="exports"
-        in={{
-            table: $in.context.table,
-            fields: {
-                borrowed: $in.exports
-            }
-        }}
+        in={{ table: $in.context.table, fields: { borrowed: $in.exports } }}
     />
 
     <If on={!$ctx.exports}>

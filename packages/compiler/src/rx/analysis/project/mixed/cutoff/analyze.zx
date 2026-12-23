@@ -11,10 +11,7 @@ import type { Input, Output } from "./model"
 
 export default function (in: Input): Output {
     const side: Side? = match {
-        in.present && in.surface.is_not_null => decodeSurface([
-            in.surface,
-            in.layout
-        ]),
+        in.present && in.surface.is_not_null => decodeSurface([in.surface, in.layout]),
         _ => null
     }
 
@@ -38,13 +35,7 @@ export default function (in: Input): Output {
 
     const digest = encoding.decodeHex(
         encoding.decodeUtf8(
-            crypto.blake3FinalHex(
-                crypto.blake3Init(
-                    bytes.concatAll(
-                        parts
-                    )
-                )
-            )
+            crypto.blake3FinalHex(crypto.blake3Init(bytes.concatAll(parts)))
         )
     )
 
@@ -75,10 +66,7 @@ export default function (in: Input): Output {
     }
 
     const paired = pairSurface({
-        old_side: decodeSurface([
-            previous.surface,
-            in.layout
-        ]),
+        old_side: decodeSurface([previous.surface, in.layout]),
         new_side: side,
         initializers: in.initializers,
         old_types: previous.types,

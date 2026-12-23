@@ -6,11 +6,7 @@ import row from "./row"
 import type { Expressions } from "core/expression_table/model"
 import type { Graph } from "./model"
 
-export type Input = Graph & {
-    expressions: Expressions[],
-    queued: u8[],
-    fill: bool
-}
+export type Input = Graph & { expressions: Expressions[], queued: u8[], fill: bool }
 
 export type Output = Graph
 
@@ -22,11 +18,7 @@ export default function (in: Input): Output {
         _ => in.expressions.map(item => zero).value.push(zero).value
     }
 
-    return loop({
-        body: in.expressions.length,
-        first: initial_first,
-        items: in.items
-    }, {
+    return loop({ body: in.expressions.length, first: initial_first, items: in.items }, {
         while: state => state.body.is_not_zero,
         next: state => {
             state.body -= 1
@@ -44,9 +36,6 @@ export default function (in: Input): Output {
                 state.items = updated.items
             }
         },
-        return: state => ({
-            first: state.first,
-            items: state.items
-        })
+        return: state => ({ first: state.first, items: state.items })
     })
 }

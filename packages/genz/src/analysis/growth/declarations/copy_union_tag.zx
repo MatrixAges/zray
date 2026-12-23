@@ -15,31 +15,17 @@ import {
 
 import type { State } from "./model"
 
-export type Input = {
-    state: State,
-    src: u32,
-    fname: u32
-}
+export type Input = { state: State, src: u32, fname: u32 }
 
-export type Output = {
-    state: State,
-    src_deref: u32,
-    tag_match: u32
-}
+export type Output = { state: State, src_deref: u32, tag_match: u32 }
 
 export default function (in: Input): Output {
-    const src_deref = dereference({
-        state: in.state.context,
-        value: in.src
-    })
+    const src_deref = dereference({ state: in.state.context, value: in.src })
 
     const active_tag_fn = imported({
         state: src_deref.state,
         module: standard_name,
-        path: [
-            "meta",
-            "activeTag"
-        ]
+        path: ["meta", "activeTag"]
     })
 
     const active_tag = call({
@@ -58,10 +44,7 @@ export default function (in: Input): Output {
     const tag_fn = imported({
         state: src_ty.state,
         module: standard_name,
-        path: [
-            "meta",
-            "Tag"
-        ]
+        path: ["meta", "Tag"]
     })
 
     const tag_ty = call({
@@ -74,10 +57,7 @@ export default function (in: Input): Output {
     const tag_member = builtin({
         state: tag_ty.state,
         name: F.Field,
-        arguments: [
-            tag_ty.id,
-            in.fname
-        ]
+        arguments: [tag_ty.id, in.fname]
     })
 
     const tag_match = binary({
@@ -88,10 +68,7 @@ export default function (in: Input): Output {
     })
 
     return {
-        state: {
-            ...in.state,
-            context: tag_match.state
-        },
+        state: { ...in.state, context: tag_match.state },
         src_deref: src_deref.id,
         tag_match: tag_match.id
     }

@@ -36,29 +36,18 @@ export default function (in: Input): Output {
     }
 
     if (fmv.is_null || statements.is_null) {
-        return {
-            match_outcome: null,
-            cursor: null,
-            fallback
-        }
+        return { match_outcome: null, cursor: null, fallback }
     }
 
     if (fmv.form == Form.Match) {
-        return {
-            match_outcome: lowerMatch(in),
-            cursor: null,
-            fallback
-        }
+        return { match_outcome: lowerMatch(in), cursor: null, fallback }
     }
 
     return {
         match_outcome: null,
         cursor: {
             source: in.source,
-            state: {
-                ...in.state,
-                fmv: null
-            },
+            state: { ...in.state, fmv: null },
             fmv: {
                 ...fmv,
                 expr_results: copy(fmv.expr_results),

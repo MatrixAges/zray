@@ -19,10 +19,7 @@ export type Input = {
     span: Span
 }
 
-export type Output = {
-    state: Prepared,
-    symbol: u32
-}
+export type Output = { state: Prepared, symbol: u32 }
 
 export default function (in: Input): Output {
     const found = lookup({
@@ -32,36 +29,24 @@ export default function (in: Input): Output {
     })
 
     if (found.is_not_null) {
-        return {
-            state: in.state,
-            symbol: found
-        }
+        return { state: in.state, symbol: found }
     }
 
     const value = reference({
         expressions: in.state.local.expressions,
-        tables: {
-            base: in.state.types.context.base,
-            delta: in.state.types.delta
-        },
+        tables: { base: in.state.types.context.base, delta: in.state.types.delta },
         facts: in.state.local.refinement.facts,
         type_id: in.state.local.symbols.types[in.source],
         symbol: in.source,
         span: in.span
     })
 
-    const state = {
-        ...in.state,
-        local.expressions: value.expressions
-    }
+    const state = { ...in.state, local.expressions: value.expressions }
 
     const type_id = state.local.expressions.types[value.value]
 
     const target = row({
-        tables: {
-            base: in.state.types.context.base,
-            delta: in.state.types.delta
-        },
+        tables: { base: in.state.types.context.base, delta: in.state.types.delta },
         id: type_id
     })
 
@@ -114,11 +99,7 @@ export default function (in: Input): Output {
     })
 
     return {
-        state: {
-            ...state,
-            local.symbols: bound.table,
-            local.captures: captures
-        },
+        state: { ...state, local.symbols: bound.table, local.captures: captures },
         symbol: bound.id
     }
 }

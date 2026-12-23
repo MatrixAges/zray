@@ -29,71 +29,26 @@ import { closeLabeledLoop, failStarter, fresh, range } from "./util"
 
 import type { State } from "./model"
 
-export type Input = {
-    state: State,
-    sl_id: u32,
-    hf_id: u32
-}
+export type Input = { state: State, sl_id: u32, hf_id: u32 }
 
 export type Output = State
 
 export default function (in: Input): Output {
-    const n_st = fresh({
-        state: in.state,
-        prefix: var_prefix
-    })
-
-    const n_p = fresh({
-        state: n_st.state,
-        prefix: var_prefix
-    })
-
-    const n_lp = fresh({
-        state: n_p.state,
-        prefix: loop_prefix
-    })
-
-    const n_c = fresh({
-        state: n_lp.state,
-        prefix: var_prefix
-    })
+    const n_st = fresh({ state: in.state, prefix: var_prefix })
+    const n_p = fresh({ state: n_st.state, prefix: var_prefix })
+    const n_lp = fresh({ state: n_p.state, prefix: loop_prefix })
+    const n_c = fresh({ state: n_lp.state, prefix: var_prefix })
 
     const st0 = n_c.state
 
-    const usize_t = primitive({
-        state: st0.context,
-        value: P.Usize
-    })
+    const usize_t = primitive({ state: st0.context, value: P.Usize })
+    const st_id = identifier({ state: usize_t.state, name: n_st.name })
+    const p_id = identifier({ state: st_id.state, name: n_p.name })
+    const c_id = identifier({ state: p_id.state, name: n_c.name })
 
-    const st_id = identifier({
-        state: usize_t.state,
-        name: n_st.name
-    })
-
-    const p_id = identifier({
-        state: st_id.state,
-        name: n_p.name
-    })
-
-    const c_id = identifier({
-        state: p_id.state,
-        name: n_c.name
-    })
-
-    const true_lit = boolean({
-        state: c_id.state,
-        value: true
-    })
-
-    const zero = integer({
-        state: true_lit.state,
-        value: 0
-    })
-
-    const one = integer({
-        state: zero.state,
-        value: 1
-    })
+    const true_lit = boolean({ state: c_id.state, value: true })
+    const zero = integer({ state: true_lit.state, value: 0 })
+    const one = integer({ state: zero.state, value: 1 })
 
     const void_val = unit(one.state)
 
@@ -103,11 +58,7 @@ export default function (in: Input): Output {
         index: st0.source.pos
     })
 
-    const preds = numberScanPredicates({
-        state: ch0.state,
-        ch0: ch0.id,
-        c: c_id.id
-    })
+    const preds = numberScanPredicates({ state: ch0.state, ch0: ch0.id, c: c_id.id })
 
     const len = field({
         state: preds.state,
@@ -115,11 +66,7 @@ export default function (in: Input): Output {
         name: len_name.bytes
     })
 
-    const iter = range({
-        state: len.state,
-        start: zero.id,
-        end: len.id
-    })
+    const iter = range({ state: len.state, start: zero.id, end: len.id })
 
     const at_eof = binary({
         state: iter.state,
@@ -178,10 +125,7 @@ export default function (in: Input): Output {
     })
 
     const s_eof = branch({
-        scope: {
-            ...eof_sc,
-            state: eof_brk.state
-        },
+        scope: { ...eof_sc, state: eof_brk.state },
         condition: at_eof.id
     })
 
@@ -202,18 +146,11 @@ export default function (in: Input): Output {
     })
 
     const s_fe = branch({
-        scope: {
-            ...fe_sc,
-            state: fe_set
-        },
+        scope: { ...fe_sc, state: fe_set },
         condition: preds.is_float_or_exp
     })
 
-    const s_adv = assignment({
-        state: s_fe,
-        target: p_id.id,
-        value: p_plus1.id
-    })
+    const s_adv = assignment({ state: s_fe, target: p_id.id, value: p_plus1.id })
 
     const ok_cl = close(s_adv)
 
@@ -225,10 +162,7 @@ export default function (in: Input): Output {
     })
 
     const s_chk = elseBranch({
-        scope: {
-            ...ok_sc,
-            state: no_brk.state
-        },
+        scope: { ...ok_sc, state: no_brk.state },
         condition: preds.is_continue,
         yes_first: ok_cl.first,
         yes_count: ok_cl.count
@@ -241,14 +175,8 @@ export default function (in: Input): Output {
             statements: s_chk,
             breaks: no_brk.columns
         },
-        outer: {
-            parent_tags: outer.parent_tags,
-            parent_offsets: outer.parent_offsets
-        },
-        lp_sc: {
-            parent_tags: lp_sc.parent_tags,
-            parent_offsets: lp_sc.parent_offsets
-        },
+        outer: { parent_tags: outer.parent_tags, parent_offsets: outer.parent_offsets },
+        lp_sc: { parent_tags: lp_sc.parent_tags, parent_offsets: lp_sc.parent_offsets },
         label: n_lp.name,
         iterable: iter.id
     })
@@ -259,26 +187,16 @@ export default function (in: Input): Output {
         value: p_id.id
     })
 
-    const set_sl = assignment({
-        state: set_pos,
-        target: in.sl_id,
-        value: raw_sl.id
-    })
+    const set_sl = assignment({ state: set_pos, target: in.sl_id, value: raw_sl.id })
 
     const num_cl = close(set_sl)
 
-    const bad_fl = failStarter({
-        ...after_lp,
-        statements: num_cl.state
-    })
+    const bad_fl = failStarter({ ...after_lp, statements: num_cl.state })
 
     return {
         ...bad_fl,
         statements: elseBranch({
-            scope: {
-                ...num_sc,
-                state: bad_fl.statements
-            },
+            scope: { ...num_sc, state: bad_fl.statements },
             condition: preds.is_start,
             yes_first: num_cl.first,
             yes_count: num_cl.count

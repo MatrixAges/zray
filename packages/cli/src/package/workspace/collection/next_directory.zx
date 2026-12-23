@@ -2,16 +2,11 @@ import queue from "./queue"
 
 import type { Directories as Output } from "./model"
 
-export type Input = Output & {
-    children: string[]
-}
+export type Input = Output & { children: string[] }
 
 export default function (in: Input): Output {
     return {
         ...in.omit("children"),
-        pending: queue({
-            stack: in.pending.pop().value,
-            children: in.children
-        })
+        pending: queue({ stack: in.pending.pop().value, children: in.children })
     }
 }

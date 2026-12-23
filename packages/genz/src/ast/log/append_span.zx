@@ -5,10 +5,7 @@ import replaySpan from "./replay_span"
 import type { SpanPublication } from "ast_rows"
 import type { AstLog } from "./model"
 
-export type Input = {
-    log: AstLog,
-    span: SpanPublication
-}
+export type Input = { log: AstLog, span: SpanPublication }
 
 export type Output = AstLog
 
@@ -17,22 +14,11 @@ export default function (in: Input): Output {
 
     const delta: u32 = integers.narrow(span.count)
 
-    const next_state = replaySpan({
-        state: log.state,
-        span
-    })
+    const next_state = replaySpan({ state: log.state, span })
 
     if (span.declarations) {
-        return {
-            ...log,
-            state: next_state,
-            decl_count: log.decl_count + delta
-        }
+        return { ...log, state: next_state, decl_count: log.decl_count + delta }
     }
 
-    return {
-        ...log,
-        state: next_state,
-        stmt_count: log.stmt_count + delta
-    }
+    return { ...log, state: next_state, stmt_count: log.stmt_count + delta }
 }

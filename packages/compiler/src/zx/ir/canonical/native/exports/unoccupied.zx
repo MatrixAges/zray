@@ -2,11 +2,7 @@ import key from "core/native_module_table/key"
 
 import type { Modules } from "core/native_module_table/model"
 
-export type Input = {
-    modules: Modules,
-    owner: string,
-    name: string
-}
+export type Input = { modules: Modules, owner: string, name: string }
 
 export type Output = bool
 
@@ -21,10 +17,10 @@ export default function (in: Input): Output {
         while: current =>
             current.valid && current.index < current.modules.specifiers.length,
         next: current => {
-            if (key({
-                modules: current.modules,
-                index: current.index
-            }) == current.owner) {
+            if (
+                key({ modules: current.modules, index: current.index }) ==
+                    current.owner
+            ) {
                 const duplicate = loop({
                     names: current.modules.type_names[current.index],
                     name: current.name,

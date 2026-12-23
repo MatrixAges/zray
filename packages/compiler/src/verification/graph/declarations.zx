@@ -3,11 +3,7 @@ import strings from "std:string"
 
 import type { Table } from "./workflow"
 
-export type Input = {
-    table: Table,
-    first: u64,
-    end: u64
-}
+export type Input = { table: Table, first: u64, end: u64 }
 
 export type Output = string
 
@@ -16,10 +12,7 @@ export default function (in: Input): Output {
 
     const lines: string[] = []
 
-    const collected = loop({
-        index: in.first,
-        lines
-    }, {
+    const collected = loop({ index: in.first, lines }, {
         while: state => state.index < in.end,
         next: state => {
             const name = names[state.index]

@@ -3,11 +3,7 @@ import find from "./find"
 
 import type { Token } from "../model"
 
-export type Input = {
-    tokens: Token[],
-    start: u64,
-    count: u64
-}
+export type Input = { tokens: Token[], start: u64, count: u64 }
 
 export type Output = Token[]
 
@@ -16,10 +12,7 @@ export default function (in: Input): Output {
         return in.tokens
     }
 
-    const first = find({
-        tokens: in.tokens,
-        offset: in.start
-    })
+    const first = find({ tokens: in.tokens, offset: in.start })
 
     if (first.is_null) {
         return in.tokens
@@ -27,9 +20,7 @@ export default function (in: Input): Output {
 
     const limit = in.tokens.length
 
-    const index = loop({
-        index: first
-    }, {
+    const index = loop({ index: first }, {
         while: state => state.index < limit &&
             (
                 in.tokens[state.index].comment ||
@@ -45,10 +36,7 @@ export default function (in: Input): Output {
         return in.tokens
     }
 
-    return loop({
-        tokens: in.tokens,
-        done: false
-    }, {
+    return loop({ tokens: in.tokens, done: false }, {
         while: state => !state.done,
         next: state => {
             state.tokens[index] = {

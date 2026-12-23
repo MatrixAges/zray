@@ -10,24 +10,15 @@ import {
 
 import type { ParsedAst } from "../model"
 
-export type Input = {
-    ast: ParsedAst,
-    root_id: u32
-}
+export type Input = { ast: ParsedAst, root_id: u32 }
 
-export type Output = {
-    min: u64,
-    max: u64
-}
+export type Output = { min: u64, max: u64 }
 
 export default function nodeLenBounds(in: Input): Output {
     const ast = in.ast
     const empty_vals: Output[] = []
 
-    const res = loop({
-        work: [{ nid: in.root_id, expanded: false }],
-        vals: empty_vals
-    }, {
+    const res = loop({ work: [{ nid: in.root_id, expanded: false }], vals: empty_vals }, {
         while: s => s.work.is_not_empty,
         next: s => {
             const top = s.work[s.work.length - 1]
@@ -43,12 +34,10 @@ export default function nodeLenBounds(in: Input): Output {
                     s.vals = s.vals.push({ min: 1, max: 1 }).value
                 } else if (kind == ast_repeat) {
                     s.work = s.work.push({ nid: top.nid, expanded: true }).value
-                    s.work = s.work.push(
-                        {
-                            nid: ast.node_a[top.nid],
-                            expanded: false
-                        }
-                    ).value
+                    s.work = s.work.push({
+                        nid: ast.node_a[top.nid],
+                        expanded: false
+                    }).value
                 } else {
                     const start = ast.node_a[top.nid]
                     const len = ast.node_b[top.nid]
@@ -58,12 +47,10 @@ export default function nodeLenBounds(in: Input): Output {
                         while: w => w.rem.is_positive,
                         next: w => {
                             w.rem -= 1
-                            w.st = w.st.push(
-                                {
-                                    nid: ast.children[start + w.rem],
-                                    expanded: false
-                                }
-                            ).value
+                            w.st = w.st.push({
+                                nid: ast.children[start + w.rem],
+                                expanded: false
+                            }).value
                         },
                         return: w => w.st
                     })
@@ -131,12 +118,7 @@ export default function nodeLenBounds(in: Input): Output {
                         }
                     })
 
-                    s.vals = acc.vals.push(
-                        {
-                            min: acc.min_v,
-                            max: acc.max_v
-                        }
-                    ).value
+                    s.vals = acc.vals.push({ min: acc.min_v, max: acc.max_v }).value
                 }
             }
         }

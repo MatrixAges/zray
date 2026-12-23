@@ -3,10 +3,7 @@ import memory from "memory"
 
 import type { Aliases } from "./model"
 
-export type Input = {
-    aliases: Aliases,
-    name: string
-}
+export type Input = { aliases: Aliases, name: string }
 
 export type Output = u32?
 
@@ -15,27 +12,15 @@ export default function (in: Input): Output {
 
     const id: u32? = null
 
-    return loop({
-        end: aliases.count,
-        id
-    }, {
+    return loop({ end: aliases.count, id }, {
         while: state => state.id.is_null && state.end.is_not_zero,
         next: state => {
             state.end -= 1
 
             if (
-                (
-                    memory.readTextColumn(
-                        aliases.names,
-                        state.end,
-                        false
-                    ).or_empty
-                ) == name
+                (memory.readTextColumn(aliases.names, state.end, false).or_empty) == name
             ) {
-                state.id = readU32({
-                    ...aliases.ids,
-                    row: state.end
-                })
+                state.id = readU32({ ...aliases.ids, row: state.end })
             }
         },
         return: state => state.id

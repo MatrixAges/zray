@@ -19,10 +19,7 @@ export type Input = {
     outer_locals: string[]
 }
 
-export type Output = {
-    captures: string[],
-    captures_in: bool
-}
+export type Output = { captures: string[], captures_in: bool }
 
 export default function (in: Input): Output {
     const empty_s: string[] = []
@@ -70,11 +67,13 @@ export default function (in: Input): Output {
                             )
                         ).value
                     } else {
-                        st.inner = copy(st.inner).concat(patternShadows({
-                            source: in.source,
-                            blocks: in.program.blocks,
-                            stmt: s
-                        })).value
+                        st.inner = copy(st.inner).concat(
+                            patternShadows({
+                                source: in.source,
+                                blocks: in.program.blocks,
+                                stmt: s
+                            })
+                        ).value
                     }
                 } else if (item.kind == WorkKind.BlockStmt) {
                     const si_opt: u64? = item.index
@@ -92,11 +91,7 @@ export default function (in: Input): Output {
 
                     if (node.kind == ExprKind.Identifier) {
                         const nm =
-                            encoding.sliceBytes(
-                                in.source,
-                                node.span.start,
-                                node.span.end
-                            )
+                            encoding.sliceBytes(in.source, node.span.start, node.span.end)
 
                         if (in.outer_locals.includes(nm) && !st.inner.includes(nm)) {
                             if (nm == "in") {
@@ -108,11 +103,10 @@ export default function (in: Input): Output {
                     } else if (node.kind == ExprKind.Field) {
                         st.work = pushExpr(st.work, node.first, in_branch)
                     } else if (node.kind == ExprKind.Call) {
-                        st.work = stepCall(st.work, {
-                            program: in.program,
-                            node,
-                            in_branch
-                        })
+                        st.work = stepCall(
+                            st.work,
+                            { program: in.program, node, in_branch }
+                        )
                     } else if (node.kind == ExprKind.Lambda) {
                         st.work = copy(st.work).push({
                             kind: WorkKind.PopShadows,
@@ -122,10 +116,7 @@ export default function (in: Input): Output {
                             mark: st.inner.length
                         }).value
 
-                        st.inner = loop({
-                            pos: 0,
-                            sh: copy(st.inner)
-                        }, {
+                        st.inner = loop({ pos: 0, sh: copy(st.inner) }, {
                             while: c => c.pos < node.count,
                             next: c => {
                                 const p_idx: u64 =
@@ -158,11 +149,7 @@ export default function (in: Input): Output {
                     } else if (node.kind == ExprKind.Conditional) {
                         st.work = pushExpr(
                             pushExpr(
-                                pushExpr(
-                                    st.work,
-                                    node.third,
-                                    true
-                                ),
+                                pushExpr(st.work, node.third, true),
                                 node.second,
                                 true
                             ),
@@ -170,11 +157,10 @@ export default function (in: Input): Output {
                             in_branch
                         )
                     } else if (node.kind == ExprKind.Match) {
-                        st.work = pushMatchExpr(st.work, {
-                            program: in.program,
-                            node,
-                            in_branch
-                        })
+                        st.work = pushMatchExpr(
+                            st.work,
+                            { program: in.program, node, in_branch }
+                        )
                     } else {
                         st.work = pushExprChildren({
                             work: st.work,
@@ -186,25 +172,15 @@ export default function (in: Input): Output {
                 }
             }
         },
-        return: st => ({
-            captures: st.captures,
-            captures_in: st.captures_in
-        })
+        return: st => ({ captures: st.captures, captures_in: st.captures_in })
     })
 }
 
 function stepCall(
     work: WorkItem[],
-    req: {
-        program: Program,
-        node: ExprNode,
-        in_branch: bool
-    }
+    req: { program: Program, node: ExprNode, in_branch: bool }
 ): WorkItem[] {
-    const w1 = loop({
-        rem: req.node.count,
-        items: copy(work)
-    }, {
+    const w1 = loop({ rem: req.node.count, items: copy(work) }, {
         while: cur => cur.rem.is_positive,
         next: cur => {
             const pos = cur.rem - 1
@@ -237,21 +213,14 @@ function pushExpr(work: WorkItem[], index: u64, in_branch: bool): WorkItem[] {
 
 function pushMatchExpr(
     work: WorkItem[],
-    req: {
-        program: Program,
-        node: ExprNode,
-        in_branch: bool
-    }
+    req: { program: Program, node: ExprNode, in_branch: bool }
 ): WorkItem[] {
     const with_fb = match {
         req.node.second.is_not_zero => pushExpr(work, req.node.second - 1, true),
         _ => copy(work)
     }
 
-    const with_arms = loop({
-        rem: req.node.count,
-        items: with_fb
-    }, {
+    const with_arms = loop({ rem: req.node.count, items: with_fb }, {
         while: cur => cur.rem.is_positive,
         next: cur => {
             const pos = cur.rem - 1

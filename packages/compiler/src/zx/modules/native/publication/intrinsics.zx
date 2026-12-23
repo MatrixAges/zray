@@ -4,11 +4,7 @@ import { state as lookupState } from "@/zx/modules/intrinsic"
 
 import type { Output as Binding } from "./binding"
 
-export type Input = {
-    specifier: string,
-    intrinsics: string[],
-    existing: Binding[]
-}
+export type Input = { specifier: string, intrinsics: string[], existing: Binding[] }
 
 export type Output = Binding[]
 
@@ -19,17 +15,11 @@ export default function (in: Input): Output {
         return in.existing
     }
 
-    return loop({
-        index: 0,
-        members: copy(in.existing)
-    }, {
+    return loop({ index: 0, members: copy(in.existing) }, {
         while: state => state.index < intrinsics.length,
         next: state => {
             const name = intrinsics[state.index]
-            const op = lookupState({
-                specifier,
-                name
-            })
+            const op = lookupState({ specifier, name })
 
             if (op.is_not_null) {
                 state.members = state.members.push({

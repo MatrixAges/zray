@@ -18,19 +18,13 @@ export type Input = {
     other: u32[]
 }
 
-export type Output = {
-    slots: u32[],
-    found: bool
-}
+export type Output = { slots: u32[], found: bool }
 
 export default function (in: Input): Output {
     const empty: u32[] = []
     const slots = grow(empty)
 
-    const first = slot([
-        slots,
-        in.start
-    ])
+    const first = slot([slots, in.start])
 
     const stack: u32[] = [in.start]
     const target = in.target
@@ -56,20 +50,14 @@ export default function (in: Input): Output {
                 if (target.is_not_null && child == target) {
                     state.found = true
                 } else {
-                    const index = slot([
-                        state.slots,
-                        child
-                    ])
+                    const index = slot([state.slots, child])
 
                     if (state.slots[index] == max_u32) {
                         const full = state.count * load_factor == state.slots.length
 
                         if (full) {
                             state.slots = grow(state.slots)
-                            const grown_index = slot([
-                                state.slots,
-                                child
-                            ])
+                            const grown_index = slot([state.slots, child])
 
                             state.slots[grown_index] = child
                         } else {
@@ -96,10 +84,7 @@ export default function (in: Input): Output {
 
                 if (product && in.other.is_not_empty) {
                     state.found =
-                        in.other[slot([
-                            in.other,
-                            id
-                        ])] == id
+                        in.other[slot([in.other, id])] == id
                 }
 
                 const product_children = product && in.types.second[row].is_not_zero
@@ -118,11 +103,7 @@ export default function (in: Input): Output {
                         state.next = 0
                         state.end = 2
                     } else {
-                        const range = children({
-                            types: in.types,
-                            row,
-                            form
-                        })
+                        const range = children({ types: in.types, row, form })
 
                         state.items = range.items
                         state.next = range.first

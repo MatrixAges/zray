@@ -2,10 +2,7 @@ import bytes from "std:bytes"
 import encoding from "std:encoding"
 import strings from "std:string"
 
-export type Input = {
-    text: string,
-    parts: u8[][]
-}
+export type Input = { text: string, parts: u8[][] }
 
 export type Output = u8[][]
 
@@ -13,11 +10,7 @@ export default function (in: Input): Output {
     const raw = in.text.bytes
     const initial = in.parts.push("\"").value
 
-    const scanned = loop({
-        index: 0,
-        written: 0,
-        parts: initial
-    }, {
+    const scanned = loop({ index: 0, written: 0, parts: initial }, {
         while: state => state.index < raw.length,
         next: state => {
             const index = state.index
@@ -52,10 +45,7 @@ export default function (in: Input): Output {
 
                 const hex = encoding.encodeHex(bytes.readU8s(raw, index, index + 1))
 
-                const sequence = strings.join("", [
-                    "\\u00",
-                    hex
-                ])
+                const sequence = strings.join("", ["\\u00", hex])
 
                 state.parts = state.parts.push(sequence.bytes).value
                 state.written = index + 1
@@ -63,10 +53,7 @@ export default function (in: Input): Output {
 
             state.index += 1
         },
-        return: state => ({
-            written: state.written,
-            parts: state.parts
-        })
+        return: state => ({ written: state.written, parts: state.parts })
     })
 
     if (scanned.written == raw.length) {
@@ -75,7 +62,5 @@ export default function (in: Input): Output {
 
     const tail = encoding.sliceBytes(in.text, scanned.written, raw.length)
 
-    return scanned.parts.push(tail.bytes).value.push(
-        "\""
-    ).value
+    return scanned.parts.push(tail.bytes).value.push("\"").value
 }

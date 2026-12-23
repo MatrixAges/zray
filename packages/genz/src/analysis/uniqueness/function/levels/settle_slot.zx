@@ -37,18 +37,10 @@ export type Output = {
 export default function (in: Input): Output {
     const before = queryTracked({
         context: in.context,
-        state: {
-            known: in.known,
-            carried: in.carried,
-            reads: in.reads
-        },
+        state: { known: in.known, carried: in.carried, reads: in.reads },
         slot_deps: in.slot_deps,
         frames: in.frames,
-        request: {
-            node: in.repetition.initial,
-            slot: in.slot,
-            raw: false
-        }
+        request: { node: in.repetition.initial, slot: in.slot, raw: false }
     })
 
     const before_value = before.value
@@ -61,15 +53,9 @@ export default function (in: Input): Output {
         value: before_value
     })
 
-    const after_start = meet({
-        left: in.previous,
-        right: start
-    })
+    const after_start = meet({ left: in.previous, right: start })
 
-    const self_bit = carriedBit({
-        owner: in.repetition.owner,
-        slot: in.slot
-    })
+    const self_bit = carriedBit({ owner: in.repetition.owner, slot: in.slot })
 
     if (!in.first && after_start == Knowledge.Deferred) {
         return {
@@ -85,24 +71,13 @@ export default function (in: Input): Output {
 
     const body = queryTracked({
         context: in.context,
-        state: {
-            known: before.known,
-            carried: in.carried,
-            reads: before.reads
-        },
+        state: { known: before.known, carried: in.carried, reads: before.reads },
         slot_deps: before.slot_deps,
         frames: before.frames,
-        request: {
-            node: in.repetition.body,
-            slot: in.slot,
-            raw: false
-        }
+        request: { node: in.repetition.body, slot: in.slot, raw: false }
     })
 
-    const next = meet({
-        left: after_start,
-        right: body.value
-    })
+    const next = meet({ left: after_start, right: body.value })
 
     const zero_mask: u64 = 0
 

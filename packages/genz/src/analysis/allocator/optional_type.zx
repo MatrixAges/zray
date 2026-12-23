@@ -4,24 +4,14 @@ import { allocator_type_name, memory_name } from "../functions/signature"
 
 import type { State } from "../../ast/context"
 
-export type Input = {
-    state: State,
-    types: u32[]
-}
+export type Input = { state: State, types: u32[] }
 
-export type Output = {
-    state: State,
-    types: u32[],
-    id: u32
-}
+export type Output = { state: State, types: u32[], id: u32 }
 
 export default function (in: Input): Output {
     const allocator = standard({
         state: in.state,
-        path: [
-            memory_name,
-            allocator_type_name
-        ]
+        path: [memory_name, allocator_type_name]
     })
 
     const type_node = optional({

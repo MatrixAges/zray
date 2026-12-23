@@ -39,10 +39,7 @@ export default function (in: Input): Output {
                 const via = alias.via
                 const path_bytes = path.bytes
 
-                const found = loop({
-                    idx: 0,
-                    matched: state.paths.length
-                }, {
+                const found = loop({ idx: 0, matched: state.paths.length }, {
                     while: scan => scan.matched == state.paths.length &&
                         scan.idx < state.paths.length,
                     next: scan => {
@@ -56,9 +53,7 @@ export default function (in: Input): Output {
                             _ => false,
                         }
 
-                        if (
-                            bytes.equals(prev_path, path_bytes) && same_via
-                        ) {
+                        if (bytes.equals(prev_path, path_bytes) && same_via) {
                             scan.matched = scan.idx
                         } else {
                             scan.idx += 1
@@ -93,11 +88,7 @@ export default function (in: Input): Output {
     const empty_name: u8[]? = null
     const shard_names: u8[]?[] = []
 
-    const pass2 = loop({
-        group: 0,
-        preamble,
-        shard_names
-    }, {
+    const pass2 = loop({ group: 0, preamble, shard_names }, {
         while: state => state.group < pass1.paths.length,
         next: state => {
             if (pass1.counts[state.group] >= 2) {
@@ -129,10 +120,7 @@ export default function (in: Input): Output {
 
     const rewritten: Alias[] = []
 
-    const pass3 = loop({
-        row: 0,
-        rewritten
-    }, {
+    const pass3 = loop({ row: 0, rewritten }, {
         while: state => state.row < in.length,
         next: state => {
             const alias = in[state.row]

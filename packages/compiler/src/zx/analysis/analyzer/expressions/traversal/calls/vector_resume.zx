@@ -14,10 +14,7 @@ import type { Span } from "@/zx/frontend/lexer"
 import type { Result } from "../../model"
 import type { Work } from "../model"
 
-export type Input = {
-    work: Work,
-    action: Action
-}
+export type Input = { work: Work, action: Action }
 
 export type Output = Work
 
@@ -28,10 +25,7 @@ export default function (in: Input): Output {
     const node = work.source.tree.nodes[frame.node]
     const actual = work.state.local.expressions.types[work.value]
 
-    const tables = {
-        base: work.state.types.context.base,
-        delta: work.state.types.delta
-    }
+    const tables = { base: work.state.types.context.base, delta: work.state.types.delta }
 
     const target = row({tables, id: frame.type_id})
     const argument = row({tables, id: actual})
@@ -124,19 +118,12 @@ function splat(arg: {
 
     const result = append({
         table: state.local.expressions,
-        metadata: {
-            type_id,
-            span_start: span.start,
-            span_end: span.end
-        },
+        metadata: { type_id, span_start: span.start, span_end: span.end },
         operator: UnaryOperator.VecSplat,
         operand
     })
 
-    return {
-        state: {...state, local.expressions: result.table},
-        value: result.id
-    }
+    return { state: { ...state, local.expressions: result.table }, value: result.id }
 }
 
 function compare(arg: {

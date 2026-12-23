@@ -39,11 +39,7 @@ export default function (in: Input): Output {
     const br_nn = branch({
         scope: {
             ...sc_nn,
-            state: evaluate({
-                state: sc_nn.state,
-                value: in.set_opt,
-                discard: false
-            })
+            state: evaluate({ state: sc_nn.state, value: in.set_opt, discard: false })
         },
         condition: in.val_ne
     })
@@ -64,17 +60,7 @@ export default function (in: Input): Output {
         yes_count: opt_yes.count
     })
 
-    const after_rec = evaluate({
-        state: br_opt,
-        value: in.umo_rec,
-        discard: false
-    })
+    const after_rec = evaluate({ state: br_opt, value: in.umo_rec, discard: false })
 
-    return branch({
-        scope: {
-            ...sc_lt,
-            state: after_rec
-        },
-        condition: in.ct_lt
-    })
+    return branch({ scope: { ...sc_lt, state: after_rec }, condition: in.ct_lt })
 }

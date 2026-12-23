@@ -2,36 +2,20 @@ import hash from "./hash"
 
 import type { Cache } from "./model"
 
-export type Input = {
-    cache: Cache,
-    left: u64,
-    right: u64
-}
+export type Input = { cache: Cache, left: u64, right: u64 }
 
-export type Output = {
-    found: bool,
-    slot: u64,
-    value: u64
-}
+export type Output = { found: bool, slot: u64, value: u64 }
 
 export default function (in: Input): Output {
     if (in.cache.slots.is_empty) {
-        return {
-            found: false,
-            slot: 0,
-            value: 0
-        }
+        return { found: false, slot: 0, value: 0 }
     }
 
     const result = loop({
         cache: in.cache,
         left: in.left,
         right: in.right,
-        slot: hash({
-            left: in.left,
-            right: in.right,
-            capacity: in.cache.slots.length
-        }),
+        slot: hash({ left: in.left, right: in.right, capacity: in.cache.slots.length }),
         found: false,
         value: 0,
         active: true
@@ -58,9 +42,5 @@ export default function (in: Input): Output {
         }
     })
 
-    return {
-        found: result.found,
-        slot: result.slot,
-        value: result.value
-    }
+    return { found: result.found, slot: result.slot, value: result.value }
 }

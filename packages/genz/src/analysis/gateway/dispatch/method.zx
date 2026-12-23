@@ -11,10 +11,7 @@ export default function (in: Input): Output {
     const method = route.method
 
     if (method.is_null) {
-        return {
-            ...in.group,
-            state.invalid_route: true
-        }
+        return { ...in.group, state.invalid_route: true }
     }
 
     const name = text({
@@ -31,10 +28,7 @@ export default function (in: Input): Output {
     })
 
     const called = service({
-        state: {
-            ...in.group.state,
-            context: condition.state
-        },
+        state: { ...in.group.state, context: condition.state },
         index: route.service,
         timeout_ms: route.timeout_ms
     })
@@ -49,10 +43,7 @@ export default function (in: Input): Output {
             statements: branch({
                 scope: {
                     ...scope,
-                    state: result({
-                        state: scope.state,
-                        value: called.id
-                    })
+                    state: result({ state: scope.state, value: called.id })
                 },
                 condition: condition.id
             })

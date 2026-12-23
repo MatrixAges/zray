@@ -248,10 +248,7 @@ class ZxcBuiltInEnforcementProofTests(unittest.TestCase):
             root = Path(td)
             f = root / "dirty.zx"
             f.write_text(
-                "export type Input = {\n"
-                "    opt?: u64,\n"
-                "    xs: u64[]\n"
-                "}\n"
+                "export type Input = { opt?: u64, xs: u64[] }\n"
                 "\n"
                 "export type Output = bool\n"
                 "\n"
@@ -328,10 +325,7 @@ class ZxcBuiltInEnforcementProofTests(unittest.TestCase):
             root = Path(td)
             clean = root / "clean.zx"
             clean.write_text(
-                "export type Input = {\n"
-                "    opt?: u64,\n"
-                "    xs: u64[]\n"
-                "}\n"
+                "export type Input = { opt?: u64, xs: u64[] }\n"
                 "\n"
                 "export type Output = bool\n"
                 "\n"
@@ -365,10 +359,7 @@ class ZxcBuiltInEnforcementProofTests(unittest.TestCase):
             root = Path(td)
             f = root / "pair_idx.zx"
             f.write_text(
-                "export type Input = {\n"
-                "    pair: [u64, u64],\n"
-                "    flag: bool\n"
-                "}\n"
+                "export type Input = { pair: [u64, u64], flag: bool }\n"
                 "\n"
                 "export type Output = u64\n"
                 "\n"

@@ -4,10 +4,7 @@ import { line_end, list_item } from "./const"
 import { quote } from "./json"
 import section from "./section"
 
-export type Input = {
-    key: string,
-    values: string[]
-}
+export type Input = { key: string, values: string[] }
 
 export type Output = string
 
@@ -20,10 +17,7 @@ export default function (in: Input): Output {
 
     const initial: string[] = [section(key)]
 
-    const parts = loop({
-        index: 0,
-        out: initial
-    }, {
+    const parts = loop({ index: 0, out: initial }, {
         while: state => state.index < values.length,
         next: state => {
             const line = `${list_item}${quote(values[state.index])}${line_end}`

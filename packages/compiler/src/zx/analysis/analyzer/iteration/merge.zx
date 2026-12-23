@@ -3,34 +3,20 @@ import integers from "std:integer"
 import type { Expressions } from "core/expression_table/model"
 import type { Captures } from "../collections/model"
 
-export type Input = {
-    expressions: Expressions,
-    shared: Captures,
-    captures: Captures
-}
+export type Input = { expressions: Expressions, shared: Captures, captures: Captures }
 
-export type Output = {
-    shared: Captures,
-    indices: u32[]
-}
+export type Output = { shared: Captures, indices: u32[] }
 
 export default function (in: Input): Output {
     const indices: u32[] = []
 
-    return loop({
-        shared: in.shared,
-        indices,
-        index: 0
-    }, {
+    return loop({ shared: in.shared, indices, index: 0 }, {
         while: current => current.index < in.captures.sources.length,
         next: current => {
             const symbol = in.captures.sources[current.index]
             const value = in.captures.values[current.index]
             const type_id = in.expressions.types[value]
-            const index_initial = {
-                index: 0,
-                found: false
-            }
+            const index_initial = { index: 0, found: false }
 
             const index_scope = {
                 shared: current.shared,

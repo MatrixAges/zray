@@ -29,21 +29,13 @@ export default function (in: Input): Output {
 
     const empty: u64[] = []
 
-    return loop({
-        row: prefix,
-        first: prefix.is_zero ? 0 : prefix - 1,
-        tail: empty
-    }, {
+    return loop({ row: prefix, first: prefix.is_zero ? 0 : prefix - 1, tail: empty }, {
         while: state => state.row < current.count,
         next: state => {
             const row = state.row
             const path = (memory.readTextColumn(current.paths, row, false).or_empty)
 
-            state.first = start({
-                prior,
-                first: state.first,
-                path
-            })
+            state.first = start({ prior, first: state.first, path })
 
             const index = state.first
             const position = match {

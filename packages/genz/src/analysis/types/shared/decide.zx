@@ -40,11 +40,7 @@ export default function (in: Input): Output {
 
     const inline_list = request.mode == Mode.View &&
         object_list &&
-        hasInlineList({
-            keys: in.source.keys,
-            index,
-            child: first
-        })
+        hasInlineList({ keys: in.source.keys, index, child: first })
 
     const decision: Decision = {
         dependency: null,
@@ -73,10 +69,7 @@ export default function (in: Input): Output {
         )
 
         if (condition) {
-            return {
-                ...decision,
-                action: Action.Abi
-            }
+            return { ...decision, action: Action.Abi }
         }
 
         if (target == Kind.Map) {
@@ -91,34 +84,22 @@ export default function (in: Input): Output {
         }
     } else if (request.mode == Mode.State) {
         if (target != Kind.Optional && selected) {
-            return {
-                ...decision,
-                action: Action.StateName
-            }
+            return { ...decision, action: Action.StateName }
         }
     } else {
         const valid_selected =
             selected && (target == Kind.Object || target == Kind.Tuple)
 
         if (valid_selected) {
-            return {
-                ...decision,
-                action: Action.ViewName
-            }
+            return { ...decision, action: Action.ViewName }
         }
 
         if (target == Kind.Optional) {
             if (in.source.borrowed[index]) {
-                return {
-                    ...decision,
-                    action: Action.ViewName
-                }
+                return { ...decision, action: Action.ViewName }
             }
 
-            const view_request: Request = {
-                id: first,
-                mode: Mode.View
-            }
+            const view_request: Request = { id: first, mode: Mode.View }
 
             const view = lookup({
                 source: in.source,
@@ -128,16 +109,10 @@ export default function (in: Input): Output {
             })
 
             if (!view.found) {
-                return {
-                    ...decision,
-                    dependency: view_request
-                }
+                return { ...decision, dependency: view_request }
             }
 
-            const state_request: Request = {
-                id: first,
-                mode: Mode.State
-            }
+            const state_request: Request = { id: first, mode: Mode.State }
 
             const state = lookup({
                 source: in.source,
@@ -147,18 +122,11 @@ export default function (in: Input): Output {
             })
 
             if (!state.found) {
-                return {
-                    ...decision,
-                    dependency: state_request
-                }
+                return { ...decision, dependency: state_request }
             }
 
             if (view.value != state.value) {
-                return {
-                    ...decision,
-                    action: Action.Optional,
-                    child: view.value
-                }
+                return { ...decision, action: Action.Optional, child: view.value }
             }
         }
     }

@@ -9,10 +9,7 @@ export type Output = u8[]
 export default function (in: Input): Output {
     const parts: u8[][] = [bytes.encodeU64Le(in.length)]
 
-    const collected = loop({
-        index: 0,
-        parts
-    }, {
+    const collected = loop({ index: 0, parts }, {
         while: state => state.index < in.length,
         next: state => {
             state.parts = state.parts.push(encodeValue(in[state.index])).value

@@ -22,19 +22,13 @@ export default function (in: Input): Output {
     }
 
     const opening: Frame[] = [
-        {
-            ...frame,
-            token: Token.IfOpen
-        },
+        { ...frame, token: Token.IfOpen },
         {
             ...frame,
             action: Action.Expression,
             id: tree.branch_condition[row]
         },
-        {
-            ...frame,
-            token: Token.CloseSpace
-        }
+        { ...frame, token: Token.CloseSpace }
     ]
 
     const capture_prefix = match {
@@ -45,19 +39,9 @@ export default function (in: Input): Output {
     const captured = match {
         tree.branch_capture[row].is_null => opening,
         _ => opening.concat([
-            {
-                ...frame,
-                token: capture_prefix
-            },
-            {
-                ...frame,
-                action: Action.Identifier,
-                bytes: ByteSource.BranchCapture
-            },
-            {
-                ...frame,
-                token: Token.CaptureClose
-            }
+            { ...frame, token: capture_prefix },
+            { ...frame, action: Action.Identifier, bytes: ByteSource.BranchCapture },
+            { ...frame, token: Token.CaptureClose }
         ]).value
     }
 
@@ -69,33 +53,17 @@ export default function (in: Input): Output {
     }).value
 
     if (tree.branch_no_len[row].is_zero && tree.branch_error_capture[row].is_null) {
-        return yes.push({
-            ...frame,
-            token: Token.Newline
-        }).value
+        return yes.push({ ...frame, token: Token.Newline }).value
     }
 
-    const alternative = yes.push({
-        ...frame,
-        token: Token.ElseSeparator
-    }).value
+    const alternative = yes.push({ ...frame, token: Token.ElseSeparator }).value
 
     const failed = match {
         tree.branch_error_capture[row].is_null => alternative,
         _ => alternative.concat([
-            {
-                ...frame,
-                token: Token.CaptureOpen
-            },
-            {
-                ...frame,
-                action: Action.Identifier,
-                bytes: ByteSource.BranchErrorCapture
-            },
-            {
-                ...frame,
-                token: Token.CaptureClose
-            }
+            { ...frame, token: Token.CaptureOpen },
+            { ...frame, action: Action.Identifier, bytes: ByteSource.BranchErrorCapture },
+            { ...frame, token: Token.CaptureClose }
         ]).value
     }
 
@@ -106,9 +74,6 @@ export default function (in: Input): Output {
             id: tree.branch_no_start[row],
             count: tree.branch_no_len[row]
         },
-        {
-            ...frame,
-            token: Token.Newline
-        }
+        { ...frame, token: Token.Newline }
     ]).value
 }

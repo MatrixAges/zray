@@ -26,27 +26,17 @@ export default function (in: Input): Output {
     const base_count = origins.base.ids.length
     const count = base_count + origins.delta.ids.length
 
-    const key = in.hash ?? hash([
-        origin,
-        candidate.label
-    ])
+    const key = in.hash ?? hash([origin, candidate.label])
 
     const first: u64 = match {
         count.is_zero => 0,
         index.is_null => 1,
-        _ => link([
-            index,
-            key
-        ]).head
+        _ => link([index, key]).head
     }
 
     const initial_id: u32 = 0
 
-    return loop({
-        entry: first,
-        status: Status.Missing,
-        id: initial_id
-    }, {
+    return loop({ entry: first, status: Status.Missing, id: initial_id }, {
         while: state => state.entry.is_not_zero,
         next: state => {
             const row = state.entry - 1
@@ -69,11 +59,7 @@ export default function (in: Input): Output {
                 }
 
                 if (label == candidate.label) {
-                    const same = equal({
-                        tables,
-                        id,
-                        candidate
-                    })
+                    const same = equal({ tables, id, candidate })
 
                     state.id = id
                     state.status = same ? Status.Found : Status.Conflict
@@ -86,9 +72,6 @@ export default function (in: Input): Output {
                 _ => state.entry + 1
             }
         },
-        return: state => {
-            status: state.status,
-            id: state.id
-        }
+        return: state => { status: state.status, id: state.id }
     })
 }

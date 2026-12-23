@@ -2,18 +2,13 @@
     <Type from="../model" as="Project" />
 
     <Args
-        in={Project.InstalledLoaded.Omit("mapping") & {
-            path: string
-        }}
+        in={Project.InstalledLoaded.Omit("mapping") & { path: string }}
         out={Project.Result}
     />
 
     <Call
         fn="lock_input"
-        in={[
-            $in.registration,
-            $in.path
-        ]}
+        in={[$in.registration, $in.path]}
     />
 
     <Call module="../../manifest/input/observed_file" />
@@ -21,9 +16,7 @@
     <If on={$ctx.observed_file.bytes.is_null}>
         <If on={$ctx.observed_file.error_name == "FileNotFound"}>
             <Return
-                value={{
-                    status: Project.Status.PackagesNotInstalled
-                }}
+                value={{ status: Project.Status.PackagesNotInstalled }}
             />
         </If>
 
@@ -50,10 +43,7 @@
         <Else>
             <Call
                 module="loaded"
-                in={{
-                    ...$in.omit("path"),
-                    mapping: $ctx.decode_mapping.mapping
-                }}
+                in={{ ...$in.omit("path"), mapping: $ctx.decode_mapping.mapping }}
             />
 
             <Return value={$ctx.loaded} />

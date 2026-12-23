@@ -15,10 +15,7 @@ export default function (in: Input): Output {
 
     const parts: u8[][] = []
 
-    const collected = loop({
-        index: 0,
-        parts
-    }, {
+    const collected = loop({ index: 0, parts }, {
         while: state => state.index < count,
         next: state => {
             const index = state.index
@@ -31,12 +28,8 @@ export default function (in: Input): Output {
                 bytes.encodeU64Le(version.mtime_low),
                 bytes.encodeU64Le(version.ctime_low),
                 bytes.encodeU64Le(version.read_low),
-                bytes.encodeU32Le(signedOrder(
-                    version.mtime_high
-                )),
-                bytes.encodeU32Le(signedOrder(
-                    version.ctime_high
-                )),
+                bytes.encodeU32Le(signedOrder(version.mtime_high)),
+                bytes.encodeU32Le(signedOrder(version.ctime_high)),
                 bytes.encodeU32Le(signedOrder(version.read_high)),
                 bytes.encodeU32Le(integers.narrow(path.length)),
                 path.bytes

@@ -28,26 +28,15 @@ import { catchBreak, failIf, fresh } from "./util"
 
 import type { State } from "./model"
 
-export type Input = {
-    state: State,
-    p: u32,
-    buf: u32
-}
+export type Input = { state: State, p: u32, buf: u32 }
 
 export type Output = State
 
 export default function (in: Input): Output {
     const label = in.state.source.label
 
-    const n_cp1 = fresh({
-        state: in.state,
-        prefix: var_prefix
-    })
-
-    const n_cp = fresh({
-        state: n_cp1.state,
-        prefix: var_prefix
-    })
+    const n_cp1 = fresh({ state: in.state, prefix: var_prefix })
+    const n_cp = fresh({ state: n_cp1.state, prefix: var_prefix })
 
     const st0 = n_cp.state
 
@@ -57,35 +46,13 @@ export default function (in: Input): Output {
         name: len_name.bytes
     })
 
-    const one = integer({
-        state: len.state,
-        value: 1
-    })
+    const one = integer({ state: len.state, value: 1 })
+    const five = integer({ state: one.state, value: 5 })
+    const radix = integer({ state: five.state, value: 16 })
 
-    const five = integer({
-        state: one.state,
-        value: 5
-    })
-
-    const radix = integer({
-        state: five.state,
-        value: 16
-    })
-
-    const u16_t = primitive({
-        state: radix.state,
-        value: P.U16
-    })
-
-    const u32_t = primitive({
-        state: u16_t.state,
-        value: P.U32
-    })
-
-    const u8_t = primitive({
-        state: u32_t.state,
-        value: P.U8
-    })
+    const u16_t = primitive({ state: radix.state, value: P.U16 })
+    const u32_t = primitive({ state: u16_t.state, value: P.U32 })
+    const u8_t = primitive({ state: u32_t.state, value: P.U8 })
 
     const p1 = binary({
         state: u8_t.state,
@@ -109,10 +76,7 @@ export default function (in: Input): Output {
     })
 
     const after_eof = failIf({
-        state: {
-            ...st0,
-            context: need5.state
-        },
+        state: { ...st0, context: need5.state },
         condition: need5.id,
         error: err_eof
     })
@@ -126,20 +90,13 @@ export default function (in: Input): Output {
 
     const parse_fn = standardField({
         state: hex1.state,
-        path: [
-            fmt_name,
-            parse_int_name
-        ]
+        path: [fmt_name, parse_int_name]
     })
 
     const parse1_raw = call({
         state: parse_fn.state,
         callee: parse_fn.id,
-        arguments: [
-            u16_t.id,
-            hex1.id,
-            radix.id
-        ],
+        arguments: [u16_t.id, hex1.id, radix.id],
         fallible: false
     })
 
@@ -150,15 +107,8 @@ export default function (in: Input): Output {
         error: err_syntax
     })
 
-    const cp1_id = identifier({
-        state: parse1.state,
-        name: n_cp1.name
-    })
-
-    const cp_id = identifier({
-        state: cp1_id.state,
-        name: n_cp.name
-    })
+    const cp1_id = identifier({ state: parse1.state, name: n_cp1.name })
+    const cp_id = identifier({ state: cp1_id.state, name: n_cp.name })
 
     const b_cp1 = binding({
         state: after_eof.statements,
@@ -167,11 +117,7 @@ export default function (in: Input): Output {
         mutable: false
     })
 
-    const adv5 = assignment({
-        state: b_cp1,
-        target: in.p,
-        value: p5.id
-    })
+    const adv5 = assignment({ state: b_cp1, target: in.p, value: p5.id })
 
     const b_cp = binding({
         state: adv5,
@@ -182,11 +128,7 @@ export default function (in: Input): Output {
     })
 
     const after_surr = stringUnicodeSurrogate({
-        state: {
-            ...after_eof,
-            context: cp_id.state,
-            statements: b_cp
-        },
+        state: { ...after_eof, context: cp_id.state, statements: b_cp },
         p: in.p,
         cp1: cp1_id.id,
         cp: cp_id.id,

@@ -8,10 +8,7 @@
 
         <Call
             fn="cache/current"
-            in={{
-                request: $in.cache,
-                context: $ctx.context.context
-            }}
+            in={{ request: $in.cache, context: $ctx.context.context }}
         />
 
         <Return
@@ -27,39 +24,27 @@
         <If on={$in.merge.is_not_null && $in.installation.is_not_null}>
             <Call
                 fn="body_plan"
-                in={[
-                    $in.facts,
-                    $in.options
-                ]}
+                in={[$in.facts, $in.options]}
             />
 
             <Call module="../publication/plan" />
 
             <Call
                 fn="body_exports_from_merge"
-                in={[
-                    $in.merge,
-                    $ctx.plan.id
-                ]}
+                in={[$in.merge, $ctx.plan.id]}
             />
 
             <Call module="body_exports/publish" />
 
             <If on={$ctx.publish.duplicate.is_not_null}>
                 <Return
-                    value={{
-                        duplicate: $ctx.publish.duplicate,
-                        append: false
-                    }}
+                    value={{ duplicate: $ctx.publish.duplicate, append: false }}
                 />
             </If>
 
             <Call
                 fn="body_install/register_cache"
-                in={[
-                    $in.installation.records.used,
-                    $ctx.plan.publish_artifact
-                ]}
+                in={[$in.installation.records.used, $ctx.plan.publish_artifact]}
             />
 
             <Call
@@ -75,10 +60,7 @@
 
             <Call
                 fn="body_merge"
-                in={[
-                    $in.merge,
-                    $ctx.plan.id
-                ]}
+                in={[$in.merge, $ctx.plan.id]}
             />
 
             <Call fn="../exports/merge" />
@@ -100,8 +82,6 @@
     </If>
 
     <Return
-        value={{
-            append: false
-        }}
+        value={{ append: false }}
     />
 </Module>

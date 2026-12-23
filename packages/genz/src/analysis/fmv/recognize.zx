@@ -80,10 +80,7 @@ export default function (in: Input): Output {
         })
     }
 
-    const match_expr: {
-        expr?: u32,
-        out_sym?: u32
-    } = match {
+    const match_expr: { expr?: u32, out_sym?: u32 } = match {
         kind == StatementKind.Result && pos + 1 == end => {
             expr: control.results[payload],
             out_sym: null
@@ -94,10 +91,7 @@ export default function (in: Input): Output {
             pos,
             payload
         }),
-        _ => {
-            expr: null,
-            out_sym: null
-        }
+        _ => { expr: null, out_sym: null }
     }
 
     const match_id = match_expr.expr
@@ -119,10 +113,7 @@ export default function (in: Input): Output {
     })
 }
 
-function resolveTierBinding(
-    body: Input,
-    first: u64
-): {
+function resolveTierBinding(body: Input, first: u64): {
     has_tier: bool,
     tier_sym: u32,
     tier_type: u32,
@@ -132,10 +123,7 @@ function resolveTierBinding(
     const payload: u64 = control.statement_payloads[first]
     const val = control.constant_values[payload]
 
-    const detected = simdTierCall({
-        body,
-        expr_id: val
-    })
+    const detected = simdTierCall({ body, expr_id: val })
 
     if (detected.is_null) {
         return {
@@ -159,27 +147,18 @@ function resolveOutBinding(spec: {
     expressions: Expressions,
     pos: u64,
     payload: u64
-}): {
-    expr?: u32,
-    out_sym?: u32
-} {
+}): { expr?: u32, out_sym?: u32 } {
     const { control, expressions, pos, payload } = spec
 
     if (control.statement_kinds[pos + 1] != StatementKind.Result) {
-        return {
-            expr: null,
-            out_sym: null
-        }
+        return { expr: null, out_sym: null }
     }
 
     const next_payload: u64 = control.statement_payloads[pos + 1]
     const res = control.results[next_payload]
 
     if (res.is_null) {
-        return {
-            expr: null,
-            out_sym: null
-        }
+        return { expr: null, out_sym: null }
     }
 
     const out_sym = control.constant_symbols[payload]
@@ -187,10 +166,7 @@ function resolveOutBinding(spec: {
 
     if (expressions.kinds[row] != ExpressionKind.Reference ||
         expressions.lhs[row] != out_sym) {
-            return {
-                expr: null,
-                out_sym: null
-            }
+            return { expr: null, out_sym: null }
         }
 
     return {

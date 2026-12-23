@@ -6,10 +6,7 @@ import { Phase } from "./turn"
 
 import type { Invocation, Step, Turn as Output } from "./turn"
 
-export type Input = {
-    previous: Invocation,
-    step: Step
-}
+export type Input = { previous: Invocation, step: Step }
 
 export default function (in: Input): Output {
     const { previous, step } = in
@@ -38,10 +35,7 @@ export default function (in: Input): Output {
             observation: step.observation,
             bindings: step.bindings
         },
-        Phase.PublishObserved => {
-            ...previous,
-            phase: Phase.PublicationReady
-        },
+        Phase.PublishObserved => { ...previous, phase: Phase.PublicationReady },
         Phase.CompletePublication => {
             ...previous,
             phase: Phase.ObservedPublished,
@@ -63,9 +57,5 @@ export default function (in: Input): Output {
         _ => null
     }
 
-    return {
-        ...step,
-        next,
-        completed
-    }
+    return { ...step, next, completed }
 }

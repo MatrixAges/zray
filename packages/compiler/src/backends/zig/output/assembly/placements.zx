@@ -22,10 +22,7 @@ export default function (in: Input): Output {
     const supported = adapters.concat(support).value
     const files = supported.concat(public.public_files).value
 
-    const root: File = {
-        path: headers.root_path,
-        source: ""
-    }
+    const root: File = { path: headers.root_path, source: "" }
 
     if (partition.is_null) {
         return files.push(root).value
@@ -35,10 +32,7 @@ export default function (in: Input): Output {
     const originals = partitioned.concat(partition.originals).value
 
     return originals.concat([
-        {
-            path: partition.original_root_path,
-            source: ""
-        },
+        { path: partition.original_root_path, source: "" },
         root
     ]).value
 }

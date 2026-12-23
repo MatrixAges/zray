@@ -84,10 +84,7 @@ export default function (in: Input): Output {
         count: 0
     }).value
 
-    const filtered_decls = dropInputOutputDecls(
-        hooks.source,
-        orig_program.declarations
-    )
+    const filtered_decls = dropInputOutputDecls(hooks.source, orig_program.declarations)
 
     const ri = intern({ pool: r_out_t.pool, text: "Input" })
     const ro = intern({ pool: ri.pool, text: "Output" })
@@ -118,18 +115,12 @@ export default function (in: Input): Output {
         imports: with_alias.imports,
         import_names: with_alias.names,
         import_sources: with_alias.sources,
-        types: {
-            ...orig_program.types,
-            nodes: next_nodes
-        },
+        types: { ...orig_program.types, nodes: next_nodes },
         declarations: final_decls
     }
 
     const unpacked = unpackEffectHeader({
-        buf: {
-            ...in.buf,
-            pool: ro.pool
-        },
+        buf: { ...in.buf, pool: ro.pool },
         env,
         effect_used,
         span
@@ -177,16 +168,10 @@ function addTypeAlias(
     }
 }
 
-function dropInputOutputDecls(
-    source: string,
-    decls: Declaration[]
-): Declaration[] {
+function dropInputOutputDecls(source: string, decls: Declaration[]): Declaration[] {
     const empty_d: Declaration[] = []
 
-    return loop({
-        pos: 0,
-        out: empty_d
-    }, {
+    return loop({ pos: 0, out: empty_d }, {
         while: st => st.pos < decls.length,
         next: st => {
             const d = decls[st.pos]
@@ -206,16 +191,10 @@ function dropInputOutputDecls(
     })
 }
 
-function filterPrivates(
-    privs: PrivateFunction[],
-    keep: bool[]
-): PrivateFunction[] {
+function filterPrivates(privs: PrivateFunction[], keep: bool[]): PrivateFunction[] {
     const empty_p: PrivateFunction[] = []
 
-    return loop({
-        pos: 0,
-        out: empty_p
-    }, {
+    return loop({ pos: 0, out: empty_p }, {
         while: st => st.pos < privs.length,
         next: st => {
             if (st.pos < keep.length && keep[st.pos]) {

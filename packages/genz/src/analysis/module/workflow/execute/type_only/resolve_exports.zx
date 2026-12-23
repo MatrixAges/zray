@@ -13,10 +13,7 @@ export type Source = {
     process: bool
 }
 
-export type Input = {
-    step: StepState,
-    exports: ExportsInput
-}
+export type Input = { step: StepState, exports: ExportsInput }
 
 export type Output = {
     step: StepState,
@@ -39,10 +36,7 @@ export default function (in: Input): Output {
     }, {
         while: s => s.valid && s.row < in.exports.count,
         next: s => {
-            const type_id = readU32({
-                ...in.exports.types,
-                row: s.row
-            })
+            const type_id = readU32({ ...in.exports.types, row: s.row })
 
             const name = readTextColumn(in.exports.names, s.row, false).or_empty.bytes
 
@@ -66,11 +60,7 @@ export default function (in: Input): Output {
             }
         },
         return: s => ({
-            step: {
-                ast: s.ast,
-                cache: s.cache,
-                valid: s.valid
-            },
+            step: { ast: s.ast, cache: s.cache, valid: s.valid },
             names: s.names,
             values: s.values,
             valid: s.valid

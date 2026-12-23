@@ -16,9 +16,7 @@ export default function (in: Input): Output {
     const section_count = initial_sections + in.columns.length
 
     if (section_count > max_u32) {
-        return {
-            bytes: null
-        }
+        return { bytes: null }
     }
 
     const initial_offsets: u32[] = [0]
@@ -49,9 +47,7 @@ export default function (in: Input): Output {
     })
 
     if (string_state.overflow) {
-        return {
-            bytes: null
-        }
+        return { bytes: null }
     }
 
     const offsets_bytes = bytes.encodeU32sLe(string_state.offsets)
@@ -68,20 +64,13 @@ export default function (in: Input): Output {
         columns: in.columns
     }).reduce(
         (state, data) => appendSection(state, data),
-        {
-            chunks: empty_chunks,
-            directory: empty_directory,
-            end: directory_end
-        }
+        { chunks: empty_chunks, directory: empty_directory, end: directory_end }
     )
 
     const directory_bytes = bytes.encodeU64sLe(body_state.directory)
     const payload_chunks: u8[][] = [directory_bytes]
 
-    const all_payload_chunks = loop({
-        index: 0,
-        items: payload_chunks
-    }, {
+    const all_payload_chunks = loop({ index: 0, items: payload_chunks }, {
         while: state => state.index < body_state.chunks.length,
         next: state => {
             state.items = state.items.push(body_state.chunks[state.index]).value
@@ -105,9 +94,7 @@ export default function (in: Input): Output {
         payload
     ])
 
-    return {
-        bytes: encoded
-    }
+    return { bytes: encoded }
 }
 
 function encodeSections(arg: {
@@ -120,9 +107,7 @@ function encodeSections(arg: {
     yield arg.offsets
     yield arg.blob
 
-    loop({
-        index: 0
-    }, {
+    loop({ index: 0 }, {
         while: state => state.index < arg.columns.length,
         next: state => {
             yield arg.columns[state.index]
@@ -132,17 +117,9 @@ function encodeSections(arg: {
 }
 
 function appendSection(
-    state: {
-        chunks: u8[][],
-        directory: u64[],
-        end: u64
-    },
+    state: { chunks: u8[][], directory: u64[], end: u64 },
     data: u8[]
-): {
-    chunks: u8[][],
-    directory: u64[],
-    end: u64
-} {
+): { chunks: u8[][], directory: u64[], end: u64 } {
     const remainder = state.end % alignment
     const padding = remainder.is_zero ? 0 : alignment - remainder
     const offset = state.end + padding

@@ -43,21 +43,9 @@ export default function (in: Input): Output {
 
         if (expr.is_not_null) {
             return {
-                state: {
-                    ...in.state,
-                    fmv: {
-                        ...fmv,
-                        current_arm,
-                        expr_results
-                    }
-                },
+                state: { ...in.state, fmv: { ...fmv, current_arm, expr_results } },
                 stmt_work: {
-                    work: {
-                        expression: {
-                            id: expr,
-                            layout: in.source.value
-                        }
-                    },
+                    work: { expression: { id: expr, layout: in.source.value } },
                     symbols: sync.symbols
                 }
             }
@@ -68,11 +56,7 @@ export default function (in: Input): Output {
         state: {
             ...in.state,
             stage: Stage.Prelude,
-            fmv: {
-                ...fmv,
-                current_arm,
-                expr_results
-            },
+            fmv: { ...fmv, current_arm, expr_results },
             contract_spans: [],
             guards: 0
         },

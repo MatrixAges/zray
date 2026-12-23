@@ -7,10 +7,7 @@
 
     <If on={$in.owner >= $in.count || $in.local[$in.owner].is_zero}>
         <Return
-            value={{
-                status: Selection.Status.InvalidLockWorkspaceTarget,
-                row: 0
-            }}
+            value={{ status: Selection.Status.InvalidLockWorkspaceTarget, row: 0 }}
         />
     </If>
 
@@ -24,44 +21,27 @@
             $ctx.specifier.kind == Specifier.Kind.External}
     >
         <Return
-            value={{
-                status: Selection.Status.InvalidLockWorkspaceTarget,
-                row: 0
-            }}
+            value={{ status: Selection.Status.InvalidLockWorkspaceTarget, row: 0 }}
         />
     </If>
 
     <Call
         fn="../../metadata/text"
-        in={[
-            {
-                native: $in.paths
-            },
-            $in.owner
-        ]}
+        in={[{ native: $in.paths }, $in.owner]}
     />
 
     <Call
         fn="query"
-        in={{
-            owner: $ctx.text,
-            spec: $ctx.specifier
-        }}
+        in={{ owner: $ctx.text, spec: $ctx.specifier }}
     />
 
     <Call
         fn="select"
         in={{
             ...$ctx.query,
-            names: {
-                native: $in.names
-            },
-            paths: {
-                native: $in.paths
-            },
-            versions: {
-                native: $in.versions
-            },
+            names: { native: $in.names },
+            paths: { native: $in.paths },
+            versions: { native: $in.versions },
             count: $in.count,
             local: $in.local,
             limit: $in.limit

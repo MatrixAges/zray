@@ -18,40 +18,18 @@ export type Input = {
     bases: Bases
 }
 
-export type Statements = {
-    tags: StatementsKind[],
-    offsets: u32[],
-    discard: u32[]
-}
+export type Statements = { tags: StatementsKind[], offsets: u32[], discard: u32[] }
 
-export type Output = {
-    expressions: Expressions,
-    statements: Statements,
-    valid: bool
-}
+export type Output = { expressions: Expressions, statements: Statements, valid: bool }
 
 export default function (in: Input): Output {
     const values: u32[] = []
 
-    const names = [
-        allocator_name,
-        io_name,
-        process_name
-    ]
+    const names = [allocator_name, io_name, process_name]
 
-    const needed = [
-        !in.uses_allocator,
-        !in.uses_io,
-        in.process && !in.uses_process
-    ]
+    const needed = [!in.uses_allocator, !in.uses_io, in.process && !in.uses_process]
 
-    const injected = loop({
-        state: {
-            state: initialize(in.bases),
-            values
-        },
-        index: 0
-    }, {
+    const injected = loop({ state: { state: initialize(in.bases), values }, index: 0 }, {
         while: current => current.index < names.length,
         next: current => {
             if (needed[current.index]) {
@@ -66,10 +44,7 @@ export default function (in: Input): Output {
         return: current => current.state
     })
 
-    const captured = loop({
-        state: injected,
-        index: 0
-    }, {
+    const captured = loop({ state: injected, index: 0 }, {
         while: current => current.index < in.captures.length,
         next: current => {
             const symbol: u64 = in.captures[current.index]

@@ -5,10 +5,7 @@ import { sort_equal, sort_greater, sort_less, kind, Kind } from "../../collectio
 import type { Document } from "../../fingerprint/model"
 import type { Package } from "./packages"
 
-export type Input = {
-    batches: Document[][],
-    packages: Package[]
-}
+export type Input = { batches: Document[][], packages: Package[] }
 
 export type Output = {
     sources: Document[],
@@ -17,26 +14,17 @@ export type Output = {
     packages: Package[]
 }
 
-export type Row = {
-    document: Document,
-    position: u64
-}
+export type Row = { document: Document, position: u64 }
 
 export default function (in: Input): Output {
     const rows: Row[] = []
 
-    const collected = loop({
-        batch: 0,
-        rows
-    }, {
+    const collected = loop({ batch: 0, rows }, {
         while: state => state.batch < in.batches.length,
         next: state => {
             const batch = in.batches[state.batch]
 
-            state.rows = loop({
-                row: 0,
-                rows: state.rows
-            }, {
+            state.rows = loop({ row: 0, rows: state.rows }, {
                 while: cursor => cursor.row < batch.length,
                 next: cursor => {
                     cursor.rows = cursor.rows.push({

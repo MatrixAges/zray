@@ -18,10 +18,7 @@ export type Input = {
     span: Span
 }
 
-export type Output = {
-    state: Prepared,
-    types: WalkTypes
-}
+export type Output = { state: Prepared, types: WalkTypes }
 
 export default function (in: Input): Output {
     const empty_types: WalkTypes = {
@@ -39,10 +36,7 @@ export default function (in: Input): Output {
     const step = stepTypes(in)
 
     if (step.state.diagnostic.message.is_not_empty) {
-        return {
-            state: step.state,
-            types: empty_types
-        }
+        return { state: step.state, types: empty_types }
     }
 
     const value_list = constructList({
@@ -52,10 +46,7 @@ export default function (in: Input): Output {
     })
 
     if (value_list.state.diagnostic.message.is_not_empty) {
-        return {
-            state: value_list.state,
-            types: empty_types
-        }
+        return { state: value_list.state, types: empty_types }
     }
 
     const frame_arg = constructObject({
@@ -78,10 +69,7 @@ export default function (in: Input): Output {
     })
 
     if (frame_arg.state.diagnostic.message.is_not_empty) {
-        return {
-            state: frame_arg.state,
-            types: empty_types
-        }
+        return { state: frame_arg.state, types: empty_types }
     }
 
     const frame_row = constructObject({
@@ -102,10 +90,7 @@ export default function (in: Input): Output {
     })
 
     if (frame_row.state.diagnostic.message.is_not_empty) {
-        return {
-            state: frame_row.state,
-            types: empty_types
-        }
+        return { state: frame_row.state, types: empty_types }
     }
 
     const frame_list = constructList({
@@ -115,44 +100,24 @@ export default function (in: Input): Output {
     })
 
     if (frame_list.state.diagnostic.message.is_not_empty) {
-        return {
-            state: frame_list.state,
-            types: empty_types
-        }
+        return { state: frame_list.state, types: empty_types }
     }
 
     const loop_state = constructObject({
         state: frame_list.state,
-        names: [
-            "frames",
-            "state",
-            "values"
-        ],
-        types: [
-            frame_list.id,
-            in.state_type,
-            value_list.id
-        ],
+        names: ["frames", "state", "values"],
+        types: [frame_list.id, in.state_type, value_list.id],
         span: in.span
     })
 
     if (loop_state.state.diagnostic.message.is_not_empty) {
-        return {
-            state: loop_state.state,
-            types: empty_types
-        }
+        return { state: loop_state.state, types: empty_types }
     }
 
     const result = constructObject({
         state: loop_state.state,
-        names: [
-            "state",
-            "value"
-        ],
-        types: [
-            in.state_type,
-            in.value_type
-        ],
+        names: ["state", "value"],
+        types: [in.state_type, in.value_type],
         span: in.span
     })
 

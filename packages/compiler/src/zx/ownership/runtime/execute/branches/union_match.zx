@@ -59,11 +59,7 @@ export default function (in: Input): Output {
                 current.snapshots = combined.stack
                 current.values = current.values
                     .push(current.value).value
-                    .push(
-                        uniform(
-                            State.Copy
-                        )
-                    ).value
+                    .push(uniform(State.Copy)).value
                 current.work = push({
                     work: current.work,
                     frame: {
@@ -162,10 +158,7 @@ export default function (in: Input): Output {
                     action: RewriteAction.Join
                 })
 
-                current.memory = {
-                    ...current.memory,
-                    forest: joined.forest
-                }
+                current.memory = { ...current.memory, forest: joined.forest }
                 current.values[current.values.length - 1] = joined.fact
 
                 const updated = update({
@@ -197,10 +190,7 @@ export default function (in: Input): Output {
                     }
                 })
             } else if (frame.action == WorkAction.UnionMatchFinish) {
-                current = finish([
-                    current,
-                    frame
-                ])
+                current = finish([current, frame])
             }
         }
     })

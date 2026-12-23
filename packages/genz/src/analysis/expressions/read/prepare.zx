@@ -7,10 +7,7 @@ import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Input, Prepared } from "./model"
 import type { Outcome as Output } from "./progress"
 
-export type LoweredType = {
-    emit: EmitState,
-    result_type?: u32
-}
+export type LoweredType = { emit: EmitState, result_type?: u32 }
 
 export default function (in: Input): Output {
     const { expressions, emit, action, iteration } = in
@@ -50,12 +47,7 @@ export default function (in: Input): Output {
         detail
     }
 
-    return evaluate({
-        emit: lowered.emit,
-        cursor: {
-            source
-        }
-    })
+    return evaluate({ emit: lowered.emit, cursor: { source } })
 }
 
 function resolveResultType(req: Input, type_id: u32): LoweredType {
@@ -64,40 +56,20 @@ function resolveResultType(req: Input, type_id: u32): LoweredType {
     const iter_wrap = iteration && action == ReadAction.Wrap
 
     if (action == ReadAction.Empty || iter_wrap) {
-        const res = lowerType({
-            state: emit,
-            type_id,
-            iteration: true
-        })
+        const res = lowerType({ state: emit, type_id, iteration: true })
 
-        return {
-            emit: res.state,
-            result_type: res.id
-        }
+        return { emit: res.state, result_type: res.id }
     }
 
     if (iteration && action == ReadAction.Length) {
-        const res = lowerType({
-            state: emit,
-            type_id,
-            iteration: false
-        })
+        const res = lowerType({ state: emit, type_id, iteration: false })
 
-        return {
-            emit: res.state,
-            result_type: res.id
-        }
+        return { emit: res.state, result_type: res.id }
     }
 
     if (action == ReadAction.Wrap || action == ReadAction.Length) {
-        return {
-            emit,
-            result_type: requireRow(req.result_type)
-        }
+        return { emit, result_type: requireRow(req.result_type) }
     }
 
-    return {
-        emit,
-        result_type: null
-    }
+    return { emit, result_type: null }
 }

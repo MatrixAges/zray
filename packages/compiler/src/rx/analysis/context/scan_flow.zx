@@ -41,13 +41,11 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const init_frames: Frame[] = [
-        {
-            next_idx: in.root.first,
-            end_idx: in.root.first + in.root.count,
-            saved_provided: 0
-        }
-    ]
+    const init_frames: Frame[] = [{
+        next_idx: in.root.first,
+        end_idx: in.root.first + in.root.count,
+        saved_provided: 0
+    }]
 
     const empty_provided: string[] = []
     const empty_unsat: u32[] = []
@@ -71,10 +69,7 @@ export default function (in: Input): Output {
 
             if (top.is_not_null) {
                 if (top.next_idx >= top.end_idx) {
-                    st.provided = truncateProvided(
-                        st.provided,
-                        top.saved_provided
-                    )
+                    st.provided = truncateProvided(st.provided, top.saved_provided)
                 } else {
                     const idx = top.next_idx
                     const kind = in.kinds[idx]
@@ -86,10 +81,7 @@ export default function (in: Input): Output {
                         saved_provided: top.saved_provided
                     }).value
 
-                    st = stepItem(in, st, {
-                        kind,
-                        item
-                    })
+                    st = stepItem(in, st, { kind, item })
                 }
             }
         },
@@ -203,9 +195,7 @@ function stepCall(src: Input, st: ScanState, item: u32): ScanState {
 }
 
 function truncateProvided(items: string[], target_len: u64): string[] {
-    return loop({
-        arr: items
-    }, {
+    return loop({ arr: items }, {
         while: c => c.arr.length > target_len,
         next: c => {
             c.arr = c.arr.pop().value
@@ -214,11 +204,7 @@ function truncateProvided(items: string[], target_len: u64): string[] {
     })
 }
 
-function pushUnitFrame(
-    frames: Frame[],
-    body: Unit,
-    saved_provided: u64
-): Frame[] {
+function pushUnitFrame(frames: Frame[], body: Unit, saved_provided: u64): Frame[] {
     return frames.push({
         next_idx: body.first,
         end_idx: body.first + body.count,
@@ -227,10 +213,7 @@ function pushUnitFrame(
 }
 
 function pushSelectionCases(args: PushCasesArgs): Frame[] {
-    return loop({
-        frames: args.frames,
-        rem: args.count
-    }, {
+    return loop({ frames: args.frames, rem: args.count }, {
         while: c => c.rem.is_positive,
         next: c => {
             const idx = args.start + c.rem - 1

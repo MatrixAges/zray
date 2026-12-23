@@ -51,11 +51,7 @@ export default function (in: Input): Output {
         root_t: in.root_t
     })
 
-    const s_rv = buildTxVersions({
-        state: p2.state,
-        req_id: in.req_id,
-        vs_t: in.vs_t
-    })
+    const s_rv = buildTxVersions({ state: p2.state, req_id: in.req_id, vs_t: in.vs_t })
 
     const nr2 = allocNextRoot({
         state: s_rv,
@@ -65,21 +61,22 @@ export default function (in: Input): Output {
         root_t: p2.root_t
     })
 
-    const arena_t = standardField(
-        { state: nr2.context, path: [heap_name, arena_allocator_name] }
-    )
+    const arena_t = standardField({
+        state: nr2.context,
+        path: [heap_name, arena_allocator_name]
+    })
 
-    const self_arena = field(
-        { state: arena_t.state, target: nr2.self, name: arena_name.bytes }
-    )
+    const self_arena = field({
+        state: arena_t.state,
+        target: nr2.self,
+        name: arena_name.bytes
+    })
 
-    const backing = field(
-        {
-            state: self_arena.state,
-            target: self_arena.id,
-            name: child_allocator_name.bytes
-        }
-    )
+    const backing = field({
+        state: self_arena.state,
+        target: self_arena.id,
+        name: child_allocator_name.bytes
+    })
 
     const stage_init = invoke({
         state: backing.state,
@@ -108,13 +105,16 @@ export default function (in: Input): Output {
     const s_al_id = identifier({ state: stage_alloc.state, name: "stage_alloc" })
     const slot_added_id = identifier({ state: s_al_id.state, name: "slot_added" })
 
-    const slot_added_addr = address(
-        { state: slot_added_id.state, value: slot_added_id.id }
-    )
+    const slot_added_addr = address({
+        state: slot_added_id.state,
+        value: slot_added_id.id
+    })
 
-    const ops_len = field(
-        { state: slot_added_addr.state, target: ops_id.id, name: "len" }
-    )
+    const ops_len = field({
+        state: slot_added_addr.state,
+        target: ops_id.id,
+        name: "len"
+    })
 
     const i_lt = binary({
         state: ops_len.state,
@@ -174,12 +174,10 @@ export default function (in: Input): Output {
         mutable: true
     })
 
-    const df_st = deferExpr(
-        {
-            state: { ...nr2, context: pds_c.state, statements: t_st0 },
-            value: stage_deinit.id
-        }
-    )
+    const df_st = deferExpr({
+        state: { ...nr2, context: pds_c.state, statements: t_st0 },
+        value: stage_deinit.id
+    })
 
     const t_st1 = binding({
         state: df_st.statements,
@@ -215,13 +213,11 @@ export default function (in: Input): Output {
         state: {
             ...df_st,
             loops: lp.columns,
-            statements: evaluate(
-                {
-                    state: after_pds,
-                    value: p2.fin_call,
-                    discard: false
-                }
-            )
+            statements: evaluate({
+                state: after_pds,
+                value: p2.fin_call,
+                discard: false
+            })
         },
         name: commit_tx_log_name.bytes,
         names: [

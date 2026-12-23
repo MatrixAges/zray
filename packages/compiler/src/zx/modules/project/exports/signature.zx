@@ -9,27 +9,15 @@ export type Input = [Signature, u64]
 export default function (in: Input): Output {
     const [signature, row] = in
 
-    const kind = readByte({
-        column: signature.kinds,
-        row
-    })
+    const kind = readByte({ column: signature.kinds, row })
 
     if (kind == signature.callable) {
         return {
             ports: {
-                input_type: readU32({
-                    ...signature.inputs,
-                    row
-                }),
-                output_type: readU32({
-                    ...signature.outputs,
-                    row
-                })
+                input_type: readU32({ ...signature.inputs, row }),
+                output_type: readU32({ ...signature.outputs, row })
             },
-            has_store: readByte({
-                column: signature.stores,
-                row
-            }).is_not_zero,
+            has_store: readByte({ column: signature.stores, row }).is_not_zero,
             invalid: false
         }
     }
@@ -42,8 +30,5 @@ export default function (in: Input): Output {
         }
     }
 
-    return {
-        has_store: false,
-        invalid: kind != signature.intrinsic
-    }
+    return { has_store: false, invalid: kind != signature.intrinsic }
 }

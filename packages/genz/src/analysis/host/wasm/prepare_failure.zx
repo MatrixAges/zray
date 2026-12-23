@@ -14,10 +14,7 @@ import {
 
 import type { State, Node as Output } from "./model"
 
-export type Input = {
-    state: State,
-    value: u32
-}
+export type Input = { state: State, value: u32 }
 
 export default function (in: Input): Output {
     const failure_scope_opened = open(in.state.tree.ast.statements)
@@ -30,10 +27,7 @@ export default function (in: Input): Output {
             ast.statements: failure_scope_opened.state,
             extra: in.state.tree.extra
         },
-        path: [
-            state_name,
-            deinit_name
-        ],
+        path: [state_name, deinit_name],
         arguments: [],
         fallible: false
     })
@@ -57,10 +51,7 @@ export default function (in: Input): Output {
             ast.statements: deinitialized,
             extra: in.state.tree.extra
         },
-        path: [
-            state_arena,
-            reset_name
-        ],
+        path: [state_arena, reset_name],
         arguments: [mode.id],
         fallible: false
     })
@@ -71,15 +62,9 @@ export default function (in: Input): Output {
         discard: true
     })
 
-    const error_value = path({
-        state: reset.state.ast.context,
-        path: [error_name]
-    })
+    const error_value = path({ state: reset.state.ast.context, path: [error_name] })
 
-    const failed = result({
-        state: reset_discarded,
-        value: error_value.id
-    })
+    const failed = result({ state: reset_discarded, value: error_value.id })
 
     const caught = catchScope({
         state: {

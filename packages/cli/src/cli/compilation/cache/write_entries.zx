@@ -11,10 +11,7 @@ export type Output = WriteWalk
 export default function (in: Input): Output {
     const { dirty, keys, index, is_native } = in
 
-    const flag = readField({
-        column: dirty,
-        index
-    })
+    const flag = readField({ column: dirty, index })
 
     const pending: Effect? = match {
         flag[0].is_not_zero => {
@@ -26,9 +23,5 @@ export default function (in: Input): Output {
         _ => null
     }
 
-    return {
-        ...in,
-        index: index + 1,
-        pending
-    }
+    return { ...in, index: index + 1, pending }
 }

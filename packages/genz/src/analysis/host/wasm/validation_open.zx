@@ -48,10 +48,7 @@ export default function (in: Input): Output {
         value: non_finite_error.bytes
     })
 
-    const failed = result({
-        state: failure_parent_opened.state,
-        value: invalid.id
-    })
+    const failed = result({ state: failure_parent_opened.state, value: invalid.id })
 
     const failure_body = close(failed)
 
@@ -66,10 +63,7 @@ export default function (in: Input): Output {
         "parent_offsets"
     )
 
-    const allocator = path({
-        state: invalid.state,
-        path: [allocator_name]
-    })
+    const allocator = path({ state: invalid.state, path: [allocator_name] })
 
     const created = invoke({
         state: allocator.state,
@@ -93,21 +87,12 @@ export default function (in: Input): Output {
 
     const writer_field = path({
         state: created.state,
-        path: [
-            json_writer_name,
-            writer_name
-        ]
+        path: [json_writer_name, writer_name]
     })
 
-    const writer_ptr = address({
-        state: writer_field.state,
-        value: writer_field.id
-    })
+    const writer_ptr = address({ state: writer_field.state, value: writer_field.id })
 
-    const output_value = path({
-        state: writer_ptr.state,
-        path: [output_name]
-    })
+    const output_value = path({ state: writer_ptr.state, path: [output_name] })
 
     return {
         state: {

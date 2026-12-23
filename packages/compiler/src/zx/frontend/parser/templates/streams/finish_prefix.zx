@@ -4,20 +4,14 @@ import appendTokenIds from "../boundary/append_token_ids"
 
 import type { Session } from "./model"
 
-export type Input = {
-    session: Session,
-    end: u64
-}
+export type Input = { session: Session, end: u64 }
 
 export type Output = Session
 
 export default function (in: Input): Output {
     const previous = in.session.lexer.tokens.length
 
-    const lexer = finish(flush({
-        ...in.session.lexer,
-        source_length: in.end
-    }))
+    const lexer = finish(flush({ ...in.session.lexer, source_length: in.end }))
 
     const token_templates = appendTokenIds({
         ids: in.session.token_templates,

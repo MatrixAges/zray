@@ -91,39 +91,25 @@ export default function (in: Input): Output {
 
     const entry_symbols = match {
         keep_entry_body =>
-            remapSymbols({
-                source: entry.symbols,
-                type_map
-            }),
+            remapSymbols({ source: entry.symbols, type_map }),
         _ => empty.symbols
     }
 
     const entry_expressions = match {
         keep_entry_body =>
-            remapExprs({
-                source: entry.expressions,
-                type_map,
-                func_map
-            }),
+            remapExprs({ source: entry.expressions, type_map, func_map }),
         _ => empty.expressions
     }
 
     const entry_contracts = match {
         keep_entry_body =>
-            remapContracts({
-                source: entry.contracts,
-                type_map,
-                func_map
-            }),
+            remapContracts({ source: entry.contracts, type_map, func_map }),
         _ => empty.contracts
     }
 
     const entry_stores = match {
         record.body_kind == BodyKind.Entry =>
-            remapStores({
-                source: entry.stores,
-                type_map
-            }),
+            remapStores({ source: entry.stores, type_map }),
         _ => empty.stores
     }
 
@@ -153,10 +139,7 @@ export default function (in: Input): Output {
             keep_entry_body,
             own_start: emitted_types.own_start,
             own_end: emitted_types.own_end,
-            export_types: remapColumnTypes({
-                column: record.export_types,
-                type_map
-            }),
+            export_types: remapColumnTypes({ column: record.export_types, type_map }),
             type_import_types: remapColumnTypes({
                 column: record.type_import_types,
                 type_map

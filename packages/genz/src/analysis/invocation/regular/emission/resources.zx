@@ -14,34 +14,17 @@ export default function (in: Input): Output {
     const base = next + (in.process ? 1 : 0)
 
     const names: u8[][] = match {
-        in.io && in.process => [
-            owner,
-            io_name.bytes,
-            process_name.bytes
-        ],
-        in.io => [
-            owner,
-            io_name.bytes
-        ],
-        in.process => [
-            owner,
-            process_name.bytes
-        ],
+        in.io && in.process => [owner, io_name.bytes, process_name.bytes],
+        in.io => [owner, io_name.bytes],
+        in.process => [owner, process_name.bytes],
         _ => [owner]
     }
 
     const count = names.length
 
     const offsets: u32[] = match count {
-        3 => [
-            0,
-            1,
-            2
-        ],
-        2 => [
-            0,
-            1
-        ],
+        3 => [0, 1, 2],
+        2 => [0, 1],
         _ => [0]
     }
 

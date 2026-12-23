@@ -21,81 +21,36 @@ import { addFunction, constPointer, fallibleType } from "./ast"
 
 import type { State } from "./model"
 
-export type Input = {
-    state: State,
-    bool_t: u32,
-    anyopaque_t: u32
-}
+export type Input = { state: State, bool_t: u32, anyopaque_t: u32 }
 
-export type Output = {
-    state: State,
-    s_cpayload: u32
-}
+export type Output = { state: State, s_cpayload: u32 }
 
 export default function (in: Input): Output {
     const s1 = in.state
     const count = s1.source.objects.count
 
-    const alloc_t = standardField({
-        state: s1.context,
-        path: [
-            "mem",
-            "Allocator"
-        ]
-    })
+    const alloc_t = standardField({ state: s1.context, path: ["mem", "Allocator"] })
 
     const arena_t = standardField({
         state: alloc_t.state,
-        path: [
-            heap_name,
-            arena_allocator_name
-        ]
+        path: [heap_name, arena_allocator_name]
     })
 
-    const arena_ptr = pointer({
-        state: arena_t.state,
-        value: arena_t.id
-    })
-
-    const map_t = identifier({
-        state: arena_ptr.state,
-        name: ptr_forward_map_name.bytes
-    })
-
-    const map_ptr = pointer({
-        state: map_t.state,
-        value: map_t.id
-    })
-
-    const stats_t = identifier({
-        state: map_ptr.state,
-        name: promote_stats_name.bytes
-    })
-
-    const stats_ptr = pointer({
-        state: stats_t.state,
-        value: stats_t.id
-    })
+    const arena_ptr = pointer({ state: arena_t.state, value: arena_t.id })
+    const map_t = identifier({ state: arena_ptr.state, name: ptr_forward_map_name.bytes })
+    const map_ptr = pointer({ state: map_t.state, value: map_t.id })
+    const stats_t = identifier({ state: map_ptr.state, name: promote_stats_name.bytes })
+    const stats_ptr = pointer({ state: stats_t.state, value: stats_t.id })
 
     const root_t = identifier({
         state: stats_ptr.state,
         name: published_root_type_name.bytes
     })
 
-    const root_ptr = pointer({
-        state: root_t.state,
-        value: root_t.id
-    })
+    const root_ptr = pointer({ state: root_t.state, value: root_t.id })
+    const vs_t = identifier({ state: root_ptr.state, name: version_snapshot_name.bytes })
 
-    const vs_t = identifier({
-        state: root_ptr.state,
-        name: version_snapshot_name.bytes
-    })
-
-    const cnt_lit = integer({
-        state: vs_t.state,
-        value: count
-    })
+    const cnt_lit = integer({ state: vs_t.state, value: count })
 
     const dirty_arr = fixedArray({
         state: cnt_lit.state,
@@ -103,28 +58,15 @@ export default function (in: Input): Output {
         element: in.bool_t
     })
 
-    const dirty_ptr = pointer({
-        state: dirty_arr.state,
-        value: dirty_arr.id
-    })
+    const dirty_ptr = pointer({ state: dirty_arr.state, value: dirty_arr.id })
 
     const s_croot = constPointer({
-        state: {
-            ...s1,
-            context: dirty_ptr.state
-        },
+        state: { ...s1, context: dirty_ptr.state },
         value: root_t.id
     })
 
-    const s_cvs = constPointer({
-        state: s_croot.state,
-        value: vs_t.id
-    })
-
-    const s_cpayload = constPointer({
-        state: s_cvs.state,
-        value: in.anyopaque_t
-    })
+    const s_cvs = constPointer({ state: s_croot.state, value: vs_t.id })
+    const s_cpayload = constPointer({ state: s_cvs.state, value: in.anyopaque_t })
 
     const s_any_ret = fallibleType({
         state: s_cpayload.state,
@@ -146,11 +88,7 @@ export default function (in: Input): Output {
 
     const empty_ids: u32[] = []
 
-    const p_loop = loop({
-        ctx: s_any_ret.state.context,
-        ids: empty_ids,
-        i: 0
-    }, {
+    const p_loop = loop({ ctx: s_any_ret.state.context, ids: empty_ids, i: 0 }, {
         while: c => c.i < p_names.length,
         next: c => {
             const id = identifier({
@@ -163,10 +101,7 @@ export default function (in: Input): Output {
         }
     })
 
-    const tup = tuple({
-        state: p_loop.ctx,
-        values: p_loop.ids
-    })
+    const tup = tuple({ state: p_loop.ctx, values: p_loop.ids })
 
     const st2 = addFunction({
         state: {
@@ -196,8 +131,5 @@ export default function (in: Input): Output {
         root: true
     })
 
-    return {
-        state: st2,
-        s_cpayload: s_cpayload.id
-    }
+    return { state: st2, s_cpayload: s_cpayload.id }
 }

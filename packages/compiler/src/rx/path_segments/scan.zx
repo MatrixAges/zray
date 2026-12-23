@@ -31,9 +31,7 @@ export default function (in: Input): Output {
         while: state => state.offset.is_not_zero,
         next: state => {
             const end = state.offset
-            const start = loop({
-                offset: end
-            }, {
+            const start = loop({ offset: end }, {
                 while: segment =>
                     segment.offset.is_not_zero &&
                     source[segment.offset - 1] != ascii_slash,
@@ -66,9 +64,7 @@ export default function (in: Input): Output {
                                     state.parts = state.parts.push(separator).value
                                 } else {
                                     state.text_parts =
-                                        state.text_parts.push(
-                                            directory_separator
-                                        ).value
+                                        state.text_parts.push(directory_separator).value
                                 }
                             }
                         }
@@ -79,19 +75,11 @@ export default function (in: Input): Output {
                         if (in.collect) {
                             if (spelling.is_null) {
                                 state.parts = state.parts.push(
-                                    bytes.readU8s(
-                                        source,
-                                        start,
-                                        end
-                                    )
+                                    bytes.readU8s(source, start, end)
                                 ).value
                             } else {
                                 state.text_parts = state.text_parts.push(
-                                    encoding.sliceBytes(
-                                        spelling,
-                                        start,
-                                        end
-                                    )
+                                    encoding.sliceBytes(spelling, start, end)
                                 ).value
                             }
                         }

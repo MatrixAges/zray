@@ -5,19 +5,12 @@ import execute from "./call"
 
 import type { State, Node as Output } from "@/ast/context"
 
-export type Input = {
-    state: State,
-    stateful: bool,
-    process: bool
-}
+export type Input = { state: State, stateful: bool, process: bool }
 
 export default function (in: Input): Output {
     const condition = path({
         state: in.state,
-        path: [
-            in.stateful ? state_type : application_name,
-            requires_io_name
-        ]
+        path: [in.stateful ? state_type : application_name, requires_io_name]
     })
 
     const yes = execute({

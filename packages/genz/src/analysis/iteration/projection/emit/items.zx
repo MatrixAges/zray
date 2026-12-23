@@ -4,23 +4,12 @@ import { items_field } from "../../types"
 
 import type { State, Node as Output } from "@/ast/context"
 
-export type Input = {
-    context: State,
-    value: u32,
-    buffered: bool
-}
+export type Input = { context: State, value: u32, buffered: bool }
 
 export default function (in: Input): Output {
     if (!in.buffered) {
-        return {
-            state: in.context,
-            id: in.value
-        }
+        return { state: in.context, id: in.value }
     }
 
-    return field({
-        state: in.context,
-        target: in.value,
-        name: items_field.bytes
-    })
+    return field({ state: in.context, target: in.value, name: items_field.bytes })
 }

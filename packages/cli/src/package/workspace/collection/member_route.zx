@@ -10,19 +10,13 @@ export enum Action {
 
 export type Input = [Location?, Known?, string]
 
-export type Output = {
-    action: Action,
-    physical: string
-}
+export type Output = { action: Action, physical: string }
 
 export default function (in: Input): Output {
     const [location, known, logical] = in
 
     if (location.is_null) {
-        return {
-            action: Action.Missing,
-            physical: logical
-        }
+        return { action: Action.Missing, physical: logical }
     }
 
     const { physical, within } = location
@@ -34,8 +28,5 @@ export default function (in: Input): Output {
         _ => Action.Read
     }
 
-    return {
-        action,
-        physical
-    }
+    return { action, physical }
 }

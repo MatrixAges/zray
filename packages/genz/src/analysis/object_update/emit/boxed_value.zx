@@ -12,19 +12,12 @@ export type Input = Update.Pick("emit", "expression_types") & {
     value: u32
 }
 
-export type Output = {
-    emit: EmitState,
-    value: u32,
-    spans: u64[]
-}
+export type Output = { emit: EmitState, value: u32, spans: u64[] }
 
 export default function (in: Input): Output {
     const { emit, expression, value } = in
 
-    const binding = bind({
-        emit,
-        value
-    })
+    const binding = bind({ emit, value })
 
     const rendered = convertStateValue({
         state: binding.emit,
@@ -41,17 +34,10 @@ export default function (in: Input): Output {
         spans.concat(rendered.conversion.parts).value.push(rendered.conversion.last).value
 
     if (rendered.conversion.root == binding.root) {
-        return {
-            emit: rendered.state,
-            value: binding.root,
-            spans: parts
-        }
+        return { emit: rendered.state, value: binding.root, spans: parts }
     }
 
-    const rebound = bind({
-        emit: rendered.state,
-        value: rendered.conversion.root
-    })
+    const rebound = bind({ emit: rendered.state, value: rendered.conversion.root })
 
     return {
         emit: rebound.emit,

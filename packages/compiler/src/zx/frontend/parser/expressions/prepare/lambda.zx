@@ -2,10 +2,7 @@ import { Kind, Symbol } from "@/zx/frontend/lexer"
 
 import type { Token } from "@/zx/frontend/lexer"
 
-export type Input = {
-    tokens: Token[],
-    index: u64
-}
+export type Input = { tokens: Token[], index: u64 }
 
 export type Output = bool
 
@@ -24,11 +21,7 @@ export default function (in: Input): Output {
         return false
     }
 
-    return loop({
-        cursor: in.index + 1,
-        done: false,
-        matched: false
-    }, {
+    return loop({ cursor: in.index + 1, done: false, matched: false }, {
         while: current => !current.done,
         next: current => {
             if (current.cursor >= in.tokens.length) {

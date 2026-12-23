@@ -1,22 +1,12 @@
 import hash from "../name_hash"
 
-export type Input = {
-    names: string[],
-    slots: u64?[],
-    name: string
-}
+export type Input = { names: string[], slots: u64?[], name: string }
 
-export type Output = {
-    slot: u64,
-    position?: u64
-}
+export type Output = { slot: u64, position?: u64 }
 
 export default function (in: Input): Output {
     if (in.slots.is_empty) {
-        return {
-            slot: 0,
-            position: null
-        }
+        return { slot: 0, position: null }
     }
 
     const position: u64? = null
@@ -47,8 +37,5 @@ export default function (in: Input): Output {
         }
     })
 
-    return {
-        slot: result.slot,
-        position: result.position
-    }
+    return { slot: result.slot, position: result.position }
 }

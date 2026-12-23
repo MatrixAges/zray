@@ -5,18 +5,13 @@
 
     <Call
         fn="model.header"
-        in={{
-            ...$in.expressions.pick("kinds", "types"),
-            id: $in.id
-        }}
+        in={{ ...$in.expressions.pick("kinds", "types"), id: $in.id }}
     />
 
     <If on={$ctx.header.kind == Parallel.ExpressionKind.SystemOp}>
         <Call
             module="system_op/run"
-            in={{
-                eval: $in.omit("resume")
-            }}
+            in={{ eval: $in.omit("resume") }}
         />
 
         <Return value={$ctx.run} />
@@ -28,18 +23,12 @@
         <If on={$ctx.direct.is_not_null}>
             <Call
                 module="transform/run"
-                in={{
-                    eval: $in.omit("transform"),
-                    transform: $ctx.direct
-                }}
+                in={{ eval: $in.omit("transform"), transform: $ctx.direct }}
             />
 
             <Call
                 fn="with_scratch"
-                in={[
-                    $ctx.run,
-                    $in.scratch
-                ]}
+                in={[$ctx.run, $in.scratch]}
             />
 
             <Return value={$ctx.with_scratch} />
@@ -118,9 +107,7 @@
     <If on={$ctx.header.kind == Parallel.ExpressionKind.Iteration}>
         <Call
             module="loop/run"
-            in={{
-                eval: $in.omit("loop_mode", "resume")
-            }}
+            in={{ eval: $in.omit("loop_mode", "resume") }}
         />
 
         <Return value={$ctx.run} />
@@ -129,10 +116,7 @@
     <If on={$ctx.header.kind == Parallel.ExpressionKind.Match}>
         <Call
             module="match_run"
-            in={{
-                ...$in,
-                match_layout: false
-            }}
+            in={{ ...$in, match_layout: false }}
         />
 
         <Return value={$ctx.match_run} />
@@ -141,20 +125,13 @@
     <If on={$ctx.header.kind == Parallel.ExpressionKind.Call}>
         <Call
             module="call/run"
-            in={{
-                eval: $in.omit("call", "resume"),
-                call: $in.call,
-                use_override: false
-            }}
+            in={{ eval: $in.omit("call", "resume"), call: $in.call, use_override: false }}
         />
 
         <If on={$in.call.operation.is_null && $in.call.local.is_null}>
             <Call
                 fn="with_scratch"
-                in={[
-                    $ctx.run,
-                    $in.scratch
-                ]}
+                in={[$ctx.run, $in.scratch]}
             />
 
             <Return value={$ctx.with_scratch} />
@@ -164,10 +141,6 @@
     </If>
 
     <Return
-        value={{
-            emit: $in.emit,
-            uses_context: false,
-            uses_io: false
-        }}
+        value={{ emit: $in.emit, uses_context: false, uses_io: false }}
     />
 </Module>

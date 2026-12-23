@@ -4,18 +4,12 @@ import { allocator_name } from "../../construction"
 
 import type { State, Node } from "@/ast/context"
 
-export type Input = {
-    state: State,
-    owner: u8[]
-}
+export type Input = { state: State, owner: u8[] }
 
 export type Output = Node
 
 export default function (in: Input): Output {
-    const owner = identifier({
-        state: in.state,
-        name: in.owner
-    })
+    const owner = identifier({ state: in.state, name: in.owner })
 
     const callee = field({
         state: owner.state,

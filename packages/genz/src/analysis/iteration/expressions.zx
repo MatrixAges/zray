@@ -5,10 +5,7 @@ import value from "./value"
 
 import type { Input as Layout } from "./model"
 
-export type Input = {
-    input: Layout,
-    allowed: bool[]
-}
+export type Input = { input: Layout, allowed: bool[] }
 
 export type Output = bool[]
 
@@ -27,10 +24,7 @@ export default function (in: Input): Output {
             const allowed = !current.input.deep || (supported({
                 types: current.input.types,
                 id: current.input.expressions.types[index]
-            }) && operation({
-                input: current.input,
-                index
-            }))
+            }) && operation({ input: current.input, index }))
             const observed = current.input.boundary.is_not_null && observes({
                 types: current.input.types,
                 table: current.input.expressions,

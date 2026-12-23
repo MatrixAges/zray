@@ -5,10 +5,7 @@ import writeStrings from "./write_strings"
 import type { Stores } from "core/store_table/model"
 import type { Chunk } from "./model"
 
-export type Input = {
-    into: Chunk,
-    stores: Stores
-}
+export type Input = { into: Chunk, stores: Stores }
 
 export type Output = Chunk
 
@@ -20,26 +17,14 @@ export default function (in: Input): Output {
     const readable: u8[] = stores.readable.map(v => (v ? one : zero)).value
     const writable: u8[] = stores.writable.map(v => (v ? one : zero)).value
 
-    const c1 = writeStrings({
-        into: in.into,
-        values: stores.paths
-    })
+    const c1 = writeStrings({ into: in.into, values: stores.paths })
 
-    const c2 = writeStrings({
-        into: c1,
-        values: stores.handles
-    })
+    const c2 = writeStrings({ into: c1, values: stores.handles })
 
     const cols = c2.cols
         .push(bytes.encodeU32sLe(stores.types)).value
         .push(readable).value
-        .push(
-            writable
-        ).value
+        .push(writable).value
 
-    return {
-        meta: c2.meta,
-        strings: c2.strings,
-        cols
-    }
+    return { meta: c2.meta, strings: c2.strings, cols }
 }

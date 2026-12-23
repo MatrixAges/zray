@@ -1,9 +1,6 @@
 import type { CliSpec } from "../model"
 
-export type Input = {
-    spec: CliSpec,
-    command_id: u64
-}
+export type Input = { spec: CliSpec, command_id: u64 }
 
 export type Output = string[]
 
@@ -15,11 +12,7 @@ export default function (in: Input): Output {
     const start_id: u64? = in.command_id
     const empty_parts: string[] = []
 
-    const rev = loop({
-        cur: start_id,
-        steps: 0,
-        parts: empty_parts
-    }, {
+    const rev = loop({ cur: start_id, steps: 0, parts: empty_parts }, {
         while: s => s.cur.is_not_null && s.steps < in.spec.commands.length,
         next: s => {
             const id = s.cur
@@ -38,10 +31,7 @@ export default function (in: Input): Output {
         return: s => s.parts
     })
 
-    return loop({
-        index: rev.length,
-        ordered: empty_parts
-    }, {
+    return loop({ index: rev.length, ordered: empty_parts }, {
         while: s => s.index.is_positive,
         next: s => {
             const next_idx = s.index - 1

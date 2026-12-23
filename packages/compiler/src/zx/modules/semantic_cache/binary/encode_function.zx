@@ -13,10 +13,7 @@ import writeStrings from "./write_strings"
 import type { Owned } from "../../artifact/materializing"
 import type { Chunk } from "./model"
 
-export type Input = {
-    into: Chunk,
-    fn_value: Owned
-}
+export type Input = { into: Chunk, fn_value: Owned }
 
 export type Output = Chunk
 
@@ -51,11 +48,7 @@ export default function (in: Input): Output {
     const header3 = header2
         .push([own_tag]).value
         .push([mode_tag]).value
-        .push(
-            [
-                f.allocator_argument ? one : zero
-            ]
-        ).value
+        .push([f.allocator_argument ? one : zero]).value
         .push([f.io_argument ? one : zero]).value
         .push([f.process_argument ? one : zero]).value
         .push([f.expand_tuple ? one : zero]).value
@@ -75,10 +68,7 @@ export default function (in: Input): Output {
 
     const strings0 = in.into.strings.push(f.file).value
 
-    const meta0 = loop({
-        index: 0,
-        items: in.into.meta
-    }, {
+    const meta0 = loop({ index: 0, items: in.into.meta }, {
         while: state => state.index < header5.length,
         next: state => {
             state.items = state.items.push(header5[state.index]).value
@@ -93,35 +83,18 @@ export default function (in: Input): Output {
         cols: in.into.cols.push(bytes.encodeU32sLe(f.stores)).value
     }
 
-    const c1 = encodeSymbols({
-        into: c0,
-        symbols: f.symbols
-    })
-
-    const c2 = encodeExprs({
-        into: c1,
-        expressions: f.expressions
-    })
-
-    const c3 = encodeContracts({
-        into: c2,
-        contracts: f.contracts
-    })
+    const c1 = encodeSymbols({ into: c0, symbols: f.symbols })
+    const c2 = encodeExprs({ into: c1, expressions: f.expressions })
+    const c3 = encodeContracts({ into: c2, contracts: f.contracts })
 
     const c4 = match {
         f.control.is_null => c3,
-        _ => encodeControl({
-            into: c3,
-            control: f.control
-        })
+        _ => encodeControl({ into: c3, control: f.control })
     }
 
     const c5 = match {
         f.store_table.is_null => c4,
-        _ => encodeStores({
-            into: c4,
-            stores: f.store_table
-        })
+        _ => encodeStores({ into: c4, stores: f.store_table })
     }
 
     const ext = f.external
@@ -130,10 +103,7 @@ export default function (in: Input): Output {
         return c5
     }
 
-    const c6 = writeStrings({
-        into: c5,
-        values: ext.members
-    })
+    const c6 = writeStrings({ into: c5, values: ext.members })
 
     const has_errors: u8 = ext.errors.is_null ? zero : one
     const has_export_name: u8 = ext.export_name.is_null ? zero : one
@@ -142,36 +112,22 @@ export default function (in: Input): Output {
     const c7_meta = c6.meta
         .push([has_errors]).value
         .push([has_export_name]).value
-        .push(
-            [
-                has_params
-            ]
-        ).value
+        .push([has_params]).value
 
     const c7_strings = match {
         ext.export_name.is_null => c6.strings,
         _ => c6.strings.push(ext.export_name).value
     }
 
-    const c7: Chunk = {
-        meta: c7_meta,
-        strings: c7_strings,
-        cols: c6.cols
-    }
+    const c7: Chunk = { meta: c7_meta, strings: c7_strings, cols: c6.cols }
 
     const c8 = match {
         ext.errors.is_null => c7,
-        _ => writeStrings({
-            into: c7,
-            values: ext.errors
-        })
+        _ => writeStrings({ into: c7, values: ext.errors })
     }
 
     return match {
         ext.parameters.is_null => c8,
-        _ => writeOptStrings({
-            into: c8,
-            values: ext.parameters
-        })
+        _ => writeOptStrings({ into: c8, values: ext.parameters })
     }
 }

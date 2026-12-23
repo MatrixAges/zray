@@ -2,10 +2,7 @@ import { slice as encode } from "@/package/manifest/write/json"
 
 import type { Edge } from "../../fresh/lock"
 
-export type Input = {
-    batches: Edge[][],
-    parts: string[]
-}
+export type Input = { batches: Edge[][], parts: string[] }
 
 export type Output = string[]
 
@@ -27,10 +24,7 @@ export default function (in: Input): Output {
                 state.edge = 0
             } else {
                 const edge = batch[state.edge]
-                const name = encode({
-                    value: edge.name,
-                    indent: "          "
-                })
+                const name = encode({ value: edge.name, indent: "          " })
 
                 const requirement = encode({
                     value: edge.requirement,

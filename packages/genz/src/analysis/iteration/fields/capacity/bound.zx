@@ -20,10 +20,7 @@ import type { Expressions } from "core/expression_table/model"
 import type { Input as Loop } from "../model"
 import type { Alias } from "./unwrap_aliases"
 
-export type Input = {
-    input: Loop,
-    mutable: bool[]
-}
+export type Input = { input: Loop, mutable: bool[] }
 
 export type Bound = {
     source: u32,
@@ -39,10 +36,7 @@ export type Output = Bound?
 export default function (in: Input): Output {
     const expressions = in.input.expressions
 
-    const cond_unwrapped = unwrapAliases({
-        expressions,
-        value: in.input.condition
-    })
+    const cond_unwrapped = unwrapAliases({ expressions, value: in.input.condition })
 
     const cond_expr: u64 = resolveValue({
         expressions,
@@ -84,10 +78,7 @@ export default function (in: Input): Output {
 
     const rhs_index: u64 = rhs
 
-    const init_unwrapped = unwrapAliases({
-        expressions,
-        value: in.input.initial
-    })
+    const init_unwrapped = unwrapAliases({ expressions, value: in.input.initial })
 
     const init_resolved = resolveValue({
         expressions,
@@ -97,18 +88,11 @@ export default function (in: Input): Output {
 
     const initial = match {
         expressions.kinds[init_resolved] == ExpressionKind.Reference =>
-            resolveSymbol({
-                expressions,
-                value: init_resolved
-            }),
+            resolveSymbol({ expressions, value: init_resolved }),
         _ => init_resolved
     }
 
-    const start_member = member({
-        expressions,
-        value: initial,
-        field: index
-    })
+    const start_member = member({ expressions, value: initial, field: index })
 
     if (start_member.is_null) {
         return null
@@ -133,10 +117,7 @@ export default function (in: Input): Output {
         return null
     }
 
-    const body_unwrapped = unwrapAliases({
-        expressions,
-        value: in.input.body
-    })
+    const body_unwrapped = unwrapAliases({ expressions, value: in.input.body })
 
     const body = resolveValue({
         expressions,
@@ -144,11 +125,7 @@ export default function (in: Input): Output {
         id: body_unwrapped.value
     })
 
-    const next_member = member({
-        expressions,
-        value: body,
-        field: index
-    })
+    const next_member = member({ expressions, value: body, field: index })
 
     if (next_member.is_null) {
         return null
@@ -198,11 +175,10 @@ export default function (in: Input): Output {
         id: expressions.extra[next_lhs]
     })
 
-    if (field({
-        expressions,
-        value: next_target,
-        parameter: in.input.parameter
-    }) != index) {
+    if (
+        field({ expressions, value: next_target, parameter: in.input.parameter }) !=
+            index
+    ) {
         return null
     }
 
@@ -280,11 +256,7 @@ export default function (in: Input): Output {
         return null
     }
 
-    const limit_init = member({
-        expressions,
-        value: initial,
-        field: limit
-    })
+    const limit_init = member({ expressions, value: initial, field: limit })
 
     if (limit_init.is_null) {
         return null
@@ -296,10 +268,7 @@ export default function (in: Input): Output {
         id: limit_init
     })
 
-    const init_expr = unwrap({
-        expressions,
-        value: limit_resolved
-    })
+    const init_expr = unwrap({ expressions, value: limit_resolved })
 
     if (expressions.kinds[init_expr] != ExpressionKind.Length) {
         return null
@@ -339,10 +308,7 @@ function resolveCaptureElement(expressions: Expressions, value: u32): u32 {
         return value
     }
 
-    const resolved = resolveSymbol({
-        expressions,
-        value: tuple_ref
-    })
+    const resolved = resolveSymbol({ expressions, value: tuple_ref })
 
     const is_tuple = expressions.kinds[resolved] == ExpressionKind.Tuple
 

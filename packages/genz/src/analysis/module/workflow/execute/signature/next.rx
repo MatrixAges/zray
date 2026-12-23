@@ -5,10 +5,7 @@
 
     <If on={!$in.valid}>
         <Return
-            value={{
-                ...$in,
-                running: false
-            }}
+            value={{ ...$in, running: false }}
         />
     </If>
 
@@ -36,9 +33,7 @@
             in={{
                 ast: $ctx.native_prototype.ast,
                 name: $in.rows[$in.index].name,
-                prototypes: {
-                    regular: $ctx.native_prototype.prototype
-                }
+                prototypes: { regular: $ctx.native_prototype.prototype }
             }}
         />
 
@@ -63,11 +58,7 @@
         <Call
             fn="advance"
             in={{
-                cursor: {
-                    ...$in,
-                    ast: $ctx.prototype.ast,
-                    cache: $ctx.prototype.cache
-                },
+                cursor: { ...$in, ast: $ctx.prototype.ast, cache: $ctx.prototype.cache },
                 valid: false
             }}
         />
@@ -87,11 +78,7 @@
     <Call
         fn="advance"
         in={{
-            cursor: {
-                ...$in,
-                ast: $ctx.publish.ast,
-                cache: $ctx.prototype.cache
-            },
+            cursor: { ...$in, ast: $ctx.publish.ast, cache: $ctx.prototype.cache },
             valid: $ctx.publish.valid
         }}
     />

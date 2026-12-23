@@ -117,11 +117,7 @@ export default function (in: Input): Output {
             } else {
                 const exprs = in.expressions[r]
 
-                const fn_scan = loop({
-                    row: zero,
-                    allocates: false,
-                    callees: no_callees
-                }, {
+                const fn_scan = loop({ row: zero, allocates: false, callees: no_callees }, {
                     while: sc => !sc.allocates && sc.row < exprs.kinds.length,
                     next: sc => {
                         const kind = exprs.kinds[sc.row]
@@ -130,26 +126,10 @@ export default function (in: Input): Output {
                             const target_id = exprs.extra[exprs.lhs[sc.row]]
                             const target_row: u64 = target_id
 
-                            if (
-                                !isFlag(
-                                    flags.known_non_allocating,
-                                    target_row,
-                                    false
-                                )
-                            ) {
-                                if (
-                                    isFlag(
-                                        flags.opaque_target,
-                                        target_row,
-                                        true
-                                    )
-                                ) {
+                            if (!isFlag(flags.known_non_allocating, target_row, false)) {
+                                if (isFlag(flags.opaque_target, target_row, true)) {
                                     sc.allocates = true
-                                } else if (
-                                    !sc.callees.some(
-                                        item => item == target_id
-                                    )
-                                ) {
+                                } else if (!sc.callees.some(item => item == target_id)) {
                                     if (sc.callees.length >= limit) {
                                         sc.allocates = true
                                     } else {
@@ -178,10 +158,7 @@ export default function (in: Input): Output {
         }
     })
 
-    return loop({
-        start_row: zero,
-        result: Array.filled(fn_count, false)
-    }, {
+    return loop({ start_row: zero, result: Array.filled(fn_count, false) }, {
         while: out => out.start_row < fn_count,
         next: out => {
             const start_row = out.start_row
@@ -192,11 +169,7 @@ export default function (in: Input): Output {
                 } else {
                     const seed: u32[] = [integers.narrow(start_row)]
 
-                    const bfs = loop({
-                        queue: seed,
-                        cursor: zero,
-                        allocates: false
-                    }, {
+                    const bfs = loop({ queue: seed, cursor: zero, allocates: false }, {
                         while: state =>
                             !state.allocates && state.cursor < state.queue.length,
                         next: state => {
@@ -221,18 +194,12 @@ export default function (in: Input): Output {
                                     next: es => {
                                         const target_id = edges[es.ei]
 
-                                        if (
-                                            !es.queue.some(
-                                                item => item == target_id
-                                            )
-                                        ) {
+                                        if (!es.queue.some(item => item == target_id)) {
                                             if (es.queue.length >= limit) {
                                                 es.allocates = true
                                             } else {
                                                 es.queue =
-                                                    es.queue.push(
-                                                        target_id
-                                                    ).value
+                                                    es.queue.push(target_id).value
                                             }
                                         }
 
@@ -267,11 +234,7 @@ function hasConcurrencyUnavailable(errors: string[]): bool {
     return errors.some(name => bytes.equals(name.bytes, target))
 }
 
-function expressionAllocates(
-    types: Table,
-    exprs: Expressions,
-    row: u64
-): bool {
+function expressionAllocates(types: Table, exprs: Expressions, row: u64): bool {
     const kind = exprs.kinds[row]
 
     return match kind {

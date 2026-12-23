@@ -16,10 +16,7 @@ export default function (in: Input): Output {
         return false
     }
 
-    const agreed = loop({
-        index: 0,
-        equal: true
-    }, {
+    const agreed = loop({ index: 0, equal: true }, {
         while: state => state.equal && state.index < count,
         next: state => {
             const { index } = state
@@ -36,17 +33,9 @@ export default function (in: Input): Output {
 
             state.equal = before == after && levels({
                 left:
-                    memory.readListText(
-                        left.levels,
-                        previous,
-                        index
-                    ).bytes,
+                    memory.readListText(left.levels, previous, index).bytes,
                 right:
-                    memory.readListText(
-                        right.levels,
-                        current,
-                        index
-                    ).bytes
+                    memory.readListText(right.levels, current, index).bytes
             })
             state.index += 1
         },

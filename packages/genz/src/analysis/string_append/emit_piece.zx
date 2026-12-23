@@ -22,17 +22,11 @@ export type Output = Node
 
 export default function (in: Input): Output {
     if (in.scalar == scalar_string) {
-        return {
-            state: in.state,
-            id: in.expr_id
-        }
+        return { state: in.state, id: in.expr_id }
     }
 
     if (in.scalar == scalar_bool) {
-        const const_u8 = constSlice({
-            state: in.state,
-            value: in.u8_prim
-        })
+        const const_u8 = constSlice({ state: in.state, value: in.u8_prim })
 
         const raw_yes = text({
             state: const_u8.state,
@@ -43,10 +37,7 @@ export default function (in: Input): Output {
         const yes = builtin({
             state: raw_yes.state,
             name: ExpressionsBuiltinName.As,
-            arguments: [
-                const_u8.id,
-                raw_yes.id
-            ]
+            arguments: [const_u8.id, raw_yes.id]
         })
 
         const raw_no = text({
@@ -58,10 +49,7 @@ export default function (in: Input): Output {
         const no = builtin({
             state: raw_no.state,
             name: ExpressionsBuiltinName.As,
-            arguments: [
-                const_u8.id,
-                raw_no.id
-            ]
+            arguments: [const_u8.id, raw_no.id]
         })
 
         return conditional({
@@ -73,14 +61,8 @@ export default function (in: Input): Output {
     }
 
     if (in.scalar == scalar_f32 || in.scalar == scalar_f64) {
-        return float({
-            state: in.state,
-            value: in.expr_id
-        })
+        return float({ state: in.state, value: in.expr_id })
     }
 
-    return decimal({
-        state: in.state,
-        value: in.expr_id
-    })
+    return decimal({ state: in.state, value: in.expr_id })
 }

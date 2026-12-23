@@ -1,4 +1,5 @@
-import { print_width, indent_width } from "./const"
+import { open_call, open_list, print_width, indent_width } from "./const"
+import { LayoutMode } from "./model"
 
 import type { Graph, Plan } from "./model"
 
@@ -7,13 +8,9 @@ export type Input = Graph
 export type Output = Plan
 
 export default function (in: Input): Output {
-    const wraps: bool[] = []
+    const wraps: LayoutMode[] = []
 
-    const result = loop({
-        graph: in,
-        wraps,
-        index: 0
-    }, {
+    const result = loop({ graph: in, wraps, index: 0 }, {
         while: current => current.index < current.graph.input.tokens.length,
         next: current => {
             const token = current.graph.input.tokens[current.index]
@@ -59,7 +56,11 @@ export default function (in: Input): Output {
             )
 
             const forced = current.graph.forced_wraps[current.index]
+            const container = token.object || token.text == open_call ||
+                token.text == open_list
+
             const measured = match {
+                container => false,
                 active && !forced && !children => prefix + width + tail > limit,
                 _ => false
             }
@@ -69,13 +70,12 @@ export default function (in: Input): Output {
                 - and (forced || measured)
             )
 
-            current.wraps = current.wraps.push(wrap).value
+            const mode = wrap ? LayoutMode.Wrap : LayoutMode.Keep
+
+            current.wraps = current.wraps.push(mode).value
             current.index += 1
         }
     })
 
-    return {
-        graph: in,
-        wraps: result.wraps
-    }
+    return { graph: in, wraps: result.wraps }
 }

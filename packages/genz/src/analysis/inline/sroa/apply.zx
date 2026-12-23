@@ -21,10 +21,7 @@ export type Input = {
     span_end: u64
 }
 
-export type Output = {
-    state: Inline,
-    id: u32
-}
+export type Output = { state: Inline, id: u32 }
 
 export default function apply(in: Input): Output {
     const exprs = in.state.tables.expressions
@@ -120,10 +117,7 @@ export default function apply(in: Input): Output {
                 const id = state.matches[state.pos]
                 state.expressions = {
                     ...state.expressions,
-                    kinds: state.expressions.kinds.with(
-                        id,
-                        ExpressionKind.Reference
-                    ),
+                    kinds: state.expressions.kinds.with(id, ExpressionKind.Reference),
                     lhs: state.expressions.lhs.with(id, sym),
                     rhs: state.expressions.rhs.with(id, 0)
                 }
@@ -208,8 +202,5 @@ export default function apply(in: Input): Output {
         })
     }
 
-    return {
-        state: bound.state,
-        id: bound.result
-    }
+    return { state: bound.state, id: bound.result }
 }

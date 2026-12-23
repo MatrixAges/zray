@@ -17,11 +17,7 @@ export default function (in: Input): Output {
         next: values => { values = values.push(0).value }
     })
 
-    const filled = loop({
-        buckets,
-        links: empty_links,
-        index: 0
-    }, {
+    const filled = loop({ buckets, links: empty_links, index: 0 }, {
         while: state => state.index < hashes.length,
         next: state => {
             const hash = hashes[state.index]
@@ -39,9 +35,5 @@ export default function (in: Input): Output {
         }
     })
 
-    return {
-        buckets: filled.buckets,
-        next_in_bucket: filled.links,
-        hashes
-    }
+    return { buckets: filled.buckets, next_in_bucket: filled.links, hashes }
 }

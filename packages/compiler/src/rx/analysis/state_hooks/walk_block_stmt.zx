@@ -46,11 +46,7 @@ export default function (in: Input): Output {
                 _ => state.work
             }
 
-            return {
-                ...state,
-                work: next_work,
-                shadows: next_sh
-            }
+            return { ...state, work: next_work, shadows: next_sh }
         }
 
         const sel_hook = extracted.selector_hooks.find(sh => sh.stmt_idx == item.index)
@@ -292,10 +288,7 @@ function pushExpr(req: {
     }).value
 }
 
-function pushLocalStateWork(
-    work: WorkItem[],
-    ls: LocalStateHook
-): WorkItem[] {
+function pushLocalStateWork(work: WorkItem[], ls: LocalStateHook): WorkItem[] {
     const w1 = pushExpr({
         work,
         index: ls.init_expr,

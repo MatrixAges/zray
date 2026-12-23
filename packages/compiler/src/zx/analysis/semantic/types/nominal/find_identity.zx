@@ -22,26 +22,17 @@ export default function (in: Input): Output {
     const base_count = origins.base.ids.length
     const count = base_count + origins.delta.ids.length
 
-    const key = in.hash ?? hash([
-        origin,
-        label
-    ])
+    const key = in.hash ?? hash([origin, label])
 
     const first: u64 = match {
         count.is_zero => 0,
         index.is_null => 1,
-        _ => link([
-            index,
-            key
-        ]).head
+        _ => link([index, key]).head
     }
 
     const found_id: u32? = null
 
-    return loop({
-        entry: first,
-        found_id
-    }, {
+    return loop({ entry: first, found_id }, {
         while: state => state.entry.is_not_zero && state.found_id.is_null,
         next: state => {
             const row = state.entry - 1

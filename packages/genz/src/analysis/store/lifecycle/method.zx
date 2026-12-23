@@ -25,11 +25,7 @@ export type Input = {
     method: Method
 }
 
-export type Output = {
-    fields: Fields,
-    functions: Functions,
-    valid: bool
-}
+export type Output = { fields: Fields, functions: Functions, valid: bool }
 
 export default function (in: Input): Output {
     const method = in.method
@@ -59,19 +55,13 @@ export default function (in: Input): Output {
     const update = method == Method.Commit || method == Method.Apply
 
     const names = match {
-        update => [
-            self_name.bytes,
-            changes_name.bytes
-        ],
+        update => [self_name.bytes, changes_name.bytes],
         method == Method.Initialize => [self_name.bytes],
         _ => [changes_name.bytes]
     }
 
     const values = match {
-        update => [
-            source.self_type,
-            source.changes_type
-        ],
+        update => [source.self_type, source.changes_type],
         method == Method.Initialize => [source.self_type],
         _ => [source.changes_type]
     }
@@ -82,11 +72,7 @@ export default function (in: Input): Output {
         _ => source.fallible
     }
 
-    const parameters = fields({
-        table: in.fields,
-        names,
-        values
-    })
+    const parameters = fields({ table: in.fields, names, values })
 
     const declared = append({
         table: in.functions,
@@ -105,9 +91,5 @@ export default function (in: Input): Output {
         }
     })
 
-    return {
-        fields: parameters,
-        functions: declared.table,
-        valid: declared.valid
-    }
+    return { fields: parameters, functions: declared.table, valid: declared.valid }
 }

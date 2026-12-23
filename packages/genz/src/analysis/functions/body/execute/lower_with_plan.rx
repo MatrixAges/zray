@@ -14,10 +14,7 @@
 
     <Call
         fn="error_request"
-        in={{
-            source: $in.source,
-            proven_bounds: $ctx.prove
-        }}
+        in={{ source: $in.source, proven_bounds: $ctx.prove }}
     />
 
     <Call fn="../../errors/query" />
@@ -25,10 +22,7 @@
     <If on={$in.source.prototype_only}>
         <Call
             fn="@/analysis/types/has_atomic"
-            in={{
-                types: $in.source.placement.types,
-                id: $in.source.input_id
-            }}
+            in={{ types: $in.source.placement.types, id: $in.source.input_id }}
         />
 
         <Call
@@ -61,18 +55,11 @@
 
         <Call
             fn="function_result"
-            in={[
-                $ctx.signature.signature,
-                null,
-                false
-            ]}
+            in={[$ctx.signature.signature, null, false]}
         />
 
         <Return
-            value={{
-                emit: $ctx.signature.emit,
-                result: $ctx.function_result
-            }}
+            value={{ emit: $ctx.signature.emit, result: $ctx.function_result }}
         />
     </If>
 
@@ -99,10 +86,7 @@
 
     <Call
         fn="resolve_tx_plan"
-        in={{
-            plan: $in.tx_plan,
-            names: $ctx.prepare.names
-        }}
+        in={{ plan: $in.tx_plan, names: $ctx.prepare.names }}
     />
 
     <If on={$in.source.transaction.count.is_zero}>
@@ -202,11 +186,7 @@
                 borrow_input: $in.borrow_input,
                 errors: $ctx.query,
                 stmt: null,
-                effects: {
-                    uses_context: false,
-                    uses_parallel: false,
-                    uses_io: false
-                },
+                effects: { uses_context: false, uses_parallel: false, uses_io: false },
                 statements: 0,
                 contract_index: 0,
                 contract_spans: [],

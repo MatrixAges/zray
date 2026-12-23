@@ -18,31 +18,19 @@ export type Output = Result
 
 export default function (in: Input): Output {
     if (in.phase == Phase.HexPrefix) {
-        return {
-            end: in.end,
-            diagnostic: missing_hex_digit
-        }
+        return { end: in.end, diagnostic: missing_hex_digit }
     }
 
     if (in.phase == Phase.BinPrefix) {
-        return {
-            end: in.end,
-            diagnostic: missing_binary_digit
-        }
+        return { end: in.end, diagnostic: missing_binary_digit }
     }
 
     if (in.phase == Phase.OctPrefix) {
-        return {
-            end: in.end,
-            diagnostic: missing_octal_digit
-        }
+        return { end: in.end, diagnostic: missing_octal_digit }
     }
 
     if (!in.separators_valid || in.last_byte == ascii_underscore) {
-        return {
-            end: in.end,
-            diagnostic: invalid_digit_separator
-        }
+        return { end: in.end, diagnostic: invalid_digit_separator }
     }
 
     const radix_digits =
@@ -51,21 +39,12 @@ export default function (in: Input): Output {
         in.phase == Phase.OctDigits
 
     if (radix_digits) {
-        return {
-            end: in.end,
-            diagnostic: ""
-        }
+        return { end: in.end, diagnostic: "" }
     }
 
     if (!isDigit(in.last_byte)) {
-        return {
-            end: in.end,
-            diagnostic: missing_exponent_digit
-        }
+        return { end: in.end, diagnostic: missing_exponent_digit }
     }
 
-    return {
-        end: in.end,
-        diagnostic: ""
-    }
+    return { end: in.end, diagnostic: "" }
 }

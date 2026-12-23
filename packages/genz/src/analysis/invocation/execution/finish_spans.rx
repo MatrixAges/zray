@@ -5,20 +5,12 @@
 
     <Call
         fn="spans"
-        in={[
-            $in.argument,
-            $in.call,
-            $in.converted
-        ]}
+        in={[$in.argument, $in.call, $in.converted]}
     />
 
     <If on={!$in.finish}>
         <Return
-            value={{
-                emit: $in.emit,
-                value: $ctx.spans,
-                uses_context: $in.uses_context
-            }}
+            value={{ emit: $in.emit, value: $ctx.spans, uses_context: $in.uses_context }}
         />
     </If>
 
@@ -40,11 +32,7 @@
     <If on={$in.unwrap_empty && $ctx.reference.count.is_zero}>
         <Call
             fn="finished"
-            in={[
-                $ctx.collectAstSpans.emit,
-                $ctx.spans.root,
-                $in.uses_context
-            ]}
+            in={[$ctx.collectAstSpans.emit, $ctx.spans.root, $in.uses_context]}
         />
 
         <Return value={$ctx.finished} />
@@ -62,11 +50,7 @@
 
     <Call
         fn="finished"
-        in={[
-            $ctx.finish_stored.emit,
-            $ctx.finish_stored.value,
-            $in.uses_context
-        ]}
+        in={[$ctx.finish_stored.emit, $ctx.finish_stored.value, $in.uses_context]}
     />
 
     <Return value={$ctx.finished} />

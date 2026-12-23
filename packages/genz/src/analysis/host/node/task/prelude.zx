@@ -28,10 +28,7 @@ export default function (in: Input): Output {
         context_module
     ]
 
-    const imported = loop({
-        ast: in.ast,
-        index: 0
-    }, {
+    const imported = loop({ ast: in.ast, index: 0 }, {
         while: current => current.index < names.length,
         next: current => {
             const value = importPath({
@@ -60,13 +57,7 @@ export default function (in: Input): Output {
         return: current => current.ast
     })
 
-    const api = path({
-        state: imported.context,
-        path: [
-            napi_name,
-            api_name
-        ]
-    })
+    const api = path({ state: imported.context, path: [napi_name, api_name] })
 
     const request = match {
         in.ast.stateful => importPath({
@@ -74,37 +65,16 @@ export default function (in: Input): Output {
             module: state_module,
             path: [request_type]
         }),
-        _ => primitive({
-            state: api.state,
-            value: P.Void
-        })
+        _ => primitive({ state: api.state, value: P.Void })
     }
 
-    const self = builtin({
-        state: request.state,
-        name: B.This,
-        arguments: []
-    })
+    const self = builtin({ state: request.state, name: B.This, arguments: [] })
 
-    const extra_names = [
-        api_name,
-        request_type,
-        self_type
-    ]
+    const extra_names = [api_name, request_type, self_type]
 
-    const values = [
-        api.id,
-        request.id,
-        self.id
-    ]
+    const values = [api.id, request.id, self.id]
 
-    const ast = loop({
-        ast: {
-            ...imported,
-            context: self.state
-        },
-        index: 0
-    }, {
+    const ast = loop({ ast: { ...imported, context: self.state }, index: 0 }, {
         while: current => current.index < extra_names.length,
         next: current => {
             const declared = constant({
@@ -126,8 +96,5 @@ export default function (in: Input): Output {
         return: current => current.ast
     })
 
-    return {
-        ...in,
-        ast
-    }
+    return { ...in, ast }
 }

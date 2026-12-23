@@ -6,9 +6,7 @@ import { symbol_separator } from "../stub/const"
 
 import type { Entry, State as Output } from "./model"
 
-export type Input = Entry & {
-    state: Output
-}
+export type Input = Entry & { state: Output }
 
 export default function (in: Input): Output {
     const { function_name, variant } = in
@@ -27,19 +25,12 @@ export default function (in: Input): Output {
 
     const symbol = `${function_name}${symbol_separator}${variant}`
 
-    const text = named({
-        state: target.state,
-        name: symbol.bytes,
-        text: true
-    })
+    const text = named({ state: target.state, name: symbol.bytes, text: true })
 
     const value = call({
         state: text.state,
         callee: in.state.exporter,
-        arguments: [
-            target.id,
-            text.id
-        ]
+        arguments: [target.id, text.id]
     })
 
     const statement = header({

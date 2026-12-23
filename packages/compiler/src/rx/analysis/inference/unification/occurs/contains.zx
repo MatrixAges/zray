@@ -14,11 +14,7 @@ export type Input = EpochQuery
 
 export type Output = Result
 
-export type Frame = {
-    index: u64,
-    next: u64,
-    height: u64
-}
+export type Frame = { index: u64, next: u64, height: u64 }
 
 export default function contains(in: Input): Output {
     const result = probe({
@@ -29,11 +25,7 @@ export default function contains(in: Input): Output {
     const reach = result.reach
 
     if (reach.is_not_null) {
-        return {
-            reach,
-            seen_epoch: in.seen_epoch,
-            visit_epoch: in.visit_epoch
-        }
+        return { reach, seen_epoch: in.seen_epoch, visit_epoch: in.visit_epoch }
     }
 
     const visiting = max_recursion_depth + 1
@@ -44,10 +36,7 @@ export default function contains(in: Input): Output {
     const total = in.graph.kinds.length
 
     const cleared = match {
-        wrap => loop({
-            items: in.seen_epoch,
-            i: 0
-        }, {
+        wrap => loop({ items: in.seen_epoch, i: 0 }, {
             while: state => state.i < state.items.length,
             next: state => {
                 state.items[state.i] = 0
@@ -59,9 +48,7 @@ export default function contains(in: Input): Output {
     }
 
     const prepared = match {
-        cleared.length < total => loop({
-            items: cleared
-        }, {
+        cleared.length < total => loop({ items: cleared }, {
             while: state => state.items.length < total,
             next: state => {
                 state.items = state.items.push(0).value
@@ -97,17 +84,11 @@ export default function contains(in: Input): Output {
                 if (depth >= max_recursion_depth) {
                     state.reach = Reach.Depth
                 } else {
-                    const root = representative({
-                        parents: in.parents,
-                        value: pending
-                    })
+                    const root = representative({ parents: in.parents, value: pending })
 
                     if (root == in.target) {
                         state.reach = Reach.Present
-                    } else if (!hasChildren({
-                        graph: in.graph,
-                        index: root
-                    })) {
+                    } else if (!hasChildren({ graph: in.graph, index: root })) {
                         state.completed = 0
                     } else {
                         const index: u64 = root
@@ -124,11 +105,7 @@ export default function contains(in: Input): Output {
                             state.seen_epoch[index] = integers.narrow(
                                 epoch * mark_stride + visiting
                             )
-                            const frame: Frame = {
-                                index,
-                                next: 0,
-                                height: 0
-                            }
+                            const frame: Frame = { index, next: 0, height: 0 }
 
                             if (state.used == state.stack.length) {
                                 state.stack = state.stack.push(frame).value

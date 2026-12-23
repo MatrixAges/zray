@@ -5,10 +5,7 @@ import type { Stream } from "./model"
 
 export type Input = Stream
 
-export type Output = {
-    stream: Stream,
-    values: u32[][]
-}
+export type Output = { stream: Stream, values: u32[][] }
 
 export default function (in: Input): Output {
     const empty: u32[][] = []
@@ -19,20 +16,10 @@ export default function (in: Input): Output {
         !count_res.stream.valid ||
             count > count_res.stream.starts.length - count_res.stream.col_pos
     ) {
-        return {
-            stream: {
-                ...count_res.stream,
-                valid: false
-            },
-            values: empty
-        }
+        return { stream: { ...count_res.stream, valid: false }, values: empty }
     }
 
-    return loop({
-        index: 0,
-        stream: count_res.stream,
-        items: empty
-    }, {
+    return loop({ index: 0, stream: count_res.stream, items: empty }, {
         while: state => state.stream.valid && state.index < count,
         next: state => {
             const next = readU32s(state.stream)

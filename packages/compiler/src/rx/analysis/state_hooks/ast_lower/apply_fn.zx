@@ -25,11 +25,7 @@ export type Input = {
     plan: ApplyPlan
 }
 
-export type Output = {
-    pool: AtomPool,
-    program: Program,
-    helper_aliases: string[]
-}
+export type Output = { pool: AtomPool, program: Program, helper_aliases: string[] }
 
 export default function (in: Input): Output {
     const { hooks, orig_program, analyzed, plan } = in
@@ -84,11 +80,10 @@ export default function (in: Input): Output {
         }
     })
 
-    const ret = buildReturnStmt(body_walk.buf, {
-        written: plan.written_slices,
-        curs: body_walk.curs,
-        span: body_span
-    })
+    const ret = buildReturnStmt(
+        body_walk.buf,
+        { written: plan.written_slices, curs: body_walk.curs, span: body_span }
+    )
 
     const blk = stmtEmit({
         buf: ret.buf,
@@ -125,10 +120,7 @@ export default function (in: Input): Output {
 }
 
 function applySubsts(buf: AstBuf, substs: ExprSubst[]): AstBuf {
-    return loop({
-        pos: 0,
-        buf
-    }, {
+    return loop({ pos: 0, buf }, {
         while: st => st.pos < substs.length,
         next: st => {
             const sub = substs[st.pos]
@@ -150,29 +142,14 @@ function applySubsts(buf: AstBuf, substs: ExprSubst[]): AstBuf {
     })
 }
 
-function buildSubstStep(
-    buf: AstBuf,
-    sub: ExprSubst
-): {
-    buf: AstBuf,
-    node: ExprNode
-} {
+function buildSubstStep(buf: AstBuf, sub: ExprSubst): { buf: AstBuf, node: ExprNode } {
     const empty_s: string[] = []
     const node = buf.expressions.nodes[sub.expr_idx]
 
     if (sub.param_name.is_not_empty) {
         const rp = intern({ pool: buf.pool, text: sub.param_name })
 
-        return {
-            buf: {
-                ...buf,
-                pool: rp.pool
-            },
-            node: {
-                ...node,
-                name: rp.span
-            }
-        }
+        return { buf: { ...buf, pool: rp.pool }, node: { ...node, name: rp.span } }
     }
 
     const ti = exprRef({
@@ -186,10 +163,7 @@ function buildSubstStep(
     const rf = intern({ pool: ti.buf.pool, text: sub.field_name })
 
     return {
-        buf: {
-            ...ti.buf,
-            pool: rf.pool
-        },
+        buf: { ...ti.buf, pool: rf.pool },
         node: {
             ...node,
             kind: ExprKind.Field,
@@ -201,24 +175,13 @@ function buildSubstStep(
 
 function buildReturnStmt(
     buf: AstBuf,
-    spec: {
-        written: u64[],
-        curs: ExprRef[],
-        span: Span
-    }
-): {
-    buf: AstBuf,
-    id: u64
-} {
+    spec: { written: u64[], curs: ExprRef[], span: Span }
+): { buf: AstBuf, id: u64 } {
     const empty_f: ObjectFieldArg[] = []
     const empty_s: string[] = []
     const empty_u: u64[] = []
 
-    const built = loop({
-        pos: 0,
-        buf,
-        fields: empty_f
-    }, {
+    const built = loop({ pos: 0, buf, fields: empty_f }, {
         while: st => st.pos < spec.written.length,
         next: st => {
             const cur = spec.curs[spec.written[st.pos]]
@@ -240,11 +203,7 @@ function buildReturnStmt(
         }
     })
 
-    const obj = exprObj({
-        buf: built.buf,
-        fields: built.fields,
-        span: spec.span
-    })
+    const obj = exprObj({ buf: built.buf, fields: built.fields, span: spec.span })
 
     return stmtEmit({
         buf: obj.buf,

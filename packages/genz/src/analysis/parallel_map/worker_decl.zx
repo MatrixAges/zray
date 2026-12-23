@@ -133,13 +133,7 @@ export default function (in: Input): Output {
 
     const values_init: u32[] = []
 
-    const discards = loop({
-        state: {
-            state: expr_state,
-            values: values_init
-        },
-        index: 0
-    }, {
+    const discards = loop({ state: { state: expr_state, values: values_init }, index: 0 }, {
         while: current => current.index < param_names.length,
         next: current => {
             if (!param_used[current.index]) {
@@ -156,10 +150,7 @@ export default function (in: Input): Output {
 
     const discard_count = discards.state.statements.tags.length
 
-    const final_state = result({
-        state: discards.state,
-        value: reply.value
-    })
+    const final_state = result({ state: discards.state, value: reply.value })
 
     requireAllocation(final_state.valid)
 
@@ -202,29 +193,17 @@ export default function (in: Input): Output {
                 source: final_state.expressions,
                 forms: final_state.forms,
                 ownership: AstPayloadOwnership.Owned,
-                details: {
-                    extensions
-                }
+                details: { extensions }
             },
             statement: {
-                source: {
-                    ...final_state.statements,
-                    discard: discards.values
-                },
+                source: { ...final_state.statements, discard: discards.values },
                 ownership: AstPayloadOwnership.Owned
             },
-            field: {
-                source: param_fields,
-                borrow_text: true
-            }
+            field: { source: param_fields, borrow_text: true }
         }
     }).state
 
-    const body = collectBodyRange(
-        e1,
-        [stmt_base, discard_count],
-        reply.references
-    )
+    const body = collectBodyRange(e1, [stmt_base, discard_count], reply.references)
 
     const fn_decl = functionValue({
         base: 0,
@@ -270,11 +249,7 @@ function collectBodyRange(
     const [stmt_base, discard_count] = range
 
     if (references.is_empty) {
-        return {
-            emit,
-            start: stmt_base,
-            count: integers.narrow(discard_count + 1)
-        }
+        return { emit, start: stmt_base, count: integers.narrow(discard_count + 1) }
     }
 
     const stmt_base_u64: u64 = stmt_base

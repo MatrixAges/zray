@@ -4,10 +4,7 @@ import { ExpressionKind, UnaryOperator } from "core/expression_table/kinds"
 import type { Expressions } from "core/expression_table/model"
 import type { Diagnostic } from "@/zx/analysis/semantic/resolving"
 
-export type Input = {
-    expressions: Expressions,
-    first: u64
-}
+export type Input = { expressions: Expressions, first: u64 }
 
 export type Output = Diagnostic?
 
@@ -15,10 +12,7 @@ export default function (in: Input): Output {
     const exprs = in.expressions
     const no_throw: u64? = null
 
-    const found = loop({
-        pos: in.first,
-        found: no_throw
-    }, {
+    const found = loop({ pos: in.first, found: no_throw }, {
         while: st => st.found.is_null && st.pos < exprs.kinds.length,
         next: st => {
             if (

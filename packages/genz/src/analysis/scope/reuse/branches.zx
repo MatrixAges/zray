@@ -4,11 +4,7 @@ import available from "./available"
 
 import type { Arm, Change, Environment } from "./model"
 
-export type Input = {
-    matching: Environment,
-    id: u32,
-    in_place_state?: u32
-}
+export type Input = { matching: Environment, id: u32, in_place_state?: u32 }
 
 export type Position = {
     id: u32,
@@ -17,10 +13,7 @@ export type Position = {
     sibling?: u64
 }
 
-export type Frame = Position & {
-    condition?: u32,
-    nested: u32
-}
+export type Frame = Position & { condition?: u32, nested: u32 }
 
 export type Scan = Position & {
     matching: Environment,
@@ -47,9 +40,9 @@ export default function (in: Input): Output {
         return null
     }
 
-    const count: u64 = match {
-        kind == ExpressionKind.Conditional => 1,
-        kind == ExpressionKind.Match => table.rhs[id],
+    const count: u64 = match kind {
+        ExpressionKind.Conditional => 1,
+        ExpressionKind.Match => table.rhs[id],
         _ => 0
     }
 

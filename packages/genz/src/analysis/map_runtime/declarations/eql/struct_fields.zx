@@ -13,15 +13,8 @@ export type Output = State
 export default function (in: Input): Output {
     const syms = in.symbols
 
-    const a_id = identifier({
-        state: in.context,
-        name: "a"
-    })
-
-    const b_id = identifier({
-        state: a_id.state,
-        name: "b"
-    })
+    const a_id = identifier({ state: in.context, name: "a" })
+    const b_id = identifier({ state: a_id.state, name: "b" })
 
     const step = structFieldStep({
         ...in,
@@ -32,19 +25,13 @@ export default function (in: Input): Output {
     const fa = builtin({
         state: step.state.context,
         name: ExpressionsBuiltinName.Field,
-        arguments: [
-            a_id.id,
-            step.fname
-        ]
+        arguments: [a_id.id, step.fname]
     })
 
     const fb = builtin({
         state: fa.state,
         name: ExpressionsBuiltinName.Field,
-        arguments: [
-            b_id.id,
-            step.fname
-        ]
+        arguments: [b_id.id, step.fname]
     })
 
     const call_eql = callId({
@@ -54,10 +41,7 @@ export default function (in: Input): Output {
             valid: step.state.valid && fb.state.valid
         },
         name: "eqlAny",
-        arguments: [
-            fa.id,
-            fb.id
-        ]
+        arguments: [fa.id, fb.id]
     })
 
     const neq = unary({
@@ -74,10 +58,7 @@ export default function (in: Input): Output {
 
     const ret_false_start = stmtPos(s_rf_pre)
 
-    const rf_ctx = result({
-        state: s_rf_pre.context,
-        value: syms.no
-    })
+    const rf_ctx = result({ state: s_rf_pre.context, value: syms.no })
 
     const s_rf: State = {
         ...s_rf_pre,
@@ -109,10 +90,7 @@ export default function (in: Input): Output {
         no_count: 0
     })
 
-    const yes_c2 = result({
-        state: s_yes1.context,
-        value: call_next.id
-    })
+    const yes_c2 = result({ state: s_yes1.context, value: call_next.id })
 
     const s_yes: State = {
         ...s_yes1,
@@ -132,10 +110,7 @@ export default function (in: Input): Output {
         no_count: 0
     })
 
-    const body_c2 = result({
-        state: s_body1.context,
-        value: syms.yes
-    })
+    const body_c2 = result({ state: s_body1.context, value: syms.yes })
 
     const s_body: State = {
         ...s_body1,
@@ -147,24 +122,10 @@ export default function (in: Input): Output {
         state: s_body,
         name: "eqlStructFields",
         params: [
-            {
-                name: "T",
-                value: syms.type_prim,
-                comptime_parameter: true
-            },
-            {
-                name: "idx",
-                value: syms.usize_prim,
-                comptime_parameter: true
-            },
-            {
-                name: "a",
-                value: step.t_id
-            },
-            {
-                name: "b",
-                value: step.t_id
-            }
+            { name: "T", value: syms.type_prim, comptime_parameter: true },
+            { name: "idx", value: syms.usize_prim, comptime_parameter: true },
+            { name: "a", value: step.t_id },
+            { name: "b", value: step.t_id }
         ],
         return_type: syms.bool_prim,
         body_start,

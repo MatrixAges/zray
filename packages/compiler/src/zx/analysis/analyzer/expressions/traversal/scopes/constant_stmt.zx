@@ -9,10 +9,7 @@ import { Action } from "../model"
 import type { Prepared } from "@/zx/analysis/analyzer/model"
 import type { Work } from "../model"
 
-export type Input = {
-    work: Work,
-    id: u64
-}
+export type Input = { work: Work, id: u64 }
 
 export type Output = Work
 
@@ -21,33 +18,16 @@ export default function (in: Input): Output {
 
     const statement = work.source.blocks.statements[id]
 
-    const name = readName({
-        source: work.source,
-        kind: NameKind.Statement,
-        index: id
-    })
+    const name = readName({ source: work.source, kind: NameKind.Statement, index: id })
 
-    const diagnostic = bindingName({
-        scopes: work.scopes,
-        local: work.state.local,
-        name
-    })
+    const diagnostic = bindingName({ scopes: work.scopes, local: work.state.local, name })
 
     if (diagnostic.message.is_not_empty) {
-        return {
-            ...work,
-            state.diagnostic: diagnostic
-        }
+        return { ...work, state.diagnostic: diagnostic }
     }
 
-    const resolved: {
-        state: Prepared,
-        id: u32
-    } = match {
-        statement.annotation.is_zero => {
-            state: work.state,
-            id: 0
-        },
+    const resolved: { state: Prepared, id: u32 } = match {
+        statement.annotation.is_zero => { state: work.state, id: 0 },
         _ => annotation({
             state: work.state,
             reference: reference({

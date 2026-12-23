@@ -5,10 +5,7 @@ import { byte_backslash, byte_quote } from "./const"
 
 import type { State as Context } from "@/ast/context"
 
-export type Input = {
-    state: Context,
-    ch: u32
-}
+export type Input = { state: Context, ch: u32 }
 
 export type Output = {
     state: Context,
@@ -19,25 +16,10 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const qt = integer({
-        state: in.state,
-        value: byte_quote
-    })
-
-    const bs = integer({
-        state: qt.state,
-        value: byte_backslash
-    })
-
-    const ctrl = integer({
-        state: bs.state,
-        value: 32
-    })
-
-    const hi_lim = integer({
-        state: ctrl.state,
-        value: 128
-    })
+    const qt = integer({ state: in.state, value: byte_quote })
+    const bs = integer({ state: qt.state, value: byte_backslash })
+    const ctrl = integer({ state: bs.state, value: 32 })
+    const hi_lim = integer({ state: ctrl.state, value: 128 })
 
     const is_qt = binary({
         state: hi_lim.state,

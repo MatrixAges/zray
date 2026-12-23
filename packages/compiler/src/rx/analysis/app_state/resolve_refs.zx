@@ -23,21 +23,14 @@ export type Input = {
     state: State
 }
 
-export type Output = {
-    state: State,
-    refs: PreparedRef[]
-}
+export type Output = { state: State, refs: PreparedRef[] }
 
 export default function (in: Input): Output {
     const { owner, source, parsed, slices, raw_selectors, raw_actions, contexts } = in
 
     const empty_refs: PreparedRef[] = []
 
-    return loop({
-        state: copy(in.state),
-        pos: 0,
-        refs: empty_refs
-    }, {
+    return loop({ state: copy(in.state), pos: 0, refs: empty_refs }, {
         while: cur =>
             cur.pos < parsed.refs.length && cur.state.diagnostic.message.is_empty,
         next: cur => {
@@ -146,16 +139,18 @@ function hasCollision(req: {
         return true
     }
 
-    const root_hit = parsed.roots.some(rt =>
-        rt.export_name.is_not_null &&
-        text({ source, span: rt.export_name }).text == name
+    const root_hit = parsed.roots.some(
+        rt =>
+            rt.export_name.is_not_null &&
+            text({ source, span: rt.export_name }).text == name
     )
 
     if (root_hit) {
         return true
     }
 
-    return parsed.adapter_selectors.some(asel =>
-        text({ source, span: asel.export_name }).text == name
+    return parsed.adapter_selectors.some(
+        asel =>
+            text({ source, span: asel.export_name }).text == name
     )
 }

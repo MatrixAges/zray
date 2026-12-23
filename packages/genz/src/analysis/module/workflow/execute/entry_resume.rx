@@ -8,10 +8,7 @@
         <Case value={Program.Stage.Types}>
             <Call
                 module="entry_sections"
-                in={[
-                    $in.source,
-                    $in.resume.state.aliases
-                ]}
+                in={[$in.source, $in.resume.state.aliases]}
             />
 
             <If on={$ctx.entry_sections.next.is_not_null}>
@@ -21,10 +18,7 @@
             <If on={$in.source.public_exports.is_not_null}>
                 <Call
                     module="@/analysis/public_exports/build"
-                    in={{
-                        ...$in.source.public_exports,
-                        emit: $ctx.entry_sections.emit
-                    }}
+                    in={{ ...$in.source.public_exports, emit: $ctx.entry_sections.emit }}
                 />
 
                 <Task name="after_span" out={$ctx.publish}>
@@ -32,28 +26,18 @@
                         fn="@/analysis/lower_state/emit/publish"
                         in={{
                             state: $ctx.build.emit,
-                            publication: {
-                                module_span: {
-                                    span: $ctx.build.span
-                                }
-                            }
+                            publication: { module_span: { span: $ctx.build.span } }
                         }}
                     />
                 </Task>
 
                 <Return
-                    value={{
-                        emit: $ctx.task.after_span.state,
-                        valid: true
-                    }}
+                    value={{ emit: $ctx.task.after_span.state, valid: true }}
                 />
             </If>
 
             <Return
-                value={{
-                    emit: $ctx.entry_sections.emit,
-                    valid: true
-                }}
+                value={{ emit: $ctx.entry_sections.emit, valid: true }}
             />
         </Case>
 
@@ -61,10 +45,7 @@
             <If on={$in.source.public_exports.is_not_null}>
                 <Call
                     module="@/analysis/public_exports/build"
-                    in={{
-                        ...$in.source.public_exports,
-                        emit: $in.source.emit
-                    }}
+                    in={{ ...$in.source.public_exports, emit: $in.source.emit }}
                 />
 
                 <Task name="after_span" out={$ctx.publish}>
@@ -72,11 +53,7 @@
                         fn="@/analysis/lower_state/emit/publish"
                         in={{
                             state: $ctx.build.emit,
-                            publication: {
-                                module_span: {
-                                    span: $ctx.build.span
-                                }
-                            }
+                            publication: { module_span: { span: $ctx.build.span } }
                         }}
                     />
                 </Task>
@@ -95,18 +72,12 @@
                     />
 
                     <Return
-                        value={{
-                            emit: $ctx.emit,
-                            valid: true
-                        }}
+                        value={{ emit: $ctx.emit, valid: true }}
                     />
                 </If>
 
                 <Return
-                    value={{
-                        emit: $ctx.task.after_span.state,
-                        valid: true
-                    }}
+                    value={{ emit: $ctx.task.after_span.state, valid: true }}
                 />
             </If>
 
@@ -124,18 +95,12 @@
                 />
 
                 <Return
-                    value={{
-                        emit: $ctx.emit,
-                        valid: true
-                    }}
+                    value={{ emit: $ctx.emit, valid: true }}
                 />
             </If>
 
             <Return
-                value={{
-                    emit: $in.source.emit,
-                    valid: true
-                }}
+                value={{ emit: $in.source.emit, valid: true }}
             />
         </Case>
 
@@ -281,13 +246,7 @@
         <Case value={Program.Stage.Suffix}>
             <Call
                 module="finish"
-                in={[
-                    {
-                        emit: $in.source.emit,
-                        function_file: false
-                    },
-                    $in.resume.reply
-                ]}
+                in={[{ emit: $in.source.emit, function_file: false }, $in.resume.reply]}
             />
 
             <Return

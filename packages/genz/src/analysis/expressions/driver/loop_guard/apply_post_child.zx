@@ -66,17 +66,10 @@ export default function (in: Input): Output {
     const activate = op.activate.or_false && inactive
 
     if (activate && !has_cache) {
-        const pushed = pushScope({
-            state: after_init.lower,
-            kind: ScopeKind.Represented
-        })
+        const pushed = pushScope({ state: after_init.lower, kind: ScopeKind.Represented })
 
         return {
-            lower: {
-                ...pushed,
-                cache: emptyExpressionMap({}),
-                flags.state_active: true
-            },
+            lower: { ...pushed, cache: emptyExpressionMap({}), flags.state_active: true },
             guard: {
                 ...after_init.guard,
                 has_representation: true,

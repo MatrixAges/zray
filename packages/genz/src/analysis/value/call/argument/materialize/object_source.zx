@@ -9,9 +9,7 @@ export type Input = Source.Pick(
     "state_active",
     "queries",
     "expressions"
-) & {
-    object: ObjectSource
-}
+) & { object: ObjectSource }
 
 export default function (in: Input): Output {
     const { expressions, object } = in
@@ -24,10 +22,7 @@ export default function (in: Input): Output {
     const fields = borrowU32Range(expressions.extra, first + count, count)
 
     return {
-        ...in.pick(
-            "state_active",
-            "queries"
-        ),
+        ...in.pick("state_active", "queries"),
         evaluation: filterTrivial({
             kinds: expressions.kinds,
             lhs: expressions.lhs,

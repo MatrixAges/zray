@@ -20,10 +20,7 @@ import type { Tables } from "core/type_table/model"
 import type { ReadColumn } from "memory"
 import type { Group } from "./model"
 
-export type Input = Group & {
-    row: u64,
-    type_id: u32
-}
+export type Input = Group & { row: u64, type_id: u32 }
 
 export type Output = bool
 
@@ -42,10 +39,7 @@ export default function (in: Input): Output {
         })
     }
 
-    const type_row = row({
-        tables: types,
-        id: type_id
-    })
+    const type_row = row({ tables: types, id: type_id })
 
     if (type_row.kind != Kind.List) {
         return false
@@ -58,10 +52,7 @@ export default function (in: Input): Output {
         return false
     }
 
-    const elem_row = row({
-        tables: types,
-        id: elem_type
-    })
+    const elem_row = row({ tables: types, id: elem_type })
 
     const valid_elem =
         (elem_row.kind == Kind.Scalar && elem_type != type_id_void) ||
@@ -71,15 +62,9 @@ export default function (in: Input): Output {
         return false
     }
 
-    const items = borrowScalarList({
-        source: values,
-        row: row_index
-    })
+    const items = borrowScalarList({ source: values, row: row_index })
 
-    return loop({
-        index: 0,
-        valid: true
-    }, {
+    return loop({ index: 0, valid: true }, {
         while: state => state.valid && state.index < items.count,
         next: state => {
             state.valid = validScalarRow({

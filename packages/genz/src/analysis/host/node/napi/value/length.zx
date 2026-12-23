@@ -21,10 +21,7 @@ import guard from "./guard"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const no = boolean({
-        state: in.tree.ast.context,
-        value: false
-    })
+    const no = boolean({ state: in.tree.ast.context, value: false })
 
     const declared = binding({
         state: in.tree.ast.statements,
@@ -33,45 +30,19 @@ export default function (in: Input): Output {
         mutable: true
     })
 
-    const env = path({
-        state: no.state,
-        path: [env_name]
-    })
+    const env = path({ state: no.state, path: [env_name] })
+    const value = path({ state: env.state, path: [value_name] })
+    const array = path({ state: value.state, path: [is_array_name] })
 
-    const value = path({
-        state: env.state,
-        path: [value_name]
-    })
-
-    const array = path({
-        state: value.state,
-        path: [is_array_name]
-    })
-
-    const array_pointer = address({
-        state: array.state,
-        value: array.id
-    })
+    const array_pointer = address({ state: array.state, value: array.id })
 
     const checked = check({
-        state: {
-            ...in.tree,
-            ast.context: array_pointer.state,
-            ast.statements: declared
-        },
+        state: { ...in.tree, ast.context: array_pointer.state, ast.statements: declared },
         name: is_array,
-        arguments: [
-            env.id,
-            value.id,
-            array_pointer.id
-        ]
+        arguments: [env.id, value.id, array_pointer.id]
     })
 
-    const bad = unary({
-        state: checked.ast.context,
-        operator: U.Not,
-        operand: array.id
-    })
+    const bad = unary({ state: checked.ast.context, operator: U.Not, operand: array.id })
 
     const array_guard = guard({
         state: {
@@ -84,15 +55,9 @@ export default function (in: Input): Output {
         error: expected_array
     })
 
-    const zero = integer({
-        state: array_guard.tree.ast.context,
-        value: 0
-    })
+    const zero = integer({ state: array_guard.tree.ast.context, value: 0 })
 
-    const size_type = primitive({
-        state: zero.state,
-        value: P.U32
-    })
+    const size_type = primitive({ state: zero.state, value: P.U32 })
 
     const result_variable = binding({
         state: array_guard.tree.ast.statements,
@@ -102,15 +67,9 @@ export default function (in: Input): Output {
         type_expr: size_type.id
     })
 
-    const result_value = path({
-        state: size_type.state,
-        path: [result_name]
-    })
+    const result_value = path({ state: size_type.state, path: [result_name] })
 
-    const result_pointer = address({
-        state: result_value.state,
-        value: result_value.id
-    })
+    const result_pointer = address({ state: result_value.state, value: result_value.id })
 
     const counted = check({
         state: {
@@ -120,32 +79,16 @@ export default function (in: Input): Output {
             extra: checked.extra
         },
         name: array_length,
-        arguments: [
-            env.id,
-            value.id,
-            result_pointer.id
-        ]
+        arguments: [env.id, value.id, result_pointer.id]
     })
 
-    const returned = result({
-        state: counted.ast.statements,
-        value: result_value.id
-    })
+    const returned = result({ state: counted.ast.statements, value: result_value.id })
 
-    const env_type_node = path({
-        state: counted.ast.context,
-        path: [
-            api_name,
-            env_type
-        ]
-    })
+    const env_type_node = path({ state: counted.ast.context, path: [api_name, env_type] })
 
     const value_type_node = path({
         state: env_type_node.state,
-        path: [
-            api_name,
-            value_type
-        ]
+        path: [api_name, value_type]
     })
 
     const return_type = errorUnion({
@@ -168,22 +111,13 @@ export default function (in: Input): Output {
         },
         name: length_name,
         parameters: [
-            {
-                name: env_name,
-                value: env_type_node.id
-            },
-            {
-                name: value_name,
-                value: value_type_node.id
-            }
+            { name: env_name, value: env_type_node.id },
+            { name: value_name, value: value_type_node.id }
         ],
         return_type: return_type.id,
         exported: false,
         abi_export: false
     })
 
-    return {
-        ...in,
-        tree
-    }
+    return { ...in, tree }
 }

@@ -17,21 +17,11 @@ import { create_async } from "./const"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const env = path({
-        state: in.tree.ast.context,
-        path: [env_name]
-    })
+    const env = path({ state: in.tree.ast.context, path: [env_name] })
 
     const cached = invoke({
-        state: {
-            ...in.tree,
-            ast.context: env.state
-        },
-        path: [
-            context_name,
-            cache_name,
-            get_async_resource_name
-        ],
+        state: { ...in.tree, ast.context: env.state },
+        path: [context_name, cache_name, get_async_resource_name],
         arguments: [env.id],
         fallible: true
     })
@@ -43,53 +33,21 @@ export default function (in: Input): Output {
         mutable: false
     })
 
-    const name = path({
-        state: cached.state.ast.context,
-        path: [name_name]
-    })
+    const name = path({ state: cached.state.ast.context, path: [name_name] })
 
     const nil = nullValue(name.state)
 
-    const execute = path({
-        state: nil.state,
-        path: [
-            task_name,
-            execute_name
-        ]
-    })
+    const execute = path({ state: nil.state, path: [task_name, execute_name] })
+    const complete = path({ state: execute.state, path: [task_name, complete_name] })
 
-    const complete = path({
-        state: execute.state,
-        path: [
-            task_name,
-            complete_name
-        ]
-    })
+    const task = path({ state: complete.state, path: [task_capture] })
 
-    const task = path({
-        state: complete.state,
-        path: [task_capture]
-    })
+    const work = path({ state: task.state, path: [task_capture, work_name] })
 
-    const work = path({
-        state: task.state,
-        path: [
-            task_capture,
-            work_name
-        ]
-    })
-
-    const output = address({
-        state: work.state,
-        value: work.id
-    })
+    const output = address({ state: work.state, value: work.id })
 
     const tree = check({
-        state: {
-            ...cached.state,
-            ast.context: output.state,
-            ast.statements: declared
-        },
+        state: { ...cached.state, ast.context: output.state, ast.statements: declared },
         name: create_async,
         arguments: [
             env.id,
@@ -102,8 +60,5 @@ export default function (in: Input): Output {
         ]
     })
 
-    return {
-        ...in,
-        tree
-    }
+    return { ...in, tree }
 }

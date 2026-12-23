@@ -63,24 +63,9 @@ export default function (in: Input): Output {
 
     const result = match {
         page_region => seed,
-        direct => mix([
-            seed,
-            first
-        ]),
-        pair => mix([
-            mix([
-                seed,
-                first
-            ]),
-            in.second
-        ]),
-        _ => loop({
-            index: 0,
-            hash: mix([
-                root_hash,
-                in.count
-            ])
-        }, {
+        direct => mix([seed, first]),
+        pair => mix([mix([seed, first]), in.second]),
+        _ => loop({ index: 0, hash: mix([root_hash, in.count]) }, {
             while: state => state.index < in.count,
             next: state => {
                 const item = in.offset + state.index

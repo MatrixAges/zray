@@ -27,11 +27,7 @@ export default function (in: Input): Output {
             const first: u64 = lhs
             const count: u64 = rhs
 
-            state.valid = validHeader({
-                kind,
-                lhs,
-                rhs
-            })
+            state.valid = validHeader({ kind, lhs, rhs })
 
             if (kind == ExpressionKind.String) {
                 state.valid = state.valid && first == state.string_cursor
@@ -43,11 +39,7 @@ export default function (in: Input): Output {
                 first >= in.extra.length => 0,
                 _ => in.extra[first]
             }
-            const width = segmentWidth({
-                kind,
-                count,
-                evaluation
-            })
+            const width = segmentWidth({ kind, count, evaluation })
 
             if (state.valid && width.is_not_null) {
                 const end = first + width
@@ -55,18 +47,11 @@ export default function (in: Input): Output {
                 if (first != state.extra_cursor || end > in.extra.length) {
                     state.valid = false
                 } else {
-                    state.valid = loop({
-                        index: 0,
-                        valid: true
-                    }, {
+                    state.valid = loop({ index: 0, valid: true }, {
                         while: cell => cell.valid && cell.index < width,
                         next: cell => {
                             const value = in.extra[first + cell.index]
-                            const role = segmentRole({
-                                kind,
-                                count,
-                                index: cell.index
-                            })
+                            const role = segmentRole({ kind, count, index: cell.index })
 
                             cell.valid = match role {
                                 Role.Flag => value <= 1,

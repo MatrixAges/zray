@@ -16,26 +16,12 @@ export default function (in: Input): Output {
     const slot_name = "location"
     const value_name = "observed"
 
-    const self = identifier({
-        state: state.context,
-        name: self_name.bytes
-    })
+    const self = identifier({ state: state.context, name: self_name.bytes })
 
-    const parent = field({
-        state: self.state,
-        target: self.id,
-        name: parent_name.bytes
-    })
+    const parent = field({ state: self.state, target: self.id, name: parent_name.bytes })
 
-    const slot = identifier({
-        state: parent.state,
-        name: slot_name
-    })
-
-    const value = identifier({
-        state: slot.state,
-        name: value_name
-    })
+    const slot = identifier({ state: parent.state, name: slot_name })
+    const value = identifier({ state: slot.state, name: value_name })
 
     const observed = observe({
         state: value.state,
@@ -49,15 +35,8 @@ export default function (in: Input): Output {
         value: ExpressionsPrimitive.Anytype
     })
 
-    const usize = primitive({
-        state: self_type.state,
-        value: ExpressionsPrimitive.Usize
-    })
-
-    const any = primitive({
-        state: usize.state,
-        value: ExpressionsPrimitive.Anytype
-    })
+    const usize = primitive({ state: self_type.state, value: ExpressionsPrimitive.Usize })
+    const any = primitive({ state: usize.state, value: ExpressionsPrimitive.Anytype })
 
     const return_type = builtin({
         state: any.state,
@@ -65,10 +44,7 @@ export default function (in: Input): Output {
         arguments: [value.id]
     })
 
-    const context = result({
-        state: return_type.state,
-        value: observed.id
-    })
+    const context = result({ state: return_type.state, value: observed.id })
 
     const declared = declaration({
         table: state.declarations,
@@ -97,22 +73,11 @@ export default function (in: Input): Output {
         ...in,
         state: {
             ...state,
-            context: {
-                ...context,
-                valid: context.valid && declared.valid
-            },
+            context: { ...context, valid: context.valid && declared.valid },
             fields: appendFields({
                 table: state.fields,
-                names: [
-                    self_name.bytes,
-                    slot_name,
-                    value_name
-                ],
-                values: [
-                    self_type.id,
-                    usize.id,
-                    any.id
-                ]
+                names: [self_name.bytes, slot_name, value_name],
+                values: [self_type.id, usize.id, any.id]
             }),
             declarations: declared.table
         }

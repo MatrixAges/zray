@@ -6,18 +6,12 @@ import observe from "./observe"
 import type { Control } from "core/control_table/model"
 import type { State } from "./model"
 
-export type Input = {
-    control: Control,
-    state: State
-}
+export type Input = { control: Control, state: State }
 
 export type Output = State
 
 export default function (in: Input): Output {
-    const constants_initial = {
-        state: in.state,
-        index: 0
-    }
+    const constants_initial = { state: in.state, index: 0 }
 
     const readonly_control = in.control
 
@@ -43,11 +37,7 @@ export default function (in: Input): Output {
         in.control.setter_values
     ]
 
-    const observed = loop({
-        state: constants,
-        index: 0,
-        position: 0
-    }, {
+    const observed = loop({ state: constants, index: 0, position: 0 }, {
         while: current => current.index < roots.length,
         next: current => {
             const values = roots[current.index]
@@ -66,16 +56,9 @@ export default function (in: Input): Output {
         return: state => state.state
     })
 
-    const optional = [
-        in.control.case_values,
-        in.control.results
-    ]
+    const optional = [in.control.case_values, in.control.results]
 
-    const results = loop({
-        state: observed,
-        index: 0,
-        position: 0
-    }, {
+    const results = loop({ state: observed, index: 0, position: 0 }, {
         while: current => current.index < optional.length,
         next: current => {
             const values = optional[current.index]
@@ -84,10 +67,7 @@ export default function (in: Input): Output {
                 const value = values[current.position]
 
                 if (value.is_not_null) {
-                    current.state = observe({
-                        state: current.state,
-                        id: value
-                    })
+                    current.state = observe({ state: current.state, id: value })
                 }
 
                 current.position += 1
@@ -99,19 +79,13 @@ export default function (in: Input): Output {
         return: state => state.state
     })
 
-    return loop({
-        state: results,
-        index: 0
-    }, {
+    return loop({ state: results, index: 0 }, {
         while: current => current.index < current.state.projected.length,
         next: current => {
             const value = current.state.bindings[current.index]
 
             if (!current.state.projected[current.index] && value != max_u32) {
-                current.state = observe({
-                    state: current.state,
-                    id: value
-                })
+                current.state = observe({ state: current.state, id: value })
             }
 
             current.index += 1

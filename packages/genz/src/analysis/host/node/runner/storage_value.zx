@@ -17,11 +17,7 @@ export default function (in: Input): Output {
     if (in.ast.stateful) {
         return invoke({
             state: in,
-            path: [
-                context_name,
-                state_field,
-                request_name
-            ],
+            path: [context_name, state_field, request_name],
             arguments: [],
             fallible: false
         })
@@ -29,17 +25,11 @@ export default function (in: Input): Output {
 
     const allocator = path({
         state: in.ast.context,
-        path: [
-            api_name,
-            host_allocator_name
-        ]
+        path: [api_name, host_allocator_name]
     })
 
     return invoke({
-        state: {
-            ...in,
-            ast.context: allocator.state
-        },
+        state: { ...in, ast.context: allocator.state },
         path: [
             std_name,
             heap_name,

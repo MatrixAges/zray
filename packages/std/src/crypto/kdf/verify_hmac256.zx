@@ -14,10 +14,7 @@ export default function verifyHmacSha256(in: Input): Output {
         throw error.InvalidTagLength
     }
 
-    const d = hmac256Raw({
-        key: hmac256Init(in.key),
-        data: in.data
-    })
+    const d = hmac256Raw({ key: hmac256Init(in.key), data: in.data })
 
     const tag = in.tag
 

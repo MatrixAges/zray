@@ -20,11 +20,7 @@ export default function (in: Input): Output {
         while: s => s.valid && !s.done,
         next: s => {
             const end = bytes.indexOfText(text, s.start, alternative) ?? text.length
-            const accepted = clause({
-                ...in,
-                start: s.start,
-                end
-            })
+            const accepted = clause({ ...in, start: s.start, end })
 
             s.valid = accepted.is_not_null
             s.matched = s.matched || (accepted.or_false)

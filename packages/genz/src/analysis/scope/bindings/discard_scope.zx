@@ -8,27 +8,16 @@ import discard from "../../statements/basic/discard"
 
 import type { EmitState } from "@/analysis/lower_state/emit"
 
-export type Input = {
-    emit: EmitState,
-    value: u32
-}
+export type Input = { emit: EmitState, value: u32 }
 
-export type Output = {
-    emit: EmitState,
-    span: u64
-}
+export type Output = { emit: EmitState, span: u64 }
 
 export default function (in: Input): Output {
     const start = in.emit.log.stmt_count
 
-    const prepared = discardOperand({
-        emit: in.emit,
-        value: in.value
-    })
+    const prepared = discardOperand({ emit: in.emit, value: in.value })
 
-    const rows = discard({
-        value: prepared.value
-    })
+    const rows = discard({ value: prepared.value })
 
     const published = emitPublish({
         state: prepared.emit,
@@ -54,11 +43,5 @@ export default function (in: Input): Output {
         }
     })
 
-    return {
-        emit: published.state,
-        span: packSpan({
-            start,
-            len: 1
-        })
-    }
+    return { emit: published.state, span: packSpan({ start, len: 1 }) }
 }

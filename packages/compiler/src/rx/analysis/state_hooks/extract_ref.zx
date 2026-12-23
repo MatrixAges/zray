@@ -158,39 +158,23 @@ export default function (in: Input): Output {
         encoding.sliceBytes(in.source, in.stmt.name.start, in.stmt.name.end)
 
     return {
-        hook: {
-            used_ref_slot: ensured.slot,
-            value_name,
-            stmt_idx: in.stmt_idx
-        },
+        hook: { used_ref_slot: ensured.slot, value_name, stmt_idx: in.stmt_idx },
         local_hook: no_local,
         used_refs: ensured.used_refs,
         diagnostic: null
     }
 }
 
-function ensureUsedRef(
-    used_refs: u64[],
-    ref_idx: u64
-): {
-    used_refs: u64[],
-    slot: u64
-} {
+function ensureUsedRef(used_refs: u64[], ref_idx: u64): { used_refs: u64[], slot: u64 } {
     const found = used_refs.findIndex(idx => idx == ref_idx)
 
     if (found.is_not_null) {
-        return {
-            used_refs: copy(used_refs),
-            slot: found
-        }
+        return { used_refs: copy(used_refs), slot: found }
     }
 
     const slot = used_refs.length
 
-    return {
-        used_refs: copy(used_refs).push(ref_idx).value,
-        slot
-    }
+    return { used_refs: copy(used_refs).push(ref_idx).value, slot }
 }
 
 function extractLocalRef(req: Input): Output {

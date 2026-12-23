@@ -16,17 +16,11 @@ export default function (in: Input): Output {
     const ordered = loop({
         index: 1,
         sorted: true,
-        previous: key({
-            rows: in,
-            index: 0
-        })
+        previous: key({ rows: in, index: 0 })
     }, {
         while: state => state.sorted && state.index < in.count,
         next: state => {
-            const current = key({
-                rows: in,
-                index: state.index
-            })
+            const current = key({ rows: in, index: state.index })
 
             state.sorted = state.previous <= current
             state.previous = current
@@ -41,9 +35,5 @@ export default function (in: Input): Output {
 
     const items = sort(materialize(in))
 
-    return {
-        count: items.length,
-        stored: null,
-        items
-    }
+    return { count: items.length, stored: null, items }
 }

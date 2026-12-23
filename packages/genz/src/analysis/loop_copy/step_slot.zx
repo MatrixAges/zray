@@ -17,28 +17,18 @@ export type Input = {
     slot: u32
 }
 
-export type Output = {
-    stepped: bool,
-    expr_id: u32,
-    slot: u32
-}
+export type Output = { stepped: bool, expr_id: u32, slot: u32 }
 
 export default function (in: Input): Output {
     const id: u64 = in.expr_id
 
     if (id >= in.expressions.kinds.length) {
-        return {
-            stepped: false,
-            expr_id: in.expr_id,
-            slot: in.slot
-        }
+        return { stepped: false, expr_id: in.expr_id, slot: in.slot }
     }
 
     const kind = in.expressions.kinds[id]
 
-    if (
-        kind == ExpressionKind.Some || kind == ExpressionKind.OptionalValue
-    ) {
+    if (kind == ExpressionKind.Some || kind == ExpressionKind.OptionalValue) {
         return {
             stepped: true,
             expr_id: in.expressions.lhs[id],
@@ -54,9 +44,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (
-        kind == ExpressionKind.Field || kind == ExpressionKind.TupleField
-    ) {
+    if (kind == ExpressionKind.Field || kind == ExpressionKind.TupleField) {
         const target = in.expressions.lhs[id]
         const tgt_i: u64 = target
 
@@ -75,11 +63,7 @@ export default function (in: Input): Output {
             }
         }
 
-        return {
-            stepped: false,
-            expr_id: in.expr_id,
-            slot: in.slot
-        }
+        return { stepped: false, expr_id: in.expr_id, slot: in.slot }
     }
 
     if (kind == ExpressionKind.UnionValue) {
@@ -101,19 +85,11 @@ export default function (in: Input): Output {
             const v_cnt = v_type.is_not_zero ? in.slot_counts[v_type] : 0
 
             if (in.slot >= v_off && in.slot < v_off + v_cnt) {
-                return {
-                    stepped: true,
-                    expr_id: payload,
-                    slot: in.slot - v_off
-                }
+                return { stepped: true, expr_id: payload, slot: in.slot - v_off }
             }
         }
 
-        return {
-            stepped: false,
-            expr_id: in.expr_id,
-            slot: in.slot
-        }
+        return { stepped: false, expr_id: in.expr_id, slot: in.slot }
     }
 
     if (kind == ExpressionKind.Object || kind == ExpressionKind.Tuple) {
@@ -122,17 +98,10 @@ export default function (in: Input): Output {
         const offsets = in.slot_layout.offsets[owner]
 
         if (offsets.is_empty || in.slot >= in.slot_counts[type_id]) {
-            return {
-                stepped: false,
-                expr_id: in.expr_id,
-                slot: in.slot
-            }
+            return { stepped: false, expr_id: in.expr_id, slot: in.slot }
         }
 
-        const member_index = locate({
-            offsets,
-            slot: in.slot
-        })
+        const member_index = locate({ offsets, slot: in.slot })
 
         const mi: u64 = member_index
         const member_offset = offsets[mi]
@@ -143,11 +112,7 @@ export default function (in: Input): Output {
             in.slot >= member_offset + in.slot_counts[member_type]
 
         if (out_of_bounds) {
-            return {
-                stepped: false,
-                expr_id: in.expr_id,
-                slot: in.slot
-            }
+            return { stepped: false, expr_id: in.expr_id, slot: in.slot }
         }
 
         const lhs: u64 = in.expressions.lhs[id]
@@ -161,11 +126,7 @@ export default function (in: Input): Output {
             })
 
             if (target.is_not_null) {
-                return {
-                    stepped: true,
-                    expr_id: target,
-                    slot: in.slot - member_offset
-                }
+                return { stepped: true, expr_id: target, slot: in.slot - member_offset }
             }
         } else if (member_index < in.expressions.rhs[id]) {
             return {
@@ -200,9 +161,5 @@ export default function (in: Input): Output {
         }
     }
 
-    return {
-        stepped: false,
-        expr_id: in.expr_id,
-        slot: in.slot
-    }
+    return { stepped: false, expr_id: in.expr_id, slot: in.slot }
 }

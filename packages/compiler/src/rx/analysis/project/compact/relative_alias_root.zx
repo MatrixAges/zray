@@ -36,33 +36,21 @@ export default function (in: Input): Output {
     )
 
     const norm_target = normalizeSlashes(
-        path.normalize(
-            path.join([
-                norm_root,
-                in.raw_root
-            ])
-        )
+        path.normalize(path.join([norm_root, in.raw_root]))
     )
 
     if (norm_root == ".") {
         return finalizeRelative(norm_target)
     }
 
-    const prefix = strings.concatAll([
-        norm_root,
-        "/"
-    ])
+    const prefix = strings.concatAll([norm_root, "/"])
 
     if (!strings.startsWith(norm_target, prefix)) {
         return ""
     }
 
     return finalizeRelative(
-        encoding.sliceBytes(
-            norm_target,
-            prefix.length,
-            norm_target.length
-        )
+        encoding.sliceBytes(norm_target, prefix.length, norm_target.length)
     )
 }
 

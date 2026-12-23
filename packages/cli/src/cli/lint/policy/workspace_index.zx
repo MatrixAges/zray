@@ -36,10 +36,7 @@ export default function (in: Input): Output {
     const pkg = encoding.sliceBytes(stripped, 0, slash)
     const sub = encoding.sliceBytes(stripped, slash + 1, stripped.length)
 
-    return loop({
-        cursor: current,
-        found: false
-    }, {
+    return loop({ cursor: current, found: false }, {
         while: s => s.cursor.is_not_empty && !s.found,
         next: s => {
             s.found = regular(`${s.cursor}/packages/${pkg}/src/${sub}/index.zx`)

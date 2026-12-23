@@ -44,11 +44,7 @@ export default function (in: Input): Output {
 
             const threaded = match {
                 cur.loop_frames.is_not_empty =>
-                    loop({
-                        state: cur.state,
-                        sym: raw_src,
-                        pos: 0
-                    }, {
+                    loop({ state: cur.state, sym: raw_src, pos: 0 }, {
                         while: l =>
                             l.pos < cur.loop_frames.length &&
                             l.state.diagnostic.message.is_empty,
@@ -64,15 +60,9 @@ export default function (in: Input): Output {
                             l.sym = ensured.symbol
                             l.pos += 1
                         },
-                        return: l => ({
-                            state: l.state,
-                            sym: l.sym
-                        })
+                        return: l => ({ state: l.state, sym: l.sym })
                     }),
-                _ => {
-                    state: cur.state,
-                    sym: raw_src
-                }
+                _ => { state: cur.state, sym: raw_src }
             }
 
             const ref_val = reference({

@@ -6,11 +6,7 @@ import { Status } from "./model"
 
 import type { ViewInput as Input } from "./model"
 
-export type Output = {
-    status: Status,
-    name: string,
-    path: string
-}
+export type Output = { status: Status, name: string, path: string }
 
 export default function (in: Input): Output {
     const name = `${view_prefix}${in.module}`
@@ -43,11 +39,7 @@ export default function (in: Input): Output {
         while: current => !current.conflict && current.index < current.count,
         next: current => {
             const candidate =
-                memory.readTextColumn(
-                    current.source,
-                    current.index,
-                    false
-                ).or_empty.bytes
+                memory.readTextColumn(current.source, current.index, false).or_empty.bytes
 
             current.conflict = bytes.equals(candidate, current.name) ||
                 bytes.equals(candidate, current.module)

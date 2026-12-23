@@ -1,14 +1,8 @@
 import type { Cursor } from "./update_model"
 
-export type Input = {
-    cursor: Cursor,
-    value?: u32
-}
+export type Input = { cursor: Cursor, value?: u32 }
 
-export type Output = {
-    cursor: Cursor,
-    child?: u32
-}
+export type Output = { cursor: Cursor, child?: u32 }
 
 export default function (in: Input): Output {
     const { cursor, value } = in
@@ -31,13 +25,7 @@ export default function (in: Input): Output {
         _ => null
     }
 
-    return {
-        cursor: {
-            ...cursor,
-            selected_values
-        },
-        child
-    }
+    return { cursor: { ...cursor, selected_values }, child }
 }
 
 function appendValue(values: u32[], value: u32): u32[] {

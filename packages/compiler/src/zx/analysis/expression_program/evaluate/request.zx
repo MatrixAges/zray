@@ -7,16 +7,9 @@ import type { Request } from "../../analyzer/expressions"
 import type { CompileInput } from "../input"
 import type { Analysis } from "../model"
 
-export type Input = {
-    input: CompileInput,
-    analysis: Analysis
-}
+export type Input = { input: CompileInput, analysis: Analysis }
 
-export type Output = {
-    request: Request,
-    imports: FunctionImports,
-    functions: Functions
-}
+export type Output = { request: Request, imports: FunctionImports, functions: Functions }
 
 export default function (in: Input): Output {
     const bindings = in.analysis.state.local.expression_bindings
@@ -37,11 +30,7 @@ export default function (in: Input): Output {
             local_tuples: null,
             count: in.input.import_columns.count
         },
-        _ => {
-            locals: [],
-            local_tuples: null,
-            count: 0
-        }
+        _ => { locals: [], local_tuples: null, count: 0 }
     }
 
     const functions = match {

@@ -13,19 +13,12 @@ export type Input = {
     iteration: u64
 }
 
-export type Output = {
-    callback: u32,
-    parameter: u32
-}?
+export type Output = { callback: u32, parameter: u32 }?
 
 export default function (in: Input): Output {
     const expressions = in.expressions
 
-    const appended = member({
-        expressions,
-        subject: in.next,
-        field: in.result_index
-    })
+    const appended = member({ expressions, subject: in.next, field: in.result_index })
 
     if (appended.is_null) {
         return null

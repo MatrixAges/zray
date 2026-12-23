@@ -39,11 +39,7 @@ export default function (in: Input): Output {
 
     return {
         ...in,
-        state: {
-            ...built.state,
-            local: advanced.local,
-            diagnostic: advanced.diagnostic
-        },
+        state: { ...built.state, local: advanced.local, diagnostic: advanced.diagnostic },
         scopes: advanced.scopes,
         frames.pending_fields: partitioned.remaining
     }
@@ -52,10 +48,7 @@ export default function (in: Input): Output {
 function partitionPending(
     pending: PendingField[],
     depth: u64
-): {
-    matching: PendingUpdate[],
-    remaining: PendingField[]
-} {
+): { matching: PendingUpdate[], remaining: PendingField[] } {
     const empty_updates: PendingUpdate[] = []
     const empty_fields: PendingField[] = []
 
@@ -82,9 +75,6 @@ function partitionPending(
 
             cur.pos += 1
         },
-        return: cur => {
-            matching: cur.matching,
-            remaining: cur.remaining
-        }
+        return: cur => { matching: cur.matching, remaining: cur.remaining }
     })
 }

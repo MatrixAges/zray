@@ -92,19 +92,13 @@ export default function (in: Input): Output {
         scope_start: context.active
     })
 
-    const ownership = binding.local.symbols.ownership.with(
-        binding.id,
-        Ownership.Borrowed
-    )
+    const ownership = binding.local.symbols.ownership.with(binding.id, Ownership.Borrowed)
 
     return {
         state: {
             ...in.state,
             diagnostic: binding.diagnostic,
-            local: {
-                ...binding.local,
-                symbols.ownership: ownership
-            }
+            local: { ...binding.local, symbols.ownership: ownership }
         },
         context,
         parameter: binding.id,

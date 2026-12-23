@@ -163,7 +163,7 @@ export enum Currency {
 
 - 代码块使用 `{}`；
 - 语句不使用 `;` 结束（仅 `throw` 后允许可选分号，其余位置使用 `;` 会报错）；
-- 多行对象、列表和参数允许尾随逗号；
+- 多行对象、列表和参数允许尾随逗号。已有换行的数组、调用和对象若只有 0–3 项、无注释且子项都能单行排版，整行含缩进和尾部标点不超过 90 列时，`zxc format` 会自动折回单行并去掉尾逗号，如 `[a, b]`、`fn(a, b)`、`{ a: 1, b: 2 }`。唯一实参必须多行时，外括号仍紧贴它，如 `foo({ ... })`。
 - 词法支持 `//` 单行注释和 `/* ... */` 块注释，但本仓源码通过 `zxc lint --no-comments` 禁用注释；
 - 文件名、字段名和局部变量推荐 `snake_case`；
 - 导入的可调用符号推荐 `camelCase`；
@@ -264,9 +264,7 @@ export enum PaymentStatus {
 列表使用 `T[]`，映射为 Zig 只读切片 `[]const T`：
 
 ```ts
-export type Input = {
-    item_ids: u64[]
-}
+export type Input = { item_ids: u64[] }
 ```
 
 列表在 ZX 中默认不可直接修改，仅当缓冲由 `Array.withCapacity(cap)` 或 `Array.filled(len, value)` 创建（调用省略 `<T>`，由目标类型如 `const buf: u8[] = Array.withCapacity(cap)` 推导）且位于 `loop` 状态参数内通过唯一性校验时，允许原地写入 `s.buf[i] = v` 以及 `appendAssumeCapacity` / `appendSliceAssumeCapacity` / `assumeCapacitySlice`。其余情形的独占所有者可执行消费式操作；旧绑定失效：
@@ -533,6 +531,12 @@ const label = match status {
 
 编译器支持这两种形式。必须有唯一的末尾 `_`，匹配项按顺序检查，结果类型统一，值模式的目标只求值一次。逻辑连接符使用 `&&`。完整实现契约见 [ZX match 设计](zx_match设计.md)。
 
+值模式把主体与模式的求值结果比较。在 `match value` 中，模式不能写主体自身、`value == true`、`value == false`、`value == expr` 或 `value != expr`（交换两侧也禁止），否则 `zxc lint` 报 `error[shortcut]`。对布尔值，`flag == (flag == true)` 在 `flag` 为真、假时都成立，`flag == (flag == false)` 则恒假。要区分真假，直接写 `match flag { true => A, _ => B }`。自动改写可能改变结果，因此格式化器不替换模式。
+
+上例的 `status` 只求值一次。若 `match { ... }` 至少有两个非默认分支，且每个条件的顶层都是同一无副作用主体 `S` 的等值比较（`S == a` 或 `a == S`），当 `S` 属于 `Scalar`（含 `string`、`bool`、整数）、`Enumeration`、`ErrorSet` 或 `TaggedUnion` 时，须写成 `match S { a => ..., b => ..., _ => ... }`，否则 `zxc lint --semantic` 报 `error[shortcut]`。
+
+`Optional`（`T?`）、`List`（`u8[]`）、`Object`、`Tuple`、有副作用的调用、不同主体或混合条件（`&&`、`||`、`!=`、大小比较）保留条件式 `match { ... }`。
+
 ### 7.4 return
 
 - 普通函数中非 `void` Output 的每条可达路径都必须返回值；
@@ -577,9 +581,7 @@ set_state({
 | `append`    | `T[] → [T[], u32]`    | 末尾追加元素并返回新列表与追加前下标（`u32`）；长度超过 `u32` 上限时抛 `TableFull`  |
 
 ```ts
-export type Input = {
-    scores: u64[]
-}
+export type Input = { scores: u64[] }
 
 export type Output = u64[]
 
@@ -649,29 +651,16 @@ export enum ErrorCode {
     AccountLocked
 }
 
-export type Input = {
-    balance: u64,
-    amount: u64
-}
+export type Input = { balance: u64, amount: u64 }
 
-export type Output = {
-    ok: bool,
-    remaining_balance?: u64,
-    error?: ErrorCode
-}
+export type Output = { ok: bool, remaining_balance?: u64, error?: ErrorCode }
 
 export default function (in: Input): Output {
     if (in.amount > in.balance) {
-        return {
-            ok: false,
-            error: ErrorCode.InsufficientBalance
-        }
+        return { ok: false, error: ErrorCode.InsufficientBalance }
     }
 
-    return {
-        ok: true,
-        remaining_balance: in.balance - in.amount
-    }
+    return { ok: true, remaining_balance: in.balance - in.amount }
 }
 ```
 

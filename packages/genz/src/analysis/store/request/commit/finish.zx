@@ -19,10 +19,7 @@ export type Input = [Output, bool]
 export default function (in: Input): Output {
     const [state, sparse] = in
 
-    const application = identifier({
-        state: state.context,
-        name: application_name.bytes
-    })
+    const application = identifier({ state: state.context, name: application_name.bytes })
 
     const changes_type = field({
         state: application.state,
@@ -31,10 +28,7 @@ export default function (in: Input): Output {
     })
 
     const return_type = fallible({
-        state: {
-            ...state,
-            context: changes_type.state
-        },
+        state: { ...state, context: changes_type.state },
         payload: state.unit
     })
 
@@ -43,21 +37,11 @@ export default function (in: Input): Output {
         value: ExpressionsPrimitive.Anytype
     })
 
-    const names = [
-        self_name.bytes,
-        changes_name.bytes
-    ]
-
-    const types = [
-        state.request_pointer,
-        changes_type.id
-    ]
+    const names = [self_name.bytes, changes_name.bytes]
+    const types = [state.request_pointer, changes_type.id]
 
     return method({
-        state: {
-            ...return_type.state,
-            context: any.state
-        },
+        state: { ...return_type.state, context: any.state },
         name: (sparse ? prepared_method : commit_name).bytes,
         names: match {
             sparse => names.push(prepared_name.bytes).value,

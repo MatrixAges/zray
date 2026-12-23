@@ -7,10 +7,7 @@ import type { State as Input, State as Output } from "./model"
 export default function (in: Input): Output {
     const first = in.context.statements.tags.length
 
-    const storage = slot({
-        context: in.context,
-        layout: in.source.storage_layout
-    })
+    const storage = slot({ context: in.context, layout: in.source.storage_layout })
 
     const stored = assignment({
         state: storage.context,
@@ -18,21 +15,12 @@ export default function (in: Input): Output {
         value: in.root
     })
 
-    const pointer = address({
-        state: stored,
-        value: storage.root
-    })
+    const pointer = address({ state: stored, value: storage.root })
 
-    const label = fresh({
-        serial: pointer.state.serial,
-        prefix: block_prefix
-    })
+    const label = fresh({ serial: pointer.state.serial, prefix: block_prefix })
 
     const value = block({
-        state: {
-            ...pointer.state,
-            serial: label.serial
-        },
+        state: { ...pointer.state, serial: label.serial },
         label: label.name,
         first,
         value: pointer.id

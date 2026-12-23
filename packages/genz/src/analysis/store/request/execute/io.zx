@@ -13,21 +13,12 @@ export default function (in: Input): Output {
         return in
     }
 
-    const type_value = standardField({
-        state: in.state.context,
-        path: [io_type_name]
-    })
+    const type_value = standardField({ state: in.state.context, path: [io_type_name] })
 
-    const value = identifier({
-        state: type_value.state,
-        name: io_name.bytes
-    })
+    const value = identifier({ state: type_value.state, name: io_name.bytes })
 
     return {
-        state: {
-            ...in.state,
-            context: value.state
-        },
+        state: { ...in.state, context: value.state },
         names: in.names.push(io_name.bytes).value,
         types: in.types.push(type_value.id).value,
         arguments: app_io ? in.arguments.push(value.id).value : in.arguments

@@ -18,18 +18,12 @@ import {
 
 import type { ModelState as State, ModelState as Output } from "../../tree"
 
-export type Input = {
-    state: State,
-    name: string
-}
+export type Input = { state: State, name: string }
 
 export default function (in: Input): Output {
     const property_type_node = path({
         state: in.state.ast.context,
-        path: [
-            api_name,
-            property_type
-        ]
+        path: [api_name, property_type]
     })
 
     const key = text({
@@ -38,10 +32,7 @@ export default function (in: Input): Output {
         value: in.name.bytes
     })
 
-    const javascript_function = path({
-        state: key.state,
-        path: [function_name]
-    })
+    const javascript_function = path({ state: key.state, path: [function_name] })
 
     const name_field = field({
         table: in.state.ast.fields,
@@ -71,30 +62,14 @@ export default function (in: Input): Output {
         mutable: false
     })
 
-    const env = path({
-        state: property.state,
-        path: [env_name]
-    })
+    const env = path({ state: property.state, path: [env_name] })
+    const exports = path({ state: env.state, path: [exports_name] })
 
-    const exports = path({
-        state: env.state,
-        path: [exports_name]
-    })
+    const one = integer({ state: exports.state, value: 1 })
 
-    const one = integer({
-        state: exports.state,
-        value: 1
-    })
+    const value = path({ state: one.state, path: [property_name] })
 
-    const value = path({
-        state: one.state,
-        path: [property_name]
-    })
-
-    const pointer = address({
-        state: value.state,
-        value: value.id
-    })
+    const pointer = address({ state: value.state, value: value.id })
 
     const cast = builtin({
         state: pointer.state,

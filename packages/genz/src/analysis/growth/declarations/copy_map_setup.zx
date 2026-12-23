@@ -44,57 +44,18 @@ export default function (in: Input): Output {
 
     const alloc_id = symbols.allocator
 
-    const dst = identifier({
-        state: in.context,
-        name: dst_name.bytes
-    })
+    const dst = identifier({ state: in.context, name: dst_name.bytes })
+    const src = identifier({ state: dst.state, name: src_name.bytes })
+    const writable = identifier({ state: src.state, name: writable_name.bytes })
+    const idx = identifier({ state: writable.state, name: idx_name.bytes })
 
-    const src = identifier({
-        state: dst.state,
-        name: src_name.bytes
-    })
+    const n_id = identifier({ state: idx.state, name: "n" })
+    const entries_id = identifier({ state: n_id.state, name: "new_entries" })
+    const ctrl_id = identifier({ state: entries_id.state, name: "new_ctrl" })
+    const slots_id = identifier({ state: ctrl_id.state, name: "new_slots" })
 
-    const writable = identifier({
-        state: src.state,
-        name: writable_name.bytes
-    })
-
-    const idx = identifier({
-        state: writable.state,
-        name: idx_name.bytes
-    })
-
-    const n_id = identifier({
-        state: idx.state,
-        name: "n"
-    })
-
-    const entries_id = identifier({
-        state: n_id.state,
-        name: "new_entries"
-    })
-
-    const ctrl_id = identifier({
-        state: entries_id.state,
-        name: "new_ctrl"
-    })
-
-    const slots_id = identifier({
-        state: ctrl_id.state,
-        name: "new_slots"
-    })
-
-    const src_len = field({
-        state: slots_id.state,
-        target: src.id,
-        name: "len"
-    })
-
-    const src_mask = field({
-        state: src_len.state,
-        target: src.id,
-        name: "bucket_mask"
-    })
+    const src_len = field({ state: slots_id.state, target: src.id, name: "len" })
+    const src_mask = field({ state: src_len.state, target: src.id, name: "bucket_mask" })
 
     const is_empty = binary({
         state: src_mask.state,
@@ -108,19 +69,13 @@ export default function (in: Input): Output {
     const n_expr = builtin({
         state: empty_obj.state,
         name: F.As,
-        arguments: [
-            symbols.size,
-            src_len.id
-        ]
+        arguments: [symbols.size, src_len.id]
     })
 
     const mask_usize = builtin({
         state: n_expr.state,
         name: F.As,
-        arguments: [
-            symbols.size,
-            src_mask.id
-        ]
+        arguments: [symbols.size, src_mask.id]
     })
 
     const buckets_expr = binary({
@@ -130,44 +85,22 @@ export default function (in: Input): Output {
         right: symbols.one
     })
 
-    const dst_entry = field({
-        state: buckets_expr.state,
-        target: dst.id,
-        name: "Entry"
-    })
+    const dst_entry = field({ state: buckets_expr.state, target: dst.id, name: "Entry" })
 
-    const alloc_fn = field({
-        state: dst_entry.state,
-        target: alloc_id,
-        name: "alloc"
-    })
-
-    const dupe_fn = field({
-        state: alloc_fn.state,
-        target: alloc_id,
-        name: "dupe"
-    })
+    const alloc_fn = field({ state: dst_entry.state, target: alloc_id, name: "alloc" })
+    const dupe_fn = field({ state: alloc_fn.state, target: alloc_id, name: "dupe" })
 
     const call_entries = call({
         state: dupe_fn.state,
         callee: alloc_fn.id,
-        arguments: [
-            dst_entry.id,
-            n_id.id
-        ],
+        arguments: [dst_entry.id, n_id.id],
         fallible: false
     })
 
-    const try_entries = tryValue({
-        state: call_entries.state,
-        value: call_entries.id
-    })
+    const try_entries = tryValue({ state: call_entries.state, value: call_entries.id })
 
     return {
-        state: {
-            ...in,
-            context: try_entries.state
-        },
+        state: { ...in, context: try_entries.state },
         dst: dst.id,
         src: src.id,
         writable: writable.id,

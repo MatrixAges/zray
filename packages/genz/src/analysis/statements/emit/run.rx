@@ -35,10 +35,7 @@
 
         <Call
             module="../../parallel/emit/execute/run"
-            in={{
-                ...$ctx.parallel_calls,
-                emit: $in.emit
-            }}
+            in={{ ...$ctx.parallel_calls, emit: $in.emit }}
         />
 
         <Call
@@ -75,20 +72,12 @@
                 />
 
                 <Return
-                    value={{
-                        emit: $ctx.publish.emit,
-                        emitted: $ctx.publish.committed
-                    }}
+                    value={{ emit: $ctx.publish.emit, emitted: $ctx.publish.committed }}
                 />
             </If>
 
             <Return
-                value={{
-                    emit: $in.emit,
-                    work: {
-                        task: $ctx.binding_task
-                    }
-                }}
+                value={{ emit: $in.emit, work: { task: $ctx.binding_task } }}
             />
         </If>
 
@@ -107,10 +96,7 @@
             />
 
             <Return
-                value={{
-                    emit: $ctx.publish.emit,
-                    emitted: $ctx.publish.committed
-                }}
+                value={{ emit: $ctx.publish.emit, emitted: $ctx.publish.committed }}
             />
         </If>
 
@@ -118,12 +104,7 @@
 
         <If on={$in.prepared.receipt.is_null}>
             <Return
-                value={{
-                    emit: $in.emit,
-                    work: {
-                        borrow: $ctx.binding_input.borrow
-                    }
-                }}
+                value={{ emit: $in.emit, work: { borrow: $ctx.binding_input.borrow } }}
             />
         </If>
 
@@ -156,9 +137,7 @@
                 <Return
                     value={{
                         emit: $in.emit,
-                        work: {
-                            expression: $ctx.binding_input.child
-                        }
+                        work: { expression: $ctx.binding_input.child }
                     }}
                 />
             </If>
@@ -176,9 +155,7 @@
         </If>
 
         <Return
-            value={{
-                emit: $in.emit
-            }}
+            value={{ emit: $in.emit }}
         />
     </If>
 
@@ -218,17 +195,12 @@
             />
 
             <Return
-                value={{
-                    emit: $ctx.publish.emit,
-                    emitted: $ctx.publish.committed
-                }}
+                value={{ emit: $ctx.publish.emit, emitted: $ctx.publish.committed }}
             />
         </If>
 
         <Return
-            value={{
-                emit: $ctx.result.emit
-            }}
+            value={{ emit: $ctx.result.emit }}
         />
     </If>
 
@@ -277,17 +249,12 @@
                 />
 
                 <Return
-                    value={{
-                        emit: $ctx.publish.emit,
-                        emitted: $ctx.publish.committed
-                    }}
+                    value={{ emit: $ctx.publish.emit, emitted: $ctx.publish.committed }}
                 />
             </If>
 
             <Return
-                value={{
-                    emit: $ctx.sparse_return.emit
-                }}
+                value={{ emit: $ctx.sparse_return.emit }}
             />
 
             <Else>
@@ -342,19 +309,13 @@
             />
 
             <Return
-                value={{
-                    emit: $ctx.publish.emit,
-                    emitted: $ctx.publish.committed
-                }}
+                value={{ emit: $ctx.publish.emit, emitted: $ctx.publish.committed }}
             />
         </If>
 
         <Call
             fn="discard_value"
-            in={{
-                emit: $in.emit,
-                value: $in.prepared.receipt.expression
-            }}
+            in={{ emit: $in.emit, value: $in.prepared.receipt.expression }}
         />
 
         <Call
@@ -369,10 +330,7 @@
         />
 
         <Return
-            value={{
-                emit: $ctx.publish.emit,
-                emitted: $ctx.publish.committed
-            }}
+            value={{ emit: $ctx.publish.emit, emitted: $ctx.publish.committed }}
         />
     </If>
 
@@ -381,10 +339,7 @@
     <If on={$ctx.body_operation == Body.Output.Destructure}>
         <Call
             fn="destructure_plan"
-            in={{
-                emit: $in.emit,
-                statement: $in.prepared.statement
-            }}
+            in={{ emit: $in.emit, statement: $in.prepared.statement }}
         />
 
         <Call
@@ -414,10 +369,7 @@
             />
 
             <Return
-                value={{
-                    emit: $ctx.publish.emit,
-                    emitted: $ctx.publish.committed
-                }}
+                value={{ emit: $ctx.publish.emit, emitted: $ctx.publish.committed }}
             />
         </If>
 
@@ -425,10 +377,7 @@
 
         <Call
             module="request_body"
-            in={{
-                emit: $in.emit,
-                body: $ctx.discard_plan
-            }}
+            in={{ emit: $in.emit, body: $ctx.discard_plan }}
         />
 
         <Return value={$ctx.request_body} />
@@ -494,19 +443,13 @@
         />
 
         <Return
-            value={{
-                emit: $ctx.publish.emit,
-                emitted: $ctx.publish.committed
-            }}
+            value={{ emit: $ctx.publish.emit, emitted: $ctx.publish.committed }}
         />
     </If>
 
     <Call
         fn="body"
-        in={{
-            emit: $in.emit,
-            statement: $in.prepared.statement
-        }}
+        in={{ emit: $in.emit, statement: $in.prepared.statement }}
     />
 
     <Return value={$ctx.body} />

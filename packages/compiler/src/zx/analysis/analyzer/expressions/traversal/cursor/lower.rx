@@ -5,7 +5,10 @@
 
     <Call
         fn="input_signature"
-        in={{signatures: $in.signatures, index: $in.order[$in.pos]}}
+        in={{
+            signatures: $in.signatures,
+            index: $in.order[$in.pos]
+        }}
     />
 
     <Call
@@ -110,10 +113,7 @@
         in={{
             signatures: $ctx.input_signature.original,
             index: $ctx.input_signature.index,
-            state: {
-                ...$ctx.methods.state.state,
-                local: $ctx.initial.local
-            },
+            state: { ...$ctx.methods.state.state, local: $ctx.initial.local },
             layout: $ctx.trampoline.layout
         }}
     />
@@ -133,10 +133,7 @@
     <Return
         value={{
             ...$ctx.append,
-            state: {
-                ...$ctx.append.state,
-                signatures: $ctx.input_signature.original
-            }
+            state: { ...$ctx.append.state, signatures: $ctx.input_signature.original }
         }}
     />
 </Module>

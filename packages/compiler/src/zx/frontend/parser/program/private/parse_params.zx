@@ -8,11 +8,7 @@ import type { PreparedInput } from "../../expressions/prepare"
 import type { TypeState } from "../../expressions/state"
 import type { PrivateParameter } from "../../syntax/model"
 
-export type Input = {
-    prepared: PreparedInput,
-    types: TypeState,
-    index: u64
-}
+export type Input = { prepared: PreparedInput, types: TypeState, index: u64 }
 
 export type Output = {
     types: TypeState,
@@ -25,10 +21,7 @@ export type Output = {
 export default function (in: Input): Output {
     const tokens = in.prepared.lexical.lexed.tokens
 
-    const open = tokenAt({
-        prepared: in.prepared,
-        index: in.index
-    })
+    const open = tokenAt({ prepared: in.prepared, index: in.index })
 
     const empty_params: PrivateParameter[] = []
 
@@ -62,10 +55,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const first_at = tokenAt({
-        prepared: in.prepared,
-        index: in.index + 1
-    })
+    const first_at = tokenAt({ prepared: in.prepared, index: in.index + 1 })
 
     const empty: Diagnostic = {
         code: "",
@@ -94,10 +84,7 @@ export default function (in: Input): Output {
     }, {
         while: state => !state.done && state.diagnostic.message.is_empty,
         next: state => {
-            const pt = tokenAt({
-                prepared: in.prepared,
-                index: state.index
-            })
+            const pt = tokenAt({ prepared: in.prepared, index: state.index })
 
             if (pt.symbol == Symbol.OpenBrace) {
                 state.diagnostic = {
@@ -123,10 +110,7 @@ export default function (in: Input): Output {
                         "private functions must use positional parameters and cannot access shared state"
                 }
             } else {
-                const colon = tokenAt({
-                    prepared: in.prepared,
-                    index: state.index + 1
-                })
+                const colon = tokenAt({ prepared: in.prepared, index: state.index + 1 })
 
                 if (colon.symbol != Symbol.Colon) {
                     state.diagnostic = {

@@ -8,10 +8,7 @@
         <Case value={Plan.Action.Calls}>
             <Call
                 fn="calls/target"
-                in={{
-                    indices: $in.call_ids,
-                    row: $in.event.first + $in.offset
-                }}
+                in={{ indices: $in.call_ids, row: $in.event.first + $in.offset }}
             />
 
             <Call
@@ -48,10 +45,7 @@
                 />
 
                 <Return
-                    value={{
-                        ...$ctx.step,
-                        offset: $in.offset + 1
-                    }}
+                    value={{ ...$ctx.step, offset: $in.offset + 1 }}
                 />
             </If>
 
@@ -82,19 +76,11 @@
             <If on={$ctx.read_value.is_not_null}>
                 <Call
                     fn="../../control/write/result"
-                    in={{
-                        writer: $in.control.writer,
-                        value: $ctx.read_value.id
-                    }}
+                    in={{ writer: $in.control.writer, value: $ctx.read_value.id }}
                 />
 
                 <Return
-                    value={{
-                        effect: {
-                            statement: $ctx.result
-                        },
-                        reject: false
-                    }}
+                    value={{ effect: { statement: $ctx.result }, reject: false }}
                 />
             </If>
 
@@ -117,19 +103,11 @@
             <If on={$ctx.read_value.is_not_null}>
                 <Call
                     fn="../../control/write/result"
-                    in={{
-                        writer: $in.control.writer,
-                        value: $ctx.read_value.id
-                    }}
+                    in={{ writer: $in.control.writer, value: $ctx.read_value.id }}
                 />
 
                 <Return
-                    value={{
-                        effect: {
-                            statement: $ctx.result
-                        },
-                        reject: false
-                    }}
+                    value={{ effect: { statement: $ctx.result }, reject: false }}
                 />
             </If>
 
@@ -149,10 +127,7 @@
         <Case value={Plan.Action.OpenTask}>
             <Call
                 fn="scope_effect"
-                in={[
-                    $in.active,
-                    null
-                ]}
+                in={[$in.active, null]}
             />
 
             <Return value={$ctx.scope_effect} />
@@ -164,10 +139,7 @@
             <If on={$ctx.read_value.is_not_null}>
                 <Call
                     fn="scope_effect"
-                    in={[
-                        $in.active,
-                        $ctx.read_value.id
-                    ]}
+                    in={[$in.active, $ctx.read_value.id]}
                 />
 
                 <Return value={$ctx.scope_effect} />
@@ -192,21 +164,14 @@
             <If on={$ctx.read_label.is_not_null}>
                 <Call
                     fn="scope_effect"
-                    in={[
-                        $in.active,
-                        $ctx.read_label.id
-                    ]}
+                    in={[$in.active, $ctx.read_label.id]}
                 />
 
                 <Return value={$ctx.scope_effect} />
             </If>
 
             <Return
-                value={{
-                    effect: {},
-                    reject: false,
-                    open_case: $in.event.first
-                }}
+                value={{ effect: {}, reject: false, open_case: $in.event.first }}
             />
         </Case>
 
@@ -215,9 +180,7 @@
 
             <Return
                 value={{
-                    effect: {
-                        restore: $ctx.scope_restore.bindings
-                    },
+                    effect: { restore: $ctx.scope_restore.bindings },
                     reject: false
                 }}
             />
@@ -266,20 +229,12 @@
                 />
 
                 <Return
-                    value={{
-                        effect: {
-                            statement: $ctx.selection
-                        },
-                        reject: false
-                    }}
+                    value={{ effect: { statement: $ctx.selection }, reject: false }}
                 />
             </If>
 
             <Return
-                value={{
-                    effect: {},
-                    reject: true
-                }}
+                value={{ effect: {}, reject: true }}
             />
         </Case>
 
@@ -299,10 +254,7 @@
 
             <If on={$ctx.publish_case.is_null}>
                 <Return
-                    value={{
-                        effect: {},
-                        reject: true
-                    }}
+                    value={{ effect: {}, reject: true }}
                 />
             </If>
 
@@ -319,9 +271,6 @@
     </Switch>
 
     <Return
-        value={{
-            effect: {},
-            reject: false
-        }}
+        value={{ effect: {}, reject: false }}
     />
 </Module>

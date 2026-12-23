@@ -22,27 +22,15 @@ export default function (in: Input): Output {
 
     if (in.control.phase == Phase.Declare) {
         if (token.word != Keyword.Declare) {
-            return fail({
-                state: in,
-                code: "syntax",
-                message: "expected declare"
-            })
+            return fail({ state: in, code: "syntax", message: "expected declare" })
         }
 
-        return advance({
-            state: in,
-            phase: Phase.Function,
-            count: 1
-        })
+        return advance({ state: in, phase: Phase.Function, count: 1 })
     }
 
     if (in.control.phase == Phase.Function) {
         if (token.word == Keyword.Function) {
-            return advance({
-                state: in,
-                phase: Phase.Name,
-                count: 1
-            })
+            return advance({ state: in, phase: Phase.Name, count: 1 })
         }
 
         const sp = token.span
@@ -52,35 +40,19 @@ export default function (in: Input): Output {
             const word = in.source.slice(sp.start, sp.end)
 
             if (bytes.equals(word, "intrinsic")) {
-                return advance({
-                    state: in,
-                    phase: Phase.IntrinsicName,
-                    count: 1
-                })
+                return advance({ state: in, phase: Phase.IntrinsicName, count: 1 })
             }
 
             if (bytes.equals(word, "capability")) {
-                return advance({
-                    state: in,
-                    phase: Phase.CapabilityName,
-                    count: 1
-                })
+                return advance({ state: in, phase: Phase.CapabilityName, count: 1 })
             }
 
             if (bytes.equals(word, "hook")) {
-                return advance({
-                    state: in,
-                    phase: Phase.HookName,
-                    count: 1
-                })
+                return advance({ state: in, phase: Phase.HookName, count: 1 })
             }
 
             if (bytes.equals(word, "ref")) {
-                return advance({
-                    state: in,
-                    phase: Phase.RefName,
-                    count: 1
-                })
+                return advance({ state: in, phase: Phase.RefName, count: 1 })
             }
         }
 
@@ -96,16 +68,8 @@ export default function (in: Input): Output {
     }
 
     if (token.symbol != Symbol.OpenParen) {
-        return fail({
-            state: in,
-            code: "syntax",
-            message: "expected ("
-        })
+        return fail({ state: in, code: "syntax", message: "expected (" })
     }
 
-    return advance({
-        state: in,
-        phase: Phase.Inject,
-        count: 1
-    })
+    return advance({ state: in, phase: Phase.Inject, count: 1 })
 }

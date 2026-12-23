@@ -13,46 +13,21 @@ export default function (in: Input): Output {
 
     const env = path({
         state: self.state.context,
-        path: [
-            self_name,
-            context_name,
-            env_name
-        ]
+        path: [self_name, context_name, env_name]
     })
 
-    const work = path({
-        state: env.state,
-        path: [
-            self_name,
-            work_name
-        ]
-    })
+    const work = path({ state: env.state, path: [self_name, work_name] })
 
     const checked = check({
-        state: {
-            ...in,
-            ast: {
-                ...self.state,
-                context: work.state
-            }
-        },
+        state: { ...in, ast: { ...self.state, context: work.state } },
         name: add_async,
-        arguments: [
-            env.id,
-            work.id
-        ]
+        arguments: [env.id, work.id]
     })
 
-    const payload = primitive({
-        state: checked.ast.context,
-        value: P.Void
-    })
+    const payload = primitive({ state: checked.ast.context, value: P.Void })
 
     const returned = errorUnion({
-        state: {
-            ...checked,
-            ast.context: payload.state
-        },
+        state: { ...checked, ast.context: payload.state },
         payload: payload.id,
         inferred: true
     })
@@ -60,10 +35,7 @@ export default function (in: Input): Output {
     return method({
         state: returned.state,
         name: start_name,
-        parameters: [{
-            name: self_name,
-            value: self.id
-        }],
+        parameters: [{ name: self_name, value: self.id }],
         return_type: returned.id,
         exported: true
     })

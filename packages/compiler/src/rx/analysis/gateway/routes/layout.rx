@@ -5,33 +5,20 @@
 
     <Call
         fn="validate"
-        in={{
-            parts: $in.parts,
-            groups: $in.groups
-        }}
+        in={{ parts: $in.parts, groups: $in.groups }}
     />
 
     <Call
         fn="measure"
-        in={{
-            lengths: $ctx.validate,
-            groups: $in.groups,
-            parents: $in.parents
-        }}
+        in={{ lengths: $ctx.validate, groups: $in.groups, parents: $in.parents }}
     />
 
     <Call
         fn="write"
-        in={{
-            ...$in,
-            lengths: $ctx.measure.lengths
-        }}
+        in={{ ...$in, lengths: $ctx.measure.lengths }}
     />
 
     <Return
-        value={{
-            ...$ctx.measure,
-            paths: $ctx.write
-        }}
+        value={{ ...$ctx.measure, paths: $ctx.write }}
     />
 </Module>

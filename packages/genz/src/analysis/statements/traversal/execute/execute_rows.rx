@@ -5,10 +5,7 @@
 
     <Call
         module="scope"
-        in={{
-            emit: $in.emit,
-            walk: $in.rows
-        }}
+        in={{ emit: $in.emit, walk: $in.rows }}
     />
 
     <If on={$ctx.scope.walk.waiting}>
@@ -37,11 +34,7 @@
     <Call
         fn="advance"
         in={[
-            {
-                ...$in.walk.omit("state"),
-                effects: $ctx.scope.walk.effects,
-                pause: null
-            },
+            { ...$in.walk.omit("state"), effects: $ctx.scope.walk.effects, pause: null },
             $ctx.save_scope_writes,
             $in.walk.child,
             $ctx.scope.walk.valid
@@ -49,9 +42,6 @@
     />
 
     <Return
-        value={{
-            emit: $ctx.scope.emit,
-            walk: $ctx.advance
-        }}
+        value={{ emit: $ctx.scope.emit, walk: $ctx.advance }}
     />
 </Module>

@@ -94,10 +94,7 @@ export default function (in: Input): Output {
                     })
                 }
 
-                current.snapshots = drop({
-                    stack: current.snapshots,
-                    frame: frame.index
-                })
+                current.snapshots = drop({ stack: current.snapshots, frame: frame.index })
                 const combined = rewrite({
                     types: current.program.types,
                     forest: current.memory.forest,
@@ -106,10 +103,7 @@ export default function (in: Input): Output {
                     action: RewriteAction.Join
                 })
 
-                current.memory = {
-                    ...current.memory,
-                    forest: combined.forest
-                }
+                current.memory = { ...current.memory, forest: combined.forest }
                 current.value = combined.fact
                 current.values = current.values.pop().value
             }

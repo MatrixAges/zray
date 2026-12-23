@@ -6,20 +6,11 @@ import { count, declaration } from "../semantic/resolving/source"
 import type { Diagnostic } from "../semantic/resolving"
 import type { Types } from "./types/state/model"
 
-export type State = {
-    types: Types,
-    diagnostic: Diagnostic
-}
+export type State = { types: Types, diagnostic: Diagnostic }
 
-export type Input = {
-    state: State
-}
+export type Input = { state: State }
 
-export type Output = {
-    state: State,
-    names: string[],
-    types: u32[]
-}
+export type Output = { state: State, names: string[], types: u32[] }
 
 export default function (in: Input): Output {
     const names: string[] = []
@@ -61,10 +52,7 @@ export default function (in: Input): Output {
                     initialize: false,
                     named: true,
                     name,
-                    reference: {
-                        enumeration: false,
-                        index: 0
-                    }
+                    reference: { enumeration: false, index: 0 }
                 })
 
                 const resolved = run(prepared)
@@ -84,9 +72,5 @@ export default function (in: Input): Output {
         }
     })
 
-    return {
-        state: result.state,
-        names: result.names,
-        types: result.types
-    }
+    return { state: result.state, names: result.names, types: result.types }
 }

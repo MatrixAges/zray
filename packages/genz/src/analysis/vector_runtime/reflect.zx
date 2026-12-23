@@ -23,13 +23,11 @@ export default function (in: Input): Output {
         arguments: [in.symbols.v]
     })
 
-    const tag = text(
-        {
-            state: info.state,
-            kind: ExpressionsKind.EnumLiteral,
-            value: "vector"
-        }
-    )
+    const tag = text({
+        state: info.state,
+        kind: ExpressionsKind.EnumLiteral,
+        value: "vector"
+    })
 
     const test = binary({
         state: tag.state,
@@ -46,11 +44,7 @@ export default function (in: Input): Output {
         value: ExpressionsPrimitive.ComptimeInt
     })
 
-    const fields = {
-        condition: test.id,
-        vector: vector.id,
-        array: array.id
-    }
+    const fields = { condition: test.id, vector: vector.id, array: array.id }
 
     const length = member({
         ...fields,

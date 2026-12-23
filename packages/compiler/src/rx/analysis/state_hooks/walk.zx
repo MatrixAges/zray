@@ -20,11 +20,7 @@ import type {
     WriteCall
 } from "./model"
 
-export type Input = {
-    hooks: HooksInput,
-    program: Program,
-    extracted: Extracted
-}
+export type Input = { hooks: HooksInput, program: Program, extracted: Extracted }
 
 export type Output = Analyzed
 
@@ -52,17 +48,10 @@ export default function (in: Input): Output {
         diagnostic: no_diag
     }
 
-    const done = loop({
-        step: 0,
-        st: initial
-    }, {
+    const done = loop({ step: 0, st: initial }, {
         while: c => c.st.work.is_not_empty && c.st.diagnostic.is_null,
         next: c => {
-            c.st = stepWalk(c.st, {
-                hooks,
-                program,
-                extracted
-            })
+            c.st = stepWalk(c.st, { hooks, program, extracted })
             c.step += 1
         },
         return: c => c.st
@@ -108,38 +97,22 @@ export default function (in: Input): Output {
 
 function stepWalk(
     st: WalkState,
-    req: {
-        hooks: HooksInput,
-        program: Program,
-        extracted: Extracted
-    }
+    req: { hooks: HooksInput, program: Program, extracted: Extracted }
 ): WalkState {
     const [rest, item] = copy(st.work).pop()
 
     if (item.is_null) {
-        return {
-            ...st,
-            work: rest
-        }
+        return { ...st, work: rest }
     }
 
-    const next_st: WalkState = {
-        ...st,
-        work: rest
-    }
+    const next_st: WalkState = { ...st, work: rest }
 
     if (item.kind == WorkKind.EnterPrivate) {
-        return {
-            ...next_st,
-            in_private: true
-        }
+        return { ...next_st, in_private: true }
     }
 
     if (item.kind == WorkKind.PopShadows) {
-        return {
-            ...next_st,
-            shadows: copy(next_st.shadows.slice(0, item.mark))
-        }
+        return { ...next_st, shadows: copy(next_st.shadows.slice(0, item.mark)) }
     }
 
     if (
@@ -177,10 +150,7 @@ function stepWalk(
     })
 }
 
-function emptyEffectWalk(
-    used_contexts: u64[],
-    diagnostic: DiagnosticOut?
-): {
+function emptyEffectWalk(used_contexts: u64[], diagnostic: DiagnosticOut?): {
     used: UsedSlice[],
     used_contexts: u64[],
     helpers: HelperOut[],
@@ -214,10 +184,7 @@ function emptyEffectWalk(
 function keepLocalRefCalls(calls: ContextCallSite[]): ContextCallSite[] {
     const empty: ContextCallSite[] = []
 
-    return loop({
-        pos: 0,
-        out: empty
-    }, {
+    return loop({ pos: 0, out: empty }, {
         while: cur => cur.pos < calls.length,
         next: cur => {
             cur.out = appendIfLocalRef(cur.out, calls[cur.pos])
@@ -241,10 +208,7 @@ function appendIfLocalRef(
 function walkInit(prog: Program): WorkItem[] {
     const empty_work: WorkItem[] = []
 
-    const with_privates = loop({
-        rem: prog.private_functions.length,
-        work: empty_work
-    }, {
+    const with_privates = loop({ rem: prog.private_functions.length, work: empty_work }, {
         while: cur => cur.rem.is_positive,
         next: cur => {
             const idx = cur.rem - 1

@@ -20,10 +20,7 @@ export default function (in: Input): Output {
 
     if (is_key && frame.key.is_null) {
         const valid = hashableKey({
-            tables: {
-                base: in.state.types.context.base,
-                delta: in.state.types.delta
-            },
+            tables: { base: in.state.types.context.base, delta: in.state.types.delta },
             id: evaluated_type
         })
 
@@ -51,25 +48,16 @@ export default function (in: Input): Output {
                 second: evaluated_type,
                 label: "",
                 children: [],
-                fields: {
-                    names: [],
-                    types: []
-                },
+                fields: { names: [], types: [] },
                 names: []
             },
             span: in.source.tree.nodes[frame.node].span
         }),
-        _ => {
-            state: in.state,
-            id: frame.type_id.or_zero
-        }
+        _ => { state: in.state, id: frame.type_id.or_zero }
     }
 
     if (constructed.state.diagnostic.message.is_not_empty) {
-        return {
-            ...in,
-            state: constructed.state
-        }
+        return { ...in, state: constructed.state }
     }
 
     const next_key: u32? = match {
@@ -96,9 +84,5 @@ export default function (in: Input): Output {
         values: frame.values.push(in.value).value
     })
 
-    return next({
-        ...in,
-        state: constructed.state,
-        frames.maps: maps
-    })
+    return next({ ...in, state: constructed.state, frames.maps: maps })
 }

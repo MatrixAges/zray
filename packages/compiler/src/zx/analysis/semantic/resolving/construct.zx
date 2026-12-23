@@ -5,10 +5,7 @@ import type { Candidate } from "../types"
 import type { TypeHashIndex } from "../types/hash_index"
 import type { State } from "./model"
 
-export type Input = {
-    state: State,
-    candidate: Candidate
-}
+export type Input = { state: State, candidate: Candidate }
 
 export type Output = State
 
@@ -24,10 +21,7 @@ export default function (in: Input): Output {
     const result = update({
         base_index: in.state.context.base_index,
         delta_index,
-        tables: {
-            base: in.state.context.base,
-            delta: in.state.delta
-        },
+        tables: { base: in.state.context.base, delta: in.state.delta },
         candidate: in.candidate
     })
 

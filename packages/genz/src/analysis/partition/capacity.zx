@@ -1,9 +1,6 @@
 import type { Graph, Closure } from "./model"
 
-export type Input = {
-    graph: Graph,
-    closures: Closure[]
-}
+export type Input = { graph: Graph, closures: Closure[] }
 
 export type Output = u64
 
@@ -21,11 +18,7 @@ export default function (in: Input): Output {
         next: state => {
             const nodes = in.closures[state.index].nodes
 
-            const merged = loop({
-                seen: state.seen,
-                bytes: state.bytes,
-                index: 0
-            }, {
+            const merged = loop({ seen: state.seen, bytes: state.bytes, index: 0 }, {
                 while: current => current.index < nodes.length,
                 next: current => {
                     const node: u64 = nodes[current.index]

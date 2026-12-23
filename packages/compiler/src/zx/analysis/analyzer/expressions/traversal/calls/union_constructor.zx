@@ -20,20 +20,14 @@ import type { Work } from "../model"
 
 export type Input = Work
 
-export type Output = {
-    handled: bool,
-    work: Work
-}
+export type Output = { handled: bool, work: Work }
 
 export default function (in: Input): Output {
     const node = in.source.tree.nodes[in.node]
     const callee = in.source.tree.nodes[node.first]
 
     if (callee.kind != ExprKind.Field) {
-        return {
-            handled: false,
-            work: in
-        }
+        return { handled: false, work: in }
     }
 
     const owner = enumOwner({
@@ -44,27 +38,15 @@ export default function (in: Input): Output {
     })
 
     if (!owner.found) {
-        return {
-            handled: false,
-            work: in
-        }
+        return { handled: false, work: in }
     }
 
-    const tables = {
-        base: in.state.types.context.base,
-        delta: in.state.types.delta
-    }
+    const tables = { base: in.state.types.context.base, delta: in.state.types.delta }
 
-    const target = row({
-        tables,
-        id: owner.id
-    })
+    const target = row({ tables, id: owner.id })
 
     if (target.kind == Kind.Enumeration) {
-        const is_cap = isCapability({
-            tables,
-            id: owner.id
-        })
+        const is_cap = isCapability({ tables, id: owner.id })
 
         return {
             handled: true,
@@ -85,10 +67,7 @@ export default function (in: Input): Output {
     }
 
     if (target.kind != Kind.TaggedUnion) {
-        return {
-            handled: false,
-            work: in
-        }
+        return { handled: false, work: in }
     }
 
     const table = target.delta ? tables.delta : tables.base
@@ -124,10 +103,7 @@ export default function (in: Input): Output {
 
     const payload_type = table.field_types[first + found]
 
-    if (containsCapability({
-        tables,
-        id: payload_type
-    }).has_capability) {
+    if (containsCapability({ tables, id: payload_type }).has_capability) {
         return {
             handled: true,
             work: {

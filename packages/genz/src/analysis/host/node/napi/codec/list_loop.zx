@@ -25,10 +25,7 @@ export default function (in: Input): Output {
     const changed = match in.source.reading { true => read(state), _ => write(state) }
 
     const loop = forLoop({
-        scope: {
-            ...scope,
-            state: changed.tree.ast.statements
-        },
+        scope: { ...scope, state: changed.tree.ast.statements },
         columns: changed.loops,
         iterable: iterable.id,
         capture: item_name.bytes,
@@ -36,9 +33,5 @@ export default function (in: Input): Output {
         index: index_name.bytes
     })
 
-    return {
-        ...changed,
-        tree.ast.statements: loop.state,
-        loops: loop.columns
-    }
+    return { ...changed, tree.ast.statements: loop.state, loops: loop.columns }
 }

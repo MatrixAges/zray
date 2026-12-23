@@ -17,10 +17,7 @@ export type Input = {
     payload?: u32
 }
 
-export type Output = {
-    emit: EmitState,
-    value: u32
-}
+export type Output = { emit: EmitState, value: u32 }
 
 export default function (in: Input): Output {
     const { emit } = in
@@ -42,17 +39,11 @@ export default function (in: Input): Output {
             }
         })
 
-        return {
-            emit: emitted_unit.state,
-            value: unit_base
-        }
+        return { emit: emitted_unit.state, value: unit_base }
     }
 
     if (!in.state_active || in.payload_type.is_null) {
-        return {
-            emit,
-            value: in.payload
-        }
+        return { emit, value: in.payload }
     }
 
     const res = convertStateValue({
@@ -67,10 +58,7 @@ export default function (in: Input): Output {
     const converted = res.conversion
 
     if (converted.parts.is_empty && converted.last.is_zero) {
-        return {
-            emit: res.state,
-            value: converted.root
-        }
+        return { emit: res.state, value: converted.root }
     }
 
     const spanned = collectSpans({

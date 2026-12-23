@@ -6,10 +6,7 @@
 
     <Call
         fn="uses_environment"
-        in={{
-            parameters: $in.prepared.source.parameters,
-            used: $in.state.used
-        }}
+        in={{ parameters: $in.prepared.source.parameters, used: $in.state.used }}
     />
 
     <Call
@@ -51,26 +48,17 @@
             references: $ctx.reference,
             left: $ctx.leftOperandSpan,
             right: $ctx.rightOperandSpan,
-            bases: {
-                ...$ctx.emitOrigin,
-                capture: null
-            },
+            bases: { ...$ctx.emitOrigin, capture: null },
             declaration_base: $ctx.collectSpans.emit.log.decl_count
         }}
     />
 
     <Call
         module="publish"
-        in={{
-            emit: $ctx.collectSpans.emit,
-            fragment: $ctx.build
-        }}
+        in={{ emit: $ctx.collectSpans.emit, fragment: $ctx.build }}
     />
 
     <Return
-        value={{
-            emit: $ctx.publish.emit,
-            value: $ctx.publish.value
-        }}
+        value={{ emit: $ctx.publish.emit, value: $ctx.publish.value }}
     />
 </Module>

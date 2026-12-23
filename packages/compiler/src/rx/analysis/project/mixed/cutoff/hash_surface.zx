@@ -32,15 +32,8 @@ export type Output = u8[][]
 export default function (in: Input): Output {
     const { side, initializers, types, functions } = in
 
-    const in_h = hashType({
-        types,
-        tid: side.port.input_type
-    })
-
-    const out_h = hashType({
-        types,
-        tid: side.port.output_type
-    })
+    const in_h = hashType({ types, tid: side.port.input_type })
+    const out_h = hashType({ types, tid: side.port.output_type })
 
     const start_parts: u8[][] = [
         [1],
@@ -49,28 +42,14 @@ export default function (in: Input): Output {
         bytes.encodeU64Le(side.exports.count)
     ]
 
-    const with_exports = loop({
-        row: 0,
-        parts: start_parts
-    }, {
+    const with_exports = loop({ row: 0, parts: start_parts }, {
         while: state => state.row < side.exports.count,
         next: state => {
-            const raw = readRowName({
-                rows: side.exports,
-                index: state.row
-            }).bytes
-            const tid = readRowId({
-                rows: side.exports,
-                index: state.row
-            })
+            const raw = readRowName({ rows: side.exports, index: state.row }).bytes
+            const tid = readRowId({ rows: side.exports, index: state.row })
             state.parts = state.parts.push(bytes.encodeU64Le(raw.length)).value
             state.parts = state.parts.push(raw).value
-            state.parts = state.parts.push(
-                hashType({
-                    types,
-                    tid
-                })
-            ).value
+            state.parts = state.parts.push(hashType({ types, tid })).value
             state.row += 1
         },
         return: state => state.parts
@@ -88,38 +67,20 @@ export default function (in: Input): Output {
                 row,
                 false
             ).or_empty.bytes
-            const tid = readU32({
-                ...side.constants.types,
-                row
-            })
+            const tid = readU32({ ...side.constants.types, row })
             const kind = memory.readScalarKind(side.constants.values, row)
 
             state.parts = state.parts.push(bytes.encodeU64Le(raw.length)).value
             state.parts = state.parts.push(raw).value
-            state.parts = state.parts.push(
-                hashType({
-                    types,
-                    tid
-                })
-            ).value
+            state.parts = state.parts.push(hashType({ types, tid })).value
 
             if (kind == scalar_list) {
-                const items = borrowScalarList({
-                    source: side.constants.values,
-                    row
-                })
+                const items = borrowScalarList({ source: side.constants.values, row })
                 const list_head = state.parts
                     .push([kind]).value
-                    .push(
-                        bytes.encodeU64Le(
-                            items.count
-                        )
-                    ).value
+                    .push(bytes.encodeU64Le(items.count)).value
 
-                state.parts = loop({
-                    index: 0,
-                    parts: list_head
-                }, {
+                state.parts = loop({ index: 0, parts: list_head }, {
                     while: item_state => item_state.index < items.count,
                     next: item_state => {
                         item_state.parts = hashScalarValue(
@@ -132,11 +93,7 @@ export default function (in: Input): Output {
                     return: item_state => item_state.parts
                 })
             } else {
-                state.parts = hashScalarValue(
-                    state.parts,
-                    side.constants.values,
-                    row
-                )
+                state.parts = hashScalarValue(state.parts, side.constants.values, row)
             }
 
             state.row += 1
@@ -169,26 +126,15 @@ export default function (in: Input): Output {
 
             state.parts = state.parts.push(bytes.encodeU64Le(id_raw.length)).value
             state.parts = state.parts.push(id_raw).value
-            state.parts = state.parts.push(
-                bytes.encodeU64Le(version)
-            ).value
-            state.parts = state.parts.push(
-                hashFn({
-                    types,
-                    functions,
-                    fid
-                })
-            ).value
+            state.parts = state.parts.push(bytes.encodeU64Le(version)).value
+            state.parts = state.parts.push(hashFn({ types, functions, fid })).value
             state.row += 1
         },
         return: state => state.parts
     })
 
     const with_members = with_inits.push(
-        hashMembers({
-            members: side.members,
-            types
-        })
+        hashMembers({ members: side.members, types })
     ).value
 
     const fn_id = side.port.function
@@ -199,13 +145,7 @@ export default function (in: Input): Output {
 
     const with_tag = with_members.push([1]).value
 
-    return with_tag.push(
-        hashFn({
-            types,
-            functions,
-            fid: fn_id
-        })
-    ).value
+    return with_tag.push(hashFn({ types, functions, fid: fn_id })).value
 }
 
 function hashScalarValue(parts: u8[][], values: ReadColumn, row: u64): u8[][] {
@@ -225,12 +165,5 @@ function hashScalarValue(parts: u8[][], values: ReadColumn, row: u64): u8[][] {
         return with_kind.push([payload[0]]).value
     }
 
-    return with_kind.push(
-        bytes.encodeU64Le(
-            payloadWord({
-                payload,
-                kind
-            })
-        )
-    ).value
+    return with_kind.push(bytes.encodeU64Le(payloadWord({ payload, kind }))).value
 }

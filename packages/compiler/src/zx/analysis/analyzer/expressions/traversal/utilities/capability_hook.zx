@@ -10,10 +10,7 @@ import { Phase } from "../model"
 import type { FunctionBinding } from "@/zx/modules/binding"
 import type { Work } from "../model"
 
-export type Input = {
-    work: Work,
-    binding: FunctionBinding
-}
+export type Input = { work: Work, binding: FunctionBinding }
 
 export type Output = Work
 
@@ -34,16 +31,10 @@ export default function (in: Input): Output {
         }
     }
 
-    const hook_diag = checkHookContext({
-        work,
-        span: node.span
-    })
+    const hook_diag = checkHookContext({ work, span: node.span })
 
     if (hook_diag.message.is_not_empty) {
-        return {
-            ...work,
-            state.diagnostic: hook_diag
-        }
+        return { ...work, state.diagnostic: hook_diag }
     }
 
     if (node.count.is_not_zero) {
@@ -61,10 +52,7 @@ export default function (in: Input): Output {
     const output_type = binding.output_type
 
     if (output_type.is_null) {
-        return invalid({
-            work,
-            node: work.node
-        })
+        return invalid({ work, node: work.node })
     }
 
     const result = appendValue({

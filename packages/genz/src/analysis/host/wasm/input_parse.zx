@@ -13,21 +13,11 @@ import type { State as Input, State as Output } from "./model"
 export default function (in: Input): Output {
     const input_type_node = path({
         state: in.tree.ast.context,
-        path: [
-            application_name,
-            input_type
-        ]
+        path: [application_name, input_type]
     })
 
-    const allocator = path({
-        state: input_type_node.state,
-        path: [allocator_name]
-    })
-
-    const input_value = path({
-        state: allocator.state,
-        path: [input_name]
-    })
+    const allocator = path({ state: input_type_node.state, path: [allocator_name] })
+    const input_value = path({ state: allocator.state, path: [input_name] })
 
     const decoded = decode({
         types: in.source.types,
@@ -42,10 +32,7 @@ export default function (in: Input): Output {
         fields: in.tree.ast.fields
     })
 
-    const parsed = tryValue({
-        state: decoded.context,
-        value: decoded.id
-    })
+    const parsed = tryValue({ state: decoded.context, value: decoded.id })
 
     return {
         ...in,

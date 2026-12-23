@@ -9,23 +9,14 @@ import type { Step as Input, State as Output } from "../model"
 export default function (in: Input): Output {
     const frame = in.state.nodes[in.node]
 
-    const name = fresh({
-        serial: in.state.context.serial,
-        prefix: operand_prefix
-    })
+    const name = fresh({ serial: in.state.context.serial, prefix: operand_prefix })
 
     const bound = identifier({
-        state: {
-            ...in.state.context,
-            serial: name.serial
-        },
+        state: { ...in.state.context, serial: name.serial },
         name: name.name
     })
 
-    const pointer = address({
-        state: bound.state,
-        value: frame.owner
-    })
+    const pointer = address({ state: bound.state, value: frame.owner })
 
     const state = {
         ...in.state,
@@ -57,23 +48,14 @@ export default function (in: Input): Output {
     const capacity = call({
         state: length.state,
         callee: target.id,
-        arguments: [
-            frame.allocator,
-            length.id
-        ],
+        arguments: [frame.allocator, length.id],
         fallible: true
     })
 
-    const capture = fresh({
-        serial: capacity.state.serial,
-        prefix: element_prefix
-    })
+    const capture = fresh({ serial: capacity.state.serial, prefix: element_prefix })
 
     const item = identifier({
-        state: {
-            ...capacity.state,
-            serial: capture.serial
-        },
+        state: { ...capacity.state, serial: capture.serial },
         name: capture.name
     })
 

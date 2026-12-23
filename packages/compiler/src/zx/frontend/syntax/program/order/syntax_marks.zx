@@ -16,16 +16,9 @@ export enum Kind {
     List
 }
 
-export type Mark = {
-    kind: Kind,
-    span: Span,
-    count: u64
-}
+export type Mark = { kind: Kind, span: Span, count: u64 }
 
-export type Input = {
-    trees: Trees,
-    marks: Mark[]
-}
+export type Input = { trees: Trees, marks: Mark[] }
 
 export type Output = Mark[]
 
@@ -42,10 +35,7 @@ export default function (in: Input): Output {
         marks
     ).part
 
-    const statements = loop({
-        index: 0,
-        marks: opened
-    }, {
+    const statements = loop({ index: 0, marks: opened }, {
         while: state => state.index < blocks.statements.length,
         next: state => {
             const item = blocks.statements[state.index]
@@ -77,10 +67,7 @@ export default function (in: Input): Output {
         _ => marks
     }, statements).part
 
-    return loop({
-        index: expressions.nodes.length,
-        marks: patterns
-    }, {
+    return loop({ index: expressions.nodes.length, marks: patterns }, {
         while: state => state.index.is_not_zero,
         next: state => {
             state.index -= 1

@@ -14,10 +14,7 @@ import type { Stream } from "./model"
 
 export type Input = Stream
 
-export type Output = {
-    stream: Stream,
-    contracts: Contracts
-}
+export type Output = { stream: Stream, contracts: Contracts }
 
 export default function (in: Input): Output {
     const raw_kinds = readU8s(in)
@@ -46,10 +43,7 @@ export default function (in: Input): Output {
 
     const syms_res = loop({
         index: 0,
-        stream: {
-            ...sym_count_res.stream,
-            valid: sym_limit_ok
-        },
+        stream: { ...sym_count_res.stream, valid: sym_limit_ok },
         items: empty_syms
     }, {
         while: state => state.stream.valid && state.index < sym_count,
@@ -71,10 +65,7 @@ export default function (in: Input): Output {
 
     const exprs_res = loop({
         index: 0,
-        stream: {
-            ...expr_count_res.stream,
-            valid: expr_limit_ok
-        },
+        stream: { ...expr_count_res.stream, valid: expr_limit_ok },
         items: empty_exprs
     }, {
         while: state => state.stream.valid && state.index < expr_count,

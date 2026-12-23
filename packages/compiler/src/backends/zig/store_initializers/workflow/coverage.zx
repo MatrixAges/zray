@@ -10,10 +10,7 @@ export type Output = Status
 export default function (in: Input): Output {
     const { paths, types, index } = in
 
-    return loop({
-        row: 0,
-        status: Status.Ready
-    }, {
+    return loop({ row: 0, status: Status.Ready }, {
         while: state => state.status == Status.Ready && state.row < paths.length,
         next: state => {
             const found = get({

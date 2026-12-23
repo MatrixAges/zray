@@ -12,10 +12,7 @@ export type Input = {
     state: Prepared,
     frame: IterationFrame,
     body: u32,
-    projection?: {
-        parameter: u32,
-        body: u32
-    },
+    projection?: { parameter: u32, body: u32 },
     captures: Captures,
     span: Span
 }
@@ -24,10 +21,7 @@ export type Output = {
     state: Prepared,
     frame: IterationFrame,
     body: u32,
-    projection?: {
-        parameter: u32,
-        body: u32
-    }
+    projection?: { parameter: u32, body: u32 }
 }
 
 export default function (in: Input): Output {
@@ -48,11 +42,7 @@ export default function (in: Input): Output {
 
     const condition = merge({
         expressions: in.state.local.expressions,
-        shared: {
-            sources: [],
-            targets: [],
-            values: []
-        },
+        shared: { sources: [], targets: [], values: [] },
         captures: in.frame.condition_captures
     })
 
@@ -66,11 +56,7 @@ export default function (in: Input): Output {
         expressions: in.state.local.expressions,
         shared: step.shared,
         captures: match {
-            in.projection.is_null => ({
-                sources: [],
-                targets: [],
-                values: []
-            }),
+            in.projection.is_null => ({ sources: [], targets: [], values: [] }),
             _ => in.captures
         }
     })
@@ -86,11 +72,7 @@ export default function (in: Input): Output {
             state: in.state,
             value: selected.shared.values[0]
         },
-        _ => tuple({
-            state: in.state,
-            values: selected.shared.values,
-            span: in.span
-        })
+        _ => tuple({ state: in.state, values: selected.shared.values, span: in.span })
     }
 
     const saved = prepare({
@@ -113,10 +95,7 @@ export default function (in: Input): Output {
     const context: u32 = saved.frame.readonly.is_null ? 0 : saved.frame.readonly.reference
 
     const predicate = bind({
-        state: {
-            ...environment.state,
-            local: saved.local
-        },
+        state: { ...environment.state, local: saved.local },
         context,
         direct,
         body: in.frame.condition,
@@ -150,17 +129,11 @@ export default function (in: Input): Output {
 
     return {
         state: result.state,
-        frame: {
-            ...saved.frame,
-            condition: predicate.value
-        },
+        frame: { ...saved.frame, condition: predicate.value },
         body: next.value,
         projection: match {
             in.projection.is_null => null,
-            _ => {
-                ...in.projection,
-                body: result.value
-            }
+            _ => { ...in.projection, body: result.value }
         }
     }
 }

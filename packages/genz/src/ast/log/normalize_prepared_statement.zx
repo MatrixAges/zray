@@ -7,11 +7,7 @@ export type Output = StatementChunk?
 
 export default function (in: Input): Output {
     if (in.basic.is_not_null) {
-        return {
-            rows: in.basic,
-            variables: null,
-            scopes: null
-        }
+        return { rows: in.basic, variables: null, scopes: null }
     }
 
     if (in.extended.is_not_null) {
@@ -32,10 +28,7 @@ export default function (in: Input): Output {
                 "variable_value",
                 "variable_exported"
             ),
-            scopes: {
-                starts: ext.scope_start,
-                counts: ext.scope_len
-            }
+            scopes: { starts: ext.scope_start, counts: ext.scope_len }
         }
     }
 

@@ -96,10 +96,7 @@
         <Case value={Run.Phase.Collection}>
             <Call
                 module="finish_collect"
-                in={{
-                    emit: $in.source.ast.emit,
-                    tail: $in.phase.Collection
-                }}
+                in={{ emit: $in.source.ast.emit, tail: $in.phase.Collection }}
             />
 
             <Return
@@ -113,10 +110,7 @@
         <Case value={Run.Phase.Scope}>
             <Call
                 module="scoped"
-                in={{
-                    source: $in.source,
-                    scope: $in.phase.Scope
-                }}
+                in={{ source: $in.source, scope: $in.phase.Scope }}
             />
 
             <Return value={$ctx.scoped} />
@@ -135,20 +129,14 @@
             <If on={$in.source.sort.is_not_null}>
                 <Call
                     fn="inputs/sort_errors"
-                    in={[
-                        $in.source,
-                        $in.source.sort
-                    ]}
+                    in={[$in.source, $in.source.sort]}
                 />
 
                 <Call fn="../../functions/errors/query" />
 
                 <Call
                     fn="list_selection"
-                    in={[
-                        $in.source.ast.elements,
-                        $ctx.type_ids.source
-                    ]}
+                    in={[$in.source.ast.elements, $ctx.type_ids.source]}
                 />
 
                 <Call fn="../../state/list/selected" />
@@ -213,10 +201,7 @@
 
             <Call
                 fn="inputs/local_parameters"
-                in={[
-                    $in.source,
-                    $ctx.type_ids.source
-                ]}
+                in={[$in.source, $ctx.type_ids.source]}
             />
 
             <Call module="../../state/locals/parameters" />

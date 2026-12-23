@@ -17,17 +17,11 @@ export default function (in: Input): Output {
 
     const first_named: u64 = members.fallback.is_null ? 0 : 1
 
-    return loop({
-        index: 0,
-        functions: previous
-    }, {
+    return loop({ index: 0, functions: previous }, {
         while: state => state.index < selected.function_names.length,
         next: state => {
             const row = selected.function_indices[state.index]
-            const binding = read({
-                members,
-                row
-            })
+            const binding = read({ members, row })
 
             const namespace: string? = match {
                 selected.namespace.is_not_null => selected.namespace,

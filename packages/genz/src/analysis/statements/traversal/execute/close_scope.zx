@@ -36,19 +36,13 @@ export default function (in: Input): Output {
     }
 
     const next_emit: EmitState = match {
-        has_scoped_refs => {
-            ...emit,
-            lower.reference_storage: kept_refs
-        },
+        has_scoped_refs => { ...emit, lower.reference_storage: kept_refs },
         _ => emit
     }
 
     if (count.is_zero) {
         if (scoped_refs.is_empty) {
-            return {
-                emit: next_emit,
-                span: 0
-            }
+            return { emit: next_emit, span: 0 }
         }
 
         return collectAstSpans({
@@ -62,10 +56,7 @@ export default function (in: Input): Output {
         })
     }
 
-    const blank = loop({
-        row: 0,
-        values: empty
-    }, {
+    const blank = loop({ row: 0, values: empty }, {
         while: state => state.row < count,
         next: state => {
             state.values = state.values.push(0).value
@@ -74,19 +65,13 @@ export default function (in: Input): Output {
         return: state => state.values
     })
 
-    const rows = loop({
-        index: 0,
-        parts: blank
-    }, {
+    const rows = loop({ index: 0, parts: blank }, {
         while: state => state.index < writes.length,
         next: state => {
             const write = writes[state.index]
             const previous = write.previous
 
-            const span = packSpan([
-                write.start,
-                write.count
-            ])
+            const span = packSpan([write.start, write.count])
 
             state.parts = state.parts.with(write.row, span)
 

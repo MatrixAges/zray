@@ -2,29 +2,12 @@ import type { ConstantsRow as Constant } from "@/zx/modules/artifact/surface"
 import type { Row as Member } from "@/zx/modules/link/source/members"
 import type { Initializer as InitializerItem } from "../../model"
 
-export type Type = {
-    name: string,
-    type_id: u32
-}
+export type Type = { name: string, type_id: u32 }
 
-export type Header = {
-    path: string,
-    function?: u32
-}
+export type Header = { path: string, function?: u32 }
 
-export type Export = Header & {
-    types: Type[],
-    members: Member[],
-    constants: Constant[]
-}
+export type Export = Header & { types: Type[], members: Member[], constants: Constant[] }
 
-export type ExportItem = {
-    text: string,
-    source?: u64,
-    exported?: Export
-}
+export type ExportItem = { text: string, source?: u64, exported?: Export }
 
-export type Plan = {
-    exports: ExportItem[],
-    initializers: InitializerItem[]
-}
+export type Plan = { exports: ExportItem[], initializers: InitializerItem[] }

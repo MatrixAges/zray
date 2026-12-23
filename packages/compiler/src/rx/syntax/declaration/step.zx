@@ -26,16 +26,9 @@ export type Input = State
 export type Output = State
 
 export default function (in: Input): Output {
-    const offset = whitespace({
-        source: in.source,
-        offset: in.offset
-    })
+    const offset = whitespace({ source: in.source, offset: in.offset })
 
-    if (starts({
-        source: in.source,
-        offset,
-        text: xml_declaration_end
-    })) {
+    if (starts({ source: in.source, offset, text: xml_declaration_end })) {
         return {
             ...in,
             offset: offset + xml_declaration_end.length,
@@ -45,17 +38,10 @@ export default function (in: Input): Output {
     }
 
     if (offset == in.offset) {
-        return {
-            ...in,
-            done: true,
-            issue: Issue.Space
-        }
+        return { ...in, done: true, issue: Issue.Space }
     }
 
-    const field = name({
-        source: in.source,
-        offset
-    })
+    const field = name({ source: in.source, offset })
 
     if (field.message != no_diagnostic) {
         return {
@@ -66,10 +52,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const assign = whitespace({
-        source: in.source,
-        offset: field.end
-    })
+    const assign = whitespace({ source: in.source, offset: field.end })
 
     if (assign == in.source.length || in.source[assign] != ascii_equals) {
         return {
@@ -80,10 +63,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const quoted = whitespace({
-        source: in.source,
-        offset: assign + 1
-    })
+    const quoted = whitespace({ source: in.source, offset: assign + 1 })
 
     const condition = match {
         quoted == in.source.length => true,
@@ -118,15 +98,9 @@ export default function (in: Input): Output {
         }
     }
 
-    const field_span = {
-        start: offset,
-        end: field.end
-    }
+    const field_span = { start: offset, end: field.end }
 
-    const value_span = {
-        start: quoted + 1,
-        end
-    }
+    const value_span = { start: quoted + 1, end }
 
     const version = matches({
         source: in.source,

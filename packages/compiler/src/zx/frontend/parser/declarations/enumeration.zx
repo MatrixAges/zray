@@ -23,18 +23,12 @@ export default function (in: Input): Output {
             }
 
             if (in.control.token.symbol == Symbol.Colon) {
-                return consume({
-                    state: in,
-                    phase: Phase.CapabilityTarget
-                })
+                return consume({ state: in, phase: Phase.CapabilityTarget })
             }
 
             const prev = in.members[in.members.length - 1]
 
-            const target: Span = {
-                start: prev.start,
-                end: prev.end
-            }
+            const target: Span = { start: prev.start, end: prev.end }
 
             const updated: State = {
                 ...in,
@@ -43,42 +37,27 @@ export default function (in: Input): Output {
             }
 
             if (updated.control.token.symbol == Symbol.CloseBrace) {
-                return publish(consume({
-                    state: updated,
-                    phase: Phase.Start
-                }))
+                return publish(consume({ state: updated, phase: Phase.Start }))
             }
 
             if (updated.control.token.symbol != Symbol.Comma) {
-                return fail({
-                    state: updated,
-                    message: "expected }"
-                })
+                return fail({ state: updated, message: "expected }" })
             }
 
-            return consume({
-                state: updated,
-                phase: Phase.Member
-            })
+            return consume({ state: updated, phase: Phase.Member })
         }
 
         const is_payload = in.control.token.symbol == Symbol.OpenParen ||
             in.control.token.symbol == Symbol.Colon
 
         if (is_payload && in.control.c_extern) {
-            return fail({
-                state: in,
-                message: "extern \"c\" enum cannot have payloads"
-            })
+            return fail({ state: in, message: "extern \"c\" enum cannot have payloads" })
         }
 
         if (in.control.token.symbol == Symbol.OpenParen) {
             const index = in.control.index + 1
 
-            const initial = typeInitial({
-                start: index,
-                depth: in.control.depth
-            })
+            const initial = typeInitial({ start: index, depth: in.control.depth })
 
             return consume({
                 state: {
@@ -86,47 +65,29 @@ export default function (in: Input): Output {
                     types: {
                         tree: in.types.tree,
                         frames: initial.frames,
-                        control: {
-                            ...initial.control,
-                            index
-                        }
+                        control: { ...initial.control, index }
                     }
                 },
                 phase: Phase.MemberPayload
             })
         }
 
-        const updated: State = {
-            ...in,
-            member_types: in.member_types.push(null).value
-        }
+        const updated: State = { ...in, member_types: in.member_types.push(null).value }
 
         if (updated.control.token.symbol == Symbol.CloseBrace) {
-            return publish(consume({
-                state: updated,
-                phase: Phase.Start
-            }))
+            return publish(consume({ state: updated, phase: Phase.Start }))
         }
 
         if (updated.control.token.symbol != Symbol.Comma) {
-            return fail({
-                state: updated,
-                message: "expected }"
-            })
+            return fail({ state: updated, message: "expected }" })
         }
 
-        return consume({
-            state: updated,
-            phase: Phase.Member
-        })
+        return consume({ state: updated, phase: Phase.Member })
     }
 
     if (in.control.phase == Phase.CapabilityTarget) {
         if (in.control.token.kind != Kind.Identifier) {
-            return fail({
-                state: in,
-                message: "expected an identifier"
-            })
+            return fail({ state: in, message: "expected an identifier" })
         }
 
         const target: Span = {
@@ -152,34 +113,22 @@ export default function (in: Input): Output {
             })
         }
 
-        return publish(consume({
-            state: in,
-            phase: Phase.Start
-        }))
+        return publish(consume({ state: in, phase: Phase.Start }))
     }
 
     if (in.control.phase == Phase.Separator) {
         if (in.control.token.symbol != Symbol.Comma) {
-            return fail({
-                state: in,
-                message: "expected }"
-            })
+            return fail({ state: in, message: "expected }" })
         }
 
-        return consume({
-            state: in,
-            phase: Phase.Member
-        })
+        return consume({ state: in, phase: Phase.Member })
     }
 
     const is_member_name = in.control.token.kind == Kind.Identifier ||
         (in.control.capability && in.control.token.kind == Kind.Keyword)
 
     if (!is_member_name) {
-        return fail({
-            state: in,
-            message: "expected an identifier"
-        })
+        return fail({ state: in, message: "expected an identifier" })
     }
 
     const name: Span = {

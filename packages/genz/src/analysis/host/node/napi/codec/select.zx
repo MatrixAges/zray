@@ -8,21 +8,14 @@ import classify from "./classify"
 import type { Selection as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const source = {
-        ...in.state.source,
-        id: in.id,
-        reading: in.reading
-    }
+    const source = { ...in.state.source, id: in.id, reading: in.reading }
 
     const param = path({
         state: in.state.tree.ast.context,
         path: [in.reading ? bridge_name : cache_name]
     })
 
-    const param_ptr = address({
-        state: param.state,
-        value: param.id
-    })
+    const param_ptr = address({ state: param.state, value: param.id })
 
     const discarded = evaluate({
         state: in.state.tree.ast.statements,

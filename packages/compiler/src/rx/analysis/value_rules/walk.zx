@@ -11,10 +11,7 @@ export default function (in: Input): Output {
     const missing: u64? = null
     const empty_stack: u64[] = []
 
-    const empty: Output = {
-        issue: Issue.None,
-        node: in.root
-    }
+    const empty: Output = { issue: Issue.None, node: in.root }
 
     return loop({
         node: in.root,
@@ -32,36 +29,23 @@ export default function (in: Input): Output {
             const kind = in.tree.nodes[state.node].kind
 
             if (state.ordinal.is_zero) {
-                state.policy = admit({
-                    walk: in,
-                    node: state.node
-                })
+                state.policy = admit({ walk: in, node: state.node })
 
                 if (kind == ExprKind.Conditional) {
                     if (state.condition.is_null) {
                         state.condition = state.depth
                     } else if (state.style.issue == Issue.None) {
-                        state.style = {
-                            issue: Issue.NestedConditional,
-                            node: state.node
-                        }
+                        state.style = { issue: Issue.NestedConditional, node: state.node }
                     }
                 }
             }
 
             if (state.policy.issue == Issue.None) {
-                const request = {
-                    walk: in,
-                    node: state.node,
-                    index: state.ordinal
-                }
+                const request = { walk: in, node: state.node, index: state.ordinal }
 
                 const next = match kind {
                     ExprKind.Template => template(request),
-                    _ => {
-                        node: child(request),
-                        next: state.ordinal + 1
-                    }
+                    _ => { node: child(request), next: state.ordinal + 1 }
                 }
 
                 if (next.node.is_not_null) {

@@ -9,21 +9,14 @@ export type Input = {
     block_id: u64
 }
 
-export type Output = {
-    work_blocks: u64[],
-    work_exprs: u64[]
-}
+export type Output = { work_blocks: u64[], work_exprs: u64[] }
 
 export default function (in: Input): Output {
     const { blocks } = in
 
     const blk = blocks.blocks[in.block_id]
 
-    return loop({
-        pos: 0,
-        wb: in.work_blocks,
-        we: in.work_exprs
-    }, {
+    return loop({ pos: 0, wb: in.work_blocks, we: in.work_exprs }, {
         while: s => s.pos < blk.count,
         next: s => {
             const sid: u64 = blocks.extra_data[blk.head + s.pos]
@@ -51,11 +44,7 @@ export default function (in: Input): Output {
             } else if (stmt.kind == StatementKind.Switch) {
                 s.we = s.we.push(stmt.first).value
 
-                const cases_res = loop({
-                    cpos: 0,
-                    wb: s.wb,
-                    we: s.we
-                }, {
+                const cases_res = loop({ cpos: 0, wb: s.wb, we: s.we }, {
                     while: c => c.cpos < stmt.count,
                     next: c => {
                         const cid: u64 = blocks.extra_data[stmt.head + c.cpos]
@@ -85,9 +74,6 @@ export default function (in: Input): Output {
 
             s.pos += 1
         },
-        return: s => ({
-            work_blocks: s.wb,
-            work_exprs: s.we
-        })
+        return: s => ({ work_blocks: s.wb, work_exprs: s.we })
     })
 }

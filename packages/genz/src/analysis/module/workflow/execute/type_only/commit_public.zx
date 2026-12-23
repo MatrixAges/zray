@@ -9,31 +9,19 @@ import type { Output as Published } from "@/analysis/public_exports/types"
 import type { AstState } from "@/ast/builder/state"
 import type { PreludeState } from "./workflow"
 
-export type Input = {
-    ast: AstState,
-    published: Published
-}
+export type Input = { ast: AstState, published: Published }
 
 export type Output = PreludeState
 
 export default function (in: Input): Output {
     if (!in.published.valid) {
-        return {
-            ast: in.ast,
-            valid: false
-        }
+        return { ast: in.ast, valid: false }
     }
 
     const with_expr = commitExpressionRows({
         state: in.ast,
-        source: {
-            ...emptyExpressions({}),
-            ...in.published.expressions.omit("string")
-        },
-        forms: {
-            ...emptyForms({}),
-            string: in.published.expressions.string
-        }
+        source: { ...emptyExpressions({}), ...in.published.expressions.omit("string") },
+        forms: { ...emptyForms({}), string: in.published.expressions.string }
     })
 
     const ast = commitModuleDeclarations({
@@ -48,8 +36,5 @@ export default function (in: Input): Output {
         )
     })
 
-    return {
-        ast,
-        valid: true
-    }
+    return { ast, valid: true }
 }

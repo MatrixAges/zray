@@ -20,10 +20,7 @@ export type Input = {
     span: Span
 }
 
-export type Output = {
-    pool: AtomPool,
-    hdr: HeaderTables
-}
+export type Output = { pool: AtomPool, hdr: HeaderTables }
 
 export default function (in: Input): Output {
     const first_imp = in.hdr.import_names.length
@@ -37,7 +34,10 @@ export default function (in: Input): Output {
     }, {
         while: st => st.pos < in.type_aliases.length,
         next: st => {
-            const r = intern({ pool: st.pool, text: in.type_aliases[st.pos] })
+            const r = intern({
+                pool: st.pool,
+                text: in.type_aliases[st.pos]
+            })
 
             st.pool = r.pool
             st.names = st.names.push(r.span).value
@@ -69,10 +69,7 @@ export default function (in: Input): Output {
 
     const empty_d: Declaration[] = []
 
-    const filtered = loop({
-        pos: 0,
-        out: empty_d
-    }, {
+    const filtered = loop({ pos: 0, out: empty_d }, {
         while: st => st.pos < in.hdr.declarations.length,
         next: st => {
             const d = in.hdr.declarations[st.pos]
@@ -104,11 +101,11 @@ export default function (in: Input): Output {
         count: 0
     }).value
 
-    const final_decls = buildOutputDecl(ri.pool, with_in, {
-        has_output: in.out_fields.is_not_empty,
-        out_type: out_t.id,
-        span: in.span
-    })
+    const final_decls = buildOutputDecl(
+        ri.pool,
+        with_in,
+        { has_output: in.out_fields.is_not_empty, out_type: out_t.id, span: in.span }
+    )
 
     return {
         pool: final_decls.pool,
@@ -126,11 +123,7 @@ function addObjectType(
     pool: AtomPool,
     types: TypeTree,
     fields: TypeFieldArg[]
-): {
-    pool: AtomPool,
-    types: TypeTree,
-    id: u64
-} {
+): { pool: AtomPool, types: TypeTree, id: u64 } {
     const empty_u: u64[] = []
     const zero_sp: Span = { start: 0, end: 0 }
 
@@ -173,10 +166,7 @@ function addObjectType(
 
     const head = types.extra_data.length
 
-    const next_extra = pushU32s({
-        arr: types.extra_data,
-        vals: built.field_ids
-    })
+    const next_extra = pushU32s({ arr: types.extra_data, vals: built.field_ids })
 
     const id = built.nodes.length
 
@@ -208,10 +198,7 @@ function buildOutputDecl(
         out_type: u64,
         span: Span
     }
-): {
-    pool: AtomPool,
-    decls: Declaration[]
-} {
+): { pool: AtomPool, decls: Declaration[] } {
     if (!spec.has_output) {
         return { pool, decls }
     }

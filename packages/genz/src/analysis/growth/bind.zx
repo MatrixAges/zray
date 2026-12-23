@@ -6,17 +6,10 @@ import type { State } from "../../ast/context"
 import type { Columns as Statements } from "../../ast/statements"
 import type { Bound as Output } from "./model"
 
-export type Input = {
-    state: State,
-    body: Statements,
-    value: u32
-}
+export type Input = { state: State, body: Statements, value: u32 }
 
 export default function (in: Input): Output {
-    const name = fresh({
-        serial: in.state.serial,
-        prefix: operand_prefix
-    })
+    const name = fresh({ serial: in.state.serial, prefix: operand_prefix })
 
     const body = binding({
         table: in.body,
@@ -26,16 +19,9 @@ export default function (in: Input): Output {
     })
 
     const value = identifier({
-        state: {
-            ...in.state,
-            serial: name.serial,
-            valid: in.state.valid && body.valid
-        },
+        state: { ...in.state, serial: name.serial, valid: in.state.valid && body.valid },
         name: name.name
     })
 
-    return {
-        ...value,
-        body: body.table
-    }
+    return { ...value, body: body.table }
 }

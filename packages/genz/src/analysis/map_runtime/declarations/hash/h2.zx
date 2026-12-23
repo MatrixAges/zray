@@ -10,45 +10,24 @@ export type Input = State
 export type Output = State
 
 export default function (in: Input): Output {
-    const h_id = identifier({
-        state: in.context,
-        name: "h"
-    })
-
-    const shift57 = integer({
-        state: h_id.state,
-        value: 144115188075855872
-    })
-
-    const mod128 = integer({
-        state: shift57.state,
-        value: 128
-    })
+    const h_id = identifier({ state: in.context, name: "h" })
+    const shift57 = integer({ state: h_id.state, value: 144115188075855872 })
+    const mod128 = integer({ state: shift57.state, value: 128 })
 
     const div_val = builtin({
         state: mod128.state,
         name: ExpressionsBuiltinName.DivTrunc,
-        arguments: [
-            h_id.id,
-            shift57.id
-        ]
+        arguments: [h_id.id, shift57.id]
     })
 
     const rem_val = builtin({
         state: div_val.state,
         name: ExpressionsBuiltinName.Rem,
-        arguments: [
-            div_val.id,
-            mod128.id
-        ]
+        arguments: [div_val.id, mod128.id]
     })
 
     const s_cast = intCast({
-        state: {
-            ...in,
-            context: rem_val.state,
-            valid: in.valid && rem_val.state.valid
-        },
+        state: { ...in, context: rem_val.state, valid: in.valid && rem_val.state.valid },
         value: rem_val.id
     })
 
@@ -73,10 +52,7 @@ export default function (in: Input): Output {
 
     const body_start = stmtPos(s_before)
 
-    const body_ctx = result({
-        state: s_before.context,
-        value: tag_val.id
-    })
+    const body_ctx = result({ state: s_before.context, value: tag_val.id })
 
     const s_body: State = {
         ...s_before,
@@ -87,12 +63,7 @@ export default function (in: Input): Output {
     return addFn({
         state: s_body,
         name: "h2",
-        params: [
-            {
-                name: "h",
-                value: in.symbols.u64_prim
-            }
-        ],
+        params: [{ name: "h", value: in.symbols.u64_prim }],
         return_type: in.symbols.u8_prim,
         body_start,
         body_count: stmtPos(s_body) - body_start,

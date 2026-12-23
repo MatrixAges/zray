@@ -27,10 +27,7 @@ export default function (in: Input): Output {
     const lower = in.emit.lower
     const flags = lower.flags
 
-    const base_used = fillBools({
-        count: lower.used.length,
-        value: prep.used_fill
-    })
+    const base_used = fillBools({ count: lower.used.length, value: prep.used_fill })
 
     const used = match {
         prep.txn_sym.is_not_null => markTxnSym(base_used, prep.txn_sym),
@@ -47,10 +44,7 @@ export default function (in: Input): Output {
         value: false
     })
 
-    const reads = fillU64s({
-        count: lower.cache_reads.length,
-        value: prep.read_fill
-    })
+    const reads = fillU64s({ count: lower.cache_reads.length, value: prep.read_fill })
 
     const next_lower: LowerState = {
         ...lower,
@@ -71,10 +65,7 @@ export default function (in: Input): Output {
         flags.allows_allocation: prep.allows_allocation
     }
 
-    const next_body: ActiveBody = {
-        ...in.body,
-        effective_store_mode: prep.store_mode
-    }
+    const next_body: ActiveBody = { ...in.body, effective_store_mode: prep.store_mode }
 
     const next_emit: EmitState = {
         log: in.emit.log,
@@ -114,10 +105,7 @@ function toBytesList(items: string[]): u8[][] {
 
     const init: u8[][] = Array.withCapacity(items.length)
 
-    return loop({
-        idx: 0,
-        out: init
-    }, {
+    return loop({ idx: 0, out: init }, {
         while: s => s.idx < items.length,
         next: s => {
             s.out = s.out.push(items[s.idx].bytes).value

@@ -35,18 +35,12 @@ export default function (in: Input): Output {
     }, {
         while: current => current.index < count,
         next: current => {
-            const generated = label({
-                serial: current.serial,
-                kind: Kind.Result
-            })
+            const generated = label({ serial: current.serial, kind: Kind.Result })
 
             const retained = emitPublish({
                 state: current.emit,
                 publication: {
-                    fresh_name: {
-                        text: generated.name,
-                        serial: generated.serial
-                    }
+                    fresh_name: { text: generated.name, serial: generated.serial }
                 }
             })
 
@@ -67,10 +61,7 @@ export default function (in: Input): Output {
         while: current => current.index < count,
         next: current => {
             if (fields[field_first + current.index] != none_id) {
-                const generated = label({
-                    serial: current.serial,
-                    kind: Kind.Value
-                })
+                const generated = label({ serial: current.serial, kind: Kind.Value })
 
                 const retained = emitPublish({
                     state: current.emit,
@@ -96,10 +87,7 @@ export default function (in: Input): Output {
 
     return {
         emit: second.emit,
-        bases: {
-            ...bases,
-            serial: second.serial
-        },
+        bases: { ...bases, serial: second.serial },
         results: first.items,
         values: second.items
     }

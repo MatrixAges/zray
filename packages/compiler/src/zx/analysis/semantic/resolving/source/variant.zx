@@ -2,11 +2,7 @@ import text from "./text"
 
 import type { NativeVariant, Source } from "./model"
 
-export type Input = {
-    source: Source,
-    enumeration: u64,
-    index: u64
-}
+export type Input = { source: Source, enumeration: u64, index: u64 }
 
 export type Output = NativeVariant?
 
@@ -33,10 +29,7 @@ export default function (in: Input): Output {
         }),
         value: match {
             payload.is_null => null,
-            _ => {
-                enumeration: false,
-                index: payload
-            }
+            _ => { enumeration: false, index: payload }
         }
     }
 }

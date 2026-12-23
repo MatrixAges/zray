@@ -7,39 +7,22 @@ import name from "./name"
 
 import type { Work } from "./model"
 
-export type Input = {
-    work: Work,
-    self: u32,
-    changes: u32
-}
+export type Input = { work: Work, self: u32, changes: u32 }
 
 export type Output = Work
 
 export default function (in: Input): Output {
     const index = in.work.index
 
-    const slot_name = name({
-        prefix: store_prefix.bytes,
-        index
-    })
+    const slot_name = name({ prefix: store_prefix.bytes, index })
 
-    const source = field({
-        state: in.work.context,
-        target: in.changes,
-        name: slot_name
-    })
+    const source = field({ state: in.work.context, target: in.changes, name: slot_name })
 
-    const value = identifier({
-        state: source.state,
-        name: value_name.bytes
-    })
+    const value = identifier({ state: source.state, name: value_name.bytes })
 
     const init_mod = identifier({
         state: value.state,
-        name: name({
-            prefix: initial_prefix.bytes,
-            index
-        })
+        name: name({ prefix: initial_prefix.bytes, index })
     })
 
     const out_type = field({
@@ -48,26 +31,16 @@ export default function (in: Input): Output {
         name: output_name.bytes
     })
 
-    const box_fn = identifier({
-        state: out_type.state,
-        name: box_value_name.bytes
-    })
+    const box_fn = identifier({ state: out_type.state, name: box_value_name.bytes })
 
     const box_call = call({
         state: box_fn.state,
         callee: box_fn.id,
-        arguments: [
-            out_type.id,
-            in.self,
-            value.id
-        ],
+        arguments: [out_type.id, in.self, value.id],
         fallible: true
     })
 
-    const next_root = identifier({
-        state: box_call.state,
-        name: "zx_next_root"
-    })
+    const next_root = identifier({ state: box_call.state, name: "zx_next_root" })
 
     const next_slot = field({
         state: next_root.state,
@@ -90,9 +63,5 @@ export default function (in: Input): Output {
         capture: value_name.bytes
     })
 
-    return {
-        context: next_slot.state,
-        statements: appended,
-        index: index + 1
-    }
+    return { context: next_slot.state, statements: appended, index: index + 1 }
 }

@@ -36,22 +36,11 @@ export default function (in: Input): Output {
 
     const t_id = symbols.element
 
-    const idx = identifier({
-        state: in.context,
-        name: idx_name.bytes
-    })
+    const idx = identifier({ state: in.context, name: idx_name.bytes })
 
-    const ti = builtin({
-        state: idx.state,
-        name: F.TypeInfo,
-        arguments: [t_id]
-    })
+    const ti = builtin({ state: idx.state, name: F.TypeInfo, arguments: [t_id] })
 
-    const struct_lit = text({
-        state: ti.state,
-        kind: K.EnumLiteral,
-        value: "struct"
-    })
+    const struct_lit = text({ state: ti.state, kind: K.EnumLiteral, value: "struct" })
 
     const is_struct = binary({
         state: struct_lit.state,
@@ -60,15 +49,8 @@ export default function (in: Input): Output {
         right: struct_lit.id
     })
 
-    const c_struct = comptimeExpr({
-        state: is_struct.state,
-        value: is_struct.id
-    })
-
-    const plain_fn = identifier({
-        state: c_struct.state,
-        name: is_plain_data_name.bytes
-    })
+    const c_struct = comptimeExpr({ state: is_struct.state, value: is_struct.id })
+    const plain_fn = identifier({ state: c_struct.state, name: is_plain_data_name.bytes })
 
     const fields_fn = identifier({
         state: plain_fn.state,
@@ -85,30 +67,13 @@ export default function (in: Input): Output {
     const rec_call = call({
         state: next_idx.state,
         callee: fields_fn.id,
-        arguments: [
-            t_id,
-            next_idx.id
-        ],
+        arguments: [t_id, next_idx.id],
         fallible: false
     })
 
-    const s_info = field({
-        state: rec_call.state,
-        target: ti.id,
-        name: "struct"
-    })
-
-    const s_types = field({
-        state: s_info.state,
-        target: s_info.id,
-        name: "field_types"
-    })
-
-    const s_len = field({
-        state: s_types.state,
-        target: s_types.id,
-        name: "len"
-    })
+    const s_info = field({ state: rec_call.state, target: ti.id, name: "struct" })
+    const s_types = field({ state: s_info.state, target: s_info.id, name: "field_types" })
+    const s_len = field({ state: s_types.state, target: s_types.id, name: "len" })
 
     const s_lt = binary({
         state: s_len.state,
@@ -117,16 +82,9 @@ export default function (in: Input): Output {
         right: s_len.id
     })
 
-    const s_cond = comptimeExpr({
-        state: s_lt.state,
-        value: s_lt.id
-    })
+    const s_cond = comptimeExpr({ state: s_lt.state, value: s_lt.id })
 
-    const s_elem = subscript({
-        state: s_cond.state,
-        target: s_types.id,
-        index: idx.id
-    })
+    const s_elem = subscript({ state: s_cond.state, target: s_types.id, index: idx.id })
 
     const s_plain = call({
         state: s_elem.state,
@@ -135,34 +93,13 @@ export default function (in: Input): Output {
         fallible: false
     })
 
-    const s_not = unary({
-        state: s_plain.state,
-        operator: U.Not,
-        operand: s_plain.id
-    })
+    const s_not = unary({ state: s_plain.state, operator: U.Not, operand: s_plain.id })
 
-    const s_not_c = comptimeExpr({
-        state: s_not.state,
-        value: s_not.id
-    })
+    const s_not_c = comptimeExpr({ state: s_not.state, value: s_not.id })
 
-    const u_info = field({
-        state: s_not_c.state,
-        target: ti.id,
-        name: "union"
-    })
-
-    const u_types = field({
-        state: u_info.state,
-        target: u_info.id,
-        name: "field_types"
-    })
-
-    const u_len = field({
-        state: u_types.state,
-        target: u_types.id,
-        name: "len"
-    })
+    const u_info = field({ state: s_not_c.state, target: ti.id, name: "union" })
+    const u_types = field({ state: u_info.state, target: u_info.id, name: "field_types" })
+    const u_len = field({ state: u_types.state, target: u_types.id, name: "len" })
 
     const u_lt = binary({
         state: u_len.state,
@@ -171,16 +108,9 @@ export default function (in: Input): Output {
         right: u_len.id
     })
 
-    const u_cond = comptimeExpr({
-        state: u_lt.state,
-        value: u_lt.id
-    })
+    const u_cond = comptimeExpr({ state: u_lt.state, value: u_lt.id })
 
-    const u_elem = subscript({
-        state: u_cond.state,
-        target: u_types.id,
-        index: idx.id
-    })
+    const u_elem = subscript({ state: u_cond.state, target: u_types.id, index: idx.id })
 
     const u_plain = call({
         state: u_elem.state,
@@ -189,16 +119,9 @@ export default function (in: Input): Output {
         fallible: false
     })
 
-    const u_not = unary({
-        state: u_plain.state,
-        operator: U.Not,
-        operand: u_plain.id
-    })
+    const u_not = unary({ state: u_plain.state, operator: U.Not, operand: u_plain.id })
 
-    const u_not_c = comptimeExpr({
-        state: u_not.state,
-        value: u_not.id
-    })
+    const u_not_c = comptimeExpr({ state: u_not.state, value: u_not.id })
 
     const yes_scope = open(in.statements)
 
@@ -211,10 +134,7 @@ export default function (in: Input): Output {
         no_val: symbols.no
     }))
 
-    const no_scope = {
-        ...yes_scope,
-        state: yes_closed.state
-    }
+    const no_scope = { ...yes_scope, state: yes_closed.state }
 
     const no_stmts = emitCheck({
         stmts: no_scope.state,
@@ -226,21 +146,14 @@ export default function (in: Input): Output {
     })
 
     const stmts = elseBranch({
-        scope: {
-            ...no_scope,
-            state: no_stmts
-        },
+        scope: { ...no_scope, state: no_stmts },
         condition: c_struct.id,
         yes_first: yes_closed.first,
         yes_count: yes_closed.count
     })
 
     return complete({
-        state: {
-            ...in,
-            context: u_not_c.state,
-            statements: stmts
-        },
+        state: { ...in, context: u_not_c.state, statements: stmts },
         method: Method.IsPlainFields
     })
 }
@@ -259,29 +172,17 @@ function emitCheck(req: {
     const after_fail = branch({
         scope: {
             ...fail_scope,
-            state: result({
-                state: fail_scope.state,
-                value: req.no_val
-            })
+            state: result({ state: fail_scope.state, value: req.no_val })
         },
         condition: req.not_plain
     })
 
-    const in_ret = result({
-        state: after_fail,
-        value: req.rec_call
-    })
+    const in_ret = result({ state: after_fail, value: req.rec_call })
 
     const after_loop = branch({
-        scope: {
-            ...in_scope,
-            state: in_ret
-        },
+        scope: { ...in_scope, state: in_ret },
         condition: req.cond
     })
 
-    return result({
-        state: after_loop,
-        value: req.yes_val
-    })
+    return result({ state: after_loop, value: req.yes_val })
 }

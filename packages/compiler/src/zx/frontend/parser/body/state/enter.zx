@@ -35,10 +35,7 @@ export default function (in: Input): Output {
         head: in.state.control.scratch.length
     }
 
-    const frames = in.state.frames.push({
-        ...in.state.frame,
-        phase: in.resume
-    }).value
+    const frames = in.state.frames.push({ ...in.state.frame, phase: in.resume }).value
 
     return {
         expression: in.state.expression,
@@ -46,9 +43,6 @@ export default function (in: Input): Output {
         frames: frames,
         suspended: in.state.suspended,
         frame: next,
-        control: {
-            ...in.state.control,
-            phase: in.phase
-        }
+        control: { ...in.state.control, phase: in.phase }
     }
 }

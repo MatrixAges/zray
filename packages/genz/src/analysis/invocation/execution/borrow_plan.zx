@@ -9,10 +9,7 @@ export type Input = {
     clip: bool
 }
 
-export type Output = {
-    borrow_argument: bool,
-    already_pointer: bool
-}
+export type Output = { borrow_argument: bool, already_pointer: bool }
 
 export default function (in: Input): Output {
     const unborrowed = in.legacy || !in.borrowed_input
@@ -20,8 +17,5 @@ export default function (in: Input): Output {
     const passthrough = !in.adapted && !in.tuple && !in.clip
     const direct_borrow = borrow_argument && in.operand_self_input
 
-    return {
-        borrow_argument,
-        already_pointer: direct_borrow && passthrough
-    }
+    return { borrow_argument, already_pointer: direct_borrow && passthrough }
 }

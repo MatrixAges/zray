@@ -22,11 +22,7 @@ export type Input = {
     req: BufferedRequest
 }
 
-export type Result = {
-    lower: LowerState,
-    frames: FrameStack,
-    next: NextAction
-}
+export type Result = { lower: LowerState, frames: FrameStack, next: NextAction }
 
 export type Output = Result
 
@@ -41,11 +37,7 @@ export default function (in: Input): Output {
         const read_val = read.value
 
         if (read_val.is_not_null) {
-            return {
-                lower: exited.lower,
-                frames,
-                next: NextAction.ReturnValue(read_val)
-            }
+            return { lower: exited.lower, frames, next: NextAction.ReturnValue(read_val) }
         }
 
         return {
@@ -81,11 +73,7 @@ export default function (in: Input): Output {
     const prep = req.call
 
     if (prep.is_not_null) {
-        const bound = applyCacheBind({
-            lower,
-            key: prep.operand,
-            value: prep.value
-        })
+        const bound = applyCacheBind({ lower, key: prep.operand, value: prep.value })
 
         const has_iter = bound.lower.iteration_stack.is_not_empty
         const top_i: u64 = has_iter ? bound.lower.iteration_stack.length - 1 : 0
@@ -103,21 +91,14 @@ export default function (in: Input): Output {
             _ => bound.lower.iteration_stack
         }
 
-        const next_buf: BufferedFrame = {
-            ...buf,
-            request: req,
-            call_prepared: prep
-        }
+        const next_buf: BufferedFrame = { ...buf, request: req, call_prepared: prep }
 
         const lower_with_stack: LowerState = {
             ...bound.lower,
             iteration_stack: next_stack
         }
 
-        const replaced = pushBufferedFrame({
-            frames,
-            buf: next_buf
-        })
+        const replaced = pushBufferedFrame({ frames, buf: next_buf })
 
         const frames_with_guard = pushGuardFrame({
             frames: replaced,
@@ -241,9 +222,5 @@ export default function (in: Input): Output {
         }
     }
 
-    return {
-        lower,
-        frames,
-        next: NextAction.ReturnValue(0)
-    }
+    return { lower, frames, next: NextAction.ReturnValue(0) }
 }

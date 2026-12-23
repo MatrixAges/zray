@@ -17,10 +17,7 @@
 
     <Call
         fn="flow/task_span"
-        in={{
-            mod: $in.mod,
-            item: $in.flow.active_item
-        }}
+        in={{ mod: $in.mod, item: $in.flow.active_item }}
     />
 
     <If on={$in.infer_task_output.is_not_null}>
@@ -30,13 +27,8 @@
                     module="@/rx/analysis/inference/graph/known"
                     in={{
                         state: $in.collect.state,
-                        types: [
-                            $in.infer_task_output.default_type
-                        ],
-                        site: {
-                            source: Site.SpanSource.Node,
-                            row: 0
-                        }
+                        types: [$in.infer_task_output.default_type],
+                        site: { source: Site.SpanSource.Node, row: 0 }
                     }}
                 />
 
@@ -86,11 +78,7 @@
                     collect: $in.collect,
                     flow: {
                         ...$in.flow,
-                        reply: {
-                            task_output: {
-                                id: $in.flow.output
-                            }
-                        }
+                        reply: { task_output: { id: $in.flow.output } }
                     }
                 }}
             />
@@ -98,10 +86,7 @@
 
         <Call
             fn="flow/task_output_attr"
-            in={[
-                $in.mod,
-                $in.flow.active_item
-            ]}
+            in={[$in.mod, $in.flow.active_item]}
         />
 
         <If on={$ctx.task_output_attr.is_not_null}>
@@ -127,14 +112,7 @@
         <Return
             value={{
                 collect: $in.collect,
-                flow: {
-                    ...$in.flow,
-                    reply: {
-                        task_output: {
-                            id: null
-                        }
-                    }
-                }
+                flow: { ...$in.flow, reply: { task_output: { id: null } } }
             }}
         />
     </If>
@@ -155,10 +133,7 @@
 
         <Call
             fn="flow/apply_task_output"
-            in={[
-                $in.flow,
-                $in.bind_task_output
-            ]}
+            in={[$in.flow, $in.bind_task_output]}
         />
 
         <If on={$in.bind_task_output.value.is_not_null}>
@@ -230,12 +205,8 @@
                     collision_base: $in.collect.spans.binding_collisions.length,
                     active_names: $ctx.apply_task_output.bindings.names,
                     active_values: $ctx.apply_task_output.bindings.values,
-                    in_names: [
-                        $ctx.validate_name.path
-                    ],
-                    in_values: [
-                        $in.bind_task_output.value
-                    ],
+                    in_names: [$ctx.validate_name.path],
+                    in_values: [$in.bind_task_output.value],
                     in_spans: [
                         $in.mod.tasks[$in.flow.active_item].result_span
                     ],
@@ -302,9 +273,6 @@
     </If>
 
     <Return
-        value={{
-            collect: $in.collect,
-            flow: $in.flow
-        }}
+        value={{ collect: $in.collect, flow: $in.flow }}
     />
 </Module>

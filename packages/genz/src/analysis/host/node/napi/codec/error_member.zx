@@ -10,21 +10,12 @@ import typeName from "./name"
 
 import type { State, State as Output } from "./model"
 
-export type Input = {
-    state: State,
-    member_name: string
-}
+export type Input = { state: State, member_name: string }
 
 export default function (in: Input): Output {
-    const byte = primitive({
-        state: in.state.tree.ast.context,
-        value: P.U8
-    })
+    const byte = primitive({ state: in.state.tree.ast.context, value: P.U8 })
 
-    const name_value = path({
-        state: byte.state,
-        path: [name_name]
-    })
+    const name_value = path({ state: byte.state, path: [name_name] })
 
     const member = text({
         state: name_value.state,
@@ -33,20 +24,9 @@ export default function (in: Input): Output {
     })
 
     const equal = invoke({
-        state: {
-            ...in.state.tree,
-            ast.context: member.state
-        },
-        path: [
-            std_name,
-            mem_name,
-            equal_name
-        ],
-        arguments: [
-            byte.id,
-            name_value.id,
-            member.id
-        ],
+        state: { ...in.state.tree, ast.context: member.state },
+        path: [std_name, mem_name, equal_name],
+        arguments: [byte.id, name_value.id, member.id],
         fallible: false
     })
 
@@ -54,10 +34,7 @@ export default function (in: Input): Output {
 
     const target = identifier({
         state: equal.state.ast.context,
-        name: typeName({
-            prefix: type_prefix,
-            id: in.state.source.id
-        })
+        name: typeName({ prefix: type_prefix, id: in.state.source.id })
     })
 
     const result_value = field({
@@ -66,18 +43,9 @@ export default function (in: Input): Output {
         name: in.member_name.bytes
     })
 
-    const returned = result({
-        state: scope.state,
-        value: result_value.id
-    })
+    const returned = result({ state: scope.state, value: result_value.id })
 
-    const branched = branch({
-        scope: {
-            ...scope,
-            state: returned
-        },
-        condition: equal.id
-    })
+    const branched = branch({ scope: { ...scope, state: returned }, condition: equal.id })
 
     return {
         ...in.state,

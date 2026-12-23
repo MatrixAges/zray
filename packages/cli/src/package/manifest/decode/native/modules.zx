@@ -13,11 +13,7 @@ export default function (in: Input): Output {
 
     const empty: NativeModule[] = []
 
-    return loop({
-        row: 0,
-        out: empty,
-        problem
-    }, {
+    return loop({ row: 0, out: empty, problem }, {
         while: state => state.problem.is_null && state.row < items.length,
         next: state => {
             const [item, row_issue] = readRow({
@@ -36,9 +32,6 @@ export default function (in: Input): Output {
 
             state.row += 1
         },
-        return: state => [
-            state.out,
-            state.problem
-        ]
+        return: state => [state.out, state.problem]
     })
 }

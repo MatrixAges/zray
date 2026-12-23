@@ -49,10 +49,7 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const transaction = policy([
-        in.store_mode,
-        in.store_count
-    ])
+    const transaction = policy([in.store_mode, in.store_count])
 
     const represented = in.active && query({
         value: in.query,
@@ -71,10 +68,7 @@ export default function (in: Input): Output {
     })
 
     if (in.is_atomic) {
-        const idx = integer({
-            state: context.state,
-            value: in.slot
-        })
+        const idx = integer({ state: context.state, value: in.slot })
 
         const ptr = invokeZx({
             state: idx.state,
@@ -114,17 +108,10 @@ export default function (in: Input): Output {
             context: context.id,
             slot: in.slot
         }),
-        _ => slotPointer({
-            state: context.state,
-            context: context.id,
-            slot: in.slot
-        })
+        _ => slotPointer({ state: context.state, context: context.id, slot: in.slot })
     }
 
-    const value = dereference({
-        state: pointer.state,
-        value: pointer.id
-    })
+    const value = dereference({ state: pointer.state, value: pointer.id })
 
     if (!transaction || is_ref) {
         return {
@@ -136,10 +123,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const pending = identifier({
-        state: value.state,
-        name: pending_name.bytes
-    })
+    const pending = identifier({ state: value.state, name: pending_name.bytes })
 
     const staged = field({
         state: pending.state,

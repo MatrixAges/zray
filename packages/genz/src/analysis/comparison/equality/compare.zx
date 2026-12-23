@@ -26,10 +26,7 @@ export default function compare(in: Input): Output {
             state: in.context,
             shared: in.shared == true,
             method: "eql",
-            args: [
-                in.left,
-                in.right
-            ]
+            args: [in.left, in.right]
         })
     }
 
@@ -73,15 +70,8 @@ export default function compare(in: Input): Output {
         right: right_null.id
     })
 
-    const left = optionalUnwrap({
-        state: both.state,
-        value: in.left
-    })
-
-    const right = optionalUnwrap({
-        state: left.state,
-        value: in.right
-    })
+    const left = optionalUnwrap({ state: both.state, value: in.left })
+    const right = optionalUnwrap({ state: left.state, value: in.right })
 
     const child = compare({
         types: in.types,

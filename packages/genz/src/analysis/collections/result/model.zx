@@ -12,11 +12,7 @@ import type {
 } from "../../state/conversion/emit/lowering/execute_model"
 import type { Input as Resources } from "../../state/resources/resolve"
 
-export type Input = {
-    value: u32,
-    members: Conversion?[],
-    bases: Bases
-}
+export type Input = { value: u32, members: Conversion?[], bases: Bases }
 
 export type State = {
     source: Input,
@@ -43,19 +39,11 @@ export type Execution = {
     preparation: Preparation
 }
 
-export type Members = State & {
-    running: bool
-}
+export type Members = State & { running: bool }
 
-export type Member = {
-    state: ConversionState,
-    value: u32,
-    conversion?: Conversion
-}
+export type Member = { state: ConversionState, value: u32, conversion?: Conversion }
 
-export type Publication = Member.Pick("state", "value") & {
-    members: Members
-}
+export type Publication = Member.Pick("state", "value") & { members: Members }
 
 export type PrepareCursor = {
     emit: EmitState,
@@ -68,6 +56,4 @@ export type PrepareCursor = {
 
 export { emitOrigin } from "@/analysis/lower_state/emit"
 
-export type Published = ConversionPublication.Omit("state") & {
-    emit: EmitState
-}
+export type Published = ConversionPublication.Omit("state") & { emit: EmitState }

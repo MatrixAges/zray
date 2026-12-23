@@ -3,10 +3,7 @@ import name from "./name"
 
 import type { External } from "./model"
 
-export type Input = {
-    left: External,
-    right: External
-}
+export type Input = { left: External, right: External }
 
 export type Output = bool
 
@@ -33,10 +30,7 @@ export default function (in: Input): Output {
         return false
     }
 
-    const same_member = loop({
-        index: 0,
-        equal: true
-    }, {
+    const same_member = loop({ index: 0, equal: true }, {
         while: state => state.equal && state.index < left.member.length,
         next: state => {
             state.equal = left.member[state.index] == right.member[state.index]
@@ -45,8 +39,5 @@ export default function (in: Input): Output {
         return: state => state.equal
     })
 
-    return same_member && inputEqual({
-        left: left.input,
-        right: right.input
-    })
+    return same_member && inputEqual({ left: left.input, right: right.input })
 }

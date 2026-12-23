@@ -15,36 +15,21 @@ export default function (in: Input): Output {
     const layout = state.source.layouts[in.node]
 
     if (plan.kinds[in.node] == Operation.Tuple) {
-        const values = tuple({
-            state: state.context,
-            values: children(in)
-        })
+        const values = tuple({ state: state.context, values: children(in) })
 
         const result = builtin({
             state: values.state,
             name: ExpressionsBuiltinName.As,
-            arguments: [
-                layout,
-                values.id
-            ]
+            arguments: [layout, values.id]
         })
 
-        return {
-            id: result.id,
-            state: {
-                ...state,
-                context: result.state
-            }
-        }
+        return { id: result.id, state: { ...state, context: result.state } }
     }
 
     const first = plan.first[in.node]
     const end = first + plan.count[in.node]
 
-    const fields = loop({
-        index: first,
-        values: state.fields
-    }, {
+    const fields = loop({ index: first, values: state.fields }, {
         while: current => current.index < end,
         next: current => {
             const child: u64 = plan.children[current.index]
@@ -63,18 +48,9 @@ export default function (in: Input): Output {
     const result = object({
         state: state.context,
         type_expr: layout,
-        first: integers.narrow(
-            state.source.field_base + state.fields.name.length
-        ),
+        first: integers.narrow(state.source.field_base + state.fields.name.length),
         count: integers.narrow(plan.count[in.node])
     })
 
-    return {
-        id: result.id,
-        state: {
-            ...state,
-            context: result.state,
-            fields
-        }
-    }
+    return { id: result.id, state: { ...state, context: result.state, fields } }
 }

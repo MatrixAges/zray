@@ -61,10 +61,7 @@ export default function (in: Input): Output {
                         ) {
                             state.done = true
                         } else {
-                            const member_index = locate({
-                                offsets,
-                                slot: state.slot
-                            })
+                            const member_index = locate({ offsets, slot: state.slot })
                             const mi: u64 = member_index
                             const members = in.layout.members[owner]
 
@@ -82,10 +79,7 @@ export default function (in: Input): Output {
                                 if (slot_invalid) {
                                     state.done = true
                                 } else {
-                                    if (
-                                        k == Kind.Object ||
-                                            k == Kind.TaggedUnion
-                                    ) {
+                                    if (k == Kind.Object || k == Kind.TaggedUnion) {
                                         const f_offset =
                                             in.types.first[owner] + mi
 

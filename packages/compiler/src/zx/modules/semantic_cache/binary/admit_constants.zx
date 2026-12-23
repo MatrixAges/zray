@@ -5,11 +5,7 @@ import literalValid from "@/zx/analysis/constants/validation/literal"
 import type { Table } from "core/type_table/model"
 import type { ConstantsOutput as OwnedConstants } from "../../artifact/surface"
 
-export type Input = {
-    table: Table,
-    exports: OwnedConstants,
-    imports: OwnedConstants
-}
+export type Input = { table: Table, exports: OwnedConstants, imports: OwnedConstants }
 
 export type Output = bool
 
@@ -25,28 +21,16 @@ export default function (in: Input): Output {
         names: []
     }
 
-    const tables = {
-        base: in.table,
-        delta: empty_table
-    }
+    const tables = { base: in.table, delta: empty_table }
 
-    const runs = [
-        in.exports,
-        in.imports
-    ]
+    const runs = [in.exports, in.imports]
 
-    return loop({
-        run: 0,
-        valid: true
-    }, {
+    return loop({ run: 0, valid: true }, {
         while: outer => outer.valid && outer.run < runs.length,
         next: outer => {
             const list = runs[outer.run]
 
-            outer.valid = loop({
-                row: 0,
-                ok: true
-            }, {
+            outer.valid = loop({ row: 0, ok: true }, {
                 while: state => state.ok && state.row < list.length,
                 next: state => {
                     const row = list[state.row]
@@ -54,10 +38,7 @@ export default function (in: Input): Output {
                     const tid = row.value.type_id
                     const in_range = tid < in.table.kinds.length
 
-                    const unique = loop({
-                        prev: 0,
-                        ok: name.is_not_empty && in_range
-                    }, {
+                    const unique = loop({ prev: 0, ok: name.is_not_empty && in_range }, {
                         while: p => p.ok && p.prev < state.row,
                         next: p => {
                             p.ok = list[p.prev].name != name

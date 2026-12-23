@@ -9,10 +9,7 @@ import { canonical, segments as scan } from "./resolve_path"
 
 import type { Segments } from "./resolve_path"
 
-export type Input = {
-    root: string,
-    path: string
-}
+export type Input = { root: string, path: string }
 
 export type Output = string
 
@@ -28,10 +25,7 @@ export default function (in: Input): Output {
     const absolute_path = bytes.startsWithText(path_bytes, 0, "/")
     const absolute_root = bytes.startsWithText(root_bytes, 0, "/")
 
-    if (canonical([
-        path_bytes,
-        absolute_path
-    ])) {
+    if (canonical([path_bytes, absolute_path])) {
         const no_root = root.is_empty || root == current_directory
 
         if (absolute_path || no_root) {
@@ -39,39 +33,21 @@ export default function (in: Input): Output {
         }
 
         if (root == "/") {
-            return strings.concatAll([
-                root,
-                path
-            ])
+            return strings.concatAll([root, path])
         }
 
-        if (canonical([
-            root_bytes,
-            absolute_root
-        ])) {
-            return strings.join("/", [
-                root,
-                path
-            ])
+        if (canonical([root_bytes, absolute_root])) {
+            return strings.join("/", [root, path])
         }
     }
 
-    const initial: Segments = {
-        parts: [],
-        parents: 0
-    }
+    const initial: Segments = { parts: [], parents: 0 }
 
-    const tail = scan({
-        path,
-        initial
-    })
+    const tail = scan({ path, initial })
 
     const result = match {
         absolute_path => tail,
-        _ => scan({
-            path: root,
-            initial: tail
-        })
+        _ => scan({ path: root, initial: tail })
     }
 
     const absolute = absolute_path || absolute_root
@@ -86,11 +62,7 @@ export default function (in: Input): Output {
         _ => []
     }
 
-    const ordered = loop({
-        output,
-        parents,
-        index: result.parts.length
-    }, {
+    const ordered = loop({ output, parents, index: result.parts.length }, {
         while: state => state.parents.is_not_zero || state.index.is_not_zero,
         next: state => {
             if (state.parents.is_not_zero) {

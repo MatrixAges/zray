@@ -43,10 +43,7 @@ export default function (in: Input): Output {
         return: cur => cur
     })
 
-    const combined = loop({
-        pos: 0,
-        syms: with_params.syms
-    }, {
+    const combined = loop({ pos: 0, syms: with_params.syms }, {
         while: cur => cur.pos < in.cap_targets.length,
         next: cur => {
             cur.syms = cur.syms.push(in.cap_targets[cur.pos]).value
@@ -59,10 +56,7 @@ export default function (in: Input): Output {
     const borrows = with_params.borrows.concat(in.cap_borrows).value
 
     if (combined.is_empty) {
-        return {
-            state: in.state,
-            value: in.body
-        }
+        return { state: in.state, value: in.body }
     }
 
     const res = appendScope({
@@ -78,11 +72,5 @@ export default function (in: Input): Output {
         borrows
     })
 
-    return {
-        state: {
-            ...in.state,
-            local.expressions: res.table
-        },
-        value: res.id
-    }
+    return { state: { ...in.state, local.expressions: res.table }, value: res.id }
 }

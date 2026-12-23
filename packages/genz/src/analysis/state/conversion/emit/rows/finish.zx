@@ -10,21 +10,12 @@ export default function (in: Input): Output {
 
     const frame = step.state.nodes[step.node]
 
-    const capture = fresh({
-        serial: target.context.serial,
-        prefix: element_prefix
-    })
+    const capture = fresh({ serial: target.context.serial, prefix: element_prefix })
 
-    const index = fresh({
-        serial: capture.serial,
-        prefix: index_prefix
-    })
+    const index = fresh({ serial: capture.serial, prefix: index_prefix })
 
     const captured = identifier({
-        state: {
-            ...target.context,
-            serial: index.serial
-        },
+        state: { ...target.context, serial: index.serial },
         name: capture.name
     })
 
@@ -32,10 +23,7 @@ export default function (in: Input): Output {
         ...step.state,
         context: captured.state,
         uses_allocator: true,
-        body: {
-            tags: [],
-            offsets: []
-        },
+        body: { tags: [], offsets: [] },
         nodes: step.state.nodes.with(step.node, {
             ...frame,
             input: plan.operand,

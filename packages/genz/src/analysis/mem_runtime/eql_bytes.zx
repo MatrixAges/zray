@@ -92,17 +92,12 @@ export default function (in: Input): Output {
     const large = callId({
         state: { ...in, context: eq1.state },
         name: "eqlBytesLarge",
-        arguments: [
-            syms.a,
-            syms.b
-        ]
+        arguments: [syms.a, syms.b]
     })
 
     const fn_scope = open(large.state.statements)
 
-    const g_len = guard(
-        { state: fn_scope.state, condition: len_neq.id, value: syms.no }
-    )
+    const g_len = guard({ state: fn_scope.state, condition: len_neq.id, value: syms.no })
 
     const b_n = binding({
         state: g_len,
@@ -121,24 +116,25 @@ export default function (in: Input): Output {
         right_name: "bp"
     })
 
-    const g_ptr = guard(
-        { state: s_ptrs.statements, condition: ptr_eq.id, value: syms.yes }
-    )
+    const g_ptr = guard({
+        state: s_ptrs.statements,
+        condition: ptr_eq.id,
+        value: syms.yes
+    })
 
     const g_large = guard({ state: g_ptr, condition: gt_32.id, value: large.id })
 
     const sc_16 = open(g_large)
 
-    const s_16 = eql17To32Result(
-        {
-            state: { ...s_ptrs, statements: sc_16.state },
-            len_expr: syms.n
-        }
-    )
+    const s_16 = eql17To32Result({
+        state: { ...s_ptrs, statements: sc_16.state },
+        len_expr: syms.n
+    })
 
-    const br_16 = branch(
-        { scope: { ...sc_16, state: s_16.statements }, condition: ge_16.id }
-    )
+    const br_16 = branch({
+        scope: { ...sc_16, state: s_16.statements },
+        condition: ge_16.id
+    })
 
     const s_8 = pairBranch({
         state: { ...s_16, statements: br_16 },
@@ -202,14 +198,7 @@ function pairBranch(req: {
         off_back: back.id
     })
 
-    const done = branch({
-        scope: { ...sc, state: res.statements },
-        condition: req.cond
-    })
+    const done = branch({ scope: { ...sc, state: res.statements }, condition: req.cond })
 
-    return {
-        ...res,
-        statements: done,
-        valid: res.valid && done.valid
-    }
+    return { ...res, statements: done, valid: res.valid && done.valid }
 }

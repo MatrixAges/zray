@@ -11,11 +11,7 @@ export default function (in: Input): Output {
     const { key } = in
 
     if (key.is_empty || key[0] != ascii_open_paren) {
-        return {
-            action: Action.Atom,
-            position: 0,
-            capacity: in.capacity
-        }
+        return { action: Action.Atom, position: 0, capacity: in.capacity }
     }
 
     const located = locate(in.omit("widths", "width", "count"))
@@ -34,19 +30,12 @@ export default function (in: Input): Output {
     const count = in.count
 
     if (count >= max_definitions) {
-        return {
-            action: Action.Limit,
-            position: 0,
-            capacity: in.capacity
-        }
+        return { action: Action.Limit, position: 0, capacity: in.capacity }
     }
 
     return {
         action: Action.Append,
         position: located.slot,
-        capacity: capacity({
-            count,
-            capacity: in.capacity
-        })
+        capacity: capacity({ count, capacity: in.capacity })
     }
 }

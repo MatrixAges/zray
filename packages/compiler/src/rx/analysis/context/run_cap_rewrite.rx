@@ -6,20 +6,13 @@
     <Loop on={$in.pos < $in.sources.length}>
         <Call
             module="scan_native_step"
-            in={{
-                pos: 0,
-                sources: $in.native_cap_sources,
-                caps: []
-            }}
+            in={{ pos: 0, sources: $in.native_cap_sources, caps: [] }}
         />
     </Loop>
 
     <Call
         fn="plan_cap_rewrite"
-        in={{
-            ...$in,
-            extra_known_capabilities: $ctx.scan_native_step.caps
-        }}
+        in={{ ...$in, extra_known_capabilities: $ctx.scan_native_step.caps }}
     />
 
     <Return value={$ctx.plan_cap_rewrite} />

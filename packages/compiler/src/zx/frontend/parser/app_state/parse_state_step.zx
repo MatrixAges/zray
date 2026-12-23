@@ -23,10 +23,7 @@ export default function (in: Input): Output {
     const tok = tokenAt(tokens, in.index)
 
     if (tok.kind == Kind.Eof) {
-        return {
-            ...in,
-            done: true
-        }
+        return { ...in, done: true }
     }
 
     const next_word = match {
@@ -40,10 +37,7 @@ export default function (in: Input): Output {
         (next_word == Keyword.Type || next_word == Keyword.Enum)
 
     if (is_type_decl) {
-        const base_decl = declInitial({
-            start: in.index,
-            depth: 0
-        })
+        const base_decl = declInitial({ start: in.index, depth: 0 })
 
         const decl_run = loop({
             ...base_decl,
@@ -147,10 +141,7 @@ export default function (in: Input): Output {
 
     if (is_export && next_word == Keyword.Const) {
         if (tokenAt(tokens, in.index + 2).symbol == Symbol.OpenBrace) {
-            return parseAdapterSelectors({
-                cursor: in,
-                destructured: true
-            })
+            return parseAdapterSelectors({ cursor: in, destructured: true })
         }
 
         const after_name = tokenAt(tokens, in.index + 3)
@@ -178,17 +169,11 @@ export default function (in: Input): Output {
             }
         }
 
-        return parseExportSlice({
-            cursor: in,
-            is_default: false
-        })
+        return parseExportSlice({ cursor: in, is_default: false })
     }
 
     if (is_export && next_word == Keyword.Default) {
-        return parseExportSlice({
-            cursor: in,
-            is_default: true
-        })
+        return parseExportSlice({ cursor: in, is_default: true })
     }
 
     return {

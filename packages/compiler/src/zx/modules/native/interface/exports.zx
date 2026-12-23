@@ -5,21 +5,11 @@ import slot from "./export_slot"
 import type { Cache, Diagnostic } from "@/zx/analysis/semantic/resolving"
 import type { Source } from "@/zx/analysis/semantic/resolving/source"
 
-export type Export = {
-    name: string,
-    type_id: u32
-}
+export type Export = { name: string, type_id: u32 }
 
-export type Input = {
-    source: Source,
-    resolved: Cache,
-    slots: u64?[]
-}
+export type Input = { source: Source, resolved: Cache, slots: u64?[] }
 
-export type Output = {
-    exports: Export[],
-    diagnostic: Diagnostic
-}
+export type Output = { exports: Export[], diagnostic: Diagnostic }
 
 export default function (in: Input): Output {
     const exports: Export[] = []
@@ -70,8 +60,5 @@ export default function (in: Input): Output {
         }
     })
 
-    return {
-        exports: result.exports,
-        diagnostic: result.diagnostic
-    }
+    return { exports: result.exports, diagnostic: result.diagnostic }
 }

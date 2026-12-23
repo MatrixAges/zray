@@ -43,16 +43,8 @@ export default function (in: Input): Output {
     }
 
     if (in.destination.is_null) {
-        return {
-            known: in.known,
-            reads: in.reads,
-            value
-        }
+        return { known: in.known, reads: in.reads, value }
     }
 
-    return {
-        known: in.known.with(in.destination, value),
-        reads: in.reads,
-        value
-    }
+    return { known: in.known.with(in.destination, value), reads: in.reads, value }
 }

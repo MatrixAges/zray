@@ -8,27 +8,14 @@ import { version_name, napi_version } from "./const"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const version = integer({
-        state: in.tree.ast.context,
-        value: napi_version
-    })
+    const version = integer({ state: in.tree.ast.context, value: napi_version })
 
-    const returned = result({
-        state: in.tree.ast.statements,
-        value: version.id
-    })
+    const returned = result({ state: in.tree.ast.statements, value: version.id })
 
-    const payload = primitive({
-        state: version.state,
-        value: P.I32
-    })
+    const payload = primitive({ state: version.state, value: P.I32 })
 
     const tree = method({
-        state: {
-            ...in.tree,
-            ast.context: payload.state,
-            ast.statements: returned
-        },
+        state: { ...in.tree, ast.context: payload.state, ast.statements: returned },
         name: version_name,
         parameters: [],
         return_type: payload.id,
@@ -36,8 +23,5 @@ export default function (in: Input): Output {
         abi_export: true
     })
 
-    return {
-        ...in,
-        tree
-    }
+    return { ...in, tree }
 }

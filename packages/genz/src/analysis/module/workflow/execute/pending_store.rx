@@ -6,13 +6,7 @@
     <If on={$in.ids.is_not_empty}>
         <Call
             module="@/analysis/store/transaction/declare"
-            in={{
-                name: $in.name,
-                types: {
-                    emit: $in.emit,
-                    ids: $in.ids
-                }
-            }}
+            in={{ name: $in.name, types: { emit: $in.emit, ids: $in.ids } }}
         />
 
         <Task name="after_span" out={$ctx.publish}>

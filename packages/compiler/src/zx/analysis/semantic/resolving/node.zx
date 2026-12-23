@@ -15,19 +15,12 @@ export type Output = State
 export default function (in: Input): Output {
     const head = current(in.frames)
 
-    const value = node({
-        source: in.context.source,
-        reference: head.reference
-    })
+    const value = node({ source: in.context.source, reference: head.reference })
 
     if (value.kind == NodeKind.Named) {
         return replace({
             state: in,
-            frame: {
-                ...head,
-                operation: Operation.Name,
-                name: value.name
-            }
+            frame: { ...head, operation: Operation.Name, name: value.name }
         })
     }
 
@@ -54,10 +47,7 @@ export default function (in: Input): Output {
             reference: value.child
         })
 
-        return {
-            ...state,
-            frames: state.frames.push(child).value
-        }
+        return { ...state, frames: state.frames.push(child).value }
     }
 
     const condition = (
@@ -129,18 +119,11 @@ export default function (in: Input): Output {
 
                 const child = frame({
                     operation: Operation.Node,
-                    name: {
-                        text: "",
-                        start: 0,
-                        end: 0
-                    },
+                    name: { text: "", start: 0, end: 0 },
                     reference: element.value
                 })
 
-                return {
-                    ...state,
-                    frames: state.frames.push(child).value
-                }
+                return { ...state, frames: state.frames.push(child).value }
             }
 
             const is_system_app =
@@ -207,18 +190,11 @@ export default function (in: Input): Output {
 
                 const child = frame({
                     operation: Operation.Node,
-                    name: {
-                        text: "",
-                        start: 0,
-                        end: 0
-                    },
+                    name: { text: "", start: 0, end: 0 },
                     reference: arg
                 })
 
-                return {
-                    ...state,
-                    frames: state.frames.push(child).value
-                }
+                return { ...state, frames: state.frames.push(child).value }
             }
 
             if (name == "Map" || name == "CursorStep") {
@@ -255,18 +231,11 @@ export default function (in: Input): Output {
 
                 const child = frame({
                     operation: Operation.Node,
-                    name: {
-                        text: "",
-                        start: 0,
-                        end: 0
-                    },
+                    name: { text: "", start: 0, end: 0 },
                     reference: first_arg.value
                 })
 
-                return {
-                    ...state,
-                    frames: state.frames.push(child).value
-                }
+                return { ...state, frames: state.frames.push(child).value }
             }
 
             return fail({
@@ -289,18 +258,11 @@ export default function (in: Input): Output {
 
         const child = frame({
             operation: Operation.Node,
-            name: {
-                text: "",
-                start: 0,
-                end: 0
-            },
+            name: { text: "", start: 0, end: 0 },
             reference: value.child
         })
 
-        return {
-            ...state,
-            frames: state.frames.push(child).value
-        }
+        return { ...state, frames: state.frames.push(child).value }
     }
 
     if (value.kind == NodeKind.Tuple || value.kind == NodeKind.Object) {
@@ -325,10 +287,6 @@ export default function (in: Input): Output {
         state: in,
         code: "type_mismatch",
         message: "enum types require a named declaration",
-        name: {
-            text: "",
-            start: 0,
-            end: 0
-        }
+        name: { text: "", start: 0, end: 0 }
     })
 }

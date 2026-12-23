@@ -21,25 +21,12 @@ export default function (in: Input): Output {
     const parent_frame = in.scopes.frames[in.scopes.frames.length - 1]
 
     const value = match {
-        fallback.is_null => pairState({
-            state: in.state,
-            frame: parent_frame,
-            span
-        }),
-        _ => {
-            state: in.state,
-            value: fallback
-        }
+        fallback.is_null => pairState({ state: in.state, frame: parent_frame, span }),
+        _ => { state: in.state, value: fallback }
     }
 
     if (frame.has_range) {
-        return rangeFinish({
-            work: {
-                ...in,
-                state: value.state
-            },
-            fallback: value.value
-        })
+        return rangeFinish({ work: { ...in, state: value.state }, fallback: value.value })
     }
 
     const result = append({
@@ -55,22 +42,16 @@ export default function (in: Input): Output {
         results: frame.results
     })
 
-    if (isDiverging({
-        expressions: result.table,
-        id: result.id
-    })) {
+    if (isDiverging({ expressions: result.table, id: result.id })) {
         const parent_pos = in.scopes.frames.length - 1
 
         return {
             ...in,
-            state: {
-                ...value.state,
-                local.expressions: result.table
-            },
-            scopes.frames: in.scopes.frames.with(parent_pos, {
-                ...parent_frame,
-                result: result.id
-            }),
+            state: { ...value.state, local.expressions: result.table },
+            scopes.frames: in.scopes.frames.with(
+                parent_pos,
+                { ...parent_frame, result: result.id }
+            ),
             phase: Phase.ScopeNext,
             frames.switches: in.frames.switches.pop().value
         }
@@ -78,21 +59,14 @@ export default function (in: Input): Output {
 
     const advanced = joinState({
         scopes: in.scopes,
-        local: {
-            ...value.state.local,
-            expressions: result.table
-        },
+        local: { ...value.state.local, expressions: result.table },
         value: result.id,
         span
     })
 
     return {
         ...in,
-        state: {
-            ...value.state,
-            local: advanced.local,
-            diagnostic: advanced.diagnostic
-        },
+        state: { ...value.state, local: advanced.local, diagnostic: advanced.diagnostic },
         scopes: advanced.scopes,
         phase: Phase.ScopeNext,
         frames.switches: in.frames.switches.pop().value

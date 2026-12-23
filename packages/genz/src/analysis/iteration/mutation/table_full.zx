@@ -12,17 +12,11 @@ import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
     const bound = bind({
-        state: {
-            context: in.context,
-            body: in.body
-        },
+        state: { context: in.context, body: in.body },
         value: in.length
     })
 
-    const limit = integer({
-        state: bound.state.context,
-        value: max_u32
-    })
+    const limit = integer({ state: bound.state.context, value: max_u32 })
 
     const condition = binary({
         state: limit.state,
@@ -31,16 +25,10 @@ export default function (in: Input): Output {
         right: limit.id
     })
 
-    const failed = failure({
-        context: condition.state,
-        name: table_full.bytes
-    })
+    const failed = failure({ context: condition.state, name: table_full.bytes })
 
     const selected = branch({
-        table: {
-            ...failed.context.statements,
-            ...bound.state.body
-        },
+        table: { ...failed.context.statements, ...bound.state.body },
         base: 0,
         condition: condition.id,
         yes_start: failed.first,

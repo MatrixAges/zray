@@ -5,10 +5,7 @@ import { commitFields } from "@/ast/builder/commit"
 import type { FieldRows } from "ast_rows"
 import type { AstLog } from "./model"
 
-export type Input = {
-    log: AstLog,
-    fields: FieldRows
-}
+export type Input = { log: AstLog, fields: FieldRows }
 
 export type Output = AstLog
 
@@ -21,14 +18,7 @@ export default function (in: Input): Output {
 
     const field_delta: u32 = integers.narrow(fields.name.length)
 
-    const next_state = commitFields({
-        state: log.state,
-        fields
-    })
+    const next_state = commitFields({ state: log.state, fields })
 
-    return {
-        ...log,
-        state: next_state,
-        field_count: log.field_count + field_delta
-    }
+    return { ...log, state: next_state, field_count: log.field_count + field_delta }
 }

@@ -19,10 +19,7 @@ export default function (in: Input): Output {
         return: items => items
     })
 
-    const result = loop({
-        position: 0,
-        representatives
-    }, {
+    const result = loop({ position: 0, representatives }, {
         while: state => state.position < parents.length,
         next: state => {
             const position = state.position
@@ -46,9 +43,5 @@ export default function (in: Input): Output {
         return: state => state.representatives
     })
 
-    return {
-        ...request.payloads,
-        groups: parents,
-        representatives: result
-    }
+    return { ...request.payloads, groups: parents, representatives: result }
 }

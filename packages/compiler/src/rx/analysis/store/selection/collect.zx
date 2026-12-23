@@ -18,10 +18,7 @@ export default function (in: Input): Output {
     if (in.entry.is_empty && in.members.entries.count.is_zero) {
         const bindings = in.members.bindings
 
-        const has_function = loop({
-            row: 0,
-            found: false
-        }, {
+        const has_function = loop({ row: 0, found: false }, {
             while: state => !state.found && state.row < bindings.count,
             next: state => {
                 state.found =
@@ -32,19 +29,11 @@ export default function (in: Input): Output {
         })
 
         if (!has_function) {
-            return {
-                valid: true,
-                items: empty,
-                refs: empty_refs
-            }
+            return { valid: true, items: empty, refs: empty_refs }
         }
     }
 
-    const selected = loop({
-        definition: 0,
-        items: empty,
-        valid: true
-    }, {
+    const selected = loop({ definition: 0, items: empty, valid: true }, {
         while: state => state.valid && state.definition < in.count,
         next: state => {
             const result = select({
@@ -59,18 +48,11 @@ export default function (in: Input): Output {
             state.valid = result.valid
             state.definition += 1
         },
-        return: state => ({
-            valid: state.valid,
-            items: state.items
-        })
+        return: state => ({ valid: state.valid, items: state.items })
     })
 
     if (!selected.valid) {
-        return {
-            valid: false,
-            items: selected.items,
-            refs: empty_refs
-        }
+        return { valid: false, items: selected.items, refs: empty_refs }
     }
 
     return {
@@ -84,11 +66,9 @@ export default function (in: Input): Output {
     }
 }
 
-function collectRefInitializers(spec: {
-    entry: string[],
-    ref_identities: ListColumn,
-    count: u64
-}): SelectedRef[] {
+function collectRefInitializers(
+    spec: { entry: string[], ref_identities: ListColumn, count: u64 }
+): SelectedRef[] {
     const empty_refs: SelectedRef[] = []
 
     const has_ref = spec.entry.some(
@@ -102,11 +82,7 @@ function collectRefInitializers(spec: {
     const ref_map = buildRefMap(spec.ref_identities, spec.count)
     const seen: Set<string> = Set.empty()
 
-    return loop({
-        pos: 0,
-        seen,
-        refs: empty_refs
-    }, {
+    return loop({ pos: 0, seen, refs: empty_refs }, {
         while: st => st.pos < spec.entry.length,
         next: st => {
             const path = spec.entry[st.pos]
@@ -130,41 +106,37 @@ function collectRefInitializers(spec: {
     })
 }
 
-function buildRefMap(ref_identities: ListColumn, count: u64):
-    Map<string, SelectedRef> {
-        const empty_map: Map<string, SelectedRef> = Map.empty()
+function buildRefMap(ref_identities: ListColumn, count: u64): Map<string, SelectedRef> {
+    const empty_map: Map<string, SelectedRef> = Map.empty()
 
-        return loop({
-            def_idx: 0,
-            ref_idx: 0,
-            ref_len: memory.listLength(ref_identities, 0),
-            map: empty_map
-        }, {
-            while: st => st.def_idx < count,
-            next: st => {
-                if (st.ref_idx < st.ref_len) {
-                    const id = memory.readListText(ref_identities, st.def_idx, st.ref_idx)
+    return loop({
+        def_idx: 0,
+        ref_idx: 0,
+        ref_len: memory.listLength(ref_identities, 0),
+        map: empty_map
+    }, {
+        while: st => st.def_idx < count,
+        next: st => {
+            if (st.ref_idx < st.ref_len) {
+                const id = memory.readListText(ref_identities, st.def_idx, st.ref_idx)
 
-                    if (st.map.get(id).is_null) {
-                        st.map = st.map.set(id, {
-                            definition: st.def_idx,
-                            ref_index: st.ref_idx
-                        }).value
-                    }
-
-                    st.ref_idx += 1
-                } else {
-                    st.def_idx += 1
-                    st.ref_idx = 0
-                    st.ref_len = match {
-                        st.def_idx < count => memory.listLength(
-                            ref_identities,
-                            st.def_idx
-                        ),
-                        _ => 0
-                    }
+                if (st.map.get(id).is_null) {
+                    st.map = st.map.set(
+                        id,
+                        { definition: st.def_idx, ref_index: st.ref_idx }
+                    ).value
                 }
-            },
-            return: st => st.map
-        })
-    }
+
+                st.ref_idx += 1
+            } else {
+                st.def_idx += 1
+                st.ref_idx = 0
+                st.ref_len = match {
+                    st.def_idx < count => memory.listLength(ref_identities, st.def_idx),
+                    _ => 0
+                }
+            }
+        },
+        return: st => st.map
+    })
+}

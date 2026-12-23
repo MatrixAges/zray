@@ -13,11 +13,7 @@ export default function (in: Input): Output {
 
     const node: u64 = source.plan.events[state.index]
 
-    const step = {
-        source,
-        state,
-        node
-    }
+    const step = { source, state, node }
 
     const entering = source.plan.entering[state.index]
     const kind = source.plan.kinds[node]
@@ -34,10 +30,7 @@ export default function (in: Input): Output {
     }
 
     return {
-        step: {
-            ...step,
-            state: prepared
-        },
+        step: { ...step, state: prepared },
         enter_rows: entering && kind == Operation.Rows
     }
 }

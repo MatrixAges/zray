@@ -5,15 +5,9 @@ import { ascii_line_feed } from "core/ascii/const"
 import { outputIssue } from "../../compilation"
 import issueText from "../../lint/source/issue_text"
 
-export type Position = {
-    line: u64,
-    column: u64
-}
+export type Position = { line: u64, column: u64 }
 
-export type Source = {
-    bytes: u8[],
-    offset: u64
-}
+export type Source = { bytes: u8[], offset: u64 }
 
 export type Input = {
     path: string,
@@ -30,14 +24,7 @@ export default function (in: Input): Output {
 
     if (code.is_not_null) {
         if (position.is_not_null) {
-            const header = issueText({
-                path,
-                issue: {
-                    ...position,
-                    code,
-                    message
-                }
-            })
+            const header = issueText({ path, issue: { ...position, code, message } })
 
             if (source.is_not_null) {
                 const snippet = sourceContext(source)

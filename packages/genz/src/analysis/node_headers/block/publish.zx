@@ -9,11 +9,7 @@ export default function (in: Input): Output {
     const empty_tags: u8[] = []
     const empty_offsets: u32[] = []
 
-    const written = loop({
-        index: 0,
-        tags: empty_tags,
-        offsets: empty_offsets
-    }, {
+    const written = loop({ index: 0, tags: empty_tags, offsets: empty_offsets }, {
         while: state => state.index < total,
         next: state => {
             const word = blockWord(in, state.index)
@@ -35,10 +31,7 @@ export default function (in: Input): Output {
                             inner.offsets.push(source_offsets[inner.pos]).value
                         inner.pos += 1
                     },
-                    return: inner => ({
-                        tags: inner.tags,
-                        offsets: inner.offsets
-                    })
+                    return: inner => ({ tags: inner.tags, offsets: inner.offsets })
                 })
 
                 state.tags = copied.tags
@@ -47,10 +40,7 @@ export default function (in: Input): Output {
 
             state.index += 1
         },
-        return: state => ({
-            tags: state.tags,
-            offsets: state.offsets
-        })
+        return: state => ({ tags: state.tags, offsets: state.offsets })
     })
 
     const tail_count = last % word_radix
@@ -62,21 +52,14 @@ export default function (in: Input): Output {
     const tail_start = last / word_radix
     const tail_end = tail_start + tail_count
 
-    return loop({
-        pos: tail_start,
-        tags: written.tags,
-        offsets: written.offsets
-    }, {
+    return loop({ pos: tail_start, tags: written.tags, offsets: written.offsets }, {
         while: inner => inner.pos < tail_end,
         next: inner => {
             inner.tags = inner.tags.push(source_tags[inner.pos]).value
             inner.offsets = inner.offsets.push(source_offsets[inner.pos]).value
             inner.pos += 1
         },
-        return: inner => ({
-            tags: inner.tags,
-            offsets: inner.offsets
-        })
+        return: inner => ({ tags: inner.tags, offsets: inner.offsets })
     })
 }
 

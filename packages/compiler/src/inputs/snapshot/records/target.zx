@@ -29,10 +29,7 @@ export default function (in: Input): Output {
     const facts = in.facts.sort(
         (left, right) => match {
             left.path == right.path => sort_equal,
-            bytes.lessThan(
-                left.path.bytes,
-                right.path.bytes
-            ) =>
+            bytes.lessThan(left.path.bytes, right.path.bytes) =>
                 sort_less,
             _ => sort_greater
         }
@@ -42,15 +39,8 @@ export default function (in: Input): Output {
 
     const path = match {
         in.cache.is_empty => relative,
-        _ => parentPath({
-            root: in.cache,
-            relative
-        })
+        _ => parentPath({ root: in.cache, relative })
     }
 
-    return {
-        path,
-        context,
-        facts
-    }
+    return { path, context, facts }
 }

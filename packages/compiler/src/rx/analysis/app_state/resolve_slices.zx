@@ -20,21 +20,14 @@ export type Input = {
     state: State
 }
 
-export type Output = {
-    state: State,
-    slices: PreparedSlice[]
-}
+export type Output = { state: State, slices: PreparedSlice[] }
 
 export default function (in: Input): Output {
     const { source, constants, adapters } = in
 
     const empty_slices: PreparedSlice[] = []
 
-    return loop({
-        state: copy(in.state),
-        pos: 0,
-        slices: empty_slices
-    }, {
+    return loop({ state: copy(in.state), pos: 0, slices: empty_slices }, {
         while: cur =>
             cur.pos < in.raw_slices.length && cur.state.diagnostic.message.is_empty,
         next: cur => {
@@ -58,10 +51,7 @@ export default function (in: Input): Output {
 
             cur.pos += 1
         },
-        return: cur => ({
-            state: cur.state,
-            slices: cur.slices
-        })
+        return: cur => ({ state: cur.state, slices: cur.slices })
     })
 }
 
@@ -82,10 +72,7 @@ function resolvePlainSlice(
         const tid = resolved.result
 
         const invalid = sliceObjectIssue(
-            {
-                base: resolved.context.base,
-                delta: resolved.delta
-            },
+            { base: resolved.context.base, delta: resolved.delta },
             tid,
             s.span
         )
@@ -95,12 +82,15 @@ function resolvePlainSlice(
         }
 
         if (s.const_index.is_not_null && constants[s.const_index].type_id != tid) {
-            return failSlice(resolved, {
-                code: "type",
-                span: s.initial_span,
-                message:
-                    "createState initialState constant type does not match type argument"
-            })
+            return failSlice(
+                resolved,
+                {
+                    code: "type",
+                    span: s.initial_span,
+                    message:
+                        "createState initialState constant type does not match type argument"
+                }
+            )
         }
 
         return okSlice(resolved, s, tid)
@@ -113,10 +103,7 @@ function resolvePlainSlice(
 
     if (const_tid.is_not_null) {
         const invalid = sliceObjectIssue(
-            {
-                base: state.context.base,
-                delta: state.delta
-            },
+            { base: state.context.base, delta: state.delta },
             const_tid,
             s.initial_span
         )
@@ -193,7 +180,11 @@ function okSlice(
 
 function failSlice(
     state: State,
-    info: { code: string, span: Span, message: string }
+    info: {
+        code: string,
+        span: Span,
+        message: string
+    }
 ): { state: State, slice?: PreparedSlice } {
     return {
         state: {
@@ -216,10 +207,7 @@ function resolveNode(state: State, node_index: u64): State {
         reference: { enumeration: false, index: node_index }
     })
 
-    return run({
-        ...state,
-        frames: copy(state.frames).push(entry).value
-    })
+    return run({ ...state, frames: copy(state.frames).push(entry).value })
 }
 
 function kindOf(base: Table, delta: Table, id: u32): u8 {

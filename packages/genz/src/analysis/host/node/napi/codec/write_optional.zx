@@ -10,82 +10,42 @@ import typeName from "./name"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const value = path({
-        state: in.tree.ast.context,
-        path: [value_name]
-    })
+    const value = path({ state: in.tree.ast.context, path: [value_name] })
 
     const scope = open(in.tree.ast.statements)
 
-    const env = path({
-        state: value.state,
-        path: [env_name]
-    })
-
-    const cache = path({
-        state: env.state,
-        path: [cache_name]
-    })
-
-    const child = path({
-        state: cache.state,
-        path: [child_name]
-    })
+    const env = path({ state: value.state, path: [env_name] })
+    const cache = path({ state: env.state, path: [cache_name] })
+    const child = path({ state: cache.state, path: [child_name] })
 
     const written_name = identifier({
         state: child.state,
-        name: typeName({
-            prefix: write_prefix,
-            id: in.child
-        })
+        name: typeName({ prefix: write_prefix, id: in.child })
     })
 
     const written = call({
         state: written_name.state,
         callee: written_name.id,
-        arguments: [
-            env.id,
-            cache.id,
-            child.id
-        ],
+        arguments: [env.id, cache.id, child.id],
         fallible: false
     })
 
-    const returned = result({
-        state: scope.state,
-        value: written.id
-    })
+    const returned = result({ state: scope.state, value: written.id })
 
     const yes = close(returned)
 
-    const result_value = path({
-        state: written.state,
-        path: [result_name]
-    })
+    const result_value = path({ state: written.state, path: [result_name] })
 
-    const address = address({
-        state: result_value.state,
-        value: result_value.id
-    })
+    const address = address({ state: result_value.state, value: result_value.id })
 
     const empty = check({
-        state: {
-            ...in.tree,
-            ast.context: address.state,
-            ast.statements: yes.state
-        },
+        state: { ...in.tree, ast.context: address.state, ast.statements: yes.state },
         name: get_null,
-        arguments: [
-            env.id,
-            address.id
-        ]
+        arguments: [env.id, address.id]
     })
 
     const branched = elseBranch({
-        scope: {
-            ...scope,
-            state: empty.ast.statements
-        },
+        scope: { ...scope, state: empty.ast.statements },
         condition: value.id,
         capture: child_name.bytes,
         yes_first: yes.first,

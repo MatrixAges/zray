@@ -37,16 +37,9 @@ export default function (in: Input): Output {
 
     const len_zero_start = stmtPos(s1)
 
-    const len_zero_ctx = result({
-        state: s1.context,
-        value: empty_obj.id
-    })
+    const len_zero_ctx = result({ state: s1.context, value: empty_obj.id })
 
-    const s2 = {
-        ...s1,
-        context: len_zero_ctx,
-        valid: s1.valid && len_zero_ctx.valid
-    }
+    const s2 = { ...s1, context: len_zero_ctx, valid: s1.valid && len_zero_ctx.valid }
 
     const len_zero_count = stmtPos(s2) - len_zero_start
 
@@ -59,10 +52,7 @@ export default function (in: Input): Output {
     const ac_call = call({
         state: entries_ptr.state,
         callee: in.ac_fn,
-        arguments: [
-            in.src_arena,
-            entries_ptr.id
-        ],
+        arguments: [in.src_arena, entries_ptr.id],
         fallible: false
     })
 
@@ -79,30 +69,12 @@ export default function (in: Input): Output {
             valid: s2.valid && not_in_arena.state.valid
         },
         fields: [
-            {
-                name: "entries",
-                value: in.self_entries
-            },
-            {
-                name: "len",
-                value: in.self_len
-            },
-            {
-                name: "cap",
-                value: s0.symbols.zero
-            },
-            {
-                name: "ctrl",
-                value: in.self_ctrl
-            },
-            {
-                name: "slots",
-                value: in.self_slots
-            },
-            {
-                name: "bucket_mask",
-                value: in.self_mask
-            }
+            { name: "entries", value: in.self_entries },
+            { name: "len", value: in.self_len },
+            { name: "cap", value: s0.symbols.zero },
+            { name: "ctrl", value: in.self_ctrl },
+            { name: "slots", value: in.self_slots },
+            { name: "bucket_mask", value: in.self_mask }
         ]
     })
 
@@ -120,16 +92,9 @@ export default function (in: Input): Output {
 
     const not_arena_start = stmtPos(s3)
 
-    const not_arena_ctx = result({
-        state: s3.context,
-        value: self_sealed.id
-    })
+    const not_arena_ctx = result({ state: s3.context, value: self_sealed.id })
 
-    const s4 = {
-        ...s3,
-        context: not_arena_ctx,
-        valid: s3.valid && not_arena_ctx.valid
-    }
+    const s4 = { ...s3, context: not_arena_ctx, valid: s3.valid && not_arena_ctx.valid }
 
     return {
         state: s4,

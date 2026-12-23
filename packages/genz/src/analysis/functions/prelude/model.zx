@@ -10,20 +10,11 @@ import type {
     StatementsKind
 } from "@/printer/model"
 
-export type TaskInput = {
-    exported: bool,
-    uses_allocator: bool,
-    tasks: bool
-}
+export type TaskInput = { exported: bool, uses_allocator: bool, tasks: bool }
 
-export type TaskRequest = TaskInput & {
-    emit: EmitState
-}
+export type TaskRequest = TaskInput & { emit: EmitState }
 
-export type TaskOutput = {
-    emit: EmitState,
-    task_type?: u32
-}
+export type TaskOutput = { emit: EmitState, task_type?: u32 }
 
 export type Input = {
     exported: bool,
@@ -108,9 +99,7 @@ export type Output = {
     valid: bool
 }
 
-export type Request = Input.Omit("bases", "task_type") & {
-    emit: EmitState
-}
+export type Request = Input.Omit("bases", "task_type") & { emit: EmitState }
 
 export type Published = Output.Pick("declarations", "uses_io") & {
     emit: EmitState,

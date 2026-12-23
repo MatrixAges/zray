@@ -13,18 +13,12 @@ import scopeOwner from "./scope_owner"
 
 import type { ReferencePath as Input } from "./model"
 
-export type Output = {
-    path: string,
-    scope_root?: string
-}?
+export type Output = { path: string, scope_root?: string }?
 
 export default function (in: Input): Output {
     const { owner, path, root, roots } = in
 
-    const scope = scopeOwner({
-        roots,
-        path: owner
-    })
+    const scope = scopeOwner({ roots, path: owner })
 
     if (roots.length.is_positive && scope.is_null) {
         return null
@@ -64,17 +58,10 @@ export default function (in: Input): Output {
     const target = match {
         bytes.startsWithText(data, 0, "@/") => resolve([
             scope_root ?? root,
-            slice([
-                path,
-                2,
-                data.length
-            ])
+            slice([path, 2, data.length])
         ]),
         bytes.startsWithText(data, 0, "./") || bytes.startsWithText(data, 0, "../") =>
-            resolve([
-                parent(owner) ?? ".",
-                path
-            ]),
+            resolve([parent(owner) ?? ".", path]),
         _ => ""
     }
 
@@ -82,15 +69,9 @@ export default function (in: Input): Output {
         return null
     }
 
-    if (scope.is_not_null && scopeOwner({
-        roots,
-        path: target
-    }) != scope) {
+    if (scope.is_not_null && scopeOwner({ roots, path: target }) != scope) {
         return null
     }
 
-    return {
-        path: target,
-        scope_root
-    }
+    return { path: target, scope_root }
 }

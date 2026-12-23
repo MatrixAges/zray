@@ -1,17 +1,9 @@
 import type { Modules } from "core/native_module_table/model"
 import type { TextColumn } from "memory"
 
-export type Configured = {
-    names: TextColumn,
-    requests: TextColumn,
-    count: u64
-}
+export type Configured = { names: TextColumn, requests: TextColumn, count: u64 }
 
-export type Cursor = {
-    modules: Modules,
-    configured?: Configured,
-    row: u64
-}
+export type Cursor = { modules: Modules, configured?: Configured, row: u64 }
 
 export type Choice = {
     next: u64,
@@ -33,21 +25,10 @@ export type Item = Choice.Pick("next", "name") & {
     shared: bool
 }
 
-export type Compiled = {
-    modules: Modules,
-    instance: string
-}
+export type Compiled = { modules: Modules, instance: string }
 
-export type Aliases = {
-    names: string[],
-    specifiers: string[]
-}
+export type Aliases = { names: string[], specifiers: string[] }
 
-export type Result = Aliases & {
-    status: Status
-}
+export type Result = Aliases & { status: Status }
 
-export type CompiledInput = {
-    library: Compiled,
-    configured?: Configured
-}
+export type CompiledInput = { library: Compiled, configured?: Configured }

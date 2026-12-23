@@ -18,10 +18,7 @@ import unionFinish from "./union_finish"
 
 import type { Work } from "../model"
 
-export type Input = {
-    work: Work,
-    action: Action
-}
+export type Input = { work: Work, action: Action }
 
 export type Output = Work
 
@@ -34,17 +31,11 @@ export default function (in: Input): Output {
     const type_id = work.state.local.expressions.types[work.value]
 
     if (in.action == Action.MatchSubject) {
-        return subject({
-            work,
-            type_id
-        })
+        return subject({ work, type_id })
     }
 
     if (in.action == Action.MatchRangeLo || in.action == Action.MatchRangeHi) {
-        return rangeStep({
-            work,
-            action: in.action
-        })
+        return rangeStep({ work, action: in.action })
     }
 
     if (in.action == Action.MatchCondition) {
@@ -65,18 +56,11 @@ export default function (in: Input): Output {
                 intervals: frame.intervals,
                 span: work.source.tree.nodes[arm.condition].span
             }),
-            _ => {
-                state: work.state,
-                intervals: frame.intervals,
-                value: work.value
-            }
+            _ => { state: work.state, intervals: frame.intervals, value: work.value }
         }
 
         if (checked.state.diagnostic.message.is_not_empty) {
-            return {
-                ...work,
-                state: checked.state
-            }
+            return { ...work, state: checked.state }
         }
 
         const refinement = match {
@@ -91,10 +75,7 @@ export default function (in: Input): Output {
 
         return {
             ...work,
-            state: {
-                ...checked.state,
-                local.refinement: refinement
-            },
+            state: { ...checked.state, local.refinement: refinement },
             node: arm.result,
             expected: frame.expected,
             phase: Phase.Evaluate,
@@ -144,21 +125,20 @@ export default function (in: Input): Output {
     })
 
     if (state.diagnostic.message.is_not_empty) {
-        return {
-            ...work,
-            state
-        }
+        return { ...work, state }
     }
 
-    return finish({
-        ...work,
-        state,
-        frames.selections: work.frames.selections.with(position, {
-            ...frame,
-            expected: type_id,
-            pending_empty: []
-        })
-    }, fallback)
+    return finish(
+        {
+            ...work,
+            state,
+            frames.selections: work.frames.selections.with(
+                position,
+                { ...frame, expected: type_id, pending_empty: [] }
+            )
+        },
+        fallback
+    )
 }
 
 function finish(work: Work, fallback: bool): Output {
@@ -219,17 +199,11 @@ function finish(work: Work, fallback: bool): Output {
     }
 
     if (frame.is_union) {
-        return unionFinish({
-            work,
-            fallback: work.value
-        })
+        return unionFinish({ work, fallback: work.value })
     }
 
     if (frame.has_range) {
-        return rangeFinish({
-            work,
-            fallback: work.value
-        })
+        return rangeFinish({ work, fallback: work.value })
     }
 
     const fb_diverges = isDiverging({

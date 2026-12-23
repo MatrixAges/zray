@@ -14,20 +14,14 @@ export type Input = {
     result?: u32
 }
 
-export type Operand = {
-    row: u64,
-    expected?: u32
-}
+export type Operand = { row: u64, expected?: u32 }
 
 export type Output = Operand[]
 
 export default function (in: Input): Output {
     const empty: Output = []
 
-    return loop({
-        next: in.first,
-        values: empty
-    }, {
+    return loop({ next: in.first, values: empty }, {
         while: state => state.next < in.end,
         next: state => {
             const row: u64 = in.tree.extra_data[state.next]
@@ -36,9 +30,7 @@ export default function (in: Input): Output {
                 const part = in.tree.parts[row]
 
                 if (part.expression) {
-                    state.values = state.values.push({
-                        row: part.value
-                    }).value
+                    state.values = state.values.push({ row: part.value }).value
                 }
             } else {
                 const arm = in.tree.arms[row]

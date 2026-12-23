@@ -19,10 +19,7 @@ export default function (in: Input): Output {
 
     const parts: string[] = [`${prefix}[\n`]
 
-    const rows = loop({
-        index: 0,
-        parts
-    }, {
+    const rows = loop({ index: 0, parts }, {
         while: state => state.index < in.packages.length,
         next: state => {
             if (state.index.is_not_zero) {
@@ -30,15 +27,9 @@ export default function (in: Input): Output {
             }
 
             const entry = in.packages[state.index]
-            const name = encode({
-                value: entry.name,
-                indent: "      "
-            })
+            const name = encode({ value: entry.name, indent: "      " })
 
-            const version = encode({
-                value: entry.version,
-                indent: "      "
-            })
+            const version = encode({ value: entry.version, indent: "      " })
 
             const origin = source(entry)
             const header =

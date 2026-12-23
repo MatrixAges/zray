@@ -23,10 +23,7 @@ import {
 import type { State } from "../map_runtime/declarations/model"
 import type { Prepared } from "./prepare"
 
-export type Input = {
-    state: State,
-    syms: Prepared
-}
+export type Input = { state: State, syms: Prepared }
 
 export type Output = State
 
@@ -48,11 +45,7 @@ export default function (in: Input): Output {
     const pre = { ...ret_state, context: ret_oob }
     const body_start = stmtPos(pre)
 
-    const len_fld = field({
-        state: pre.context,
-        target: p.self_id,
-        name: "length".bytes
-    })
+    const len_fld = field({ state: pre.context, target: p.self_id, name: "length".bytes })
 
     const len_u64 = builtin({
         state: len_fld.state,
@@ -82,11 +75,7 @@ export default function (in: Input): Output {
         arguments: [p.offset_id]
     })
 
-    const ptr_fld = field({
-        state: off_cast.state,
-        target: p.self_id,
-        name: "ptr".bytes
-    })
+    const ptr_fld = field({ state: off_cast.state, target: p.self_id, name: "ptr".bytes })
 
     const elem = subscript({
         state: ptr_fld.state,

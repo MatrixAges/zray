@@ -20,10 +20,7 @@
             fn="@/analysis/static_list/lower"
             in={{
                 emit: $in.emit,
-                ...$in.cursor.source.pick(
-                    "type_id",
-                    "types"
-                ),
+                ...$in.cursor.source.pick("type_id", "types"),
                 values: $in.cursor.values
             }}
         />
@@ -40,10 +37,7 @@
 
         <If on={!$ctx.select_type}>
             <Return
-                value={{
-                    emit: $ctx.lower.emit,
-                    expression: $ctx.lower.root
-                }}
+                value={{ emit: $ctx.lower.emit, expression: $ctx.lower.root }}
             />
         </If>
 
@@ -91,11 +85,7 @@
     <If on={$ctx.sequence.result == Sequence.Result.Template}>
         <Call
             module="sequence_template"
-            in={[
-                $in.cursor.source,
-                $ctx.sequence.expressions,
-                $ctx.sequence.emit
-            ]}
+            in={[$in.cursor.source, $ctx.sequence.expressions, $ctx.sequence.emit]}
         />
 
         <Call
@@ -108,10 +98,7 @@
         />
 
         <Return
-            value={{
-                emit: $ctx.finish_spans.emit,
-                expression: $ctx.finish_spans.value
-            }}
+            value={{ emit: $ctx.finish_spans.emit, expression: $ctx.finish_spans.value }}
         />
     </If>
 
@@ -137,9 +124,6 @@
     />
 
     <Return
-        value={{
-            emit: $ctx.finish_spans.emit,
-            expression: $ctx.finish_spans.value
-        }}
+        value={{ emit: $ctx.finish_spans.emit, expression: $ctx.finish_spans.value }}
     />
 </Module>

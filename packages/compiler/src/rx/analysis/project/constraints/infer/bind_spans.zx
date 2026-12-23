@@ -26,10 +26,7 @@ export default function (in: Input): Output {
         return synced
     }
 
-    const updated = loop({
-        idx: 0,
-        items: synced.binding_collisions
-    }, {
+    const updated = loop({ idx: 0, items: synced.binding_collisions }, {
         while: s => s.idx < in.collision_spans.length,
         next: s => {
             s.items = s.items.push(in.collision_spans[s.idx]).value
@@ -38,8 +35,5 @@ export default function (in: Input): Output {
         return: s => s.items
     })
 
-    return {
-        ...synced,
-        binding_collisions: updated
-    }
+    return { ...synced, binding_collisions: updated }
 }

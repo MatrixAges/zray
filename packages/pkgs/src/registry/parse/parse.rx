@@ -8,47 +8,29 @@
 
     <If on={$ctx.open_object.status != Json.Status.Valid}>
         <Return
-            value={{
-                status: $ctx.open_object.status,
-                format_version: 0,
-                packages: []
-            }}
+            value={{ status: $ctx.open_object.status, format_version: 0, packages: [] }}
         />
     </If>
 
     <Call
         fn="document"
-        in={{
-            source: $in,
-            pos: $ctx.open_object.pos
-        }}
+        in={{ source: $in, pos: $ctx.open_object.pos }}
     />
 
     <If on={$ctx.document.status != Json.Status.Valid}>
         <Return
-            value={{
-                status: $ctx.document.status,
-                format_version: 0,
-                packages: []
-            }}
+            value={{ status: $ctx.document.status, format_version: 0, packages: [] }}
         />
     </If>
 
     <Call
         fn="../../json.expect_eof"
-        in={[
-            $in,
-            $ctx.document.pos
-        ]}
+        in={[$in, $ctx.document.pos]}
     />
 
     <If on={$ctx.expect_eof != Json.Status.Valid}>
         <Return
-            value={{
-                status: $ctx.expect_eof,
-                format_version: 0,
-                packages: []
-            }}
+            value={{ status: $ctx.expect_eof, format_version: 0, packages: [] }}
         />
     </If>
 

@@ -3,23 +3,11 @@ import header from "./header"
 
 import type { ExpressionsKind as Kind } from "../../printer/model"
 
-export type Columns = {
-    tags: Kind[],
-    offsets: u32[],
-    optional_type: u32[]
-}
+export type Columns = { tags: Kind[], offsets: u32[], optional_type: u32[] }
 
-export type Input = {
-    table: Columns,
-    base: u32,
-    value: u32
-}
+export type Input = { table: Columns, base: u32, value: u32 }
 
-export type Output = {
-    table: Columns,
-    id: u32,
-    valid: bool
-}
+export type Output = { table: Columns, id: u32, valid: bool }
 
 export default function (in: Input): Output {
     const result = header({

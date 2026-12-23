@@ -31,54 +31,25 @@ import { fail, fresh } from "./util"
 
 import type { State, Result } from "./model"
 
-export type Input = {
-    state: State,
-    type_expr: u32,
-    is_signed: bool
-}
+export type Input = { state: State, type_expr: u32, is_signed: bool }
 
 export type Output = Result
 
 export default function (in: Input): Output {
-    const scanned = numberScan({
-        state: in.state,
-        allow_string: true
-    })
-
-    const n_res = fresh({
-        state: scanned.state,
-        prefix: var_prefix
-    })
+    const scanned = numberScan({ state: in.state, allow_string: true })
+    const n_res = fresh({ state: scanned.state, prefix: var_prefix })
 
     const st0 = n_res.state
     const label = st0.source.label
 
     const undef = undefinedValue(st0.context)
 
-    const res_id = identifier({
-        state: undef.state,
-        name: n_res.name
-    })
+    const res_id = identifier({ state: undef.state, name: n_res.name })
 
-    const zero = integer({
-        state: res_id.state,
-        value: 0
-    })
-
-    const one = integer({
-        state: zero.state,
-        value: 1
-    })
-
-    const two = integer({
-        state: one.state,
-        value: 2
-    })
-
-    const ten = integer({
-        state: two.state,
-        value: 10
-    })
+    const zero = integer({ state: res_id.state, value: 0 })
+    const one = integer({ state: zero.state, value: 1 })
+    const two = integer({ state: one.state, value: 2 })
+    const ten = integer({ state: two.state, value: 10 })
 
     const b_res = binding({
         state: st0.statements,
@@ -88,10 +59,7 @@ export default function (in: Input): Output {
         mutable: true
     })
 
-    const err_id = identifier({
-        state: ten.state,
-        name: err_capture.bytes
-    })
+    const err_id = identifier({ state: ten.state, name: err_capture.bytes })
 
     const ovf_lit = text({
         state: err_id.state,
@@ -121,20 +89,13 @@ export default function (in: Input): Output {
 
     const parse_fn = standardField({
         state: mapped_err.state,
-        path: [
-            fmt_name,
-            parse_int_name
-        ]
+        path: [fmt_name, parse_int_name]
     })
 
     const parse_raw = call({
         state: parse_fn.state,
         callee: parse_fn.id,
-        arguments: [
-            in.type_expr,
-            scanned.slice_id,
-            ten.id
-        ],
+        arguments: [in.type_expr, scanned.slice_id, ten.id],
         fallible: false
     })
 
@@ -156,11 +117,7 @@ export default function (in: Input): Output {
     const slow_sc = open(b_res)
 
     const slow_done = integerDecimal({
-        state: {
-            ...st0,
-            context: ctx_p,
-            statements: slow_sc.state
-        },
+        state: { ...st0, context: ctx_p, statements: slow_sc.state },
         sl: scanned.slice_id,
         type_expr: in.type_expr,
         is_signed: in.is_signed,
@@ -180,10 +137,7 @@ export default function (in: Input): Output {
             state: {
                 ...slow_done,
                 statements: elseBranch({
-                    scope: {
-                        ...slow_sc,
-                        state: fast_set
-                    },
+                    scope: { ...slow_sc, state: fast_set },
                     condition: scanned.has_frac,
                     yes_first: slow_cl.first,
                     yes_count: slow_cl.count
@@ -193,21 +147,10 @@ export default function (in: Input): Output {
         }
     }
 
-    const mn = integer({
-        state: slow_done.context,
-        value: byte_minus
-    })
+    const mn = integer({ state: slow_done.context, value: byte_minus })
+    const d0 = integer({ state: mn.state, value: byte_zero })
 
-    const d0 = integer({
-        state: mn.state,
-        value: byte_zero
-    })
-
-    const sl0 = subscript({
-        state: d0.state,
-        target: scanned.slice_id,
-        index: zero.id
-    })
+    const sl0 = subscript({ state: d0.state, target: scanned.slice_id, index: zero.id })
 
     const is_neg = binary({
         state: sl0.state,
@@ -252,28 +195,17 @@ export default function (in: Input): Output {
     const neg_sc = open(slow_cl.state)
     const nz_sc = open(neg_sc.state)
 
-    const set_zero = assignment({
-        state: nz_sc.state,
-        target: res_id.id,
-        value: zero.id
-    })
+    const set_zero = assignment({ state: nz_sc.state, target: res_id.id, value: zero.id })
 
     const nz_cl = close(set_zero)
 
     const neg_ovf = fail({
-        state: {
-            ...slow_done,
-            context: is_neg_zero.state,
-            statements: nz_cl.state
-        },
+        state: { ...slow_done, context: is_neg_zero.state, statements: nz_cl.state },
         error: err_overflow
     })
 
     const neg_br = elseBranch({
-        scope: {
-            ...nz_sc,
-            state: neg_ovf.statements
-        },
+        scope: { ...nz_sc, state: neg_ovf.statements },
         condition: is_neg_zero.id,
         yes_first: nz_cl.first,
         yes_count: nz_cl.count
@@ -288,10 +220,7 @@ export default function (in: Input): Output {
     })
 
     const fast_br = elseBranch({
-        scope: {
-            ...neg_sc,
-            state: pos_set
-        },
+        scope: { ...neg_sc, state: pos_set },
         condition: is_neg.id,
         yes_first: neg_cl.first,
         yes_count: neg_cl.count
@@ -301,10 +230,7 @@ export default function (in: Input): Output {
         state: {
             ...neg_ovf,
             statements: elseBranch({
-                scope: {
-                    ...slow_sc,
-                    state: fast_br
-                },
+                scope: { ...slow_sc, state: fast_br },
                 condition: scanned.has_frac,
                 yes_first: slow_cl.first,
                 yes_count: slow_cl.count

@@ -12,11 +12,7 @@ export type Input = {
     value: u32
 }
 
-export type Output = {
-    symbols: u32?[],
-    values: u32[],
-    borrows: bool[]
-}
+export type Output = { symbols: u32?[], values: u32[], borrows: bool[] }
 
 export default function (in: Input): Output {
     const value_kind = in.table.kinds[in.value]
@@ -27,11 +23,7 @@ export default function (in: Input): Output {
     const borrows: bool[] = [borrow]
 
     if (!in.nested) {
-        return {
-            symbols,
-            values,
-            borrows
-        }
+        return { symbols, values, borrows }
     }
 
     const lhs: u64 = in.table.lhs[in.id]
@@ -59,19 +51,13 @@ export default function (in: Input): Output {
                     current.table.extra[current.position + count]
                 ).value
             current.borrows =
-                current.borrows.push(
-                    (
-                        current.table.extra[current.position +
-                            2 * count].is_not_zero
-                    )
-                ).value
+                current.borrows.push((
+                    current.table.extra[current.position +
+                        2 * count].is_not_zero
+                )).value
             current.position += 1
         }
     })
 
-    return {
-        symbols: result.symbols,
-        values: result.values,
-        borrows: result.borrows
-    }
+    return { symbols: result.symbols, values: result.values, borrows: result.borrows }
 }

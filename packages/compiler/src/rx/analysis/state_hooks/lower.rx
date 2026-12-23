@@ -8,10 +8,7 @@
 
     <Call
         fn="extract"
-        in={{
-            hooks: $ctx.plan_contexts.hooks,
-            program: $in.program
-        }}
+        in={{ hooks: $ctx.plan_contexts.hooks, program: $in.program }}
     />
 
     <If on={$ctx.extract.diagnostic.is_not_null}>
@@ -119,18 +116,12 @@
 
     <Call
         fn="project_local_states"
-        in={{
-            hooks: $ctx.walk.local_state_hooks,
-            used: $ctx.walk.used
-        }}
+        in={{ hooks: $ctx.walk.local_state_hooks, used: $ctx.walk.used }}
     />
 
     <Call
         fn="used_contexts"
-        in={{
-            pool: $ctx.plan_contexts.pool,
-            used_slots: $ctx.walk.used_contexts
-        }}
+        in={{ pool: $ctx.plan_contexts.pool, used_slots: $ctx.walk.used_contexts }}
     />
 
     <Return

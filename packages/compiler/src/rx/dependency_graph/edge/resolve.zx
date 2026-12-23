@@ -23,11 +23,7 @@ export default function (in: Input): Output {
         })
 
         if (found.first.is_not_null) {
-            return {
-                included: false,
-                target: 0,
-                issue: Issue.None
-            }
+            return { included: false, target: 0, issue: Issue.None }
         }
     }
 
@@ -38,11 +34,7 @@ export default function (in: Input): Output {
         })
 
         if (matched_prefix) {
-            return {
-                included: false,
-                target: 0,
-                issue: Issue.None
-            }
+            return { included: false, target: 0, issue: Issue.None }
         }
     }
 
@@ -59,11 +51,7 @@ export default function (in: Input): Output {
             bytes.startsWithText(tail_bytes, 0, directory_separator)
 
         if (empty_or_abs) {
-            return {
-                included: true,
-                target: 0,
-                issue: Issue.InvalidPath
-            }
+            return { included: true, target: 0, issue: Issue.InvalidPath }
         }
 
         const empty_dir: u8[] = []
@@ -74,34 +62,21 @@ export default function (in: Input): Output {
             kind: Kind.ModuleReference,
             suffix: "",
             collect: true,
-            spelling: {
-                directory: "",
-                path: tail
-            }
+            spelling: { directory: "", path: tail }
         })
 
         if (!normalized.valid) {
-            return {
-                included: true,
-                target: 0,
-                issue: Issue.InvalidPath
-            }
+            return { included: true, target: 0, issue: Issue.InvalidPath }
         }
 
         const tail_text = normalized.spelling.or_empty
 
         const target_text = match {
             in.alias_root.is_empty => tail_text,
-            _ => strings.join(directory_separator, [
-                in.alias_root,
-                tail_text
-            ])
+            _ => strings.join(directory_separator, [in.alias_root, tail_text])
         }
 
-        return lookup({
-            registry: in.registry,
-            path: target_text.bytes
-        })
+        return lookup({ registry: in.registry, path: target_text.bytes })
     }
 
     const resolved = resolve({
@@ -111,15 +86,8 @@ export default function (in: Input): Output {
     })
 
     if (!resolved.valid) {
-        return {
-            included: true,
-            target: 0,
-            issue: Issue.InvalidPath
-        }
+        return { included: true, target: 0, issue: Issue.InvalidPath }
     }
 
-    return lookup({
-        registry: in.registry,
-        path: resolved.path
-    })
+    return lookup({ registry: in.registry, path: resolved.path })
 }

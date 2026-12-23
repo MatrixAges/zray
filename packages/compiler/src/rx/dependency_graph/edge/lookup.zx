@@ -4,18 +4,12 @@ import { Issue } from "../model"
 
 import type { Output as Edge, Registry } from "./model"
 
-export type Input = {
-    registry: Registry,
-    path: u8[]
-}
+export type Input = { registry: Registry, path: u8[] }
 
 export type Output = Edge
 
 export default function (in: Input): Output {
-    const found = probe({
-        ...in.registry,
-        key: in.path
-    })
+    const found = probe({ ...in.registry, key: in.path })
 
     return {
         included: true,

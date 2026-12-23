@@ -18,29 +18,14 @@ export type Output = {
 export default function (in: Input): Output {
     const [emit, serial] = in
 
-    const type_value = label([
-        serial,
-        Kind.Type
-    ])
+    const type_value = label([serial, Kind.Type])
 
-    const input_value = label([
-        type_value.serial,
-        Kind.Input
-    ])
-
-    const worker_value = label([
-        input_value.serial,
-        Kind.Worker
-    ])
+    const input_value = label([type_value.serial, Kind.Input])
+    const worker_value = label([input_value.serial, Kind.Worker])
 
     const published_effects = emitPublish({
         state: emit,
-        publication: {
-            effects: effects([
-                worker_value.serial,
-                false
-            ])
-        }
+        publication: { effects: effects([worker_value.serial, false]) }
     })
 
     return {

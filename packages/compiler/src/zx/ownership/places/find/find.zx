@@ -13,11 +13,7 @@ export type Input = {
     trail: u64[]
 }
 
-export type Output = {
-    found: bool,
-    position: u64,
-    trail: u64[]
-}
+export type Output = { found: bool, position: u64, trail: u64[] }
 
 export default function (in: Input): Output {
     const result = loop({
@@ -57,9 +53,7 @@ export default function (in: Input): Output {
                     })
 
                     current.trail =
-                        current.trail.push(
-                            field.index
-                        ).value
+                        current.trail.push(field.index).value
                     current.expression = field.target
                 } else {
                     current.active = false
@@ -76,10 +70,7 @@ export default function (in: Input): Output {
                         fields: current.layout.fields,
                         values: current.layout.values
                     },
-                    key: {
-                        parent: current.position,
-                        field: field
-                    }
+                    key: { parent: current.position, field: field }
                 })
 
                 current.trail = current.trail.pop().value

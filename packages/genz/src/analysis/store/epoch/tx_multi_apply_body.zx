@@ -56,11 +56,7 @@ export default function (in: Input): Output {
         mutable: true
     })
 
-    const s2 = evaluate({
-        state: s1,
-        value: calls.fma_call,
-        discard: false
-    })
+    const s2 = evaluate({ state: s1, value: calls.fma_call, discard: false })
 
     const sc_txn = open(s2)
 
@@ -91,22 +87,13 @@ export default function (in: Input): Output {
     const after_ap = branch({
         scope: {
             ...sc_ap,
-            state: finishBranch({
-                stmts: sc_ap.state,
-                expr: calls.u_ap
-            })
+            state: finishBranch({ stmts: sc_ap.state, expr: calls.u_ap })
         },
         condition: in.is_ptr_ct
     })
 
     const after_ar = branch({
-        scope: {
-            ...sc_ar,
-            state: finishBranch({
-                stmts: after_ap,
-                expr: calls.u_av
-            })
-        },
+        scope: { ...sc_ar, state: finishBranch({ stmts: after_ap, expr: calls.u_av }) },
         condition: in.is_arena_ct
     })
 
@@ -115,10 +102,7 @@ export default function (in: Input): Output {
     const after_dp = branch({
         scope: {
             ...sc_dp,
-            state: finishBranch({
-                stmts: sc_dp.state,
-                expr: calls.u_dp
-            })
+            state: finishBranch({ stmts: sc_dp.state, expr: calls.u_dp })
         },
         condition: in.is_ptr_ct
     })
@@ -127,40 +111,19 @@ export default function (in: Input): Output {
         state: {
             ...in.state,
             context: calls.context,
-            statements: finishBranch({
-                stmts: after_dp,
-                expr: calls.u_dv
-            })
+            statements: finishBranch({ stmts: after_dp, expr: calls.u_dv })
         },
         name: "apply",
-        names: [
-            "dst",
-            "draft",
-            "txn"
-        ],
-        types: [
-            in.alloc_t,
-            in.any_t,
-            in.any_t
-        ],
+        names: ["dst", "draft", "txn"],
+        types: [in.alloc_t, in.any_t, in.any_t],
         return_type: in.s_void_err,
         exported: true,
         root: false
     })
 }
 
-function finishBranch(req: {
-    stmts: Statements,
-    expr: u32
-}): Statements {
-    const e0 = evaluate({
-        state: req.stmts,
-        value: req.expr,
-        discard: false
-    })
+function finishBranch(req: { stmts: Statements, expr: u32 }): Statements {
+    const e0 = evaluate({ state: req.stmts, value: req.expr, discard: false })
 
-    return result({
-        state: e0,
-        value: null
-    })
+    return result({ state: e0, value: null })
 }

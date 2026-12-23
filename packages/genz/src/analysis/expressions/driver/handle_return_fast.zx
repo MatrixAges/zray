@@ -23,11 +23,7 @@ import type {
     GuardRestore
 } from "./model"
 
-export type Input = {
-    lower: LowerState,
-    frames: FrameStack,
-    next: NextAction
-}
+export type Input = { lower: LowerState, frames: FrameStack, next: NextAction }
 
 export type Output = {
     handled: bool,
@@ -186,21 +182,14 @@ export default function (in: Input): Output {
             const popped = popGuardFrame(in.frames)
 
             return cont(
-                exitGuard({
-                    lower: in.lower,
-                    guard: popped.guard
-                }).lower,
+                exitGuard({ lower: in.lower, guard: popped.guard }).lower,
                 popped.frames,
                 in.next
             )
     }
 }
 
-function notHandled(
-    lower: LowerState,
-    frames: FrameStack,
-    next: NextAction
-): Output {
+function notHandled(lower: LowerState, frames: FrameStack, next: NextAction): Output {
     return {
         handled: false,
         lower,
@@ -253,11 +242,7 @@ function resolvedValue(next: NextAction): u32 {
 
 function handleDoneValue(lower: LowerState, frames: FrameStack, value: u32): Output {
     if (frames.entries.is_not_empty) {
-        return cont(
-            lower,
-            frames,
-            NextAction.ReturnValue(value)
-        )
+        return cont(lower, frames, NextAction.ReturnValue(value))
     }
 
     return {
@@ -302,10 +287,7 @@ function handleRequestReturn(
 ): Output {
     const rec = match next {
         NextAction.ReturnReceipt(r) => r,
-        _ => {
-            ...emptyReceipt({}),
-            expression: resolvedValue(next)
-        }
+        _ => { ...emptyReceipt({}), expression: resolvedValue(next) }
     }
 
     if (frames.entries.is_not_empty) {

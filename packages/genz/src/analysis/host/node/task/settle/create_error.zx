@@ -19,13 +19,7 @@ import {
 import type { ModelState as Input, ModelState as Output } from "@/analysis/host/tree"
 
 export default function (in: Input): Output {
-    const value_type_node = path({
-        state: in.ast.context,
-        path: [
-            api_name,
-            value_type
-        ]
-    })
+    const value_type_node = path({ state: in.ast.context, path: [api_name, value_type] })
 
     const nil = nullValue(value_type_node.state)
 
@@ -37,16 +31,9 @@ export default function (in: Input): Output {
         mutable: true
     })
 
-    const error = path({
-        state: nil.state,
-        path: [error_capture]
-    })
+    const error = path({ state: nil.state, path: [error_capture] })
 
-    const name = builtin({
-        state: error.state,
-        name: B.ErrorName,
-        arguments: [error.id]
-    })
+    const name = builtin({ state: error.state, name: B.ErrorName, arguments: [error.id] })
 
     const named = binding({
         state: message,
@@ -55,43 +42,17 @@ export default function (in: Input): Output {
         mutable: false
     })
 
-    const env = path({
-        state: name.state,
-        path: [env_name]
-    })
+    const env = path({ state: name.state, path: [env_name] })
 
-    const ptr = path({
-        state: env.state,
-        path: [
-            name_name,
-            ptr_name
-        ]
-    })
+    const ptr = path({ state: env.state, path: [name_name, ptr_name] })
+    const len = path({ state: ptr.state, path: [name_name, len_name] })
 
-    const len = path({
-        state: ptr.state,
-        path: [
-            name_name,
-            len_name
-        ]
-    })
+    const destination = path({ state: len.state, path: [message_name] })
 
-    const destination = path({
-        state: len.state,
-        path: [message_name]
-    })
-
-    const pointer = address({
-        state: destination.state,
-        value: destination.id
-    })
+    const pointer = address({ state: destination.state, value: destination.id })
 
     const created = check({
-        state: {
-            ...in,
-            ast.context: pointer.state,
-            ast.statements: named
-        },
+        state: { ...in, ast.context: pointer.state, ast.statements: named },
         name: create_string,
         arguments: [
             env.id,
@@ -101,21 +62,12 @@ export default function (in: Input): Output {
         ]
     })
 
-    const value = path({
-        state: created.ast.context,
-        path: [value_name]
-    })
+    const value = path({ state: created.ast.context, path: [value_name] })
 
-    const out = address({
-        state: value.state,
-        value: value.id
-    })
+    const out = address({ state: value.state, value: value.id })
 
     return check({
-        state: {
-            ...created,
-            ast.context: out.state
-        },
+        state: { ...created, ast.context: out.state },
         name: create_error,
         arguments: [
             env.id,

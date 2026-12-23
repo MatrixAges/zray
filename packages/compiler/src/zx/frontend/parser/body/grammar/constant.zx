@@ -16,17 +16,10 @@ export default function (in: Input): Output {
 
     if (in.control.phase == Phase.ConstAssign) {
         if (symbol != Symbol.Assign) {
-            return fail({
-                state: in,
-                code: "syntax",
-                message: "expected ="
-            })
+            return fail({ state: in, code: "syntax", message: "expected =" })
         }
 
-        return consume({
-            state: in,
-            phase: Phase.BeginValue
-        })
+        return consume({ state: in, phase: Phase.BeginValue })
     }
 
     if (in.control.phase == Phase.ConstAfterName) {
@@ -41,18 +34,12 @@ export default function (in: Input): Output {
 
         const index = in.expression.control.index + 1
 
-        const initial = typeInitial({
-            start: index,
-            depth: in.frame.depth
-        })
+        const initial = typeInitial({ start: index, depth: in.frame.depth })
 
         const types = {
             tree: in.expression.types.tree,
             frames: initial.frames,
-            control: {
-                ...initial.control,
-                index
-            }
+            control: { ...initial.control, index }
         }
 
         const state = {
@@ -70,10 +57,7 @@ export default function (in: Input): Output {
             control: in.control
         }
 
-        return consume({
-            state: state,
-            phase: Phase.Type
-        })
+        return consume({ state: state, phase: Phase.Type })
     }
 
     const constant_name = in.control.phase == Phase.ConstName
@@ -84,11 +68,7 @@ export default function (in: Input): Output {
     }
 
     if (in.expression.control.token.kind != Kind.Identifier) {
-        return fail({
-            state: in,
-            code: "syntax",
-            message: "expected an identifier"
-        })
+        return fail({ state: in, code: "syntax", message: "expected an identifier" })
     }
 
     const name = {
@@ -96,11 +76,5 @@ export default function (in: Input): Output {
         end: in.expression.control.token.span.end
     }
 
-    return consume({
-        state: {
-            ...in,
-            frame.name: name
-        },
-        phase: Phase.ConstAfterName
-    })
+    return consume({ state: { ...in, frame.name: name }, phase: Phase.ConstAfterName })
 }

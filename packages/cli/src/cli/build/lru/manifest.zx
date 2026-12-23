@@ -5,16 +5,9 @@ import integers from "std:integer"
 import { digest_hex_len, magic, max_cap } from "./const"
 import isHexDigest from "./is_hex_digest"
 
-export type Input = {
-    active_digest: string,
-    max_entries: u64,
-    existing?: u8[]
-}
+export type Input = { active_digest: string, max_entries: u64, existing?: u8[] }
 
-export type Output = {
-    entries: string[],
-    payload: u8[]
-}
+export type Output = { entries: string[], payload: u8[] }
 
 export default function (in: Input): Output {
     const cap = in.max_entries < max_cap ? in.max_entries : max_cap
@@ -38,10 +31,7 @@ export default function (in: Input): Output {
     }
 
     const entries = match {
-        stored.is_positive => loop({
-            idx: 0,
-            entries: seeded
-        }, {
+        stored.is_positive => loop({ idx: 0, entries: seeded }, {
             while: s => s.idx < stored && s.entries.length < cap,
             next: s => {
                 const start = header_len + s.idx * digest_hex_len
@@ -63,15 +53,9 @@ export default function (in: Input): Output {
 
     const count_u32 = integers.narrow(entries.length)
 
-    const empty_chunks: u8[][] = [
-        magic_bytes,
-        bytes.encodeU32Le(count_u32)
-    ]
+    const empty_chunks: u8[][] = [magic_bytes, bytes.encodeU32Le(count_u32)]
 
-    const chunks = loop({
-        idx: 0,
-        chunks: empty_chunks
-    }, {
+    const chunks = loop({ idx: 0, chunks: empty_chunks }, {
         while: s => s.idx < entries.length,
         next: s => {
             s.chunks = s.chunks.push(entries[s.idx].bytes).value
@@ -80,8 +64,5 @@ export default function (in: Input): Output {
         return: s => s.chunks
     })
 
-    return {
-        entries,
-        payload: bytes.concatAll(chunks)
-    }
+    return { entries, payload: bytes.concatAll(chunks) }
 }

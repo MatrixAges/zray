@@ -17,26 +17,14 @@ import type { ModelState as Input, ModelState as Output } from "@/analysis/host/
 export default function (in: Input): Output {
     const started = invoke({
         state: in,
-        path: [
-            next_capture,
-            start_name
-        ],
+        path: [next_capture, start_name],
         arguments: [],
         fallible: false
     })
 
-    const error = path({
-        state: started.state.ast.context,
-        path: [error_capture]
-    })
+    const error = path({ state: started.state.ast.context, path: [error_capture] })
 
-    const output = path({
-        state: error.state,
-        path: [
-            next_capture,
-            output_name
-        ]
-    })
+    const output = path({ state: error.state, path: [next_capture, output_name] })
 
     const scope = open(in.ast.statements)
 
@@ -47,11 +35,7 @@ export default function (in: Input): Output {
     })
 
     const released = releaseCompleted({
-        state: {
-            ...started.state,
-            ast.context: output.state,
-            ast.statements: assigned
-        },
+        state: { ...started.state, ast.context: output.state, ast.statements: assigned },
         target: Target.Next
     })
 
@@ -68,10 +52,5 @@ export default function (in: Input): Output {
         capture: error_capture.bytes
     }))
 
-    return {
-        ...recovered,
-        ast.statements: result({
-            state: recovered.ast.statements
-        })
-    }
+    return { ...recovered, ast.statements: result({ state: recovered.ast.statements }) }
 }

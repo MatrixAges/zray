@@ -8,11 +8,7 @@ import type { Diagnostic, Span, Token } from "@/zx/frontend/lexer"
 import type { PreparedInput } from "@/zx/frontend/parser/expressions/prepare"
 import type { TypeTree } from "@/zx/frontend/parser/types"
 
-export type Input = {
-    prepared: PreparedInput,
-    types: TypeTree,
-    index: u64
-}
+export type Input = { prepared: PreparedInput, types: TypeTree, index: u64 }
 
 export type Output = {
     types: TypeTree,
@@ -193,10 +189,7 @@ function checkSep(tokens: Token[], index: u64): { next: u64, diag: Diagnostic } 
         return { next: index, diag: diagAt("syntax", sep.span, "expected }") }
     }
 
-    return {
-        next: index,
-        diag: diagAt("syntax", sep.span, "expected ',', newline or }")
-    }
+    return { next: index, diag: diagAt("syntax", sep.span, "expected ',', newline or }") }
 }
 
 function tokenAt(tokens: Token[], index: u64): Token {

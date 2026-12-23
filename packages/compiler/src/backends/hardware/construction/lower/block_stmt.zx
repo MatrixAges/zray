@@ -8,10 +8,7 @@ import { ValueKind } from "./model"
 import type { Program } from "../workflow/model"
 import type { BlockWalk } from "./model"
 
-export type Input = {
-    program: Program,
-    walk: BlockWalk
-}
+export type Input = { program: Program, walk: BlockWalk }
 
 export type Output = BlockWalk
 
@@ -21,11 +18,7 @@ export default function (in: Input): Output {
     const [rest_stack, f] = stack.pop()
 
     if (f.is_null) {
-        return {
-            st,
-            stack: rest_stack,
-            results
-        }
+        return { st, stack: rest_stack, results }
     }
 
     const ctrl = program.control
@@ -59,11 +52,7 @@ export default function (in: Input): Output {
         })
 
         if (!res.state.valid) {
-            return {
-                st: res.state,
-                stack: rest_stack,
-                results
-            }
+            return { st: res.state, stack: rest_stack, results }
         }
 
         const comb = binary({
@@ -75,15 +64,8 @@ export default function (in: Input): Output {
         })
 
         return {
-            st: {
-                ...res.state,
-                builder: comb.builder
-            },
-            stack: rest_stack.push({
-                ...f,
-                stmt: f.stmt + 1,
-                safe: comb.id
-            }).value,
+            st: { ...res.state, builder: comb.builder },
+            stack: rest_stack.push({ ...f, stmt: f.stmt + 1, safe: comb.id }).value,
             results
         }
     }
@@ -96,11 +78,7 @@ export default function (in: Input): Output {
         })
 
         if (!res.state.valid) {
-            return {
-                st: res.state,
-                stack: rest_stack,
-                results
-            }
+            return { st: res.state, stack: rest_stack, results }
         }
 
         const comb = binary({
@@ -113,10 +91,7 @@ export default function (in: Input): Output {
 
         const sym: u64 = ctrl.constant_symbols[payload]
 
-        const next_env = loop({
-            i: 0,
-            arr: empty_u32
-        }, {
+        const next_env = loop({ i: 0, arr: empty_u32 }, {
             while: p => p.i < res.state.env.length,
             next: p => {
                 const entry = match p.i == sym {
@@ -131,16 +106,8 @@ export default function (in: Input): Output {
         })
 
         return {
-            st: {
-                ...res.state,
-                builder: comb.builder,
-                env: next_env
-            },
-            stack: rest_stack.push({
-                ...f,
-                stmt: f.stmt + 1,
-                safe: comb.id
-            }).value,
+            st: { ...res.state, builder: comb.builder, env: next_env },
+            stack: rest_stack.push({ ...f, stmt: f.stmt + 1, safe: comb.id }).value,
             results
         }
     }
@@ -153,11 +120,7 @@ export default function (in: Input): Output {
         })
 
         if (!res.state.valid) {
-            return {
-                st: res.state,
-                stack: rest_stack,
-                results
-            }
+            return { st: res.state, stack: rest_stack, results }
         }
 
         const agg = res.state.values[res.value]
@@ -177,10 +140,7 @@ export default function (in: Input): Output {
         const d_first: u64 = ctrl.destructure_first[payload]
         const d_count: u64 = ctrl.destructure_count[payload]
 
-        const next_env = loop({
-            i: 0,
-            env: copy(res.state.env)
-        }, {
+        const next_env = loop({ i: 0, env: copy(res.state.env) }, {
             while: p => p.i < d_count,
             next: p => {
                 const sym = ctrl.destructure_symbols[d_first + p.i]
@@ -203,16 +163,8 @@ export default function (in: Input): Output {
         })
 
         return {
-            st: {
-                ...res.state,
-                builder: comb.builder,
-                env: next_env
-            },
-            stack: rest_stack.push({
-                ...f,
-                stmt: f.stmt + 1,
-                safe: comb.id
-            }).value,
+            st: { ...res.state, builder: comb.builder, env: next_env },
+            stack: rest_stack.push({ ...f, stmt: f.stmt + 1, safe: comb.id }).value,
             results
         }
     }
@@ -229,10 +181,7 @@ export default function (in: Input): Output {
             })
 
             return {
-                st: {
-                    ...st,
-                    values
-                },
+                st: { ...st, values },
                 stack: rest_stack,
                 results: results.push({
                     returned: true,
@@ -243,18 +192,10 @@ export default function (in: Input): Output {
             }
         }
 
-        const res = lowerExpr({
-            program,
-            state: st,
-            expr_id: opt_expr
-        })
+        const res = lowerExpr({ program, state: st, expr_id: opt_expr })
 
         if (!res.state.valid) {
-            return {
-                st: res.state,
-                stack: rest_stack,
-                results
-            }
+            return { st: res.state, stack: rest_stack, results }
         }
 
         const comb = binary({
@@ -265,10 +206,7 @@ export default function (in: Input): Output {
             origin: null
         })
 
-        const next_st = {
-            ...res.state,
-            builder: comb.builder
-        }
+        const next_st = { ...res.state, builder: comb.builder }
 
         return {
             st: next_st,
@@ -283,11 +221,7 @@ export default function (in: Input): Output {
     }
 
     return {
-        st: {
-            ...st,
-            valid: false,
-            message: "unsupported hardware statement"
-        },
+        st: { ...st, valid: false, message: "unsupported hardware statement" },
         stack: rest_stack,
         results
     }

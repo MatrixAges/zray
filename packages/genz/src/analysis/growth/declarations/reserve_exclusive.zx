@@ -32,28 +32,11 @@ import type { State as Input, State as Output } from "./model"
 export default function (in: Input): Output {
     const { symbols } = in
 
-    const list = identifier({
-        state: in.context,
-        name: list_name.bytes
-    })
+    const list = identifier({ state: in.context, name: list_name.bytes })
 
-    const ptr = field({
-        state: list.state,
-        target: list.id,
-        name: ptr_field.bytes
-    })
-
-    const len = field({
-        state: ptr.state,
-        target: list.id,
-        name: len_field.bytes
-    })
-
-    const list_cap = field({
-        state: len.state,
-        target: list.id,
-        name: cap_field.bytes
-    })
+    const ptr = field({ state: list.state, target: list.id, name: ptr_field.bytes })
+    const len = field({ state: ptr.state, target: list.id, name: len_field.bytes })
+    const list_cap = field({ state: len.state, target: list.id, name: cap_field.bytes })
 
     const retained = conditional({
         state: list_cap.state,
@@ -71,10 +54,7 @@ export default function (in: Input): Output {
         mutable: false
     })
 
-    const cap = identifier({
-        state: retained.state,
-        name: cap_name
-    })
+    const cap = identifier({ state: retained.state, name: cap_name })
 
     const size_of = builtin({
         state: cap.state,
@@ -89,18 +69,12 @@ export default function (in: Input): Output {
         right: symbols.zero
     })
 
-    const zst_cond = comptimeExpr({
-        state: zero_size.state,
-        value: zero_size.id
-    })
+    const zst_cond = comptimeExpr({ state: zero_size.state, value: zero_size.id })
 
     const needed = builtin({
         state: zst_cond.state,
         name: F.Max,
-        arguments: [
-            symbols.count,
-            symbols.minimum
-        ]
+        arguments: [symbols.count, symbols.minimum]
     })
 
     const zst_scope = open(retaining)
@@ -113,10 +87,7 @@ export default function (in: Input): Output {
         mutable: false
     })
 
-    const zst_needed = identifier({
-        state: needed.state,
-        name: needed_name
-    })
+    const zst_needed = identifier({ state: needed.state, name: needed_name })
 
     const zst_empty = binary({
         state: zst_needed.state,
@@ -133,18 +104,12 @@ export default function (in: Input): Output {
         value: zst_empty_obj.id
     })
 
-    const minimum = integer({
-        state: zst_empty_obj.state,
-        value: minimum_capacity
-    })
+    const minimum = integer({ state: zst_empty_obj.state, value: minimum_capacity })
 
     const zst_cap = builtin({
         state: minimum.state,
         name: F.Max,
-        arguments: [
-            zst_needed.id,
-            minimum.id
-        ]
+        arguments: [zst_needed.id, minimum.id]
     })
 
     const zst_slice = head({
@@ -159,10 +124,7 @@ export default function (in: Input): Output {
     const zst_branch = branch({
         scope: {
             ...zst_scope,
-            state: result({
-                state: zst_nonempty,
-                value: zst_slice.root
-            })
+            state: result({ state: zst_nonempty, value: zst_slice.root })
         },
         condition: zst_cond.id
     })
@@ -170,10 +132,7 @@ export default function (in: Input): Output {
     const alignment_type = importPath({
         state: zst_slice.context,
         module: standard_name,
-        path: [
-            mem_name,
-            alignment_type_name
-        ]
+        path: [mem_name, alignment_type_name]
     })
 
     const alignment_of = field({
@@ -230,28 +189,11 @@ export default function (in: Input): Output {
         mutable: false
     })
 
-    const raw = identifier({
-        state: raw_call.state,
-        name: raw_name
-    })
+    const raw = identifier({ state: raw_call.state, name: raw_name })
 
-    const raw_ptr = field({
-        state: raw.state,
-        target: raw.id,
-        name: ptr_field.bytes
-    })
-
-    const raw_len = field({
-        state: raw_ptr.state,
-        target: raw.id,
-        name: len_field.bytes
-    })
-
-    const raw_cap = field({
-        state: raw_len.state,
-        target: raw.id,
-        name: cap_field.bytes
-    })
+    const raw_ptr = field({ state: raw.state, target: raw.id, name: ptr_field.bytes })
+    const raw_len = field({ state: raw_ptr.state, target: raw.id, name: len_field.bytes })
+    const raw_cap = field({ state: raw_len.state, target: raw.id, name: cap_field.bytes })
 
     const raw_empty = binary({
         state: raw_cap.state,
@@ -294,10 +236,7 @@ export default function (in: Input): Output {
         state: {
             ...in,
             context: final_slice.context,
-            statements: result({
-                state: raw_nonempty,
-                value: final_slice.root
-            }),
+            statements: result({ state: raw_nonempty, value: final_slice.root }),
             fields: final_slice.fields
         },
         method: Method.ReserveExclusive

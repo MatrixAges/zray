@@ -42,37 +42,17 @@ export enum GrowthKind {
     Value
 }
 
-export type Growth = {
-    key: u64,
-    value: Knowledge
-}
+export type Growth = { key: u64, value: Knowledge }
 
-export type GrowthColumns = {
-    keys32: u32[],
-    keys64: u64[],
-    wants: u8[]
-}
+export type GrowthColumns = { keys32: u32[], keys64: u64[], wants: u8[] }
 
-export type GrowthRows = {
-    count: u64,
-    stored?: GrowthColumns,
-    items: Growth[]
-}
+export type GrowthRows = { count: u64, stored?: GrowthColumns, items: Growth[] }
 
-export type NormalizedGrowth = {
-    keys: u32[],
-    wants: u8[]
-}
+export type NormalizedGrowth = { keys: u32[], wants: u8[] }
 
-export type RenewedGrowth = {
-    keys: u64[],
-    wants: u8[]
-}
+export type RenewedGrowth = { keys: u64[], wants: u8[] }
 
-export type GrowthSnapshot = {
-    normalized: NormalizedGrowth,
-    renewed: RenewedGrowth
-}
+export type GrowthSnapshot = { normalized: NormalizedGrowth, renewed: RenewedGrowth }
 
 export type Body = {
     facts: Facts,
@@ -101,11 +81,7 @@ export type Context = {
     renewed: GrowthRows
 }
 
-export type Request = {
-    node: u32,
-    slot: u32,
-    raw: bool
-}
+export type Request = { node: u32, slot: u32, raw: bool }
 
 export enum Operation {
     Pass,
@@ -114,36 +90,14 @@ export enum Operation {
     Concat
 }
 
-export type Carried = {
-    owners: u32[],
-    offsets: u64[],
-    values: Knowledge[]
-}
+export type Carried = { owners: u32[], offsets: u64[], values: Knowledge[] }
 
-export type State = {
-    known: Knowledge[],
-    carried: Carried,
-    reads: Read[]
-}
+export type State = { known: Knowledge[], carried: Carried, reads: Read[] }
 
-export type Environment = {
-    context: Context,
-    carried: Carried
-}
+export type Environment = { context: Context, carried: Carried }
 
-export type Input = {
-    context: Context,
-    state: State,
-    request: Request
-}
+export type Input = { context: Context, state: State, request: Request }
 
-export type Output = {
-    known: Knowledge[],
-    reads: Read[],
-    value: Knowledge
-}
+export type Output = { known: Knowledge[], reads: Read[], value: Knowledge }
 
-export type TrackedOutput = Output & {
-    slot_deps: u64[],
-    dep_mask: u64
-}
+export type TrackedOutput = Output & { slot_deps: u64[], dep_mask: u64 }

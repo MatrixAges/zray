@@ -28,18 +28,12 @@ export default function (in: Input): Output {
 
     const empty = emptyObject(slice_type.state.context)
 
-    const empty_ref = address({
-        state: empty.state,
-        value: empty.id
-    })
+    const empty_ref = address({ state: empty.state, value: empty.id })
 
     const as_slice = builtin({
         state: empty_ref.state,
         name: ExpressionsBuiltinName.As,
-        arguments: [
-            slice_type.id,
-            empty_ref.id
-        ]
+        arguments: [slice_type.id, empty_ref.id]
     })
 
     const default_ptr = field({
@@ -54,11 +48,7 @@ export default function (in: Input): Output {
     const fields = loop({
         fields: copy(in.fields),
         index: 0,
-        names: [
-            ptr_field,
-            len_field,
-            cap_field
-        ]
+        names: [ptr_field, len_field, cap_field]
     }, {
         while: current => current.index < current.names.length,
         next: current => {
@@ -103,15 +93,9 @@ export default function (in: Input): Output {
                 },
                 valid: default_ptr.state.valid && value.valid
             },
-            extra: {
-                ...slice_type.state.extra,
-                ...value.table.omit("tags", "offsets")
-            },
+            extra: { ...slice_type.state.extra, ...value.table.omit("tags", "offsets") },
             fields,
-            statements: result({
-                state: slice_type.state.statements,
-                value: value.id
-            })
+            statements: result({ state: slice_type.state.statements, value: value.id })
         },
         method: Method.SliceType
     })

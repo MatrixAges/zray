@@ -21,75 +21,34 @@ import type { ModelState as Input, ModelState as Output } from "@/analysis/host/
 export default function (in: Input): Output {
     const closing = path({
         state: in.ast.context,
-        path: [
-            self_name,
-            context_name,
-            closing_name
-        ]
+        path: [self_name, context_name, closing_name]
     })
 
     const scope = open(in.ast.statements)
 
     const guarded = branch({
-        scope: {
-            ...scope,
-            state: result({
-                state: scope.state
-            })
-        },
+        scope: { ...scope, state: result({ state: scope.state }) },
         condition: closing.id
     })
 
-    const source = path({
-        state: closing.state,
-        path: [
-            self_name,
-            output_name
-        ]
-    })
+    const source = path({ state: closing.state, path: [self_name, output_name] })
 
-    const env = path({
-        state: source.state,
-        path: [env_name]
-    })
+    const env = path({ state: source.state, path: [env_name] })
 
-    const cache = path({
-        state: env.state,
-        path: [
-            self_name,
-            context_name,
-            cache_name
-        ]
-    })
+    const cache = path({ state: env.state, path: [self_name, context_name, cache_name] })
 
-    const cache_pointer = address({
-        state: cache.state,
-        value: cache.id
-    })
+    const cache_pointer = address({ state: cache.state, value: cache.id })
 
-    const output = path({
-        state: cache_pointer.state,
-        path: [output_name]
-    })
+    const output = path({ state: cache_pointer.state, path: [output_name] })
 
     const written = invoke({
         state: output.state,
-        path: [
-            napi_name,
-            write_name
-        ],
-        arguments: [
-            env.id,
-            cache_pointer.id,
-            output.id
-        ],
+        path: [napi_name, write_name],
+        arguments: [env.id, cache_pointer.id, output.id],
         fallible: false
     })
 
-    const error = path({
-        state: written.state,
-        path: [error_capture]
-    })
+    const error = path({ state: written.state, path: [error_capture] })
 
     const selected = conditional({
         state: error.state,
@@ -107,13 +66,7 @@ export default function (in: Input): Output {
         mutable: false
     })
 
-    const value = path({
-        state: selected.state,
-        path: [
-            api_name,
-            value_type
-        ]
-    })
+    const value = path({ state: selected.state, path: [api_name, value_type] })
 
     const nil = nullValue(value.state)
 
@@ -125,13 +78,7 @@ export default function (in: Input): Output {
         mutable: true
     })
 
-    const reference = path({
-        state: nil.state,
-        path: [
-            self_name,
-            resolve_name
-        ]
-    })
+    const reference = path({ state: nil.state, path: [self_name, resolve_name] })
 
     const reference_bound = binding({
         state: stored,
@@ -140,10 +87,7 @@ export default function (in: Input): Output {
         mutable: true
     })
 
-    const no = boolean({
-        state: reference.state,
-        value: false
-    })
+    const no = boolean({ state: reference.state, value: false })
 
     return {
         ...in,

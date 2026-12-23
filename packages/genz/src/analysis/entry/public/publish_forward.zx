@@ -8,11 +8,7 @@ import type { Output as Planned } from "@/analysis/functions/requests/reference/
 import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Emitted } from "./forward"
 
-export type Input = {
-    state: EmitState,
-    id: u32,
-    output: Planned
-}
+export type Input = { state: EmitState, id: u32, output: Planned }
 
 export type Output = Emitted
 
@@ -22,25 +18,14 @@ export default function (in: Input): Output {
     const with_req = match {
         output.request => emitPublish({
             state,
-            publication: {
-                function_request: {
-                    id,
-                    variant: 1
-                }
-            }
+            publication: { function_request: { id, variant: 1 } }
         }).state,
         _ => state
     }
 
-    const rows = {
-        ...emptyExpressions({}),
-        ...output.nodes.omit("string")
-    }
+    const rows = { ...emptyExpressions({}), ...output.nodes.omit("string") }
 
-    const forms = {
-        ...emptyForms({}),
-        string: output.nodes.string
-    }
+    const forms = { ...emptyForms({}), string: output.nodes.string }
 
     const final_state = emitPublish({
         state: with_req,
@@ -53,8 +38,5 @@ export default function (in: Input): Output {
         }
     }).state
 
-    return {
-        state: final_state,
-        root: output.root
-    }
+    return { state: final_state, root: output.root }
 }

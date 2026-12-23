@@ -28,11 +28,7 @@ export default function (in: Input): Output {
 
     const { control, expressions } = in
 
-    const scan = loop({
-        si: 0,
-        max_out: 0,
-        results: empty_u32s
-    }, {
+    const scan = loop({ si: 0, max_out: 0, results: empty_u32s }, {
         while: st => st.si < control.statement_kinds.length,
         next: st => {
             if (control.statement_kinds[st.si] == StatementKind.Result) {

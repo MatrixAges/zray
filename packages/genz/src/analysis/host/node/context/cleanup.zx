@@ -34,33 +34,18 @@ import type { AstState as Input, AstState as Output } from "../../tree"
 export default function (in: Input): Output {
     const self = parameter(in)
 
-    const opaque = primitive({
-        state: self.state.context,
-        value: P.Anyopaque
-    })
+    const opaque = primitive({ state: self.state.context, value: P.Anyopaque })
 
-    const pointed = pointer({
-        state: opaque.state,
-        value: opaque.id
-    })
+    const pointed = pointer({ state: opaque.state, value: opaque.id })
 
     const nullable = optional({
-        state: {
-            ...self.state,
-            context: pointed.state
-        },
+        state: { ...self.state, context: pointed.state },
         value: pointed.id
     })
 
-    const data = path({
-        state: nullable.state.context,
-        path: [data_name]
-    })
+    const data = path({ state: nullable.state.context, path: [data_name] })
 
-    const unwrapped = unwrap({
-        state: data.state,
-        value: data.id
-    })
+    const unwrapped = unwrap({ state: data.state, value: data.id })
 
     const aligned = builtin({
         state: unwrapped.state,
@@ -82,55 +67,29 @@ export default function (in: Input): Output {
         mutable: false
     })
 
-    const hooked = path({
-        state: cast.state,
-        path: [
-            self_name,
-            hooked_name
-        ]
-    })
+    const hooked = path({ state: cast.state, path: [self_name, hooked_name] })
 
-    const no = boolean({
-        state: hooked.state,
-        value: false
-    })
+    const no = boolean({ state: hooked.state, value: false })
 
-    const cleared = assignment({
-        state: bound,
-        target: hooked.id,
-        value: no.id
-    })
+    const cleared = assignment({ state: bound, target: hooked.id, value: no.id })
 
     const retained = invoke({
-        state: {
-            ...nullable.state,
-            context: no.state,
-            statements: cleared
-        },
-        path: [
-            self_name,
-            retain_name
-        ],
+        state: { ...nullable.state, context: no.state, statements: cleared },
+        path: [self_name, retain_name],
         arguments: [],
         discard: false
     })
 
     const closed = invoke({
         state: retained,
-        path: [
-            self_name,
-            close_name
-        ],
+        path: [self_name, close_name],
         arguments: [],
         discard: false
     })
 
     const released = invoke({
         state: closed,
-        path: [
-            self_name,
-            release_name
-        ],
+        path: [self_name, release_name],
         arguments: [],
         discard: false
     })
@@ -142,10 +101,7 @@ export default function (in: Input): Output {
     })
 
     return method({
-        state: {
-            ...released,
-            context: convention.state
-        },
+        state: { ...released, context: convention.state },
         name: cleanup_name,
         parameter_type: nullable.id,
         parameter_name: data_name,

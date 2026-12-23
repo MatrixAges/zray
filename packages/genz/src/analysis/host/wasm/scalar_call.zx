@@ -19,21 +19,12 @@ import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
     const input_value_node = scalarInput({
-        state: {
-            ...in,
-            tree.ast: {
-                ...in.tree.ast,
-            },
-            tree.extra: in.tree.extra
-        },
+        state: { ...in, tree.ast: { ...in.tree.ast }, tree.extra: in.tree.extra },
     })
 
     const input_type_node = path({
         state: input_value_node.state.tree.ast.context,
-        path: [
-            application_name,
-            input_type
-        ]
+        path: [application_name, input_type]
     })
 
     const input_bound = binding({
@@ -49,10 +40,7 @@ export default function (in: Input): Output {
         path: [scalar_execute]
     })
 
-    const input_variable = path({
-        state: scalar_execute_fn.state,
-        path: [input_value]
-    })
+    const input_variable = path({ state: scalar_execute_fn.state, path: [input_value] })
 
     const execute = call({
         state: input_variable.state,
@@ -61,15 +49,9 @@ export default function (in: Input): Output {
         fallible: false
     })
 
-    const returned = result({
-        state: input_bound,
-        value: execute.id
-    })
+    const returned = result({ state: input_bound, value: execute.id })
 
-    const scalar_type_fn = path({
-        state: execute.state,
-        path: [scalar_type]
-    })
+    const scalar_type_fn = path({ state: execute.state, path: [scalar_type] })
 
     const parameter_type = call({
         state: scalar_type_fn.state,
@@ -78,10 +60,7 @@ export default function (in: Input): Output {
         fallible: false
     })
 
-    const return_type = primitive({
-        state: parameter_type.state,
-        value: P.U32
-    })
+    const return_type = primitive({ state: parameter_type.state, value: P.U32 })
 
     const convention = text({
         state: return_type.state,
@@ -97,18 +76,12 @@ export default function (in: Input): Output {
             extra: input_value_node.state.tree.extra
         },
         name: scalar_call,
-        parameters: [{
-            name: value_name,
-            value: parameter_type.id
-        }],
+        parameters: [{ name: value_name, value: parameter_type.id }],
         return_type: return_type.id,
         exported: false,
         abi_export: false,
         convention: convention.id
     })
 
-    return {
-        ...input_value_node.state,
-        tree: declared
-    }
+    return { ...input_value_node.state, tree: declared }
 }

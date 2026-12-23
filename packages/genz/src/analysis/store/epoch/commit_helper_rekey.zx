@@ -44,28 +44,22 @@ export default function (in: Input): Output {
             if (objects.writable[c.i]) {
                 const sn = name({ prefix: store_prefix.bytes, index: c.i })
                 const idx_l = integer({ state: c.ctx, value: c.i })
-                const dirty_at = subscript(
-                    {
-                        state: idx_l.state,
-                        target: b.dirty_id,
-                        index: idx_l.id
-                    }
-                )
-                const ps_at = subscript(
-                    {
-                        state: dirty_at.state,
-                        target: in.prev_slots_id,
-                        index: idx_l.id
-                    }
-                )
+                const dirty_at = subscript({
+                    state: idx_l.state,
+                    target: b.dirty_id,
+                    index: idx_l.id
+                })
+                const ps_at = subscript({
+                    state: dirty_at.state,
+                    target: in.prev_slots_id,
+                    index: idx_l.id
+                })
                 const nr_s = field({ state: ps_at.state, target: b.next_id, name: sn })
-                const nr_ptr = builtin(
-                    {
-                        state: nr_s.state,
-                        name: Builtin.IntFromPtr,
-                        arguments: [nr_s.id]
-                    }
-                )
+                const nr_ptr = builtin({
+                    state: nr_s.state,
+                    name: Builtin.IntFromPtr,
+                    arguments: [nr_s.id]
+                })
                 const rek = call({
                     state: nr_ptr.state,
                     callee: in.rekey_fn,
@@ -80,21 +74,17 @@ export default function (in: Input): Output {
 
                 const sc = open(c.stmts)
                 c.ctx = rek.state
-                c.stmts = branch(
-                    {
-                        scope: {
-                            ...sc,
-                            state: evaluate(
-                                {
-                                    state: sc.state,
-                                    value: rek.id,
-                                    discard: false
-                                }
-                            )
-                        },
-                        condition: dirty_at.id
-                    }
-                )
+                c.stmts = branch({
+                    scope: {
+                        ...sc,
+                        state: evaluate({
+                            state: sc.state,
+                            value: rek.id,
+                            discard: false
+                        })
+                    },
+                    condition: dirty_at.id
+                })
             }
             c.i += 1
         }
@@ -107,21 +97,17 @@ export default function (in: Input): Output {
         arguments: [in.mono_id]
     })
 
-    const post_ptr = builtin(
-        {
-            state: post_load.state,
-            name: Builtin.IntFromPtr,
-            arguments: [post_load.id]
-        }
-    )
+    const post_ptr = builtin({
+        state: post_load.state,
+        name: Builtin.IntFromPtr,
+        arguments: [post_load.id]
+    })
 
-    const next_ptr = builtin(
-        {
-            state: post_ptr.state,
-            name: Builtin.IntFromPtr,
-            arguments: [b.next_id]
-        }
-    )
+    const next_ptr = builtin({
+        state: post_ptr.state,
+        name: Builtin.IntFromPtr,
+        arguments: [b.next_id]
+    })
 
     const moved = binary({
         state: next_ptr.state,

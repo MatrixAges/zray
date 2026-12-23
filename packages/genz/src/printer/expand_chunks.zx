@@ -7,10 +7,7 @@ import { indent, integer, quoted, source, token } from "./text"
 
 import type { Ast, Frame, Range } from "./model"
 
-export type Input = Range & {
-    ast: Ast[],
-    output: u8[]
-}
+export type Input = Range & { ast: Ast[], output: u8[] }
 
 export type Output = u8[]
 
@@ -34,11 +31,7 @@ export default function (in: Input): Output {
         next: current => {
             const root = current.stack.is_empty
             const frame: Frame = match {
-                root => {
-                    ...base,
-                    action: Action.Declaration,
-                    id: first + current.next
-                },
+                root => { ...base, action: Action.Declaration, id: first + current.next },
                 _ => current.stack[current.stack.length - 1]
             }
 
@@ -71,16 +64,10 @@ export default function (in: Input): Output {
                 )
 
                 if (condition) {
-                    const name = source({
-                        ast,
-                        frame
-                    })
+                    const name = source({ ast, frame })
 
                     if (frame.action == Action.Quoted) {
-                        current.output = quoted({
-                            output: current.output,
-                            text: name
-                        })
+                        current.output = quoted({ output: current.output, text: name })
                     } else {
                         current.output = emitName({
                             output: current.output,
@@ -184,24 +171,12 @@ export default function (in: Input): Output {
                             }
 
                             current.output =
-                                current.output.concat(
-                                    token(
-                                        tok
-                                    ).bytes
-                                ).value
+                                current.output.concat(token(tok).bytes).value
                         } else {
-                            current.stack = expand({
-                                ast,
-                                stack: current.stack,
-                                frame
-                            })
+                            current.stack = expand({ ast, stack: current.stack, frame })
                         }
                     } else {
-                        current.stack = expand({
-                            ast,
-                            stack: current.stack,
-                            frame
-                        })
+                        current.stack = expand({ ast, stack: current.stack, frame })
                     }
                 }
             }

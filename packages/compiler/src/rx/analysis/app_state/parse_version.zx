@@ -1,40 +1,23 @@
 import type { Span } from "@/zx/frontend/lexer"
 
-export type Input = {
-    source: u8[],
-    span?: Span,
-    fallback: u64
-}
+export type Input = { source: u8[], span?: Span, fallback: u64 }
 
-export type Output = {
-    ok: bool,
-    value: u64
-}
+export type Output = { ok: bool, value: u64 }
 
 export default function (in: Input): Output {
     const { source, span, fallback } = in
 
     if (span.is_null) {
-        return {
-            ok: true,
-            value: fallback
-        }
+        return { ok: true, value: fallback }
     }
 
     const digits = source.slice(span.start, span.end)
 
     if (digits.is_empty) {
-        return {
-            ok: false,
-            value: fallback
-        }
+        return { ok: false, value: fallback }
     }
 
-    return loop({
-        pos: 0,
-        value: 0,
-        ok: true
-    }, {
+    return loop({ pos: 0, value: 0, ok: true }, {
         while: cur => cur.pos < digits.length && cur.ok,
         next: cur => {
             const ch = digits[cur.pos]
@@ -53,9 +36,6 @@ export default function (in: Input): Output {
 
             cur.pos += 1
         },
-        return: cur => ({
-            ok: cur.ok,
-            value: cur.value
-        })
+        return: cur => ({ ok: cur.ok, value: cur.value })
     })
 }

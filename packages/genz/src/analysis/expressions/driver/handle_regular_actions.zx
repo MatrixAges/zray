@@ -26,11 +26,7 @@ import type {
     SavedWorker
 } from "./model"
 
-export type InnerOutput = {
-    lower: LowerState,
-    frames: FrameStack,
-    next: NextAction
-}
+export type InnerOutput = { lower: LowerState, frames: FrameStack, next: NextAction }
 
 export type ActCtx = {
     lower: LowerState,
@@ -90,11 +86,7 @@ export default function (in: Input): Output {
         HostAction.TaskWorker(tw) => pushWorker(
             ctx,
             tw.source.body_expr,
-            enterTaskWorker({
-                parent: ctx.lower,
-                prepared: tw,
-                body_process
-            })
+            enterTaskWorker({ parent: ctx.lower, prepared: tw, body_process })
         ),
         HostAction.ScopeSetup(setup) => actScopeSetup(ctx, setup),
         HostAction.ScopeLocals(locals) =>
@@ -121,10 +113,7 @@ export default function (in: Input): Output {
                 id: ctx.reg.id,
                 mode: {
                     ...emptyMode({}),
-                    loop_mode: {
-                        mode: LoopMode.Reference,
-                        consumer: null
-                    }
+                    loop_mode: { mode: LoopMode.Reference, consumer: null }
                 },
                 has_transform: false
             })
@@ -217,11 +206,7 @@ function actTransformScope(
         prev_state_symbols: ctx.lower.symbols.state_symbols
     }
 
-    const next_reg: RegularFrame = {
-        ...ctx.reg,
-        guard: saved_guard,
-        action_reply: null
-    }
+    const next_reg: RegularFrame = { ...ctx.reg, guard: saved_guard, action_reply: null }
 
     return {
         lower: {

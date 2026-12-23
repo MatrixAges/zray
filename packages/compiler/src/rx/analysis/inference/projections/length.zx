@@ -20,10 +20,7 @@ export type Output = {
 export default function (in: Input): Output {
     const { request } = in
 
-    const initial: Field = {
-        route: Route.DeferLength,
-        value: 0
-    }
+    const initial: Field = { route: Route.DeferLength, value: 0 }
 
     const zero: u32 = 0
     const missing: u32? = null
@@ -33,10 +30,7 @@ export default function (in: Input): Output {
         _ => request.targets.length
     }
 
-    const scalar = find({
-        known: request.known,
-        type_id: scalar_u64
-    })
+    const scalar = find({ known: request.known, type_id: scalar_u64 })
 
     const result = loop({
         row: in.row,
@@ -96,9 +90,6 @@ export default function (in: Input): Output {
 
     return {
         ...result,
-        cursor: {
-            request,
-            row: result.row == end ? end : result.row + 1
-        }
+        cursor: { request, row: result.row == end ? end : result.row + 1 }
     }
 }

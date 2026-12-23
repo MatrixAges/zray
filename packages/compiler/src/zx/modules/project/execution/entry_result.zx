@@ -7,13 +7,7 @@ export type Input = [EntryVisibility, u64]
 export default function (in: Input): Output {
     const [publication, verified] = in
 
-    const verified_count = truncate({
-        count: verified,
-        limit: publication.visible_count
-    })
+    const verified_count = truncate({ count: verified, limit: publication.visible_count })
 
-    return {
-        ...publication,
-        verified_count
-    }
+    return { ...publication, verified_count }
 }

@@ -37,40 +37,19 @@ export type Output = State
 export default function (in: Input): Output {
     const label = in.state.source.label
 
-    const n_enc = fresh({
-        state: in.state,
-        prefix: var_prefix
-    })
-
-    const n_elen = fresh({
-        state: n_enc.state,
-        prefix: var_prefix
-    })
+    const n_enc = fresh({ state: in.state, prefix: var_prefix })
+    const n_elen = fresh({ state: n_enc.state, prefix: var_prefix })
 
     const st0 = n_elen.state
 
-    const four = integer({
-        state: st0.context,
-        value: 4
-    })
+    const four = integer({ state: st0.context, value: 4 })
 
-    const arr4 = fixedArray({
-        state: four.state,
-        length: four.id,
-        element: in.u8_t
-    })
+    const arr4 = fixedArray({ state: four.state, length: four.id, element: in.u8_t })
 
     const undef = undefinedValue(arr4.state)
 
-    const enc_id = identifier({
-        state: undef.state,
-        name: n_enc.name
-    })
-
-    const enc_ptr = address({
-        state: enc_id.state,
-        value: enc_id.id
-    })
+    const enc_id = identifier({ state: undef.state, name: n_enc.name })
+    const enc_ptr = address({ state: enc_id.state, value: enc_id.id })
 
     const cp_cast = builtin({
         state: enc_ptr.state,
@@ -80,19 +59,13 @@ export default function (in: Input): Output {
 
     const enc_fn = standardField({
         state: cp_cast.state,
-        path: [
-            unicode_name,
-            utf8_encode_name
-        ]
+        path: [unicode_name, utf8_encode_name]
     })
 
     const enc_raw = call({
         state: enc_fn.state,
         callee: enc_fn.id,
-        arguments: [
-            cp_cast.id,
-            enc_ptr.id
-        ],
+        arguments: [cp_cast.id, enc_ptr.id],
         fallible: false
     })
 
@@ -103,15 +76,9 @@ export default function (in: Input): Output {
         error: err_syntax
     })
 
-    const elen_id = identifier({
-        state: enc_res.state,
-        name: n_elen.name
-    })
+    const elen_id = identifier({ state: enc_res.state, name: n_elen.name })
 
-    const zero = integer({
-        state: elen_id.state,
-        value: 0
-    })
+    const zero = integer({ state: elen_id.state, value: 0 })
 
     const enc_slice = slice({
         state: zero.state,
@@ -129,10 +96,7 @@ export default function (in: Input): Output {
     const app_raw = call({
         state: app_fn.state,
         callee: app_fn.id,
-        arguments: [
-            st0.source.allocator,
-            enc_slice.id
-        ],
+        arguments: [st0.source.allocator, enc_slice.id],
         fallible: false
     })
 
@@ -161,10 +125,6 @@ export default function (in: Input): Output {
     return {
         ...st0,
         context: app_ok.state,
-        statements: evaluate({
-            state: b_elen,
-            value: app_ok.id,
-            discard: false
-        })
+        statements: evaluate({ state: b_elen, value: app_ok.id, discard: false })
     }
 }

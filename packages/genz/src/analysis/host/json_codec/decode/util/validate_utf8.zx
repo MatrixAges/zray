@@ -9,21 +9,14 @@ import failIf from "./fail_if"
 
 import type { State } from "../model"
 
-export type Input = {
-    state: State,
-    non_ascii: u32,
-    value: u32
-}
+export type Input = { state: State, non_ascii: u32, value: u32 }
 
 export type Output = State
 
 export default function (in: Input): Output {
     const val_fn = standardField({
         state: in.state.context,
-        path: [
-            unicode_name,
-            utf8_validate_name
-        ]
+        path: [unicode_name, utf8_validate_name]
     })
 
     const is_valid = call({
@@ -47,10 +40,7 @@ export default function (in: Input): Output {
     })
 
     return failIf({
-        state: {
-            ...in.state,
-            context: bad_utf8.state
-        },
+        state: { ...in.state, context: bad_utf8.state },
         condition: bad_utf8.id,
         error: err_syntax
     })

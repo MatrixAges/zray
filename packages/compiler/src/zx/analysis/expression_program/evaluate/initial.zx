@@ -6,10 +6,7 @@ import type {
     Output as TraversalOutput
 } from "../../analyzer/expressions/traversal"
 
-export type Input = [
-    TraversalInput,
-    Modules?
-]
+export type Input = [TraversalInput, Modules?]
 
 export type Output = TraversalOutput
 
@@ -19,10 +16,7 @@ export default function (in: Input): Output {
     const work = initial(request)
 
     return match {
-        native_modules.is_not_null => {
-            ...work,
-            native_modules
-        },
+        native_modules.is_not_null => { ...work, native_modules },
         _ => work
     }
 }

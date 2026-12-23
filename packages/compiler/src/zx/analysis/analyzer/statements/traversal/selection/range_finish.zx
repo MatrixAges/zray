@@ -63,10 +63,7 @@ export default function (in: Input): Output {
         fallback: scan.fallback_body
     })
 
-    const tail_state = {
-        ...state,
-        local: tail.local
-    }
+    const tail_state = { ...state, local: tail.local }
 
     const bound = rangeBind({
         state: tail_state,
@@ -100,15 +97,8 @@ export default function (in: Input): Output {
             const case_idx = s.non_default[s.pos]
 
             const subj_ref = match {
-                s.can_reuse => {
-                    state: s.state,
-                    value: s.subject
-                },
-                _ => reference({
-                    state: s.state,
-                    symbol: s.sym,
-                    span: s.span
-                })
+                s.can_reuse => { state: s.state, value: s.subject },
+                _ => reference({ state: s.state, symbol: s.sym, span: s.span })
             }
 
             const cond = rangeCondition({
@@ -130,10 +120,7 @@ export default function (in: Input): Output {
                 no: s.cur_no
             })
 
-            const wrapped = appendBlock({
-                table: with_branch,
-                first: start
-            })
+            const wrapped = appendBlock({ table: with_branch, first: start })
 
             const next_returns =
                 s.blocks.returns[case_body] && s.cur_returns
@@ -143,10 +130,7 @@ export default function (in: Input): Output {
                 local.expressions: cond.table,
                 local.control: wrapped.table
             }
-            s.blocks = {
-                ...s.blocks,
-                returns: s.blocks.returns.push(next_returns).value
-            }
+            s.blocks = { ...s.blocks, returns: s.blocks.returns.push(next_returns).value }
             s.cur_no = wrapped.id
             s.cur_returns = next_returns
             s.pos -= 1
@@ -156,15 +140,8 @@ export default function (in: Input): Output {
     const first_idx = scan.non_default[0]
 
     const first_ref = match {
-        can_reuse => {
-            state: chain.state,
-            value: frame.subject
-        },
-        _ => reference({
-            state: chain.state,
-            symbol: bound.symbol,
-            span
-        })
+        can_reuse => { state: chain.state, value: frame.subject },
+        _ => reference({ state: chain.state, symbol: bound.symbol, span })
     }
 
     const first_cond = rangeCondition({
@@ -185,14 +162,8 @@ export default function (in: Input): Output {
 
     return {
         ...in,
-        expression.state: {
-            ...first_ref.state,
-            local.expressions: first_cond.table
-        },
-        blocks: {
-            ...chain.blocks,
-            pending: final_pending
-        },
+        expression.state: { ...first_ref.state, local.expressions: first_cond.table },
+        blocks: { ...chain.blocks, pending: final_pending },
         selections: in.selections.pop().value,
         phase: Phase.Next
     }

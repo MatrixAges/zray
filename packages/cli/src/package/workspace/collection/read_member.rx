@@ -7,10 +7,7 @@
 
     <Call
         fn="member_manifest"
-        in={[
-            $in.root,
-            $in.path
-        ]}
+        in={[$in.root, $in.path]}
     />
 
     <If on={$in.registration.is_not_null}>
@@ -27,19 +24,12 @@
 
     <Call
         module="locate"
-        in={[
-            $in.root,
-            $ctx.member_manifest
-        ]}
+        in={[$in.root, $ctx.member_manifest]}
     />
 
     <Call
         fn="member_route"
-        in={[
-            $ctx.locate,
-            $in.known,
-            $ctx.member_manifest
-        ]}
+        in={[$ctx.locate, $in.known, $ctx.member_manifest]}
     />
 
     <If on={$ctx.member_route.action == Route.Action.Missing}>
@@ -50,17 +40,13 @@
         <Call fn="../../manifest/input/escaped" in={$ctx.member_manifest} />
 
         <Return
-            value={{
-                diagnostic: $ctx.escaped
-            }}
+            value={{ diagnostic: $ctx.escaped }}
         />
     </If>
 
     <If on={$ctx.member_route.action == Route.Action.Known}>
         <Return
-            value={{
-                data: $in.known
-            }}
+            value={{ data: $in.known }}
         />
     </If>
 
@@ -75,11 +61,7 @@
 
     <Call
         fn="member_result"
-        in={[
-            $ctx.read,
-            $ctx.member_manifest,
-            $ctx.member_route.physical
-        ]}
+        in={[$ctx.read, $ctx.member_manifest, $ctx.member_route.physical]}
     />
 
     <Return value={$ctx.member_result} />

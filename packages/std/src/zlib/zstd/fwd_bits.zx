@@ -15,11 +15,7 @@ export default function readFwdBits(in: Input): Output {
         throw error.EndOfStream
     }
 
-    const res = loop({
-        idx: 0,
-        pos: in.bit_pos,
-        val: 0
-    }, {
+    const res = loop({ idx: 0, pos: in.bit_pos, val: 0 }, {
         while: s => s.idx < in.count,
         next: s => {
             const byte_idx = s.pos >> 3

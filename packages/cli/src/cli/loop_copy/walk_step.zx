@@ -11,10 +11,7 @@ import {
 } from "./const"
 import sourcePath from "./source_path"
 
-export type State = {
-    dirs: string[],
-    files: string[]
-}
+export type State = { dirs: string[], files: string[] }
 
 export type Input = State
 
@@ -31,17 +28,10 @@ export default function (in: Input): Output {
     const [err, entries] = try fs.readdirMetadata(dir_path)
 
     if (err.is_not_null) {
-        return {
-            dirs: rest_dirs,
-            files: in.files
-        }
+        return { dirs: rest_dirs, files: in.files }
     }
 
-    const scanned = loop({
-        idx: 0,
-        dirs: rest_dirs,
-        files: in.files
-    }, {
+    const scanned = loop({ idx: 0, dirs: rest_dirs, files: in.files }, {
         while: s => s.idx < entries.length,
         next: s => {
             const entry = entries[s.idx]
@@ -72,10 +62,7 @@ export default function (in: Input): Output {
 
             s.idx += 1
         },
-        return: s => ({
-            dirs: s.dirs,
-            files: s.files
-        })
+        return: s => ({ dirs: s.dirs, files: s.files })
     })
 
     return scanned

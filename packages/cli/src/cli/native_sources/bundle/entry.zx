@@ -1,9 +1,6 @@
 import { basename as pathBasename, join as joinNativeParts } from "../../standard/path"
 
-export type Input = {
-    path?: string,
-    destination: string
-}
+export type Input = { path?: string, destination: string }
 
 export type Output = string?
 
@@ -14,8 +11,5 @@ export default function (in: Input): Output {
         return null
     }
 
-    return joinNativeParts([
-        in.destination,
-        pathBasename(entry)
-    ])
+    return joinNativeParts([in.destination, pathBasename(entry)])
 }

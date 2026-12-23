@@ -20,10 +20,7 @@ export type Input = {
     span: Span
 }
 
-export type Output = {
-    buf: AstBuf,
-    root_blk: u64
-}
+export type Output = { buf: AstBuf, root_blk: u64 }
 
 export default function (in: Input): Output {
     const empty_u: u64[] = []
@@ -40,11 +37,7 @@ export default function (in: Input): Output {
         case_bodies: empty_u
     }
 
-    const done = loop({
-        buf: in.buf,
-        stack: [init_frame],
-        root_blk: in.blk_idx
-    }, {
+    const done = loop({ buf: in.buf, stack: [init_frame], root_blk: in.blk_idx }, {
         while: st => st.stack.is_not_empty,
         next: st => {
             const [rest, top_opt] = copy(st.stack).pop()
@@ -68,11 +61,7 @@ export default function (in: Input): Output {
                     buf: st.buf,
                     rest,
                     top: cur_top,
-                    ctx: {
-                        orig_blk,
-                        is_root,
-                        in_req: in
-                    }
+                    ctx: { orig_blk, is_root, in_req: in }
                 })
 
                 st.buf = step.buf
@@ -82,10 +71,7 @@ export default function (in: Input): Output {
         }
     })
 
-    return {
-        buf: done.buf,
-        root_blk: done.root_blk
-    }
+    return { buf: done.buf, root_blk: done.root_blk }
 }
 
 function stepFinishOrItem(req: {
@@ -97,11 +83,7 @@ function stepFinishOrItem(req: {
         is_root: bool,
         in_req: Input
     }
-}): {
-    buf: AstBuf,
-    stack: RewriteFrame[],
-    root_blk?: u64
-} {
+}): { buf: AstBuf, stack: RewriteFrame[], root_blk?: u64 } {
     const { buf, rest, top, ctx } = req
     const { in_req, orig_blk, is_root } = ctx
 
@@ -127,11 +109,7 @@ function stepFinishOrItem(req: {
                     orig_output_void: true,
                     stmts: top.stmts_out
                 }),
-            _ => {
-                buf,
-                id: 0,
-                stmts: top.stmts_out
-            }
+            _ => { buf, id: 0, stmts: top.stmts_out }
         }
 
         const finished = stmtEmit({
@@ -146,11 +124,7 @@ function stepFinishOrItem(req: {
         if (rest.is_empty) {
             const r_opt: u64? = finished.id
 
-            return {
-                buf: finished.buf,
-                stack: rest,
-                root_blk: r_opt
-            }
+            return { buf: finished.buf, stack: rest, root_blk: r_opt }
         }
 
         const d = deliverChildBlock({
@@ -159,11 +133,7 @@ function stepFinishOrItem(req: {
             child_blk: finished.id
         })
 
-        return {
-            buf: d.buf,
-            stack: d.stack,
-            root_blk: no_u
-        }
+        return { buf: d.buf, stack: d.stack, root_blk: no_u }
     }
 
     const si: u64 = buf.blocks.extra_data[orig_blk.head + top.pos]
@@ -226,11 +196,7 @@ function openCond(req: {
     rest: RewriteFrame[],
     top: RewriteFrame,
     si: u64
-}): {
-    buf: AstBuf,
-    stack: RewriteFrame[],
-    root_blk?: u64
-} {
+}): { buf: AstBuf, stack: RewriteFrame[], root_blk?: u64 } {
     const { buf, rest, top, si } = req
 
     const stmt = buf.blocks.statements[si]
@@ -243,10 +209,7 @@ function openCond(req: {
         _ => buf.blocks.cases[buf.blocks.extra_data[stmt.head]].body
     }
 
-    const next_top: RewriteFrame = {
-        ...top,
-        pos: top.pos + 1
-    }
+    const next_top: RewriteFrame = { ...top, pos: top.pos + 1 }
 
     const cond_frame: RewriteFrame = {
         kind: is_branch ? 1 : 2,

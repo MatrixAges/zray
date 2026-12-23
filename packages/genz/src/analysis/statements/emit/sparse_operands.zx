@@ -13,10 +13,7 @@ export default function (in: Input): Output {
         while: state => state.column < edit.columns.length,
         next: state => {
             const { changes } = edit.columns[state.column]
-            const next = loop({
-                row: 0,
-                ids: state.ids
-            }, {
+            const next = loop({ row: 0, ids: state.ids }, {
                 while: cursor => cursor.row < changes.length,
                 next: cursor => {
                     const change = changes[cursor.row]
@@ -38,8 +35,5 @@ export default function (in: Input): Output {
         return: state => state.ids
     })
 
-    return {
-        ids: result.is_null ? ids : ids.push(result).value,
-        values: []
-    }
+    return { ids: result.is_null ? ids : ids.push(result).value, values: [] }
 }

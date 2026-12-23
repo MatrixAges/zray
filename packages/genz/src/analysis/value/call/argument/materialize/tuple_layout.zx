@@ -8,15 +8,9 @@ import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Publication } from "../model"
 import type { TupleCursor } from "./model"
 
-export type Input = {
-    emit: EmitState,
-    cursor: TupleCursor
-}
+export type Input = { emit: EmitState, cursor: TupleCursor }
 
-export type Output = {
-    publication: Publication,
-    parts: StatementSpan[]
-}
+export type Output = { publication: Publication, parts: StatementSpan[] }
 
 export default function (in: Input): Output {
     const { source, values, parts } = in.cursor
@@ -41,8 +35,5 @@ export default function (in: Input): Output {
         object: null
     }
 
-    return {
-        publication,
-        parts
-    }
+    return { publication, parts }
 }

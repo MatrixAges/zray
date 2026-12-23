@@ -65,10 +65,7 @@ export default function (in: Input): Output {
         return false
     }
 
-    const table: FullExpressions = {
-        ...emptyExpressions(),
-        ...expressions
-    }
+    const table: FullExpressions = { ...emptyExpressions(), ...expressions }
 
     const parent = findUniqueParent(table, id)
 
@@ -86,16 +83,10 @@ export default function (in: Input): Output {
         return false
     }
 
-    return verifyLoopBody({
-        table,
-        target
-    })
+    return verifyLoopBody({ table, target })
 }
 
-function classifyElementType(types: Table, root: u32): {
-    plain: bool,
-    map_set: bool
-} {
+function classifyElementType(types: Table, root: u32): { plain: bool, map_set: bool } {
     const work: u32[] = [root]
     const visited = types.kinds.map(k => false).value
 
@@ -123,63 +114,37 @@ function classifyElementType(types: Table, root: u32): {
                 } else if (form == Kind.Map || form == Kind.Set) {
                     s.plain = false
                     s.map_set = true
-                } else if (
-                    form == Kind.Atomic || form == Kind.AlignedSlice
-                ) {
+                } else if (form == Kind.Atomic || form == Kind.AlignedSlice) {
                     s.plain = false
                 } else if (unary(form) || aggregate(form)) {
                     if (form == Kind.List) {
                         s.plain = false
                     }
 
-                    const range = children({
-                        types,
-                        row: top,
-                        form
-                    })
+                    const range = children({ types, row: top, form })
 
                     s.work = s.work.concat(
-                        range.items.slice(
-                            range.first,
-                            range.end
-                        )
+                        range.items.slice(range.first, range.end)
                     ).value
-                } else if (
-                    form != Kind.Enumeration && form != Kind.ErrorSet
-                ) {
+                } else if (form != Kind.Enumeration && form != Kind.ErrorSet) {
                     s.plain = false
                 }
             }
         },
-        return: s => ({
-            plain: s.plain,
-            map_set: s.map_set
-        })
+        return: s => ({ plain: s.plain, map_set: s.map_set })
     })
 }
 
 function findUniqueParent(table: FullExpressions, target: u32): u32? {
     const empty_parent: u32? = null
 
-    return loop({
-        row: 0,
-        found: empty_parent,
-        dup: false
-    }, {
+    return loop({ row: 0, found: empty_parent, dup: false }, {
         while: s => !s.dup && s.row < table.kinds.length,
         next: s => {
-            const hit = loop({
-                idx: 0,
-                done: false,
-                matched: false
-            }, {
+            const hit = loop({ idx: 0, done: false, matched: false }, {
                 while: c => !c.done,
                 next: c => {
-                    const item = child({
-                        table,
-                        id: s.row,
-                        index: c.idx
-                    })
+                    const item = child({ table, id: s.row, index: c.idx })
 
                     if (item.is_null) {
                         c.done = true
@@ -231,10 +196,7 @@ function matchesPatternA(table: FullExpressions, copy_row: u32, parent: u32): bo
 
         const argc: u64 = table.rhs[parent]
 
-        return loop({
-            i: 0,
-            ok: true
-        }, {
+        return loop({ i: 0, ok: true }, {
             while: s => s.ok && s.i < argc,
             next: s => {
                 if (table.extra[base + 2 + s.i] == copy_row) {
@@ -265,11 +227,7 @@ function findObjectField(table: FullExpressions, obj_row: u32, target: u32): u32
     const count: u64 = table.rhs[obj_row]
     const empty: u32? = null
 
-    return loop({
-        k: 0,
-        field: empty,
-        dup: false
-    }, {
+    return loop({ k: 0, field: empty, dup: false }, {
         while: s => !s.dup && s.k < count,
         next: s => {
             if (table.extra[first + 1 + count + s.k] == target) {

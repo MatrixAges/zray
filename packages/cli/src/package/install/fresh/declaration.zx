@@ -2,16 +2,9 @@ import { read } from "../../../package_rules/workspace/manifest/declarations"
 
 import type { DeclarationInput } from "./model"
 
-export type Input = DeclarationInput & {
-    cursor: u64,
-    production: u64
-}
+export type Input = DeclarationInput & { cursor: u64, production: u64 }
 
-export type Output = {
-    name: string,
-    requirement: string,
-    development: bool
-}
+export type Output = { name: string, requirement: string, development: bool }
 
 export default function (in: Input): Output {
     const { archive, workspace, owner, cursor, production } = in
@@ -25,17 +18,9 @@ export default function (in: Input): Output {
 
     if (cursor < production) {
         return {
-            name: read([
-                workspace.production_names,
-                owner,
-                cursor
-            ]),
+            name: read([workspace.production_names, owner, cursor]),
             requirement:
-                read([
-                    workspace.production_requirements,
-                    owner,
-                    cursor
-                ]),
+                read([workspace.production_requirements, owner, cursor]),
             development: false
         }
     }
@@ -43,17 +28,9 @@ export default function (in: Input): Output {
     const row = cursor - production
 
     return {
-        name: read([
-            workspace.development_names,
-            owner,
-            row
-        ]),
+        name: read([workspace.development_names, owner, row]),
         requirement:
-            read([
-                workspace.development_requirements,
-                owner,
-                row
-            ]),
+            read([workspace.development_requirements, owner, row]),
         development: true
     }
 }

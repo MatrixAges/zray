@@ -20,18 +20,11 @@ export type Body = {
     contracts: Contracts
 }
 
-export type Unit = {
-    ports: Ports,
-    body?: Body
-}
+export type Unit = { ports: Ports, body?: Body }
 
-export type Program = Unit & {
-    stores: Stores
-}
+export type Program = Unit & { stores: Stores }
 
 export type Complete = Program.Omit("body") & {
-    body: Body.Omit("control") & {
-        control: Control
-    },
+    body: Body.Omit("control") & { control: Control },
     type_only: bool
 }

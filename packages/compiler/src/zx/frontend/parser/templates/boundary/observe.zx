@@ -22,10 +22,7 @@ export type Output = Graph
 export default function (in: Input): Output {
     if (in.mode == Mode.Template) {
         if (in.byte == '`') {
-            return closeTemplate({
-                graph: in.graph,
-                offset: in.offset
-            })
+            return closeTemplate({ graph: in.graph, offset: in.offset })
         }
 
         const condition = (
@@ -35,10 +32,7 @@ export default function (in: Input): Output {
         )
 
         if (condition) {
-            return openInterpolation({
-                graph: in.graph,
-                offset: in.offset
-            })
+            return openInterpolation({ graph: in.graph, offset: in.offset })
         }
     }
 
@@ -49,10 +43,7 @@ export default function (in: Input): Output {
     )
 
     if (condition_2) {
-        return closeInterpolation({
-            graph: in.graph,
-            offset: in.offset
-        })
+        return closeInterpolation({ graph: in.graph, offset: in.offset })
     }
 
     const can_open = match in.mode {
@@ -66,10 +57,7 @@ export default function (in: Input): Output {
     const condition_3 = in.byte == '`' && can_open
 
     if (condition_3) {
-        return openTemplate({
-            graph: in.graph,
-            offset: in.offset
-        })
+        return openTemplate({ graph: in.graph, offset: in.offset })
     }
 
     return in.graph

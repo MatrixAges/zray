@@ -9,10 +9,7 @@ export type Input = {
     emit: EmitState,
     route: Expression,
     id: u32,
-    probe?: {
-        checked: bool,
-        value?: u32
-    }
+    probe?: { checked: bool, value?: u32 }
 }
 
 export default function (in: Input): Output {
@@ -22,59 +19,21 @@ export default function (in: Input): Output {
         case Expression.Value: return {
             emit,
             dereference: false,
-            work: {
-                expression: {
-                    id,
-                    layout: false,
-                    probe
-                }
-            }
+            work: { expression: { id, layout: false, probe } }
         }
         case Expression.Dereference: return {
             emit,
             dereference: true,
-            work: {
-                expression: {
-                    id,
-                    layout: false,
-                    probe
-                }
-            }
+            work: { expression: { id, layout: false, probe } }
         }
-        case Expression.Object: return {
-            emit,
-            term: LowerTerm.ValueObject
-        }
-        case Expression.Collection: return {
-            emit,
-            term: LowerTerm.CollectionLayout
-        }
-        case Expression.Scope: return {
-            emit,
-            term: LowerTerm.ValueScope
-        }
-        case Expression.Iteration: return {
-            emit,
-            term: LowerTerm.ValueIteration
-        }
-        case Expression.Match: return {
-            emit,
-            term: LowerTerm.ValueMatch
-        }
-        case Expression.UnionValue: return {
-            emit,
-            term: LowerTerm.ValueUnionValue
-        }
-        case Expression.UnionMatch: return {
-            emit,
-            term: LowerTerm.ValueUnionMatch
-        }
-        case Expression.Invocation: return {
-            emit,
-            term: LowerTerm.ValueCall
-        }
-        default: return {
-            emit
-        }
+        case Expression.Object: return { emit, term: LowerTerm.ValueObject }
+        case Expression.Collection: return { emit, term: LowerTerm.CollectionLayout }
+        case Expression.Scope: return { emit, term: LowerTerm.ValueScope }
+        case Expression.Iteration: return { emit, term: LowerTerm.ValueIteration }
+        case Expression.Match: return { emit, term: LowerTerm.ValueMatch }
+        case Expression.UnionValue: return { emit, term: LowerTerm.ValueUnionValue }
+        case Expression.UnionMatch: return { emit, term: LowerTerm.ValueUnionMatch }
+        case Expression.Invocation: return { emit, term: LowerTerm.ValueCall }
+        default: return { emit }
     }
 }

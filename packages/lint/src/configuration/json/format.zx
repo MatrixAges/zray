@@ -4,10 +4,7 @@ import { ValueKind } from "./model"
 
 import type { Document, EmitFrame } from "./model"
 
-export type Input = {
-    source: u8[],
-    doc: Document
-}
+export type Input = { source: u8[], doc: Document }
 
 export type Output = u8[]
 
@@ -21,11 +18,7 @@ export default function (in: Input): Output {
     const root_cur: u64? = doc.root
     const no_cur: u64? = null
 
-    const state = loop({
-        cur: root_cur,
-        stack: empty_stack,
-        chunks: empty_chunks
-    }, {
+    const state = loop({ cur: root_cur, stack: empty_stack, chunks: empty_chunks }, {
         while: s => s.cur.is_not_null || s.stack.is_not_empty,
         next: s => {
             if (s.cur.is_not_null) {
@@ -106,9 +99,7 @@ export default function (in: Input): Output {
                             c.chunks = c.chunks.push("\n".bytes).value
                             c.chunks = pushIndent(c.chunks, c.stack.length)
                             c.chunks =
-                                c.chunks.push(
-                                    top.is_object ? "}".bytes : "]".bytes
-                                ).value
+                                c.chunks.push(top.is_object ? "}".bytes : "]".bytes).value
                         }
                     }
                 })

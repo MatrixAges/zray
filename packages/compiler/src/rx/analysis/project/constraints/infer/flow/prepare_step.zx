@@ -4,15 +4,9 @@ import type {
 } from "@/rx/analysis/project/flow/traversal"
 import type { FlowState, ModuleInput } from "../model"
 
-export type Input = {
-    flow: FlowState,
-    mod: ModuleInput
-}
+export type Input = { flow: FlowState, mod: ModuleInput }
 
-export type Output = {
-    flow: FlowState,
-    traversal: TraversalRequest
-}
+export type Output = { flow: FlowState, traversal: TraversalRequest }
 
 export default function (in: Input): Output {
     const { flow, mod } = in
@@ -20,19 +14,11 @@ export default function (in: Input): Output {
     const empty_frames: Frame[] = []
 
     return {
-        flow: {
-            ...flow,
-            walk: {
-                frames: empty_frames
-            }
-        },
+        flow: { ...flow, walk: { frames: empty_frames } },
         traversal: {
             ...mod.plan,
             opened: flow.opened,
-            lengths: {
-                bindings: flow.bindings.names.length,
-                facts: flow.nonnull.length
-            },
+            lengths: { bindings: flow.bindings.names.length, facts: flow.nonnull.length },
             fallback: 2,
             task_has_output: mod.task_has_output,
             returns: {

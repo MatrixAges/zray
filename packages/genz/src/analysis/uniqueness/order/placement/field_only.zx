@@ -69,10 +69,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const edge_checked = loop({
-        eligible: seeded.eligible,
-        edge: 0
-    }, {
+    const edge_checked = loop({ eligible: seeded.eligible, edge: 0 }, {
         while: state => state.edge < edges.child.length,
         next: state => {
             const edge = state.edge
@@ -120,10 +117,7 @@ export default function (in: Input): Output {
         return: state => state.eligible
     })
 
-    const alias_checked = loop({
-        eligible: edge_checked,
-        row: 0
-    }, {
+    const alias_checked = loop({ eligible: edge_checked, row: 0 }, {
         while: state => state.row < aliases.length,
         next: state => {
             const row = state.row
@@ -158,11 +152,7 @@ export default function (in: Input): Output {
     const member_head = Array.filled(expressions.kinds.length, max_u32)
     const member_next = Array.filled(edges.child.length, max_u32)
 
-    const linked = loop({
-        head: member_head,
-        next: member_next,
-        edge: 0
-    }, {
+    const linked = loop({ head: member_head, next: member_next, edge: 0 }, {
         while: state => state.edge < edges.child.length,
         next: state => {
             const edge = state.edge

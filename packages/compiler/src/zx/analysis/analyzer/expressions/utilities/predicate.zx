@@ -19,10 +19,7 @@ export default function (in: Input): Output {
     const type_id = in.state.local.expressions.types[first]
 
     const target = row({
-        tables: {
-            base: in.state.types.context.base,
-            delta: in.state.types.delta
-        },
+        tables: { base: in.state.types.context.base, delta: in.state.types.delta },
         id: type_id
     })
 
@@ -34,11 +31,7 @@ export default function (in: Input): Output {
         })
     }
 
-    const empty = none({
-        state: in.state,
-        span: in.span,
-        type_id
-    })
+    const empty = none({ state: in.state, span: in.span, type_id })
 
     return binary({
         state: empty.state,

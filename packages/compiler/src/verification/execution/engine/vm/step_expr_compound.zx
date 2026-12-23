@@ -79,14 +79,8 @@ export default function (in: Input): Output {
         const safe = conjoin({
             left: f.safe_a,
             right: conjoin({
-                left: implies({
-                    cond: f.text_a,
-                    body: f.safe_b
-                }),
-                right: implies({
-                    cond: negate(f.text_a),
-                    body: got.safe
-                })
+                left: implies({ cond: f.text_a, body: f.safe_b }),
+                right: implies({ cond: negate(f.text_a), body: got.safe })
             })
         })
 
@@ -94,10 +88,7 @@ export default function (in: Input): Output {
             ...vm,
             state.pool: merged.pool,
             stack: vm.stack.pop().value,
-            evals: vm.evals.push({
-                value: merged.id,
-                safe
-            }).value
+            evals: vm.evals.push({ value: merged.id, safe }).value
         }
     }
 
@@ -113,10 +104,7 @@ export default function (in: Input): Output {
         _ => f.items.with(f.index - watched, got.value)
     }
 
-    const next_safe = conjoin({
-        left: f.safe_a,
-        right: got.safe
-    })
+    const next_safe = conjoin({ left: f.safe_a, right: got.safe })
 
     const next_idx = f.index + 1
 
@@ -146,18 +134,12 @@ export default function (in: Input): Output {
         }
     }
 
-    const agg = pushAggregate({
-        pool: vm.state.pool,
-        items: next_items
-    })
+    const agg = pushAggregate({ pool: vm.state.pool, items: next_items })
 
     return {
         ...vm,
         state.pool: agg.pool,
         stack: vm.stack.pop().value,
-        evals: vm.evals.push({
-            value: agg.id,
-            safe: next_safe
-        }).value
+        evals: vm.evals.push({ value: agg.id, safe: next_safe }).value
     }
 }

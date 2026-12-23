@@ -22,9 +22,7 @@ export default function (in: Input): Output {
     const alloc_len = in.alloc_body.tags.length
     const prefix = prefix_alloc + alloc_len
 
-    requireAllocation(
-        in.valid && prefix + in.main.tags.length + 2 <= max_u32
-    )
+    requireAllocation(in.valid && prefix + in.main.tags.length + 2 <= max_u32)
 
     const guard = match {
         alloc_len.is_not_zero => branch({
@@ -37,10 +35,7 @@ export default function (in: Input): Output {
             no_count: 0,
             capture: null
         }),
-        _ => {
-            table: in.main,
-            valid: true
-        }
+        _ => { table: in.main, valid: true }
     }
 
     const allocates = !(in.source.in_place.or_false) ||

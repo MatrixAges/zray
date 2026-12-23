@@ -7,20 +7,14 @@
 
     <Call
         fn="@/analysis/aggregate/execute/publish_operand"
-        in={{
-            emit: $in.emit,
-            value: $in.lowered
-        }}
+        in={{ emit: $in.emit, value: $in.lowered }}
     />
 
     <Call
         module="unpack_value"
         in={{
             emit: $ctx.publish_operand.emit,
-            source: {
-                ...$in.source,
-                root: $ctx.unpack
-            },
+            source: { ...$in.source, root: $ctx.unpack },
             value: $ctx.publish_operand.root
         }}
     />

@@ -21,10 +21,7 @@ export default function (in: Input): Output {
 
     requireAllocation(in.field_base + count <= max_u32)
 
-    const fields = loop({
-        index: 0,
-        fields: empty({})
-    }, {
+    const fields = loop({ index: 0, fields: empty({}) }, {
         while: state => state.index < count,
         next: state => {
             const from_regular = state.index < regular_count

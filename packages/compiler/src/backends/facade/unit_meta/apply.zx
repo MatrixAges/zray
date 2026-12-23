@@ -1,9 +1,6 @@
 import type { Meta, Traversal } from "./model"
 
-export type Input = {
-    traversal: Traversal,
-    inlined: bool
-}
+export type Input = { traversal: Traversal, inlined: bool }
 
 export type Output = Meta[]
 
@@ -12,10 +9,7 @@ export default function (in: Input): Output {
     const current = in.traversal.meta[item.file]
 
     return match {
-        in.inlined => in.traversal.meta.with(item.file, {
-            ...current,
-            inlined: true
-        }),
+        in.inlined => in.traversal.meta.with(item.file, { ...current, inlined: true }),
         _ => in.traversal.meta
     }
 }

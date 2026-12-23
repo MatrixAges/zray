@@ -7,10 +7,7 @@ import { listType } from "../../slots"
 
 import type { Input as Source } from "./model"
 
-export type Input = {
-    source: Source,
-    node: u32
-}
+export type Input = { source: Source, node: u32 }
 
 export type Output = bool
 
@@ -28,16 +25,9 @@ export default function (in: Input): Output {
         return false
     }
 
-    const result_initial = {
-        slot: 0,
-        valid: true,
-        product: false
-    }
+    const result_initial = { slot: 0, valid: true, product: false }
 
-    const result_scope = {
-        source: in.source,
-        type_id
-    }
+    const result_scope = { source: in.source, type_id }
 
     return loop(result_initial, {
         while: state => state.valid &&

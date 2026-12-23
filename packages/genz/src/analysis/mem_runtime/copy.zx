@@ -48,10 +48,7 @@ export default function (in: Input): Output {
     const meta_elem = importPath({
         state: s_len_id.state,
         module: "std",
-        path: [
-            "meta",
-            "Elem"
-        ]
+        path: ["meta", "Elem"]
     })
 
     const elem_call = call({
@@ -63,13 +60,11 @@ export default function (in: Input): Output {
 
     const s_const_slice = constSlice({ state: elem_call.state, value: elem_id.id })
 
-    const s_ti = builtin(
-        {
-            state: s_const_slice.state,
-            name: Fn.TypeInfo,
-            arguments: [s_id.id]
-        }
-    )
+    const s_ti = builtin({
+        state: s_const_slice.state,
+        name: Fn.TypeInfo,
+        arguments: [s_id.id]
+    })
 
     const s_is_arr_raw = tagEq({ context: s_ti.state, target: s_ti.id, tag: "array" })
     const s_is_arr = comptime({ state: s_is_arr_raw.state, value: s_is_arr_raw.id })
@@ -97,9 +92,11 @@ export default function (in: Input): Output {
 
     const d_mut_slice_ty = s1.id
 
-    const s_len_call = callId(
-        { state: s1.state, name: "fixedByteLen", arguments: [s_id.id] }
-    )
+    const s_len_call = callId({
+        state: s1.state,
+        name: "fixedByteLen",
+        arguments: [s_id.id]
+    })
 
     const s_len_ct = comptime({ state: s_len_call.state.context, value: s_len_call.id })
 
@@ -115,20 +112,13 @@ export default function (in: Input): Output {
     const fixed_call = callId({
         state: { ...s_len_call.state, context: s_len_val.state },
         name: "copyBytesFixed",
-        arguments: [
-            s_len_val.id,
-            syms.dst,
-            s_slice_id.id
-        ]
+        arguments: [s_len_val.id, syms.dst, s_slice_id.id]
     })
 
     const dyn_call = callId({
         state: fixed_call.state,
         name: "copyBytes",
-        arguments: [
-            syms.dst,
-            s_slice_id.id
-        ]
+        arguments: [syms.dst, s_slice_id.id]
     })
 
     const c_tail = dyn_call.state.context
@@ -141,13 +131,11 @@ export default function (in: Input): Output {
         end: s_slice_len.id
     })
 
-    const memcpy = builtin(
-        {
-            state: d_slice_part.state,
-            name: Fn.Memcpy,
-            arguments: [d_slice_part.id, s_slice_id.id]
-        }
-    )
+    const memcpy = builtin({
+        state: d_slice_part.state,
+        name: Fn.Memcpy,
+        arguments: [d_slice_part.id, s_slice_id.id]
+    })
 
     const fn_scope = open(dyn_call.state.statements)
 
@@ -191,15 +179,18 @@ export default function (in: Input): Output {
 
     const sc_slen = open(b_slen)
 
-    const ev_fixed = evaluate(
-        { state: sc_slen.state, value: fixed_call.id, discard: false }
-    )
+    const ev_fixed = evaluate({
+        state: sc_slen.state,
+        value: fixed_call.id,
+        discard: false
+    })
 
     const ret_fixed = result({ state: ev_fixed })
 
-    const br_slen = branch(
-        { scope: { ...sc_slen, state: ret_fixed }, condition: s_len_nz.id }
-    )
+    const br_slen = branch({
+        scope: { ...sc_slen, state: ret_fixed },
+        condition: s_len_nz.id
+    })
 
     const ev_dyn = evaluate({ state: br_slen, value: dyn_call.id, discard: false })
     const ret_dyn = result({ state: ev_dyn })
@@ -217,11 +208,7 @@ export default function (in: Input): Output {
     const fn_closed = close(ev_mc)
 
     return addFn({
-        state: {
-            ...dyn_call.state,
-            context: memcpy.state,
-            statements: fn_closed.state
-        },
+        state: { ...dyn_call.state, context: memcpy.state, statements: fn_closed.state },
         name: "copy",
         params: [
             { name: "dst", value: syms.anytype_prim },

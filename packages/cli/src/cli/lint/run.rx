@@ -6,33 +6,24 @@
 
     <If on={$in.workspace}>
         <Return
-            value={{
-                action: Lint.CommandAction.Workspace
-            }}
+            value={{ action: Lint.CommandAction.Workspace }}
         />
     </If>
 
     <If on={$in.semantic}>
         <Return
-            value={{
-                action: Lint.CommandAction.Semantic
-            }}
+            value={{ action: Lint.CommandAction.Semantic }}
         />
     </If>
 
     <Call
         fn="../configuration/resolve_layout"
-        in={{
-            explicit_kind: $in.explicit_kind,
-            input_path: $in.input_path
-        }}
+        in={{ explicit_kind: $in.explicit_kind, input_path: $in.input_path }}
     />
 
     <If on={$ctx.resolve_layout != IO.Layout.Unknown}>
         <Return
-            value={{
-                action: Lint.CommandAction.Configuration
-            }}
+            value={{ action: Lint.CommandAction.Configuration }}
         />
     </If>
 
@@ -49,8 +40,6 @@
     </If>
 
     <Return
-        value={{
-            action: Lint.CommandAction.Source
-        }}
+        value={{ action: Lint.CommandAction.Source }}
     />
 </Module>

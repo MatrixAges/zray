@@ -29,65 +29,24 @@ export type Output = State
 export default function (in: Input): Output {
     const start = initialize(in.bases)
 
-    const u8_prim = primitive({
-        state: start,
-        value: P.U8
-    })
+    const u8_prim = primitive({ state: start, value: P.U8 })
 
-    const usize_prim = primitive({
-        state: u8_prim.state,
-        value: P.Usize
-    })
-
-    const bool_prim = primitive({
-        state: usize_prim.state,
-        value: P.Bool
-    })
-
-    const void_prim = primitive({
-        state: bool_prim.state,
-        value: P.Void
-    })
-
-    const anyopaque_prim = primitive({
-        state: void_prim.state,
-        value: P.Anyopaque
-    })
+    const usize_prim = primitive({ state: u8_prim.state, value: P.Usize })
+    const bool_prim = primitive({ state: usize_prim.state, value: P.Bool })
+    const void_prim = primitive({ state: bool_prim.state, value: P.Void })
+    const anyopaque_prim = primitive({ state: void_prim.state, value: P.Anyopaque })
 
     const anyopaque_ptr = pointer({
         state: anyopaque_prim.state,
         value: anyopaque_prim.id
     })
 
-    const zero = integer({
-        state: anyopaque_ptr.state,
-        value: 0
-    })
-
-    const two = integer({
-        state: zero.state,
-        value: 2
-    })
-
-    const chunk_align = integer({
-        state: two.state,
-        value: 64
-    })
-
-    const min_chunk = integer({
-        state: chunk_align.state,
-        value: 512
-    })
-
-    const inline_cap = integer({
-        state: min_chunk.state,
-        value: inline_capacity
-    })
-
-    const rewind_limit = integer({
-        state: inline_cap.state,
-        value: rewind_retain_limit
-    })
+    const zero = integer({ state: anyopaque_ptr.state, value: 0 })
+    const two = integer({ state: zero.state, value: 2 })
+    const chunk_align = integer({ state: two.state, value: 64 })
+    const min_chunk = integer({ state: chunk_align.state, value: 512 })
+    const inline_cap = integer({ state: min_chunk.state, value: inline_capacity })
+    const rewind_limit = integer({ state: inline_cap.state, value: rewind_retain_limit })
 
     const inline_buf_type = fixedArray({
         state: rewind_limit.state,
@@ -98,20 +57,11 @@ export default function (in: Input): Output {
     const null_val = nullValue(inline_buf_type.state)
     const undef_val = undefinedValue(null_val.state)
 
-    const chunk_id = identifier({
-        state: undef_val.state,
-        name: "Chunk"
-    })
+    const chunk_id = identifier({ state: undef_val.state, name: "Chunk" })
 
-    const chunk_ptr = pointer({
-        state: chunk_id.state,
-        value: chunk_id.id
-    })
+    const chunk_ptr = pointer({ state: chunk_id.state, value: chunk_id.id })
 
-    const self_id = identifier({
-        state: chunk_ptr.state,
-        name: "self"
-    })
+    const self_id = identifier({ state: chunk_ptr.state, name: "self" })
 
     const this_type = builtin({
         state: self_id.state,
@@ -119,10 +69,7 @@ export default function (in: Input): Output {
         arguments: []
     })
 
-    const this_ptr = pointer({
-        state: this_type.state,
-        value: this_type.id
-    })
+    const this_ptr = pointer({ state: this_type.state, value: this_type.id })
 
     const base_state: State = {
         source: in,

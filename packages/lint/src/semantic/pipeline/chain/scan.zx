@@ -23,20 +23,14 @@ export default function (in: Input): Output {
     const { req, counts, last_refs, pos, end } = in
 
     if (req.control_statement_kinds[pos] != StatementKind.Constant) {
-        return {
-            next_pos: pos + 1,
-            issue: null
-        }
+        return { next_pos: pos + 1, issue: null }
     }
 
     const head_payload: u64 = req.control_statement_payloads[pos]
     const head_sym: u64 = req.control_constant_symbols[head_payload]
     const head_val: u64 = req.control_constant_values[head_payload]
 
-    const head_span = validSpan({
-        req,
-        row: head_val
-    })
+    const head_span = validSpan({ req, row: head_val })
 
     const unusable_head =
         !eligibleIntermediate({
@@ -46,16 +40,10 @@ export default function (in: Input): Output {
             val: head_val
         }) ||
         head_span.is_null ||
-        exprHasForbidden({
-            req,
-            root: head_val
-        })
+        exprHasForbidden({ req, root: head_val })
 
     if (unusable_head) {
-        return {
-            next_pos: pos + 1,
-            issue: null
-        }
+        return { next_pos: pos + 1, issue: null }
     }
 
     const head_indent = rewriteStage({
@@ -143,10 +131,7 @@ export default function (in: Input): Output {
     })
 
     if (stepped.steps.length < 3) {
-        return {
-            next_pos: pos + 1,
-            issue: null
-        }
+        return { next_pos: pos + 1, issue: null }
     }
 
     const sym_len =
@@ -167,10 +152,7 @@ export default function (in: Input): Output {
     })
 
     if (!seed_rw.valid || seed_rw.text == "_") {
-        return {
-            next_pos: pos + 1,
-            issue: null
-        }
+        return { next_pos: pos + 1, issue: null }
     }
 
     const full_items = [seed_rw.text].concat(stepped.steps).value

@@ -60,10 +60,7 @@ export default function (in: Input): Output {
 
     const root_meta: u8[] = match {
         root_val.is_null => [zero],
-        _ => bytes.concatAll([
-            [one],
-            bytes.encodeU32Le(root_val)
-        ])
+        _ => bytes.concatAll([[one], bytes.encodeU32Le(root_val)])
     }
 
     const empty_cols: u8[][] = []
@@ -73,25 +70,14 @@ export default function (in: Input): Output {
             bytes.encodeU64Le(program.version),
             bytes.encodeU32Le(unit.input_type),
             bytes.encodeU32Le(unit.output_type),
-            [
-                own_byte,
-                tx_byte,
-                type_only_byte
-            ],
+            [own_byte, tx_byte, type_only_byte],
             root_meta
         ],
-        strings: [
-            in.instance,
-            in.artifact,
-            in.file
-        ],
+        strings: [in.instance, in.artifact, in.file],
         cols: empty_cols
     }
 
-    const c1 = encodeTypes({
-        into: c0,
-        table: context.table
-    })
+    const c1 = encodeTypes({ into: c0, table: context.table })
 
     const c2 = encodeOrigins({
         into: c1,
@@ -99,51 +85,23 @@ export default function (in: Input): Output {
         names: graph.origin_names
     })
 
-    const c3 = encodeNatives({
-        into: c2,
-        modules: context.modules
-    })
+    const c3 = encodeNatives({ into: c2, modules: context.modules })
+    const c4 = encodeStores({ into: c3, stores: in.stores })
 
-    const c4 = encodeStores({
-        into: c3,
-        stores: in.stores
-    })
+    const c5 = encodeSymbols({ into: c4, symbols: unit.body.symbols })
+    const c6 = encodeExprs({ into: c5, expressions: unit.body.expressions })
+    const c7 = encodeControl({ into: c6, control: unit.body.control })
 
-    const c5 = encodeSymbols({
-        into: c4,
-        symbols: unit.body.symbols
-    })
+    const c8 = encodeContracts({ into: c7, contracts: unit.contracts })
 
-    const c6 = encodeExprs({
-        into: c5,
-        expressions: unit.body.expressions
-    })
-
-    const c7 = encodeControl({
-        into: c6,
-        control: unit.body.control
-    })
-
-    const c8 = encodeContracts({
-        into: c7,
-        contracts: unit.contracts
-    })
-
-    const exp_types = ownedTypes({
-        source: program.exports,
-        types: identity
-    })
+    const exp_types = ownedTypes({ source: program.exports, types: identity })
 
     const empty_consts: OwnedConstants = []
     const const_src = program.constant_exports
 
     const exp_consts = match {
         const_src.is_null => empty_consts,
-        _ => ownedConstants({
-            source: const_src,
-            types: identity,
-            own_text: false
-        })
+        _ => ownedConstants({ source: const_src, types: identity, own_text: false })
     }
 
     const c9 = encodeSurfaceSide({
@@ -153,10 +111,7 @@ export default function (in: Input): Output {
         members: []
     })
 
-    const c10 = libraryFunctions({
-        into: c9,
-        functions: context.functions
-    })
+    const c10 = libraryFunctions({ into: c9, functions: context.functions })
 
     const c11 = libraryExports({
         into: c10,
@@ -164,14 +119,9 @@ export default function (in: Input): Output {
         initializers: graph.initializers
     })
 
-    const with_meta: u8[][] = [
-        bytes.concatAll(c11.meta)
-    ]
+    const with_meta: u8[][] = [bytes.concatAll(c11.meta)]
 
-    const with_strings = loop({
-        index: 0,
-        parts: with_meta
-    }, {
+    const with_strings = loop({ index: 0, parts: with_meta }, {
         while: s => s.index < c11.strings.length,
         next: s => {
             const raw = c11.strings[s.index].bytes
@@ -184,10 +134,7 @@ export default function (in: Input): Output {
         return: s => s.parts
     })
 
-    return loop({
-        index: 0,
-        parts: with_strings
-    }, {
+    return loop({ index: 0, parts: with_strings }, {
         while: s => s.index < c11.cols.length,
         next: s => {
             const col = c11.cols[s.index]

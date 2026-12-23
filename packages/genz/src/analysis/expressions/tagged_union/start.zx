@@ -27,10 +27,7 @@ export type Input = {
     layout: bool
 }
 
-export type Output = {
-    emit: EmitState,
-    dispatch: Dispatch.Omit("emit")
-}
+export type Output = { emit: EmitState, dispatch: Dispatch.Omit("emit") }
 
 export default function (in: Input): Output {
     const { emit, expressions, types, id, state_active, layout } = in
@@ -62,11 +59,7 @@ export default function (in: Input): Output {
         }
 
         if (payload_ir.is_null) {
-            const emitted = emitValue({
-                emit,
-                cursor,
-                payload: null
-            })
+            const emitted = emitValue({ emit, cursor, payload: null })
 
             return {
                 emit: emitted.emit,
@@ -81,15 +74,8 @@ export default function (in: Input): Output {
         return {
             emit,
             dispatch: {
-                pending: PendingState.TaggedUnion({
-                    value: cursor
-                }),
-                work: {
-                    expression: {
-                        id: payload_ir,
-                        layout: false
-                    }
-                },
+                pending: PendingState.TaggedUnion({ value: cursor }),
+                work: { expression: { id: payload_ir, layout: false } },
                 uses_context: false,
                 uses_io: false
             }
@@ -155,12 +141,7 @@ export default function (in: Input): Output {
                     arm_results: []
                 }
             }),
-            work: {
-                expression: {
-                    id: subject_ir,
-                    layout: false
-                }
-            },
+            work: { expression: { id: subject_ir, layout: false } },
             uses_context: false,
             uses_io: false
         }

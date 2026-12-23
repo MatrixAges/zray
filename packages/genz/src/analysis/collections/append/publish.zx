@@ -24,18 +24,11 @@ export default function (in: Input): Output {
             value: root,
             owned: false
         }),
-        _ => ({
-            context,
-            fields,
-            root: source.selected ? reserved : root
-        })
+        _ => ({ context, fields, root: source.selected ? reserved : root })
     }
 
     const appended = block({
-        state: {
-            context: wrapped.context,
-            body
-        },
+        state: { context: wrapped.context, body },
         value: wrapped.root
     })
 
@@ -47,10 +40,7 @@ export default function (in: Input): Output {
     })
 
     if (source.append_index) {
-        const u32_type = primitive({
-            state: value.state,
-            value: Primitive.U32
-        })
+        const u32_type = primitive({ state: value.state, value: Primitive.U32 })
 
         const casted = builtin({
             state: u32_type.state,
@@ -61,25 +51,16 @@ export default function (in: Input): Output {
         const typed_index = builtin({
             state: casted.state,
             name: Builtin.As,
-            arguments: [
-                u32_type.id,
-                casted.id
-            ]
+            arguments: [u32_type.id, casted.id]
         })
 
         const result = tuple({
             state: typed_index.state,
-            values: [
-                value.id,
-                typed_index.id
-            ]
+            values: [value.id, typed_index.id]
         })
 
         return {
-            state: {
-                context: result.state,
-                body: outer
-            },
+            state: { context: result.state, body: outer },
             fields: wrapped.fields,
             root: result.id,
             serial: result.state.serial,
@@ -88,19 +69,10 @@ export default function (in: Input): Output {
         }
     }
 
-    const result = tuple({
-        state: value.state,
-        values: [
-            value.id,
-            source.unit
-        ]
-    })
+    const result = tuple({ state: value.state, values: [value.id, source.unit] })
 
     return {
-        state: {
-            context: result.state,
-            body: outer
-        },
+        state: { context: result.state, body: outer },
         fields: wrapped.fields,
         root: result.id,
         serial: result.state.serial,

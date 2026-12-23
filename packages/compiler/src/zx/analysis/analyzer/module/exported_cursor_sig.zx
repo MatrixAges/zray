@@ -16,10 +16,7 @@ import type { Prepared } from "../model"
 import type { Analysis } from "./model"
 import type { ResolvedSignature } from "./privates"
 
-export type Input = {
-    module: ModuleInput,
-    analysis: Analysis
-}
+export type Input = { module: ModuleInput, analysis: Analysis }
 
 export type Output = {
     state: Prepared,
@@ -47,7 +44,10 @@ export default function (in: Input): Output {
     const returned = match {
         count >= 2 => annotation({
             state: analysis.state,
-            reference: {enumeration: false, index: tree.extra_data[node.head + 1]}
+            reference: {
+                enumeration: false,
+                index: tree.extra_data[node.head + 1]
+            }
         }),
         _ => {state: analysis.state, id: scalar_void}
     }
@@ -55,7 +55,10 @@ export default function (in: Input): Output {
     const reply = match {
         count == 3 && returned.state.diagnostic.message.is_empty => annotation({
             state: returned.state,
-            reference: {enumeration: false, index: tree.extra_data[node.head + 2]}
+            reference: {
+                enumeration: false,
+                index: tree.extra_data[node.head + 2]
+            }
         }),
         _ => {state: returned.state, id: scalar_void}
     }

@@ -11,10 +11,7 @@ export type Input = {
     windows: bool
 }
 
-export type Owner = {
-    index: u64,
-    root: string
-}
+export type Owner = { index: u64, root: string }
 
 export type Output = Owner?
 
@@ -28,11 +25,7 @@ export default function (in: Input): Output {
         _ => in.roots.length
     }
 
-    return loop({
-        row: 0,
-        index,
-        root: ""
-    }, {
+    return loop({ row: 0, index, root: "" }, {
         while: state => state.row < count,
         next: state => {
             const root = match {
@@ -42,11 +35,7 @@ export default function (in: Input): Output {
             }
             const preferred = state.index.is_null || root.length > state.root.length
 
-            if (preferred && contains({
-                path,
-                root,
-                windows: in.windows
-            })) {
+            if (preferred && contains({ path, root, windows: in.windows })) {
                 state.index = state.row
                 state.root = root
             }
@@ -57,10 +46,7 @@ export default function (in: Input): Output {
             const row = state.index
 
             return match {
-                row.is_not_null => {
-                    index: row,
-                    root: state.root
-                },
+                row.is_not_null => { index: row, root: state.root },
                 _ => null
             }
         }

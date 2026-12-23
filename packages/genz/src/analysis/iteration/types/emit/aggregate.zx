@@ -26,10 +26,7 @@ export default function (in: Input): Output {
     const type_id = plan.types[in.index]
     const names: u64 = in.source.types.first[type_id]
 
-    const fields = loop({
-        values: in.fields,
-        index: 0
-    }, {
+    const fields = loop({ values: in.fields, index: 0 }, {
         while: state => state.index < values.length,
         next: state => {
             state.values = appendField({
@@ -46,10 +43,7 @@ export default function (in: Input): Output {
     })
 
     return form({
-        state: {
-            ...in,
-            fields
-        },
+        state: { ...in, fields },
         kind: ExpressionsKind.StructType,
         value: 0,
         children: [],

@@ -33,10 +33,7 @@ export default function (in: Input): Output {
     const req_method = method({
         state: in.context,
         target: in.symbols.request,
-        path: [
-            method_name,
-            name_name
-        ],
+        path: [method_name, name_name],
         arguments: []
     })
 
@@ -67,11 +64,7 @@ export default function (in: Input): Output {
     const scope_init = method({
         state: standard.state,
         target: standard.id,
-        path: [
-            request_context_name,
-            scope_type_name,
-            init_borrowed_name
-        ],
+        path: [request_context_name, scope_type_name, init_borrowed_name],
         arguments: [
             in.symbols.io,
             req_method.id,
@@ -103,9 +96,5 @@ export default function (in: Input): Output {
         mutable: false
     })
 
-    return {
-        ...in,
-        context: io_call.state,
-        statements: with_io
-    }
+    return { ...in, context: io_call.state, statements: with_io }
 }

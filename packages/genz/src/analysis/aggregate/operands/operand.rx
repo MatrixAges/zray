@@ -6,19 +6,12 @@
     <If on={$in.operand.is_not_null && $in.prior.is_not_null}>
         <Call
             fn="next_operand"
-            in={[
-                $in.cursor,
-                $in.operand,
-                $in.prior
-            ]}
+            in={[$in.cursor, $in.operand, $in.prior]}
         />
 
         <Call
             module="request"
-            in={{
-                emit: $in.emit,
-                cursor: $ctx.next_operand
-            }}
+            in={{ emit: $in.emit, cursor: $ctx.next_operand }}
         />
 
         <Return value={$ctx.request} />
@@ -27,11 +20,7 @@
     <If on={$in.prepared.is_not_null && $in.value.is_not_null}>
         <Call
             fn="evaluate_operand"
-            in={[
-                $in.emit,
-                $in.prepared,
-                $in.value
-            ]}
+            in={[$in.emit, $in.prepared, $in.value]}
         />
 
         <If on={$in.cursor.observe}>
@@ -46,27 +35,18 @@
 
         <Call
             fn="next_operand"
-            in={[
-                $in.cursor,
-                $ctx.evaluate_operand.operand,
-                0
-            ]}
+            in={[$in.cursor, $ctx.evaluate_operand.operand, 0]}
         />
 
         <Call
             module="request"
-            in={{
-                emit: $ctx.evaluate_operand.emit,
-                cursor: $ctx.next_operand
-            }}
+            in={{ emit: $ctx.evaluate_operand.emit, cursor: $ctx.next_operand }}
         />
 
         <Return value={$ctx.request} />
     </If>
 
     <Return
-        value={{
-            emit: $in.emit
-        }}
+        value={{ emit: $in.emit }}
     />
 </Module>

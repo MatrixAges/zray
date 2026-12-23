@@ -25,11 +25,7 @@ export default function (in: Input): Output {
     }, {
         while: s => s.i < source.length,
         next: s => {
-            const token = lexeme({
-                source,
-                start: s.i,
-                zx: true
-            })
+            const token = lexeme({ source, start: s.i, zx: true })
 
             const name = token.name
 
@@ -82,14 +78,14 @@ export default function (in: Input): Output {
         return: s => s
     })
 
-    const visible = scan.declarations.filter(item =>
-        !scan.has_default || !implicitType(item)
+    const visible = scan.declarations.filter(
+        item =>
+            !scan.has_default || !implicitType(item)
     ).value
 
-    return visible.map(item => ({
-        ...item,
-        self_used: scan.counts.get(item.name).or_zero > 1
-    })).value
+    return visible.map(
+        item => ({ ...item, self_used: scan.counts.get(item.name).or_zero > 1 })
+    ).value
 }
 
 function implicitType(item: Declaration): bool {

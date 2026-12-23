@@ -23,10 +23,7 @@ export default function (in: Input): Output {
 
     const empty_size: u64 = 0
 
-    const size = loop({
-        row: 0,
-        total: empty_size
-    }, {
+    const size = loop({ row: 0, total: empty_size }, {
         while: state => state.row < chunks.length,
         next: state => {
             const count = chunks[state.row].length
@@ -39,8 +36,5 @@ export default function (in: Input): Output {
         return: state => state.total
     })
 
-    return {
-        chunks,
-        size
-    }
+    return { chunks, size }
 }

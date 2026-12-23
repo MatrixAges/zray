@@ -2,25 +2,13 @@ import type { Context, UpdateRequest } from "../../object_closure"
 import type { Spread } from "../model"
 import type { Request as Sources, Step } from "../sources"
 
-export type Request = {
-    scan: Sources.Omit("first", "keys"),
-    readiness: Context
-}
+export type Request = { scan: Sources.Omit("first", "keys"), readiness: Context }
 
-export type Cursor = Step & {
-    request: Request,
-    spreads: Spread[]
-}
+export type Cursor = Step & { request: Request, spreads: Spread[] }
 
-export type Result = {
-    keys: string[],
-    spreads: Spread[]
-}
+export type Result = { keys: string[], spreads: Spread[] }
 
-export type ReadinessInput = {
-    cursor: Cursor,
-    reply_ready?: bool
-}
+export type ReadinessInput = { cursor: Cursor, reply_ready?: bool }
 
 export type ReadinessResult = {
     done: bool,
@@ -29,17 +17,9 @@ export type ReadinessResult = {
     reject_message?: string
 }
 
-export type StepState = {
-    row: u64,
-    keys: string[],
-    spreads: Spread[]
-}
+export type StepState = { row: u64, keys: string[], spreads: Spread[] }
 
-export type StepInput = {
-    request: Request,
-    state: StepState,
-    reply_ready?: bool
-}
+export type StepInput = { request: Request, state: StepState, reply_ready?: bool }
 
 export type StepOutcome = {
     done: bool,
@@ -51,7 +31,4 @@ export type StepOutcome = {
     result: Result
 }
 
-export type LoopState = StepOutcome & {
-    request: Request,
-    reply_ready?: bool
-}
+export type LoopState = StepOutcome & { request: Request, reply_ready?: bool }

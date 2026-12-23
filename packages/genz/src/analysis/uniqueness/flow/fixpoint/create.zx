@@ -20,10 +20,7 @@ export default function (in: Input): Output {
         fill: false
     })
 
-    const storage = allocate({
-        first: counts.first,
-        count: expressions.length
-    })
+    const storage = allocate({ first: counts.first, count: expressions.length })
 
     const graph = edges({
         ...storage,
@@ -35,10 +32,7 @@ export default function (in: Input): Output {
     return {
         ...graph,
         indices,
-        queued: retention({
-            expressions,
-            queued
-        }),
+        queued: retention({ expressions, queued }),
         count
     }
 }

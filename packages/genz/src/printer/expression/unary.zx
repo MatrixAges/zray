@@ -76,23 +76,13 @@ export default function (in: Input): Output {
 
     const opening: Frame[] = match {
         prefix == Token.Empty => [],
-        _ => [{
-            ...frame,
-            token: prefix
-        }]
+        _ => [{ ...frame, token: prefix }]
     }
 
-    const operand = opening.push({
-        ...frame,
-        action: Action.Expression,
-        id: child
-    }).value
+    const operand = opening.push({ ...frame, action: Action.Expression, id: child }).value
 
     return match {
         suffix == Token.Empty => operand,
-        _ => operand.push({
-            ...frame,
-            token: suffix
-        }).value
+        _ => operand.push({ ...frame, token: suffix }).value
     }
 }

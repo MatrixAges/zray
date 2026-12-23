@@ -10,10 +10,7 @@ export type Output = u64
 export default function (in: Input): Output {
     const [origin, label] = in
 
-    const owner = bytes.hashSeeded(
-        integers.hash(origin.kind),
-        origin.owner.bytes
-    )
+    const owner = bytes.hashSeeded(integers.hash(origin.kind), origin.owner.bytes)
 
     const member = bytes.hashSeeded(owner, origin.member.bytes)
 

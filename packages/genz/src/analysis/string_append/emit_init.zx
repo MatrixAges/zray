@@ -35,20 +35,9 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const buf_ident = identifier({
-        state: in.state,
-        name: in.buf_name
-    })
-
-    const init_ident = identifier({
-        state: buf_ident.state,
-        name: in.init_name
-    })
-
-    const u8_prim = primitive({
-        state: init_ident.state,
-        value: ExpressionsPrimitive.U8
-    })
+    const buf_ident = identifier({ state: in.state, name: in.buf_name })
+    const init_ident = identifier({ state: buf_ident.state, name: in.init_name })
+    const u8_prim = primitive({ state: init_ident.state, value: ExpressionsPrimitive.U8 })
 
     const slice_ctor_ref = runtimeRef({
         state: u8_prim.state,
@@ -63,10 +52,7 @@ export default function (in: Input): Output {
         fallible: false
     })
 
-    const state_ident = identifier({
-        state: slice_ctor.state,
-        name: in.state_name.bytes
-    })
+    const state_ident = identifier({ state: slice_ctor.state, name: in.state_name.bytes })
 
     const state_field = field({
         state: state_ident.state,
@@ -74,19 +60,13 @@ export default function (in: Input): Output {
         name: in.field_name.bytes
     })
 
-    const zero = integer({
-        state: state_field.state,
-        value: 0
-    })
+    const zero = integer({ state: state_field.state, value: 0 })
 
     const seeded = method({
         state: zero.state,
         target: slice_ctor.id,
         path: ["fromSlice"],
-        arguments: [
-            state_field.id,
-            zero.id
-        ]
+        arguments: [state_field.id, zero.id]
     })
 
     const yes_assign_buf = assignment({
@@ -95,10 +75,7 @@ export default function (in: Input): Output {
         value: seeded.id
     })
 
-    const true_lit = boolean({
-        state: yes_assign_buf,
-        value: true
-    })
+    const true_lit = boolean({ state: yes_assign_buf, value: true })
 
     const yes_assign_init = assignment({
         state: true_lit.state,

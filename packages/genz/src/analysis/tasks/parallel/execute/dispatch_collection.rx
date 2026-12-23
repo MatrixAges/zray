@@ -5,10 +5,7 @@
 
     <Call
         fn="model.header"
-        in={{
-            ...$in.expressions.pick("kinds", "types"),
-            id: $in.id
-        }}
+        in={{ ...$in.expressions.pick("kinds", "types"), id: $in.id }}
     />
 
     <If
@@ -17,27 +14,17 @@
     >
         <Call
             fn="string_append/find_match"
-            in={{
-                loops: $in.string_append_loops,
-                types: $in.types,
-                id: $in.id
-            }}
+            in={{ loops: $in.string_append_loops, types: $in.types, id: $in.id }}
         />
 
         <If on={$ctx.find_match.is_not_null}>
             <Call
                 module="string_append/run"
-                in={{
-                    eval: $in.omit("resume"),
-                    cursor: $ctx.find_match.cursor
-                }}
+                in={{ eval: $in.omit("resume"), cursor: $ctx.find_match.cursor }}
             />
 
             <Return
-                value={{
-                    ...$ctx.run,
-                    used_string_append: $ctx.find_match.depth
-                }}
+                value={{ ...$ctx.run, used_string_append: $ctx.find_match.depth }}
             />
         </If>
     </If>
@@ -65,11 +52,7 @@
                 module="map/run"
                 in={{
                     eval: $in.omit("resume"),
-                    cursor: {
-                        ...$ctx.check,
-                        pos: 0,
-                        lowered: []
-                    }
+                    cursor: { ...$ctx.check, pos: 0, lowered: [] }
                 }}
             />
 
@@ -116,19 +99,13 @@
 
         <Call
             fn="@/analysis/collections/workflow/dispatch"
-            in={{
-                outcome: $ctx.lower,
-                comparisons: $in.comparisons
-            }}
+            in={{ outcome: $ctx.lower, comparisons: $in.comparisons }}
         />
 
         <If on={!$in.collection_removed.or_false}>
             <Call
                 fn="with_scratch"
-                in={[
-                    $ctx.dispatch,
-                    $in.scratch
-                ]}
+                in={[$ctx.dispatch, $in.scratch]}
             />
 
             <Return value={$ctx.with_scratch} />

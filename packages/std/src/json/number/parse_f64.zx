@@ -7,10 +7,7 @@ import scanExponent from "./scan_number"
 
 import type { Input, Output as Exponent } from "./scan_number"
 
-export type Output = {
-    value: f64,
-    next: u64
-}
+export type Output = { value: f64, next: u64 }
 
 export default function parseF64(in: Input): Output {
     const raw = in.raw
@@ -91,11 +88,7 @@ export default function parseF64(in: Input): Output {
     const scientific = marker == 69 || marker == 101
 
     const exp: Exponent = match {
-        scientific => scanExponent({
-            raw,
-            start: digits.pos +% 1,
-            limit
-        }),
+        scientific => scanExponent({ raw, start: digits.pos +% 1, limit }),
         _ => { next: digits.pos, power: 342, underflow: false }
     }
 
@@ -121,10 +114,7 @@ export default function parseF64(in: Input): Output {
     const direct = integer && length <= 19 && n.is_not_zero
 
     if (direct) {
-        return {
-            value: negative ? -n.to_f64 : n.to_f64,
-            next
-        }
+        return { value: negative ? -n.to_f64 : n.to_f64, next }
     }
 
     const long = length > 19

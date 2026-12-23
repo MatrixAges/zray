@@ -5,28 +5,11 @@ import type { Output as Input } from "../../dispatch"
 
 export default function (in: Input): Output {
     return {
-        expressions: {
-            ...expressions(in.context),
-            ...in.extra
-        },
-        statements: {
-            ...emptyStatements({}),
-            ...in.statements,
-            ...in.variables
-        },
-        fields: {
-            ...in.fields,
-            alignment: []
-        },
-        declarations: {
-            ...emptyDeclarations({}),
-            ...in.declarations
-        },
-        arms: {
-            value: [],
-            capture: [],
-            result: []
-        },
+        expressions: { ...expressions(in.context), ...in.extra },
+        statements: { ...emptyStatements({}), ...in.statements, ...in.variables },
+        fields: { ...in.fields, alignment: [] },
+        declarations: { ...emptyDeclarations({}), ...in.declarations },
+        arms: { value: [], capture: [], result: [] },
         first: in.root,
         count: 1
     }

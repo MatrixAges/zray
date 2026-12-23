@@ -12,10 +12,7 @@ export default function (in: Input): Output {
     const raw_lines = strings.lines(in)
     const empty: Decl[] = []
 
-    return loop({
-        index: 0,
-        decls: empty
-    }, {
+    return loop({ index: 0, decls: empty }, {
         while: s => s.index < raw_lines.length,
         next: s => {
             const parsed = parseDecl(raw_lines[s.index])

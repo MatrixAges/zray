@@ -41,11 +41,7 @@ export default function (in: Input): Output {
         ownership: Ownership.Copy
     })
 
-    const metadata = {
-        type_id: tuple_type,
-        span_start: in.frame.d,
-        span_end: in.frame.e
-    }
+    const metadata = { type_id: tuple_type, span_start: in.frame.d, span_end: in.frame.e }
 
     const reference = value({
         table: state.tables.expressions,
@@ -104,19 +100,14 @@ export default function (in: Input): Output {
                     tuple: true
                 })
                 const counted = cost({
-                    state: {
-                        ...current.state,
-                        tables.expressions: field.table
-                    },
+                    state: { ...current.state, tables.expressions: field.table },
                     id: field.id
                 })
 
                 const bound = bind({
                     state: counted,
                     symbol:
-                        integers.narrow(
-                            target + current.offset
-                        ),
+                        integers.narrow(target + current.offset),
                     value: field.id,
                     result: integers.narrow(current.result),
                     type_id: integers.narrow(current.frame.c),

@@ -3,15 +3,9 @@ import { initial, run } from "../../semantic/resolving"
 import type { Reference } from "../../semantic/resolving/source"
 import type { Prepared } from "../model"
 
-export type Input = {
-    state: Prepared,
-    reference: Reference
-}
+export type Input = { state: Prepared, reference: Reference }
 
-export type Output = {
-    state: Prepared,
-    id: u32
-}
+export type Output = { state: Prepared, id: u32 }
 
 export default function (in: Input): Output {
     const prepared = initial({
@@ -21,11 +15,7 @@ export default function (in: Input): Output {
         cache: in.state.types.cache,
         initialize: false,
         named: false,
-        name: {
-            text: "",
-            start: 0,
-            end: 0
-        },
+        name: { text: "", start: 0, end: 0 },
         reference: in.reference
     })
 

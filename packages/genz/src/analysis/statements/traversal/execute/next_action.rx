@@ -66,10 +66,7 @@
         <Call
             module="resume_scope"
             in={{
-                cursor: {
-                    ...$in.walk.omit("symbols"),
-                    symbols: $ctx.enter.symbols
-                },
+                cursor: { ...$in.walk.omit("symbols"), symbols: $ctx.enter.symbols },
                 stack: {
                     keys: $ctx.enter.symbols.stack_keys,
                     buckets: $ctx.enter.symbols.stack_buckets,
@@ -80,13 +77,7 @@
         />
 
         <Return
-            value={{
-                emit: $in.emit,
-                walk: {
-                    ...$ctx.resume_scope,
-                    waiting: false
-                }
-            }}
+            value={{ emit: $in.emit, walk: { ...$ctx.resume_scope, waiting: false } }}
         />
     </If>
 
@@ -94,10 +85,7 @@
 
     <Call
         module="step"
-        in={{
-            emit: $in.emit,
-            step: $ctx.action_input
-        }}
+        in={{ emit: $in.emit, step: $ctx.action_input }}
     />
 
     <If on={$ctx.step.work.is_not_null}>
@@ -108,9 +96,7 @@
                     ...$in.walk.omit("state"),
                     state: $ctx.step.state,
                     waiting: true,
-                    pause: Execution.SchedulePause.Work({
-                        expression: $ctx.step.work
-                    }),
+                    pause: Execution.SchedulePause.Work({ expression: $ctx.step.work }),
                     pending_action: $ctx.step.pending_action,
                     operand: null
                 }
@@ -130,10 +116,7 @@
         <Call
             fn="advance"
             in={[
-                {
-                    ...$in.walk.omit("state", "symbols"),
-                    symbols: $ctx.close
-                },
+                { ...$in.walk.omit("state", "symbols"), symbols: $ctx.close },
                 $ctx.step.state,
                 $ctx.step.child,
                 $ctx.step.ok
@@ -141,10 +124,7 @@
         />
 
         <Return
-            value={{
-                emit: $ctx.step.emit,
-                walk: $ctx.advance
-            }}
+            value={{ emit: $ctx.step.emit, walk: $ctx.advance }}
         />
     </If>
 
@@ -172,9 +152,6 @@
     </If>
 
     <Return
-        value={{
-            emit: $ctx.step.emit,
-            walk: $ctx.advance
-        }}
+        value={{ emit: $ctx.step.emit, walk: $ctx.advance }}
     />
 </Module>

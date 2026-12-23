@@ -51,24 +51,19 @@ export default function (in: Input): Output {
     const empty_refs: u64[] = []
 
     const init_scan = {
-        work: [
-            {
-                kind: WorkKind.Expr,
-                index: arg_idx,
-                is_default_top: false,
-                in_lambda: false,
-                mark: 0
-            }
-        ],
+        work: [{
+            kind: WorkKind.Expr,
+            index: arg_idx,
+            is_default_top: false,
+            in_lambda: false,
+            mark: 0
+        }],
         shadows: empty_sh,
         refs: empty_refs,
         aborted: false
     }
 
-    const scan = loop({
-        iter: 0,
-        st: init_scan
-    }, {
+    const scan = loop({ iter: 0, st: init_scan }, {
         while: c => !c.st.aborted && c.st.work.is_not_empty,
         next: c => {
             c.st = stepUpdaterWork(c.st, {
@@ -111,31 +106,19 @@ function stepUpdaterWork(
     const [rest, item] = copy(st_in.work).pop()
 
     if (item.is_null) {
-        return {
-            ...st_in,
-            work: rest
-        }
+        return { ...st_in, work: rest }
     }
 
-    const st = {
-        ...st_in,
-        work: rest
-    }
+    const st = { ...st_in, work: rest }
 
     if (item.kind == WorkKind.PopShadows) {
-        return {
-            ...st,
-            shadows: copy(st.shadows).slice(0, item.mark)
-        }
+        return { ...st, shadows: copy(st.shadows).slice(0, item.mark) }
     }
 
     const node = req.expressions.nodes[item.index]
 
     if (node.kind == ExprKind.StateBlock || node.kind == ExprKind.Match) {
-        return {
-            ...st,
-            aborted: true
-        }
+        return { ...st, aborted: true }
     }
 
     if (node.kind == ExprKind.Identifier) {
@@ -146,17 +129,11 @@ function stepUpdaterWork(
         }
 
         if (req.forbidden.includes(ident)) {
-            return {
-                ...st,
-                aborted: true
-            }
+            return { ...st, aborted: true }
         }
 
         if (ident == req.target_name) {
-            return {
-                ...st,
-                refs: copy(st.refs).push(item.index).value
-            }
+            return { ...st, refs: copy(st.refs).push(item.index).value }
         }
 
         return st
@@ -191,10 +168,7 @@ function stepUpdaterWork(
 function collectForbidden(analyzed: Analyzed, active_hook: u64): string[] {
     const empty_s: string[] = []
 
-    const from_hooks = loop({
-        pos: 0,
-        out: empty_s
-    }, {
+    const from_hooks = loop({ pos: 0, out: empty_s }, {
         while: c => c.pos < analyzed.hooks.length,
         next: c => {
             const h = analyzed.hooks[c.pos]
@@ -211,10 +185,7 @@ function collectForbidden(analyzed: Analyzed, active_hook: u64): string[] {
         return: c => c.out
     })
 
-    return loop({
-        pos: 0,
-        out: from_hooks
-    }, {
+    return loop({ pos: 0, out: from_hooks }, {
         while: c => c.pos < analyzed.selector_hooks.length,
         next: c => {
             c.out = c.out.push(analyzed.selector_hooks[c.pos].value_name).value
@@ -230,10 +201,7 @@ function appendParams(req: {
     node: ExprNode,
     shadows: string[]
 }): string[] {
-    return loop({
-        pos: 0,
-        out: copy(req.shadows)
-    }, {
+    return loop({ pos: 0, out: copy(req.shadows) }, {
         while: c => c.pos < req.node.count,
         next: c => {
             const p_idx: u64 = req.expressions.extra_data[req.node.head + c.pos]

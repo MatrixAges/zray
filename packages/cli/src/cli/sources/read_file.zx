@@ -2,24 +2,16 @@ import fs from "std:fs"
 
 export type Input = [string, u64]
 
-export type Output = {
-    bytes?: u8[],
-    error_name: string
-}
+export type Output = { bytes?: u8[], error_name: string }
 
 export default function (in: Input): Output {
     const [path, limit] = in
 
     if (limit.is_zero) {
-        return {
-            error_name: "StreamTooLong"
-        }
+        return { error_name: "StreamTooLong" }
     }
 
-    const [failure, content] = try fs.readFile({
-        path,
-        max_bytes: limit - 1
-    })
+    const [failure, content] = try fs.readFile({ path, max_bytes: limit - 1 })
 
     if (failure.is_not_null) {
         const name = match failure {
@@ -59,13 +51,8 @@ export default function (in: Input): Output {
             _ => "Unexpected"
         }
 
-        return {
-            error_name: name
-        }
+        return { error_name: name }
     }
 
-    return {
-        bytes: content,
-        error_name: ""
-    }
+    return { bytes: content, error_name: "" }
 }

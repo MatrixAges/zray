@@ -6,19 +6,12 @@
 
     <Call
         fn="../conversion/prepare/facts"
-        in={{
-            state: $in.state,
-            type_id: $in.list,
-            mode: Conversion.Mode.Value
-        }}
+        in={{ state: $in.state, type_id: $in.list, mode: Conversion.Mode.Value }}
     />
 
     <Call
         fn="query"
-        in={{
-            source: $ctx.facts,
-            ...$in.pick("operation", "active", "used")
-        }}
+        in={{ source: $ctx.facts, ...$in.pick("operation", "active", "used") }}
     />
 
     <If on={$ctx.query.discard || $ctx.query.passthrough}>
@@ -38,11 +31,7 @@
 
     <Call
         module="prepare_conversion"
-        in={{
-            state: $in.state,
-            choice: $ctx.query,
-            value: $in.value
-        }}
+        in={{ state: $in.state, choice: $ctx.query, value: $in.value }}
     />
 
     <Call
@@ -59,19 +48,13 @@
 
     <Call
         fn="../conversion/emit/publish_ast"
-        in={{
-            state: $ctx.prepare_input.state,
-            output: $ctx.build.result
-        }}
+        in={{ state: $ctx.prepare_input.state, output: $ctx.build.result }}
     />
 
     <If on={$ctx.query.capture}>
         <Call
             fn="retain_name"
-            in={{
-                state: $ctx.publish_ast.state,
-                text: $ctx.build.name
-            }}
+            in={{ state: $ctx.publish_ast.state, text: $ctx.build.name }}
         />
 
         <Call

@@ -3,10 +3,7 @@ import { Kind } from "core/type_table/model"
 
 import type { Table } from "core/type_table/model"
 
-export type Input = {
-    types: Table,
-    type_id: u32
-}
+export type Input = { types: Table, type_id: u32 }
 
 export type Output = u64?
 
@@ -60,11 +57,7 @@ export default function (in: Input): Output {
                         const count: u64 = in.types.second[cur_idx]
                         const base: u64 = in.types.first[cur_idx]
 
-                        const pushed = loop({
-                            ids: s.ids,
-                            depths: s.depths,
-                            k: zero
-                        }, {
+                        const pushed = loop({ ids: s.ids, depths: s.depths, k: zero }, {
                             while: p => p.k < count,
                             next: p => {
                                 const pos = base + p.k

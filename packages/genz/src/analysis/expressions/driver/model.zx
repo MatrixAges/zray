@@ -73,9 +73,7 @@ export type CallMode = {
     op?: CallOperation
 }
 
-export type MaterializeMode = {
-    evaluation?: u32[]
-}
+export type MaterializeMode = { evaluation?: u32[] }
 
 export type CompactEvalMode = {
     collection_layout?: u32,
@@ -214,11 +212,7 @@ export type PoppedRegular = {
 
 export type CompactBufferedFrame = BufferedFrame.Omit("guard", "work")
 
-export type FrameEntry = {
-    kind: FrameKind,
-    id: u32,
-    flags: u32
-}
+export type FrameEntry = { kind: FrameKind, id: u32, flags: u32 }
 
 export type FrameStack = {
     entries: FrameEntry[],
@@ -236,16 +230,9 @@ export type FrameStack = {
     transforms: TransformInput[]
 }
 
-export type StartRegularAction = {
-    id: u32,
-    mode?: CompactEvalMode,
-    has_transform: bool
-}
+export type StartRegularAction = { id: u32, mode?: CompactEvalMode, has_transform: bool }
 
-export type StartBufferedAction = {
-    id: u32,
-    probe: Probe
-}
+export type StartBufferedAction = { id: u32, probe: Probe }
 
 export type ResumeBufferedAction = {
     receipt?: u32,
@@ -255,31 +242,15 @@ export type ResumeBufferedAction = {
     call_result?: u32
 }
 
-export type StartExprAction = {
-    id: u32,
-    probe?: Probe
-}
+export type StartExprAction = { id: u32, probe?: Probe }
 
-export type StartValueModeAction = {
-    id: u32,
-    value_mode: ValueMode
-}
+export type StartValueModeAction = { id: u32, value_mode: ValueMode }
 
-export type StartConsumeAction = {
-    id: u32,
-    consumer?: LoopConsumer
-}
+export type StartConsumeAction = { id: u32, consumer?: LoopConsumer }
 
-export type ResumeConsumerAction = {
-    root?: u32,
-    simd_receipt?: u32
-}
+export type ResumeConsumerAction = { root?: u32, simd_receipt?: u32 }
 
-export type StartPointerAction = {
-    function_id: u32,
-    argument: u32,
-    bind?: u8[]
-}
+export type StartPointerAction = { function_id: u32, argument: u32, bind?: u8[] }
 
 export enum NextAction {
     Done,

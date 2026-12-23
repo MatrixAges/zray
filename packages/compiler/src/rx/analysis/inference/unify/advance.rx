@@ -9,11 +9,7 @@
             <Return
                 value={{
                     running: false,
-                    outcome: {
-                        done: true,
-                        length: 0,
-                        additions: []
-                    }
+                    outcome: { done: true, length: 0, additions: [] }
                 }}
             />
         </If>
@@ -104,10 +100,7 @@
             <Call fn="pop_cursor" in={$in.cursor} />
 
             <Return
-                value={{
-                    running: true,
-                    cursor: $ctx.pop_cursor.cursor
-                }}
+                value={{ running: true, cursor: $ctx.pop_cursor.cursor }}
             />
         </If>
 
@@ -144,24 +137,13 @@
 
         <Call
             module="child"
-            in={{
-                cursor: $in.cursor,
-                scan: $ctx.scan,
-                right: $ctx.scan.right
-            }}
+            in={{ cursor: $in.cursor, scan: $ctx.scan, right: $ctx.scan.right }}
         />
 
         <Return value={$ctx.child} />
     </If>
 
     <Return
-        value={{
-            running: false,
-            outcome: {
-                done: true,
-                length: 0,
-                additions: []
-            }
-        }}
+        value={{ running: false, outcome: { done: true, length: 0, additions: [] } }}
     />
 </Module>

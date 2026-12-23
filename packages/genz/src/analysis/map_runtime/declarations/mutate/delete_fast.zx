@@ -15,26 +15,16 @@ import { branchStmt, stmtPos, whileLoop } from "../ast"
 import type { State } from "../model"
 import type { DeleteIds } from "./delete_prep"
 
-export type Input = {
-    ids: DeleteIds,
-    state: State
-}
+export type Input = { ids: DeleteIds, state: State }
 
-export type Output = {
-    state: State,
-    one_start: u32,
-    one_count: u32
-}
+export type Output = { state: State, one_start: u32, one_count: u32 }
 
 export default function (in: Input): Output {
     const { ids } = in
     const { env } = ids
     const { symbols } = env.state
 
-    const zi_id = identifier({
-        state: in.state.context,
-        name: "zi"
-    })
+    const zi_id = identifier({ state: in.state.context, name: "zi" })
 
     const ctrl_zi = subscript({
         state: zi_id.state,
@@ -49,10 +39,7 @@ export default function (in: Input): Output {
         right: symbols.one
     })
 
-    const zloop_start = stmtPos({
-        ...in.state,
-        context: zi_inc.state
-    })
+    const zloop_start = stmtPos({ ...in.state, context: zi_inc.state })
 
     const z1 = assignment({
         state: zi_inc.state,
@@ -60,17 +47,10 @@ export default function (in: Input): Output {
         value: symbols.zero
     })
 
-    const z2 = assignment({
-        state: z1,
-        target: zi_id.id,
-        value: zi_inc.id
-    })
+    const z2 = assignment({ state: z1, target: zi_id.id, value: zi_inc.id })
 
     const zloop_count =
-        stmtPos({
-            ...in.state,
-            context: z2
-        }) - zloop_start
+        stmtPos({ ...in.state, context: z2 }) - zloop_start
 
     const zi_le_mask = binary({
         state: z2,
@@ -79,24 +59,14 @@ export default function (in: Input): Output {
         right: env.self_mask
     })
 
-    const res_len = field({
-        state: zi_le_mask.state,
-        target: env.res_id,
-        name: "len"
-    })
+    const res_len = field({ state: zi_le_mask.state, target: env.res_id, name: "len" })
 
     const one_excl_ret = tuple({
         state: res_len.state,
-        values: [
-            env.res_id,
-            ids.prev_id
-        ]
+        values: [env.res_id, ids.prev_id]
     })
 
-    const one_excl_start = stmtPos({
-        ...in.state,
-        context: one_excl_ret.state
-    })
+    const one_excl_start = stmtPos({ ...in.state, context: one_excl_ret.state })
 
     const oe1 = variable({
         state: one_excl_ret.state,
@@ -106,56 +76,27 @@ export default function (in: Input): Output {
     })
 
     const oe2 = whileLoop({
-        state: {
-            ...in.state,
-            context: oe1
-        },
+        state: { ...in.state, context: oe1 },
         condition: zi_le_mask.id,
         body_start: zloop_start,
         body_count: zloop_count
     })
 
-    const oe3 = variable({
-        state: oe2.context,
-        name: "res",
-        value: symbols.self_id
-    })
+    const oe3 = variable({ state: oe2.context, name: "res", value: symbols.self_id })
 
-    const oe4 = assignment({
-        state: oe3,
-        target: res_len.id,
-        value: symbols.zero
-    })
+    const oe4 = assignment({ state: oe3, target: res_len.id, value: symbols.zero })
 
-    const oe5 = result({
-        state: oe4,
-        value: one_excl_ret.id
-    })
+    const oe5 = result({ state: oe4, value: one_excl_ret.id })
 
     const one_excl_count =
-        stmtPos({
-            ...oe2,
-            context: oe5
-        }) - one_excl_start
+        stmtPos({ ...oe2, context: oe5 }) - one_excl_start
 
-    const empty_prev = tuple({
-        state: oe5,
-        values: [
-            ids.empty_obj,
-            ids.prev_id
-        ]
-    })
+    const empty_prev = tuple({ state: oe5, values: [ids.empty_obj, ids.prev_id] })
 
-    const one_start = stmtPos({
-        ...oe2,
-        context: empty_prev.state
-    })
+    const one_start = stmtPos({ ...oe2, context: empty_prev.state })
 
     const o1 = branchStmt({
-        state: {
-            ...oe2,
-            context: empty_prev.state
-        },
+        state: { ...oe2, context: empty_prev.state },
         condition: ids.excl_cap,
         yes_start: one_excl_start,
         yes_count: one_excl_count,
@@ -163,20 +104,9 @@ export default function (in: Input): Output {
         no_count: 0
     })
 
-    const o2 = result({
-        state: o1.context,
-        value: empty_prev.id
-    })
+    const o2 = result({ state: o1.context, value: empty_prev.id })
 
-    const done: State = {
-        ...o1,
-        context: o2,
-        valid: o1.valid && o2.valid
-    }
+    const done: State = { ...o1, context: o2, valid: o1.valid && o2.valid }
 
-    return {
-        state: done,
-        one_start,
-        one_count: stmtPos(done) - one_start
-    }
+    return { state: done, one_start, one_count: stmtPos(done) - one_start }
 }

@@ -22,10 +22,7 @@
 
     <Call
         fn="pop_bindings"
-        in={{
-            bindings: $in.bindings,
-            target: $in.saved_bindings
-        }}
+        in={{ bindings: $in.bindings, target: $in.saved_bindings }}
     />
 
     <Call
@@ -42,10 +39,7 @@
             module="../store/bind"
             in={{
                 registered: $in.builder.stores,
-                source: {
-                    slots: $in.call.callee_stores,
-                    getters: null
-                },
+                source: { slots: $in.call.callee_stores, getters: null },
                 count: $in.call.callee_stores.paths.length,
                 getters: null
             }}
@@ -54,27 +48,17 @@
         <If on={!$ctx.bind.compatible}>
             <Return
                 value={{
-                    builder: {
-                        ...$in.builder.omit("stores"),
-                        stores: $ctx.bind.slots
-                    },
+                    builder: { ...$in.builder.omit("stores"), stores: $ctx.bind.slots },
                     bindings: $ctx.pop_bindings,
                     check_initializers: $ctx.record_initializer,
-                    ctrl: {
-                        reject: true,
-                        paused: false,
-                        mapping: []
-                    }
+                    ctrl: { reject: true, paused: false, mapping: [] }
                 }}
             />
         </If>
 
         <Call
             fn="with_stores"
-            in={{
-                builder: $in.builder.omit("stores"),
-                stores: $ctx.bind.slots
-            }}
+            in={{ builder: $in.builder.omit("stores"), stores: $ctx.bind.slots }}
         />
 
         <Call

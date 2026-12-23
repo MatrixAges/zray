@@ -10,10 +10,7 @@ import type { State as Input, State as Output } from "./model"
 export default function (in: Input): Output {
     const { symbols } = in
 
-    const allocate = identifier({
-        state: in.context,
-        name: allocate_name.bytes
-    })
+    const allocate = identifier({ state: in.context, name: allocate_name.bytes })
 
     const allocated = call({
         state: allocate.state,
@@ -33,10 +30,7 @@ export default function (in: Input): Output {
         state: {
             ...in,
             context: allocated.state,
-            statements: result({
-                state: in.statements,
-                value: allocated.id
-            })
+            statements: result({ state: in.statements, value: allocated.id })
         },
         method: Method.Reserve
     })

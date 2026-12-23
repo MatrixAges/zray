@@ -11,17 +11,10 @@ export type Output = u32[]
 export default function (in: Input): Output {
     const slots: u32[] = []
 
-    return loop({
-        slots,
-        cursor: in.index,
-        running: true
-    }, {
+    return loop({ slots, cursor: in.index, running: true }, {
         while: current => current.running && current.cursor < in.count,
         next: current => {
-            const node = value({
-                control: in.control,
-                row: in.first + current.cursor
-            })
+            const node = value({ control: in.control, row: in.first + current.cursor })
 
             if (node.is_null) {
                 current.running = false
@@ -40,10 +33,7 @@ export default function (in: Input): Output {
                         const first: u64 = in.values.lhs[row] + 2
                         const count: u64 = in.values.rhs[row]
 
-                        current.slots = loop({
-                            slots: current.slots,
-                            index: 0
-                        }, {
+                        current.slots = loop({ slots: current.slots, index: 0 }, {
                             while: selected => selected.index < count,
                             next: selected => {
                                 selected.slots = selectSlot({

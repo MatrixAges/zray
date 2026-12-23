@@ -10,99 +10,53 @@ import { enqueue_name, info_name, info_type, fail_name } from "./const"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const env = path({
-        state: in.tree.ast.context,
-        path: [env_name]
-    })
+    const env = path({ state: in.tree.ast.context, path: [env_name] })
 
-    const info = path({
-        state: env.state,
-        path: [info_name]
-    })
+    const info = path({ state: env.state, path: [info_name] })
 
     const nil = nullValue(info.state)
 
     const called = invoke({
-        state: {
-            ...in.tree,
-            ast.context: nil.state
-        },
+        state: { ...in.tree, ast.context: nil.state },
         path: [enqueue_name],
-        arguments: [
-            env.id,
-            info.id,
-            nil.id
-        ],
+        arguments: [env.id, info.id, nil.id],
         fallible: false
     })
 
-    const error = path({
-        state: called.state.ast.context,
-        path: [error_capture]
-    })
+    const error = path({ state: called.state.ast.context, path: [error_capture] })
 
     const failure = invoke({
-        state: {
-            ...called.state,
-            ast.context: error.state
-        },
-        path: [
-            napi_name,
-            fail_name
-        ],
-        arguments: [
-            env.id,
-            error.id
-        ],
+        state: { ...called.state, ast.context: error.state },
+        path: [napi_name, fail_name],
+        arguments: [env.id, error.id],
         fallible: false
     })
 
     const scope = open(failure.state.ast.statements)
 
-    const body = result({
-        state: scope.state,
-        value: failure.id
-    })
+    const body = result({ state: scope.state, value: failure.id })
 
     const handled = caught({
-        state: {
-            ...failure.state,
-            ast.statements: body
-        },
+        state: { ...failure.state, ast.statements: body },
         parent_tags: scope.parent_tags,
         parent_offsets: scope.parent_offsets,
         value: called.id,
         capture: error_capture.bytes
     })
 
-    const returned = result({
-        state: handled.state.ast.statements,
-        value: handled.id
-    })
+    const returned = result({ state: handled.state.ast.statements, value: handled.id })
 
     const environment_type = path({
         state: handled.state.ast.context,
-        path: [
-            api_name,
-            env_type
-        ]
+        path: [api_name, env_type]
     })
 
     const information_type = path({
         state: environment_type.state,
-        path: [
-            api_name,
-            info_type
-        ]
+        path: [api_name, info_type]
     })
 
-    const value = path({
-        state: information_type.state,
-        path: [
-            api_name,
-            value_type
-        ]
-    })
+    const value = path({ state: information_type.state, path: [api_name, value_type] })
 
     const convention = text({
         state: value.state,
@@ -118,22 +72,13 @@ export default function (in: Input): Output {
         },
         name: callback_name,
         parameters: [
-            {
-                name: env_name,
-                value: environment_type.id
-            },
-            {
-                name: info_name,
-                value: information_type.id
-            }
+            { name: env_name, value: environment_type.id },
+            { name: info_name, value: information_type.id }
         ],
         return_type: value.id,
         exported: true,
         convention: convention.id
     })
 
-    return {
-        ...in,
-        tree
-    }
+    return { ...in, tree }
 }

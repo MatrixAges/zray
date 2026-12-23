@@ -1,15 +1,9 @@
 import type { Cursor } from "./collect"
 import type { Change } from "./model"
 
-export type Input = {
-    cursor: Cursor,
-    change: Change
-}
+export type Input = { cursor: Cursor, change: Change }
 
-export type Output = {
-    cursor: Cursor,
-    values?: u32[]
-}
+export type Output = { cursor: Cursor, values?: u32[] }
 
 export default function (in: Input): Output {
     const { cursor, change } = in
@@ -20,13 +14,7 @@ export default function (in: Input): Output {
         const expr = receipt.expression
 
         if (change.extra_values.is_empty) {
-            return {
-                cursor: {
-                    ...cursor,
-                    receipt: null
-                },
-                values: [expr]
-            }
+            return { cursor: { ...cursor, receipt: null }, values: [expr] }
         }
 
         const next_values = copy(cursor.reuse_values).push(expr).value
@@ -34,11 +22,7 @@ export default function (in: Input): Output {
 
         if (next_values.length >= total) {
             return {
-                cursor: {
-                    ...cursor,
-                    receipt: null,
-                    reuse_values: []
-                },
+                cursor: { ...cursor, receipt: null, reuse_values: [] },
                 values: next_values
             }
         }
@@ -60,15 +44,7 @@ export default function (in: Input): Output {
     }
 
     return {
-        cursor: {
-            ...cursor,
-            work: {
-                expression: {
-                    id: change.value,
-                    layout: false
-                }
-            }
-        },
+        cursor: { ...cursor, work: { expression: { id: change.value, layout: false } } },
         values: null
     }
 }

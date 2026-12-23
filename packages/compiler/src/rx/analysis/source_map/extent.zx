@@ -18,10 +18,7 @@ export default function (in: Input): Output {
             const known = known_extents[state.row]
 
             const measured = match {
-                known.is_not_null => {
-                    end: known,
-                    overflow: false
-                },
+                known.is_not_null => { end: known, overflow: false },
                 _ => measureNode({
                     root: roots[state.row],
                     layout,
@@ -46,9 +43,6 @@ export default function (in: Input): Output {
                 }
             }
         },
-        return: state => ({
-            ends: state.ends,
-            overflow: state.overflow
-        })
+        return: state => ({ ends: state.ends, overflow: state.overflow })
     })
 }

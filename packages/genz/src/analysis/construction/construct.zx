@@ -17,11 +17,7 @@ import valueStep from "./value"
 import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Published, Request } from "./execute/execute_model"
 
-export type Input = {
-    state: EmitState,
-    type_id: u32,
-    value: u32
-}
+export type Input = { state: EmitState, type_id: u32, value: u32 }
 
 export type Output = Published
 
@@ -29,10 +25,7 @@ export default function (in: Input): Output {
     const { state, type_id, value } = in
 
     if (!state.lower.env.has_construct) {
-        return {
-            state,
-            root: value
-        }
+        return { state, root: value }
     }
 
     const preparation: Request = {
@@ -40,10 +33,7 @@ export default function (in: Input): Output {
         active: state.lower.flags.state_active,
         selected: state.cache.selected,
         element_storage: state.cache.element_storage,
-        borrow: {
-            types: state.cache.types,
-            borrowed: state.cache.borrowed
-        },
+        borrow: { types: state.cache.types, borrowed: state.cache.borrowed },
         target: null
     }
 
@@ -66,24 +56,13 @@ export default function (in: Input): Output {
         active: preparation.active,
         selected: shape.selected,
         borrowed: borrowCheck([
-            {
-                ...preparation.borrow,
-                value_kind: shape.value_kind
-            },
+            { ...preparation.borrow, value_kind: shape.value_kind },
             preparation.id,
             shape.selected
         ])
     })
 
-    const origin = captureOrigin([
-        {
-            base: expr_base,
-            ast,
-            value
-        },
-        shape,
-        mode
-    ])
+    const origin = captureOrigin([{ base: expr_base, ast, value }, shape, mode])
 
     const target = preparation.target
     const mat_id = preparation.id
@@ -98,10 +77,7 @@ export default function (in: Input): Output {
     const bases = emitOrigin(materialized.state)
 
     const req = buildInput([
-        {
-            value,
-            target
-        },
+        { value, target },
         materialized.prepared,
         bases,
         origin
@@ -110,10 +86,7 @@ export default function (in: Input): Output {
     const initial = initialize(req)
 
     const final_build = match {
-        req.target.is_not_null => layout({
-            state: initial,
-            target: req.target
-        }),
+        req.target.is_not_null => layout({ state: initial, target: req.target }),
         initial.source.mode == Mode.Heap => heap(initial),
         initial.source.mode == Mode.Reference => reference(valueStep(initial)),
         _ => valueStep(initial)
@@ -121,8 +94,5 @@ export default function (in: Input): Output {
 
     const built = publish(final_build)
 
-    return publishRows({
-        state: materialized.state,
-        output: built
-    })
+    return publishRows({ state: materialized.state, output: built })
 }

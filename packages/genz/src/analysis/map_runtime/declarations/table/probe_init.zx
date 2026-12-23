@@ -5,11 +5,7 @@ import { asType, intCast } from "../ast"
 
 import type { State, Node as Output } from "../model"
 
-export type Input = {
-    state: State,
-    h: u32,
-    bcount: u32
-}
+export type Input = { state: State, h: u32, bcount: u32 }
 
 export default function (in: Input): Output {
     const bcount_u64 = asType({
@@ -21,10 +17,7 @@ export default function (in: Input): Output {
     const rem_expr = builtin({
         state: bcount_u64.state.context,
         name: ExpressionsBuiltinName.Rem,
-        arguments: [
-            in.h,
-            bcount_u64.id
-        ]
+        arguments: [in.h, bcount_u64.id]
     })
 
     const s_rem = {
@@ -33,10 +26,7 @@ export default function (in: Input): Output {
         valid: bcount_u64.state.valid && rem_expr.state.valid
     }
 
-    const cast_expr = intCast({
-        state: s_rem,
-        value: rem_expr.id
-    })
+    const cast_expr = intCast({ state: s_rem, value: rem_expr.id })
 
     return asType({
         state: cast_expr.state,

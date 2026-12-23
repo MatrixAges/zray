@@ -104,11 +104,7 @@ function buildWithExtra(data: Input, ex: ExtraInitial): Output {
     const seed = seedEmptyAdapter(data, ex)
 
     if (root_kind == ExpressionKind.Object) {
-        return buildExtraObject(data, ex, {
-            seed,
-            extra_root,
-            root_u64
-        })
+        return buildExtraObject(data, ex, { seed, extra_root, root_u64 })
     }
 
     const fallback = extraFallback({
@@ -139,10 +135,7 @@ function buildWithExtra(data: Input, ex: ExtraInitial): Output {
     }
 }
 
-function seedEmptyAdapter(
-    data: Input,
-    ex: ExtraInitial
-): {
+function seedEmptyAdapter(data: Input, ex: ExtraInitial): {
     syms: Symbols,
     exprs: Expressions,
     ids_id: u32,
@@ -179,11 +172,7 @@ function seedEmptyAdapter(
 
     const e_ent = sequence({
         table: e_ids.table,
-        metadata: {
-            type_id: data.adapter.entities_map_type,
-            span_start: 0,
-            span_end: 0
-        },
+        metadata: { type_id: data.adapter.entities_map_type, span_start: 0, span_end: 0 },
         kind: SequenceKind.Map,
         values: empty_u
     })
@@ -232,9 +221,9 @@ function buildExtraObject(
         while: c => c.pos < data.state_field_names.length,
         next: c => {
             const fname = data.state_field_names[c.pos]
-            const val = match {
-                c.pos == data.ids_field_idx => ids_id,
-                c.pos == data.entities_field_idx => ent_id,
+            const val = match c.pos {
+                data.ids_field_idx => ids_id,
+                data.entities_field_idx => ent_id,
                 _ => findFieldVal({
                     target: fname,
                     names: ex.field_names,

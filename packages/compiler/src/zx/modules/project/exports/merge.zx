@@ -17,32 +17,15 @@ import type {
     OwnedTypesOutput as OwnedTypes
 } from "../../artifact/surface"
 
-export type TypesPair = {
-    own: Exports,
-    forwarded: Exports
-}
+export type TypesPair = { own: Exports, forwarded: Exports }
 
-export type ConstantsPair = {
-    own: Constants,
-    forwarded: Constants
-}
+export type ConstantsPair = { own: Constants, forwarded: Constants }
 
-export type MembersPair = {
-    own?: Member,
-    forwarded: MemberSource
-}
+export type MembersPair = { own?: Member, forwarded: MemberSource }
 
-export type Input = {
-    types: TypesPair,
-    constants: ConstantsPair,
-    members?: MembersPair
-}
+export type Input = { types: TypesPair, constants: ConstantsPair, members?: MembersPair }
 
-export type Output = {
-    types: OwnedTypes,
-    constants: OwnedConstants,
-    members: Member[]
-}
+export type Output = { types: OwnedTypes, constants: OwnedConstants, members: Member[] }
 
 export default function (in: Input): Output {
     const empty_dense: u32[] = []
@@ -59,20 +42,10 @@ export default function (in: Input): Output {
         count: 4294967296
     }
 
-    const own_types = ownedTypes({
-        source: in.types.own,
-        types: identity
-    })
+    const own_types = ownedTypes({ source: in.types.own, types: identity })
+    const fwd_types = ownedTypes({ source: in.types.forwarded, types: identity })
 
-    const fwd_types = ownedTypes({
-        source: in.types.forwarded,
-        types: identity
-    })
-
-    const merged_types = loop({
-        index: 0,
-        rows: own_types
-    }, {
+    const merged_types = loop({ index: 0, rows: own_types }, {
         while: state => state.index < fwd_types.length,
         next: state => {
             state.rows = state.rows.push(fwd_types[state.index]).value
@@ -93,10 +66,7 @@ export default function (in: Input): Output {
         own_text: true
     })
 
-    const merged_constants = loop({
-        index: 0,
-        rows: own_constants
-    }, {
+    const merged_constants = loop({ index: 0, rows: own_constants }, {
         while: state => state.index < fwd_constants.length,
         next: state => {
             state.rows = state.rows.push(fwd_constants[state.index]).value
@@ -124,11 +94,7 @@ export default function (in: Input): Output {
     const own_member = in.members.own
 
     if (own_member.is_null) {
-        return {
-            types: merged_types,
-            constants: merged_constants,
-            members: fwd_members
-        }
+        return { types: merged_types, constants: merged_constants, members: fwd_members }
     }
 
     const ns = own_member.namespace
@@ -144,10 +110,7 @@ export default function (in: Input): Output {
 
     const initial_members: Member[] = [first]
 
-    const merged_members = loop({
-        index: 0,
-        rows: initial_members
-    }, {
+    const merged_members = loop({ index: 0, rows: initial_members }, {
         while: state => state.index < fwd_members.length,
         next: state => {
             state.rows = state.rows.push(fwd_members[state.index]).value
@@ -156,9 +119,5 @@ export default function (in: Input): Output {
         return: state => state.rows
     })
 
-    return {
-        types: merged_types,
-        constants: merged_constants,
-        members: merged_members
-    }
+    return { types: merged_types, constants: merged_constants, members: merged_members }
 }

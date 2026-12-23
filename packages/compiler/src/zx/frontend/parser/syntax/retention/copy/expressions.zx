@@ -8,27 +8,21 @@ export type Output = ExprTree
 
 export default function (in: Input): Output {
     return {
-        nodes: in.nodes.map(node => ({
-            ...node,
-            span: copySpan(node.span),
-            name: copySpan(node.name)
-        })).value,
-        fields: in.fields.map(field => ({
-            ...field,
-            name: copySpan(field.name)
-        })).value,
-        parameters: in.parameters.map(parameter => ({
-            ...parameter,
-            name: copySpan(parameter.name)
-        })).value,
-        parts: in.parts.map(part => ({
-            ...part,
-            span: copySpan(part.span)
-        })).value,
-        arms: in.arms.map(arm => ({
-            condition: arm.condition,
-            result: arm.result
-        })).value,
+        nodes: in.nodes.map(
+            node => ({
+                ...node,
+                span: copySpan(node.span),
+                name: copySpan(node.name)
+            })
+        ).value,
+        fields: in.fields.map(field => ({ ...field, name: copySpan(field.name) })).value,
+        parameters: in.parameters.map(
+            parameter => ({ ...parameter, name: copySpan(parameter.name) })
+        ).value,
+        parts: in.parts.map(part => ({ ...part, span: copySpan(part.span) })).value,
+        arms: in.arms.map(
+            arm => ({ condition: arm.condition, result: arm.result })
+        ).value,
         extra_data: in.extra_data.slice()
     }
 }

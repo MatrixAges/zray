@@ -7,11 +7,7 @@ import type { Functions } from "../../functions"
 import type { Request } from "../request"
 import type { Work } from "./model"
 
-export type Input = {
-    request: Request,
-    imports: FunctionImports,
-    functions: Functions
-}
+export type Input = { request: Request, imports: FunctionImports, functions: Functions }
 
 export type Output = Work
 
@@ -39,14 +35,7 @@ export default function (in: Input): Output {
         gen_modules: [],
         current_module: null,
         root_module: null,
-        scopes: {
-            bindings: {
-                symbols: [],
-                values: [],
-                borrows: []
-            },
-            frames: []
-        },
+        scopes: { bindings: { symbols: [], values: [], borrows: [] }, frames: [] },
         context: {
             active: in.request.state.local.active.length,
             floor: in.request.state.local.scope_floor,

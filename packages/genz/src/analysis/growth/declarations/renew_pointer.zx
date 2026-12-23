@@ -30,10 +30,7 @@ export default function (in: Input): Output {
 
     const branches = makeOpen(parent.state)
 
-    const reserve = makeIdentifier({
-        state: in.state.context,
-        name: reserve_name.bytes,
-    })
+    const reserve = makeIdentifier({ state: in.state.context, name: reserve_name.bytes })
 
     const length = makeField({
         state: reserve.state,
@@ -82,20 +79,9 @@ export default function (in: Input): Output {
         mutable: false,
     })
 
-    const fresh = makeIdentifier({
-        state: created.state,
-        name: fresh_name.bytes,
-    })
-
-    const fresh_target = makeDereference({
-        state: fresh.state,
-        value: fresh.id,
-    })
-
-    const source = makeDereference({
-        state: fresh_target.state,
-        value: in.value,
-    })
+    const fresh = makeIdentifier({ state: created.state, name: fresh_name.bytes })
+    const fresh_target = makeDereference({ state: fresh.state, value: fresh.id })
+    const source = makeDereference({ state: fresh_target.state, value: in.value })
 
     const copied = makeAssignment({
         state: statement_fresh,
@@ -103,10 +89,7 @@ export default function (in: Input): Output {
         value: source.id,
     })
 
-    const renew = makeIdentifier({
-        state: source.state,
-        name: renew_name.bytes,
-    })
+    const renew = makeIdentifier({ state: source.state, name: renew_name.bytes })
 
     const renewed = makeCall({
         state: renew.state,
@@ -121,11 +104,7 @@ export default function (in: Input): Output {
         fallible: true,
     })
 
-    const recursive = makeEvaluate({
-        state: copied,
-        value: renewed.id,
-        discard: false,
-    })
+    const recursive = makeEvaluate({ state: copied, value: renewed.id, discard: false })
 
     const replaced = makeAssignment({
         state: recursive,
@@ -159,10 +138,7 @@ export default function (in: Input): Output {
     })
 
     const pointer = makeElseBranch({
-        scope: {
-            ...branches,
-            state: replaced
-        },
+        scope: { ...branches, state: replaced },
         condition: slice.id,
         yes_first: slice_body.first,
         yes_count: slice_body.count,
@@ -180,9 +156,6 @@ export default function (in: Input): Output {
         ...in,
         state.context: slice.state,
         state.statements: restored,
-        pointer_body: {
-            first: body.first,
-            count: body.count
-        }
+        pointer_body: { first: body.first, count: body.count }
     }
 }

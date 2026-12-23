@@ -13,10 +13,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const local = read({
-        state: in.cache,
-        key: in.id
-    })
+    const local = read({ state: in.cache, key: in.id })
 
     if (local.is_not_null) {
         return {
@@ -29,19 +26,13 @@ export default function (in: Input): Output {
 
     const regular = match {
         in.probe.checked => in.probe.value,
-        _ => read({
-            state: in.regular,
-            key: in.id
-        })
+        _ => read({ state: in.regular, key: in.id })
     }
 
     return {
         route: Route.Inspect,
         value: null,
-        probe: {
-            checked: true,
-            value: regular
-        },
+        probe: { checked: true, value: regular },
         value_call: false
     }
 }

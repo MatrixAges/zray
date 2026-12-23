@@ -8,10 +8,7 @@ export default function (in: Input): Output {
     const [state, rendered] = in
 
     if (rendered.is_null) {
-        return {
-            ...state,
-            valid: false
-        }
+        return { ...state, valid: false }
     }
 
     const chunks = match {
@@ -19,9 +16,5 @@ export default function (in: Input): Output {
         _ => state.chunks.concat(rendered).value
     }
 
-    return {
-        ...state,
-        offset: state.offset + alias_batch_size,
-        chunks
-    }
+    return { ...state, offset: state.offset + alias_batch_size, chunks }
 }

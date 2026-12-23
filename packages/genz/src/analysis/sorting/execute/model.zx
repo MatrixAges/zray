@@ -14,39 +14,19 @@ export type Input = {
     errors?: u8[][]
 }
 
-export type PrepareInput = Input & {
-    emit: EmitState
-}
+export type PrepareInput = Input & { emit: EmitState }
 
-export type Prepared = {
-    source: Input,
-    name: u8[],
-    child: u32
-}
+export type Prepared = { source: Input, name: u8[], child: u32 }
 
-export type PrepareOutput = {
-    emit: EmitState,
-    prepared: Prepared
-}
+export type PrepareOutput = { emit: EmitState, prepared: Prepared }
 
-export type Comparator = {
-    declaration: u32,
-    io: bool,
-    process: bool
-}
+export type Comparator = { declaration: u32, io: bool, process: bool }
 
-export type Emission = Prepared & {
-    comparator: Comparator
-}
+export type Emission = Prepared & { comparator: Comparator }
 
-export type EmitRequest = Emission & {
-    emit: EmitState
-}
+export type EmitRequest = Emission & { emit: EmitState }
 
-export type Output = {
-    emit: EmitState,
-    value: u32
-}
+export type Output = { emit: EmitState, value: u32 }
 
 export type Target = {
     emit: EmitState,
@@ -55,30 +35,15 @@ export type Target = {
     selected: bool
 }
 
-export type Reuse = Input.Pick(
-    "target",
-    "selected",
-    "reusable"
-) & {
-    emit: EmitState
-}
+export type Reuse = Input.Pick("target", "selected", "reusable") & { emit: EmitState }
 
-export type Environment = {
-    emit: EmitState,
-    value: u32
-}
+export type Environment = { emit: EmitState, value: u32 }
 
 export type Slot = [EmitState, u64]
 
-export type SlotOutput = {
-    emit: EmitState,
-    value: u8[]
-}
+export type SlotOutput = { emit: EmitState, value: u8[] }
 
-export type Reservation = {
-    emit: EmitState,
-    slot: u64
-}
+export type Reservation = { emit: EmitState, slot: u64 }
 
 export type Declaration = Reservation & {
     name: u8[],
@@ -97,27 +62,13 @@ export type BoundTarget = {
 
 export type BoundTargetData = BoundTarget.Omit("emit")
 
-export type StatementValueOutput = {
-    emit: EmitState,
-    value: StatementValue
-}
+export type StatementValueOutput = { emit: EmitState, value: StatementValue }
 
-export type Bound = {
-    target: BoundTargetData,
-    items: u32,
-    reuse: StatementValue
-}
+export type Bound = { target: BoundTargetData, items: u32, reuse: StatementValue }
 
-export type Progress = {
-    emission: Emission,
-    bound?: Bound
-}
+export type Progress = { emission: Emission, bound?: Bound }
 
-export type Receipt = {
-    emit: EmitState,
-    progress: Progress,
-    value: u32
-}
+export type Receipt = { emit: EmitState, progress: Progress, value: u32 }
 
 export type Outcome = {
     emit: EmitState,

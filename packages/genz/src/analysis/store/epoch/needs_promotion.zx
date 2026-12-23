@@ -24,52 +24,19 @@ import type { State as Statements } from "@/ast/statements/builder"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const type_t = primitive({
-        state: in.context,
-        value: P.Type
-    })
+    const type_t = primitive({ state: in.context, value: P.Type })
+    const bool_t = primitive({ state: type_t.state, value: P.Bool })
 
-    const bool_t = primitive({
-        state: type_t.state,
-        value: P.Bool
-    })
+    const t_id = identifier({ state: bool_t.state, name: "T" })
+    const np_id = identifier({ state: t_id.state, name: "needsPromotion" })
+    const npf_id = identifier({ state: np_id.state, name: "needsPromotionFields" })
+    const no = boolean({ state: npf_id.state, value: false })
 
-    const t_id = identifier({
-        state: bool_t.state,
-        name: "T"
-    })
+    const ti = builtin({ state: no.state, name: Builtin.TypeInfo, arguments: [t_id.id] })
 
-    const np_id = identifier({
-        state: t_id.state,
-        name: "needsPromotion"
-    })
+    const zero = integer({ state: ti.state, value: 0 })
 
-    const npf_id = identifier({
-        state: np_id.state,
-        name: "needsPromotionFields"
-    })
-
-    const no = boolean({
-        state: npf_id.state,
-        value: false
-    })
-
-    const ti = builtin({
-        state: no.state,
-        name: Builtin.TypeInfo,
-        arguments: [t_id.id]
-    })
-
-    const zero = integer({
-        state: ti.state,
-        value: 0
-    })
-
-    const lit_ptr = text({
-        state: zero.state,
-        kind: K.EnumLiteral,
-        value: "pointer"
-    })
+    const lit_ptr = text({ state: zero.state, kind: K.EnumLiteral, value: "pointer" })
 
     const lit_opaque = text({
         state: lit_ptr.state,
@@ -77,17 +44,8 @@ export default function (in: Input): Output {
         value: "opaque"
     })
 
-    const ti_ptr = field({
-        state: lit_opaque.state,
-        target: ti.id,
-        name: "pointer"
-    })
-
-    const ptr_child = field({
-        state: ti_ptr.state,
-        target: ti_ptr.id,
-        name: "child"
-    })
+    const ti_ptr = field({ state: lit_opaque.state, target: ti.id, name: "pointer" })
+    const ptr_child = field({ state: ti_ptr.state, target: ti_ptr.id, name: "child" })
 
     const child_ti = builtin({
         state: ptr_child.state,
@@ -108,23 +66,9 @@ export default function (in: Input): Output {
         value: "optional"
     })
 
-    const lit_arr = text({
-        state: lit_opt.state,
-        kind: K.EnumLiteral,
-        value: "array"
-    })
-
-    const lit_str = text({
-        state: lit_arr.state,
-        kind: K.EnumLiteral,
-        value: "struct"
-    })
-
-    const lit_uni = text({
-        state: lit_str.state,
-        kind: K.EnumLiteral,
-        value: "union"
-    })
+    const lit_arr = text({ state: lit_opt.state, kind: K.EnumLiteral, value: "array" })
+    const lit_str = text({ state: lit_arr.state, kind: K.EnumLiteral, value: "struct" })
+    const lit_uni = text({ state: lit_str.state, kind: K.EnumLiteral, value: "union" })
 
     const eq_ptr = binary({
         state: lit_uni.state,
@@ -133,10 +77,7 @@ export default function (in: Input): Output {
         right: lit_ptr.id
     })
 
-    const ct_ptr = comptime({
-        state: eq_ptr.state,
-        value: eq_ptr.id
-    })
+    const ct_ptr = comptime({ state: eq_ptr.state, value: eq_ptr.id })
 
     const eq_opt = binary({
         state: ct_ptr.state,
@@ -145,22 +86,10 @@ export default function (in: Input): Output {
         right: lit_opt.id
     })
 
-    const ct_opt = comptime({
-        state: eq_opt.state,
-        value: eq_opt.id
-    })
+    const ct_opt = comptime({ state: eq_opt.state, value: eq_opt.id })
 
-    const ti_opt = field({
-        state: ct_opt.state,
-        target: ti.id,
-        name: "optional"
-    })
-
-    const opt_child = field({
-        state: ti_opt.state,
-        target: ti_opt.id,
-        name: "child"
-    })
+    const ti_opt = field({ state: ct_opt.state, target: ti.id, name: "optional" })
+    const opt_child = field({ state: ti_opt.state, target: ti_opt.id, name: "child" })
 
     const np_opt = call({
         state: opt_child.state,
@@ -176,22 +105,10 @@ export default function (in: Input): Output {
         right: lit_arr.id
     })
 
-    const ct_arr = comptime({
-        state: eq_arr.state,
-        value: eq_arr.id
-    })
+    const ct_arr = comptime({ state: eq_arr.state, value: eq_arr.id })
 
-    const ti_arr = field({
-        state: ct_arr.state,
-        target: ti.id,
-        name: "array"
-    })
-
-    const arr_child = field({
-        state: ti_arr.state,
-        target: ti_arr.id,
-        name: "child"
-    })
+    const ti_arr = field({ state: ct_arr.state, target: ti.id, name: "array" })
+    const arr_child = field({ state: ti_arr.state, target: ti_arr.id, name: "child" })
 
     const np_arr = call({
         state: arr_child.state,
@@ -207,10 +124,7 @@ export default function (in: Input): Output {
         right: lit_str.id
     })
 
-    const ct_str = comptime({
-        state: eq_str.state,
-        value: eq_str.id
-    })
+    const ct_str = comptime({ state: eq_str.state, value: eq_str.id })
 
     const eq_uni = binary({
         state: ct_str.state,
@@ -219,16 +133,9 @@ export default function (in: Input): Output {
         right: lit_uni.id
     })
 
-    const ct_uni = comptime({
-        state: eq_uni.state,
-        value: eq_uni.id
-    })
+    const ct_uni = comptime({ state: eq_uni.state, value: eq_uni.id })
 
-    const ti_str = field({
-        state: ct_uni.state,
-        target: ti.id,
-        name: "struct"
-    })
+    const ti_str = field({ state: ct_uni.state, target: ti.id, name: "struct" })
 
     const ti_str_ft = field({
         state: ti_str.state,
@@ -239,18 +146,11 @@ export default function (in: Input): Output {
     const np_str_fields = call({
         state: ti_str_ft.state,
         callee: npf_id.id,
-        arguments: [
-            ti_str_ft.id,
-            zero.id
-        ],
+        arguments: [ti_str_ft.id, zero.id],
         fallible: false
     })
 
-    const ti_uni = field({
-        state: np_str_fields.state,
-        target: ti.id,
-        name: "union"
-    })
+    const ti_uni = field({ state: np_str_fields.state, target: ti.id, name: "union" })
 
     const ti_uni_ft = field({
         state: ti_uni.state,
@@ -261,10 +161,7 @@ export default function (in: Input): Output {
     const np_uni_fields = call({
         state: ti_uni_ft.state,
         callee: npf_id.id,
-        arguments: [
-            ti_uni_ft.id,
-            zero.id
-        ],
+        arguments: [ti_uni_ft.id, zero.id],
         fallible: false
     })
 
@@ -274,17 +171,10 @@ export default function (in: Input): Output {
     const b4 = branchReturn(b3, ct_str.id, np_str_fields.id)
     const b5 = branchReturn(b4, ct_uni.id, np_uni_fields.id)
 
-    const np_done = result({
-        state: b5,
-        value: no.id
-    })
+    const np_done = result({ state: b5, value: no.id })
 
     return addFunction({
-        state: {
-            ...in,
-            context: np_uni_fields.state,
-            statements: np_done
-        },
+        state: { ...in, context: np_uni_fields.state, statements: np_done },
         name: "needsPromotion",
         names: ["T"],
         types: [type_t.id],
@@ -299,13 +189,7 @@ function branchReturn(stmts: Statements, cond: u32, val: u32): Statements {
     const sc = open(stmts)
 
     return branch({
-        scope: {
-            ...sc,
-            state: result({
-                state: sc.state,
-                value: val
-            })
-        },
+        scope: { ...sc, state: result({ state: sc.state, value: val }) },
         condition: cond
     })
 }

@@ -1,11 +1,7 @@
 import encoding from "std:encoding"
 import strings from "std:string"
 
-export type Source = {
-    path: string,
-    source: string,
-    original?: string
-}
+export type Source = { path: string, source: string, original?: string }
 
 export type Input = {
     path: string,
@@ -17,18 +13,10 @@ export type Input = {
     function_index?: u64
 }
 
-export type Output = {
-    path: string,
-    source: string,
-    entry: bool
-}
+export type Output = { path: string, source: string, entry: bool }
 
 export default function (in: Input): Output {
-    const entry: Output = {
-        path: in.path,
-        source: in.source,
-        entry: true
-    }
+    const entry: Output = { path: in.path, source: in.source, entry: true }
 
     const index = in.source_index
 
@@ -68,17 +56,9 @@ export default function (in: Input): Output {
         return location(in.imports[found])
     }
 
-    return {
-        path,
-        source: "",
-        entry: false
-    }
+    return { path, source: "", entry: false }
 }
 
 function location(item: Source): Output {
-    return {
-        path: item.path,
-        source: item.original ?? item.source,
-        entry: false
-    }
+    return { path: item.path, source: item.original ?? item.source, entry: false }
 }

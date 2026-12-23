@@ -16,11 +16,7 @@ export default function (in: Input): Output {
     const empty: u32[] = []
     const kinds = in.control.statement_kinds
 
-    return loop({
-        roots: empty,
-        index: 0,
-        source: in
-    }, {
+    return loop({ roots: empty, index: 0, source: in }, {
         while: state => state.index < kinds.length,
         next: state => {
             const stmt_kinds = state.source.control.statement_kinds

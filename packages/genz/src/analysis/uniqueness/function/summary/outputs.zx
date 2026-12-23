@@ -16,10 +16,7 @@ export default function (in: Input): Output {
     const initial = in.source.results.is_empty ? Knowledge.None : Knowledge.All
     const empty_values: Knowledge[] = []
 
-    const values: Knowledge[] = loop({
-        items: empty_values,
-        remaining: in.source.count
-    }, {
+    const values: Knowledge[] = loop({ items: empty_values, remaining: in.source.count }, {
         while: state => state.remaining.is_positive,
         next: state => {
             const slot = state.items.length

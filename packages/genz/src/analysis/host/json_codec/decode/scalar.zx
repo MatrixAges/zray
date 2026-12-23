@@ -26,11 +26,7 @@ import { advancePos, expectEof, failStarter, fresh, matchLiteral, skipWs } from 
 
 import type { State, Result } from "./model"
 
-export type Input = {
-    state: State,
-    scalar: u32,
-    type_expr: u32
-}
+export type Input = { state: State, scalar: u32, type_expr: u32 }
 
 export type Output = Result
 
@@ -53,29 +49,19 @@ export default function (in: Input): Output {
         const yes_sc = open(eof_ok.statements)
 
         const adv = advancePos({
-            state: {
-                ...eof_ok,
-                context: void_val.state,
-                statements: yes_sc.state
-            },
+            state: { ...eof_ok, context: void_val.state, statements: yes_sc.state },
             delta: 4
         })
 
         const yes_cl = close(adv.statements)
 
-        const bad = failStarter({
-            ...adv,
-            statements: yes_cl.state
-        })
+        const bad = failStarter({ ...adv, statements: yes_cl.state })
 
         return {
             state: {
                 ...bad,
                 statements: elseBranch({
-                    scope: {
-                        ...yes_sc,
-                        state: bad.statements
-                    },
+                    scope: { ...yes_sc, state: bad.statements },
                     condition: is_null.id,
                     yes_first: yes_cl.first,
                     yes_count: yes_cl.count
@@ -89,34 +75,18 @@ export default function (in: Input): Output {
         const ws = skipWs(in.state)
         const eof_ok = expectEof(ws)
 
-        const n_res = fresh({
-            state: eof_ok,
-            prefix: var_prefix
-        })
+        const n_res = fresh({ state: eof_ok, prefix: var_prefix })
 
         const st0 = n_res.state
 
-        const bool_t = primitive({
-            state: st0.context,
-            value: P.Bool
-        })
+        const bool_t = primitive({ state: st0.context, value: P.Bool })
 
         const undef = undefinedValue(bool_t.state)
 
-        const res_id = identifier({
-            state: undef.state,
-            name: n_res.name
-        })
+        const res_id = identifier({ state: undef.state, name: n_res.name })
 
-        const true_lit = boolean({
-            state: res_id.state,
-            value: true
-        })
-
-        const false_lit = boolean({
-            state: true_lit.state,
-            value: false
-        })
+        const true_lit = boolean({ state: res_id.state, value: true })
+        const false_lit = boolean({ state: true_lit.state, value: false })
 
         const is_true = matchLiteral({
             source: st0.source,
@@ -141,11 +111,7 @@ export default function (in: Input): Output {
         const t_sc = open(b_res)
 
         const t_adv = advancePos({
-            state: {
-                ...st0,
-                context: is_false.state,
-                statements: t_sc.state
-            },
+            state: { ...st0, context: is_false.state, statements: t_sc.state },
             delta: 4
         })
 
@@ -160,10 +126,7 @@ export default function (in: Input): Output {
         const f_sc = open(t_cl.state)
 
         const f_adv = advancePos({
-            state: {
-                ...t_adv,
-                statements: f_sc.state
-            },
+            state: { ...t_adv, statements: f_sc.state },
             delta: 5
         })
 
@@ -175,16 +138,10 @@ export default function (in: Input): Output {
 
         const f_cl = close(f_set)
 
-        const bad = failStarter({
-            ...f_adv,
-            statements: f_cl.state
-        })
+        const bad = failStarter({ ...f_adv, statements: f_cl.state })
 
         const f_br = elseBranch({
-            scope: {
-                ...f_sc,
-                state: bad.statements
-            },
+            scope: { ...f_sc, state: bad.statements },
             condition: is_false.id,
             yes_first: f_cl.first,
             yes_count: f_cl.count
@@ -194,10 +151,7 @@ export default function (in: Input): Output {
             state: {
                 ...bad,
                 statements: elseBranch({
-                    scope: {
-                        ...t_sc,
-                        state: f_br
-                    },
+                    scope: { ...t_sc, state: f_br },
                     condition: is_true.id,
                     yes_first: t_cl.first,
                     yes_count: t_cl.count
@@ -208,10 +162,7 @@ export default function (in: Input): Output {
     }
 
     if (in.scalar == scalar_f32 || in.scalar == scalar_f64) {
-        return decodeFloat({
-            state: in.state,
-            type_expr: in.type_expr
-        })
+        return decodeFloat({ state: in.state, type_expr: in.type_expr })
     }
 
     return decodeInteger({

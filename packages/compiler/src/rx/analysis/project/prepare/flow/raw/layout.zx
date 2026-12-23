@@ -18,10 +18,7 @@ import type { View } from "@/rx/dependency_graph/flow"
 import type { Layout } from "@/rx/syntax/tree/layout"
 import type { Counts, Output as Planned, Rows } from "./model"
 
-export type Input = {
-    layout: Layout,
-    rows: Rows
-}
+export type Input = { layout: Layout, rows: Rows }
 
 export type Output = Planned
 
@@ -31,11 +28,7 @@ export default function (in: Input): Output {
 
     const node_count = nodes.length
 
-    const view: View = {
-        nodes: null,
-        siblings,
-        slots: rows.slots
-    }
+    const view: View = { nodes: null, siblings, slots: rows.slots }
 
     const capacity: Counts = {
         steps: 0,
@@ -69,16 +62,10 @@ export default function (in: Input): Output {
             const slot = state.next - 1
             const node = nodes[slot]
             const head = children[slot]
-            const tag = role([
-                layout,
-                node
-            ])
+            const tag = role([layout, node])
 
             if (!state.finishing && tag == Tag.Task) {
-                if (taskOutput({
-                    layout,
-                    node
-                })) {
+                if (taskOutput({ layout, node })) {
                     state.facts[slot] = 1
                     state.events = state.events.push(check_task_event + slot).value
                 }
@@ -111,10 +98,7 @@ export default function (in: Input): Output {
                     facts: state.facts
                 })
 
-                const marks = integers.andBits(
-                    projected.flags,
-                    declaration
-                )
+                const marks = integers.andBits(projected.flags, declaration)
 
                 if (parent == 1 && marks.is_zero) {
                     state.module_steps += 1
@@ -124,10 +108,7 @@ export default function (in: Input): Output {
 
                 const placed = unit({
                     geometry: {
-                        children: {
-                            view,
-                            head
-                        },
+                        children: { view, head },
                         facts: projected.facts,
                         child_count: counts[slot],
                         tag,
@@ -192,8 +173,5 @@ export default function (in: Input): Output {
         )
     })
 
-    return {
-        ...planned,
-        nodes
-    }
+    return { ...planned, nodes }
 }

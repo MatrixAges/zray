@@ -12,23 +12,13 @@ export type Output = string
 export default function (in: Input): Output {
     const [base, path] = in
 
-    const before = root([
-        base,
-        true
-    ])
-
-    const target = root([
-        path,
-        true
-    ])
+    const before = root([base, true])
+    const target = root([path, true])
 
     if (target.kind == Kind.DriveRelative) {
         const width = driveWidth(path.bytes)
 
-        const matches = bytes.startsWithTextIgnoreAsciiCase(
-            base.bytes,
-            target.prefix
-        )
+        const matches = bytes.startsWithTextIgnoreAsciiCase(base.bytes, target.prefix)
 
         const same_drive = before.kind == Kind.DriveAbsolute && width == 1 && matches
 
@@ -37,13 +27,7 @@ export default function (in: Input): Output {
             _ => `${target.prefix}\\`
         }
 
-        return resolve([
-            [
-                current,
-                path
-            ],
-            true
-        ])
+        return resolve([[current, path], true])
     }
 
     const rooted = target.kind == Kind.Rooted
@@ -52,17 +36,8 @@ export default function (in: Input): Output {
     const inherits_volume = rooted && volume
 
     if (target.kind == Kind.Relative || inherits_volume) {
-        return resolve([
-            [
-                base,
-                path
-            ],
-            true
-        ])
+        return resolve([[base, path], true])
     }
 
-    return resolve([
-        [path],
-        true
-    ])
+    return resolve([[path], true])
 }

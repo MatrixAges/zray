@@ -14,10 +14,7 @@ export type Input = {
     error: string
 }
 
-export type Output = {
-    state: State,
-    id: u32
-}
+export type Output = { state: State, id: u32 }
 
 export default function (in: Input): Output {
     const failure = text({
@@ -30,13 +27,7 @@ export default function (in: Input): Output {
     const inner = open(outer.state)
 
     const checked = branch({
-        scope: {
-            ...inner,
-            state: result({
-                state: inner.state,
-                value: failure.id
-            })
-        },
+        scope: { ...inner, state: result({ state: inner.state, value: failure.id }) },
         condition: in.condition
     })
 

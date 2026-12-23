@@ -10,9 +10,7 @@ import type { Source } from "./source"
 
 export type Input = Source
 
-export type Output = Exports.Pick("names", "values") & {
-    emit: EmitState
-}
+export type Output = Exports.Pick("names", "values") & { emit: EmitState }
 
 export default function (in: Input): Output {
     const names: u8[][] = []
@@ -27,10 +25,7 @@ export default function (in: Input): Output {
         while: current => current.row < in.count,
         next: current => {
             const row = current.row
-            const type_id = readU32({
-                ...in.types,
-                row
-            })
+            const type_id = readU32({ ...in.types, row })
 
             const name = readTextColumn(in.names, row, false).or_empty.bytes
             const mat = emitMaterialize({

@@ -35,15 +35,9 @@ export default function (in: Input): Output {
 
     const initialize_scope = initialize_scope_opened.pick("parent_tags", "parent_offsets")
 
-    const state_memory = path({
-        state: needs_initialize.state,
-        path: [state_arena]
-    })
+    const state_memory = path({ state: needs_initialize.state, path: [state_arena] })
 
-    const state_address = address({
-        state: state_memory.state,
-        value: state_memory.id
-    })
+    const state_address = address({ state: state_memory.state, value: state_memory.id })
 
     const initial_state_first = integers.narrow(in.tree.ast.fields.name.length)
 
@@ -61,10 +55,7 @@ export default function (in: Input): Output {
         count: 1
     })
 
-    const state_target = path({
-        state: initial_state.state,
-        path: [state_name]
-    })
+    const state_target = path({ state: initial_state.state, path: [state_name] })
 
     const state_assigned = assignment({
         state: initialize_scope_opened.state,
@@ -80,10 +71,7 @@ export default function (in: Input): Output {
             ast.fields: initial_state_field_0,
             extra: in.tree.extra
         },
-        path: [
-            state_name,
-            initialize_name
-        ],
+        path: [state_name, initialize_name],
         arguments: [],
         fallible: false
     })
@@ -105,10 +93,7 @@ export default function (in: Input): Output {
         discard: false
     })
 
-    const yes = boolean({
-        state: initialized.state.tree.ast.context,
-        value: true
-    })
+    const yes = boolean({ state: initialized.state.tree.ast.context, value: true })
 
     const initialization_committed = assignment({
         state: initialization_checked,
@@ -117,10 +102,7 @@ export default function (in: Input): Output {
     })
 
     const initialization_guard = branch({
-        scope: {
-            ...initialize_scope,
-            state: initialization_committed
-        },
+        scope: { ...initialize_scope, state: initialization_committed },
         condition: needs_initialize.id
     })
 
@@ -131,10 +113,7 @@ export default function (in: Input): Output {
             ast.statements: initialization_guard,
             extra: initialized.state.tree.extra
         },
-        path: [
-            state_name,
-            request_method
-        ],
+        path: [state_name, request_method],
         arguments: [],
         fallible: false
     })

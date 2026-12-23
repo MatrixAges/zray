@@ -12,38 +12,21 @@ import type { Node } from "@/ast/context"
 import type { Input as Declaration } from "@/ast/declarations"
 import type { State, Output } from "./model"
 
-export type Input = {
-    state: State,
-    value: Node
-}
+export type Input = { state: State, value: Node }
 
 export default function (in: Input): Output {
     const body = result({
-        state: {
-            context: in.value.state,
-            body: in.state.body
-        },
+        state: { context: in.value.state, body: in.state.body },
         value: in.value.id
     })
 
-    const context = primitive({
-        state: body.context,
-        value: ExpressionsPrimitive.Void
-    })
-
-    const boolean = primitive({
-        state: context.state,
-        value: ExpressionsPrimitive.Bool
-    })
+    const context = primitive({ state: body.context, value: ExpressionsPrimitive.Void })
+    const boolean = primitive({ state: context.state, value: ExpressionsPrimitive.Bool })
 
     const first = in.state.source.statement_base +
         boolean.state.statements.tags.length
 
-    const parameters = [
-        context_name.bytes,
-        left_name.bytes,
-        right_name.bytes
-    ]
+    const parameters = [context_name.bytes, left_name.bytes, right_name.bytes]
 
     const description: Declaration = {
         base: 0,
@@ -70,21 +53,9 @@ export default function (in: Input): Output {
         },
         fields: {
             name: parameters,
-            value: [
-                context.id,
-                in.state.source.type_expr,
-                in.state.source.type_expr
-            ],
-            default_value: [
-                null,
-                null,
-                null
-            ],
-            comptime_parameter: [
-                false,
-                false,
-                false
-            ]
+            value: [context.id, in.state.source.type_expr, in.state.source.type_expr],
+            default_value: [null, null, null],
+            comptime_parameter: [false, false, false]
         },
         declaration: built.table,
         valid: boolean.state.valid && built.valid

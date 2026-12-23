@@ -5,10 +5,7 @@ import header from "./header"
 
 import type { Control } from "../model"
 
-export type Input = {
-    table: Control,
-    value?: u32
-}
+export type Input = { table: Control, value?: u32 }
 
 export type Output = Control
 
@@ -19,8 +16,5 @@ export default function (in: Input): Output {
         payload: integers.narrow(in.table.results.length)
     })
 
-    return {
-        ...table,
-        results: table.results.push(in.value).value
-    }
+    return { ...table, results: table.results.push(in.value).value }
 }

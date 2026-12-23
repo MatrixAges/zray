@@ -23,11 +23,7 @@
 
     <Call
         fn="adapter_cursor"
-        in={[
-            $ctx.prepare.sections.adapters,
-            $in.public,
-            $in.bodies
-        ]}
+        in={[$ctx.prepare.sections.adapters, $in.public, $in.bodies]}
     />
 
     <Loop on={$in.valid && $in.row < $in.public.member.count}>
@@ -37,10 +33,7 @@
     <If on={$ctx.adapter.valid}>
         <Call
             fn="original_input"
-            in={[
-                $ctx.prepare,
-                $ctx.adapter.rendered
-            ]}
+            in={[$ctx.prepare, $ctx.adapter.rendered]}
         />
 
         <Call module="render_original" />
@@ -70,11 +63,7 @@
 
                 <Call
                     fn="complete"
-                    in={[
-                        $ctx.prepare,
-                        $ctx.record_file,
-                        $in.partitions
-                    ]}
+                    in={[$ctx.prepare, $ctx.record_file, $in.partitions]}
                 />
 
                 <Call module="publish" />

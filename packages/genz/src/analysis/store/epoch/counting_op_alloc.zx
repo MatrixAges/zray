@@ -30,21 +30,11 @@ export default function (in: Input): Output {
     const raw = invoke({
         state: s.context,
         target: in.self_id,
-        path: [
-            "child",
-            in.raw_name
-        ],
-        arguments: [
-            in.len_id,
-            in.align_id,
-            in.ret_id
-        ]
+        path: ["child", in.raw_name],
+        arguments: [in.len_id, in.align_id, in.ret_id]
     })
 
-    const ptr_id = identifier({
-        state: raw.state,
-        name: "ptr"
-    })
+    const ptr_id = identifier({ state: raw.state, name: "ptr" })
 
     const is_nil = binary({
         state: ptr_id.state,
@@ -79,33 +69,16 @@ export default function (in: Input): Output {
     const sc = open(b1)
 
     const b2 = branch({
-        scope: {
-            ...sc,
-            state: result({
-                state: sc.state,
-                value: in.fail_val
-            })
-        },
+        scope: { ...sc, state: result({ state: sc.state, value: in.fail_val }) },
         condition: is_nil.id
     })
 
-    const b3 = assignment({
-        state: b2,
-        target: in.bytes_f,
-        value: inc.id
-    })
+    const b3 = assignment({ state: b2, target: in.bytes_f, value: inc.id })
 
-    const st = result({
-        state: b3,
-        value: ptr_id.id
-    })
+    const st = result({ state: b3, value: ptr_id.id })
 
     return addFunction({
-        state: {
-            ...s,
-            context: inc.state,
-            statements: st
-        },
+        state: { ...s, context: inc.state, statements: st },
         name: in.fn_name,
         names: [
             "ctx",

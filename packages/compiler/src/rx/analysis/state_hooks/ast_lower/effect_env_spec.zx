@@ -15,20 +15,13 @@ export default function (in: Input): Output {
     const analyzed = in
     const empty_s: string[] = []
 
-    const walked = loop({
-        pos: 0,
-        caps: empty_s,
-        has_in: false
-    }, {
+    const walked = loop({ pos: 0, caps: empty_s, has_in: false }, {
         while: st => st.pos < analyzed.effect_hooks.length,
         next: st => {
             const eff = analyzed.effect_hooks[st.pos]
 
             st.has_in = st.has_in || eff.captures_in
-            st.caps = loop({
-                k: 0,
-                out: st.caps
-            }, {
+            st.caps = loop({ k: 0, out: st.caps }, {
                 while: c => c.k < eff.captures.length,
                 next: c => {
                     const nm = eff.captures[c.k]

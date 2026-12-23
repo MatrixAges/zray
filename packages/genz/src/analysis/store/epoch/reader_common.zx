@@ -55,54 +55,23 @@ export type ReaderIds = {
 
 export type Input = State
 
-export type Output = {
-    state: State,
-    ids: ReaderIds
-}
+export type Output = { state: State, ids: ReaderIds }
 
 export default function (in: Input): Output {
-    const usize_t = primitive({
-        state: in.context,
-        value: P.Usize
-    })
-
-    const bool_t = primitive({
-        state: usize_t.state,
-        value: P.Bool
-    })
+    const usize_t = primitive({ state: in.context, value: P.Usize })
+    const bool_t = primitive({ state: usize_t.state, value: P.Bool })
 
     const s_opt_usize = optionalType({
-        state: {
-            ...in,
-            context: bool_t.state
-        },
+        state: { ...in, context: bool_t.state },
         value: usize_t.id
     })
 
-    const zero = integer({
-        state: s_opt_usize.state.context,
-        value: 0
-    })
+    const zero = integer({ state: s_opt_usize.state.context, value: 0 })
 
-    const one = integer({
-        state: zero.state,
-        value: 1
-    })
-
-    const limit_val = integer({
-        state: one.state,
-        value: 16384
-    })
-
-    const yes = boolean({
-        state: limit_val.state,
-        value: true
-    })
-
-    const no = boolean({
-        state: yes.state,
-        value: false
-    })
+    const one = integer({ state: zero.state, value: 1 })
+    const limit_val = integer({ state: one.state, value: 16384 })
+    const yes = boolean({ state: limit_val.state, value: true })
+    const no = boolean({ state: yes.state, value: false })
 
     const nil = nullValue(no.state)
     const mono = enumLit(nil.state, "monotonic")
@@ -116,10 +85,7 @@ export default function (in: Input): Output {
         name: max_reader_slots_name.bytes
     })
 
-    const unpinned = identifier({
-        state: max_slots.state,
-        name: unpinned_name.bytes
-    })
+    const unpinned = identifier({ state: max_slots.state, name: unpinned_name.bytes })
 
     const reg_init = field({
         state: unpinned.state,
@@ -127,10 +93,7 @@ export default function (in: Input): Output {
         name: regions_initialized_name.bytes
     })
 
-    const idx_id = identifier({
-        state: reg_init.state,
-        name: "idx"
-    })
+    const idx_id = identifier({ state: reg_init.state, name: "idx" })
 
     const idx_lt = binary({
         state: idx_id.state,
@@ -165,10 +128,7 @@ export default function (in: Input): Output {
     })
 
     return {
-        state: {
-            ...s_opt_usize.state,
-            context: regions_field.state
-        },
+        state: { ...s_opt_usize.state, context: regions_field.state },
         ids: {
             usize_t: usize_t.id,
             bool_t: bool_t.id,
@@ -197,13 +157,6 @@ export default function (in: Input): Output {
     }
 }
 
-function enumLit(state: Context, value: string): {
-    state: Context,
-    id: u32
-} {
-    return text({
-        state,
-        kind: K.EnumLiteral,
-        value: value.bytes
-    })
+function enumLit(state: Context, value: string): { state: Context, id: u32 } {
+    return text({ state, kind: K.EnumLiteral, value: value.bytes })
 }

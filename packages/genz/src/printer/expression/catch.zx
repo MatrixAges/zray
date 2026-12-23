@@ -24,81 +24,42 @@ export default function (in: Input): Output {
 
     if (kind == ExpressionsKind.CatchValue) {
         return [
-            {
-                ...frame,
-                token: Token.Open
-            },
+            { ...frame, token: Token.Open },
             {
                 ...frame,
                 action: Action.Expression,
                 id: tree.catch_value_value[row]
             },
-            {
-                ...frame,
-                token: Token.CatchCapture
-            },
-            {
-                ...frame,
-                action: Action.Identifier,
-                bytes: ByteSource.CatchCapture
-            },
-            {
-                ...frame,
-                token: Token.CatchBreak
-            },
-            {
-                ...frame,
-                action: Action.Identifier,
-                bytes: ByteSource.CatchLabel
-            },
-            {
-                ...frame,
-                token: Token.Space
-            },
+            { ...frame, token: Token.CatchCapture },
+            { ...frame, action: Action.Identifier, bytes: ByteSource.CatchCapture },
+            { ...frame, token: Token.CatchBreak },
+            { ...frame, action: Action.Identifier, bytes: ByteSource.CatchLabel },
+            { ...frame, token: Token.Space },
             {
                 ...frame,
                 action: Action.Expression,
                 id: tree.catch_value_result[row]
             },
-            {
-                ...frame,
-                token: Token.Close
-            }
+            { ...frame, token: Token.Close }
         ]
     }
 
     const opening: Frame[] = [
-        {
-            ...frame,
-            token: Token.Open
-        },
+        { ...frame, token: Token.Open },
         {
             ...frame,
             action: Action.Expression,
             id: tree.catch_scope_value[row]
         },
-        {
-            ...frame,
-            token: Token.Catch
-        }
+        { ...frame, token: Token.Catch }
     ]
 
     const captured = match {
         tree.catch_scope_capture[row].is_null => opening,
         _ => opening.concat([
-            {
-                ...frame,
-                token: Token.CaptureOpen
-            },
-            {
-                ...frame,
-                action: Action.Identifier,
-                bytes: ByteSource.CatchScopeCapture
-            },
-            {
-                ...frame,
-                token: Token.CaptureClose
-            }
+            { ...frame, token: Token.CaptureOpen },
+            { ...frame, action: Action.Identifier, bytes: ByteSource.CatchScopeCapture },
+            { ...frame, token: Token.CaptureClose }
         ]).value
     }
 
@@ -109,9 +70,6 @@ export default function (in: Input): Output {
             id: tree.catch_scope_body_start[row],
             count: tree.catch_scope_body_len[row]
         },
-        {
-            ...frame,
-            token: Token.Close
-        }
+        { ...frame, token: Token.Close }
     ]).value
 }

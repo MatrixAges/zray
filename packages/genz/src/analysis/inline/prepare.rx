@@ -18,34 +18,24 @@
         />
 
         <Return
-            value={{
-                plan: null,
-                rebuilt: $ctx.apply
-            }}
+            value={{ plan: null, rebuilt: $ctx.apply }}
         />
     </If>
 
     <If on={$in.program.functions.roots.is_empty}>
         <Return
-            value={{
-                plan: null,
-                rebuilt: null
-            }}
+            value={{ plan: null, rebuilt: null }}
         />
     </If>
 
     <Call
         fn="../value/pure"
-        in={{
-            program: $in.program
-        }}
+        in={{ program: $in.program }}
     />
 
     <Call
         fn="thread_input"
-        in={{
-            program: $in.program
-        }}
+        in={{ program: $in.program }}
     />
 
     <Call fn="../references/thread" />
@@ -62,26 +52,18 @@
 
     <If on={!$ctx.plan.available}>
         <Return
-            value={{
-                plan: null,
-                rebuilt: null
-            }}
+            value={{ plan: null, rebuilt: null }}
         />
     </If>
 
     <Call
         fn="call_counts"
-        in={{
-            program: $in.program
-        }}
+        in={{ program: $in.program }}
     />
 
     <Call
         fn="scalars"
-        in={{
-            kinds: $in.program.types.kinds,
-            first: $in.program.types.first
-        }}
+        in={{ kinds: $in.program.types.kinds, first: $in.program.types.first }}
     />
 
     <Return

@@ -42,35 +42,22 @@ export default function (in: Input): Output {
 
     const { tree } = in
 
-    const root_visit = {
-        tree,
-        node: in.first
-    }
+    const root_visit = { tree, node: in.first }
 
-    if (attribute({
-        ...root_visit,
-        key: "fn"
-    }).is_not_null) {
+    if (attribute({ ...root_visit, key: "fn" }).is_not_null) {
         return null
     }
 
     const root_children = children(root_visit)
 
-    const root_count = childCount({
-        tree,
-        first: root_children
-    })
+    const root_count = childCount({ tree, first: root_children })
 
     if (root_count.is_zero) {
         return null
     }
 
     if (in.check_call_input) {
-        const missing = callInputTree({
-            tree,
-            first: root_children,
-            count: root_count
-        })
+        const missing = callInputTree({ tree, first: root_children, count: root_count })
 
         if (missing.is_not_null) {
             return {
@@ -122,10 +109,7 @@ function validateModuleSemantics(tree: Tree, first: Cursor, count: u64): Output 
                     state.parent_parallel = state.parent_parallel.pop().value
                 }
             } else {
-                const visit = {
-                    tree,
-                    node
-                }
+                const visit = { tree, node }
 
                 const tag = name(visit)
                 const nested = children(visit)
@@ -192,16 +176,9 @@ function validateModuleSemantics(tree: Tree, first: Cursor, count: u64): Output 
 
                 if (state.finding.is_null && has_children) {
                     if (tag == if_tag) {
-                        const total = childCount({
-                            tree,
-                            first: nested
-                        })
+                        const total = childCount({ tree, first: nested })
 
-                        const issue = checkIf({
-                            tree,
-                            first: nested,
-                            count: total
-                        })
+                        const issue = checkIf({ tree, first: nested, count: total })
 
                         if (issue.is_not_null) {
                             const bad = childAt({
@@ -213,20 +190,14 @@ function validateModuleSemantics(tree: Tree, first: Cursor, count: u64): Output 
                             state.finding = {
                                 ...bad,
                                 code: DiagnosticCode.Context,
-                                element: name({
-                                    tree,
-                                    node: bad
-                                }),
+                                element: name({ tree, node: bad }),
                                 attribute: issue.key,
                                 value_location: true,
                                 message: issue.message
                             }
                         }
                     } else if (tag == switch_tag) {
-                        const total = childCount({
-                            tree,
-                            first: nested
-                        })
+                        const total = childCount({ tree, first: nested })
 
                         if (total >= 2) {
                             const issue = checkSwitch({
@@ -245,10 +216,7 @@ function validateModuleSemantics(tree: Tree, first: Cursor, count: u64): Output 
                                 state.finding = {
                                     ...bad,
                                     code: DiagnosticCode.Context,
-                                    element: name({
-                                        tree,
-                                        node: bad
-                                    }),
+                                    element: name({ tree, node: bad }),
                                     attribute: issue.key,
                                     value_location: true,
                                     message: issue.message
@@ -286,29 +254,18 @@ function validateModuleSemantics(tree: Tree, first: Cursor, count: u64): Output 
         return walked
     }
 
-    const module_issue = checkModule({
-        tree,
-        first,
-        count
-    })
+    const module_issue = checkModule({ tree, first, count })
 
     if (module_issue.is_null) {
         return null
     }
 
-    const bad = childAt({
-        tree,
-        first,
-        target: module_issue.index
-    })
+    const bad = childAt({ tree, first, target: module_issue.index })
 
     return {
         ...bad,
         code: DiagnosticCode.Context,
-        element: name({
-            tree,
-            node: bad
-        }),
+        element: name({ tree, node: bad }),
         attribute: module_issue.key,
         value_location: true,
         message: module_issue.message

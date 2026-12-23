@@ -4,11 +4,7 @@ import windowStart from "./window_start"
 
 import type { DenseDfa, Prefilter } from "../model"
 
-export type Input = {
-    dfa: DenseDfa,
-    pf: Prefilter,
-    text: u8[]
-}
+export type Input = { dfa: DenseDfa, pf: Prefilter, text: u8[] }
 
 export type Output = bool
 
@@ -35,11 +31,7 @@ function isMatchUnfiltered(dfa: DenseDfa, text: u8[]): bool {
     const bc = dfa.byte_class
     const init_st: u16 = 0
 
-    const fast = loop({
-        st: init_st,
-        i: 0,
-        matched: false
-    }, {
+    const fast = loop({ st: init_st, i: 0, matched: false }, {
         while: s => s.i + 4 <= text.length && !s.matched,
         next: s => {
             const st0: u64 = s.st
@@ -66,11 +58,7 @@ function isMatchUnfiltered(dfa: DenseDfa, text: u8[]): bool {
         return true
     }
 
-    return loop({
-        st: fast.st,
-        i: fast.i,
-        matched: false
-    }, {
+    return loop({ st: fast.st, i: fast.i, matched: false }, {
         while: s => s.i < text.length && !s.matched,
         next: s => {
             const st0: u64 = s.st
@@ -148,11 +136,7 @@ function isMatchStartOnly(dfa: DenseDfa, pf: Prefilter, text: u8[]): bool {
                 if (fast.matched) {
                     s.matched = true
                 } else {
-                    const tail = loop({
-                        st: fast.st,
-                        i: fast.i,
-                        matched: false
-                    }, {
+                    const tail = loop({ st: fast.st, i: fast.i, matched: false }, {
                         while: ts =>
                             ts.i < text.length && ts.st.is_not_zero && !ts.matched,
                         next: ts => {
@@ -202,11 +186,7 @@ function isMatchInner(dfa: DenseDfa, pf: Prefilter, text: u8[]): bool {
     const max_prefix = pf.max_prefix
     const zero_st: u16 = 0
 
-    return loop({
-        i: 0,
-        matched: false,
-        done: false
-    }, {
+    return loop({ i: 0, matched: false, done: false }, {
         while: s => s.i <= text.length && !s.matched && !s.done,
         next: s => {
             const lit_pos = singleLiteral({

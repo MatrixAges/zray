@@ -14,14 +14,11 @@ export default function (in: Input): Output {
 
     const origin_index =
         preparation.origin_index ??
-        initOrigins({
-            type_count: source.table.kinds.length,
-            origin_ids: origins.ids
-        })
+        initOrigins({ type_count: source.table.kinds.length, origin_ids: origins.ids })
 
-    const body_kind = match {
-        body.kind == MaterializeBodyKind.Types => BodyKind.Types,
-        body.kind == MaterializeBodyKind.Entry => BodyKind.Entry,
+    const body_kind = match body.kind {
+        MaterializeBodyKind.Types => BodyKind.Types,
+        MaterializeBodyKind.Entry => BodyKind.Entry,
         _ => BodyKind.Function
     }
 
@@ -37,10 +34,7 @@ export default function (in: Input): Output {
             "contracts",
             "stores"
         ),
-        origins: {
-            ...origins,
-            names: origin_names
-        },
+        origins: { ...origins, names: origin_names },
         origin_index,
         record: {
             type_start: preparation.start,

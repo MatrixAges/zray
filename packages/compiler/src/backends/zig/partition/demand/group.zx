@@ -1,14 +1,8 @@
 import { scope_scale } from "./const"
 
-export type Input = {
-    keys: u64[],
-    scopes: u64
-}
+export type Input = { keys: u64[], scopes: u64 }
 
-export type Output = {
-    starts: u64[],
-    order: u64[]
-}
+export type Output = { starts: u64[], order: u64[] }
 
 export default function (in: Input): Output {
     const empty: u64[] = []
@@ -32,10 +26,7 @@ export default function (in: Input): Output {
         )
     }
 
-    const sizes = loop({
-        counts,
-        position: 0
-    }, {
+    const sizes = loop({ counts, position: 0 }, {
         while: current => current.position < in.keys.length,
         next: current => {
             const scope = in.keys[current.position] / scope_scale
@@ -64,11 +55,7 @@ export default function (in: Input): Output {
         }
     )
 
-    const starts = loop({
-        values: starts_initial,
-        total: 0,
-        scope: 0
-    }, {
+    const starts = loop({ values: starts_initial, total: 0, scope: 0 }, {
         while: current => current.scope <= in.scopes,
         next: current => {
             current.values[current.scope] = current.total
@@ -102,11 +89,7 @@ export default function (in: Input): Output {
         )
     }
 
-    return loop({
-        order,
-        cursors: starts.slice(),
-        position: 0
-    }, {
+    return loop({ order, cursors: starts.slice(), position: 0 }, {
         while: current => current.position < in.keys.length,
         next: current => {
             const scope = in.keys[current.position] / scope_scale
@@ -116,9 +99,6 @@ export default function (in: Input): Output {
             current.cursors[scope] = target + 1
             current.position += 1
         },
-        return: current => ({
-            starts,
-            order: current.order
-        })
+        return: current => ({ starts, order: current.order })
     })
 }

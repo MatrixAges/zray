@@ -8,40 +8,25 @@ import type { Output as Registration } from "./register"
 
 export type Input = [Request, Registration]
 
-export type Explicit = {
-    row: u64,
-    roots: u64[],
-    issue?: RootIssue
-}
+export type Explicit = { row: u64, roots: u64[], issue?: RootIssue }
 
 export default function (in: Input): Output {
     const [paths, registration] = in
 
     if (registration.issue.is_not_null) {
-        return {
-            path_issue: registration.issue
-        }
+        return { path_issue: registration.issue }
     }
 
     const index = registration.omit("issue")
 
     const { ranges, root } = paths
 
-    const lookup = {
-        index,
-        root
-    }
+    const lookup = { index, root }
 
-    const entry = locate({
-        ...lookup,
-        path: paths.entry,
-        missing: missing_entry
-    })
+    const entry = locate({ ...lookup, path: paths.entry, missing: missing_entry })
 
     if (entry.issue.is_not_null) {
-        return {
-            root_issue: entry.issue
-        }
+        return { root_issue: entry.issue }
     }
 
     const rx_count = paths.include_rx ? ranges.rx_end - ranges.zx_count : 0
@@ -51,10 +36,7 @@ export default function (in: Input): Output {
     const initial: u64[] = []
     const with_entry = initial.push(entry.row).value
 
-    const with_rx = loop({
-        index: 0,
-        roots: with_entry
-    }, {
+    const with_rx = loop({ index: 0, roots: with_entry }, {
         while: state => state.index < rx_count,
         next: state => {
             state.roots = state.roots.push(ranges.zx_count + state.index).value
@@ -63,21 +45,14 @@ export default function (in: Input): Output {
         return: state => state.roots
     })
 
-    const explicit: Explicit = {
-        row: 0,
-        roots: with_rx
-    }
+    const explicit: Explicit = { row: 0, roots: with_rx }
 
     const with_explicit = loop(explicit, {
         while: state => state.issue.is_null && state.row < paths.explicit_count,
         next: state => {
             const path =
                 (memory.readTextColumn(paths.explicit, state.row, false).or_empty)
-            const root = locate({
-                ...lookup,
-                path,
-                missing: missing_root
-            })
+            const root = locate({ ...lookup, path, missing: missing_root })
 
             if (root.issue.is_not_null) {
                 state.issue = root.issue
@@ -89,15 +64,10 @@ export default function (in: Input): Output {
     })
 
     if (with_explicit.issue.is_not_null) {
-        return {
-            root_issue: with_explicit.issue
-        }
+        return { root_issue: with_explicit.issue }
     }
 
-    const roots = loop({
-        index: 0,
-        roots: with_explicit.roots
-    }, {
+    const roots = loop({ index: 0, roots: with_explicit.roots }, {
         while: state => state.index < store_count,
         next: state => {
             state.roots = state.roots.push(ranges.rx_end + state.index).value
@@ -106,11 +76,5 @@ export default function (in: Input): Output {
         return: state => state.roots
     })
 
-    return {
-        setup: {
-            ...index,
-            additional,
-            roots
-        }
-    }
+    return { setup: { ...index, additional, roots } }
 }

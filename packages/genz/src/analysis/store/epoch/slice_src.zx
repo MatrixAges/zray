@@ -67,10 +67,7 @@ export default function (in: Input): Output {
         value: arena_t.id
     })
 
-    const opt_extra = optionalType({
-        state: s_primary.state,
-        value: s_primary.id
-    })
+    const opt_extra = optionalType({ state: s_primary.state, value: s_primary.id })
 
     const st0 = opt_extra.state
 
@@ -85,9 +82,11 @@ export default function (in: Input): Output {
 
     const f_start = st0.source.bases.field_base + integers.narrow(st0.fields.name.length)
 
-    const f_out = appendFields(
-        { table: st0.fields, names: ["primary"], values: [prim_id.id] }
-    )
+    const f_out = appendFields({
+        table: st0.fields,
+        names: ["primary"],
+        values: [prim_id.id]
+    })
 
     const out_init = object({
         state: nil.state,
@@ -97,14 +96,13 @@ export default function (in: Input): Output {
     })
 
     const out_ext = field({ state: out_init.state, target: out_id.id, name: "extra" })
+    const out_len = field({ state: out_ext.state, target: out_id.id, name: "extra_len" })
 
-    const out_len = field(
-        { state: out_ext.state, target: out_id.id, name: "extra_len" }
-    )
-
-    const out_at = subscript(
-        { state: out_len.state, target: out_ext.id, index: out_len.id }
-    )
+    const out_at = subscript({
+        state: out_len.state,
+        target: out_ext.id,
+        index: out_len.id
+    })
 
     const inc_len = binary({
         state: out_at.state,
@@ -142,17 +140,23 @@ export default function (in: Input): Output {
         right: sa_init.id
     })
 
-    const sa_regs = field(
-        { state: has_sa.state, target: sa_id.id, name: regions_name.bytes }
-    )
+    const sa_regs = field({
+        state: has_sa.state,
+        target: sa_id.id,
+        name: regions_name.bytes
+    })
 
-    const sa_act = field(
-        { state: sa_regs.state, target: sa_id.id, name: active_name.bytes }
-    )
+    const sa_act = field({
+        state: sa_regs.state,
+        target: sa_id.id,
+        name: active_name.bytes
+    })
 
-    const reg_act = subscript(
-        { state: sa_act.state, target: sa_regs.id, index: sa_act.id }
-    )
+    const reg_act = subscript({
+        state: sa_act.state,
+        target: sa_regs.id,
+        index: sa_act.id
+    })
 
     const ptr_act = address({ state: reg_act.state, value: reg_act.id })
 

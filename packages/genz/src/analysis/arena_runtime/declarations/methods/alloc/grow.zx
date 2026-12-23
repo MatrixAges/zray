@@ -22,10 +22,7 @@ export type Input = {
     align_bytes_id: u32
 }
 
-export type Output = {
-    state: State,
-    body_start: u32
-}
+export type Output = { state: State, body_start: u32 }
 
 export default function (in: Input): Output {
     const ge = growExprs({
@@ -100,11 +97,7 @@ export default function (in: Input): Output {
         value: ge.raw_alloc
     })
 
-    const s_g0: State = {
-        ...sp.state,
-        context: g5,
-        valid: sp.state.valid && g5.valid
-    }
+    const s_g0: State = { ...sp.state, context: g5, valid: sp.state.valid && g5.valid }
 
     const s_after_oom = branchStmt({
         state: s_g0,
@@ -129,11 +122,7 @@ export default function (in: Input): Output {
         value: le.ptr_cast_chunk
     })
 
-    const l2 = assignment({
-        state: l1,
-        target: le.chunk_deref,
-        value: le.chunk_init
-    })
+    const l2 = assignment({ state: l1, target: le.chunk_deref, value: le.chunk_init })
 
     const s_link_pre: State = {
         ...s_after_oom,
@@ -164,29 +153,13 @@ export default function (in: Input): Output {
         value: le.off_expr
     })
 
-    const f2 = assignment({
-        state: f1,
-        target: le.self_cur,
-        value: ge.chunk_id
-    })
+    const f2 = assignment({ state: f1, target: le.self_cur, value: ge.chunk_id })
+    const f3 = assignment({ state: f2, target: le.self_end, value: le.new_end })
 
-    const f3 = assignment({
-        state: f2,
-        target: le.self_end,
-        value: le.new_end
-    })
-
-    const f4 = result({
-        state: f3,
-        value: le.ret_ptr
-    })
+    const f4 = result({ state: f3, value: le.ret_ptr })
 
     return {
-        state: {
-            ...s_linked,
-            context: f4,
-            valid: s_linked.valid && f4.valid
-        },
+        state: { ...s_linked, context: f4, valid: s_linked.valid && f4.valid },
         body_start: sp.body_start
     }
 }

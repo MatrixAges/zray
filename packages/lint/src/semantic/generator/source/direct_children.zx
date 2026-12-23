@@ -2,10 +2,7 @@ import { ExprKind } from "../../../../zx/frontend/parser/expressions/state/model
 
 import type { ExprTree } from "../../../../zx/frontend/parser/expressions/state/model"
 
-export type Input = {
-    exprs: ExprTree,
-    row: u64
-}
+export type Input = { exprs: ExprTree, row: u64 }
 
 export type Output = u64[]
 
@@ -54,10 +51,7 @@ export default function (in: Input): Output {
 
     const with_map = match {
         kind == ExprKind.Map && node.head + node.count * 2 <= exprs.extra_data.length =>
-            loop({
-                k: 0,
-                arr: with_edges
-            }, {
+            loop({ k: 0, arr: with_edges }, {
                 while: st => st.k < node.count * 2,
                 next: st => {
                     st.arr = st.arr.push(exprs.extra_data[node.head + st.k]).value

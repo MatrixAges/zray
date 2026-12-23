@@ -10,11 +10,7 @@ import threadCaptures from "./thread_captures"
 import type { Work } from "../model"
 import type { StageWrapper, YieldWork } from "./state/model"
 
-export type Input = {
-    work: Work,
-    ywork: YieldWork,
-    g_pos: u64
-}
+export type Input = { work: Work, ywork: YieldWork, g_pos: u64 }
 
 export type Output = Work
 
@@ -33,10 +29,7 @@ export default function (in: Input): Output {
         frame: cb_frame
     })
 
-    const left_local = leave({
-        local: in.work.state.local,
-        frame: cb_frame
-    })
+    const left_local = leave({ local: in.work.state.local, frame: cb_frame })
 
     const restored_local = leaveConsumer({
         local: left_local,
@@ -44,16 +37,10 @@ export default function (in: Input): Output {
         end: gframe.consumer_active_end
     })
 
-    const g_idle = {
-        ...gframe,
-        in_consumer: false
-    }
+    const g_idle = { ...gframe, in_consumer: false }
 
     const threaded = threadCaptures({
-        state: {
-            ...in.work.state,
-            local: restored_local
-        },
+        state: { ...in.work.state, local: restored_local },
         gen_frame: g_idle,
         sources: cb_captures.sources,
         targets: cb_captures.targets,
@@ -98,10 +85,13 @@ export default function (in: Input): Output {
             callback_frame: null
         }
 
-        return restoreModule({
-            ...next_work,
-            frames.yields: next_work.frames.yields.with(y_pos, updated_y)
-        }, saved_mod)
+        return restoreModule(
+            {
+                ...next_work,
+                frames.yields: next_work.frames.yields.with(y_pos, updated_y)
+            },
+            saved_mod
+        )
     }
 
     const st = gframe.stages[in.ywork.stage_idx]
@@ -142,10 +132,10 @@ export default function (in: Input): Output {
         callback_frame: null
     }
 
-    return restoreModule({
-        ...next_work,
-        frames.yields: next_work.frames.yields.with(y_pos, updated_y)
-    }, saved_mod)
+    return restoreModule(
+        { ...next_work, frames.yields: next_work.frames.yields.with(y_pos, updated_y) },
+        saved_mod
+    )
 }
 
 function restoreModule(w: Work, m: u32?): Work {
@@ -153,8 +143,5 @@ function restoreModule(w: Work, m: u32?): Work {
         return w
     }
 
-    return switchModule({
-        work: w,
-        target: m
-    })
+    return switchModule({ work: w, target: m })
 }

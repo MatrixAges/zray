@@ -12,24 +12,15 @@ export type Input = {
     span: Span
 }
 
-export type Output = {
-    state: Prepared,
-    type_id?: u32
-}
+export type Output = { state: Prepared, type_id?: u32 }
 
 export default function (in: Input): Output {
     if (in.type_id.is_null || in.list_depth.is_zero) {
-        return {
-            state: in.state,
-            type_id: in.type_id
-        }
+        return { state: in.state, type_id: in.type_id }
     }
 
     if (in.state.diagnostic.message.is_not_empty) {
-        return {
-            state: in.state,
-            type_id: null
-        }
+        return { state: in.state, type_id: null }
     }
 
     const result = loop({
@@ -48,10 +39,7 @@ export default function (in: Input): Output {
                     second: 0,
                     label: "",
                     children: [],
-                    fields: {
-                        names: [],
-                        types: []
-                    },
+                    fields: { names: [], types: [] },
                     names: []
                 },
                 span: in.span
@@ -76,8 +64,5 @@ export default function (in: Input): Output {
         }
     })
 
-    return {
-        state: result.state,
-        type_id: result.failed ? null : result.type_id
-    }
+    return { state: result.state, type_id: result.failed ? null : result.type_id }
 }

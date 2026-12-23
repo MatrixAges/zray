@@ -34,10 +34,7 @@ export default function (in: Input): Output {
         _ => tree.nodes[node.head - 1].attribute_count
     }
 
-    return loop({
-        items,
-        index: 0
-    }, {
+    return loop({ items, index: 0 }, {
         while: state => state.index < count,
         next: state => {
             const row = state.index
@@ -57,16 +54,9 @@ export default function (in: Input): Output {
             }
 
             if (expression) {
-                const attribute = attributeName([
-                    visit,
-                    row,
-                    data
-                ])
+                const attribute = attributeName([visit, row, data])
 
-                if (classify({
-                    element,
-                    attribute
-                }) != Role.Type) {
+                if (classify({ element, attribute }) != Role.Type) {
                     state.items = state.items.push({
                         node: node.head,
                         attribute: row,

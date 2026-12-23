@@ -10,17 +10,10 @@ export type Input = State
 export type Output = State
 
 export default function (in: Input): Output {
-    const span = {
-        start: in.control.token.span.start,
-        end: in.control.token.span.end
-    }
+    const span = { start: in.control.token.span.start, end: in.control.token.span.end }
 
     if (in.control.token.symbol == Symbol.Semicolon) {
-        return fail({
-            state: in,
-            span,
-            message: "semicolons are not allowed in ZX"
-        })
+        return fail({ state: in, span, message: "semicolons are not allowed in ZX" })
     }
 
     const not_eof = in.control.token.kind != Kind.Eof
@@ -40,10 +33,7 @@ export default function (in: Input): Output {
         })
     }
 
-    const opening = {
-        start: in.control.opening.start,
-        end: in.control.opening.end
-    }
+    const opening = { start: in.control.opening.start, end: in.control.opening.end }
 
     if (in.control.count.is_zero && !in.control.wildcard) {
         return fail({
@@ -71,22 +61,13 @@ export default function (in: Input): Output {
         kind: kind,
         exported: in.control.exported,
         wildcard: in.control.wildcard,
-        span: {
-            start: in.control.opening.start,
-            end: in.control.path.end
-        },
-        path: {
-            start: in.control.path.start,
-            end: in.control.path.end
-        },
+        span: { start: in.control.opening.start, end: in.control.path.end },
+        path: { start: in.control.path.start, end: in.control.path.end },
         first: in.control.first,
         count: in.control.count
     }
 
     const imports = in.imports.push(item).value
 
-    return begin({
-        ...in,
-        imports: imports
-    })
+    return begin({ ...in, imports: imports })
 }

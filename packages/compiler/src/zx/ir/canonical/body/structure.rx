@@ -2,10 +2,7 @@
     <Type from="references/control" as="Control" />
 
     <Args
-        in={{
-            body: Control.Input,
-            max_offset: u64
-        }}
+        in={{ body: Control.Input, max_offset: u64 }}
         out={bool}
     />
 
@@ -19,10 +16,7 @@
 
     <Call
         fn="./symbols"
-        in={[
-            $in.body.symbols,
-            $in.max_offset
-        ]}
+        in={[$in.body.symbols, $in.max_offset]}
     />
 
     <If on={!$ctx.symbols}>
@@ -32,10 +26,7 @@
     <Task name="expressions" out={$ctx.validate}>
         <Call
             fn="../expressions/validation/validate"
-            in={[
-                $in.body.expressions,
-                $in.max_offset
-            ]}
+            in={[$in.body.expressions, $in.max_offset]}
         />
     </Task>
 
@@ -45,10 +36,7 @@
 
     <Call
         module="../control/structure"
-        in={{
-            control: $in.body.control,
-            root: $in.body.root
-        }}
+        in={{ control: $in.body.control, root: $in.body.root }}
     />
 
     <Return value={$ctx.structure} />

@@ -70,8 +70,10 @@ export default function (in: Input): Output {
 
     const has_prior =
         in.draft_target.base_name.is_not_empty ||
-        (in.cur_expr.base_name.is_not_empty &&
-            in.cur_expr.base_name != `__snap_${in.wc.used_idx}`)
+        (
+            in.cur_expr.base_name.is_not_empty &&
+                in.cur_expr.base_name != `__snap_${in.wc.used_idx}`
+        )
 
     const refs = match {
         in.override_arg.is_not_null => no_refs,
@@ -92,10 +94,7 @@ export default function (in: Input): Output {
             body: arg_idx,
             span: in.orig_expressions.nodes[arg_idx].span
         }),
-        _ => {
-            buf: in.buf,
-            id: arg_idx
-        }
+        _ => { buf: in.buf, id: arg_idx }
     }
 
     const prep_arg_buf = prep_arg.buf
@@ -133,10 +132,7 @@ export default function (in: Input): Output {
                 body_id: prep_arg_id,
                 span: in.span
             }),
-            _ => {
-                buf: tgt.buf,
-                id: prep_arg_id
-            }
+            _ => { buf: tgt.buf, id: prep_arg_id }
         }
 
         const up = stmtEmit({
@@ -167,10 +163,7 @@ export default function (in: Input): Output {
                 body_id: prep_arg_id,
                 span: in.span
             }),
-            _ => {
-                buf: prep_arg_buf,
-                id: prep_arg_id
-            }
+            _ => { buf: prep_arg_buf, id: prep_arg_id }
         }
 
         return commitWrite({
@@ -208,10 +201,7 @@ export default function (in: Input): Output {
             body_id: prep_arg_id,
             span: in.span
         }),
-        _ => {
-            buf: inner_lhs.buf,
-            id: prep_arg_id
-        }
+        _ => { buf: inner_lhs.buf, id: prep_arg_id }
     }
 
     const up = stmtEmit({

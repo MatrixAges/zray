@@ -12,11 +12,7 @@ import type { ShortcutIssue } from "@/syntax/style/shortcut/model"
 import type { ExprTree } from "../../../../zx/frontend/parser/expressions/state/model"
 import type { Program } from "../../../../zx/frontend/parser/syntax/model"
 
-export type Input = {
-    source: u8[],
-    header: Program,
-    parents: u64?[]
-}
+export type Input = { source: u8[], header: Program, parents: u64?[] }
 
 export type Output = ShortcutIssue[]
 
@@ -25,10 +21,7 @@ export default function (in: Input): Output {
 
     const empty_issues: ShortcutIssue[] = []
 
-    return loop({
-        idx: 0,
-        issues: empty_issues
-    }, {
+    return loop({ idx: 0, issues: empty_issues }, {
         while: cur => cur.idx < header.private_functions.length,
         next: cur => {
             const priv = header.private_functions[cur.idx]
@@ -83,10 +76,7 @@ function containsNameRef(arg: {
     const exprs = header.expressions
     const walked = walkScope({ blocks: header.blocks, exprs, root_block: body_block })
 
-    return loop({
-        i: 0,
-        found: false
-    }, {
+    return loop({ i: 0, found: false }, {
         while: st => !st.found && st.i < walked.exprs.length,
         next: st => {
             const node = exprs.nodes[walked.exprs[st.i]]
@@ -118,10 +108,7 @@ function allCallsConsumedStreaming(arg: {
         return false
     }
 
-    return loop({
-        i: 0,
-        ok: true
-    }, {
+    return loop({ i: 0, ok: true }, {
         while: st => st.ok && st.i < all_refs.length,
         next: st => {
             st.ok = isStreamingCallUse({

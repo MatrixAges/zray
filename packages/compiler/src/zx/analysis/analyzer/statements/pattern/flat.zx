@@ -2,10 +2,7 @@ import { PatternKind } from "@/zx/frontend/parser/body"
 
 import type { Source } from "../../expressions"
 
-export type Input = {
-    source: Source,
-    root: u64
-}
+export type Input = { source: Source, root: u64 }
 
 export type Output = bool
 
@@ -18,10 +15,7 @@ export default function (in: Input): Output {
         return false
     }
 
-    return loop({
-        index: 0,
-        valid: true
-    }, {
+    return loop({ index: 0, valid: true }, {
         while: state => state.valid && state.index < pattern.count,
         next: state => {
             const child = blocks

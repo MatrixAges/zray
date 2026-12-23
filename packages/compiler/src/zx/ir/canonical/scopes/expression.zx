@@ -30,11 +30,7 @@ export default function (in: Input): Output {
         payload >= expressions.kinds.length ||
             in.walk_context.depth > max_nesting_depth
     ) {
-        return {
-            state: in.state,
-            local: in.local,
-            next: StepNext.Done(false)
-        }
+        return { state: in.state, local: in.local, next: StepNext.Done(false) }
     }
 
     const kind = expressions.kinds[payload]
@@ -50,11 +46,7 @@ export default function (in: Input): Output {
 
         const ok = flags.is_zero || (!in_task && is_lref)
 
-        return {
-            state: in.state,
-            local: in.local,
-            next: StepNext.Done(ok)
-        }
+        return { state: in.state, local: in.local, next: StepNext.Done(ok) }
     }
 
     if (kind == ExpressionKind.Reference) {
@@ -69,38 +61,28 @@ export default function (in: Input): Output {
         if (kind == ExpressionKind.OptionalValue) {
             const child: u64 = expressions.lhs[payload]
 
-            if (!contains({
-                facts: in.state.refinement.facts,
-                expressions,
-                value: integers.narrow(child)
-            })) {
-                return {
-                    state: in.state,
-                    local: in.local,
-                    next: StepNext.Done(false)
-                }
+            if (
+                !contains({
+                    facts: in.state.refinement.facts,
+                    expressions,
+                    value: integers.narrow(child)
+                })
+            ) {
+                return { state: in.state, local: in.local, next: StepNext.Done(false) }
             }
         } else if (kind == ExpressionKind.Call) {
             const flags = in.walk_context.flags
             const checking_value = flags == 1 || flags == 3
 
             if (checking_value && expressions.rhs[payload].is_not_zero) {
-                return {
-                    state: in.state,
-                    local: in.local,
-                    next: StepNext.Done(false)
-                }
+                return { state: in.state, local: in.local, next: StepNext.Done(false) }
             }
 
             const in_task = flags == 2 || flags == 3
             const callee: u64 = expressions.extra[expressions.lhs[payload]]
 
             if (in_task && !in.context.prepared.concurrent[callee]) {
-                return {
-                    state: in.state,
-                    local: in.local,
-                    next: StepNext.Done(false)
-                }
+                return { state: in.state, local: in.local, next: StepNext.Done(false) }
             }
         }
     }
@@ -110,34 +92,20 @@ export default function (in: Input): Output {
             const payload_expr = decodeOptional(expressions.rhs[payload])
 
             if (payload_expr.is_null) {
-                return {
-                    state: in.state,
-                    local: in.local,
-                    next: StepNext.Done(true)
-                }
+                return { state: in.state, local: in.local, next: StepNext.Done(true) }
             }
 
             return {
                 state: in.state,
-                local: {
-                    ...in.local,
-                    step: 1
-                },
+                local: { ...in.local, step: 1 },
                 next: StepNext.Visit({
-                    node: {
-                        kind: NodeKind.Expression,
-                        id: payload_expr
-                    },
+                    node: { kind: NodeKind.Expression, id: payload_expr },
                     context: in.walk_context
                 })
             }
         }
 
-        return {
-            state: in.state,
-            local: in.local,
-            next: StepNext.Done(true)
-        }
+        return { state: in.state, local: in.local, next: StepNext.Done(true) }
     }
 
     return match kind {
@@ -169,10 +137,6 @@ export default function (in: Input): Output {
         ExpressionKind.Call => children(in),
         ExpressionKind.ListOperation => children(in),
         ExpressionKind.SystemOp => children(in),
-        _ => {
-            state: in.state,
-            local: in.local,
-            next: StepNext.Done(true)
-        }
+        _ => { state: in.state, local: in.local, next: StepNext.Done(true) }
     }
 }

@@ -4,9 +4,7 @@ import touch from "../table/touch"
 
 import type { Match as Output, State, Target } from "./model"
 
-export type Input = Target & {
-    state: State
-}
+export type Input = Target & { state: State }
 
 export default function (in: Input): Output {
     const { identity, index, summary, normalized, renewed, demand, suffix } = in.state
@@ -21,13 +19,7 @@ export default function (in: Input): Output {
         suffix
     ])
 
-    const row = touch({
-        ...in.table,
-        key: digest
-    })
+    const row = touch({ ...in.table, key: digest })
 
-    return {
-        row,
-        digest
-    }
+    return { row, digest }
 }

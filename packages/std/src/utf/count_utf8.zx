@@ -8,10 +8,7 @@ export default function countUtf8(in: Input): Output {
     const one: Vec<u8, 16> = Vec.splat(1)
     const zero: Vec<u8, 16> = Vec.splat(0)
 
-    const blocks = loop({
-        pos: 0,
-        count: in.length
-    }, {
+    const blocks = loop({ pos: 0, count: in.length }, {
         while: s => in.length - s.pos >= 15360,
         next: s => {
             const batch = loop({
@@ -77,10 +74,7 @@ export default function countUtf8(in: Input): Output {
 
     const after_rem64_count = blocks.count - rem64_sum.reduce_add
 
-    const rem16 = loop({
-        pos: rem64.pos,
-        acc: zero
-    }, {
+    const rem16 = loop({ pos: rem64.pos, acc: zero }, {
         while: t => in.length - t.pos >= 16,
         next: t => {
             const v = simd.loadVec16(in, t.pos)
@@ -93,10 +87,7 @@ export default function countUtf8(in: Input): Output {
     const after_rem16_count =
         after_rem64_count - simd.widenU8ToU16Vec16(rem16.acc).reduce_add
 
-    return loop({
-        pos: rem16.pos,
-        count: after_rem16_count
-    }, {
+    return loop({ pos: rem16.pos, count: after_rem16_count }, {
         while: s => s.pos < in.length,
         next: s => {
             const byte = in[s.pos]

@@ -12,24 +12,13 @@ export default function (in: Input): Output {
 
     const headers = layout.headers
 
-    return loop({
-        index: 0,
-        equal: true
-    }, {
+    return loop({ index: 0, equal: true }, {
         while: state => state.equal && state.index < headers.length,
         next: state => {
             const column = headers[state.index]
             const { width } = column
-            const left = rowList({
-                row: earlier,
-                offset: column.offset,
-                width
-            })
-            const right = rowList({
-                row: current,
-                offset: column.current,
-                width
-            })
+            const left = rowList({ row: earlier, offset: column.offset, width })
+            const right = rowList({ row: current, offset: column.current, width })
 
             const start = first * width
             const count = (end - first) * width

@@ -9,17 +9,11 @@ export type Input = {
     mutable: bool
 }
 
-export type Output = {
-    kind: StatementsKind,
-    type_mode: TypeMode
-}
+export type Output = { kind: StatementsKind, type_mode: TypeMode }
 
 export default function (in: Input): Output {
     if (!in.has_symbol || !in.used) {
-        return {
-            kind: StatementsKind.Discard,
-            type_mode: TypeMode.None
-        }
+        return { kind: StatementsKind.Discard, type_mode: TypeMode.None }
     }
 
     const type_mode = match {

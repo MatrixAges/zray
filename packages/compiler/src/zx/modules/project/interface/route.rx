@@ -8,35 +8,24 @@
 
     <If on={$ctx.lookup.duplicate}>
         <Return
-            value={{
-                route: Interface.Route.Duplicate
-            }}
+            value={{ route: Interface.Route.Duplicate }}
         />
     </If>
 
     <Call
         fn="../target/select"
-        in={{
-            specifiers: $in.external,
-            name: $in.native.name,
-            check_duplicates: false
-        }}
+        in={{ specifiers: $in.external, name: $in.native.name, check_duplicates: false }}
     />
 
     <If on={$ctx.lookup.selected.is_not_null}>
         <If on={$ctx.select.first.is_not_null}>
             <Return
-                value={{
-                    route: Interface.Route.Conflict
-                }}
+                value={{ route: Interface.Route.Conflict }}
             />
         </If>
 
         <Return
-            value={{
-                route: Interface.Route.Native,
-                native: $ctx.lookup.selected
-            }}
+            value={{ route: Interface.Route.Native, native: $ctx.lookup.selected }}
         />
     </If>
 
@@ -45,33 +34,24 @@
 
         <If on={$ctx.check == Specifier.Kind.Standard}>
             <Return
-                value={{
-                    route: Interface.Route.MissingStandard
-                }}
+                value={{ route: Interface.Route.MissingStandard }}
             />
         </If>
     </If>
 
     <If on={!$in.function_import || $in.binding_count != 1}>
         <Return
-            value={{
-                route: Interface.Route.InvalidLegacy
-            }}
+            value={{ route: Interface.Route.InvalidLegacy }}
         />
     </If>
 
     <If on={$ctx.select.first.is_null}>
         <Return
-            value={{
-                route: Interface.Route.MissingLegacy
-            }}
+            value={{ route: Interface.Route.MissingLegacy }}
         />
     </If>
 
     <Return
-        value={{
-            route: Interface.Route.Legacy,
-            external: $ctx.select.first
-        }}
+        value={{ route: Interface.Route.Legacy, external: $ctx.select.first }}
     />
 </Module>

@@ -24,10 +24,7 @@ export type Input = {
     update_fn: u32
 }
 
-export type Output = {
-    state: State,
-    cases: HashCase[]
-}
+export type Output = { state: State, cases: HashCase[] }
 
 export default function (in: Input): Output {
     const syms = in.state.symbols
@@ -53,11 +50,7 @@ export default function (in: Input): Output {
         update_fn: in.update_fn
     })
 
-    const is_bool = tiTag({
-        state: bool_branch.state,
-        ti: in.ti,
-        tag: "bool"
-    })
+    const is_bool = tiTag({ state: bool_branch.state, ti: in.ti, tag: "bool" })
 
     const enum_val = builtin({
         state: is_bool.state.context,
@@ -78,11 +71,7 @@ export default function (in: Input): Output {
         update_fn: in.update_fn
     })
 
-    const is_enum = tiTag({
-        state: enum_branch.state,
-        ti: in.ti,
-        tag: "enum"
-    })
+    const is_enum = tiTag({ state: enum_branch.state, ti: in.ti, tag: "enum" })
 
     const err_bytes = builtin({
         state: is_enum.state.context,
@@ -105,15 +94,9 @@ export default function (in: Input): Output {
 
     const err_yes_start = stmtPos(s_err_pre)
 
-    const err_c1 = expressionStatement({
-        state: s_err_pre.context,
-        value: upd_err.id
-    })
+    const err_c1 = expressionStatement({ state: s_err_pre.context, value: upd_err.id })
 
-    const err_c2 = result({
-        state: err_c1,
-        value: syms.unit_val
-    })
+    const err_c2 = result({ state: err_c1, value: syms.unit_val })
 
     const s_err_done: State = {
         ...s_err_pre,
@@ -123,11 +106,7 @@ export default function (in: Input): Output {
 
     const err_yes_count = stmtPos(s_err_done) - err_yes_start
 
-    const is_err = tiTag({
-        state: s_err_done,
-        ti: in.ti,
-        tag: "error_set"
-    })
+    const is_err = tiTag({ state: s_err_done, ti: in.ti, tag: "error_set" })
 
     const norm_cond = binary({
         state: is_err.state.context,
@@ -166,11 +145,7 @@ export default function (in: Input): Output {
         update_fn: in.update_fn
     })
 
-    const is_float = tiTag({
-        state: float_branch.state,
-        ti: in.ti,
-        tag: "float"
-    })
+    const is_float = tiTag({ state: float_branch.state, ti: in.ti, tag: "float" })
 
     return {
         state: is_float.state,
@@ -185,11 +160,7 @@ export default function (in: Input): Output {
                 yes_start: enum_branch.yes_start,
                 yes_count: enum_branch.yes_count
             },
-            {
-                cond: is_err.id,
-                yes_start: err_yes_start,
-                yes_count: err_yes_count
-            },
+            { cond: is_err.id, yes_start: err_yes_start, yes_count: err_yes_count },
             {
                 cond: is_float.id,
                 yes_start: float_branch.yes_start,

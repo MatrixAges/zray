@@ -47,13 +47,7 @@ export default function (in: Input): Output {
     const sym = in.symbols
     const header_expr = headerConst(in)
 
-    const align_type = stdPath({
-        state: header_expr.state,
-        parts: [
-            "mem",
-            "Alignment"
-        ]
-    })
+    const align_type = stdPath({ state: header_expr.state, parts: ["mem", "Alignment"] })
 
     const chunk_align = methodCall({
         state: align_type.state,
@@ -82,11 +76,7 @@ export default function (in: Input): Output {
         name: "current"
     })
 
-    const self_end = field({
-        state: self_cur.state,
-        target: sym.self_id,
-        name: "end"
-    })
+    const self_end = field({ state: self_cur.state, target: sym.self_id, name: "end" })
 
     const self_child = field({
         state: self_end.state,
@@ -115,10 +105,7 @@ export default function (in: Input): Output {
         right: sym.zero
     })
 
-    const unwrap_cur = optionalUnwrap({
-        state: bool_true.state,
-        value: self_cur.id
-    })
+    const unwrap_cur = optionalUnwrap({ state: bool_true.state, value: self_cur.id })
 
     const cast_raw = builtin({
         state: unwrap_cur.state,

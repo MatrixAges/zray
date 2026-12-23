@@ -1,11 +1,7 @@
 import { ports_per_declaration } from "./const"
 import grouping from "./group"
 
-export type Input = {
-    owners: u64[],
-    types: u32[],
-    start: u64
-}
+export type Input = { owners: u64[], types: u32[], start: u64 }
 
 export type Output = {
     owner: u64,
@@ -17,10 +13,7 @@ export type Output = {
 export default function (in: Input): Output {
     const types = in.types
 
-    const { owner, end } = grouping({
-        owners: in.owners,
-        start: in.start
-    })
+    const { owner, end } = grouping({ owners: in.owners, start: in.start })
 
     return {
         owner,

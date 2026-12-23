@@ -3,21 +3,14 @@ import type { Arguments, Input as Prepared, Operation as Bound } from "./model"
 
 export type BoundOperation = Bound.Omit("spans")
 
-export type ArgumentsCursor = {
-    operation: BoundOperation,
-    index: u64,
-    values: Arguments
-}
+export type ArgumentsCursor = { operation: BoundOperation, index: u64, values: Arguments }
 
 export enum Progress {
     Target(Prepared),
     Arguments(ArgumentsCursor)
 }
 
-export type Work = {
-    progress: Progress,
-    child: u32
-}
+export type Work = { progress: Progress, child: u32 }
 
 export type Outcome = {
     emit: EmitState,
@@ -26,25 +19,10 @@ export type Outcome = {
     work?: Work
 }
 
-export type Receipt = {
-    emit: EmitState,
-    work: Work,
-    value: u32
-}
+export type Receipt = { emit: EmitState, work: Work, value: u32 }
 
-export type ArgumentReceipt = {
-    emit: EmitState,
-    cursor: ArgumentsCursor,
-    value: u32
-}
+export type ArgumentReceipt = { emit: EmitState, cursor: ArgumentsCursor, value: u32 }
 
-export type ArgumentNext = {
-    emit: EmitState,
-    cursor: ArgumentsCursor
-}
+export type ArgumentNext = { emit: EmitState, cursor: ArgumentsCursor }
 
-export type Emission = {
-    emit: EmitState,
-    bound: BoundOperation,
-    arguments: Arguments
-}
+export type Emission = { emit: EmitState, bound: BoundOperation, arguments: Arguments }

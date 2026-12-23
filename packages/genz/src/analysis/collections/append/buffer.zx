@@ -5,17 +5,8 @@ import { ptr_field } from "../../types/state"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const ptr = field({
-        state: in.context,
-        target: in.root,
-        name: ptr_field.bytes
-    })
-
-    const buffer = slice({
-        state: ptr.state,
-        target: ptr.id,
-        end: in.count
-    })
+    const ptr = field({ state: in.context, target: in.root, name: ptr_field.bytes })
+    const buffer = slice({ state: ptr.state, target: ptr.id, end: in.count })
 
     return {
         ...in,

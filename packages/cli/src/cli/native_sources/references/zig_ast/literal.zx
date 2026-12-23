@@ -5,10 +5,7 @@ import decodeEscape from "./decode_escape"
 
 import type { Literal } from "native_resource_host"
 
-export type Input = {
-    source: string,
-    start: u64
-}
+export type Input = { source: string, start: u64 }
 
 export type Output = Literal
 
@@ -17,10 +14,7 @@ export default function (in: Input): Output {
 
     const no_decoded: string? = null
 
-    const scan = loop({
-        at: start + 1,
-        has_escape: false
-    }, {
+    const scan = loop({ at: start + 1, has_escape: false }, {
         while: s => s.at < source.length && source[s.at] != '\"',
         next: s => {
             if (source[s.at] == '\\') {
@@ -30,10 +24,7 @@ export default function (in: Input): Output {
                 s.at += 1
             }
         },
-        return: s => ({
-            end: s.at,
-            has_escape: s.has_escape
-        })
+        return: s => ({ end: s.at, has_escape: s.has_escape })
     })
 
     const count = match {
@@ -41,35 +32,19 @@ export default function (in: Input): Output {
         _ => source.length - start
     }
 
-    const raw = borrowText({
-        source,
-        first: start,
-        count
-    })
+    const raw = borrowText({ source, first: start, count })
 
     if (scan.end >= source.length) {
-        return {
-            raw,
-            decoded: no_decoded,
-            invalid: true
-        }
+        return { raw, decoded: no_decoded, invalid: true }
     }
 
     if (!scan.has_escape) {
-        return {
-            raw,
-            decoded: no_decoded,
-            invalid: false
-        }
+        return { raw, decoded: no_decoded, invalid: false }
     }
 
     const empty_bytes: u8[] = []
 
-    const parsed = loop({
-        idx: start + 1,
-        out: empty_bytes,
-        invalid: false
-    }, {
+    const parsed = loop({ idx: start + 1, out: empty_bytes, invalid: false }, {
         while: s => !s.invalid && s.idx < scan.end,
         next: s => {
             const ch = source[s.idx]
@@ -82,19 +57,12 @@ export default function (in: Input): Output {
                     s.idx += 1
                 }
             } else {
-                const step = decodeEscape({
-                    source,
-                    idx: s.idx,
-                    end: scan.end
-                })
+                const step = decodeEscape({ source, idx: s.idx, end: scan.end })
 
                 if (step.invalid) {
                     s.invalid = true
                 } else {
-                    s.out = loop({
-                        k: 0,
-                        buf: s.out
-                    }, {
+                    s.out = loop({ k: 0, buf: s.out }, {
                         while: copy => copy.k < step.bytes.length,
                         next: copy => {
                             copy.buf = copy.buf.push(step.bytes[copy.k]).value
@@ -106,33 +74,18 @@ export default function (in: Input): Output {
                 }
             }
         },
-        return: s => ({
-            out: s.out,
-            invalid: s.invalid
-        })
+        return: s => ({ out: s.out, invalid: s.invalid })
     })
 
     if (parsed.invalid) {
-        return {
-            raw,
-            decoded: no_decoded,
-            invalid: true
-        }
+        return { raw, decoded: no_decoded, invalid: true }
     }
 
     const [utf_err, text] = try encoding.decodeUtf8(parsed.out)
 
     if (utf_err.is_not_null) {
-        return {
-            raw,
-            decoded: no_decoded,
-            invalid: true
-        }
+        return { raw, decoded: no_decoded, invalid: true }
     }
 
-    return {
-        raw,
-        decoded: text,
-        invalid: false
-    }
+    return { raw, decoded: text, invalid: false }
 }

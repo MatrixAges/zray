@@ -5,16 +5,9 @@ import type {
 import type { Input as Body } from "./model"
 import type { TransactionPlan } from "./phase"
 
-export type Input = {
-    source: Body,
-    plan: TransactionPlan
-}
+export type Input = { source: Body, plan: TransactionPlan }
 
-export type Output = {
-    initialize: Begin,
-    fallthrough: End,
-    skip_body: bool
-}
+export type Output = { initialize: Begin, fallthrough: End, skip_body: bool }
 
 export default function (in: Input): Output {
     const { transaction, emit, store_count } = in.source
@@ -33,10 +26,7 @@ export default function (in: Input): Output {
             store_count
         },
         fallthrough: {
-            transaction: [
-                plan.mode,
-                store_count
-            ],
+            transaction: [plan.mode, store_count],
             tx_op: plan.tx_op,
             dispatch_module: plan.dispatch_module,
             dispatch_fn: plan.dispatch_fn,

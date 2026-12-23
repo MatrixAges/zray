@@ -7,19 +7,12 @@
     <If on={$in.edits.is_not_null}>
         <Call
             fn="edit_parts"
-            in={[
-                $in.source,
-                $in.edits
-            ]}
+            in={[$in.source, $in.edits]}
         />
 
         <Call
             fn="report"
-            in={{
-                first_start: 0,
-                first_end: 0,
-                parts: $ctx.edit_parts
-            }}
+            in={{ first_start: 0, first_end: 0, parts: $ctx.edit_parts }}
         />
 
         <Return value={$ctx.report} />
@@ -33,10 +26,7 @@
     <If on={!$in.apply}>
         <Call
             fn="style_input"
-            in={[
-                $in.source,
-                $ctx.parsed_view
-            ]}
+            in={[$in.source, $ctx.parsed_view]}
         />
 
         <Call fn="../syntax/style/walk" />
@@ -60,10 +50,7 @@
     <If on={$ctx.parsed_view.header.is_not_null}>
         <Call
             fn="../syntax/spacing_header"
-            in={[
-                $in.source,
-                $ctx.parsed_view.header
-            ]}
+            in={[$in.source, $ctx.parsed_view.header]}
         />
 
         <Call
@@ -75,46 +62,28 @@
 
         <Call
             fn="../syntax/boundaries"
-            in={[
-                $ctx.parsed_view.tree,
-                $ctx.parsed_view.header.private_functions
-            ]}
+            in={[$ctx.parsed_view.tree, $ctx.parsed_view.header.private_functions]}
         />
 
         <Call
             fn="../spacing/body"
-            in={[
-                $in.source,
-                $ctx.spacing_header.comments,
-                $ctx.boundaries
-            ]}
+            in={[$in.source, $ctx.spacing_header.comments, $ctx.boundaries]}
         />
 
         <Call
             fn="merge"
-            in={{
-                ordered: $ctx.plan,
-                header: $ctx.header,
-                body: $ctx.body
-            }}
+            in={{ ordered: $ctx.plan, header: $ctx.header, body: $ctx.body }}
         />
 
         <If on={$in.apply}>
             <Call
                 fn="apply_edits"
-                in={[
-                    $in.source,
-                    $ctx.merge
-                ]}
+                in={[$in.source, $ctx.merge]}
             />
 
             <Call
                 fn="report"
-                in={{
-                    first_start: 0,
-                    first_end: 0,
-                    formatted: $ctx.apply_edits
-                }}
+                in={{ first_start: 0, first_end: 0, formatted: $ctx.apply_edits }}
             />
 
             <Return value={$ctx.report} />
@@ -129,11 +98,7 @@
 
     <Call
         fn="report"
-        in={{
-            first_start: 0,
-            first_end: 0,
-            formatted: $in.source
-        }}
+        in={{ first_start: 0, first_end: 0, formatted: $in.source }}
     />
 
     <Return value={$ctx.report} />

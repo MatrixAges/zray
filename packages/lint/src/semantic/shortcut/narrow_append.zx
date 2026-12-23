@@ -9,21 +9,11 @@ import type { Span } from "@/source"
 import type { ShortcutIssue } from "../../syntax/style/shortcut/model"
 import type { Input, PushSite, SelfPushCheck } from "./model"
 
-export type NarrowTarget = {
-    name: u8[],
-    is_ns: bool
-}
+export type NarrowTarget = { name: u8[], is_ns: bool }
 
-export type InspectCtx = {
-    push_sites: PushSite[],
-    targets: NarrowTarget[]
-}
+export type InspectCtx = { push_sites: PushSite[], targets: NarrowTarget[] }
 
-export type CalleeCtx = {
-    fn_index: u64,
-    call_span: Span,
-    targets: NarrowTarget[]
-}
+export type CalleeCtx = { fn_index: u64, call_span: Span, targets: NarrowTarget[] }
 
 export type Output = ShortcutIssue[]
 
@@ -38,10 +28,7 @@ export default function (in: Input): Output {
     const ctx: InspectCtx = { push_sites, targets }
     const empty_issues: ShortcutIssue[] = []
 
-    return loop({
-        index: 0,
-        issues: empty_issues
-    }, {
+    return loop({ index: 0, issues: empty_issues }, {
         while: state => state.index < in.expr_kinds.length,
         next: state => {
             const candidate = inspectCall(in, state.index, ctx)
@@ -70,10 +57,7 @@ export default function (in: Input): Output {
 function collectPushSites(req: Input): PushSite[] {
     const empty: PushSite[] = []
 
-    return loop({
-        index: 0,
-        sites: empty
-    }, {
+    return loop({ index: 0, sites: empty }, {
         while: state => state.index < req.expr_kinds.length,
         next: state => {
             const row = state.index
@@ -135,11 +119,7 @@ function collectPushSites(req: Input): PushSite[] {
     })
 }
 
-function inspectCall(
-    req: Input,
-    row: u64,
-    ctx: InspectCtx
-): Span? {
+function inspectCall(req: Input, row: u64, ctx: InspectCtx): Span? {
     const push_sites = ctx.push_sites
     const targets = ctx.targets
 
@@ -173,16 +153,16 @@ function inspectCall(
         return null
     }
 
-    const recv_expr = exprText({ req, row: req.expr_lhs[arg] })
+    const recv_expr = exprText({
+        req,
+        row: req.expr_lhs[arg]
+    })
 
     if (recv_expr.text.is_empty) {
         return null
     }
 
-    const bound = boundConst({
-        source: req.source,
-        call_start: call_span.start
-    })
+    const bound = boundConst({ source: req.source, call_start: call_span.start })
 
     const has_independent = push_sites.some(
         site =>
@@ -211,10 +191,7 @@ function isSelfPush(check: SelfPushCheck): bool {
 
     const bound_len = bound.end - bound.start
 
-    return loop({
-        row: 0,
-        matched: false
-    }, {
+    return loop({ row: 0, matched: false }, {
         while: s => !s.matched && s.row < req.expr_kinds.length,
         next: s => {
             if (req.expr_kinds[s.row] == ExpressionKind.Reference) {
@@ -226,10 +203,7 @@ function isSelfPush(check: SelfPushCheck): bool {
                         rspan.end <= site.item_end
 
                     if (inside && rspan.end - rspan.start == bound_len) {
-                        const same = loop({
-                            idx: 0,
-                            ok: true
-                        }, {
+                        const same = loop({ idx: 0, ok: true }, {
                             while: c => c.ok && c.idx < bound_len,
                             next: c => {
                                 if (
@@ -274,10 +248,7 @@ function validSpan(req: Input, index: u64): Span? {
     return { start, end }
 }
 
-function isNarrowCallee(
-    req: Input,
-    ctx: CalleeCtx
-): bool {
+function isNarrowCallee(req: Input, ctx: CalleeCtx): bool {
     const fn_index = ctx.fn_index
     const call_span = ctx.call_span
     const targets = ctx.targets
@@ -323,11 +294,7 @@ function collectStdIntegerNarrowTargets(source: u8[]): NarrowTarget[] {
         return empty
     }
 
-    return loop({
-        pos: 0,
-        at_stmt_start: true,
-        out: empty
-    }, {
+    return loop({ pos: 0, at_stmt_start: true, out: empty }, {
         while: s => s.pos < source.length,
         next: s => {
             const ch = source[s.pos]
@@ -415,17 +382,10 @@ function parseImportClause(
     return { targets: empty, next_pos: spec_start + 13 }
 }
 
-function parseNamedNarrowImports(
-    source: u8[],
-    start: u64,
-    end: u64
-): NarrowTarget[] {
+function parseNamedNarrowImports(source: u8[], start: u64, end: u64): NarrowTarget[] {
     const empty: NarrowTarget[] = []
 
-    return loop({
-        pos: start,
-        out: empty
-    }, {
+    return loop({ pos: start, out: empty }, {
         while: s => s.pos < end,
         next: s => {
             const comma = findComma(source, s.pos, end)
@@ -494,11 +454,7 @@ function matchesNarrowTarget(
         const mem_start = skipWsRange(source, after1 + 1, call_span.end)
         const id2 = readIdent(source, mem_start, call_span.end)
 
-        if (!matchExactRange(
-            source,
-            { start: id2.start, end: id2.end },
-            "narrow"
-        )) {
+        if (!matchExactRange(source, { start: id2.start, end: id2.end }, "narrow")) {
             return false
         }
 
@@ -539,10 +495,7 @@ function containsStdIntegerSpec(source: u8[]): bool {
 
     const limit = source.length - needle.length
 
-    return loop({
-        pos: 0,
-        found: false
-    }, {
+    return loop({ pos: 0, found: false }, {
         while: s => !s.found && s.pos <= limit,
         next: s => {
             if (
@@ -565,11 +518,7 @@ function findFromKeyword(source: u8[], start: u64): u64? {
     const len = source.length
     const no_pos: u64? = null
 
-    return loop({
-        pos: start,
-        in_brace: false,
-        result: no_pos
-    }, {
+    return loop({ pos: start, in_brace: false, result: no_pos }, {
         while: s => s.result.is_null && s.pos < len,
         next: s => {
             const ch = source[s.pos]
@@ -622,11 +571,7 @@ function matchesQuotedStdInteger(source: u8[], pos: u64): bool {
         return false
     }
 
-    return matchBytesRange(
-        source,
-        { start: pos + 1, end: pos + 1 + spec.length },
-        spec
-    )
+    return matchBytesRange(source, { start: pos + 1, end: pos + 1 + spec.length }, spec)
 }
 
 function skipWs(source: u8[], start: u64): u64 {
@@ -678,11 +623,7 @@ function matchKeyword(source: u8[], pos: u64, kw: string): bool {
     return matchKeywordRange(source, { start: pos, end: source.length }, kw)
 }
 
-function matchKeywordRange(
-    source: u8[],
-    span: Span,
-    kw: string
-): bool {
+function matchKeywordRange(source: u8[], span: Span, kw: string): bool {
     const raw = kw.bytes
 
     if (span.start + raw.length > span.end) {
@@ -704,27 +645,16 @@ function matchKeywordRange(
     return next >= span.end || !isIdentChar(source[next])
 }
 
-function matchExactRange(
-    source: u8[],
-    span: Span,
-    text: string
-): bool {
+function matchExactRange(source: u8[], span: Span, text: string): bool {
     return matchBytesRange(source, span, text.bytes)
 }
 
-function matchBytesRange(
-    source: u8[],
-    span: Span,
-    expected: u8[]
-): bool {
+function matchBytesRange(source: u8[], span: Span, expected: u8[]): bool {
     if (span.end < span.start || span.end - span.start != expected.length) {
         return false
     }
 
-    return loop({
-        i: 0,
-        ok: true
-    }, {
+    return loop({ i: 0, ok: true }, {
         while: s => s.ok && s.i < expected.length,
         next: s => {
             if (source[span.start + s.i] != expected[s.i]) {
@@ -740,10 +670,7 @@ function matchBytesRange(
 function copyRange(source: u8[], start: u64, end: u64): u8[] {
     const empty: u8[] = []
 
-    return loop({
-        pos: start,
-        out: empty
-    }, {
+    return loop({ pos: start, out: empty }, {
         while: s => s.pos < end,
         next: s => {
             s.out = s.out.push(source[s.pos]).value
@@ -754,10 +681,7 @@ function copyRange(source: u8[], start: u64, end: u64): u8[] {
 }
 
 function appendTargets(dst: NarrowTarget[], src: NarrowTarget[]): NarrowTarget[] {
-    return loop({
-        i: 0,
-        out: dst
-    }, {
+    return loop({ i: 0, out: dst }, {
         while: s => s.i < src.length,
         next: s => {
             s.out = s.out.push(src[s.i]).value

@@ -32,10 +32,7 @@ export default function (in: Input): Output {
     const src_global = integers.narrow(in.source_first + in.src_index)
     const found: u32? = null
 
-    return loop({
-        pos: 0,
-        found
-    }, {
+    return loop({ pos: 0, found }, {
         while: s => s.found.is_null && s.pos < total,
         next: s => {
             const delta = s.pos >= base_count
@@ -50,11 +47,7 @@ export default function (in: Input): Output {
                 const tgt_first: u64 = tbl.first[local]
                 const cnt: u64 = src_count
 
-                const names_ok = loop({
-                    k: 0,
-                    cnt,
-                    same: true
-                }, {
+                const names_ok = loop({ k: 0, cnt, same: true }, {
                     while: it => it.same && it.k < it.cnt,
                     next: it => {
                         it.same =

@@ -26,10 +26,7 @@ export default function (in: Input): Output {
         return in.map
     }
 
-    const extended = loop({
-        gens: in.map.gens,
-        values: in.map.values
-    }, {
+    const extended = loop({ gens: in.map.gens, values: in.map.values }, {
         while: s => s.gens.length < target_len,
         next: s => {
             s.gens = s.gens.push(0).value

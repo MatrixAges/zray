@@ -24,22 +24,11 @@ import type { FieldPlan } from "./spans"
 
 export { Admission } from "../../layout/model"
 
-export type GuardInfo = {
-    body: u64,
-    condition: u32,
-    fallback: u32
-}
+export type GuardInfo = { body: u64, condition: u32, fallback: u32 }
 
-export type GrowthFacts = {
-    shared: bool,
-    may_grow: bool,
-    inline_lists: bool
-}
+export type GrowthFacts = { shared: bool, may_grow: bool, inline_lists: bool }
 
-export type Conversion = {
-    state: StateConversion,
-    layouts: Layout[]
-}
+export type Conversion = { state: StateConversion, layouts: Layout[] }
 
 export type Input = {
     emit: LowerEmit,
@@ -94,17 +83,9 @@ export type BodyState = {
     membership: Membership
 }
 
-export type Body = Input & {
-    name: u8[],
-    state: u32,
-    membership: Membership
-}
+export type Body = Input & { name: u8[], state: u32, membership: Membership }
 
-export type InitialValue = {
-    name: u8[],
-    value: u32,
-    guard_info?: GuardInfo
-}
+export type InitialValue = { name: u8[], value: u32, guard_info?: GuardInfo }
 
 export type Parameters =
     Input.Pick(
@@ -120,15 +101,9 @@ export type Parameters =
         "expressions",
         "symbol_types",
         "flags"
-    ) & {
-        name: u8[],
-        membership: Membership,
-        cache: Cache
-    }
+    ) & { name: u8[], membership: Membership, cache: Cache }
 
-export type Binding = Captured & ParameterPlan & {
-    name: u8[]
-}
+export type Binding = Captured & ParameterPlan & { name: u8[] }
 
 export type ParametersOutcome = {
     seed: u32,
@@ -140,30 +115,14 @@ export type ParametersOutcome = {
     binding: Binding
 }
 
-export type PrepareFields = Parameters.Omit("name", "membership") & {
-    seed: u32
-}
+export type PrepareFields = Parameters.Omit("name", "membership") & { seed: u32 }
 
-export type ProjectedFields = {
-    projection: LoopProjection,
-    plan: FieldPlan
-}
+export type ProjectedFields = { projection: LoopProjection, plan: FieldPlan }
 
-export type PrepareFieldsResult = {
-    emit: LowerEmit,
-    projected?: ProjectedFields
-}
+export type PrepareFieldsResult = { emit: LowerEmit, projected?: ProjectedFields }
 
-export type PrepareCapacitiesInput = PrepareFields & {
-    skip: bool
-}
+export type PrepareCapacitiesInput = PrepareFields & { skip: bool }
 
-export type PrepareCapacitiesResult = {
-    emit: LowerEmit,
-    capacities: Capacity[]
-}
+export type PrepareCapacitiesResult = { emit: LowerEmit, capacities: Capacity[] }
 
-export type ParametersResult = {
-    emit: LowerEmit,
-    outcome: ParametersOutcome
-}
+export type ParametersResult = { emit: LowerEmit, outcome: ParametersOutcome }

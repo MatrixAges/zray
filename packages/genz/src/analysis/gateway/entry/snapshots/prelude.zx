@@ -8,10 +8,7 @@ import type { Source as Output } from "@/printer/model"
 import type { Output as Input } from "../../prelude/model"
 
 export default function (in: Input): Output {
-    const declarations = loop({
-        table: create({}),
-        index: 0
-    }, {
+    const declarations = loop({ table: create({}), index: 0 }, {
         while: current => current.index < in.declarations.length,
         next: current => {
             const result = constant({
@@ -26,25 +23,11 @@ export default function (in: Input): Output {
     })
 
     return {
-        expressions: {
-            ...emptyExpressions({}),
-            ...in.expressions,
-            ...in.forms
-        },
+        expressions: { ...emptyExpressions({}), ...in.expressions, ...in.forms },
         statements: emptyStatements({}),
-        fields: {
-            ...emptyFields({}),
-            alignment: []
-        },
-        declarations: {
-            ...emptyDeclarations({}),
-            ...declarations
-        },
-        arms: {
-            value: [],
-            capture: [],
-            result: []
-        },
+        fields: { ...emptyFields({}), alignment: [] },
+        declarations: { ...emptyDeclarations({}), ...declarations },
+        arms: { value: [], capture: [], result: [] },
         first: 0,
         count: integers.narrow(in.declarations.length)
     }

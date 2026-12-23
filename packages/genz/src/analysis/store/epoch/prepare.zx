@@ -10,26 +10,13 @@ import { self_name, self_type_name } from "../lifecycle"
 import type { Policy } from "../lifecycle"
 import type { Input as Source, State as Output } from "./model"
 
-export type Input = {
-    source: Source,
-    policy: Policy
-}
+export type Input = { source: Source, policy: Policy }
 
 export default function (in: Input): Output {
-    const self = identifier({
-        state: context(in.source.bases),
-        name: self_name.bytes
-    })
+    const self = identifier({ state: context(in.source.bases), name: self_name.bytes })
 
-    const parent = identifier({
-        state: self.state,
-        name: self_type_name.bytes
-    })
-
-    const address = pointer({
-        state: parent.state,
-        value: parent.id
-    })
+    const parent = identifier({ state: self.state, name: self_type_name.bytes })
+    const address = pointer({ state: parent.state, value: parent.id })
 
     const const_self_hdr = header({
         ...address.state.expressions.pick("tags", "offsets"),

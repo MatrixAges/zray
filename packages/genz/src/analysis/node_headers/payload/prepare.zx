@@ -11,20 +11,15 @@ export default function (in: Input): Output {
     const empty: u32[] = []
     const zero: u32 = 0
 
-    return loop({
-        index: 0,
-        bases: empty
-    }, {
+    return loop({ index: 0, bases: empty }, {
         while: state => state.index < counts.length,
         next: state => {
             const count: u64 = counts[state.index]
 
             const base = match {
-                count.is_not_zero => integers.narrow(reserve({
-                    groups,
-                    index: state.index,
-                    count
-                })),
+                count.is_not_zero => integers.narrow(
+                    reserve({ groups, index: state.index, count })
+                ),
                 _ => zero
             }
 

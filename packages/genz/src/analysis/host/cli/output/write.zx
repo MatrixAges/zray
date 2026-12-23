@@ -14,21 +14,14 @@ import type { Gated as Input, Gated as Output } from "../model"
 export default function (in: Input): Output {
     const written = invoke({
         state: in.state.context,
-        path: [
-            json_writer_name,
-            written_name
-        ],
+        path: [json_writer_name, written_name],
         arguments: [],
         fallible: false
     })
 
     const write_json = invoke({
         state: written.state,
-        path: [
-            file_name,
-            interface_name,
-            write_all_name
-        ],
+        path: [file_name, interface_name, write_all_name],
         arguments: [written.id],
         fallible: true
     })

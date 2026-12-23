@@ -127,7 +127,11 @@ function sameExpr(input: Input, a: u32, b: u32): bool {
 function isMinimum(input: Input, id: u32): bool {
     const { expressions, aliases } = input
 
-    const cond = source({ expressions, aliases, id: expressions.rhs[id] }).value
+    const cond = source({
+        expressions,
+        aliases,
+        id: expressions.rhs[id]
+    }).value
 
     if (expressions.kinds[cond] != ExpressionKind.Binary) {
         return false
@@ -315,8 +319,10 @@ function resolveUpperBound(input: Input, root: u32, depth: u64): Walk {
                             const width = bitWidth(expressions.types[left])
 
                             const shift =
-                                (op == BinaryOperator.ShiftRight ||
-                                    op == BinaryOperator.ShiftLeft) &&
+                                (
+                                    op == BinaryOperator.ShiftRight ||
+                                        op == BinaryOperator.ShiftLeft
+                                ) &&
                                 right_lit < width
                             const divide =
                                 op == BinaryOperator.Divide &&

@@ -15,10 +15,7 @@ import type {
 } from "@/ast/builder"
 import type { AstState } from "@/ast/builder/state"
 
-export type Input = {
-    state: AstState,
-    bundle: MergedAst
-}
+export type Input = { state: AstState, bundle: MergedAst }
 
 export type Output = AstState
 
@@ -125,9 +122,7 @@ export default function (in: Input): Output {
     const expr_table: MergedExpressions = {
         ...with_expr_base.expressions.table,
         return_value:
-            with_expr_base.expressions.table.return_value.concat(
-                e.return_value
-            ).value,
+            with_expr_base.expressions.table.return_value.concat(e.return_value).value,
         enum_type_members:
             with_expr_base.expressions.table.enum_type_members.concat(
                 e.enum_type_members
@@ -177,10 +172,7 @@ export default function (in: Input): Output {
 
     return {
         ...with_expr_base,
-        expressions: {
-            table: expr_table,
-            counts: with_expr_base.expressions.counts
-        },
+        expressions: { table: expr_table, counts: with_expr_base.expressions.counts },
         statements,
         declarations,
         fields,
@@ -198,11 +190,7 @@ function mergeAllDeclarations(
 
     const indices = src.tags.map(tag => declTagIndex(tag)).value
 
-    const rebased = rebaseOffsets({
-        indices,
-        offsets: src.offsets,
-        counts: state.counts
-    })
+    const rebased = rebaseOffsets({ indices, offsets: src.offsets, counts: state.counts })
 
     const p = state.table
 
@@ -240,17 +228,13 @@ function mergeAllDeclarations(
         function_no_inline:
             p.function_no_inline.concat(src.function_no_inline).value,
         function_calling_convention:
-            p.function_calling_convention.concat(
-                src.function_calling_convention
-            ).value,
+            p.function_calling_convention.concat(src.function_calling_convention).value,
         field_name: p.field_name.concat(src.field_name).value,
         field_value: p.field_value.concat(src.field_value).value,
         field_default_value:
             p.field_default_value.concat(src.field_default_value).value,
         field_comptime_parameter:
-            p.field_comptime_parameter.concat(
-                src.field_comptime_parameter
-            ).value,
+            p.field_comptime_parameter.concat(src.field_comptime_parameter).value,
         field_alignment: p.field_alignment.concat(src.field_alignment).value,
         comptime_scope_start:
             p.comptime_scope_start.concat(src.comptime_scope_start).value,
@@ -258,10 +242,7 @@ function mergeAllDeclarations(
             p.comptime_scope_len.concat(src.comptime_scope_len).value
     }
 
-    return {
-        table,
-        counts: rebased.counts
-    }
+    return { table, counts: rebased.counts }
 }
 
 function declTagIndex(kind: DeclarationsKind): u64 {

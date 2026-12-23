@@ -37,25 +37,19 @@ function emitAcquire(p: Prepared): State {
     const s = p.state
     const syms = s.symbols
 
-    const lock_f = field(
-        { state: s.context, target: syms.self_id, name: "lock".bytes }
-    )
+    const lock_f = field({ state: s.context, target: syms.self_id, name: "lock".bytes })
 
-    const acq_lit = text(
-        {
-            state: lock_f.state,
-            kind: ExpressionsKind.EnumLiteral,
-            value: "acquire".bytes
-        }
-    )
+    const acq_lit = text({
+        state: lock_f.state,
+        kind: ExpressionsKind.EnumLiteral,
+        value: "acquire".bytes
+    })
 
-    const mono_lit = text(
-        {
-            state: acq_lit.state,
-            kind: ExpressionsKind.EnumLiteral,
-            value: "monotonic".bytes
-        }
-    )
+    const mono_lit = text({
+        state: acq_lit.state,
+        kind: ExpressionsKind.EnumLiteral,
+        value: "monotonic".bytes
+    })
 
     const cmpx_m = methodCall({
         state: { ...s, context: mono_lit.state },
@@ -88,9 +82,7 @@ function emitAcquire(p: Prepared): State {
         fallible: false
     })
 
-    const spin_stmt = expressionStatement(
-        { state: spin_call.state, value: spin_call.id }
-    )
+    const spin_stmt = expressionStatement({ state: spin_call.state, value: spin_call.id })
 
     const after_spin = { ...spin_fn.state, context: spin_stmt }
     const fn_start = stmtPos(after_spin)
@@ -116,17 +108,13 @@ function emitAcquire(p: Prepared): State {
 function emitRelease(s: State, p: Prepared): State {
     const syms = s.symbols
 
-    const lock_f = field(
-        { state: s.context, target: syms.self_id, name: "lock".bytes }
-    )
+    const lock_f = field({ state: s.context, target: syms.self_id, name: "lock".bytes })
 
-    const rel_lit = text(
-        {
-            state: lock_f.state,
-            kind: ExpressionsKind.EnumLiteral,
-            value: "release".bytes
-        }
-    )
+    const rel_lit = text({
+        state: lock_f.state,
+        kind: ExpressionsKind.EnumLiteral,
+        value: "release".bytes
+    })
 
     const store_m = methodCall({
         state: { ...s, context: rel_lit.state },
@@ -137,9 +125,7 @@ function emitRelease(s: State, p: Prepared): State {
 
     const start = stmtPos(store_m.state)
 
-    const stmt = expressionStatement(
-        { state: store_m.state.context, value: store_m.id }
-    )
+    const stmt = expressionStatement({ state: store_m.state.context, value: store_m.id })
 
     const after = { ...store_m.state, context: stmt }
 

@@ -19,10 +19,7 @@ export default function (in: Input): Output {
         in.right.kind == ExpressionKind.List
 
     if (rejected) {
-        return {
-            value: in.left,
-            message: message_closed_scalar
-        }
+        return { value: in.left, message: message_closed_scalar }
     }
 
     const flags = classify(in.operator)
@@ -67,14 +64,8 @@ export default function (in: Input): Output {
     }
 
     const result = integer({
-        left: {
-            magnitude: in.left.integer,
-            negative: in.left.negative
-        },
-        right: {
-            magnitude: in.right.integer,
-            negative: in.right.negative
-        },
+        left: { magnitude: in.left.integer, negative: in.left.negative },
+        right: { magnitude: in.right.integer, negative: in.right.negative },
         operator: in.operator,
         target: selected
     })

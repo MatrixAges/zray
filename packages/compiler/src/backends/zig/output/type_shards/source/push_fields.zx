@@ -13,10 +13,7 @@ export default function (in: Input): Output {
     const first: u64 = in.start
     const end = first + in.len
 
-    return loop({
-        row: first,
-        exprs: in.exprs
-    }, {
+    return loop({ row: first, exprs: in.exprs }, {
         while: state => state.row < end,
         next: state => {
             state.exprs = state.exprs.push(in.ast.fields.value[state.row]).value

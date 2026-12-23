@@ -2,16 +2,10 @@ import { Variant, name as formatName } from "@/analysis/functions/requests"
 
 import type { EmittedSignature, FnSigInfo as Output } from "./model"
 
-export type Input = {
-    sigs: EmittedSignature[],
-    fid: u32
-}
+export type Input = { sigs: EmittedSignature[], fid: u32 }
 
 export default function (in: Input): Output {
-    const fn_name = formatName({
-        id: in.fid,
-        variant: Variant.Regular
-    })
+    const fn_name = formatName({ id: in.fid, variant: Variant.Regular })
 
     const default_params: u32 = 2
 

@@ -62,9 +62,7 @@ export default function (in: Input): Output {
 
                         s.slots[s.i] = shared || !reusable
                     } else {
-                        s.slots[s.i] = !eligible(
-                            { ...query, plane: body_local_plane }
-                        )
+                        s.slots[s.i] = !eligible({ ...query, plane: body_local_plane })
                     }
                 }
             }
@@ -101,11 +99,13 @@ export default function (in: Input): Output {
 
             const complete = leaf.i == path.length && represented(facts, leaf.row)
 
-            if (complete && !eligible({
-                ...facts.pick("first", "transfers"),
-                node: in.origin,
-                slot: leaf.slot
-            })) {
+            if (
+                complete && !eligible({
+                    ...facts.pick("first", "transfers"),
+                    node: in.origin,
+                    slot: leaf.slot
+                })
+            ) {
                 const written = match {
                     owner.is_not_null => eligible({
                         ...plan,
@@ -149,7 +149,10 @@ function member(facts: Facts, row: u32, index: u32): { child: u32, offset: u32 }
         return: s => s.offset
     })
 
-    return { child: children[first + index], offset }
+    return {
+        child: children[first + index],
+        offset
+    }
 }
 
 function represented(facts: Facts, row: u32): bool {

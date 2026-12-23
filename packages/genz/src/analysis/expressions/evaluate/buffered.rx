@@ -14,10 +14,7 @@
                     value_call: $in.call_resolved.prepared.iteration.value_call,
                     inline_lists: $in.buffered.inline_lists,
                     expressions: $in.expressions.pick("types", "lhs", "extra"),
-                    borrow: {
-                        types: $in.types,
-                        layouts: $in.buffered.layouts
-                    }
+                    borrow: { types: $in.types, layouts: $in.buffered.layouts }
                 },
                 resolved: $in.call_resolved
             }}
@@ -37,9 +34,7 @@
         </If>
 
         <Return
-            value={{
-                emit: $ctx.iteration.emit
-            }}
+            value={{ emit: $ctx.iteration.emit }}
         />
     </If>
 
@@ -53,10 +48,7 @@
                     value_call: $in.receipt.work.call,
                     inline_lists: $in.buffered.inline_lists,
                     expressions: $in.expressions.pick("types", "lhs", "extra"),
-                    borrow: {
-                        types: $in.types,
-                        layouts: $in.buffered.layouts
-                    }
+                    borrow: { types: $in.types, layouts: $in.buffered.layouts }
                 },
                 operand_value: $in.receipt.value
             }}
@@ -65,9 +57,7 @@
         <Return
             value={{
                 emit: $ctx.iteration.emit,
-                request: {
-                    call: $ctx.iteration.prepared
-                }
+                request: { call: $ctx.iteration.prepared }
             }}
         />
     </If>
@@ -161,10 +151,7 @@
             <Return
                 value={{
                     emit: $ctx.throw_result.emit,
-                    ready: {
-                        expression: $ctx.throw_result.value,
-                        reused: false
-                    }
+                    ready: { expression: $ctx.throw_result.value, reused: false }
                 }}
             />
         </If>
@@ -173,19 +160,13 @@
     <If on={$in.condition.is_not_null}>
         <Call
             fn="conditional_result"
-            in={[
-                $in.emit,
-                $in.condition
-            ]}
+            in={[$in.emit, $in.condition]}
         />
 
         <Return
             value={{
                 emit: $ctx.conditional_result.emit,
-                ready: {
-                    expression: $ctx.conditional_result.value,
-                    reused: false
-                }
+                ready: { expression: $ctx.conditional_result.value, reused: false }
             }}
         />
     </If>
@@ -245,18 +226,12 @@
 
     <Call
         fn="buffered_request"
-        in={[
-            $ctx.plan,
-            $in.id
-        ]}
+        in={[$ctx.plan, $in.id]}
     />
 
     <If on={$ctx.buffered_request.is_not_null}>
         <Return
-            value={{
-                emit: $in.emit,
-                request: $ctx.buffered_request
-            }}
+            value={{ emit: $in.emit, request: $ctx.buffered_request }}
         />
     </If>
 
@@ -273,12 +248,7 @@
         />
 
         <Return
-            value={{
-                emit: $in.emit,
-                request: {
-                    branches: $ctx.conditional_operands
-                }
-            }}
+            value={{ emit: $in.emit, request: { branches: $ctx.conditional_operands } }}
         />
     </If>
 
@@ -298,21 +268,13 @@
             <Return
                 value={{
                     emit: $in.emit,
-                    work: {
-                        child: $ctx.throw_probe.operand,
-                        layout: false
-                    }
+                    work: { child: $ctx.throw_probe.operand, layout: false }
                 }}
             />
         </If>
 
         <Return
-            value={{
-                emit: $in.emit,
-                request: {
-                    unpack: $ctx.plan.probe
-                }
-            }}
+            value={{ emit: $in.emit, request: { unpack: $ctx.plan.probe } }}
         />
     </If>
 
@@ -326,10 +288,7 @@
                     value_call: $ctx.plan.value_call,
                     inline_lists: $in.buffered.inline_lists,
                     expressions: $in.expressions.pick("types", "lhs", "extra"),
-                    borrow: {
-                        types: $in.types,
-                        layouts: $in.buffered.layouts
-                    }
+                    borrow: { types: $in.types, layouts: $in.buffered.layouts }
                 }
             }}
         />
@@ -462,10 +421,7 @@
     <If on={$ctx.iteration.read.is_not_null}>
         <Call
             fn="../read/prepare"
-            in={{
-                ...$ctx.iteration.read,
-                emit: $ctx.iteration.emit
-            }}
+            in={{ ...$ctx.iteration.read, emit: $ctx.iteration.emit }}
         />
 
         <Call fn="buffered_read" />
@@ -487,8 +443,6 @@
     </If>
 
     <Return
-        value={{
-            emit: $ctx.iteration.emit
-        }}
+        value={{ emit: $ctx.iteration.emit }}
     />
 </Module>

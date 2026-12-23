@@ -6,10 +6,7 @@ import optional from "./optional"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    return loop({
-        ...in,
-        index: 0
-    }, {
+    return loop({ ...in, index: 0 }, {
         while: state =>
             state.context.valid && state.index < state.source.plan.order.length,
         next: state => {
@@ -20,15 +17,9 @@ export default function (in: Input): Output {
                     state,
                     id: state.values[node]
                 }),
-                Operation.Optional => optional({
-                    state,
-                    node
-                }),
+                Operation.Optional => optional({ state, node }),
                 _ => bind({
-                    value: aggregate({
-                        state,
-                        node
-                    }),
+                    value: aggregate({ state, node }),
                     guard: state.guards[node]
                 })
             }

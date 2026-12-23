@@ -9,11 +9,7 @@ export type Input = {
     sp: u64
 }
 
-export type Output = {
-    bits: u64[],
-    stack: u32[],
-    is_accept: bool
-}
+export type Output = { bits: u64[], stack: u32[], is_accept: bool }
 
 export default function epsilonClosure(in: Input): Output {
     const n_states = in.nfa.op_kind.length
@@ -61,10 +57,6 @@ export default function epsilonClosure(in: Input): Output {
                 s.is_accept = true
             }
         },
-        return: s => {
-            bits: s.bits,
-            stack: s.stack,
-            is_accept: s.is_accept
-        }
+        return: s => { bits: s.bits, stack: s.stack, is_accept: s.is_accept }
     })
 }

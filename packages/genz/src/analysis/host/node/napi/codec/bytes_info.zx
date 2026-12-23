@@ -20,71 +20,31 @@ import guard from "./guard"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const env = path({
-        state: in.tree.ast.context,
-        path: [env_name]
-    })
+    const env = path({ state: in.tree.ast.context, path: [env_name] })
 
-    const value = path({
-        state: env.state,
-        path: [value_name]
-    })
+    const value = path({ state: env.state, path: [value_name] })
+    const kind = path({ state: value.state, path: [array_kind_name] })
 
-    const kind = path({
-        state: value.state,
-        path: [array_kind_name]
-    })
+    const kind_pointer = address({ state: kind.state, value: kind.id })
 
-    const kind_pointer = address({
-        state: kind.state,
-        value: kind.id
-    })
+    const count = path({ state: kind_pointer.state, path: [byte_count_name] })
 
-    const count = path({
-        state: kind_pointer.state,
-        path: [byte_count_name]
-    })
+    const count_pointer = address({ state: count.state, value: count.id })
 
-    const count_pointer = address({
-        state: count.state,
-        value: count.id
-    })
+    const bytes = path({ state: count_pointer.state, path: [bytes_name] })
 
-    const bytes = path({
-        state: count_pointer.state,
-        path: [bytes_name]
-    })
+    const bytes_pointer = address({ state: bytes.state, value: bytes.id })
 
-    const bytes_pointer = address({
-        state: bytes.state,
-        value: bytes.id
-    })
+    const buffer = path({ state: bytes_pointer.state, path: [buffer_name] })
 
-    const buffer = path({
-        state: bytes_pointer.state,
-        path: [buffer_name]
-    })
+    const buffer_pointer = address({ state: buffer.state, value: buffer.id })
 
-    const buffer_pointer = address({
-        state: buffer.state,
-        value: buffer.id
-    })
+    const offset = path({ state: buffer_pointer.state, path: [offset_name] })
 
-    const offset = path({
-        state: buffer_pointer.state,
-        path: [offset_name]
-    })
-
-    const offset_pointer = address({
-        state: offset.state,
-        value: offset.id
-    })
+    const offset_pointer = address({ state: offset.state, value: offset.id })
 
     const queried = check({
-        state: {
-            ...in.tree,
-            ast.context: offset_pointer.state
-        },
+        state: { ...in.tree, ast.context: offset_pointer.state },
         name: get_typed,
         arguments: [
             env.id,
@@ -97,15 +57,9 @@ export default function (in: Input): Output {
         ]
     })
 
-    const first = integer({
-        state: queried.ast.context,
-        value: uint8_array_kind
-    })
+    const first = integer({ state: queried.ast.context, value: uint8_array_kind })
 
-    const second = integer({
-        state: first.state,
-        value: uint8_clamped_kind
-    })
+    const second = integer({ state: first.state, value: uint8_clamped_kind })
 
     const bad_first = binary({
         state: second.state,

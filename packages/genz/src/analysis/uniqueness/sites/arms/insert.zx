@@ -60,17 +60,21 @@ export default function (in: Input): Output {
         next: state => {
             const existing = state.pool[state.base + state.index]
 
-            if (isAncestor({
-                regions: state.regions,
-                ancestor: state.region,
-                descendant: existing
-            })) {
+            if (
+                isAncestor({
+                    regions: state.regions,
+                    ancestor: state.region,
+                    descendant: existing
+                })
+            ) {
                 state.superseded = true
-            } else if (!isAncestor({
-                regions: state.regions,
-                ancestor: existing,
-                descendant: state.region
-            })) {
+            } else if (
+                !isAncestor({
+                    regions: state.regions,
+                    ancestor: existing,
+                    descendant: state.region
+                })
+            ) {
                 const depth = state.regions.depth[existing]
 
                 if (state.kept.is_zero || depth < state.shallow_depth) {
@@ -114,11 +118,13 @@ export default function (in: Input): Output {
             if (state.index != state.drop_pos) {
                 const existing = state.pool[state.base + state.index]
 
-                if (!isAncestor({
-                    regions: state.regions,
-                    ancestor: existing,
-                    descendant: state.region
-                })) {
+                if (
+                    !isAncestor({
+                        regions: state.regions,
+                        ancestor: existing,
+                        descendant: state.region
+                    })
+                ) {
                     if (!state.inserted && state.region < existing) {
                         state.pool = state.pool.push(state.region).value
                         state.inserted = true

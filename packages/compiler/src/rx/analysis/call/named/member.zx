@@ -4,22 +4,14 @@ import position from "./member_position"
 
 import type { Members } from "./model"
 
-export type Input = {
-    members: Members,
-    module: u64,
-    name: string
-}
+export type Input = { members: Members, module: u64, name: string }
 
 export type Output = u32?
 
 export default function (in: Input): Output {
     const { members, module, name } = in
 
-    const row = position({
-        names: members.names,
-        module,
-        name
-    })
+    const row = position({ names: members.names, module, name })
 
     if (row.is_null) {
         return null

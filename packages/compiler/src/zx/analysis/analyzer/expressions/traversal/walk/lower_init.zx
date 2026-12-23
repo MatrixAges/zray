@@ -19,20 +19,13 @@ export type Input = {
     local_init_sym: u32
 }
 
-export type Output = {
-    state: Prepared,
-    initial_loop: u32
-}
+export type Output = { state: Prepared, initial_loop: u32 }
 
 export default function (in: Input): Output {
     const { frame } = in
     const { span, types } = frame
 
-    const r_init_ctx = reference({
-        state: in.state,
-        symbol: in.ctx_init_sym,
-        span
-    })
+    const r_init_ctx = reference({ state: in.state, symbol: in.ctx_init_sym, span })
 
     const r_init_loc = reference({
         state: r_init_ctx.state,
@@ -46,11 +39,7 @@ export default function (in: Input): Output {
         span
     })
 
-    const z_root_base = integer({
-        state: r_init_node.state,
-        value: 0,
-        span
-    })
+    const z_root_base = integer({ state: r_init_node.state, value: 0, span })
 
     const root_frame = buildObject({
         state: z_root_base.state,
@@ -94,10 +83,7 @@ export default function (in: Input): Output {
     })
 
     const r_init_state = reference({
-        state: {
-            ...root_frame.state,
-            local.expressions: init_vals.table
-        },
+        state: { ...root_frame.state, local.expressions: init_vals.table },
         symbol: in.state_init_sym,
         span
     })
@@ -105,22 +91,11 @@ export default function (in: Input): Output {
     const initial_loop = buildObject({
         state: r_init_state.state,
         fields: {
-            names: [
-                "frames",
-                "state",
-                "values"
-            ],
-            values: [
-                init_frames.id,
-                r_init_state.value,
-                init_vals.id
-            ]
+            names: ["frames", "state", "values"],
+            values: [init_frames.id, r_init_state.value, init_vals.id]
         },
         span
     })
 
-    return {
-        state: initial_loop.state,
-        initial_loop: initial_loop.value
-    }
+    return { state: initial_loop.state, initial_loop: initial_loop.value }
 }

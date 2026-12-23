@@ -7,20 +7,14 @@ import { Owner } from "../model"
 
 import type { State, State as Output } from "../model"
 
-export type Input = {
-    state: State,
-    owner: Owner
-}
+export type Input = { state: State, owner: Owner }
 
 export default function (in: Input): Output {
     const owner = in.owner == Owner.State ? state_name : request_name
 
     const value = invoke({
         state: in.state.context,
-        path: [
-            owner,
-            deinit_name
-        ],
+        path: [owner, deinit_name],
         arguments: [],
         fallible: false
     })

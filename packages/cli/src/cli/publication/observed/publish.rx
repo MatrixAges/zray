@@ -7,35 +7,26 @@
 
     <If on={!$in.succeeded || !$in.complete || $in.new_inputs}>
         <Return
-            value={{
-                status: Observed.StatusCode.Skipped
-            }}
+            value={{ status: Observed.StatusCode.Skipped }}
         />
     </If>
 
     <Task name="binary" out={$ctx.check}>
         <Call
             module="../target/check"
-            in={{
-                ...$in.inputs,
-                path: $in.binary_target
-            }}
+            in={{ ...$in.inputs, path: $in.binary_target }}
         />
     </Task>
 
     <If on={$ctx.task.binary.status == Target.Status.MissingParent}>
         <Return
-            value={{
-                status: Observed.StatusCode.MissingParent
-            }}
+            value={{ status: Observed.StatusCode.MissingParent }}
         />
     </If>
 
     <If on={$ctx.task.binary.status == Target.Status.Overlap}>
         <Return
-            value={{
-                status: Observed.StatusCode.Overlap
-            }}
+            value={{ status: Observed.StatusCode.Overlap }}
         />
     </If>
 
@@ -43,34 +34,25 @@
         <Task name="assembly" out={$ctx.check}>
             <Call
                 module="../target/check"
-                in={{
-                    ...$in.inputs,
-                    path: $in.assembly_target
-                }}
+                in={{ ...$in.inputs, path: $in.assembly_target }}
             />
         </Task>
 
         <If on={$ctx.task.assembly.status == Target.Status.MissingParent}>
             <Return
-                value={{
-                    status: Observed.StatusCode.MissingParent
-                }}
+                value={{ status: Observed.StatusCode.MissingParent }}
             />
         </If>
 
         <If on={$ctx.task.assembly.status == Target.Status.Overlap}>
             <Return
-                value={{
-                    status: Observed.StatusCode.Overlap
-                }}
+                value={{ status: Observed.StatusCode.Overlap }}
             />
         </If>
 
         <If on={$ctx.task.binary.path == $ctx.task.assembly.path}>
             <Return
-                value={{
-                    status: Observed.StatusCode.ConflictingPaths
-                }}
+                value={{ status: Observed.StatusCode.ConflictingPaths }}
             />
         </If>
     </If>
@@ -88,97 +70,70 @@
 
         <If on={$ctx.task.bindings == Bindings.Status.ConflictingPaths}>
             <Return
-                value={{
-                    status: Observed.StatusCode.ConflictingPaths
-                }}
+                value={{ status: Observed.StatusCode.ConflictingPaths }}
             />
         </If>
 
         <If on={$ctx.task.bindings == Bindings.Status.ForeignFile}>
             <Return
-                value={{
-                    status: Observed.StatusCode.ForeignFile
-                }}
+                value={{ status: Observed.StatusCode.ForeignFile }}
             />
         </If>
 
         <Task name="module" out={$ctx.check}>
             <Call
                 module="../target/check"
-                in={{
-                    ...$in.inputs,
-                    path: $in.bindings.module
-                }}
+                in={{ ...$in.inputs, path: $in.bindings.module }}
             />
         </Task>
 
         <If on={$ctx.task.module.status == Target.Status.MissingParent}>
             <Return
-                value={{
-                    status: Observed.StatusCode.MissingParent
-                }}
+                value={{ status: Observed.StatusCode.MissingParent }}
             />
         </If>
 
         <If on={$ctx.task.module.status == Target.Status.Overlap}>
             <Return
-                value={{
-                    status: Observed.StatusCode.Overlap
-                }}
+                value={{ status: Observed.StatusCode.Overlap }}
             />
         </If>
 
         <Task name="declaration" out={$ctx.check}>
             <Call
                 module="../target/check"
-                in={{
-                    ...$in.inputs,
-                    path: $in.bindings.declaration
-                }}
+                in={{ ...$in.inputs, path: $in.bindings.declaration }}
             />
         </Task>
 
         <If on={$ctx.task.declaration.status == Target.Status.MissingParent}>
             <Return
-                value={{
-                    status: Observed.StatusCode.MissingParent
-                }}
+                value={{ status: Observed.StatusCode.MissingParent }}
             />
         </If>
 
         <If on={$ctx.task.declaration.status == Target.Status.Overlap}>
             <Return
-                value={{
-                    status: Observed.StatusCode.Overlap
-                }}
+                value={{ status: Observed.StatusCode.Overlap }}
             />
         </If>
     </If>
 
     <Call
         module="../../observation/verify"
-        in={{
-            ...$in.snapshot,
-            versioned: $in.versioned
-        }}
+        in={{ ...$in.snapshot, versioned: $in.versioned }}
     />
 
     <If on={!$ctx.verify.same}>
         <Return
-            value={{
-                status: Observed.StatusCode.Skipped,
-                scan: $ctx.verify
-            }}
+            value={{ status: Observed.StatusCode.Skipped, scan: $ctx.verify }}
         />
     </If>
 
     <If on={$in.bindings.is_not_null}>
         <Call
             module="../../workspace_files/write_artifact"
-            in={{
-                path: $in.bindings.module,
-                source: $in.bindings.module_source
-            }}
+            in={{ path: $in.bindings.module, source: $in.bindings.module_source }}
         />
 
         <Call
@@ -194,11 +149,7 @@
         <If on={$in.assembly_target.is_not_null}>
             <Call
                 fn="../ops.copyPublishedFile"
-                in={[
-                    $in.assembly_source,
-                    $in.assembly_target,
-                    null
-                ]}
+                in={[$in.assembly_source, $in.assembly_target, null]}
             />
         </If>
     </If>
@@ -206,24 +157,15 @@
     <If on={$in.binary_source.is_not_null}>
         <Call
             fn="../ops.copyPublishedFile"
-            in={[
-                $in.binary_source,
-                $in.binary_target,
-                null
-            ]}
+            in={[$in.binary_source, $in.binary_target, null]}
         />
 
         <Return
-            value={{
-                status: Observed.StatusCode.Published,
-                scan: $ctx.verify
-            }}
+            value={{ status: Observed.StatusCode.Published, scan: $ctx.verify }}
         />
     </If>
 
     <Return
-        value={{
-            status: Observed.StatusCode.Skipped
-        }}
+        value={{ status: Observed.StatusCode.Skipped }}
     />
 </Module>

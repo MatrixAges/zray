@@ -3,15 +3,9 @@ import { ascii_slash } from "core/ascii/const"
 
 import { current_directory, parent_directory } from "@/const"
 
-export type Segments = {
-    parts: string[],
-    parents: u64
-}
+export type Segments = { parts: string[], parents: u64 }
 
-export type Input = {
-    path: string,
-    initial: Segments
-}
+export type Input = { path: string, initial: Segments }
 
 export type Output = Segments
 
@@ -20,16 +14,11 @@ export default function (in: Input): Output {
 
     const source = path.bytes
 
-    return loop({
-        offset: source.length,
-        ...initial
-    }, {
+    return loop({ offset: source.length, ...initial }, {
         while: state => state.offset.is_not_zero,
         next: state => {
             const end = state.offset
-            const start = loop({
-                offset: end
-            }, {
+            const start = loop({ offset: end }, {
                 while: segment =>
                     segment.offset.is_not_zero &&
                     source[segment.offset - 1] != ascii_slash,

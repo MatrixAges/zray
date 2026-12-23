@@ -6,30 +6,19 @@ import { Status } from "./model"
 import type { Input as Specifier } from "../specifier"
 import type { Members } from "./model"
 
-export type Input = Members & Specifier & {
-    owner: string
-}
+export type Input = Members & Specifier & { owner: string }
 
-export type Output = {
-    status: Status,
-    row: u64
-}
+export type Output = { status: Status, row: u64 }
 
 export default function (in: Input): Output {
     const spec = parse(in.pick("name", "requirement"))
 
     if (spec.kind == Kind.Invalid) {
-        return {
-            status: Status.InvalidSpecifier,
-            row: 0
-        }
+        return { status: Status.InvalidSpecifier, row: 0 }
     }
 
     const selected = select({
-        ...query({
-            ...in.pick("owner", "root"),
-            spec
-        }),
+        ...query({ ...in.pick("owner", "root"), spec }),
         names: in.manifests.names,
         versions: in.manifests.versions,
         ...in.pick("paths", "count", "limit"),
@@ -45,8 +34,5 @@ export default function (in: Input): Output {
         _ => Status.LockVersionMismatch
     }
 
-    return {
-        status,
-        row: selected.row
-    }
+    return { status, row: selected.row }
 }

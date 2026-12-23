@@ -1,22 +1,11 @@
 import type { NamedRows } from "memory"
 import type { Diagnostic } from "@/zx/frontend/lexer"
 
-export type Edge = {
-    offset: u64,
-    native_specifier?: string,
-    source_row?: u64
-}
+export type Edge = { offset: u64, native_specifier?: string, source_row?: u64 }
 
-export type NativeModule = {
-    specifier: string,
-    type_names: string[],
-    type_ids: u32[]
-}
+export type NativeModule = { specifier: string, type_names: string[], type_ids: u32[] }
 
-export type SignatureModule = {
-    source_row: u64,
-    exports: NamedRows
-}
+export type SignatureModule = { source_row: u64, exports: NamedRows }
 
 export enum ModuleTypes {
     Native(NativeModule),
@@ -30,12 +19,6 @@ export type Input = {
     signature_modules: SignatureModule[]
 }
 
-export type Alias = {
-    name: string,
-    type_id: u32
-}
+export type Alias = { name: string, type_id: u32 }
 
-export type Output = {
-    aliases: Alias[],
-    diagnostic?: Diagnostic
-}
+export type Output = { aliases: Alias[], diagnostic?: Diagnostic }

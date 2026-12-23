@@ -1,33 +1,19 @@
-export type Input = {
-    ids: u64[],
-    count: u64,
-    template: u64
-}
+export type Input = { ids: u64[], count: u64, template: u64 }
 
-export type Output = {
-    ids: u64[]
-}
+export type Output = { ids: u64[] }
 
 export default function (in: Input): Output {
     if (in.count.is_zero) {
-        return {
-            ids: in.ids
-        }
+        return { ids: in.ids }
     }
 
     if (in.count == 3) {
-        return {
-            ids: in.ids.push(0).value.push(0).value.push(in.template).value
-        }
+        return { ids: in.ids.push(0).value.push(0).value.push(in.template).value }
     }
 
     if (in.count == 2) {
-        return {
-            ids: in.ids.push(0).value.push(in.template).value
-        }
+        return { ids: in.ids.push(0).value.push(in.template).value }
     }
 
-    return {
-        ids: in.ids.push(in.template).value
-    }
+    return { ids: in.ids.push(in.template).value }
 }

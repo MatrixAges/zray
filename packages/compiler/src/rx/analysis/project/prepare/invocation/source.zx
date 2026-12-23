@@ -9,10 +9,7 @@ import role from "../flow/raw/role"
 
 import type { Layout } from "@/rx/syntax/tree/layout"
 
-export type Input = {
-    node: u8[],
-    layout: Layout
-}
+export type Input = { node: u8[], layout: Layout }
 
 export type Source = {
     node: u8[],
@@ -28,26 +25,23 @@ export type Output = Source
 export default function (in: Input): Output {
     const { layout, node } = in
 
-    const loop_call = role([
-        layout,
-        node
-    ]) == Tag.Loop
+    const loop_call = role([layout, node]) == Tag.Loop
 
     const invocation = match {
-        loop_call => memory.borrowU8Range(rowList({
-            row: node,
-            offset: layout.node_children,
-            width: layout.node_width
-        }), 0, layout.node_width),
+        loop_call => memory.borrowU8Range(
+            rowList({
+                row: node,
+                offset: layout.node_children,
+                width: layout.node_width
+            }),
+            0,
+            layout.node_width
+        ),
         _ => node
     }
 
     const predicate = match {
-        loop_call => findAttribute({
-            layout,
-            node,
-            key: "on"
-        }),
+        loop_call => findAttribute({ layout, node, key: "on" }),
         _ => null
     }
 

@@ -239,10 +239,7 @@ function scanExponent(raw: u8[], exp_start: u64): i64? {
 
     const zero_i64: i64 = 0
 
-    const exp_scan = loop({
-        pos: exp_pos,
-        val: zero_i64
-    }, {
+    const exp_scan = loop({ pos: exp_pos, val: zero_i64 }, {
         while: s => s.pos < len && isDigit(raw[s.pos]),
         next: s => {
             if (s.val < 100000) {

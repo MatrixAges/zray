@@ -74,19 +74,12 @@ function addField(req: {
         }),
         _ => standardField({
             state: req.state.context,
-            path: [
-                process_name,
-                process_init_name,
-                process_minimal_name
-            ]
+            path: [process_name, process_init_name, process_minimal_name]
         })
     }
 
     const init_node = match {
-        req.kind.is_zero => boolean({
-            state: type_node.state,
-            value: false
-        }),
+        req.kind.is_zero => boolean({ state: type_node.state, value: false }),
         _ => undefinedValue(type_node.state)
     }
 

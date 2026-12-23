@@ -6,11 +6,7 @@ export type Output = Alias[]
 export default function (in: Input): Output {
     const aliases: Alias[] = []
 
-    return loop({
-        source: in,
-        aliases,
-        index: 0
-    }, {
+    return loop({ source: in, aliases, index: 0 }, {
         while: current => current.index < current.source.aliases.length,
         next: current => {
             if (!current.source.conflicts[current.index]) {

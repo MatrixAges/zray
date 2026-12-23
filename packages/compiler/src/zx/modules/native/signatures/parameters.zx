@@ -5,16 +5,9 @@ import node from "./node"
 import type { State } from "@/zx/analysis/semantic/resolving"
 import type { Function, Parameter } from "@/zx/frontend/parser/native/model"
 
-export type Input = {
-    state: State,
-    declaration: Function,
-    parameters: Parameter[]
-}
+export type Input = { state: State, declaration: Function, parameters: Parameter[] }
 
-export type Output = {
-    resolution: State,
-    types: u32[]
-}
+export type Output = { resolution: State, types: u32[] }
 
 export default function (in: Input): Output {
     const types: u32[] = []
@@ -58,8 +51,5 @@ export default function (in: Input): Output {
         }
     })
 
-    return {
-        resolution: result.resolution,
-        types: result.types
-    }
+    return { resolution: result.resolution, types: result.types }
 }

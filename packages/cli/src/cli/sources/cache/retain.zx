@@ -8,9 +8,7 @@ import files from "./texts.state"
 
 import type { Lookup, Read as Output } from "./model"
 
-export type Input = Lookup & {
-    source: u8[]
-}
+export type Input = Lookup & { source: u8[] }
 
 export default function (in: Input): Output {
     const [_, set_files] = useState(files)
@@ -25,16 +23,7 @@ export default function (in: Input): Output {
         value: integers.narrow(row)
     })
 
-    set_files({
-        content: {
-            index: tagged.index,
-            texts: cache.texts.push(source).value
-        }
-    })
+    set_files({ content: { index: tagged.index, texts: cache.texts.push(source).value } })
 
-    return {
-        source,
-        cache_row: row,
-        fresh: true
-    }
+    return { source, cache_row: row, fresh: true }
 }

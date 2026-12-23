@@ -3,9 +3,7 @@ import filePartition from "./file_partition"
 import type { Source } from "../source/model"
 import type { Input as Request, Partitions as Output } from "./model"
 
-export type Input = Request.Omit("signatures", "signatures_ast") & {
-    signatures: Source
-}
+export type Input = Request.Omit("signatures", "signatures_ast") & { signatures: Source }
 
 export default function (in: Input): Output {
     const { functions, partitions } = in
@@ -16,9 +14,7 @@ export default function (in: Input): Output {
     const initial_counts: u64[] = []
     const starts: u64[] = []
 
-    const counts = loop({
-        counts: initial_counts
-    }, {
+    const counts = loop({ counts: initial_counts }, {
         while: state => state.counts.length < count,
         next: state => {
             state.counts = state.counts.push(0).value
@@ -26,10 +22,7 @@ export default function (in: Input): Output {
         return: state => state.counts
     })
 
-    const source_counts = loop({
-        file: 0,
-        counts
-    }, {
+    const source_counts = loop({ file: 0, counts }, {
         while: state => state.file < owners.length,
         next: state => {
             const part = owners[state.file]
@@ -43,11 +36,7 @@ export default function (in: Input): Output {
         return: state => state.counts
     })
 
-    const offsets = loop({
-        row: 0,
-        total: 0,
-        starts
-    }, {
+    const offsets = loop({ row: 0, total: 0, starts }, {
         while: state => state.row < source_counts.length,
         next: state => {
             state.starts = state.starts.push(state.total).value
@@ -58,9 +47,7 @@ export default function (in: Input): Output {
 
     const blank: string[] = []
 
-    const slots = loop({
-        sources: blank
-    }, {
+    const slots = loop({ sources: blank }, {
         while: state => state.sources.length < offsets.total,
         next: state => {
             state.sources = state.sources.push("").value

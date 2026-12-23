@@ -67,17 +67,9 @@ export type Input = {
     analysis: AnalysisCounters
 }
 
-export type Next = {
-    effect: Effect,
-    read?: ReadWalk,
-    write?: WriteWalk
-}
+export type Next = { effect: Effect, read?: ReadWalk, write?: WriteWalk }
 
-export type Turn = Next & {
-    next: Input,
-    stats?: SemanticCacheStats,
-    error_name?: string
-}
+export type Turn = Next & { next: Input, stats?: SemanticCacheStats, error_name?: string }
 
 export type Admission = {
     seen: Index,
@@ -86,10 +78,7 @@ export type Admission = {
     key: string
 }
 
-export type Event = {
-    access?: CacheAccess,
-    native: bool
-}
+export type Event = { access?: CacheAccess, native: bool }
 
 export type Counters = {
     loaded: u64,
@@ -107,7 +96,4 @@ export type AnalysisCounters = SemanticCacheStats.Pick(
     "native_reused"
 )
 
-export type Update = {
-    counts: Counters,
-    event: Event
-}
+export type Update = { counts: Counters, event: Event }

@@ -31,10 +31,7 @@ export default function (in: Input): Output {
     }
 
     if (is_nominal) {
-        return {
-            found: false,
-            id: 0
-        }
+        return { found: false, id: 0 }
     }
 
     const expected = entry(candidate)
@@ -54,17 +51,11 @@ export default function (in: Input): Output {
             expected,
             hash: key
         }),
-        _ => scan({
-            table: tables.base,
-            expected
-        })
+        _ => scan({ table: tables.base, expected })
     }
 
     if (base.is_not_null) {
-        return {
-            found: true,
-            id: base
-        }
+        return { found: true, id: base }
     }
 
     const delta = match {
@@ -74,19 +65,14 @@ export default function (in: Input): Output {
             expected,
             hash: key
         }),
-        _ => scan({
-            table: tables.delta,
-            expected
-        })
+        _ => scan({ table: tables.delta, expected })
     }
 
     return {
         found: delta.is_not_null,
         id: match {
             delta.is_null => 0,
-            _ => integers.narrow(
-                tables.base.kinds.length + delta
-            )
+            _ => integers.narrow(tables.base.kinds.length + delta)
         }
     }
 }

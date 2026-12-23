@@ -8,14 +8,14 @@
 
 ## Latest Completed Wave
 
-- [wave-573.md](waves/wave-573.md)：完成 `DX-33`（`core/const` `max_recursion_depth = 128`、清除全仓 `compiler`/`genz` 静默 fail-open、`empty_walk.zx` 携带引用归一显式栈协归纳记忆化）与 `DX-34`（`genz/inline` 循环内私有容器更新辅助函数受控内联 + SROA 原地降级、`hint[borrowed-param-cow-copy]`、`loop_copy/seen_keys.zx` 去重、`render.zig` `SourceTooLarge` 与单次分配、`transfer` 默认 1 平面按需 5 平面）；冷态三阶段 `stage2 == stage3` 逐字节一致晋升 `w573-stage3`（`14.30 MB`），空闲隔离 3× `smoke_stage1.py` **`11.77s / 11.75s / 11.78s`**（均值 **`11.77s`**，峰值 RSS **`589–658 MB`**），`unref == 0`、`AUDIT=PASS`、`REPO_RULES=PASS`。
+- [wave-574.md](waves/wave-574.md)：完成 `ML-1..2`（`match-redundant-subject-compare` + `match-prefer-subject` 规则、28 处存量收敛、`rules/代码规范.md`/`docs/zx_design_doc.md`/`rules/RX开发约定.md`/`SKILL.md` 与漂移测试同步）与 `FM-1..2`（`layout/` 短容器自动折叠 + 泛型/可选/函数头宽/`[{` 紧贴修复、全仓 10,773 文件一遍 100% 幂等净减 116,195 行）；`compiler test` 395/395、`test-shortcut-lint` 19/19、`test-zx-import-order` 105/105、`test-configuration-formatting` 142/142、`doc_examples_drift_test.ts`、`test_repo_rules.py` 33/33、`unref == 0`、`AUDIT=PASS`、`REPO_RULES=PASS`。
 
 ## Next Queue
 
-1. **纯工具链与格式化/Lint 速赢里程碑（`plan-574`，零新语法、免 `stage0`、`CODEX_DELEGATION=on`）**：
-    - `ML-1..2`：`match-redundant-subject-compare` 与 `match-prefer-subject` 规则、全仓约 30 处存量清理与文档同步；
-    - `FM-1..2`：格式化器短容器（0–3 项 90 列内数组/对象/调用）自动折叠修复与全仓存量清理；
-    - `BT-1`：8 条 Blood 借鉴语义/防错 `zxc lint` 规则试点与测试。
+0. **置顶优先（行为健康诊断纠偏）：`DX-36` 隔离剖析并收回 `loop_copy`/`uniqueness` 峰值 RSS（`589–658 MB → ~420–450 MB`）与 `smoke_stage1.py` 耗时（`11.77s → ~11.0–11.4s`）**；同步推进 **`TG-1..5`** 全仓无效测试与检查清理（见 [zx_test_and_gate_hygiene_plan.md](../../zx_test_and_gate_hygiene_plan.md)）与 **`DX-35`**（禁 `import type` 枚举作值）。
+1. **纯工具链与语言表达速赢里程碑（`CODEX_DELEGATION=on`）**：
+    - `BT-1`：8 条 Blood 借鉴语义/防错 `zxc lint` 规则试点与测试；
+    - `EX-1..3`（`const expression` 列表语法 + 3 阶段晋升 `stage0` + 折行二元 Lint）。
 2. **语言表达与硬件布局/性能里程碑**：
     - `EX-1..3`（`const expression` 列表语法 + 3 阶段晋升 `stage0` + 折行二元 Lint）；
     - `BT-16`/`BT-17`/`BT-14`/`BT-15` 等 Blood 借鉴硬件布局与 27 项基准专项（每项均经 `skills/blood-as-teacher/scripts/run_bench.py --group BT-XX --assert-target` 过线）。

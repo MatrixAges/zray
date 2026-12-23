@@ -4,11 +4,7 @@ import { Kind } from "core/type_table/model"
 import type { Table } from "core/type_table/model"
 import type { Candidate } from "../types"
 
-export type Input = {
-    source: Table,
-    index: u64,
-    references: u32[]
-}
+export type Input = { source: Table, index: u64, references: u32[] }
 
 export type Output = Candidate
 
@@ -54,10 +50,7 @@ export default function (in: Input): Output {
         fields: {
             names:
                 match {
-                    has_fields => in.source.field_names.slice(
-                        first,
-                        first + count
-                    ),
+                    has_fields => in.source.field_names.slice(first, first + count),
                     _ => []
                 },
             types: match {
@@ -69,10 +62,7 @@ export default function (in: Input): Output {
             match {
                 type_kind == Kind.Enumeration ||
                     type_kind ==
-                    Kind.ErrorSet => in.source.names.slice(
-                        first,
-                        first + count
-                    ),
+                    Kind.ErrorSet => in.source.names.slice(first, first + count),
                 _ => []
             }
     }

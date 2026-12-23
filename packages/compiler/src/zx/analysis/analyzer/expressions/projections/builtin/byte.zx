@@ -34,13 +34,7 @@ export type Input = Request
 export type Output = Outcome
 
 export default function (in: Input): Output {
-    const unhandled: Outcome = {
-        handled: false,
-        result: {
-            state: in.state,
-            value: 0
-        }
-    }
+    const unhandled: Outcome = { handled: false, result: { state: in.state, value: 0 } }
 
     if (in.name.text == "is_ascii") {
         const bound = literalInt({
@@ -127,11 +121,7 @@ export default function (in: Input): Output {
 
         return {
             handled: true,
-            result: finish({
-                result: chosen,
-                bindings: bound.bindings,
-                span: in.span
-            })
+            result: finish({ result: chosen, bindings: bound.bindings, span: in.span })
         }
     }
 
@@ -159,10 +149,7 @@ export default function (in: Input): Output {
             span: in.span
         })
 
-        const checks = loop({
-            index: 1,
-            result: first_eq
-        }, {
+        const checks = loop({ index: 1, result: first_eq }, {
             while: state => state.index < codes.length,
             next: state => {
                 const lit = literalInt({
@@ -196,11 +183,7 @@ export default function (in: Input): Output {
 
         return {
             handled: true,
-            result: finish({
-                result: checks,
-                bindings: bound.bindings,
-                span: in.span
-            })
+            result: finish({ result: checks, bindings: bound.bindings, span: in.span })
         }
     }
 
@@ -208,40 +191,18 @@ export default function (in: Input): Output {
         "is_digit" => [ascii_digit_first],
         "is_upper" => [ascii_upper_first],
         "is_lower" => [ascii_lower_first],
-        "is_alpha" => [
-            ascii_upper_first,
-            ascii_lower_first
-        ],
-        "is_alnum" => [
-            ascii_upper_first,
-            ascii_lower_first,
-            ascii_digit_first
-        ],
-        _ => [
-            ascii_digit_first,
-            ascii_hex_upper_first,
-            ascii_hex_lower_first
-        ]
+        "is_alpha" => [ascii_upper_first, ascii_lower_first],
+        "is_alnum" => [ascii_upper_first, ascii_lower_first, ascii_digit_first],
+        _ => [ascii_digit_first, ascii_hex_upper_first, ascii_hex_lower_first]
     }
 
     const highs: u64[] = match in.name.text {
         "is_digit" => [ascii_digit_last],
         "is_upper" => [ascii_upper_last],
         "is_lower" => [ascii_lower_last],
-        "is_alpha" => [
-            ascii_upper_last,
-            ascii_lower_last
-        ],
-        "is_alnum" => [
-            ascii_upper_last,
-            ascii_lower_last,
-            ascii_digit_last
-        ],
-        _ => [
-            ascii_digit_last,
-            ascii_hex_upper_last,
-            ascii_hex_lower_last
-        ]
+        "is_alpha" => [ascii_upper_last, ascii_lower_last],
+        "is_alnum" => [ascii_upper_last, ascii_lower_last, ascii_digit_last],
+        _ => [ascii_digit_last, ascii_hex_upper_last, ascii_hex_lower_last]
     }
 
     const first = inRange({
@@ -253,10 +214,7 @@ export default function (in: Input): Output {
         span: in.span
     })
 
-    const combined = loop({
-        index: 1,
-        result: first
-    }, {
+    const combined = loop({ index: 1, result: first }, {
         while: state => state.index < lows.length,
         next: state => {
             const next_range = inRange({
@@ -283,10 +241,6 @@ export default function (in: Input): Output {
 
     return {
         handled: true,
-        result: finish({
-            result: combined,
-            bindings: bound.bindings,
-            span: in.span
-        })
+        result: finish({ result: combined, bindings: bound.bindings, span: in.span })
     }
 }

@@ -5,11 +5,7 @@ import { ExprKind } from "../../../../zx/frontend/parser/expressions/state/model
 import type { ExprTree } from "../../../../zx/frontend/parser/expressions/state/model"
 import type { LoopParts } from "./model"
 
-export type Input = {
-    source: u8[],
-    exprs: ExprTree,
-    row: u64
-}
+export type Input = { source: u8[], exprs: ExprTree, row: u64 }
 
 export type Output = LoopParts?
 
@@ -111,10 +107,7 @@ function findField(arg: {
 
     const init_found: u64? = null
 
-    return loop({
-        pos: 0,
-        found: init_found
-    }, {
+    return loop({ pos: 0, found: init_found }, {
         while: cur => cur.found.is_null && cur.pos < node.count,
         next: cur => {
             const idx: u64 = exprs.extra_data[node.head + cur.pos]

@@ -10,11 +10,7 @@ import type { Item } from "../model"
 
 export type Input = Item
 
-export type Output = {
-    state: Prepared,
-    reference: Reference,
-    name: Name
-}
+export type Output = { state: Prepared, reference: Reference, name: Name }
 
 export default function (in: Input): Output {
     const native = in.native
@@ -25,10 +21,7 @@ export default function (in: Input): Output {
             start: in.constant.name.start,
             end: in.constant.name.end
         },
-        _ => text({
-            source: in.bytes,
-            span: in.constant.name
-        })
+        _ => text({ source: in.bytes, span: in.constant.name })
     }
 
     const scope = in.scope
@@ -92,10 +85,7 @@ export default function (in: Input): Output {
         reference:
             match {
                 native.is_not_null => native.text.type_references[in.constant.annotation],
-                _ => {
-                    enumeration: false,
-                    index: in.constant.annotation
-                }
+                _ => { enumeration: false, index: in.constant.annotation }
             },
         name
     }

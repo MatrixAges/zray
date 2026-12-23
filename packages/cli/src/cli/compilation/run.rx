@@ -11,10 +11,7 @@
         <Call fn="completion" in={$ctx.resume.status} />
 
         <Return
-            value={{
-                ...$ctx.resume,
-                completed: $ctx.completion
-            }}
+            value={{ ...$ctx.resume, completed: $ctx.completion }}
         />
     </If>
 
@@ -24,33 +21,25 @@
         <Switch on={$ctx.run.action}>
             <Case value={Lint.CommandAction.Workspace}>
                 <Return
-                    value={{
-                        status: IO.Status.LintWorkspace
-                    }}
+                    value={{ status: IO.Status.LintWorkspace }}
                 />
             </Case>
 
             <Case value={Lint.CommandAction.Semantic}>
                 <Return
-                    value={{
-                        status: IO.Status.LintSemantic
-                    }}
+                    value={{ status: IO.Status.LintSemantic }}
                 />
             </Case>
 
             <Case value={Lint.CommandAction.Configuration}>
                 <Return
-                    value={{
-                        status: IO.Status.Configuration
-                    }}
+                    value={{ status: IO.Status.Configuration }}
                 />
             </Case>
 
             <Case value={Lint.CommandAction.Source}>
                 <Return
-                    value={{
-                        status: IO.Status.LintSource
-                    }}
+                    value={{ status: IO.Status.LintSource }}
                 />
             </Case>
         </Switch>
@@ -68,17 +57,12 @@
     <If on={$in.settings.formatting}>
         <Call
             fn="is_configuration"
-            in={{
-                path: $in.input,
-                explicit: $in.explicit_config
-            }}
+            in={{ path: $in.input, explicit: $in.explicit_config }}
         />
 
         <If on={$ctx.is_configuration}>
             <Return
-                value={{
-                    status: IO.Status.Configuration
-                }}
+                value={{ status: IO.Status.Configuration }}
             />
         </If>
     </If>

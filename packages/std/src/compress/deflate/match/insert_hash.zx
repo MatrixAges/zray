@@ -12,11 +12,7 @@ export type Input = {
     prev: u16[]
 }
 
-export type Output = {
-    head: u32[],
-    head3: u32[],
-    prev: u16[]
-}
+export type Output = { head: u32[], head3: u32[], prev: u16[] }
 
 export default function insertHashOnly(in: Input): Output {
     const rel_pos = ((in.pos - in.base_pos) & 0xffffffff).try_u32.or_zero
@@ -32,9 +28,5 @@ export default function insertHashOnly(in: Input): Output {
     const next_prev = in.prev.with(in.pos & window_mask, delta)
     const next_head = in.head.with(h, rel_pos)
 
-    return {
-        head: next_head,
-        head3: next_head3,
-        prev: next_prev
-    }
+    return { head: next_head, head3: next_head3, prev: next_prev }
 }

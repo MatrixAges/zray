@@ -9,10 +9,7 @@ import type { BlockTree } from "../../../../zx/frontend/parser/body/model"
 import type { ExprTree } from "../../../../zx/frontend/parser/expressions/state/model"
 import type { Program } from "../../../../zx/frontend/parser/syntax/model"
 
-export type Input = {
-    source: u8[],
-    header: Program
-}
+export type Input = { source: u8[], header: Program }
 
 export type Output = ShortcutIssue[]
 
@@ -29,10 +26,7 @@ export default function (in: Input): Output {
         _ => []
     }
 
-    return loop({
-        idx: 0,
-        issues: root_issues
-    }, {
+    return loop({ idx: 0, issues: root_issues }, {
         while: cur => cur.idx < header.private_functions.length,
         next: cur => {
             const priv = header.private_functions[cur.idx]

@@ -42,10 +42,7 @@ export type Input = {
     has_payload: bool
 }
 
-export type Output = {
-    atoms: string,
-    program: Program
-}
+export type Output = { atoms: string, program: Program }
 
 export default function (in: Input): Output {
     const rebased = rebaseListenerAst({
@@ -167,10 +164,7 @@ export default function (in: Input): Output {
     return {
         atoms: strings.concatAll(built.buf.pool.atoms),
         program: {
-            types: {
-                ...rebased.types,
-                nodes: next_type_nodes
-            },
+            types: { ...rebased.types, nodes: next_type_nodes },
             expressions: built.buf.expressions,
             blocks: built.buf.blocks,
             tokens: empty_toks,
@@ -206,20 +200,17 @@ function buildRootBlock(
         has_payload: bool,
         span: Span
     }
-): {
-    buf: AstBuf,
-    root_blk: u64
-} {
+): { buf: AstBuf, root_blk: u64 } {
     const seed = match {
         spec.is_block => extractBlockStmts(buf, spec.root),
         _ => wrapExprStmt(buf, spec.root, spec.span)
     }
 
     const with_param = match {
-        spec.has_payload && spec.param_name.is_not_null => bindParam(seed, {
-            param_name: spec.param_name,
-            span: spec.span
-        }),
+        spec.has_payload && spec.param_name.is_not_null => bindParam(
+            seed,
+            { param_name: spec.param_name, span: spec.span }
+        ),
         _ => seed
     }
 
@@ -232,10 +223,7 @@ function buildRootBlock(
         span: spec.span
     })
 
-    return {
-        buf: blk.buf,
-        root_blk: blk.id
-    }
+    return { buf: blk.buf, root_blk: blk.id }
 }
 
 function bindParam(
@@ -259,20 +247,14 @@ function bindParam(
         span: req.span
     })
 
-    return {
-        buf: cs.buf,
-        stmts: [cs.id].concat(seed.stmts).value
-    }
+    return { buf: cs.buf, stmts: [cs.id].concat(seed.stmts).value }
 }
 
 function extractBlockStmts(buf: AstBuf, blk_idx: u64): { buf: AstBuf, stmts: u64[] } {
     const blk = buf.blocks.blocks[blk_idx]
     const empty_u: u64[] = []
 
-    const stmts = loop({
-        pos: 0,
-        out: empty_u
-    }, {
+    const stmts = loop({ pos: 0, out: empty_u }, {
         while: st => st.pos < blk.count,
         next: st => {
             const si: u64 = buf.blocks.extra_data[blk.head + st.pos]
@@ -290,10 +272,7 @@ function wrapExprStmt(
     buf: AstBuf,
     expr_idx: u64,
     span: Span
-): {
-    buf: AstBuf,
-    stmts: u64[]
-} {
+): { buf: AstBuf, stmts: u64[] } {
     const new_si = buf.blocks.statements.length
 
     const eval_stmt: Statement = {

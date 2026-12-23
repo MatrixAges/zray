@@ -10,10 +10,7 @@ import type { State as Input, State as Output } from "./model"
 export default function (in: Input): Output {
     const value_type_node = path({
         state: in.tree.ast.context,
-        path: [
-            api_name,
-            value_type
-        ]
+        path: [api_name, value_type]
     })
 
     const nil = nullValue(value_type_node.state)
@@ -26,36 +23,17 @@ export default function (in: Input): Output {
         mutable: true
     })
 
-    const value = path({
-        state: nil.state,
-        path: [undefined_name]
-    })
+    const value = path({ state: nil.state, path: [undefined_name] })
 
-    const pointer = address({
-        state: value.state,
-        value: value.id
-    })
+    const pointer = address({ state: value.state, value: value.id })
 
-    const env = path({
-        state: pointer.state,
-        path: [env_name]
-    })
+    const env = path({ state: pointer.state, path: [env_name] })
 
     const tree = check({
-        state: {
-            ...in.tree,
-            ast.context: env.state,
-            ast.statements: declared
-        },
+        state: { ...in.tree, ast.context: env.state, ast.statements: declared },
         name: get_undefined,
-        arguments: [
-            env.id,
-            pointer.id
-        ]
+        arguments: [env.id, pointer.id]
     })
 
-    return {
-        ...in,
-        tree
-    }
+    return { ...in, tree }
 }

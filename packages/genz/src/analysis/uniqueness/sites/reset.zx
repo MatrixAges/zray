@@ -48,9 +48,7 @@ export default function (in: Input): Output {
 }
 
 function drainU32 (list: u32[]): u32[] {
-    return loop({
-        items: list
-    }, {
+    return loop({ items: list }, {
         while: s => s.items.is_not_empty,
         next: s => {
             s.items = s.items.pop().value
@@ -60,9 +58,7 @@ function drainU32 (list: u32[]): u32[] {
 }
 
 function drainFrames (list: Frame[]): Frame[] {
-    return loop({
-        items: list
-    }, {
+    return loop({ items: list }, {
         while: s => s.items.is_not_empty,
         next: s => {
             s.items = s.items.pop().value

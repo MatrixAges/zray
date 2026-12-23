@@ -9,11 +9,7 @@ import method from "../method"
 import type { State as Input, State as Output } from "../model"
 
 export default function (in: Input): Output {
-    const arena = field({
-        state: in.context,
-        target: in.self,
-        name: arena_name.bytes
-    })
+    const arena = field({ state: in.context, target: in.self, name: arena_name.bytes })
 
     const backing = field({
         state: arena.state,
@@ -21,20 +17,14 @@ export default function (in: Input): Output {
         name: child_allocator_name.bytes
     })
 
-    const return_type = optional({
-        state: backing.state,
-        types: in.extra.optional_type
-    })
+    const return_type = optional({ state: backing.state, types: in.extra.optional_type })
 
     return method({
         state: {
             ...in,
             context: return_type.state,
             extra.optional_type: return_type.types,
-            statements: result({
-                state: in.statements,
-                value: backing.id
-            })
+            statements: result({ state: in.statements, value: backing.id })
         },
         name: backing_method.bytes,
         names: [self_name.bytes],

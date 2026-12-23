@@ -8,18 +8,12 @@
 
         <Call
             fn="cache/rebuild"
-            in={[
-                $in.topology,
-                $ctx.snapshot
-            ]}
+            in={[$in.topology, $ctx.snapshot]}
         />
 
         <Call
             module="complete"
-            in={{
-                ...$in,
-                cache: $ctx.rebuild
-            }}
+            in={{ ...$in, cache: $ctx.rebuild }}
         />
 
         <Return value={$ctx.complete} />

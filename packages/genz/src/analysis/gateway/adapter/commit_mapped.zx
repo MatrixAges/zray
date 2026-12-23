@@ -30,21 +30,13 @@ export default function (in: Input): Output {
     const specs: ForwardSpec[] = [
         {
             method_name: commit_apply_mapped_name,
-            extra_names: [
-                "local_apply",
-                "txn",
-                "local_conflicts"
-            ],
+            extra_names: ["local_apply", "txn", "local_conflicts"],
             extra_is_bool: [false, false, false],
             extra_comptime: [true, false, false]
         },
         {
             method_name: commit_reducer_mapped_name,
-            extra_names: [
-                "reducer_fn",
-                "has_payload",
-                "payload"
-            ],
+            extra_names: ["reducer_fn", "has_payload", "payload"],
             extra_is_bool: [false, true, false],
             extra_comptime: [true, true, false]
         },
@@ -107,10 +99,7 @@ export default function (in: Input): Output {
         }
     ]
 
-    return loop({
-        pos: 0,
-        st: in
-    }, {
+    return loop({ pos: 0, st: in }, {
         while: c => c.pos < specs.length,
         next: c => {
             c.st = appendForward(c.st, specs[c.pos])
@@ -120,17 +109,10 @@ export default function (in: Input): Output {
     })
 }
 
-function makeIds(ast: Ast, names: string[]): {
-    ast: Ast,
-    ids: u32[]
-} {
+function makeIds(ast: Ast, names: string[]): { ast: Ast, ids: u32[] } {
     const empty: u32[] = []
 
-    return loop({
-        idx: 0,
-        ast,
-        ids: empty
-    }, {
+    return loop({ idx: 0, ast, ids: empty }, {
         while: c => c.idx < names.length,
         next: c => {
             const node = identifier({
@@ -142,10 +124,7 @@ function makeIds(ast: Ast, names: string[]): {
             c.ids = c.ids.push(node.id).value
             c.idx += 1
         },
-        return: c => ({
-            ast: c.ast,
-            ids: c.ids
-        })
+        return: c => ({ ast: c.ast, ids: c.ids })
     })
 }
 
@@ -162,15 +141,8 @@ function appendForward(st: Input, spec: ForwardSpec): Output {
         name: spec.method_name.bytes
     })
 
-    const slots_id = identifier({
-        state: member.state,
-        name: slots_param_name.bytes
-    })
-
-    const helper_id = identifier({
-        state: slots_id.state,
-        name: map_slots_name.bytes
-    })
+    const slots_id = identifier({ state: member.state, name: slots_param_name.bytes })
+    const helper_id = identifier({ state: slots_id.state, name: map_slots_name.bytes })
 
     const mapped_call = call({
         state: helper_id.state,
@@ -179,20 +151,9 @@ function appendForward(st: Input, spec: ForwardSpec): Output {
         fallible: false
     })
 
-    const ct_mapped = comptimeValue({
-        state: mapped_call.state,
-        value: mapped_call.id
-    })
-
-    const any_t = primitive({
-        state: ct_mapped.state,
-        value: P.Anytype
-    })
-
-    const bool_t = primitive({
-        state: any_t.state,
-        value: P.Bool
-    })
+    const ct_mapped = comptimeValue({ state: mapped_call.state, value: mapped_call.id })
+    const any_t = primitive({ state: ct_mapped.state, value: P.Anytype })
+    const bool_t = primitive({ state: any_t.state, value: P.Bool })
 
     const extras = makeIds(bool_t.state, spec.extra_names)
     const call_args: u32[] = [ct_mapped.id]
@@ -238,17 +199,10 @@ function appendForward(st: Input, spec: ForwardSpec): Output {
         discard: false
     })
 
-    const local_slot = identifier({
-        state: invoked.state,
-        name: "local_slot"
-    })
+    const local_slot = identifier({ state: invoked.state, name: "local_slot" })
 
     const synced = syncSlots({
-        state: {
-            ...st,
-            context: local_slot.state,
-            statements: after_call
-        },
+        state: { ...st, context: local_slot.state, statements: after_call },
         request_id: request.id,
         use_loop_filter: true,
         local_slot_id: local_slot.id

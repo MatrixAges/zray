@@ -22,10 +22,7 @@ export default function (in: Input): Output {
         implementation_path_name
     ]
 
-    const ast = loop({
-        ast: in.ast,
-        index: 0
-    }, {
+    const ast = loop({ ast: in.ast, index: 0 }, {
         while: current => current.index < field_names.length,
         next: current => {
             const field_type = match {
@@ -33,10 +30,7 @@ export default function (in: Input): Output {
                     state: current.ast.context,
                     value: in.string_type
                 }),
-                _ => {
-                    state: current.ast.context,
-                    id: in.string_type
-                }
+                _ => { state: current.ast.context, id: in.string_type }
             }
 
             current.ast.context = field_type.state
@@ -77,8 +71,5 @@ export default function (in: Input): Output {
         type_expr: null
     })
 
-    return {
-        ...in,
-        ast: declared
-    }
+    return { ...in, ast: declared }
 }

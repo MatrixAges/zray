@@ -7,10 +7,7 @@ import publishAst from "./publish_ast"
 import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Published } from "./execute_model"
 
-export type Input = {
-    state: EmitState,
-    value: u32
-}
+export type Input = { state: EmitState, value: u32 }
 
 export type Output = Published
 
@@ -23,10 +20,7 @@ export default function (in: Input): Output {
         serial: 0
     })
 
-    const result = permission({
-        state: context,
-        value: in.value
-    })
+    const result = permission({ state: context, value: in.value })
 
     return publishAst({
         state: in.state,

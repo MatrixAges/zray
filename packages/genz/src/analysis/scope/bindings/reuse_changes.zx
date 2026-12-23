@@ -3,15 +3,9 @@ import integers from "std:integer"
 import type { Changes } from "../../object_update/emit/model"
 import type { Change } from "./model"
 
-export type Input = {
-    change: Change,
-    values: u32[]
-}
+export type Input = { change: Change, values: u32[] }
 
-export type Output = {
-    value: u32,
-    changes?: Changes
-}
+export type Output = { value: u32, changes?: Changes }
 
 export default function (in: Input): Output {
     const { change, values } = in
@@ -27,10 +21,7 @@ export default function (in: Input): Output {
     const indices = initial_indices.concat(change.extra_fields).value
     const empty_positions: u32[] = []
 
-    const positions = loop({
-        index: 0,
-        items: empty_positions
-    }, {
+    const positions = loop({ index: 0, items: empty_positions }, {
         while: state => state.index < values.length,
         next: state => {
             state.items = state.items.push(integers.narrow(state.index)).value
@@ -41,10 +32,6 @@ export default function (in: Input): Output {
 
     return {
         value: values[0],
-        changes: {
-            indices,
-            positions,
-            values
-        }
+        changes: { indices, positions, values }
     }
 }

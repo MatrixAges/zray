@@ -33,25 +33,16 @@ export enum CommandAction {
     Source
 }
 
-export type Command = {
-    action: CommandAction,
-    diagnostic?: string
-}
+export type Command = { action: CommandAction, diagnostic?: string }
 
 export enum SourceOutcome {
     Valid,
     Invalid
 }
 
-export type SourceResult = {
-    status: SourceOutcome,
-    diagnostic?: string
-}
+export type SourceResult = { status: SourceOutcome, diagnostic?: string }
 
-export type SourceDocument = {
-    input_path: string,
-    source: u8[]
-}
+export type SourceDocument = { input_path: string, source: u8[] }
 
 export enum FatalRead {
     OutOfMemory,
@@ -80,15 +71,9 @@ export type SourceInput = SourceDocument & {
     fatal_read?: FatalRead
 }
 
-export type SourceStep = {
-    stage: SourceStage,
-    result?: SourceResult
-}
+export type SourceStep = { stage: SourceStage, result?: SourceResult }
 
-export type ReachableFailure = {
-    diagnostic?: string,
-    error_name?: string
-}
+export type ReachableFailure = { diagnostic?: string, error_name?: string }
 
 export type SourceOptions = {
     no_comments: bool,
@@ -96,12 +81,6 @@ export type SourceOptions = {
     formatting_notice: string
 }
 
-export type SemanticConfiguration = {
-    manifest: bool,
-    request: ConfigurationInput
-}
+export type SemanticConfiguration = { manifest: bool, request: ConfigurationInput }
 
-export type SemanticLoaded = SourceOptions & {
-    manifest: bool,
-    project: SemanticProject
-}
+export type SemanticLoaded = SourceOptions & { manifest: bool, project: SemanticProject }

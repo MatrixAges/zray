@@ -7,19 +7,12 @@ import statement from "../render_statement"
 
 import type { Ast, Frame } from "../model"
 
-export type Input = {
-    ast: Ast[],
-    stack: Frame[],
-    frame: Frame
-}
+export type Input = { ast: Ast[], stack: Frame[], frame: Frame }
 
 export type Output = Frame[]
 
 export default function (in: Input): Output {
-    const step = {
-        ast: in.ast,
-        frame: in.frame
-    }
+    const step = { ast: in.ast, frame: in.frame }
 
     const frames = match in.frame.action {
         Action.Expression => expression(step),
@@ -29,11 +22,7 @@ export default function (in: Input): Output {
         _ => member(step),
     }
 
-    return loop({
-        stack: in.stack,
-        remaining: frames.length,
-        frames
-    }, {
+    return loop({ stack: in.stack, remaining: frames.length, frames }, {
         while: pending => pending.remaining.is_not_zero,
         next: pending => {
             pending.remaining -= 1

@@ -69,11 +69,7 @@ export default function (in: Input): Output {
     if (ec.type_id.is_not_null) {
         if (!ec.member) {
             if (field_name == "count") {
-                return {
-                    handled: true,
-                    need_known: scalar_u64,
-                    stack
-                }
+                return { handled: true, need_known: scalar_u64, stack }
             }
 
             const name_span = sourceSpan([
@@ -120,11 +116,7 @@ export default function (in: Input): Output {
             }
         }
 
-        return {
-            handled: true,
-            need_known: ec.type_id,
-            stack
-        }
+        return { handled: true, need_known: ec.type_id, stack }
     }
 
     const owner_node = tree.nodes[node.first]
@@ -138,10 +130,7 @@ export default function (in: Input): Output {
             )
 
         if (!env.bindings.names.some(binding => binding == owner_name)) {
-            const spec = typeConstant({
-                type_name: owner_name,
-                property: field_name
-            })
+            const spec = typeConstant({ type_name: owner_name, property: field_name })
 
             if (spec.is_type) {
                 if (!spec.found) {
@@ -165,30 +154,19 @@ export default function (in: Input): Output {
                     }
                 }
 
-                return {
-                    handled: true,
-                    need_known: spec.type_id,
-                    stack
-                }
+                return { handled: true, need_known: spec.type_id, stack }
             }
         }
     }
 
     const owner_path = match {
         nonnull.is_empty => null,
-        _ => fieldPath({
-            source: env.attr.source,
-            nodes: tree.nodes,
-            node: node.first
-        })
+        _ => fieldPath({ source: env.attr.source, nodes: tree.nodes, node: node.first })
     }
 
     const variant = match {
         owner_path.is_null => null,
-        _ => activeVariant({
-            facts: nonnull,
-            path: owner_path
-        })
+        _ => activeVariant({ facts: nonnull, path: owner_path })
     }
 
     const narrowed = variant.is_not_null && variant == field_name

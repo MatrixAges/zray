@@ -16,11 +16,7 @@ export default function (in: Input): Output {
 
     const count = memory.listLength(members.named, position)
 
-    return loop({
-        index: 0,
-        valid: true,
-        matched: in.matched
-    }, {
+    return loop({ index: 0, valid: true, matched: in.matched }, {
         while: state => state.valid && state.index < count,
         next: state => {
             const id = memory.readListOptionalU32(members.named, position, state.index)
@@ -39,9 +35,6 @@ export default function (in: Input): Output {
 
             state.index += 1
         },
-        return: state => ({
-            valid: state.valid,
-            matched: state.matched
-        })
+        return: state => ({ valid: state.valid, matched: state.matched })
     })
 }

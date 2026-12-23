@@ -16,23 +16,11 @@ export type ExpandItem = {
     expected_type: u32
 }
 
-export type ChildItem = {
-    field_idx: u32,
-    value_expr: u32,
-    expected_type: u32
-}
+export type ChildItem = { field_idx: u32, value_expr: u32, expected_type: u32 }
 
-export type Input = {
-    environment: MatchInput,
-    root_ref: u32,
-    item: ExpandItem
-}
+export type Input = { environment: MatchInput, root_ref: u32, item: ExpandItem }
 
-export type Output = {
-    child_type: u32,
-    origin_type?: u32,
-    children: ChildItem[]
-}?
+export type Output = { child_type: u32, origin_type?: u32, children: ChildItem[] }?
 
 export default function (in: Input): Output {
     const { environment, root_ref, item } = in
@@ -73,10 +61,7 @@ export default function (in: Input): Output {
         return null
     }
 
-    const cached = lookup({
-        ...environment.cache.omit("values"),
-        key: item.expr
-    })
+    const cached = lookup({ ...environment.cache.omit("values"), key: item.expr })
 
     if (cached.is_not_null) {
         return null
@@ -125,11 +110,7 @@ export default function (in: Input): Output {
     const pruned = flagAt(environment.element_storage, type_idx)
     const origin_type: u32? = pruned ? null : child_type
 
-    return {
-        child_type,
-        origin_type,
-        children: scanned.children
-    }
+    return { child_type, origin_type, children: scanned.children }
 }
 
 function fieldType(types: Table, parent_type: u32, field_idx: u32): u32 {
@@ -147,10 +128,7 @@ function scanChildren(req: {
     path_fields: u32[],
     first: u64,
     count: u64
-}): {
-    children: ChildItem[],
-    unchanged: u32[]
-}? {
+}): { children: ChildItem[], unchanged: u32[] }? {
     const { expressions, types } = req.environment
 
     const empty: ChildItem[] = []
@@ -226,10 +204,7 @@ function checkEvaluation(req: {
     start: u64,
     end: u64
 }): bool {
-    return loop({
-        pos: req.start,
-        ok: true
-    }, {
+    return loop({ pos: req.start, ok: true }, {
         while: cur => cur.ok && cur.pos < req.end,
         next: cur => {
             const expr_id = req.expressions.extra[cur.pos]
@@ -302,11 +277,7 @@ function matchesPath(req: {
         return false
     }
 
-    return loop({
-        cur: req.expr_id,
-        remaining: measured.depth,
-        ok: true
-    }, {
+    return loop({ cur: req.expr_id, remaining: measured.depth, ok: true }, {
         while: s => s.ok && s.remaining.is_positive,
         next: s => {
             const node: u64 = s.cur
@@ -320,11 +291,7 @@ function matchesPath(req: {
 }
 
 function isBorrowedField(types: Table, borrowed: bool[], type_id: u32): bool {
-    return loop({
-        cur: type_id,
-        found: false,
-        done: false
-    }, {
+    return loop({ cur: type_id, found: false, done: false }, {
         while: s => !s.found && !s.done,
         next: s => {
             const idx: u64 = s.cur

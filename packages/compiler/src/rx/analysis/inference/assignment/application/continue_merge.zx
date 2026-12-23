@@ -3,23 +3,14 @@ import type { Cursor } from "./workflow"
 
 export type Input = [Cursor, Registered?]
 
-export type Output = {
-    value: u32,
-    remaining: u64
-}
+export type Output = { value: u32, remaining: u64 }
 
 export default function (in: Input): Output {
     const [cursor, registered] = in
 
     if (registered.is_not_null) {
-        return {
-            value: registered.id,
-            remaining: registered.remaining
-        }
+        return { value: registered.id, remaining: registered.remaining }
     }
 
-    return {
-        value: cursor.value,
-        remaining: cursor.remaining
-    }
+    return { value: cursor.value, remaining: cursor.remaining }
 }

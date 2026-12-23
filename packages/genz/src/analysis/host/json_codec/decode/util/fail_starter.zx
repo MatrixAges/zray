@@ -33,46 +33,15 @@ export default function (in: Input): Output {
         index: in.source.pos
     })
 
-    const len = field({
-        state: ch.state,
-        target: in.source.src,
-        name: len_name.bytes
-    })
+    const len = field({ state: ch.state, target: in.source.src, name: len_name.bytes })
 
-    const one = integer({
-        state: len.state,
-        value: 1
-    })
-
-    const qt = integer({
-        state: one.state,
-        value: byte_quote
-    })
-
-    const ob = integer({
-        state: qt.state,
-        value: byte_open_brace
-    })
-
-    const oq = integer({
-        state: ob.state,
-        value: byte_open_bracket
-    })
-
-    const mn = integer({
-        state: oq.state,
-        value: byte_minus
-    })
-
-    const d0 = integer({
-        state: mn.state,
-        value: byte_zero
-    })
-
-    const d9 = integer({
-        state: d0.state,
-        value: byte_nine
-    })
+    const one = integer({ state: len.state, value: 1 })
+    const qt = integer({ state: one.state, value: byte_quote })
+    const ob = integer({ state: qt.state, value: byte_open_brace })
+    const oq = integer({ state: ob.state, value: byte_open_bracket })
+    const mn = integer({ state: oq.state, value: byte_minus })
+    const d0 = integer({ state: mn.state, value: byte_zero })
+    const d9 = integer({ state: d0.state, value: byte_nine })
 
     const is_qt = binary({
         state: d9.state,
@@ -214,11 +183,7 @@ export default function (in: Input): Output {
     const eof_sc = open(in.statements)
 
     const eof_fl = fail({
-        state: {
-            ...in,
-            context: is_starter.state,
-            statements: eof_sc.state
-        },
+        state: { ...in, context: is_starter.state, statements: eof_sc.state },
         error: err_eof
     })
 
@@ -226,28 +191,19 @@ export default function (in: Input): Output {
     const yes_sc = open(eof_cl.state)
 
     const yes_fl = fail({
-        state: {
-            ...eof_fl,
-            statements: yes_sc.state
-        },
+        state: { ...eof_fl, statements: yes_sc.state },
         error: err_token
     })
 
     const yes_cl = close(yes_fl.statements)
 
     const no_fl = fail({
-        state: {
-            ...yes_fl,
-            statements: yes_cl.state
-        },
+        state: { ...yes_fl, statements: yes_cl.state },
         error: err_syntax
     })
 
     const tok_or_syn = elseBranch({
-        scope: {
-            ...yes_sc,
-            state: no_fl.statements
-        },
+        scope: { ...yes_sc, state: no_fl.statements },
         condition: is_starter.id,
         yes_first: yes_cl.first,
         yes_count: yes_cl.count
@@ -256,10 +212,7 @@ export default function (in: Input): Output {
     return {
         ...no_fl,
         statements: elseBranch({
-            scope: {
-                ...eof_sc,
-                state: tok_or_syn
-            },
+            scope: { ...eof_sc, state: tok_or_syn },
             condition: qt_eof.id,
             yes_first: eof_cl.first,
             yes_count: eof_cl.count

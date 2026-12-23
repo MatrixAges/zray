@@ -10,10 +10,7 @@ import type { State } from "../../model"
 import type { Output as BaseExprs } from "./base_exprs"
 import type { Output as CheckExprs } from "./check_exprs"
 
-export type Input = {
-    base: BaseExprs,
-    check: CheckExprs
-}
+export type Input = { base: BaseExprs, check: CheckExprs }
 
 export type Output = {
     state: State,
@@ -39,10 +36,7 @@ export default function (in: Input): Output {
     const half_chunk = builtin({
         state: req_expr.state,
         name: B.DivTrunc,
-        arguments: [
-            c.chunk_size,
-            sym.two
-        ]
+        arguments: [c.chunk_size, sym.two]
     })
 
     const grown_expr = binary({
@@ -55,10 +49,7 @@ export default function (in: Input): Output {
     const target_expr = builtin({
         state: grown_expr.state,
         name: B.Max,
-        arguments: [
-            b.req_id,
-            b.grown_id
-        ]
+        arguments: [b.req_id, b.grown_id]
     })
 
     const total_target = binary({

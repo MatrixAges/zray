@@ -5,18 +5,13 @@ import { receipt_version } from "../const"
 
 import type { File } from "../../package/archive/extract/model"
 
-export type Input = {
-    digest: string,
-    files: File[]
-}
+export type Input = { digest: string, files: File[] }
 
 export type Output = u8[]
 
 export default function (in: Input): Output {
     const entries = in.files.map(file => {
-        const path = encodeSlice({
-            value: file.path
-        })
+        const path = encodeSlice({ value: file.path })
 
         return `{"path":${path},"sha256":"${file.sha256}","executable":${file.executable}}`
     }).value

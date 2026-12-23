@@ -10,16 +10,11 @@ import type { Expressions, State as Input, State as Output } from "./model"
 export default function (in: Input): Output {
     const expressions: Expressions = {
         ...in.expressions,
-        tags: in.expressions.tags.concat(
-            [
-                ExpressionsKind.String,
-                ExpressionsKind.Builtin
-            ]
-        ).value,
-        offsets: in.expressions.offsets.concat([
-            0,
-            0
+        tags: in.expressions.tags.concat([
+            ExpressionsKind.String,
+            ExpressionsKind.Builtin
         ]).value,
+        offsets: in.expressions.offsets.concat([0, 0]).value,
         string: [canonical_module.bytes],
         builtin_name: [ExpressionsBuiltinName.Import],
         builtin_arguments: [[1]]

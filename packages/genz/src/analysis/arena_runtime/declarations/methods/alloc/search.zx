@@ -46,29 +46,10 @@ export default function (in: Input): Output {
         end: off_plus_len.id
     })
 
-    const ret_ptr = field({
-        state: ret_slice.state,
-        target: ret_slice.id,
-        name: "ptr"
-    })
-
-    const self_cur = field({
-        state: ret_ptr.state,
-        target: sym.self_id,
-        name: "current"
-    })
-
-    const self_end = field({
-        state: self_cur.state,
-        target: sym.self_id,
-        name: "end"
-    })
-
-    const chunk_next = field({
-        state: self_end.state,
-        target: e.chunk_id,
-        name: "next"
-    })
+    const ret_ptr = field({ state: ret_slice.state, target: ret_slice.id, name: "ptr" })
+    const self_cur = field({ state: ret_ptr.state, target: sym.self_id, name: "current" })
+    const self_end = field({ state: self_cur.state, target: sym.self_id, name: "end" })
+    const chunk_next = field({ state: self_end.state, target: e.chunk_id, name: "next" })
 
     const s_prep: State = {
         ...s0,
@@ -84,31 +65,16 @@ export default function (in: Input): Output {
         value: e.chunk_id
     })
 
-    const y1 = assignment({
-        state: y0,
-        target: self_end.id,
-        value: new_end.id
-    })
+    const y1 = assignment({ state: y0, target: self_end.id, value: new_end.id })
 
-    const y2 = result({
-        state: y1,
-        value: ret_ptr.id
-    })
+    const y2 = result({ state: y1, value: ret_ptr.id })
 
-    const s_y: State = {
-        ...s_prep,
-        context: y2,
-        valid: s_prep.valid && y2.valid
-    }
+    const s_y: State = { ...s_prep, context: y2, valid: s_prep.valid && y2.valid }
 
     const yes_count = stmtPos(s_y) - yes_start
     const loop_start = stmtPos(s_y)
 
-    const b0 = binding({
-        state: s_y.context,
-        name: "chunk",
-        value: e.unwrap_cur
-    })
+    const b0 = binding({ state: s_y.context, name: "chunk", value: e.unwrap_cur })
 
     const b1 = binding({
         state: b0,
@@ -138,11 +104,7 @@ export default function (in: Input): Output {
         value: e.cap_expr
     })
 
-    const s_b: State = {
-        ...s_y,
-        context: b4,
-        valid: s_y.valid && b4.valid
-    }
+    const s_b: State = { ...s_y, context: b4, valid: s_y.valid && b4.valid }
 
     const s_if = branchStmt({
         state: s_b,
@@ -153,29 +115,12 @@ export default function (in: Input): Output {
         no_count: 0
     })
 
-    const a0 = assignment({
-        state: s_if.context,
-        target: e.tail_id,
-        value: e.chunk_id
-    })
+    const a0 = assignment({ state: s_if.context, target: e.tail_id, value: e.chunk_id })
 
-    const a1 = assignment({
-        state: a0,
-        target: e.cur_id,
-        value: chunk_next.id
-    })
+    const a1 = assignment({ state: a0, target: e.cur_id, value: chunk_next.id })
+    const a2 = assignment({ state: a1, target: e.end_id, value: sym.zero })
 
-    const a2 = assignment({
-        state: a1,
-        target: e.end_id,
-        value: sym.zero
-    })
-
-    const s_body: State = {
-        ...s_if,
-        context: a2,
-        valid: s_if.valid && a2.valid
-    }
+    const s_body: State = { ...s_if, context: a2, valid: s_if.valid && a2.valid }
 
     return {
         state: s_body,

@@ -1,18 +1,11 @@
-export type Input = {
-    items: u32[],
-    from: u64
-}
+export type Input = { items: u32[], from: u64 }
 
 export type Output = u32[]
 
 export default function (in: Input): Output {
     const empty: u32[] = []
 
-    return loop({
-        items: in.items,
-        position: in.from,
-        output: empty
-    }, {
+    return loop({ items: in.items, position: in.from, output: empty }, {
         while: current => current.position < current.items.length,
         next: current => {
             current.output =

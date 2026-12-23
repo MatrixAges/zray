@@ -25,16 +25,10 @@ export default function (in: Input): Output {
     const outer = open(decoded.statements)
     const scope = open(outer.state)
 
-    const propagate = result({
-        state: scope.state,
-        value: in.symbols.err
-    })
+    const propagate = result({ state: scope.state, value: in.symbols.err })
 
     const checked = branch({
-        scope: {
-            ...scope,
-            state: propagate
-        },
+        scope: { ...scope, state: propagate },
         condition: in.symbols.oom
     })
 
@@ -50,10 +44,7 @@ export default function (in: Input): Output {
         message: invalid_input_message
     })
 
-    const body = close(result({
-        state: checked,
-        value: sent.id
-    }))
+    const body = close(result({ state: checked, value: sent.id }))
 
     const capture = caught({
         state: {
@@ -70,8 +61,5 @@ export default function (in: Input): Output {
         count: body.count
     })
 
-    return {
-        ...capture.state,
-        parsed_input: capture.id
-    }
+    return { ...capture.state, parsed_input: capture.id }
 }

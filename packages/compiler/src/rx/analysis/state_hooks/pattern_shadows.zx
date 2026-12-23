@@ -4,11 +4,7 @@ import { PatternKind } from "@/zx/frontend/parser/body"
 
 import type { Statement, Tree } from "@/zx/frontend/parser/body"
 
-export type Input = {
-    source: string,
-    blocks: Tree,
-    stmt: Statement
-}
+export type Input = { source: string, blocks: Tree, stmt: Statement }
 
 export type Output = string[]
 
@@ -18,10 +14,7 @@ export default function (in: Input): Output {
     const empty_names: string[] = []
 
     if (stmt.second.is_zero) {
-        return loop({
-            pos: 0,
-            names: empty_names
-        }, {
+        return loop({ pos: 0, names: empty_names }, {
             while: cur => cur.pos < stmt.count,
             next: cur => {
                 const n_idx = blocks.extra_data[stmt.head + cur.pos]
@@ -40,10 +33,7 @@ export default function (in: Input): Output {
 
     const start_stack: u64[] = [stmt.second - 1]
 
-    return loop({
-        stack: start_stack,
-        names: empty_names
-    }, {
+    return loop({ stack: start_stack, names: empty_names }, {
         while: cur => cur.stack.is_not_empty,
         next: cur => {
             const [rest, pat_idx] = cur.stack.pop()
@@ -83,10 +73,7 @@ function pushChildren(req: {
 }): u64[] {
     const { blocks, head, count } = req
 
-    return loop({
-        pos: 0,
-        items: copy(req.stack)
-    }, {
+    return loop({ pos: 0, items: copy(req.stack) }, {
         while: cur => cur.pos < count,
         next: cur => {
             const child_idx: u64 = blocks.extra_data[head + cur.pos]

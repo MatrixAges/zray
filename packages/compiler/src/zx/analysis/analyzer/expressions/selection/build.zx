@@ -17,17 +17,11 @@ export type Input = {
 export type Output = Result
 
 export default function (in: Input): Output {
-    const tables = {
-        base: in.state.types.context.base,
-        delta: in.state.types.delta
-    }
+    const tables = { base: in.state.types.context.base, delta: in.state.types.delta }
 
     const type_id = in.state.local.expressions.types[in.target]
 
-    const target = row({
-        tables,
-        id: type_id
-    })
+    const target = row({ tables, id: type_id })
 
     const table = target.delta ? tables.delta : tables.base
     const values: u32[] = []
@@ -71,14 +65,8 @@ export default function (in: Input): Output {
     })
 
     return finish({
-        state: {
-            ...in.state,
-            local.expressions: result.expressions
-        },
-        entries: {
-            names: result.names,
-            values: result.values
-        },
+        state: { ...in.state, local.expressions: result.expressions },
+        entries: { names: result.names, values: result.values },
         evaluation: [],
         hint: null,
         span: in.span

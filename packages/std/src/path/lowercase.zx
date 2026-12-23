@@ -270,11 +270,7 @@ function findFinalSigma(code: u32): u64 {
 }
 
 function findMapping(code: u32): u64 {
-    return loop({
-        begin: 0,
-        end: mapping_codes.length,
-        found: mapping_codes.length
-    }, {
+    return loop({ begin: 0, end: mapping_codes.length, found: mapping_codes.length }, {
         while: s => s.begin < s.end && s.found == mapping_codes.length,
         next: s => {
             const middle = s.begin + (s.end - s.begin) / 2

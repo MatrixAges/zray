@@ -15,19 +15,11 @@ export default function (in: Input): Output {
     return loop({
         index: 1,
         ordered: true,
-        previous: storedKey({
-            keys,
-            wide,
-            index: 0
-        })
+        previous: storedKey({ keys, wide, index: 0 })
     }, {
         while: state => state.ordered && state.index < count,
         next: state => {
-            const key = storedKey({
-                keys,
-                wide,
-                index: state.index
-            })
+            const key = storedKey({ keys, wide, index: state.index })
 
             state.ordered = state.previous <= key
             state.previous = key

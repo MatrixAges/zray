@@ -43,14 +43,12 @@ export default function (in: Input): Output {
     const yes = boolean({ state: one.state, value: true })
     const no = boolean({ state: yes.state, value: false })
     const acq = text({ state: no.state, kind: K.EnumLiteral, value: "acquire" })
+    const free_all = text({ state: acq.state, kind: K.EnumLiteral, value: "free_all" })
 
-    const free_all = text(
-        { state: acq.state, kind: K.EnumLiteral, value: "free_all" }
-    )
-
-    const max_slots = identifier(
-        { state: free_all.state, name: max_reader_slots_name.bytes }
-    )
+    const max_slots = identifier({
+        state: free_all.state,
+        name: max_reader_slots_name.bytes
+    })
 
     const unpinned = identifier({ state: max_slots.state, name: unpinned_name.bytes })
 
@@ -59,23 +57,19 @@ export default function (in: Input): Output {
     const idx_id = identifier({ state: target_id.state, name: "index" })
     const i_id = identifier({ state: idx_id.state, name: "i" })
 
-    const cells = field(
-        {
-            state: i_id.state,
-            target: in.self,
-            name: root_cells_field_name.bytes
-        }
-    )
+    const cells = field({
+        state: i_id.state,
+        target: in.self,
+        name: root_cells_field_name.bytes
+    })
 
     const cell_r = subscript({ state: cells.state, target: cells.id, index: r_id.id })
 
-    const rslots = field(
-        {
-            state: cell_r.state,
-            target: cell_r.id,
-            name: reader_slots_name.bytes
-        }
-    )
+    const rslots = field({
+        state: cell_r.state,
+        target: cell_r.id,
+        name: reader_slots_name.bytes
+    })
 
     const rs_i = subscript({ state: rslots.state, target: rslots.id, index: i_id.id })
 
@@ -132,12 +126,10 @@ export default function (in: Input): Output {
     const sc1 = open(c0)
     const sc1_b = open(sc1.state)
 
-    const br1 = branch(
-        {
-            scope: { ...sc1_b, state: result({ state: sc1_b.state, value: no.id }) },
-            condition: active_pin.id
-        }
-    )
+    const br1 = branch({
+        scope: { ...sc1_b, state: result({ state: sc1_b.state, value: no.id }) },
+        condition: active_pin.id
+    })
 
     const lp1 = whileLoop({
         scope: {
@@ -163,9 +155,11 @@ export default function (in: Input): Output {
         root: true
     })
 
-    const regs = field(
-        { state: st1.context, target: cell_r.id, name: regions_name.bytes }
-    )
+    const regs = field({
+        state: st1.context,
+        target: cell_r.id,
+        name: regions_name.bytes
+    })
 
     const reg_idx = subscript({ state: regs.state, target: regs.id, index: idx_id.id })
 
@@ -180,13 +174,11 @@ export default function (in: Input): Output {
         state: {
             ...st1,
             context: rst.state,
-            statements: evaluate(
-                {
-                    state: st1.statements,
-                    value: rst.id,
-                    discard: true
-                }
-            )
+            statements: evaluate({
+                state: st1.statements,
+                value: rst.id,
+                discard: true
+            })
         },
         name: "resetRegionFreeRoot",
         names: ["self", "r", "index"],

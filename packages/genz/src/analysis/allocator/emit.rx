@@ -9,10 +9,7 @@
         module="build"
         in={{
             with_io: $in.with_io,
-            bases: {
-                ...$ctx.emitOrigin,
-                capture: null
-            },
+            bases: { ...$ctx.emitOrigin, capture: null },
             declaration_base: $in.emit.log.decl_count
         }}
     />
@@ -23,12 +20,7 @@
     <Task name="expressions" out={$ctx.emitPublish}>
         <Call
             fn="emit_model.emitPublish"
-            in={{
-                state: $in.emit,
-                publication: {
-                    expression: $ctx.publish
-                }
-            }}
+            in={{ state: $in.emit, publication: { expression: $ctx.publish } }}
         />
     </Task>
 
@@ -52,11 +44,7 @@
             fn="emit_model.emitPublish"
             in={{
                 state: $ctx.task.statements.state,
-                publication: {
-                    declaration: {
-                        functions: $ctx.build.declarations
-                    }
-                }
+                publication: { declaration: { functions: $ctx.build.declarations } }
             }}
         />
     </Task>
@@ -65,19 +53,11 @@
         fn="emit_model.emitPublish"
         in={{
             state: $ctx.task.functions.state,
-            publication: {
-                field: {
-                    source: $ctx.build.fields,
-                    borrow_text: true
-                }
-            }
+            publication: { field: { source: $ctx.build.fields, borrow_text: true } }
         }}
     />
 
     <Return
-        value={{
-            emit: $ctx.emitPublish.state,
-            root: $ctx.build.root
-        }}
+        value={{ emit: $ctx.emitPublish.state, root: $ctx.build.root }}
     />
 </Module>

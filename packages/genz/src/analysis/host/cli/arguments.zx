@@ -16,18 +16,11 @@ export default function (in: Input): Output {
     const allocator = match {
         in.stateful => invoke({
             state: in.context,
-            path: [
-                init_name,
-                arena_name,
-                allocator_name
-            ],
+            path: [init_name, arena_name, allocator_name],
             arguments: [],
             fallible: false
         }),
-        _ => path({
-            state: in.context,
-            path: [allocator_name]
-        })
+        _ => path({ state: in.context, path: [allocator_name] })
     }
 
     const value = invoke({

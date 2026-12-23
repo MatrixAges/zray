@@ -27,15 +27,9 @@ export default function (in: Input): Output {
 
     const empty_bytes: u8[] = []
 
-    const empty_cursor: Cursor = {
-        rows: empty_bytes,
-        head: 0
-    }
+    const empty_cursor: Cursor = { rows: empty_bytes, head: 0 }
 
-    const root_visit = {
-        tree,
-        node: in.first
-    }
+    const root_visit = { tree, node: in.first }
 
     const root_tag = name(root_visit)
     const expected_root = in.gateway ? "Gateway" : "Module"
@@ -96,18 +90,12 @@ export default function (in: Input): Output {
                     state.scope = parent.parent_scope
                 }
             } else {
-                const visit = {
-                    tree,
-                    node
-                }
+                const visit = { tree, node }
                 const tag = name(visit)
                 const sibling = state.in_root ? empty_cursor : next(visit)
 
                 if (!state.in_root) {
-                    const admitted = admitChild({
-                        scope: state.scope,
-                        tag
-                    })
+                    const admitted = admitChild({ scope: state.scope, tag })
 
                     if (!admitted.allowed) {
                         state.finding = {
@@ -133,11 +121,7 @@ export default function (in: Input): Output {
                 }
 
                 if (state.finding.is_null) {
-                    const text_row = unexpectedText({
-                        tree,
-                        node,
-                        text: in.text
-                    })
+                    const text_row = unexpectedText({ tree, node, text: in.text })
 
                     if (text_row.is_not_null) {
                         state.finding = {
@@ -152,10 +136,7 @@ export default function (in: Input): Output {
                 }
 
                 const nested = children(visit)
-                const count = childCount({
-                    tree,
-                    first: nested
-                })
+                const count = childCount({ tree, first: nested })
 
                 if (state.finding.is_null) {
                     const bad_idx = childCountIssue({
@@ -166,11 +147,7 @@ export default function (in: Input): Output {
 
                     if (bad_idx.is_not_null) {
                         const bad_cursor = match bad_idx < count {
-                            true => childAt({
-                                tree,
-                                first: nested,
-                                target: bad_idx
-                            }),
+                            true => childAt({ tree, first: nested, target: bad_idx }),
                             _ => node
                         }
 
@@ -209,11 +186,7 @@ export default function (in: Input): Output {
                             })
 
                             if (attr_issue.is_not_null) {
-                                state.finding = attributeFinding(
-                                    node,
-                                    tag,
-                                    attr_issue
-                                )
+                                state.finding = attributeFinding(node, tag, attr_issue)
                             }
                         }
 

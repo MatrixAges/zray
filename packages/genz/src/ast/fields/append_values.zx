@@ -14,10 +14,7 @@ export type Output = Columns
 export default function (in: Input): Output {
     const comptime_parameter = in.comptime_parameter ?? in.names.length
 
-    return loop({
-        table: in.table,
-        index: 0
-    }, {
+    return loop({ table: in.table, index: 0 }, {
         while: current => current.index < in.names.length,
         next: current => {
             current.table = append({

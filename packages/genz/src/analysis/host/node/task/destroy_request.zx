@@ -11,26 +11,13 @@ export default function (in: Input): Output {
         return in
     }
 
-    const request = path({
-        state: in.ast.context,
-        path: [
-            self_name,
-            request_name
-        ]
-    })
+    const request = path({ state: in.ast.context, path: [self_name, request_name] })
 
     const scope = open(in.ast.statements)
 
     const invoked = invoke({
-        state: {
-            ...in.ast,
-            context: request.state,
-            statements: scope.state
-        },
-        path: [
-            request_name,
-            deinit_name
-        ],
+        state: { ...in.ast, context: request.state, statements: scope.state },
+        path: [request_name, deinit_name],
         arguments: [],
         discard: false
     })
@@ -40,10 +27,7 @@ export default function (in: Input): Output {
         ast: {
             ...invoked,
             statements: branch({
-                scope: {
-                    ...scope,
-                    state: invoked.statements
-                },
+                scope: { ...scope, state: invoked.statements },
                 condition: request.id,
                 capture: request_name.bytes,
                 capture_reference: true

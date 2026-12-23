@@ -1,26 +1,17 @@
 import type { HelperOut } from "./model"
 
-export type Input = {
-    helpers: HelperOut[],
-    is_selector: bool,
-    target_index: u64
-}
+export type Input = { helpers: HelperOut[], is_selector: bool, target_index: u64 }
 
-export type Output = {
-    helpers: HelperOut[],
-    alias: string
-}
+export type Output = { helpers: HelperOut[], alias: string }
 
 export default function (in: Input): Output {
-    const existing = in.helpers.find(h =>
-        h.is_selector == in.is_selector && h.target_index == in.target_index
+    const existing = in.helpers.find(
+        h =>
+            h.is_selector == in.is_selector && h.target_index == in.target_index
     )
 
     if (existing.is_not_null) {
-        return {
-            helpers: copy(in.helpers),
-            alias: existing.alias
-        }
+        return { helpers: copy(in.helpers), alias: existing.alias }
     }
 
     const idx = in.helpers.length
@@ -32,8 +23,5 @@ export default function (in: Input): Output {
         alias
     }).value
 
-    return {
-        helpers: next_helpers,
-        alias
-    }
+    return { helpers: next_helpers, alias }
 }

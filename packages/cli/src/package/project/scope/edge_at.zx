@@ -5,10 +5,7 @@ import { name as edgeName } from "../../../package_rules/lock/dependency/read"
 
 import type { Edge as Output, Routes } from "./model"
 
-export type Input = {
-    routes: Routes,
-    index: u64
-}
+export type Input = { routes: Routes, index: u64 }
 
 export default function (in: Input): Output {
     const { graph, owner } = in.routes
@@ -18,33 +15,19 @@ export default function (in: Input): Output {
     if (workspace.is_not_null) {
         const edge = workspace.edges[workspace.offsets[owner] + in.index]
 
-        return {
-            name: edge.name,
-            target: edge.target
-        }
+        return { name: edge.name, target: edge.target }
     }
 
     const locked = graph.locked
 
     if (locked.is_not_null) {
         return {
-            name: edgeName([
-                locked.locked.edges,
-                owner,
-                in.index
-            ]),
-            target: edgeTarget([
-                locked.locked.edges.targets,
-                owner,
-                in.index
-            ])
+            name: edgeName([locked.locked.edges, owner, in.index]),
+            target: edgeTarget([locked.locked.edges.targets, owner, in.index])
         }
     }
 
     columns.requireColumnBounds(false)
 
-    return {
-        name: "",
-        target: 0
-    }
+    return { name: "", target: 0 }
 }

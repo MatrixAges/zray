@@ -27,94 +27,31 @@ export type Input = State
 export type Output = Result
 
 export default function (in: Input): Output {
-    const st_open = expectStarter({
-        state: in,
-        byte: byte_quote
-    })
+    const st_open = expectStarter({ state: in, byte: byte_quote })
 
-    const n_start = fresh({
-        state: st_open.state,
-        prefix: var_prefix
-    })
-
-    const n_p = fresh({
-        state: n_start.state,
-        prefix: var_prefix
-    })
-
-    const n_na = fresh({
-        state: n_p.state,
-        prefix: var_prefix
-    })
-
-    const n_he = fresh({
-        state: n_na.state,
-        prefix: var_prefix
-    })
-
-    const n_res = fresh({
-        state: n_he.state,
-        prefix: var_prefix
-    })
-
-    const n_raw = fresh({
-        state: n_res.state,
-        prefix: var_prefix
-    })
+    const n_start = fresh({ state: st_open.state, prefix: var_prefix })
+    const n_p = fresh({ state: n_start.state, prefix: var_prefix })
+    const n_na = fresh({ state: n_p.state, prefix: var_prefix })
+    const n_he = fresh({ state: n_na.state, prefix: var_prefix })
+    const n_res = fresh({ state: n_he.state, prefix: var_prefix })
+    const n_raw = fresh({ state: n_res.state, prefix: var_prefix })
 
     const st0 = n_raw.state
 
-    const usize_t = primitive({
-        state: st0.context,
-        value: P.Usize
-    })
+    const usize_t = primitive({ state: st0.context, value: P.Usize })
+    const u8_t = primitive({ state: usize_t.state, value: P.U8 })
+    const str_t = constSlice({ state: u8_t.state, value: u8_t.id })
 
-    const u8_t = primitive({
-        state: usize_t.state,
-        value: P.U8
-    })
-
-    const str_t = constSlice({
-        state: u8_t.state,
-        value: u8_t.id
-    })
-
-    const false_lit = boolean({
-        state: str_t.state,
-        value: false
-    })
-
-    const true_lit = boolean({
-        state: false_lit.state,
-        value: true
-    })
+    const false_lit = boolean({ state: str_t.state, value: false })
+    const true_lit = boolean({ state: false_lit.state, value: true })
 
     const undef = undefinedValue(true_lit.state)
 
-    const start_id = identifier({
-        state: undef.state,
-        name: n_start.name
-    })
-
-    const p_id = identifier({
-        state: start_id.state,
-        name: n_p.name
-    })
-
-    const na_id = identifier({
-        state: p_id.state,
-        name: n_na.name
-    })
-
-    const he_id = identifier({
-        state: na_id.state,
-        name: n_he.name
-    })
-
-    const res_id = identifier({
-        state: he_id.state,
-        name: n_res.name
-    })
+    const start_id = identifier({ state: undef.state, name: n_start.name })
+    const p_id = identifier({ state: start_id.state, name: n_p.name })
+    const na_id = identifier({ state: p_id.state, name: n_na.name })
+    const he_id = identifier({ state: na_id.state, name: n_he.name })
+    const res_id = identifier({ state: he_id.state, name: n_res.name })
 
     const b1 = binding({
         state: st0.statements,
@@ -147,11 +84,7 @@ export default function (in: Input): Output {
     })
 
     const scanned = stringScan({
-        state: {
-            ...st0,
-            context: res_id.state,
-            statements: b4
-        },
+        state: { ...st0, context: res_id.state, statements: b4 },
         p: p_id.id,
         non_ascii: na_id.id,
         has_escape: he_id.id,
@@ -181,10 +114,7 @@ export default function (in: Input): Output {
         end: p_id.id
     })
 
-    const raw_id = identifier({
-        state: raw_slice.state,
-        name: n_raw.name
-    })
+    const raw_id = identifier({ state: raw_slice.state, name: n_raw.name })
 
     const fast_sc = open(b_res)
 
@@ -196,11 +126,7 @@ export default function (in: Input): Output {
     })
 
     const u8_checked = validateUtf8({
-        state: {
-            ...scanned.state,
-            context: raw_id.state,
-            statements: f_raw
-        },
+        state: { ...scanned.state, context: raw_id.state, statements: f_raw },
         non_ascii: na_id.id,
         value: raw_id.id
     })
@@ -211,19 +137,12 @@ export default function (in: Input): Output {
         value: p_plus1
     })
 
-    const f_res = assignment({
-        state: f_pos,
-        target: res_id.id,
-        value: raw_id.id
-    })
+    const f_res = assignment({ state: f_pos, target: res_id.id, value: raw_id.id })
 
     const fast_cl = close(f_res)
 
     const esc_done = stringEscape({
-        state: {
-            ...u8_checked,
-            statements: fast_cl.state
-        },
+        state: { ...u8_checked, statements: fast_cl.state },
         start: start_id.id,
         p: p_id.id,
         non_ascii: na_id.id,
@@ -231,20 +150,11 @@ export default function (in: Input): Output {
     })
 
     const final_stmts = elseBranch({
-        scope: {
-            ...fast_sc,
-            state: esc_done.statements
-        },
+        scope: { ...fast_sc, state: esc_done.statements },
         condition: not_he.id,
         yes_first: fast_cl.first,
         yes_count: fast_cl.count
     })
 
-    return {
-        state: {
-            ...esc_done,
-            statements: final_stmts
-        },
-        value: res_id.id
-    }
+    return { state: { ...esc_done, statements: final_stmts }, value: res_id.id }
 }

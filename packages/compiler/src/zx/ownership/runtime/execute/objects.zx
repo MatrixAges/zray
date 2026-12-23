@@ -176,20 +176,14 @@ export default function (in: Input): Output {
                     frame: frame.index,
                     action: Action.RestoreMemo
                 })
-                current.snapshots = drop({
-                    stack: current.snapshots,
-                    frame: frame.index
-                })
+                current.snapshots = drop({ stack: current.snapshots, frame: frame.index })
                 const built = finish({
                     forest: current.memory.forest,
                     builders: current.builders,
                     type_id: current.program.expressions.types[frame.subject]
                 })
 
-                current.memory = {
-                    ...current.memory,
-                    forest: built.forest
-                }
+                current.memory = { ...current.memory, forest: built.forest }
                 current.builders = built.builders
                 current.value = built.fact
             }

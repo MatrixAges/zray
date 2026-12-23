@@ -5,11 +5,7 @@ import compatible from "../compatible"
 
 import type { ExportContext } from "../model"
 
-export type Input = {
-    context: ExportContext,
-    owner: string,
-    name: string
-}
+export type Input = { context: ExportContext, owner: string, name: string }
 
 export type Output = bool
 
@@ -32,10 +28,7 @@ export default function (in: Input): Output {
                     modules: current.context.modules,
                     index: functions.external.modules[ext_id]
                 }) != current.owner => false,
-                _ => exportName({
-                    functions,
-                    index: current.index
-                }) == current.name
+                _ => exportName({ functions, index: current.index }) == current.name
             }
 
             if (condition) {

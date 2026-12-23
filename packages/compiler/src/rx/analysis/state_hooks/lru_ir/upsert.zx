@@ -33,10 +33,7 @@ export default function (in: Input): Output {
 
     const st_r = refNode(env.exprs, 1, in.slice_type)
 
-    const ent0 = fldNode(
-        st_r.table,
-        { target: st_r.id, index: 0, type_id: in.map_type }
-    )
+    const ent0 = fldNode(st_r.table, { target: st_r.id, index: 0, type_id: in.map_type })
 
     const k0 = refNode(ent0.table, 2, in.key_type)
 
@@ -72,19 +69,11 @@ function buildHitBranch(
     spec: Input,
     syms: Symbols,
     exprs: Expressions
-): {
-    syms: Symbols,
-    exprs: Expressions,
-    id: u32
-} {
+): { syms: Symbols, exprs: Expressions, id: u32 } {
     const empty_u: u32[] = []
     const no_u: u32? = null
 
-    const e_set = emitMapSet({
-        table: exprs,
-        spec,
-        unique_map_opt: no_u
-    })
+    const e_set = emitMapSet({ table: exprs, spec, unique_map_opt: no_u })
 
     const st_r = refNode(e_set.table, 1, spec.slice_type)
 
@@ -135,11 +124,7 @@ function buildHitBranch(
         no: f_lit.id
     })
 
-    const flt = filterOrder({
-        spec,
-        syms,
-        exprs: is_mru.table
-    })
+    const flt = filterOrder({ spec, syms, exprs: is_mru.table })
 
     const keep_ord = fldNode(
         flt.exprs,
@@ -162,17 +147,14 @@ function buildHitBranch(
         evaluation: empty_u
     })
 
-    return {
-        syms: flt.syms,
-        exprs: obj.table,
-        id: obj.id
-    }
+    return { syms: flt.syms, exprs: obj.table, id: obj.id }
 }
 
-function refNode(table: Expressions, sym_id: u32, type_id: u32): {
+function refNode(
     table: Expressions,
-    id: u32
-} {
+    sym_id: u32,
+    type_id: u32
+): { table: Expressions, id: u32 } {
     return valueExpr({
         table,
         metadata: { type_id, span_start: 0, span_end: 0 },

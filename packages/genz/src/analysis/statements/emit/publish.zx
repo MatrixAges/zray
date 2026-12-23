@@ -13,10 +13,7 @@ export type Input = [
     bool
 ]
 
-export type Output = {
-    emit: EmitState,
-    committed: Committed
-}
+export type Output = { emit: EmitState, committed: Committed }
 
 export default function (in: Input): Output {
     const [
@@ -34,18 +31,12 @@ export default function (in: Input): Output {
             emit,
             starts: [],
             counts: [],
-            parts: [
-                prefix_span,
-                emitted
-            ],
+            parts: [prefix_span, emitted],
             last: 0,
             at_tail: true,
             declarations: false
         }),
-        _ => ({
-            emit,
-            span: emitted
-        })
+        _ => ({ emit, span: emitted })
     }
 
     const span = unpackSpan(combined.span)

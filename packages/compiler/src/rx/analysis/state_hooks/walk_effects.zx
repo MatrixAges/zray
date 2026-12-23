@@ -124,10 +124,7 @@ function resetSliceUsage(used: UsedSlice[]): UsedSlice[] {
     const empty: UsedSlice[] = []
     const no_u: u64? = null
 
-    return loop({
-        pos: 0,
-        out: empty
-    }, {
+    return loop({ pos: 0, out: empty }, {
         while: c => c.pos < used.length,
         next: c => {
             c.out = c.out.push({
@@ -195,9 +192,7 @@ function walkSingleEffect(req: {
         })
     }
 
-    return loop({
-        st: init_st
-    }, {
+    return loop({ st: init_st }, {
         while: c => c.st.work.is_not_empty && c.st.diagnostic.is_null,
         next: c => {
             c.st = stepOne(c.st, { hooks, program, extracted })
@@ -208,31 +203,18 @@ function walkSingleEffect(req: {
 
 function stepOne(
     st: WalkState,
-    req: {
-        hooks: HooksInput,
-        program: Program,
-        extracted: Extracted
-    }
+    req: { hooks: HooksInput, program: Program, extracted: Extracted }
 ): WalkState {
     const [rest, item] = copy(st.work).pop()
 
     if (item.is_null) {
-        return {
-            ...st,
-            work: rest
-        }
+        return { ...st, work: rest }
     }
 
-    const next_st: WalkState = {
-        ...st,
-        work: rest
-    }
+    const next_st: WalkState = { ...st, work: rest }
 
     if (item.kind == WorkKind.PopShadows) {
-        return {
-            ...next_st,
-            shadows: copy(next_st.shadows.slice(0, item.mark))
-        }
+        return { ...next_st, shadows: copy(next_st.shadows.slice(0, item.mark)) }
     }
 
     if (item.kind == WorkKind.PushStmtShadows) {
@@ -270,18 +252,12 @@ function stepOne(
 function collectEffectCtxSlots(calls: ContextCallSite[]): u64[] {
     const empty: u64[] = []
 
-    return loop({
-        pos: 0,
-        out: empty
-    }, {
+    return loop({ pos: 0, out: empty }, {
         while: st => st.pos < calls.length,
         next: st => {
             const site = calls[st.pos]
 
-            st.out = loop({
-                k: 0,
-                arr: st.out
-            }, {
+            st.out = loop({ k: 0, arr: st.out }, {
                 while: c => c.k < site.used_ctx_slots.length,
                 next: c => {
                     const slot = site.used_ctx_slots[c.k]

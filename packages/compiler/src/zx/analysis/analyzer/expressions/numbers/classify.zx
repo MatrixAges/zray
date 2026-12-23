@@ -3,10 +3,7 @@ import { ascii_digit_first } from "core/const"
 
 export type Input = u8[]
 
-export type Output = {
-    floating: bool,
-    separators: bool
-}
+export type Output = { floating: bool, separators: bool }
 
 export default function (in: Input): Output {
     const marker: u8 = in.length >= 2 && in[0] == ascii_digit_first ? in[1] | 32 : 0
@@ -40,8 +37,5 @@ export default function (in: Input): Output {
         }
     })
 
-    return {
-        floating: result.floating,
-        separators: result.separators
-    }
+    return { floating: result.floating, separators: result.separators }
 }

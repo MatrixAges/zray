@@ -4,16 +4,9 @@ import mapU32s from "./map_u32s"
 
 import type { Modules } from "core/native_module_table/model"
 
-export type Input = {
-    source: Modules,
-    nat_list: u32[],
-    type_map: u32[]
-}
+export type Input = { source: Modules, nat_list: u32[], type_map: u32[] }
 
-export type Output = {
-    natives: Modules,
-    native_map: u32[]
-}
+export type Output = { natives: Modules, native_map: u32[] }
 
 export default function (in: Input): Output {
     const { source, nat_list, type_map } = in
@@ -25,10 +18,7 @@ export default function (in: Input): Output {
     const empty_u32_lists: u32[][] = []
     const empty_str_lists: string[][] = []
 
-    const native_map = loop({
-        map: source.specifiers.map(value => zero).value,
-        index: 0
-    }, {
+    const native_map = loop({ map: source.specifiers.map(value => zero).value, index: 0 }, {
         while: it => it.index < nat_list.length,
         next: it => {
             const gid: u64 = nat_list[it.index]
@@ -74,8 +64,5 @@ export default function (in: Input): Output {
         })
     })
 
-    return {
-        natives,
-        native_map
-    }
+    return { natives, native_map }
 }

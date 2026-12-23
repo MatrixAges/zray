@@ -29,20 +29,14 @@ export default function (in: Input): Output {
         return empty(Status.UnexpectedToken, opened.pos)
     }
 
-    const key = nextKey([
-        source,
-        opened.pos
-    ])
+    const key = nextKey([source, opened.pos])
 
     if (key.status != Status.Valid) {
         return empty(key.status, key.pos)
     }
 
     if (key.key == "workspace") {
-        const ws = readString([
-            source,
-            key.pos
-        ])
+        const ws = readString([source, key.pos])
 
         if (ws.status != Status.Valid) {
             return empty(ws.status, ws.pos)
@@ -54,13 +48,7 @@ export default function (in: Input): Output {
             return empty(tail.status, tail.pos)
         }
 
-        return {
-            status: Status.Valid,
-            pos: tail.pos,
-            value: {
-                workspace: ws.value
-            }
-        }
+        return { status: Status.Valid, pos: tail.pos, value: { workspace: ws.value } }
     }
 
     if (key.key == "archive") {
@@ -76,53 +64,31 @@ export default function (in: Input): Output {
             return empty(tail.status, tail.pos)
         }
 
-        return {
-            status: Status.Valid,
-            pos: tail.pos,
-            value: {
-                archive: arch.value
-            }
-        }
+        return { status: Status.Valid, pos: tail.pos, value: { archive: arch.value } }
     }
 
     return empty(Status.UnknownField, key.pos)
 }
 
 function empty(status: Status, pos: u64): Output {
-    return {
-        status,
-        pos,
-        value: {}
-    }
+    return { status, pos, value: {} }
 }
 
-function expectClosing(source: string, pos: u64, first_key: string): {
-    status: Status,
-    pos: u64
-} {
-    const delim = nextDelimiter({
-        source,
-        pos,
-        closing: ascii_close_brace
-    })
+function expectClosing(
+    source: string,
+    pos: u64,
+    first_key: string
+): { status: Status, pos: u64 } {
+    const delim = nextDelimiter({ source, pos, closing: ascii_close_brace })
 
     if (delim.status != Status.Valid || delim.done) {
-        return {
-            status: delim.status,
-            pos: delim.pos
-        }
+        return { status: delim.status, pos: delim.pos }
     }
 
-    const extra = nextKey([
-        source,
-        delim.pos
-    ])
+    const extra = nextKey([source, delim.pos])
 
     if (extra.status != Status.Valid) {
-        return {
-            status: extra.status,
-            pos: extra.pos
-        }
+        return { status: extra.status, pos: extra.pos }
     }
 
     return {
@@ -158,10 +124,7 @@ function readArchive(source: string, start: u64): ArchiveValue {
     }, {
         while: s => s.status == Status.Valid && !s.done,
         next: s => {
-            const key = nextKey([
-                source,
-                s.pos
-            ])
+            const key = nextKey([source, s.pos])
 
             if (key.status != Status.Valid) {
                 s.status = key.status
@@ -171,10 +134,7 @@ function readArchive(source: string, start: u64): ArchiveValue {
                     if (s.has_archive) {
                         s.status = Status.DuplicateField
                     } else {
-                        const value = readString([
-                            source,
-                            key.pos
-                        ])
+                        const value = readString([source, key.pos])
 
                         s.status = value.status
                         s.pos = value.pos
@@ -188,10 +148,7 @@ function readArchive(source: string, start: u64): ArchiveValue {
                     if (s.has_sha256) {
                         s.status = Status.DuplicateField
                     } else {
-                        const value = readString([
-                            source,
-                            key.pos
-                        ])
+                        const value = readString([source, key.pos])
 
                         s.status = value.status
                         s.pos = value.pos
@@ -224,17 +181,10 @@ function readArchive(source: string, start: u64): ArchiveValue {
                 !s.has_archive || !s.has_sha256 => Status.MissingField,
                 _ => Status.Valid
             }
-            const value: Archive = {
-                archive: s.archive,
-                sha256: s.sha256
-            }
+            const value: Archive = { archive: s.archive, sha256: s.sha256 }
 
             return match status {
-                Status.Valid => {
-                    status: Status.Valid,
-                    pos: s.pos,
-                    value
-                },
+                Status.Valid => { status: Status.Valid, pos: s.pos, value },
                 _ => emptyArchive(status, s.pos)
             }
         }
@@ -242,12 +192,5 @@ function readArchive(source: string, start: u64): ArchiveValue {
 }
 
 function emptyArchive(status: Status, pos: u64): ArchiveValue {
-    return {
-        status,
-        pos,
-        value: {
-            archive: "",
-            sha256: ""
-        }
-    }
+    return { status, pos, value: { archive: "", sha256: "" } }
 }

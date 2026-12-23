@@ -8,11 +8,7 @@ import {
 
 import { temporary_name_length } from "./const"
 
-export type Input = {
-    bytes: u8[],
-    start: u64,
-    end: u64
-}
+export type Input = { bytes: u8[], start: u64, end: u64 }
 
 export type Output = bool
 
@@ -21,10 +17,7 @@ export default function (in: Input): Output {
         return false
     }
 
-    return loop({
-        index: in.start,
-        valid: true
-    }, {
+    return loop({ index: in.start, valid: true }, {
         while: state => state.valid && state.index < in.end,
         next: state => {
             const byte = in.bytes[state.index]

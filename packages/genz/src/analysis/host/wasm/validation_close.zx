@@ -7,28 +7,19 @@ import { json_writer_name, result_name, written_name } from "./const"
 import type { State as Checked } from "../json_codec/model"
 import type { Validation, State as Output } from "./model"
 
-export type Input = {
-    prepared: Validation,
-    checked: Checked
-}
+export type Input = { prepared: Validation, checked: Checked }
 
 export default function (in: Input): Output {
     const state = in.prepared.state
 
     const written = invoke({
         state: in.checked.context,
-        path: [
-            json_writer_name,
-            written_name
-        ],
+        path: [json_writer_name, written_name],
         arguments: [],
         fallible: false
     })
 
-    const result_target = path({
-        state: written.state,
-        path: [result_name]
-    })
+    const result_target = path({ state: written.state, path: [result_name] })
 
     const yes_assigned = assignment({
         state: in.checked.statements,
@@ -38,11 +29,7 @@ export default function (in: Input): Output {
 
     const yes_closed = close(yes_assigned)
 
-    const empty_text = text({
-        state: result_target.state,
-        kind: K.String,
-        value: []
-    })
+    const empty_text = text({ state: result_target.state, kind: K.String, value: [] })
 
     const no_assigned = assignment({
         state: yes_closed.state,

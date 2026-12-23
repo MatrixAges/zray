@@ -26,21 +26,12 @@ export default function (in: Input): Output {
     const { emit, step } = step_input
     const { state, scope, first, placement, child } = step
 
-    const outer = unpackSpan(packSpan([
-        first_statement,
-        statement_count
-    ]))
+    const outer = unpackSpan(packSpan([first_statement, statement_count]))
 
     const collected = collectAstSpans({
         emit,
-        starts: [
-            outer.start,
-            tail.start
-        ],
-        counts: [
-            outer.count,
-            tail.count
-        ],
+        starts: [outer.start, tail.start],
+        counts: [outer.count, tail.count],
         parts: [],
         last: 0,
         at_tail: false,
@@ -49,11 +40,7 @@ export default function (in: Input): Output {
 
     const start = unpackSpan(collected.span).start
 
-    const write: Write = {
-        row: first,
-        start,
-        count: outer.count + tail.count
-    }
+    const write: Write = { row: first, start, count: outer.count + tail.count }
 
     return {
         emit: collected.emit,

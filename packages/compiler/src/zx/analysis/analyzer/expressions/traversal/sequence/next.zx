@@ -19,15 +19,9 @@ export default function (in: Input): Output {
 
     const fixed = frame.fixed
 
-    const tables = {
-        base: in.state.types.context.base,
-        delta: in.state.types.delta
-    }
+    const tables = { base: in.state.types.context.base, delta: in.state.types.delta }
 
-    const target = row({
-        tables,
-        id: fixed.or_zero
-    })
+    const target = row({ tables, id: fixed.or_zero })
 
     const table = target.delta ? tables.delta : tables.base
 

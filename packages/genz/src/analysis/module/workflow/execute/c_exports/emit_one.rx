@@ -5,18 +5,12 @@
 
     <Call
         fn="read_item"
-        in={{
-            c_exports: $in.c_exports,
-            index: $in.index
-        }}
+        in={{ c_exports: $in.c_exports, index: $in.index }}
     />
 
     <Call
         fn="lookup_signature"
-        in={{
-            sigs: $in.emitted_sigs,
-            fid: $ctx.read_item.function_id
-        }}
+        in={{ sigs: $in.emitted_sigs, fid: $ctx.read_item.function_id }}
     />
 
     <Call
@@ -66,10 +60,7 @@
     <Task name="after_wrap" out={$ctx.emitPublish}>
         <Call
             fn="model.emitPublish"
-            in={{
-                state: $ctx.task.after_fields.state,
-                publication: $ctx.publish_input
-            }}
+            in={{ state: $ctx.task.after_fields.state, publication: $ctx.publish_input }}
         />
     </Task>
 

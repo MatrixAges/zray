@@ -40,9 +40,7 @@ export default function (in: Input): Output {
             const unicode = byte == 92 && s.pos + 1 < end && slice[s.pos + 1] == 'u'
 
             if (unicode) {
-                const scalar = parseEscape(
-                    { raw: slice, start: s.pos + 2, limit: end }
-                )
+                const scalar = parseEscape({ raw: slice, start: s.pos + 2, limit: end })
                 const out_end = out + scalar.count
 
                 if (s.ok && out_end <= target.length) {

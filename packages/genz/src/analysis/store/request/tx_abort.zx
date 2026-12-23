@@ -29,10 +29,7 @@ export default function (in: Input): Output {
         name: tx_effects_field_name.bytes
     })
 
-    const zero = integer({
-        state: tx_effects.state,
-        value: 0
-    })
+    const zero = integer({ state: tx_effects.state, value: 0 })
 
     const is_zero = binary({
         state: zero.state,
@@ -49,10 +46,7 @@ export default function (in: Input): Output {
     })
 
     if (in.policy == Policy.ReadOnly) {
-        const ro_guarded = guard({
-            state: in.statements,
-            condition: is_zero.id
-        })
+        const ro_guarded = guard({ state: in.statements, condition: is_zero.id })
 
         const ro_depth = assignment({
             state: ro_guarded,
@@ -67,11 +61,7 @@ export default function (in: Input): Output {
         })
 
         return method({
-            state: {
-                ...in,
-                context: clear_effects.state,
-                statements: ro_effects
-            },
+            state: { ...in, context: clear_effects.state, statements: ro_effects },
             name: abort_tx_name.bytes,
             names: [self_name.bytes],
             types: [in.request_pointer],
@@ -85,11 +75,7 @@ export default function (in: Input): Output {
         name: tx_log_field_name.bytes
     })
 
-    const claim = field({
-        state: tx_log.state,
-        target: in.self,
-        name: claim_field.bytes
-    })
+    const claim = field({ state: tx_log.state, target: in.self, name: claim_field.bytes })
 
     const clear_log = invoke({
         state: claim.state,
@@ -98,28 +84,13 @@ export default function (in: Input): Output {
         arguments: []
     })
 
-    const acq = text({
-        state: clear_log.state,
-        kind: K.EnumLiteral,
-        value: "acquire"
-    })
+    const acq = text({ state: clear_log.state, kind: K.EnumLiteral, value: "acquire" })
 
-    const parent = field({
-        state: acq.state,
-        target: in.self,
-        name: parent_name.bytes
-    })
+    const parent = field({ state: acq.state, target: in.self, name: parent_name.bytes })
 
-    const guarded = guard({
-        state: in.statements,
-        condition: is_zero.id
-    })
+    const guarded = guard({ state: in.statements, condition: is_zero.id })
 
-    const reset_depth = assignment({
-        state: guarded,
-        target: depth.id,
-        value: zero.id
-    })
+    const reset_depth = assignment({ state: guarded, target: depth.id, value: zero.id })
 
     const reset_log = evaluate({
         state: reset_depth,
@@ -149,11 +120,7 @@ export default function (in: Input): Output {
     })
 
     return method({
-        state: {
-            ...in,
-            context: restored.context,
-            statements: restored.statements
-        },
+        state: { ...in, context: restored.context, statements: restored.statements },
         name: abort_tx_name.bytes,
         names: [self_name.bytes],
         types: [in.request_pointer],

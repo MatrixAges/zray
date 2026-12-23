@@ -7,9 +7,7 @@ import type { Query as Input, Position as Output } from "./model"
 export default function (in: Input): Output {
     const index = integers.hash(in.key) % in.keys.length
 
-    const result = loop({
-        index
-    }, {
+    const result = loop({ index }, {
         while: state => in.keys[state.index] != empty_key &&
             in.keys[state.index] != in.key,
         next: state => {

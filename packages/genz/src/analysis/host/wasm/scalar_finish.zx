@@ -37,21 +37,12 @@ import type { State as Input, State as Output } from "./model"
 export default function (in: Input): Output {
     const output_type_node = path({
         state: in.tree.ast.context,
-        path: [
-            application_name,
-            output_type
-        ]
+        path: [application_name, output_type]
     })
 
-    const output = path({
-        state: output_type_node.state,
-        path: [output_name]
-    })
+    const output = path({ state: output_type_node.state, path: [output_name] })
 
-    const zero = integer({
-        state: output.state,
-        value: 0
-    })
+    const zero = integer({ state: output.state, value: 0 })
 
     const boolean = builtin({
         state: zero.state,
@@ -147,15 +138,9 @@ export default function (in: Input): Output {
         value: selected.id
     })
 
-    const yes = makeBoolean({
-        state: result_target.state,
-        value: true
-    })
+    const yes = makeBoolean({ state: result_target.state, value: true })
 
-    const ready_target = path({
-        state: yes.state,
-        path: [scalar_ready]
-    })
+    const ready_target = path({ state: yes.state, path: [scalar_ready] })
 
     const ready_assigned = assignment({
         state: result_assigned,
@@ -163,28 +148,16 @@ export default function (in: Input): Output {
         value: yes.id
     })
 
-    const success = integer({
-        state: ready_target.state,
-        value: success_code
-    })
+    const success = integer({ state: ready_target.state, value: success_code })
 
-    const returned = result({
-        state: ready_assigned,
-        value: success.id
-    })
+    const returned = result({ state: ready_assigned, value: success.id })
 
     const input_type_node = path({
         state: success.state,
-        path: [
-            application_name,
-            input_type
-        ]
+        path: [application_name, input_type]
     })
 
-    const return_type = primitive({
-        state: input_type_node.state,
-        value: P.U32
-    })
+    const return_type = primitive({ state: input_type_node.state, value: P.U32 })
 
     const declared = method({
         state: {
@@ -194,17 +167,11 @@ export default function (in: Input): Output {
             extra: selected.state.tree.extra
         },
         name: scalar_execute,
-        parameters: [{
-            name: value_name,
-            value: input_type_node.id
-        }],
+        parameters: [{ name: value_name, value: input_type_node.id }],
         return_type: return_type.id,
         exported: false,
         abi_export: false
     })
 
-    return {
-        ...selected.state,
-        tree: declared
-    }
+    return { ...selected.state, tree: declared }
 }

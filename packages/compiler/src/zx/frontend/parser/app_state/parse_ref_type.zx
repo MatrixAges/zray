@@ -5,11 +5,7 @@ import parseType from "./parse_type"
 import type { Diagnostic, Token } from "@/zx/frontend/lexer"
 import type { TypeTree } from "@/zx/frontend/parser/types"
 
-export type Input = {
-    tokens: Token[],
-    types: TypeTree,
-    less_idx: u64
-}
+export type Input = { tokens: Token[], types: TypeTree, less_idx: u64 }
 
 export type Output = {
     types: TypeTree,
@@ -21,9 +17,11 @@ export type Output = {
 export default function (in: Input): Output {
     const no_type: u64? = null
 
-    const parsed = parseType(
-        { tokens: in.tokens, types: in.types, index: in.less_idx + 1 }
-    )
+    const parsed = parseType({
+        tokens: in.tokens,
+        types: in.types,
+        index: in.less_idx + 1
+    })
 
     if (parsed.diagnostic.message.is_not_empty) {
         return {

@@ -21,11 +21,7 @@ export type Input = {
     next: LoopRequest
 }
 
-export type Output = {
-    emit: EmitState,
-    pending: Pending,
-    op: HostOp
-}
+export type Output = { emit: EmitState, pending: Pending, op: HostOp }
 
 export default function (in: Input): Output {
     const { eval, emit, pending, next } = in
@@ -70,9 +66,7 @@ export default function (in: Input): Output {
                 has_fields,
                 state_parameters
             },
-            op: {
-                ...next.omit("continuation")
-            }
+            op: { ...next.omit("continuation") }
         }
     }
 
@@ -104,9 +98,7 @@ export default function (in: Input): Output {
                 state_parameters,
                 string_append_checked: true
             },
-            op: {
-                ...next.omit("continuation")
-            }
+            op: { ...next.omit("continuation") }
         }
     }
 
@@ -121,14 +113,8 @@ export default function (in: Input): Output {
     }, {
         while: s => s.pos < analyzed.slots.length,
         next: s => {
-            const buf = fresh({
-                serial: s.serial,
-                prefix: "zx_str_buf_"
-            })
-            const init = fresh({
-                serial: buf.serial,
-                prefix: "zx_str_init_"
-            })
+            const buf = fresh({ serial: s.serial, prefix: "zx_str_buf_" })
+            const init = fresh({ serial: buf.serial, prefix: "zx_str_init_" })
 
             s.serial = init.serial
             s.buf_names = s.buf_names.push(buf.name).value
@@ -139,12 +125,7 @@ export default function (in: Input): Output {
 
     const committed = emitPublish({
         state: emit,
-        publication: {
-            effects: effects([
-                names.serial,
-                false
-            ])
-        }
+        publication: { effects: effects([names.serial, false]) }
     })
 
     const setup: StringAppendSetup = {
@@ -167,9 +148,6 @@ export default function (in: Input): Output {
             init_names: names.init_names,
             string_append_checked: true
         },
-        op: {
-            ...next.omit("continuation"),
-            string_append: setup
-        }
+        op: { ...next.omit("continuation"), string_append: setup }
     }
 }

@@ -7,11 +7,7 @@ import stepIterNext from "./step_iter_next"
 
 import type { Frame, Vm } from "../model"
 
-export type Input = {
-    vm: Vm,
-    top: u64,
-    frame: Frame
-}
+export type Input = { vm: Vm, top: u64, frame: Frame }
 
 export type Output = Vm
 
@@ -51,10 +47,7 @@ export default function (in: Input): Output {
 
     const got = vm.evals[vm.evals.length - 1]
 
-    const vm1: Vm = {
-        ...vm,
-        evals: vm.evals.pop().value
-    }
+    const vm1: Vm = { ...vm, evals: vm.evals.pop().value }
 
     if (f.stage >= 3) {
         return stepIterNext({
@@ -69,11 +62,7 @@ export default function (in: Input): Output {
 
     if (f.stage == 1) {
         if (!do_while) {
-            const c_env = setBinding({
-                env: copy(f.env),
-                sym: cond_sym,
-                val: got.value
-            })
+            const c_env = setBinding({ env: copy(f.env), sym: cond_sym, val: got.value })
 
             return {
                 ...vm1,
@@ -96,11 +85,7 @@ export default function (in: Input): Output {
             }
         }
 
-        const b_env = setBinding({
-            env: copy(f.env),
-            sym: body_sym,
-            val: got.value
-        })
+        const b_env = setBinding({ env: copy(f.env), sym: body_sym, val: got.value })
 
         return {
             ...vm1,
@@ -128,33 +113,20 @@ export default function (in: Input): Output {
 
     const safe1 = conjoin({
         left: f.safe_a,
-        right: implies({
-            cond: f.text_a,
-            body: got.safe
-        })
+        right: implies({ cond: f.text_a, body: got.safe })
     })
 
-    const active1 = conjoin({
-        left: f.text_a,
-        right: c_scalar
-    })
+    const active1 = conjoin({ left: f.text_a, right: c_scalar })
 
     if (active1 == smt_false) {
         return {
             ...vm1,
             stack: vm1.stack.pop().value,
-            evals: vm1.evals.push({
-                value: f.val_a,
-                safe: safe1
-            }).value
+            evals: vm1.evals.push({ value: f.val_a, safe: safe1 }).value
         }
     }
 
-    const b_env = setBinding({
-        env: copy(f.env),
-        sym: body_sym,
-        val: f.val_a
-    })
+    const b_env = setBinding({ env: copy(f.env), sym: body_sym, val: f.val_a })
 
     return {
         ...vm1,

@@ -26,21 +26,17 @@ export default function (in: Input): Output {
     const any_t = primitive({ state: in.context, value: P.Anytype })
     const bool_t = primitive({ state: any_t.state, value: P.Bool })
 
-    const request = field(
-        {
-            state: bool_t.state,
-            target: in.symbols.self,
-            name: request_name.bytes
-        }
-    )
+    const request = field({
+        state: bool_t.state,
+        target: in.symbols.self,
+        name: request_name.bytes
+    })
 
-    const member = field(
-        {
-            state: request.state,
-            target: request.id,
-            name: run_or_defer_effect_mapped_name.bytes
-        }
-    )
+    const member = field({
+        state: request.state,
+        target: request.id,
+        name: run_or_defer_effect_mapped_name.bytes
+    })
 
     const mapping = mappingArray({
         state: member.state,
@@ -82,11 +78,7 @@ export default function (in: Input): Output {
     })
 
     const synced = syncSlots({
-        state: {
-            ...in,
-            context: invoked.state,
-            statements: after_call
-        },
+        state: { ...in, context: invoked.state, statements: after_call },
         request_id: request.id,
         use_loop_filter: false,
         local_slot_id: 0
@@ -138,16 +130,10 @@ export default function (in: Input): Output {
 function collectMapping(slots: SlotRange): u32[] {
     const empty: u32[] = []
 
-    return loop({
-        idx: 0,
-        mapping: empty
-    }, {
+    return loop({ idx: 0, mapping: empty }, {
         while: c => c.idx < slots.count,
         next: c => {
-            const slot = readSlot([
-                slots,
-                slots.first + c.idx
-            ])
+            const slot = readSlot([slots, slots.first + c.idx])
 
             c.mapping = c.mapping.push(integers.narrow(slot.index)).value
             c.idx += 1

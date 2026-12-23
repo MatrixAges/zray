@@ -14,44 +14,20 @@ export type Input = {
 }
 
 export default function (in: Input): Output {
-    const value = path({
-        state: in.ast.context,
-        path: [value_name]
-    })
+    const value = path({ state: in.ast.context, path: [value_name] })
 
-    const values = tuple({
-        state: value.state,
-        values: [value.id]
-    })
+    const values = tuple({ state: value.state, values: [value.id] })
 
-    const arguments = address({
-        state: values.state,
-        value: values.id
-    })
+    const arguments = address({ state: values.state, value: values.id })
 
-    const ignored = path({
-        state: arguments.state,
-        path: [ignored_name]
-    })
+    const ignored = path({ state: arguments.state, path: [ignored_name] })
 
-    const result = address({
-        state: ignored.state,
-        value: ignored.id
-    })
+    const result = address({ state: ignored.state, value: ignored.id })
 
-    const count = integer({
-        state: result.state,
-        value: 1
-    })
+    const count = integer({ state: result.state, value: 1 })
 
     return check({
-        state: {
-            ast: {
-                ...in.ast,
-                context: count.state
-            },
-            extra: in.extra
-        },
+        state: { ast: { ...in.ast, context: count.state }, extra: in.extra },
         name: call_function,
         arguments: [
             in.env,

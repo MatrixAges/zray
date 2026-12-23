@@ -129,15 +129,8 @@ export default function (in: Input): Output {
     }
 }
 
-function scanExprCalls(arg: ScanCallsInput): {
-    called: bool[],
-    poisoned: bool[]
-} {
-    return loop({
-        called: arg.called,
-        poisoned: arg.poisoned,
-        r: 0
-    }, {
+function scanExprCalls(arg: ScanCallsInput): { called: bool[], poisoned: bool[] } {
+    return loop({ called: arg.called, poisoned: arg.poisoned, r: 0 }, {
         while: s => s.r < arg.exprs.kinds.length,
         next: s => {
             if (arg.exprs.kinds[s.r] == ExpressionKind.Call) {
@@ -154,10 +147,7 @@ function scanExprCalls(arg: ScanCallsInput): {
 
             s.r += 1
         },
-        return: s => ({
-            called: s.called,
-            poisoned: s.poisoned
-        })
+        return: s => ({ called: s.called, poisoned: s.poisoned })
     })
 }
 

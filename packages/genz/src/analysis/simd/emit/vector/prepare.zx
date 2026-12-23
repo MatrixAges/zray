@@ -12,10 +12,7 @@ export type Input = State
 export type Output = State
 
 export default function (in: Input): Output {
-    const name = fresh({
-        serial: in.serial,
-        prefix: chunk_prefix
-    })
+    const name = fresh({ serial: in.serial, prefix: chunk_prefix })
 
     const index = identifier({
         table: in.expressions,
@@ -53,10 +50,7 @@ export default function (in: Input): Output {
         table: loaded.table,
         base: in.source.expression_base,
         name: ExpressionsBuiltinName.As,
-        arguments: [
-            in.values.vector_type,
-            loaded.id
-        ]
+        arguments: [in.values.vector_type, loaded.id]
     })
 
     return {

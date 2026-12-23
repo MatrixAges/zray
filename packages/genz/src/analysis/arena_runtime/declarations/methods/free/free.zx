@@ -85,20 +85,12 @@ export default function (in: Input): Output {
         value: rewound_end.id
     })
 
-    const s_u: State = {
-        ...s_prep,
-        context: u_ctx,
-        valid: s_prep.valid && u_ctx.valid
-    }
+    const s_u: State = { ...s_prep, context: u_ctx, valid: s_prep.valid && u_ctx.valid }
 
     const upd_count = stmtPos(s_u) - upd_start
     const inner_start = stmtPos(s_u)
 
-    const f0 = binding({
-        state: s_u.context,
-        name: "chunk",
-        value: e.unwrap_cur
-    })
+    const f0 = binding({ state: s_u.context, name: "chunk", value: e.unwrap_cur })
 
     const f1 = binding({
         state: f0,
@@ -121,11 +113,7 @@ export default function (in: Input): Output {
         value: e.base_expr
     })
 
-    const s_f: State = {
-        ...s_u,
-        context: f3,
-        valid: s_u.valid && f3.valid
-    }
+    const s_f: State = { ...s_u, context: f3, valid: s_u.valid && f3.valid }
 
     const s_after_upd = branchStmt({
         state: s_f,
@@ -138,10 +126,7 @@ export default function (in: Input): Output {
 
     const inner_count = stmtPos(s_after_upd) - inner_start
 
-    const inl = inlineFast({
-        state: s_after_upd,
-        mem_len: e.mem_len
-    })
+    const inl = inlineFast({ state: s_after_upd, mem_len: e.mem_len })
 
     const no_start = stmtPos(inl.state)
 
@@ -157,15 +142,8 @@ export default function (in: Input): Output {
     const no_count = stmtPos(s_no) - no_start
     const fn_start = stmtPos(s_no)
 
-    const s_d0 = discardStmt({
-        state: s_no,
-        value: e.align_id
-    })
-
-    const s_d1 = discardStmt({
-        state: s_d0,
-        value: e.ret_addr_id
-    })
+    const s_d0 = discardStmt({ state: s_no, value: e.align_id })
+    const s_d1 = discardStmt({ state: s_d0, value: e.ret_addr_id })
 
     const b_self = binding({
         state: s_d1.context,
@@ -195,11 +173,7 @@ export default function (in: Input): Output {
         value: e.mem_int
     })
 
-    const s_body0: State = {
-        ...s_d1,
-        context: b_inl2,
-        valid: s_d1.valid && b_inl2.valid
-    }
+    const s_body0: State = { ...s_d1, context: b_inl2, valid: s_d1.valid && b_inl2.valid }
 
     const s_after_cur = branchStmt({
         state: s_body0,
@@ -214,22 +188,10 @@ export default function (in: Input): Output {
         state: s_after_cur,
         name: "free",
         params: [
-            {
-                name: "context",
-                value: sym.anyopaque_ptr
-            },
-            {
-                name: "memory",
-                value: sym.u8_mut_slice
-            },
-            {
-                name: "alignment",
-                value: e.align_type
-            },
-            {
-                name: "ret_addr",
-                value: sym.usize_prim
-            }
+            { name: "context", value: sym.anyopaque_ptr },
+            { name: "memory", value: sym.u8_mut_slice },
+            { name: "alignment", value: e.align_type },
+            { name: "ret_addr", value: sym.usize_prim }
         ],
         return_type: sym.void_prim,
         body_start: fn_start,

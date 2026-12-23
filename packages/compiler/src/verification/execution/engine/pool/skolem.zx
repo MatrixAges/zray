@@ -8,16 +8,9 @@ import emitLeaf from "./skolem_leaf"
 import type { Table as Types } from "core/type_table/model"
 import type { State } from "../model"
 
-export type Input = {
-    state: State,
-    types: Types,
-    tid: u32
-}
+export type Input = { state: State, types: Types, tid: u32 }
 
-export type Output = {
-    state: State,
-    id: u32
-}
+export type Output = { state: State, id: u32 }
 
 export type Frame = {
     tid: u32,
@@ -44,13 +37,7 @@ export default function (in: Input): Output {
         elems: empty_u32
     }
 
-    return loop({
-        st: copy(in.state),
-        stack: [
-            base_frame
-        ],
-        results: empty_u32
-    }, {
+    return loop({ st: copy(in.state), stack: [base_frame], results: empty_u32 }, {
         while: s => !s.st.failed && s.stack.is_not_empty,
         next: s => {
             const top = s.stack.length - 1
@@ -67,10 +54,7 @@ export default function (in: Input): Output {
                     if (types.first[row].is_zero) {
                         const res = pushUnit(s.st.pool)
 
-                        s.st = {
-                            ...s.st,
-                            pool: res.pool
-                        }
+                        s.st = { ...s.st, pool: res.pool }
                         s.results = s.results.push(res.id).value
                     } else {
                         const w = scalarWidth(types.first[row])
@@ -83,11 +67,7 @@ export default function (in: Input): Output {
                                 message: "modular contract return type is not supported"
                             }
                         } else {
-                            const res = emitLeaf({
-                                state: s.st,
-                                width: w,
-                                members: 0
-                            })
+                            const res = emitLeaf({ state: s.st, width: w, members: 0 })
 
                             s.st = res.state
                             s.results = s.results.push(res.id).value
@@ -105,11 +85,7 @@ export default function (in: Input): Output {
                     s.st = res.state
                     s.results = s.results.push(res.id).value
                 } else if (k == 2) {
-                    const tag = emitLeaf({
-                        state: s.st,
-                        width: 0,
-                        members: 0
-                    })
+                    const tag = emitLeaf({ state: s.st, width: 0, members: 0 })
 
                     s.st = tag.state
                     s.stack[top] = {
@@ -118,9 +94,7 @@ export default function (in: Input): Output {
                         kind: k,
                         count: 1,
                         next: 1,
-                        elems: [
-                            tag.id
-                        ]
+                        elems: [tag.id]
                     }
                     s.stack = s.stack.push({
                         ...base_frame,
@@ -130,37 +104,22 @@ export default function (in: Input): Output {
                     const n: u64 = types.second[row]
                     const base: u64 = types.first[row]
                     const tagged: Output = match k {
-                        9 => emitLeaf({
-                            state: s.st,
-                            width: enumWidth(n),
-                            members: n
-                        }),
-                        _ => ({
-                            state: s.st,
-                            id: 0
-                        })
+                        9 => emitLeaf({ state: s.st, width: enumWidth(n), members: n }),
+                        _ => ({ state: s.st, id: 0 })
                     }
 
                     s.st = tagged.state
 
                     const init_elems: u32[] = match k {
-                        9 => [
-                            tagged.id
-                        ],
+                        9 => [tagged.id],
                         _ => empty_u32
                     }
 
                     if (n.is_zero) {
                         s.stack = s.stack.pop().value
-                        const res = pushAggregate({
-                            pool: s.st.pool,
-                            items: init_elems
-                        })
+                        const res = pushAggregate({ pool: s.st.pool, items: init_elems })
 
-                        s.st = {
-                            ...s.st,
-                            pool: res.pool
-                        }
+                        s.st = { ...s.st, pool: res.pool }
                         s.results = s.results.push(res.id).value
                     } else {
                         const child_tid =
@@ -175,10 +134,7 @@ export default function (in: Input): Output {
                             next: 1,
                             elems: init_elems
                         }
-                        s.stack = s.stack.push({
-                            ...base_frame,
-                            tid: child_tid
-                        }).value
+                        s.stack = s.stack.push({ ...base_frame, tid: child_tid }).value
                     }
                 } else {
                     s.st = {
@@ -200,26 +156,13 @@ export default function (in: Input): Output {
                         _ => types.field_types[f.base + f.next]
                     }
 
-                    s.stack[top] = {
-                        ...f,
-                        elems,
-                        next: f.next + 1
-                    }
-                    s.stack = s.stack.push({
-                        ...base_frame,
-                        tid: child_tid
-                    }).value
+                    s.stack[top] = { ...f, elems, next: f.next + 1 }
+                    s.stack = s.stack.push({ ...base_frame, tid: child_tid }).value
                 } else {
                     s.stack = s.stack.pop().value
-                    const res = pushAggregate({
-                        pool: s.st.pool,
-                        items: elems
-                    })
+                    const res = pushAggregate({ pool: s.st.pool, items: elems })
 
-                    s.st = {
-                        ...s.st,
-                        pool: res.pool
-                    }
+                    s.st = { ...s.st, pool: res.pool }
                     s.results = s.results.push(res.id).value
                 }
             }

@@ -31,10 +31,7 @@ export default function (in: Input): Output {
         generators: in.generators
     })
 
-    const work = {
-        ...in,
-        state: result.state
-    }
+    const work = { ...in, state: result.state }
 
     if (result.route == Route.Method) {
         const walked = walkConstructor(work)
@@ -114,10 +111,7 @@ export default function (in: Input): Output {
         Route.Failed => work,
         Route.Copy => copyEnter(work),
         Route.SpinLoopHint => spinLoopEnter(work),
-        Route.Imported => imported({
-            work,
-            index: result.index
-        }),
+        Route.Imported => imported({ work, index: result.index }),
         Route.Loop => iteration(flushPending(work)),
         Route.Draft => draftEnter(flushPending(work)),
         Route.Walk => walkEnter(flushPending(work)),

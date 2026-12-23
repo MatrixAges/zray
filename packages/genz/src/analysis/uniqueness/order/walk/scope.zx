@@ -8,10 +8,7 @@ import type { Expressions } from "core/expression_table/model"
 import type { Frame } from "../model"
 import type { Batch } from "./model"
 
-export type Input = {
-    table: Expressions,
-    event: Frame
-}
+export type Input = { table: Expressions, event: Frame }
 
 export type Output = Batch
 
@@ -42,19 +39,11 @@ export default function (in: Input): Output {
 
     const define_frame: Frame? = match {
         symbol.is_null => null,
-        _ => push({
-            action: Action.Define,
-            first: symbol,
-            second: value
-        })
+        _ => push({ action: Action.Define, first: symbol, second: value })
     }
 
     return batch({
-        first: push({
-            action: Action.Scope,
-            first,
-            second: second + 1
-        }),
+        first: push({ action: Action.Scope, first, second: second + 1 }),
         second: define_frame,
         third: push({
             action: Action.Operand,

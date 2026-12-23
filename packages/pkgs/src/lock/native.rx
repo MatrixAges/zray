@@ -36,10 +36,7 @@
 
     <If on={$ctx.header != Lock.Status.Valid}>
         <Return
-            value={{
-                status: $ctx.header,
-                row: 0
-            }}
+            value={{ status: $ctx.header, row: 0 }}
         />
     </If>
 
@@ -48,47 +45,29 @@
             module="validate"
             in={{
                 packages: {
-                    names: {
-                        native: $in.packages.names
-                    },
-                    versions: {
-                        native: $in.packages.versions
-                    },
-                    paths: {
-                        native: $in.packages.paths
-                    },
-                    archives: {
-                        native: $in.packages.archives
-                    },
-                    digests: {
-                        native: $in.packages.digests
-                    },
+                    names: { native: $in.packages.names },
+                    versions: { native: $in.packages.versions },
+                    paths: { native: $in.packages.paths },
+                    archives: { native: $in.packages.archives },
+                    digests: { native: $in.packages.digests },
                     flags: $in.packages.flags,
                     count: $in.packages.count,
                     limit: $in.packages.limit
                 },
                 edges: {
                     ...$in.edges.omit("targets"),
-                    targets: {
-                        native: $in.edges.targets
-                    }
+                    targets: { native: $in.edges.targets }
                 },
                 maximum_edges: $in.maximum_edges
             }}
         />
 
         <Return
-            value={{
-                status: $ctx.validate,
-                row: 0
-            }}
+            value={{ status: $ctx.validate, row: 0 }}
         />
     </If>
 
     <Return
-        value={{
-            status: Lock.Status.Valid,
-            row: 0
-        }}
+        value={{ status: Lock.Status.Valid, row: 0 }}
     />
 </Module>

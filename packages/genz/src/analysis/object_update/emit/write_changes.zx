@@ -35,10 +35,7 @@ export default function (in: Input): Output {
     const type_id: u64 = in.source.type_id
     const fields: u64 = in.source.types.first[type_id]
 
-    return loop({
-        context: target.state,
-        index: 0
-    }, {
+    return loop({ context: target.state, index: 0 }, {
         while: current => current.index < changes.values.length,
         next: current => {
             const position: u64 = changes.positions[current.index]
@@ -85,10 +82,7 @@ function writeNested(req: {
 
     const types = source.source.types
 
-    const with_leaves = loop({
-        context: req.context,
-        index: 0
-    }, {
+    const with_leaves = loop({ context: req.context, index: 0 }, {
         while: current => current.index < req.value_count,
         next: current => {
             const leaf = nested.leaves[current.index]
@@ -120,10 +114,7 @@ function writeNested(req: {
         return: current => current.context
     })
 
-    const with_origins = loop({
-        context: with_leaves,
-        index: 0
-    }, {
+    const with_origins = loop({ context: with_leaves, index: 0 }, {
         while: current => current.index < nested.origin_clears.length,
         next: current => {
             const item = nested.origin_clears[current.index]
@@ -148,11 +139,7 @@ function writeNested(req: {
         return: current => current.context
     })
 
-    return clearOrigin({
-        ...source,
-        context: with_origins,
-        target: req.target_id
-    })
+    return clearOrigin({ ...source, context: with_origins, target: req.target_id })
 }
 
 function walkFieldPath(req: {
@@ -161,15 +148,8 @@ function walkFieldPath(req: {
     target: u32,
     path_types: u32[],
     path_fields: u32[]
-}): {
-    context: Context,
-    target: u32
-} {
-    return loop({
-        context: req.context,
-        target: req.target,
-        step: 0
-    }, {
+}): { context: Context, target: u32 } {
+    return loop({ context: req.context, target: req.target, step: 0 }, {
         while: cur => cur.step < req.path_fields.length,
         next: cur => {
             const owner: u64 = req.path_types[cur.step]
@@ -186,9 +166,6 @@ function walkFieldPath(req: {
             cur.target = next_field.id
             cur.step += 1
         },
-        return: cur => {
-            context: cur.context,
-            target: cur.target
-        }
+        return: cur => { context: cur.context, target: cur.target }
     })
 }

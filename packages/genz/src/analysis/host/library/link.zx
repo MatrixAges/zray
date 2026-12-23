@@ -14,38 +14,26 @@ export type Input = {
 }
 
 export default function (in: Input): Output {
-    const linked = loop({
-        ast: in.ast,
-        index: 0
-    }, {
+    const linked = loop({ ast: in.ast, index: 0 }, {
         while: current => current.index < in.libraries.length,
         next: current => {
             const name = literal({
                 ast: current.ast,
                 value: in.libraries[current.index]
             })
-            const options = object({
-                ast: name.ast,
-                fields: []
-            })
+            const options = object({ ast: name.ast, fields: [] })
             current.ast = evaluate(invoke({
                 ast: options.ast,
                 target: in.module,
                 method: system_library,
-                arguments: [
-                    name.id,
-                    options.id
-                ]
+                arguments: [name.id, options.id]
             }))
             current.index += 1
         },
         return: current => current.ast
     })
 
-    return loop({
-        ast: linked,
-        index: 0
-    }, {
+    return loop({ ast: linked, index: 0 }, {
         while: current => current.index < in.paths.length,
         next: current => {
             const path = literal({
@@ -54,10 +42,7 @@ export default function (in: Input): Output {
             })
             const value = object({
                 ast: path.ast,
-                fields: [{
-                    name: cwd_relative,
-                    value: path.id
-                }]
+                fields: [{ name: cwd_relative, value: path.id }]
             })
             current.ast = evaluate(invoke({
                 ast: value.ast,

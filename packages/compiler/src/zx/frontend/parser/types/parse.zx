@@ -5,19 +5,12 @@ import step from "./step"
 import type { Token } from "../../lexer"
 import type { State } from "./model"
 
-export type Input = {
-    tokens: Token[],
-    start: u64,
-    depth: u64
-}
+export type Input = { tokens: Token[], start: u64, depth: u64 }
 
 export type Output = State
 
 export default function (in: Input): Output {
-    const return_input = initial({
-        start: in.start,
-        depth: in.depth
-    })
+    const return_input = initial({ start: in.start, depth: in.depth })
 
     return loop(return_input, {
         while: state =>

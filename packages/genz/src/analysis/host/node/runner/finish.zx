@@ -16,73 +16,36 @@ import {
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const env = path({
-        state: in.tree.ast.context,
-        path: [env_name]
-    })
+    const env = path({ state: in.tree.ast.context, path: [env_name] })
 
-    const cache = path({
-        state: env.state,
-        path: [
-            context_name,
-            cache_name
-        ]
-    })
+    const cache = path({ state: env.state, path: [context_name, cache_name] })
 
-    const cache_ptr = address({
-        state: cache.state,
-        value: cache.id
-    })
+    const cache_ptr = address({ state: cache.state, value: cache.id })
 
-    const output = path({
-        state: cache_ptr.state,
-        path: [output_name]
-    })
+    const output = path({ state: cache_ptr.state, path: [output_name] })
 
     const written = invoke({
-        state: {
-            ...in.tree,
-            ast.context: output.state
-        },
-        path: [
-            napi_name,
-            write_name
-        ],
-        arguments: [
-            env.id,
-            cache_ptr.id,
-            output.id
-        ],
+        state: { ...in.tree, ast.context: output.state },
+        path: [napi_name, write_name],
+        arguments: [env.id, cache_ptr.id, output.id],
         fallible: false
     })
 
-    const returned = result({
-        state: in.tree.ast.statements,
-        value: written.id
-    })
+    const returned = result({ state: in.tree.ast.statements, value: written.id })
 
     const environment_type = path({
         state: written.state.ast.context,
-        path: [
-            api_name,
-            env_type
-        ]
+        path: [api_name, env_type]
     })
 
     const information_type = path({
         state: environment_type.state,
-        path: [
-            api_name,
-            info_type
-        ]
+        path: [api_name, info_type]
     })
 
     const value_type_node = path({
         state: information_type.state,
-        path: [
-            api_name,
-            value_type
-        ]
+        path: [api_name, value_type]
     })
 
     const returned_type = errorUnion({
@@ -104,22 +67,13 @@ export default function (in: Input): Output {
         },
         name: execute_name,
         parameters: [
-            {
-                name: env_name,
-                value: environment_type.id
-            },
-            {
-                name: info_name,
-                value: information_type.id
-            }
+            { name: env_name, value: environment_type.id },
+            { name: info_name, value: information_type.id }
         ],
         return_type: returned_type.id,
         exported: false,
         abi_export: false
     })
 
-    return {
-        ...in,
-        tree
-    }
+    return { ...in, tree }
 }

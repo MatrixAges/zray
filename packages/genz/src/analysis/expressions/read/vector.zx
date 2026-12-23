@@ -14,13 +14,7 @@ export default function (in: Input): Output {
     const { action, members, target_type } = source
 
     if (value.is_null) {
-        return {
-            emit,
-            work: {
-                cursor,
-                operand: { id: source.operand, layout: false }
-            }
-        }
+        return { emit, work: { cursor, operand: { id: source.operand, layout: false } } }
     }
 
     if (action == ReadAction.Index && index_target.is_null) {
@@ -51,10 +45,7 @@ export default function (in: Input): Output {
             })
         })
 
-        return {
-            emit: published.emit,
-            expression: published.root
-        }
+        return { emit: published.emit, expression: published.root }
     }
 
     if (index_target.is_not_null) {
@@ -69,14 +60,14 @@ export default function (in: Input): Output {
             })
         })
 
-        return {
-            emit: published.emit,
-            expression: published.root
-        }
+        return { emit: published.emit, expression: published.root }
     }
 
     if (action == ReadAction.Length) {
-        const count = integer({ state, value: members.type_second[target_type] })
+        const count = integer({
+            state,
+            value: members.type_second[target_type]
+        })
 
         const published = publish({
             emit,
@@ -87,25 +78,15 @@ export default function (in: Input): Output {
             })
         })
 
-        return {
-            emit: published.emit,
-            expression: published.root
-        }
+        return { emit: published.emit, expression: published.root }
     }
 
     const position = integer({ state, value: requireRow(source.detail) })
 
     const published = publish({
         emit,
-        node: subscript({
-            state: position.state,
-            target: value,
-            index: position.id
-        })
+        node: subscript({ state: position.state, target: value, index: position.id })
     })
 
-    return {
-        emit: published.emit,
-        expression: published.root
-    }
+    return { emit: published.emit, expression: published.root }
 }

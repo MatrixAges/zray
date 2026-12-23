@@ -9,10 +9,7 @@ import typeKey from "./types_bundle/type_key"
 
 import type { Context } from "./body/model"
 
-export type Input = {
-    context: Context,
-    id: u32
-}
+export type Input = { context: Context, id: u32 }
 
 export type Output = u8[]
 
@@ -78,15 +75,7 @@ export default function (in: Input): Output {
 
     const owner_flag: u8 = in.id < owner ? 1 : 0
 
-    const prefix_bytes: u8[] = [
-        owner_flag
-    ]
+    const prefix_bytes: u8[] = [owner_flag]
 
-    return bytes.join(
-        "",
-        [
-            prefix_bytes,
-            body
-        ]
-    )
+    return bytes.join("", [prefix_bytes, body])
 }

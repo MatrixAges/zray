@@ -3,16 +3,9 @@ import { Representation } from "@/ast/builder/types"
 
 import type { EmitState } from "@/analysis/lower_state/emit"
 
-export type Input = {
-    state: EmitState,
-    type_id: u32,
-    state_active: bool
-}
+export type Input = { state: EmitState, type_id: u32, state_active: bool }
 
-export type Output = {
-    state: EmitState,
-    id: u32
-}
+export type Output = { state: EmitState, id: u32 }
 
 export default function (in: Input): Output {
     const representation = match {
@@ -26,8 +19,5 @@ export default function (in: Input): Output {
         representation
     })
 
-    return {
-        state: result.state,
-        id: result.id
-    }
+    return { state: result.state, id: result.id }
 }

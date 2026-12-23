@@ -14,20 +14,13 @@ export type Input = Frame
 export type Output = Result
 
 export default function (in: Input): Output {
-    const current = reference({
-        state: in.state,
-        span: in.span,
-        symbol: in.parameter
-    })
+    const current = reference({ state: in.state, span: in.span, symbol: in.parameter })
 
     const values = fields({
         state: current.state,
         span: in.span,
         target: current.value,
-        names: [
-            field_index,
-            field_end
-        ]
+        names: [field_index, field_end]
     })
 
     return binary({

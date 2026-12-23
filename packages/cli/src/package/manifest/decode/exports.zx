@@ -7,25 +7,14 @@ import nodeAt from "./node_at"
 import type { Export } from "./model"
 import type { Diagnostic, Input } from "./value"
 
-export type Output = {
-    rows: Export[],
-    compiled_exports: u64,
-    problem?: Diagnostic
-}
+export type Output = { rows: Export[], compiled_exports: u64, problem?: Diagnostic }
 
 export default function (in: Input): Output {
     const { document, node } = in
     const { pairs, problem } = mapping(in)
 
     if (pairs.is_empty && problem.is_null) {
-        return {
-            rows: [],
-            compiled_exports: 0,
-            problem: issue([
-                node,
-                empty_exports
-            ])
-        }
+        return { rows: [], compiled_exports: 0, problem: issue([node, empty_exports]) }
     }
 
     const empty: Export[] = []

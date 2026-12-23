@@ -39,31 +39,13 @@ export default function (in: Input): Output {
 
     const t_id = symbols.element
 
-    const src = identifier({
-        state: in.context,
-        name: src_name.bytes
-    })
+    const src = identifier({ state: in.context, name: src_name.bytes })
+    const writable = identifier({ state: src.state, name: writable_name.bytes })
+    const idx = identifier({ state: writable.state, name: idx_name.bytes })
 
-    const writable = identifier({
-        state: src.state,
-        name: writable_name.bytes
-    })
+    const buf_id = identifier({ state: idx.state, name: "buf" })
 
-    const idx = identifier({
-        state: writable.state,
-        name: idx_name.bytes
-    })
-
-    const buf_id = identifier({
-        state: idx.state,
-        name: "buf"
-    })
-
-    const src_len = field({
-        state: buf_id.state,
-        target: src.id,
-        name: "len"
-    })
+    const src_len = field({ state: buf_id.state, target: src.id, name: "len" })
 
     const is_empty = binary({
         state: src_len.state,
@@ -74,10 +56,7 @@ export default function (in: Input): Output {
 
     const empty_obj = emptyObject(is_empty.state)
 
-    const empty_slice = address({
-        state: empty_obj.state,
-        value: empty_obj.id
-    })
+    const empty_slice = address({ state: empty_obj.state, value: empty_obj.id })
 
     const plain_fn = identifier({
         state: empty_slice.state,
@@ -91,19 +70,12 @@ export default function (in: Input): Output {
         fallible: false
     })
 
-    const src_ty = builtin({
-        state: is_plain.state,
-        name: F.TypeOf,
-        arguments: [src.id]
-    })
+    const src_ty = builtin({ state: is_plain.state, name: F.TypeOf, arguments: [src.id] })
 
     const elem_fn = importPath({
         state: src_ty.state,
         module: standard_name,
-        path: [
-            "meta",
-            "Elem"
-        ]
+        path: ["meta", "Elem"]
     })
 
     const src_elem_ty = call({
@@ -127,16 +99,10 @@ export default function (in: Input): Output {
         right: same_elem.id
     })
 
-    const c_scalar = comptimeExpr({
-        state: fast_cond.state,
-        value: fast_cond.id
-    })
+    const c_scalar = comptimeExpr({ state: fast_cond.state, value: fast_cond.id })
 
     return {
-        state: {
-            ...in,
-            context: c_scalar.state
-        },
+        state: { ...in, context: c_scalar.state },
         src_id: src.id,
         writable_id: writable.id,
         idx_id: idx.id,

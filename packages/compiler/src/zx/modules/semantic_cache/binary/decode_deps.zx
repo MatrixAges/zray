@@ -11,10 +11,7 @@ import type { Stream } from "./model"
 
 export type Input = Stream
 
-export type Output = {
-    stream: Stream,
-    dependencies: Dependency[]
-}
+export type Output = { stream: Stream, dependencies: Dependency[] }
 
 export default function (in: Input): Output {
     const empty: Dependency[] = []
@@ -50,11 +47,7 @@ export default function (in: Input): Output {
         - and t_members.values.length == len
     )
 
-    return loop({
-        index: 0,
-        ok: ok_cols,
-        items: empty
-    }, {
+    return loop({ index: 0, ok: ok_cols, items: empty }, {
         while: state => state.ok && state.index < len,
         next: state => {
             const k = kinds.values[state.index]
@@ -84,10 +77,7 @@ export default function (in: Input): Output {
             }
         },
         return: state => ({
-            stream: {
-                ...t_members.stream,
-                valid: state.ok
-            },
+            stream: { ...t_members.stream, valid: state.ok },
             dependencies: state.ok ? state.items : empty
         })
     })

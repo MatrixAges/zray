@@ -2,20 +2,13 @@ import hash from "./hash"
 
 import type { Index, Key, Location } from "./index_model"
 
-export type Input = {
-    index: Index,
-    key: Key
-}
+export type Input = { index: Index, key: Key }
 
 export type Output = Location
 
 export default function (in: Input): Output {
     if (in.index.slots.is_empty) {
-        return {
-            found: false,
-            slot: 0,
-            value: 0
-        }
+        return { found: false, slot: 0, value: 0 }
     }
 
     const first = hash({
@@ -59,9 +52,5 @@ export default function (in: Input): Output {
         }
     })
 
-    return {
-        found: result.found,
-        slot: result.slot,
-        value: result.value
-    }
+    return { found: result.found, slot: result.slot, value: result.value }
 }

@@ -20,22 +20,12 @@ export type Input = {
     update_fn: u32
 }
 
-export type Output = {
-    state: State,
-    yes_start: u32,
-    yes_count: u32
-}
+export type Output = { state: State, yes_start: u32, yes_count: u32 }
 
 export default function (in: Input): Output {
-    const var_id = identifier({
-        state: in.state.context,
-        name: in.var_name.bytes
-    })
+    const var_id = identifier({ state: in.state.context, name: in.var_name.bytes })
 
-    const var_addr = address({
-        state: var_id.state,
-        value: var_id.id
-    })
+    const var_addr = address({ state: var_id.state, value: var_id.id })
 
     const var_bytes = call({
         state: var_addr.state,
@@ -66,25 +56,11 @@ export default function (in: Input): Output {
         value: in.var_value
     })
 
-    const c2 = expressionStatement({
-        state: c1,
-        value: upd_call.id
-    })
+    const c2 = expressionStatement({ state: c1, value: upd_call.id })
 
-    const c3 = result({
-        state: c2,
-        value: in.state.symbols.unit_val
-    })
+    const c3 = result({ state: c2, value: in.state.symbols.unit_val })
 
-    const s_done: State = {
-        ...s_pre,
-        context: c3,
-        valid: s_pre.valid && c3.valid
-    }
+    const s_done: State = { ...s_pre, context: c3, valid: s_pre.valid && c3.valid }
 
-    return {
-        state: s_done,
-        yes_start,
-        yes_count: stmtPos(s_done) - yes_start
-    }
+    return { state: s_done, yes_start, yes_count: stmtPos(s_done) - yes_start }
 }

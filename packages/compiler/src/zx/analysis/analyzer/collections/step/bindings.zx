@@ -32,11 +32,7 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const current = reference({
-        state: in.state,
-        symbol: in.parameter,
-        span: in.span
-    })
+    const current = reference({ state: in.state, symbol: in.parameter, span: in.span })
 
     const source = field({
         expressions: current.state.local.expressions,
@@ -47,11 +43,7 @@ export default function (in: Input): Output {
         facts: current.state.local.refinement.facts,
         diagnostic: current.state.diagnostic,
         target: current.value,
-        name: {
-            text: "source",
-            start: in.span.start,
-            end: in.span.end
-        },
+        name: { text: "source", start: in.span.start, end: in.span.end },
         span: in.span
     })
 
@@ -64,11 +56,7 @@ export default function (in: Input): Output {
         facts: current.state.local.refinement.facts,
         diagnostic: source.diagnostic,
         target: current.value,
-        name: {
-            text: "index",
-            start: in.span.start,
-            end: in.span.end
-        },
+        name: { text: "index", start: in.span.start, end: in.span.end },
         span: in.span
     })
 
@@ -81,11 +69,7 @@ export default function (in: Input): Output {
         facts: current.state.local.refinement.facts,
         diagnostic: index.diagnostic,
         target: current.value,
-        name: {
-            text: "result",
-            start: in.span.start,
-            end: in.span.end
-        },
+        name: { text: "result", start: in.span.start, end: in.span.end },
         span: in.span
     })
 
@@ -147,11 +131,7 @@ export default function (in: Input): Output {
             facts: item.state.local.refinement.facts,
             diagnostic: item.state.diagnostic,
             target: current.value,
-            name: {
-                text: "captures",
-                start: in.span.start,
-                end: in.span.end
-            },
+            name: { text: "captures", start: in.span.start, end: in.span.end },
             span: in.span
         })
     }
@@ -177,11 +157,7 @@ export default function (in: Input): Output {
             index.value,
             source.value
         ],
-        _ => [
-            item.value,
-            index.value,
-            source.value
-        ]
+        _ => [item.value, index.value, source.value]
     }
 
     const parameters = parameterBindings({

@@ -5,37 +5,17 @@ import type { Body, Complete, Unit } from "@/zx/modules/artifact/validation/body
 import type { Output as Wrapper } from "@/zx/modules/forward_entry"
 import type { BodyColumns } from "../../signature/publication"
 
-export type Entry = Unit.Omit("body") & {
-    body: Body
-}
+export type Entry = Unit.Omit("body") & { body: Body }
 
-export type Retained = Entry & {
-    file: string,
-    recursive?: u32,
-    stores?: Stores
-}
+export type Retained = Entry & { file: string, recursive?: u32, stores?: Stores }
 
-export type Surface = {
-    surface: ArtifactSurface,
-    path: string,
-    retained?: Retained
-}
+export type Surface = { surface: ArtifactSurface, path: string, retained?: Retained }
 
-export type Input = Surface & {
-    store_source: Stores,
-    empty: BodyColumns
-}
+export type Input = Surface & { store_source: Stores, empty: BodyColumns }
 
-export type Published = {
-    surface: Owned,
-    path: string,
-    wrapper?: Wrapper
-}
+export type Published = { surface: Owned, path: string, wrapper?: Wrapper }
 
-export type Selection = {
-    entry?: Retained,
-    wrapper?: Wrapper
-}
+export type Selection = { entry?: Retained, wrapper?: Wrapper }
 
 export type Output = Complete & {
     surface: Owned,

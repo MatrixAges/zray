@@ -4,20 +4,13 @@ import type { Input as Bundle } from "./model"
 
 export type Input = Bundle.Pick("project_root", "entry_path", "directory")
 
-export type Output = {
-    root: string,
-    output: string,
-    entry?: string
-}
+export type Output = { root: string, output: string, entry?: string }
 
 export default function (in: Input): Output {
     const entry_path = in.entry_path
 
     if (entry_path.is_not_null) {
-        const entry = resolvePathParts([
-            in.project_root,
-            entry_path
-        ])
+        const entry = resolvePathParts([in.project_root, entry_path])
 
         return {
             entry,

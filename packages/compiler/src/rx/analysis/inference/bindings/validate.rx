@@ -6,20 +6,13 @@
     <If on={$in.uses.is_not_empty}>
         <Call
             fn="uses"
-            in={{
-                topology: $in.topology,
-                values: $in.uses
-            }}
+            in={{ topology: $in.topology, values: $in.uses }}
         />
 
         <If on={$ctx.uses.is_not_null}>
             <Call
                 fn="diagnostic"
-                in={[
-                    Bindings.DiagnosticSource.Use,
-                    $ctx.uses,
-                    null
-                ]}
+                in={[Bindings.DiagnosticSource.Use, $ctx.uses, null]}
             />
 
             <Return value={$ctx.diagnostic} />

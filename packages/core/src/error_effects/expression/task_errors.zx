@@ -3,31 +3,17 @@ import add from "../add"
 
 import type { Tables } from "../../type_table"
 
-export type Input = {
-    tables: Tables,
-    type_id: u32,
-    names: string[]
-}
+export type Input = { tables: Tables, type_id: u32, names: string[] }
 
 export type Output = string[]
 
 export default function (in: Input): Output {
-    const task = row({
-        tables: in.tables,
-        id: in.type_id
-    })
-
-    const errors = row({
-        tables: in.tables,
-        id: task.second
-    })
+    const task = row({ tables: in.tables, id: in.type_id })
+    const errors = row({ tables: in.tables, id: task.second })
 
     const table = errors.delta ? in.tables.delta : in.tables.base
 
-    return loop({
-        names: in.names,
-        index: 0
-    }, {
+    return loop({ names: in.names, index: 0 }, {
         while: current => current.index < errors.second,
         next: current => {
             current.names = add({

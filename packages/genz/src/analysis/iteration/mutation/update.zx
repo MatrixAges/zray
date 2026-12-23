@@ -8,11 +8,7 @@ import view from "./view"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const items = field({
-        state: in.context,
-        target: in.owner,
-        name: items_field.bytes
-    })
+    const items = field({ state: in.context, target: in.owner, name: items_field.bytes })
 
     const offset = builtin({
         state: items.state,
@@ -20,17 +16,10 @@ export default function (in: Input): Output {
         arguments: [in.source.index.reference]
     })
 
-    const target = index({
-        state: offset.state,
-        target: items.id,
-        index: offset.id
-    })
+    const target = index({ state: offset.state, target: items.id, index: offset.id })
 
     const written = assign({
-        state: {
-            context: target.state,
-            body: in.body
-        },
+        state: { context: target.state, body: in.body },
         target: target.id,
         value: in.source.value.reference
     })
@@ -41,17 +30,10 @@ export default function (in: Input): Output {
         name: items_field.bytes
     })
 
-    const owned = boolean({
-        state: current.state,
-        value: true
-    })
+    const owned = boolean({ state: current.state, value: true })
 
     return view({
-        state: {
-            ...in,
-            context: owned.state,
-            body: written.body
-        },
+        state: { ...in, context: owned.state, body: written.body },
         owner: in.owner,
         items: current.id,
         owned: owned.id

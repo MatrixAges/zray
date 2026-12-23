@@ -5,10 +5,7 @@ import type { ConsumerFrame, FrameStack } from "../model"
 
 export type Input = [FrameStack, ConsumerInput]
 
-export type Output = {
-    frames: FrameStack,
-    source: ConsumerInput
-}
+export type Output = { frames: FrameStack, source: ConsumerInput }
 
 export default function (in: Input): Output {
     const frames = in[0]
@@ -21,8 +18,5 @@ export default function (in: Input): Output {
         simd_work: null
     }
 
-    return {
-        frames: pushConsumerFrame({ frames, cf }),
-        source
-    }
+    return { frames: pushConsumerFrame({ frames, cf }), source }
 }

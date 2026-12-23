@@ -36,11 +36,7 @@ export default function (in: Input): Output {
         strings: []
     }
 
-    const result = loop({
-        row: 0,
-        valid: true,
-        destination
-    }, {
+    const result = loop({ row: 0, valid: true, destination }, {
         while: state => state.valid && state.row < rows.length,
         next: state => {
             const row = state.row
@@ -54,11 +50,7 @@ export default function (in: Input): Output {
                     ExpressionKind.Object => data.extra[first],
                     _ => 0
                 }
-                const width = segmentWidth({
-                    kind,
-                    count,
-                    evaluation
-                })
+                const width = segmentWidth({ kind, count, evaluation })
 
                 const lhs: u32? = match {
                     width.is_not_null => integers.narrow(
@@ -124,11 +116,7 @@ export default function (in: Input): Output {
                                     symbols,
                                     rows,
                                     row,
-                                    role: segmentRole({
-                                        kind,
-                                        count,
-                                        index: item.index
-                                    }),
+                                    role: segmentRole({ kind, count, index: item.index }),
                                     value: data.extra[first + item.index]
                                 })
 

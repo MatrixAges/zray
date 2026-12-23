@@ -29,19 +29,31 @@ export default function (in: Input): Output {
 
     if (op == SystemOpKind.PageRegionCommit) {
         return fallible(callMethod(
-            { state, id: lowered[0] },
+            {
+                state,
+                id: lowered[0]
+            },
             "commit",
-            [lowered[1], lowered[2]]
+            [
+                lowered[1],
+                lowered[2]
+            ]
         ))
     }
 
     if (op == SystemOpKind.PageRegionRelease) {
-        return finish(callMethod({ state, id: lowered[0] }, "release", []))
+        return finish(callMethod({
+            state,
+            id: lowered[0]
+        }, "release", []))
     }
 
     if (op == SystemOpKind.PageRegionAsAlignedSlice) {
         return finish(callMethod(
-            { state, id: lowered[0] },
+            {
+                state,
+                id: lowered[0]
+            },
             "asAlignedSlice",
             []
         ))
@@ -49,56 +61,54 @@ export default function (in: Input): Output {
 
     if (op == SystemOpKind.PageRegionWrite) {
         return fallible(callMethod(
-            { state, id: lowered[0] },
+            {
+                state,
+                id: lowered[0]
+            },
             "write",
-            [lowered[1], lowered[2]]
+            [
+                lowered[1],
+                lowered[2]
+            ]
         ))
     }
 
     if (op == SystemOpKind.PageRegionSetByte) {
         return fallible(callMethod(
-            { state, id: lowered[0] },
+            {
+                state,
+                id: lowered[0]
+            },
             "setByte",
-            [lowered[1], lowered[2]]
+            [
+                lowered[1],
+                lowered[2]
+            ]
         ))
     }
 
-    return finish(callMethod({ state, id: lowered[0] }, "intoAlignedSlice", []))
+    return finish(callMethod({
+        state,
+        id: lowered[0]
+    }, "intoAlignedSlice", []))
 }
 
 function finish(node: Node): Output {
-    return {
-        state: node.state,
-        root: node.id,
-        uses_allocator: false
-    }
+    return { state: node.state, root: node.id, uses_allocator: false }
 }
 
 function fallible(node: Node): Output {
-    return finish(tryValue({
-        state: node.state,
-        value: node.id
-    }))
+    return finish(tryValue({ state: node.state, value: node.id }))
 }
 
 function zxPrefix(state: State, shared: bool): Node {
     if (!shared) {
-        return identifier({
-            state,
-            name: "zx".bytes
-        })
+        return identifier({ state, name: "zx".bytes })
     }
 
-    const abi_id = identifier({
-        state,
-        name: "zx_abi".bytes
-    })
+    const abi_id = identifier({ state, name: "zx_abi".bytes })
 
-    return field({
-        state: abi_id.state,
-        target: abi_id.id,
-        name: "zx".bytes
-    })
+    return field({ state: abi_id.state, target: abi_id.id, name: "zx".bytes })
 }
 
 function callMethod(target_node: Node, name: string, args: u32[]): Node {

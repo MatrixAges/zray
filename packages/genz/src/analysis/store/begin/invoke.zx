@@ -17,22 +17,12 @@ import { meta_name, has_method_name, begin_name } from "../const"
 
 import type { State } from "@/ast/context"
 
-export type Input = {
-    state: State,
-    parent: u32,
-    slots: u32
-}
+export type Input = { state: State, parent: u32, slots: u32 }
 
-export type Output = {
-    state: State,
-    body: u32
-}
+export type Output = { state: State, body: u32 }
 
 export default function (in: Input): Output {
-    const standard = identifier({
-        state: in.state,
-        name: standard_name.bytes
-    })
+    const standard = identifier({ state: in.state, name: standard_name.bytes })
 
     const meta = field({
         state: standard.state,
@@ -61,10 +51,7 @@ export default function (in: Input): Output {
     const supported = call({
         state: name.state,
         callee: method.id,
-        arguments: [
-            type_node.id,
-            name.id
-        ],
+        arguments: [type_node.id, name.id],
         fallible: false
     })
 
@@ -81,20 +68,14 @@ export default function (in: Input): Output {
         fallible: true
     })
 
-    const condition = comptimeValue({
-        state: invoke.state,
-        value: supported.id
-    })
+    const condition = comptimeValue({ state: invoke.state, value: supported.id })
 
     const yes_first = integers.narrow(
         in.state.source.statement_base +
             condition.state.statements.tags.length
     )
 
-    const yes = expressionStatement({
-        state: condition.state,
-        value: invoke.id
-    })
+    const yes = expressionStatement({ state: condition.state, value: invoke.id })
 
     const body = integers.narrow(
         in.state.source.statement_base + yes.statements.tags.length
@@ -112,10 +93,6 @@ export default function (in: Input): Output {
 
     return {
         body,
-        state: {
-            ...yes,
-            statements: result.table,
-            valid: yes.valid && result.valid
-        }
+        state: { ...yes, statements: result.table, valid: yes.valid && result.valid }
     }
 }

@@ -8,10 +8,7 @@ import parseInitial from "./parse_initial"
 import type { Diagnostic } from "@/zx/analysis/semantic/resolving"
 import type { Source } from "../../request"
 
-export type Input = {
-    source: Source,
-    node: u64
-}
+export type Input = { source: Source, node: u64 }
 
 export type Output = {
     state_node: u64,
@@ -84,10 +81,7 @@ export default function (in: Input): Output {
     })
 
     if (init.diagnostic.message.is_not_empty) {
-        return {
-            ...fail_base,
-            diagnostic: init.diagnostic
-        }
+        return { ...fail_base, diagnostic: init.diagnostic }
     }
 
     const missing: u64? = null
@@ -152,10 +146,7 @@ export default function (in: Input): Output {
     })
 
     if (parsed_rules.diagnostic.message.is_not_empty) {
-        return {
-            ...fail_base,
-            diagnostic: parsed_rules.diagnostic
-        }
+        return { ...fail_base, diagnostic: parsed_rules.diagnostic }
     }
 
     const step_id = parsed_rules.step_node

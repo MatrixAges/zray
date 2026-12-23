@@ -2,24 +2,14 @@ import { kind_optional } from "core/type_table/const"
 
 import type { Types } from "./state/model"
 
-export type Input = {
-    types: Types,
-    expected: u32,
-    actual?: u32
-}
+export type Input = { types: Types, expected: u32, actual?: u32 }
 
-export type Output = {
-    depth: u64,
-    accepts: bool
-}
+export type Output = { depth: u64, accepts: bool }
 
 export default function (in: Input): Output {
     const actual = in.actual
 
-    return loop({
-        expected: in.expected,
-        depth: 0
-    }, {
+    return loop({ expected: in.expected, depth: 0 }, {
         while: state =>
             (actual.is_null || state.expected != actual) &&
             in.types.kinds[state.expected] == kind_optional,

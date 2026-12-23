@@ -30,47 +30,26 @@ export default function (in: Input): Output {
         return false
     }
 
-    const begin = source({
-        expressions,
-        aliases,
-        id: start
-    })
+    const begin = source({ expressions, aliases, id: start })
 
-    const value = literal({
-        expressions,
-        id: begin.value
-    })
+    const value = literal({ expressions, id: begin.value })
 
     if (value.is_not_null) {
-        const limit = literal({
-            expressions,
-            id: end
-        })
+        const limit = literal({ expressions, id: end })
 
         return value.is_zero || (limit.is_not_null && value <= limit)
     }
 
-    const add = offset({
-        expressions,
-        id: begin.value,
-        subtract: false
-    })
+    const add = offset({ expressions, id: begin.value, subtract: false })
 
     const key = match {
-        add.is_not_null => resolveKey({
-            expressions,
-            aliases,
-            id: add.base
-        }),
+        add.is_not_null => resolveKey({ expressions, aliases, id: add.base }),
         _ => begin.key
     }
 
     const amount: u64 = add.is_not_null ? add.amount : 0
 
-    if (amount <= in.amount && sameKey({
-        a: key,
-        b: in.base
-    })) {
+    if (amount <= in.amount && sameKey({ a: key, b: in.base })) {
         return true
     }
 
@@ -85,10 +64,7 @@ export default function (in: Input): Output {
         _ => in.base
     }
 
-    return loop({
-        pos: facts.length,
-        found: false
-    }, {
+    return loop({ pos: facts.length, found: false }, {
         while: s => !s.found && s.pos.is_positive,
         next: s => {
             s.pos -= 1
@@ -101,10 +77,7 @@ export default function (in: Input): Output {
             }
 
             if (matches && amount <= fact.len) {
-                s.found = sameKey({
-                    a: fact.idx,
-                    b: key
-                }) && sameKey({
+                s.found = sameKey({ a: fact.idx, b: key }) && sameKey({
                     a: fact.arr,
                     b: bound
                 })

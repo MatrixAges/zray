@@ -53,18 +53,12 @@ export default function (in: Input): Output {
         arguments: [base.val_id]
     })
 
-    const addr_id = identifier({
-        state: addr_one.state,
-        name: "addr"
-    })
+    const addr_id = identifier({ state: addr_one.state, name: "addr" })
 
     const in_arena = call({
         state: addr_id.state,
         callee: ac_fn,
-        arguments: [
-            base.src_id,
-            addr_id.id
-        ],
+        arguments: [base.src_id, addr_id.id],
         fallible: false
     })
 
@@ -84,14 +78,8 @@ export default function (in: Input): Output {
 
     const fields1 = appendFields({
         table: state.fields,
-        names: [
-            "ptr",
-            "len"
-        ],
-        values: [
-            addr_id.id,
-            base.one
-        ]
+        names: ["ptr", "len"],
+        values: [addr_id.id, base.one]
     })
 
     const key1_obj = object({
@@ -101,10 +89,7 @@ export default function (in: Input): Output {
         count: 2
     })
 
-    const key_id = identifier({
-        state: key1_obj.state,
-        name: "key"
-    })
+    const key_id = identifier({ state: key1_obj.state, name: "key" })
 
     const map_get = invoke({
         state: key_id.state,
@@ -113,10 +98,7 @@ export default function (in: Input): Output {
         arguments: [key_id.id]
     })
 
-    const cached_id = identifier({
-        state: map_get.state,
-        name: "cached"
-    })
+    const cached_id = identifier({ state: map_get.state, name: "cached" })
 
     const align_cached = builtin({
         state: cached_id.state,
@@ -130,15 +112,8 @@ export default function (in: Input): Output {
         arguments: [align_cached.id]
     })
 
-    const one_ptr_t = pointer({
-        state: ptr_cached.state,
-        value: info_child
-    })
-
-    const ptr_id = identifier({
-        state: one_ptr_t.state,
-        name: "ptr"
-    })
+    const one_ptr_t = pointer({ state: ptr_cached.state, value: info_child })
+    const ptr_id = identifier({ state: one_ptr_t.state, name: "ptr" })
 
     const create_call = checked(invoke({
         state: ptr_id.state,
@@ -147,10 +122,7 @@ export default function (in: Input): Output {
         arguments: [info_child]
     }))
 
-    const copied_id = identifier({
-        state: create_call.state,
-        name: "copied"
-    })
+    const copied_id = identifier({ state: create_call.state, name: "copied" })
 
     const child_size = builtin({
         state: copied_id.state,
@@ -181,22 +153,11 @@ export default function (in: Input): Output {
         state: copied_any.state,
         target: base.map_id,
         path: ["put"],
-        arguments: [
-            base.map_alloc_id,
-            key_id.id,
-            copied_any.id
-        ]
+        arguments: [base.map_alloc_id, key_id.id, copied_any.id]
     }))
 
-    const copied_deref = dereference({
-        state: map_put.state,
-        value: copied_id.id
-    })
-
-    const val_deref = dereference({
-        state: copied_deref.state,
-        value: base.val_id
-    })
+    const copied_deref = dereference({ state: map_put.state, value: copied_id.id })
+    const val_deref = dereference({ state: copied_deref.state, value: base.val_id })
 
     const promote_one = checked(call({
         state: val_deref.state,
@@ -229,10 +190,7 @@ export default function (in: Input): Output {
     const po2 = branch({
         scope: {
             ...po2_scope,
-            state: result({
-                state: po2_scope.state,
-                value: base.val_id
-            })
+            state: result({ state: po2_scope.state, value: base.val_id })
         },
         condition: not_in_arena.id
     })
@@ -255,16 +213,10 @@ export default function (in: Input): Output {
         mutable: false
     })
 
-    const po_h2 = result({
-        state: po_h1,
-        value: ptr_id.id
-    })
+    const po_h2 = result({ state: po_h1, value: ptr_id.id })
 
     const po4 = branch({
-        scope: {
-            ...po_hit,
-            state: po_h2
-        },
+        scope: { ...po_hit, state: po_h2 },
         condition: map_get.id,
         capture: "cached"
     })
@@ -283,30 +235,13 @@ export default function (in: Input): Output {
         value: new_stats_bytes.id
     })
 
-    const po7 = evaluate({
-        state: po6,
-        value: map_put.id,
-        discard: false
-    })
+    const po7 = evaluate({ state: po6, value: map_put.id, discard: false })
 
-    const po8 = assignment({
-        state: po7,
-        target: copied_deref.id,
-        value: promote_one.id
-    })
+    const po8 = assignment({ state: po7, target: copied_deref.id, value: promote_one.id })
 
-    const po9 = result({
-        state: po8,
-        value: copied_id.id
-    })
+    const po9 = result({ state: po8, value: copied_id.id })
 
-    const p_b2 = branch({
-        scope: {
-            ...p_one_scope,
-            state: po9
-        },
-        condition: ct_one
-    })
+    const p_b2 = branch({ scope: { ...p_one_scope, state: po9 }, condition: ct_one })
 
     return {
         ...state,

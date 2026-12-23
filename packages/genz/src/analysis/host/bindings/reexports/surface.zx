@@ -50,10 +50,7 @@ export default function (in: Input): Output {
         pending_name
     ]
 
-    const names = loop({
-        names: required,
-        index: 0
-    }, {
+    const names = loop({ names: required, index: 0 }, {
         while: current => current.index < enabled.length,
         next: current => {
             if (enabled[current.index]) {
@@ -65,9 +62,5 @@ export default function (in: Input): Output {
         return: current => current.names
     })
 
-    return {
-        module: generated_module,
-        member: in.member,
-        names
-    }
+    return { module: generated_module, member: in.member, names }
 }

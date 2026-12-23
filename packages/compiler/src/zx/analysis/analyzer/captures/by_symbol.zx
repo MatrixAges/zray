@@ -10,25 +10,16 @@ export type Input = {
     span: Span
 }
 
-export type Output = {
-    state: Prepared,
-    symbol?: u32
-}
+export type Output = { state: Prepared, symbol?: u32 }
 
 export default function (in: Input): Output {
     if (in.state.local.captures.current == in.owner) {
-        return {
-            state: in.state,
-            symbol: in.symbol
-        }
+        return { state: in.state, symbol: in.symbol }
     }
 
     const path: u32[] = []
 
-    const route = loop({
-        frame: in.state.local.captures.current,
-        path
-    }, {
+    const route = loop({ frame: in.state.local.captures.current, path }, {
         while: state =>
             state.frame.is_not_null &&
             (in.owner.is_null || state.frame != in.owner),
@@ -46,10 +37,7 @@ export default function (in: Input): Output {
     })
 
     if (route.frame != in.owner) {
-        return {
-            state: in.state,
-            symbol: null
-        }
+        return { state: in.state, symbol: null }
     }
 
     const loop_initial = {
@@ -58,10 +46,7 @@ export default function (in: Input): Output {
         remaining: route.path.length
     }
 
-    const loop_scope = {
-        path: route.path,
-        span: in.span
-    }
+    const loop_scope = { path: route.path, span: in.span }
 
     return loop(loop_initial, {
         while: current => current.remaining.is_positive &&
@@ -79,9 +64,6 @@ export default function (in: Input): Output {
             current.state = captured.state
             current.symbol = captured.symbol
         },
-        return: current => ({
-            state: current.state,
-            symbol: current.symbol
-        })
+        return: current => ({ state: current.state, symbol: current.symbol })
     })
 }

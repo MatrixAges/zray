@@ -13,14 +13,8 @@ export type Input = {
 
 export default function (in: Input): Output {
     const target = match {
-        in.target.is_not_null => {
-            state: in.ast.context,
-            id: in.target
-        },
-        _ => path({
-            state: in.ast.context,
-            path: [builder_name]
-        })
+        in.target.is_not_null => { state: in.ast.context, id: in.target },
+        _ => path({ state: in.ast.context, path: [builder_name] })
     }
 
     const node = method({
@@ -30,11 +24,5 @@ export default function (in: Input): Output {
         arguments: in.arguments
     })
 
-    return {
-        id: node.id,
-        ast: {
-            ...in.ast,
-            context: node.state
-        }
-    }
+    return { id: node.id, ast: { ...in.ast, context: node.state } }
 }

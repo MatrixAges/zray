@@ -3,18 +3,13 @@
     <Type from="ops" as="IO" />
 
     <Args
-        in={Workspace.Files & {
-            path: string
-        }}
+        in={Workspace.Files & { path: string }}
         out={string[]}
     />
 
     <Call
         fn="@/standard/path/join"
-        in={[
-            $in.root,
-            $in.path
-        ]}
+        in={[$in.root, $in.path]}
     />
 
     <If on={$in.registration.is_not_null}>
@@ -31,10 +26,7 @@
 
     <Call
         fn="directory_paths"
-        in={{
-            parent: $in.path,
-            dir_path: $ctx.join
-        }}
+        in={{ parent: $in.path, dir_path: $ctx.join }}
     />
 
     <Return value={$ctx.directory_paths} />

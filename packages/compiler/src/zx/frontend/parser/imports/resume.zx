@@ -8,10 +8,7 @@ export type Input = Session
 export type Output = State
 
 export default function (in: Input): Output {
-    const state = {
-        ...in,
-        state.control.phase: Phase.Start
-    }
+    const state = { ...in, state.control.phase: Phase.Start }
 
     return loop(state, {
         while: current =>

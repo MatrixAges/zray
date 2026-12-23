@@ -19,18 +19,12 @@ import attributeCount from "./attribute_count"
 import type { ModelOutput as Output } from "../attribute"
 import type { Visit } from "./model"
 
-export type Input = Visit & {
-    element: string,
-    has_children: bool
-}
+export type Input = Visit & { element: string, has_children: bool }
 
 export default function (in: Input): Output {
     const { tree, node } = in
 
-    const count = attributeCount({
-        tree,
-        node
-    })
+    const count = attributeCount({ tree, node })
 
     const policy = match in.element {
         "Module" => Policy.Module,
@@ -59,17 +53,10 @@ export default function (in: Input): Output {
     }, {
         while: state => !state.invalid_kind && state.row < count,
         next: state => {
-            const attr = attributeAt({
-                tree,
-                node,
-                row: state.row
-            })
+            const attr = attributeAt({ tree, node, row: state.row })
             const key = attr.name
             const val = attr.value
-            const role = classify({
-                element: in.element,
-                attribute: key
-            })
+            const role = classify({ element: in.element, attribute: key })
             const braced = role == Role.Type || role == Role.Expression
 
             if (role != Role.Value && attr.expression != braced) {
@@ -113,10 +100,7 @@ export default function (in: Input): Output {
     })
 
     if (scan.issue != Issue.None) {
-        return diagnostic({
-            issue: scan.issue,
-            index: scan.index
-        })
+        return diagnostic({ issue: scan.issue, index: scan.index })
     }
 
     if (policy == Policy.Common) {
@@ -132,8 +116,5 @@ export default function (in: Input): Output {
         has_setter: scan.has_setter
     })
 
-    return diagnostic({
-        issue: ref_issue,
-        index: scan.index
-    })
+    return diagnostic({ issue: ref_issue, index: scan.index })
 }

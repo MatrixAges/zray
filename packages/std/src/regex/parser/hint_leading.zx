@@ -13,10 +13,7 @@ import type { CharClass, ParsedAst } from "../model"
 
 export type Input = ParsedAst
 
-export type Output = {
-    cls: CharClass,
-    nullable: bool
-}
+export type Output = { cls: CharClass, nullable: bool }
 
 export default function computeLeadingClass(in: Input): Output {
     const empty_cc: CharClass = {
@@ -28,10 +25,7 @@ export default function computeLeadingClass(in: Input): Output {
 
     const empty_vals: Output[] = []
 
-    const res = loop({
-        work: [{ nid: in.root, expanded: false }],
-        vals: empty_vals
-    }, {
+    const res = loop({ work: [{ nid: in.root, expanded: false }], vals: empty_vals }, {
         while: s => s.work.is_not_empty,
         next: s => {
             const top = s.work[s.work.length - 1]
@@ -67,12 +61,10 @@ export default function computeLeadingClass(in: Input): Output {
                         s.vals = s.vals.push({ cls: empty_cc, nullable: true }).value
                     } else {
                         s.work = s.work.push({ nid: top.nid, expanded: true }).value
-                        s.work = s.work.push(
-                            {
-                                nid: in.node_a[top.nid],
-                                expanded: false
-                            }
-                        ).value
+                        s.work = s.work.push({
+                            nid: in.node_a[top.nid],
+                            expanded: false
+                        }).value
                     }
                 } else {
                     const start = in.node_a[top.nid]
@@ -149,12 +141,7 @@ export default function computeLeadingClass(in: Input): Output {
                     }
                 })
 
-                s.vals = acc.vals.push(
-                    {
-                        cls: acc.cls,
-                        nullable: acc.any_null
-                    }
-                ).value
+                s.vals = acc.vals.push({ cls: acc.cls, nullable: acc.any_null }).value
             }
         }
     })

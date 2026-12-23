@@ -10,11 +10,7 @@ export type Input = LabelView?
 export type Output = Label
 
 export default function (in: Input): Output {
-    const empty: Label = {
-        kind: Kind.Default,
-        number: 0,
-        text: ""
-    }
+    const empty: Label = { kind: Kind.Default, number: 0, text: "" }
 
     if (in.is_null) {
         return empty
@@ -31,10 +27,7 @@ export default function (in: Input): Output {
     const root = control.results[control.statement_payloads[last]]
 
     if (root.is_null) {
-        return {
-            ...empty,
-            kind: Kind.Invalid
-        }
+        return { ...empty, kind: Kind.Invalid }
     }
 
     const row: u64 = root
@@ -72,9 +65,6 @@ export default function (in: Input): Output {
             kind: Kind.Enumeration,
             number: expressions.lhs[payload]
         },
-        _ => {
-            ...empty,
-            kind: Kind.Invalid
-        }
+        _ => { ...empty, kind: Kind.Invalid }
     }
 }

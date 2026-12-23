@@ -31,17 +31,7 @@ export default function wrapGzip(in: Input): Output {
     const out: u8[] = Array.withCapacity(in.raw.length + 18)
 
     return out.appendSliceAssumeCapacity(hdr)
-        .appendSliceAssumeCapacity(
-            in.raw
-        )
-        .appendSliceAssumeCapacity(
-            simd.u32ToBytesLe(
-                in.crc
-            )
-        )
-        .appendSliceAssumeCapacity(
-            simd.u32ToBytesLe(
-                in.size
-            )
-        )
+        .appendSliceAssumeCapacity(in.raw)
+        .appendSliceAssumeCapacity(simd.u32ToBytesLe(in.crc))
+        .appendSliceAssumeCapacity(simd.u32ToBytesLe(in.size))
 }

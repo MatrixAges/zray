@@ -27,43 +27,14 @@ import type { Prepared as Output, State } from "./model"
 export type Input = State
 
 export default function (in: Input): Output {
-    const u8_t = primitive({
-        state: in.context,
-        value: P.U8
-    })
+    const u8_t = primitive({ state: in.context, value: P.U8 })
+    const usize_t = primitive({ state: u8_t.state, value: P.Usize })
+    const bool_t = primitive({ state: usize_t.state, value: P.Bool })
+    const void_t = primitive({ state: bool_t.state, value: P.Void })
+    const anyopaque_t = primitive({ state: void_t.state, value: P.Anyopaque })
+    const ctx_ptr = pointer({ state: anyopaque_t.state, value: anyopaque_t.id })
 
-    const usize_t = primitive({
-        state: u8_t.state,
-        value: P.Usize
-    })
-
-    const bool_t = primitive({
-        state: usize_t.state,
-        value: P.Bool
-    })
-
-    const void_t = primitive({
-        state: bool_t.state,
-        value: P.Void
-    })
-
-    const anyopaque_t = primitive({
-        state: void_t.state,
-        value: P.Anyopaque
-    })
-
-    const ctx_ptr = pointer({
-        state: anyopaque_t.state,
-        value: anyopaque_t.id
-    })
-
-    const align_t = standard({
-        state: ctx_ptr.state,
-        path: [
-            "mem",
-            "Alignment"
-        ]
-    })
+    const align_t = standard({ state: ctx_ptr.state, path: ["mem", "Alignment"] })
 
     const u8_many = header({
         ...align_t.state.expressions.pick("tags", "offsets"),
@@ -97,40 +68,14 @@ export default function (in: Input): Output {
         valid: valid_headers && u8_mut_slice.valid
     }
 
-    const ctx_id = identifier({
-        state: type_ctx,
-        name: "ctx"
-    })
+    const ctx_id = identifier({ state: type_ctx, name: "ctx" })
 
-    const self_id = identifier({
-        state: ctx_id.state,
-        name: "self"
-    })
-
-    const len_id = identifier({
-        state: self_id.state,
-        name: "len"
-    })
-
-    const memory_id = identifier({
-        state: len_id.state,
-        name: "memory"
-    })
-
-    const align_id = identifier({
-        state: memory_id.state,
-        name: "alignment"
-    })
-
-    const new_len_id = identifier({
-        state: align_id.state,
-        name: "new_len"
-    })
-
-    const ret_id = identifier({
-        state: new_len_id.state,
-        name: "ret_addr"
-    })
+    const self_id = identifier({ state: ctx_id.state, name: "self" })
+    const len_id = identifier({ state: self_id.state, name: "len" })
+    const memory_id = identifier({ state: len_id.state, name: "memory" })
+    const align_id = identifier({ state: memory_id.state, name: "alignment" })
+    const new_len_id = identifier({ state: align_id.state, name: "new_len" })
+    const ret_id = identifier({ state: new_len_id.state, name: "ret_addr" })
 
     const align_cast = builtin({
         state: ret_id.state,
@@ -151,15 +96,8 @@ export default function (in: Input): Output {
         arguments: []
     })
 
-    const threshold = integer({
-        state: self_alloc.state,
-        value: 1024
-    })
-
-    const cache_line = integer({
-        state: threshold.state,
-        value: 64
-    })
+    const threshold = integer({ state: self_alloc.state, value: 1024 })
+    const cache_line = integer({ state: threshold.state, value: 64 })
 
     const is_large = binary({
         state: cache_line.state,
@@ -175,10 +113,7 @@ export default function (in: Input): Output {
         arguments: [cache_line.id]
     })
 
-    const align_64 = comptime({
-        state: align_64_call.state,
-        value: align_64_call.id
-    })
+    const align_64 = comptime({ state: align_64_call.state, value: align_64_call.id })
 
     const promoted = method({
         state: align_64.state,
@@ -198,11 +133,7 @@ export default function (in: Input): Output {
         state: effective_align.state,
         target: self_alloc.id,
         path: ["rawAlloc"],
-        arguments: [
-            len_id.id,
-            effective_align.id,
-            ret_id.id
-        ]
+        arguments: [len_id.id, effective_align.id, ret_id.id]
     })
 
     const remap_args = [
@@ -230,11 +161,7 @@ export default function (in: Input): Output {
         state: raw_remap.state,
         target: self_alloc.id,
         path: ["rawFree"],
-        arguments: [
-            memory_id.id,
-            align_id.id,
-            ret_id.id
-        ]
+        arguments: [memory_id.id, align_id.id, ret_id.id]
     })
 
     const initial: Output = {
@@ -322,10 +249,7 @@ export default function (in: Input): Output {
         }
     ]
 
-    return loop({
-        prepared: initial,
-        index: 0
-    }, {
+    return loop({ prepared: initial, index: 0 }, {
         while: current => current.index < specs.length,
         next: current => {
             const spec = specs[current.index]

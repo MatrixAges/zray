@@ -7,11 +7,7 @@ import { Declaration } from "./model"
 
 import type { Context, Result, State } from "./model"
 
-export type Input = {
-    context: Context,
-    state: State,
-    payload: u64
-}
+export type Input = { context: Context, state: State, payload: u64 }
 
 export type Output = Result
 
@@ -28,19 +24,13 @@ export default function (in: Input): Output {
         kind(program.table.kinds[type_id]) != Kind.Tuple ||
             program.table.second[type_id] != count
     ) {
-        return {
-            state: in.state,
-            valid: false
-        }
+        return { state: in.state, valid: false }
     }
 
     const type_first: u64 = program.table.first[type_id]
 
     const result = loop({
-        result: {
-            state: in.state,
-            valid: true
-        },
+        result: { state: in.state, valid: true },
         program,
         first,
         count,
@@ -83,13 +73,7 @@ export default function (in: Input): Output {
             result: control.destructure_symbols[first + 1]
         })
 
-        return {
-            state: {
-                ...result.state,
-                refinement.facts: facts
-            },
-            valid: true
-        }
+        return { state: { ...result.state, refinement.facts: facts }, valid: true }
     }
 
     return result

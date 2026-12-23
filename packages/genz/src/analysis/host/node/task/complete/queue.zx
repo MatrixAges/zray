@@ -9,13 +9,7 @@ import start from "./start_next"
 import type { ModelState as Input, ModelState as Output } from "@/analysis/host/tree"
 
 export default function (in: Input): Output {
-    const head = path({
-        state: in.ast.context,
-        path: [
-            context_name,
-            head_name
-        ]
-    })
+    const head = path({ state: in.ast.context, path: [context_name, head_name] })
 
     const scope = open(in.ast.statements)
 
@@ -28,18 +22,11 @@ export default function (in: Input): Output {
     const started = start(advanced)
 
     const loop = whileLoop({
-        scope: {
-            ...scope,
-            state: started.ast.statements
-        },
+        scope: { ...scope, state: started.ast.statements },
         columns: started.ast.loops,
         condition: head.id,
         capture: next_capture.bytes
     })
 
-    return {
-        ...started,
-        ast.statements: loop.state,
-        ast.loops: loop.columns
-    }
+    return { ...started, ast.statements: loop.state, ast.loops: loop.columns }
 }

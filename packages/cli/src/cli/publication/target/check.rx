@@ -5,28 +5,20 @@
 
     <Call
         fn="ops.resolvePathParts"
-        in={[
-            $in.cwd,
-            $in.path
-        ]}
+        in={[$in.cwd, $in.path]}
     />
 
     <Call fn="ancestor" />
 
     <If on={$ctx.ancestor.path.is_empty}>
         <Return
-            value={{
-                status: Output.Status.MissingParent
-            }}
+            value={{ status: Output.Status.MissingParent }}
         />
     </If>
 
     <Call
         module="physical"
-        in={{
-            logical: $ctx.resolvePathParts,
-            ancestor: $ctx.ancestor
-        }}
+        in={{ logical: $ctx.resolvePathParts, ancestor: $ctx.ancestor }}
     />
 
     <Call
@@ -41,16 +33,11 @@
 
     <If on={$ctx.overlap}>
         <Return
-            value={{
-                status: Output.Status.Overlap
-            }}
+            value={{ status: Output.Status.Overlap }}
         />
     </If>
 
     <Return
-        value={{
-            status: Output.Status.Ready,
-            path: $ctx.physical
-        }}
+        value={{ status: Output.Status.Ready, path: $ctx.physical }}
     />
 </Module>

@@ -32,10 +32,7 @@ export default function (in: Input): Output {
 function cloneWrites(items: Write[][]): Write[][] {
     const empty: Write[][] = []
 
-    return loop({
-        out: empty,
-        index: 0
-    }, {
+    return loop({ out: empty, index: 0 }, {
         while: current => current.index < items.length,
         next: current => {
             current.out = current.out.push(copy(items[current.index])).value
@@ -48,10 +45,7 @@ function cloneWrites(items: Write[][]): Write[][] {
 function cloneByteSlices(items: u8[][]): u8[][] {
     const empty: u8[][] = []
 
-    return loop({
-        out: empty,
-        index: 0
-    }, {
+    return loop({ out: empty, index: 0 }, {
         while: current => current.index < items.length,
         next: current => {
             current.out = current.out.push(items[current.index]).value
@@ -64,10 +58,7 @@ function cloneByteSlices(items: u8[][]): u8[][] {
 function cloneCases(items: StatementCases[]): StatementCases[] {
     const empty: StatementCases[] = []
 
-    return loop({
-        out: empty,
-        index: 0
-    }, {
+    return loop({ out: empty, index: 0 }, {
         while: current => current.index < items.length,
         next: current => {
             current.out = current.out.push(items[current.index]).value

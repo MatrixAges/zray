@@ -4,10 +4,7 @@ import { consume, frame, Phase, FrameKind } from "../state"
 
 import type { ExprState, Parameter } from "../state"
 
-export type Input = {
-    state: ExprState,
-    updating: bool
-}
+export type Input = { state: ExprState, updating: bool }
 
 export type Output = ExprState
 
@@ -41,21 +38,13 @@ export default function (in: Input): Output {
         })
     }
 
-    const parameter: Parameter = {
-        name: {
-            start,
-            end
-        }
-    }
+    const parameter: Parameter = { name: { start, end } }
 
     const [parameters, row] = in.state.tree.parameters.append(parameter)
 
     const scratch = in.state.control.scratch.push(row).value
 
-    const frames = in.state.frames.push({
-        ...continuation,
-        count: 1
-    }).value
+    const frames = in.state.frames.push({ ...continuation, count: 1 }).value
 
     const tree = {
         nodes: in.state.tree.nodes,
@@ -72,10 +61,7 @@ export default function (in: Input): Output {
             tree: tree,
             types: in.state.types,
             frames,
-            control: {
-                ...in.state.control,
-                scratch
-            }
+            control: { ...in.state.control, scratch }
         },
         phase: Phase.LambdaArrow
     })

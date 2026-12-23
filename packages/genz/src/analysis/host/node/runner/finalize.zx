@@ -14,30 +14,16 @@ import type { State as Input, State as Output } from "./model"
 export default function (in: Input): Output {
     const environment_type = path({
         state: in.tree.ast.context,
-        path: [
-            api_name,
-            env_type
-        ]
+        path: [api_name, env_type]
     })
 
-    const data_type = dataType({
-        ...in.tree.ast,
-        context: environment_type.state
-    })
+    const data_type = dataType({ ...in.tree.ast, context: environment_type.state })
 
-    const decoded = decode({
-        tree: {
-            ...in.tree,
-            ast: data_type.state
-        }
-    })
+    const decoded = decode({ tree: { ...in.tree, ast: data_type.state } })
 
     const released = invoke({
         state: decoded,
-        path: [
-            context_name,
-            release_name
-        ],
+        path: [context_name, release_name],
         arguments: [],
         fallible: false
     })
@@ -48,10 +34,7 @@ export default function (in: Input): Output {
         discard: false
     })
 
-    const returned_type = primitive({
-        state: released.state.ast.context,
-        value: P.Void
-    })
+    const returned_type = primitive({ state: released.state.ast.context, value: P.Void })
 
     const convention = text({
         state: returned_type.state,
@@ -60,25 +43,12 @@ export default function (in: Input): Output {
     })
 
     const tree = method({
-        state: {
-            ...released.state,
-            ast.context: convention.state,
-            ast.statements: done
-        },
+        state: { ...released.state, ast.context: convention.state, ast.statements: done },
         name: finalize_name,
         parameters: [
-            {
-                name: blank_name,
-                value: environment_type.id
-            },
-            {
-                name: data_name,
-                value: data_type.id
-            },
-            {
-                name: blank_name,
-                value: data_type.id
-            }
+            { name: blank_name, value: environment_type.id },
+            { name: data_name, value: data_type.id },
+            { name: blank_name, value: data_type.id }
         ],
         return_type: returned_type.id,
         exported: false,
@@ -86,8 +56,5 @@ export default function (in: Input): Output {
         convention: convention.id
     })
 
-    return {
-        ...in,
-        tree
-    }
+    return { ...in, tree }
 }

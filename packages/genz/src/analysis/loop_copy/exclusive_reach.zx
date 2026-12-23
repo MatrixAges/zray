@@ -13,19 +13,12 @@ export type Input = {
     op_expr_id: u32
 }
 
-export type Output = {
-    has_op_expr: bool[],
-    has_op_block: bool[]
-}
+export type Output = { has_op_expr: bool[], has_op_block: bool[] }
 
 export default function (in: Input): Output {
     const reach = collectReachable(in.control, in.root_block)
 
-    const has_op_expr = computeHasOpExpr(
-        in.expressions,
-        reach.exprs,
-        in.op_expr_id
-    )
+    const has_op_expr = computeHasOpExpr(in.expressions, reach.exprs, in.op_expr_id)
 
     const op_i: u64 = in.op_expr_id
 
@@ -115,10 +108,7 @@ function computeHasOpExpr(
                     const kids = children({ table: expressions, id: idx })
 
                     if (is_done.or_false) {
-                        const hit = id_opt == op_expr_id || loop({
-                            pos: 0,
-                            found: false
-                        }, {
+                        const hit = id_opt == op_expr_id || loop({ pos: 0, found: false }, {
                             while: k => !k.found && k.pos < kids.length,
                             next: k => {
                                 k.found = exprFlag(s.has_op, kids[k.pos])
@@ -135,11 +125,7 @@ function computeHasOpExpr(
                         s.ids = s.ids.push(id_opt).value
                         s.done = s.done.push(true).value
 
-                        const pushed = loop({
-                            pos: 0,
-                            ids: s.ids,
-                            done: s.done
-                        }, {
+                        const pushed = loop({ pos: 0, ids: s.ids, done: s.done }, {
                             while: k => k.pos < kids.length,
                             next: k => {
                                 const child = kids[k.pos]
@@ -172,10 +158,7 @@ function computeHasOpBlock(
 ): bool[] {
     const block_count = control.block_first.length
 
-    return loop({
-        blk: 0,
-        has_op: Array.filled(block_count, false)
-    }, {
+    return loop({ blk: 0, has_op: Array.filled(block_count, false) }, {
         while: s => s.blk < block_count,
         next: s => {
             if (reachable[s.blk]) {

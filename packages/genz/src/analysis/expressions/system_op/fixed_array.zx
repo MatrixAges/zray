@@ -40,10 +40,7 @@ export default function (in: Input): Output {
             name: arr_name
         })
 
-        const arr_ptr = address({
-            state: arr_ref.state,
-            value: arr_ref.id
-        })
+        const arr_ptr = address({ state: arr_ref.state, value: arr_ref.id })
 
         const memset_call = builtin({
             state: arr_ptr.state,
@@ -60,10 +57,7 @@ export default function (in: Input): Output {
             value: undef_val.id
         })
 
-        const s2 = expressionStatement({
-            state: s1,
-            value: memset_call.id
-        })
+        const s2 = expressionStatement({ state: s1, value: memset_call.id })
 
         const blk = block({
             state: s2,
@@ -72,11 +66,7 @@ export default function (in: Input): Output {
             value: arr_ref.id
         })
 
-        return {
-            state: blk.state,
-            root: blk.id,
-            uses_allocator: false
-        }
+        return { state: blk.state, root: blk.id, uses_allocator: false }
     }
 
     const next_serial = state.serial + 1
@@ -88,15 +78,8 @@ export default function (in: Input): Output {
         name: tmp_name
     })
 
-    const tmp_ptr = address({
-        state: tmp_ref.state,
-        value: tmp_ref.id
-    })
-
-    const alloc_id = identifier({
-        state: tmp_ptr.state,
-        name: "allocator".bytes
-    })
+    const tmp_ptr = address({ state: tmp_ref.state, value: tmp_ref.id })
+    const alloc_id = identifier({ state: tmp_ptr.state, name: "allocator".bytes })
 
     const dupe_fn = field({
         state: alloc_id.state,
@@ -111,18 +94,11 @@ export default function (in: Input): Output {
         fallible: false
     })
 
-    const try_dupe = tryValue({
-        state: dupe_call.state,
-        value: dupe_call.id
-    })
+    const try_dupe = tryValue({ state: dupe_call.state, value: dupe_call.id })
 
     const first = try_dupe.state.statements.tags.length
 
-    const s1 = binding({
-        state: try_dupe.state,
-        name: tmp_name,
-        value: arg0
-    })
+    const s1 = binding({ state: try_dupe.state, name: tmp_name, value: arg0 })
 
     const blk = block({
         state: s1,
@@ -131,9 +107,5 @@ export default function (in: Input): Output {
         value: try_dupe.id
     })
 
-    return {
-        state: blk.state,
-        root: blk.id,
-        uses_allocator: true
-    }
+    return { state: blk.state, root: blk.id, uses_allocator: true }
 }

@@ -6,24 +6,14 @@ import { ExpressionsBuiltinName, ExpressionsKind } from "@/printer/model"
 
 import type { EmitState } from "@/analysis/lower_state/emit"
 
-export type Input = {
-    emit: EmitState,
-    layout: u32,
-    value: u32
-}
+export type Input = { emit: EmitState, layout: u32, value: u32 }
 
-export type Output = {
-    emit: EmitState,
-    value: u32
-}
+export type Output = { emit: EmitState, value: u32 }
 
 export default function (in: Input): Output {
     const base = in.emit.log.expr_count
 
-    const pair = [
-        in.layout,
-        in.value
-    ]
+    const pair = [in.layout, in.value]
 
     const columns = accessColumns({
         rows: {
@@ -49,8 +39,5 @@ export default function (in: Input): Output {
         }
     })
 
-    return {
-        emit: published.state,
-        value: base
-    }
+    return { emit: published.state, value: base }
 }

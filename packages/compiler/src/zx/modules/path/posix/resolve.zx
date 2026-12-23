@@ -6,34 +6,21 @@ import append from "./append"
 
 import type { Segments } from "./append"
 
-export type Input = {
-    root: string,
-    path: string
-}
+export type Input = { root: string, path: string }
 
 export type Output = string
 
 export default function (in: Input): Output {
     const { root, path } = in
 
-    const empty: Segments = {
-        names: [],
-        parents: 0,
-        absolute: false
-    }
+    const empty: Segments = { names: [], parents: 0, absolute: false }
 
     const initial = match {
         bytes.startsWithText(path.bytes, 0, directory_separator) => empty,
-        _ => append({
-            state: empty,
-            path: root
-        })
+        _ => append({ state: empty, path: root })
     }
 
-    const resolved = append({
-        state: initial,
-        path
-    })
+    const resolved = append({ state: initial, path })
 
     if (resolved.absolute && resolved.names.is_empty) {
         return strings.copy(directory_separator)
@@ -48,10 +35,7 @@ export default function (in: Input): Output {
         _ => []
     }
 
-    const parts = loop({
-        items: root_parts,
-        index: 0
-    }, {
+    const parts = loop({ items: root_parts, index: 0 }, {
         while: value => value.index < resolved.parents,
         next: value => {
             value.items = value.items.push(parent_directory).value

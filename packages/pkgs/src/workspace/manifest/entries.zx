@@ -12,10 +12,7 @@ export default function (in: Input): Output {
     const { production, total, manifests, locked, member, package } = in
     const { edges } = locked
 
-    return loop({
-        row: 0,
-        valid: true
-    }, {
+    return loop({ row: 0, valid: true }, {
         while: s => s.valid && s.row < total,
         next: s => {
             const row = s.row
@@ -26,27 +23,15 @@ export default function (in: Input): Output {
                 _ => manifests.production_requirements
             }
             const index = dev ? row - production : row
-            const name = read([
-                names,
-                member,
-                index
-            ])
+            const name = read([names, member, index])
             const ordered =
-                edgeName([
-                    edges,
-                    package,
-                    row
-                ]) == name
+                edgeName([edges, package, row]) == name
             const position = match {
                 ordered => row,
                 _ => loop(0, {
                     while: i =>
                         i < total &&
-                        edgeName([
-                            edges,
-                            package,
-                            i
-                        ]) != name,
+                        edgeName([edges, package, i]) != name,
                     next: i => {
                         i += 1
                     }
@@ -56,21 +41,9 @@ export default function (in: Input): Output {
             if (position == total) {
                 s.valid = false
             } else {
-                const wanted = read([
-                    specs,
-                    member,
-                    index
-                ])
-                const actual = requirement([
-                    edges,
-                    package,
-                    position
-                ])
-                const same_kind = development([
-                    edges,
-                    package,
-                    position
-                ]) == dev
+                const wanted = read([specs, member, index])
+                const actual = requirement([edges, package, position])
+                const same_kind = development([edges, package, position]) == dev
 
                 s.valid = actual == wanted && same_kind
             }

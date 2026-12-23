@@ -39,15 +39,9 @@ export type Input = {
 export type Output = State
 
 export default function (in: Input): Output {
-    const out_id = identifier({
-        state: in.state.context,
-        name: "out_val"
-    })
+    const out_id = identifier({ state: in.state.context, name: "out_val" })
 
-    const val_id = identifier({
-        state: out_id.state,
-        name: "val"
-    })
+    const val_id = identifier({ state: out_id.state, name: "val" })
 
     const to_out = builtin({
         state: val_id.state,
@@ -61,11 +55,7 @@ export default function (in: Input): Output {
         arguments: [to_out.id]
     })
 
-    const out_str = field({
-        state: ti_out.state,
-        target: ti_out.id,
-        name: "struct"
-    })
+    const out_str = field({ state: ti_out.state, target: ti_out.id, name: "struct" })
 
     const out_fnames = field({
         state: out_str.state,
@@ -82,10 +72,7 @@ export default function (in: Input): Output {
     const val_init = builtin({
         state: out_fname_i.state,
         name: Builtin.Field,
-        arguments: [
-            out_id.id,
-            out_fname_i.id
-        ]
+        arguments: [out_id.id, out_fname_i.id]
     })
 
     const to_val = builtin({
@@ -100,11 +87,7 @@ export default function (in: Input): Output {
         arguments: [to_val.id]
     })
 
-    const l_opt = text({
-        state: ti_val.state,
-        kind: K.EnumLiteral,
-        value: "optional"
-    })
+    const l_opt = text({ state: ti_val.state, kind: K.EnumLiteral, value: "optional" })
 
     const is_opt = binary({
         state: l_opt.state,
@@ -113,10 +96,7 @@ export default function (in: Input): Output {
         right: l_opt.id
     })
 
-    const ct_opt = comptime({
-        state: is_opt.state,
-        value: is_opt.id
-    })
+    const ct_opt = comptime({ state: is_opt.state, value: is_opt.id })
 
     const val_ne = binary({
         state: ct_opt.state,
@@ -125,35 +105,23 @@ export default function (in: Input): Output {
         right: in.nil
     })
 
-    const val_unw = optionalUnwrap({
-        state: val_ne.state,
-        value: val_id.id
-    })
+    const val_unw = optionalUnwrap({ state: val_ne.state, value: val_id.id })
 
     const set_opt = checked(invoke({
         state: val_unw.state,
         target: in.draft_id,
         path: ["set"],
-        arguments: [
-            in.ws_i,
-            val_unw.id
-        ]
+        arguments: [in.ws_i, val_unw.id]
     }))
 
     const set_plain = checked(invoke({
         state: set_opt.state,
         target: in.draft_id,
         path: ["set"],
-        arguments: [
-            in.ws_i,
-            val_id.id
-        ]
+        arguments: [in.ws_i, val_id.id]
     }))
 
-    const umo_fn = identifier({
-        state: set_plain.state,
-        name: "unpackMultiOut"
-    })
+    const umo_fn = identifier({ state: set_plain.state, name: "unpackMultiOut" })
 
     const umo_rec = checked(call({
         state: umo_fn.state,
@@ -179,11 +147,7 @@ export default function (in: Input): Output {
     })
 
     return addFunction({
-        state: {
-            ...in.state,
-            context: umo_rec.state,
-            statements: body
-        },
+        state: { ...in.state, context: umo_rec.state, statements: body },
         name: "unpackMultiOut",
         names: [
             "write_slots",

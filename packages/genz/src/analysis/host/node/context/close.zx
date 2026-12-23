@@ -23,18 +23,9 @@ import type { AstState as Input, AstState as Output } from "../../tree"
 export default function (in: Input): Output {
     const self = parameter(in)
 
-    const closing = path({
-        state: self.state.context,
-        path: [
-            self_name,
-            closing_name
-        ]
-    })
+    const closing = path({ state: self.state.context, path: [self_name, closing_name] })
 
-    const yes = boolean({
-        state: closing.state,
-        value: true
-    })
+    const yes = boolean({ state: closing.state, value: true })
 
     const marked = assignment({
         state: self.state.statements,
@@ -42,77 +33,34 @@ export default function (in: Input): Output {
         value: yes.id
     })
 
-    const head = path({
-        state: yes.state,
-        path: [
-            self_name,
-            head_name
-        ]
-    })
-
-    const next = path({
-        state: head.state,
-        path: [
-            task_capture,
-            next_name
-        ]
-    })
+    const head = path({ state: yes.state, path: [self_name, head_name] })
+    const next = path({ state: head.state, path: [task_capture, next_name] })
 
     const scope = open(marked)
 
-    const advanced = assignment({
-        state: scope.state,
-        target: head.id,
-        value: next.id
-    })
+    const advanced = assignment({ state: scope.state, target: head.id, value: next.id })
 
     const destroyed = invoke({
-        state: {
-            ...self.state,
-            context: next.state,
-            statements: advanced
-        },
-        path: [
-            task_capture,
-            destroy_name
-        ],
+        state: { ...self.state, context: next.state, statements: advanced },
+        path: [task_capture, destroy_name],
         arguments: [],
         discard: false
     })
 
     const looped = whileLoop({
-        scope: {
-            ...scope,
-            state: destroyed.statements
-        },
+        scope: { ...scope, state: destroyed.statements },
         columns: destroyed.loops,
         condition: head.id,
         capture: task_capture.bytes
     })
 
-    const tail = path({
-        state: destroyed.context,
-        path: [
-            self_name,
-            tail_name
-        ]
-    })
+    const tail = path({ state: destroyed.context, path: [self_name, tail_name] })
 
     const nil = nullValue(tail.state)
 
-    const cleared = assignment({
-        state: looped.state,
-        target: tail.id,
-        value: nil.id
-    })
+    const cleared = assignment({ state: looped.state, target: tail.id, value: nil.id })
 
-    const env = path({
-        state: nil.state,
-        path: [
-            self_name,
-            env_name
-        ]
-    })
+    const env = path({ state: nil.state, path: [self_name, env_name] })
 
     const cache_cleared = invoke({
         state: {
@@ -121,11 +69,7 @@ export default function (in: Input): Output {
             statements: cleared,
             loops: looped.columns
         },
-        path: [
-            self_name,
-            cache_name,
-            deinit_name
-        ],
+        path: [self_name, cache_name, deinit_name],
         arguments: [env.id],
         discard: false
     })

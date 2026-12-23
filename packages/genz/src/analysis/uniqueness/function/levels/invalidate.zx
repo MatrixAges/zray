@@ -2,30 +2,16 @@ import integers from "std:integer"
 
 import { Knowledge } from "./model"
 
-export type Input = {
-    known: Knowledge[],
-    slot_deps: u64[],
-    mask: u64
-}
+export type Input = { known: Knowledge[], slot_deps: u64[], mask: u64 }
 
-export type Output = {
-    known: Knowledge[],
-    slot_deps: u64[]
-}
+export type Output = { known: Knowledge[], slot_deps: u64[] }
 
 export default function (in: Input): Output {
     if (in.mask.is_zero) {
-        return {
-            known: in.known,
-            slot_deps: in.slot_deps
-        }
+        return { known: in.known, slot_deps: in.slot_deps }
     }
 
-    return loop({
-        values: in.known,
-        deps: in.slot_deps,
-        index: 0
-    }, {
+    return loop({ values: in.known, deps: in.slot_deps, index: 0 }, {
         while: current => current.index < current.values.length,
         next: current => {
             if (integers.andBits(
@@ -38,9 +24,6 @@ export default function (in: Input): Output {
 
             current.index += 1
         },
-        return: state => {
-            known: state.values,
-            slot_deps: state.deps
-        }
+        return: state => { known: state.values, slot_deps: state.deps }
     })
 }

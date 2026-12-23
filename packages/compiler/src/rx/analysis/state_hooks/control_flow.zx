@@ -18,10 +18,7 @@ export default function (in: Input): Output {
     const stmt_n = blocks.statements.length
     const blk_n = blocks.blocks.length
 
-    const base_writes = loop({
-        pos: 0,
-        arr: initBoolArray(stmt_n)
-    }, {
+    const base_writes = loop({ pos: 0, arr: initBoolArray(stmt_n) }, {
         while: cur => cur.pos < write_calls.length,
         next: cur => {
             cur.arr[write_calls[cur.pos].stmt_idx] = true
@@ -30,10 +27,7 @@ export default function (in: Input): Output {
         return: cur => cur.arr
     })
 
-    const stmt_has_write = loop({
-        pos: 0,
-        arr: base_writes
-    }, {
+    const stmt_has_write = loop({ pos: 0, arr: base_writes }, {
         while: cur => cur.pos < emit_calls.length,
         next: cur => {
             cur.arr[emit_calls[cur.pos].stmt_idx] = true
@@ -43,11 +37,7 @@ export default function (in: Input): Output {
     })
 
     const start_stack: DfsNode[] = match {
-        body.is_not_null => [{
-            is_stmt: false,
-            index: body,
-            post: false
-        }],
+        body.is_not_null => [{ is_stmt: false, index: body, post: false }],
         _ => []
     }
 
@@ -64,10 +54,7 @@ export default function (in: Input): Output {
         block_done: initBoolArray(blk_n)
     }
 
-    const done = loop({
-        iter: 0,
-        st: init_flow
-    }, {
+    const done = loop({ iter: 0, st: init_flow }, {
         while: cur => cur.st.stack.is_not_empty,
         next: cur => {
             cur.st = stepNode(cur.st, blocks)
@@ -91,16 +78,10 @@ function stepNode(st: FlowState, blocks: Tree): FlowState {
     const [rest, top] = copy(st.stack).pop()
 
     if (top.is_null) {
-        return {
-            ...st,
-            stack: rest
-        }
+        return { ...st, stack: rest }
     }
 
-    const next_st: FlowState = {
-        ...st,
-        stack: rest
-    }
+    const next_st: FlowState = { ...st, stack: rest }
 
     if (!top.is_stmt) {
         return stepBlock(next_st, blocks, top)
@@ -119,41 +100,23 @@ function stepBlock(st: FlowState, blocks: Tree, top: DfsNode): FlowState {
     const blk = blocks.blocks[b_idx]
 
     if (!top.post) {
-        const s1 = copy(st.stack).push({
-            is_stmt: false,
-            index: b_idx,
-            post: true
-        }).value
+        const s1 = copy(st.stack).push({ is_stmt: false, index: b_idx, post: true }).value
 
-        const s2 = loop({
-            pos: 0,
-            s: s1
-        }, {
+        const s2 = loop({ pos: 0, s: s1 }, {
             while: it => it.pos < blk.count,
             next: it => {
                 const si: u64 = blocks.extra_data[blk.head + it.pos]
 
-                it.s = it.s.push({
-                    is_stmt: true,
-                    index: si,
-                    post: false
-                }).value
+                it.s = it.s.push({ is_stmt: true, index: si, post: false }).value
                 it.pos += 1
             },
             return: it => it.s
         })
 
-        return {
-            ...st,
-            stack: s2
-        }
+        return { ...st, stack: s2 }
     }
 
-    const agg = loop({
-        pos: 0,
-        has_w: false,
-        has_r: false
-    }, {
+    const agg = loop({ pos: 0, has_w: false, has_r: false }, {
         while: it => it.pos < blk.count,
         next: it => {
             const si: u64 = blocks.extra_data[blk.head + it.pos]
@@ -198,25 +161,14 @@ function stepStmt(st: FlowState, blocks: Tree, top: DfsNode): FlowState {
     }
 
     if (stmt.kind != StatementKind.Branch && stmt.kind != StatementKind.Switch) {
-        return {
-            ...st,
-            stmt_done: copy(st.stmt_done).with(s_idx, true)
-        }
+        return { ...st, stmt_done: copy(st.stmt_done).with(s_idx, true) }
     }
 
     if (!top.post) {
-        const s1 = copy(st.stack).push({
-            is_stmt: true,
-            index: s_idx,
-            post: true
-        }).value
+        const s1 = copy(st.stack).push({ is_stmt: true, index: s_idx, post: true }).value
 
         if (stmt.kind == StatementKind.Branch) {
-            const s2 = s1.push({
-                is_stmt: false,
-                index: stmt.second,
-                post: false
-            }).value
+            const s2 = s1.push({ is_stmt: false, index: stmt.second, post: false }).value
 
             const s3 = match {
                 stmt.third.is_not_zero => s2.push({
@@ -227,16 +179,10 @@ function stepStmt(st: FlowState, blocks: Tree, top: DfsNode): FlowState {
                 _ => s2
             }
 
-            return {
-                ...st,
-                stack: s3
-            }
+            return { ...st, stack: s3 }
         }
 
-        const sw_stack = loop({
-            pos: 0,
-            s: s1
-        }, {
+        const sw_stack = loop({ pos: 0, s: s1 }, {
             while: it => it.pos < stmt.count,
             next: it => {
                 const ci: u64 = blocks.extra_data[stmt.head + it.pos]
@@ -251,10 +197,7 @@ function stepStmt(st: FlowState, blocks: Tree, top: DfsNode): FlowState {
             return: it => it.s
         })
 
-        return {
-            ...st,
-            stack: sw_stack
-        }
+        return { ...st, stack: sw_stack }
     }
 
     if (stmt.kind == StatementKind.Branch) {
@@ -320,10 +263,7 @@ function stepStmt(st: FlowState, blocks: Tree, top: DfsNode): FlowState {
 function initBoolArray(len: u64): bool[] {
     const empty: bool[] = []
 
-    return loop({
-        pos: 0,
-        arr: empty
-    }, {
+    return loop({ pos: 0, arr: empty }, {
         while: cur => cur.pos < len,
         next: cur => {
             cur.arr = cur.arr.push(false).value

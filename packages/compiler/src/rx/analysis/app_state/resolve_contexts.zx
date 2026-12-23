@@ -19,21 +19,14 @@ export type Input = {
     state: State
 }
 
-export type Output = {
-    state: State,
-    contexts: PreparedContext[]
-}
+export type Output = { state: State, contexts: PreparedContext[] }
 
 export default function (in: Input): Output {
     const { owner, source, parsed, slices, raw_selectors, raw_actions } = in
 
     const empty_contexts: PreparedContext[] = []
 
-    return loop({
-        state: copy(in.state),
-        pos: 0,
-        contexts: empty_contexts
-    }, {
+    return loop({ state: copy(in.state), pos: 0, contexts: empty_contexts }, {
         while: cur =>
             cur.pos < parsed.contexts.length && cur.state.diagnostic.message.is_empty,
         next: cur => {
@@ -42,10 +35,7 @@ export default function (in: Input): Output {
 
             const export_name: string? = match {
                 c.export_name.is_null => no_name,
-                _ => text({
-                    source,
-                    span: c.export_name
-                }).text
+                _ => text({ source, span: c.export_name }).text
             }
 
             const name = export_name ?? "default"
@@ -75,13 +65,15 @@ export default function (in: Input): Output {
                 cur.state = resolved
 
                 if (resolved.diagnostic.message.is_empty) {
-                    if (containsCapability({
-                        tables: {
-                            base: resolved.context.base,
-                            delta: resolved.delta
-                        },
-                        id: resolved.result
-                    }).has_capability) {
+                    if (
+                        containsCapability({
+                            tables: {
+                                base: resolved.context.base,
+                                delta: resolved.delta
+                            },
+                            id: resolved.result
+                        }).has_capability
+                    ) {
                         cur.state = {
                             ...resolved,
                             diagnostic: {
@@ -111,10 +103,7 @@ export default function (in: Input): Output {
 
             cur.pos += 1
         },
-        return: cur => ({
-            state: cur.state,
-            contexts: cur.contexts
-        })
+        return: cur => ({ state: cur.state, contexts: cur.contexts })
     })
 }
 
@@ -163,27 +152,18 @@ function hasCollision(req: {
         return true
     }
 
-    return parsed.adapter_selectors.some(asel =>
-        text({ source, span: asel.export_name }).text == name
+    return parsed.adapter_selectors.some(
+        asel =>
+            text({ source, span: asel.export_name }).text == name
     )
 }
 
 function resolveNode(state: State, node_index: u64): State {
     const entry = frame({
         operation: Operation.Node,
-        name: {
-            text: "",
-            start: 0,
-            end: 0
-        },
-        reference: {
-            enumeration: false,
-            index: node_index
-        }
+        name: { text: "", start: 0, end: 0 },
+        reference: { enumeration: false, index: node_index }
     })
 
-    return run({
-        ...state,
-        frames: copy(state.frames).push(entry).value
-    })
+    return run({ ...state, frames: copy(state.frames).push(entry).value })
 }

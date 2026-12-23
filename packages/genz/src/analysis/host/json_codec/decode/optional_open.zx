@@ -7,10 +7,7 @@ import { advancePos, childType, expectEof, fresh, matchLiteral, skipWs } from ".
 import type { Scope } from "@/ast/statements/builder"
 import type { State } from "./model"
 
-export type Input = {
-    state: State,
-    type_expr: u32
-}
+export type Input = { state: State, type_expr: u32 }
 
 export type SavedScope = Scope.Omit("state")
 
@@ -28,19 +25,13 @@ export default function (in: Input): Output {
     const ws = skipWs(in.state)
     const eof_ok = expectEof(ws)
 
-    const n_res = fresh({
-        state: eof_ok,
-        prefix: var_prefix
-    })
+    const n_res = fresh({ state: eof_ok, prefix: var_prefix })
 
     const st0 = n_res.state
 
     const undef = undefinedValue(st0.context)
 
-    const res_id = identifier({
-        state: undef.state,
-        name: n_res.name
-    })
+    const res_id = identifier({ state: undef.state, name: n_res.name })
 
     const nil = nullValue(res_id.state)
 
@@ -50,10 +41,7 @@ export default function (in: Input): Output {
         literal: null_text
     })
 
-    const inner_t = childType({
-        state: is_null.state,
-        target: in.type_expr
-    })
+    const inner_t = childType({ state: is_null.state, target: in.type_expr })
 
     const b_res = binding({
         state: st0.statements,
@@ -66,11 +54,7 @@ export default function (in: Input): Output {
     const null_sc = open(b_res)
 
     const adv = advancePos({
-        state: {
-            ...st0,
-            context: inner_t.state,
-            statements: null_sc.state
-        },
+        state: { ...st0, context: inner_t.state, statements: null_sc.state },
         delta: 4
     })
 
@@ -83,10 +67,7 @@ export default function (in: Input): Output {
     const null_cl = close(set_null)
 
     return {
-        state: {
-            ...adv,
-            statements: null_cl.state
-        },
+        state: { ...adv, statements: null_cl.state },
         scope: {
             parent_tags: null_sc.parent_tags,
             parent_offsets: null_sc.parent_offsets

@@ -5,10 +5,7 @@ import { Phase, Action } from "./model"
 
 import type { Work } from "./model"
 
-export type Input = {
-    work: Work,
-    action: Action
-}
+export type Input = { work: Work, action: Action }
 
 export type Output = Work
 
@@ -40,23 +37,16 @@ export default function (in: Input): Output {
             expected: result.expected,
             phase: Phase.Evaluate,
             frames.actions: work.frames.actions.push(action).value,
-            frames.binaries: work.frames.binaries.with(position, {
-                ...frame,
-                left: result.left,
-                mark: before
-            })
+            frames.binaries: work.frames.binaries.with(
+                position,
+                { ...frame, left: result.left, mark: before }
+            )
         }
     }
 
-    const facts = restore({
-        facts: work.state.local.refinement.facts,
-        mark: frame.mark
-    })
+    const facts = restore({ facts: work.state.local.refinement.facts, mark: frame.mark })
 
-    const state = {
-        ...work.state,
-        local.refinement.facts: facts
-    }
+    const state = { ...work.state, local.refinement.facts: facts }
 
     const result = finish({
         state: state,

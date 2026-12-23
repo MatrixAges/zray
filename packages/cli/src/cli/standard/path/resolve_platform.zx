@@ -27,10 +27,7 @@ export default function (in: Input): Output {
         })
 
         if (examined < paths.length) {
-            return loop({
-                index: 0,
-                root: ""
-            }, {
+            return loop({ index: 0, root: "" }, {
                 while: state => state.index < paths.length,
                 next: state => {
                     state.root = windowsPath({
@@ -44,18 +41,12 @@ export default function (in: Input): Output {
         }
     }
 
-    const { root, parts, count } = select([
-        paths,
-        windows
-    ])
+    const { root, parts, count } = select([paths, windows])
 
     const absolute = root.kind != Kind.Relative && root.kind != Kind.DriveRelative
     const empty: string[] = []
 
-    const components = loop({
-        count,
-        items: empty
-    }, {
+    const components = loop({ count, items: empty }, {
         while: state => state.count.is_positive,
         next: state => {
             state.count -= 1
@@ -91,11 +82,7 @@ export default function (in: Input): Output {
 
     const prefix = match {
         root.needs_separator => root.prefix,
-        _ => slice([
-            root.prefix,
-            0,
-            root.prefix.length - 1
-        ])
+        _ => slice([root.prefix, 0, root.prefix.length - 1])
     }
 
     return strings.join(delimiter, components.splice(0, 0, [prefix]).value)

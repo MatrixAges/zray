@@ -15,22 +15,14 @@ export type Input = {
     id: u64
 }
 
-export type Output = {
-    eligible: bool,
-    matched: bool,
-    slot: u64
-}
+export type Output = { eligible: bool, matched: bool, slot: u64 }
 
 export default function (in: Input): Output {
     const { exprs, start, symbol, is_tuple, arg_first, arg_count, id } = in
 
     const kind = exprs.kinds[id]
 
-    const fail: Output = {
-        eligible: false,
-        matched: false,
-        slot: 0
-    }
+    const fail: Output = { eligible: false, matched: false, slot: 0 }
 
     if (kind == ExpressionKind.Task) {
         const cap_first: u64 = exprs.lhs[id] + 1
@@ -80,21 +72,14 @@ export default function (in: Input): Output {
             })
 
             if (slot < arg_count) {
-                return {
-                    eligible: true,
-                    matched: true,
-                    slot
-                }
+                return { eligible: true, matched: true, slot }
             }
 
             return fail
         }
     }
 
-    const nested = children({
-        table: exprs,
-        id
-    })
+    const nested = children({ table: exprs, id })
 
     const children_ok = loop({
         exprs,
@@ -124,9 +109,5 @@ export default function (in: Input): Output {
         return: state => state.ok
     })
 
-    return {
-        eligible: children_ok,
-        matched: false,
-        slot: 0
-    }
+    return { eligible: children_ok, matched: false, slot: 0 }
 }

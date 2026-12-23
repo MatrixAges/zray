@@ -6,10 +6,7 @@ import { isCapability } from "../../capability"
 
 import type { Tables } from "core/type_table/model"
 
-export type Input = {
-    tables: Tables,
-    type_id: u32
-}
+export type Input = { tables: Tables, type_id: u32 }
 
 export type Output = bool
 
@@ -22,20 +19,14 @@ export default function (in: Input): Output {
     }, {
         while: current => !current.done,
         next: current => {
-            const value = row({
-                tables: current.tables,
-                id: current.id
-            })
+            const value = row({ tables: current.tables, id: current.id })
 
             if (value.kind == Kind.Optional) {
                 current.id = value.first
             } else {
                 const enum_ok =
                     value.kind == Kind.Enumeration &&
-                    !isCapability({
-                        tables: current.tables,
-                        id: current.id
-                    })
+                    !isCapability({ tables: current.tables, id: current.id })
 
                 const byte_list =
                     value.kind == Kind.List && value.first == scalar_u8

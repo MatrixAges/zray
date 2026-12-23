@@ -10,10 +10,7 @@ export type Input = {
     pending_groups: u64[]
 }
 
-export type Output = {
-    group_has_call: bool[],
-    pending_groups: u64[]
-}
+export type Output = { group_has_call: bool[], pending_groups: u64[] }
 
 export default function (in: Input): Output {
     const raw = in.source.bytes
@@ -36,11 +33,7 @@ export default function (in: Input): Output {
 
                 if (next_b == 40 || next_b == 44) {
                     const start = pos > 256 ? pos - 256 : zero
-                    const rel_quote = lastQuoteInRange({
-                        raw,
-                        start,
-                        end: pos
-                    })
+                    const rel_quote = lastQuoteInRange({ raw, start, end: pos })
 
                     if (rel_quote.is_not_null) {
                         const name_start = rel_quote + 1
@@ -51,11 +44,7 @@ export default function (in: Input): Output {
                             pos >= name_start + 4 &&
                                 bytes.startsWithText(raw, pos - 4, ".zig") =>
                                 in.name_to_group.get(
-                                    encoding.sliceBytes(
-                                        in.source,
-                                        name_start,
-                                        pos - 4
-                                    )
+                                    encoding.sliceBytes(in.source, name_start, pos - 4)
                                 ),
                             _ => none
                         }

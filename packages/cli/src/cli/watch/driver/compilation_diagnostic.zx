@@ -1,10 +1,6 @@
 import diagnostic from "../rx/checking/diagnostic"
 
-export type Input = {
-    path: string,
-    diagnostic: string,
-    failure?: string
-}
+export type Input = { path: string, diagnostic: string, failure?: string }
 
 export type Output = string
 
@@ -15,10 +11,7 @@ export default function (in: Input): Output {
         return in.diagnostic
     }
 
-    const rendered = diagnostic({
-        path,
-        message: failure
-    })
+    const rendered = diagnostic({ path, message: failure })
 
     return `${in.diagnostic}${rendered}`
 }

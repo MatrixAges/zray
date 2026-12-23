@@ -52,19 +52,14 @@ export default function (in: Input): Output {
     }
 
     return encoding.trustValidatedUtf8Slice(
-        normalizeBytes(
-            {
-                windows,
-                bytes: combined.slice(start, combined.length)
-            }
-        )
+        normalizeBytes({ windows, bytes: combined.slice(start, combined.length) })
     )
 }
 
-function measureCombined(paths: string[], windows: bool): {
-    total: u64,
-    allow_unc: bool
-} {
+function measureCombined(
+    paths: string[],
+    windows: bool
+): { total: u64, allow_unc: bool } {
     return loop({ index: 0, total: 0, allow_unc: false }, {
         while: s => s.index < paths.length,
         next: s => {

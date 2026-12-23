@@ -14,16 +14,9 @@ import {
 import type { Diagnostic } from "@/zx/frontend/lexer"
 import type { Source } from "../request"
 
-export type Input = {
-    source: Source,
-    node: u64,
-    offset: u64
-}
+export type Input = { source: Source, node: u64, offset: u64 }
 
-export type Output = {
-    names: string[],
-    diagnostic: Diagnostic
-}
+export type Output = { names: string[], diagnostic: Diagnostic }
 
 export default function (in: Input): Output {
     const node = in.source.tree.nodes[in.node]
@@ -112,8 +105,5 @@ export default function (in: Input): Output {
         }
     })
 
-    return {
-        names: result.names,
-        diagnostic: result.diagnostic
-    }
+    return { names: result.names, diagnostic: result.diagnostic }
 }

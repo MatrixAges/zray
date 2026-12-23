@@ -9,10 +9,7 @@ export type Input = [Body?, PrivateFunction[]]
 
 export type Output = BoundaryItem[]
 
-export type Frame = {
-    block: u64,
-    index: u64
-}
+export type Frame = { block: u64, index: u64 }
 
 export default function (in: Input): Output {
     const [body, privates] = in
@@ -34,10 +31,7 @@ export default function (in: Input): Output {
 
     const base_frames: Frame[] = []
 
-    const with_extras = loop({
-        idx: privates.length,
-        frames: base_frames
-    }, {
+    const with_extras = loop({ idx: privates.length, frames: base_frames }, {
         while: state => state.idx.is_not_zero,
         next: state => {
             state.idx -= 1
@@ -50,17 +44,11 @@ export default function (in: Input): Output {
     })
 
     const initial: Frame[] = match {
-        root.is_not_null => with_extras.push({
-            block: root,
-            index: 0
-        }).value,
+        root.is_not_null => with_extras.push({ block: root, index: 0 }).value,
         _ => with_extras
     }
 
-    return loop({
-        frames: initial,
-        boundaries: empty
-    }, {
+    return loop({ frames: initial, boundaries: empty }, {
         while: state => state.frames.is_not_empty,
         next: state => {
             const popped = state.frames.pop()

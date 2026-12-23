@@ -6,9 +6,7 @@ import token from "./token"
 
 import type { Clause, Span } from "../model"
 
-export type Input = Clause & {
-    first: Span
-}
+export type Input = Clause & { first: Span }
 
 export type Output = bool?
 
@@ -26,21 +24,10 @@ export default function (in: Input): Output {
     }, {
         while: s => s.valid && s.start < s.stop,
         next: s => {
-            const op = prefix({
-                text,
-                start: s.start,
-                end: s.stop
-            })
+            const op = prefix({ text, start: s.start, end: s.stop })
             const operand = match {
-                op.operand != s.stop => {
-                    start: op.operand,
-                    end: s.stop
-                },
-                _ => token({
-                    text,
-                    start: s.stop,
-                    end
-                })
+                op.operand != s.stop => { start: op.operand, end: s.stop },
+                _ => token({ text, start: s.stop, end })
             }
             const bound = partial({
                 text,
@@ -48,19 +35,9 @@ export default function (in: Input): Output {
                 limit,
                 release: false
             })
-            const input = {
-                ...request,
-                bound
-            }
-            const result = compare({
-                ...input,
-                operator: op.operator
-            })
-            const next = token({
-                text,
-                start: operand.end,
-                end
-            })
+            const input = { ...request, bound }
+            const result = compare({ ...input, operator: op.operator })
+            const next = token({ text, start: operand.end, end })
 
             s.valid = result.is_not_null
             s.matched = s.matched && (result.or_false)

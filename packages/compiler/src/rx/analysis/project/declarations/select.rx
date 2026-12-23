@@ -7,10 +7,7 @@
     <If on={$in.cursor.stores.is_not_null}>
         <Call
             fn="store_request"
-            in={[
-                $in,
-                $in.cursor.stores
-            ]}
+            in={[$in, $in.cursor.stores]}
         />
 
         <Call module="../../store/references/prepare" />
@@ -58,10 +55,7 @@
                         <Return
                             value={{
                                 namespaces: $ctx.prepare.binding.index,
-                                entry: {
-                                    ...$in.hit,
-                                    bindings: $ctx.objects.rows
-                                }
+                                entry: { ...$in.hit, bindings: $ctx.objects.rows }
                             }}
                         />
                     </Else>
@@ -73,10 +67,7 @@
             <If on={$in.cursor.signatures.is_not_null}>
                 <Call
                     fn="signature_request"
-                    in={[
-                        $in,
-                        $in.cursor.signatures
-                    ]}
+                    in={[$in, $in.cursor.signatures]}
                 />
 
                 <Call module="../type_imports/select" />
@@ -113,18 +104,13 @@
                             <Return
                                 value={{
                                     namespaces: $in.namespaces,
-                                    entry: {
-                                        ...$in.hit,
-                                        imports: $ctx.publish
-                                    }
+                                    entry: { ...$in.hit, imports: $ctx.publish }
                                 }}
                             />
 
                             <Else>
                                 <Return
-                                    value={{
-                                        namespaces: $in.namespaces
-                                    }}
+                                    value={{ namespaces: $in.namespaces }}
                                 />
                             </Else>
                         </If>
@@ -136,18 +122,13 @@
                         <Return
                             value={{
                                 namespaces: $in.namespaces,
-                                entry: {
-                                    ...$in.hit,
-                                    bindings: null
-                                }
+                                entry: { ...$in.hit, bindings: null }
                             }}
                         />
 
                         <Else>
                             <Return
-                                value={{
-                                    namespaces: $in.namespaces
-                                }}
+                                value={{ namespaces: $in.namespaces }}
                             />
                         </Else>
                     </If>

@@ -19,10 +19,7 @@ export type Work = State.Pick(
 
 export type Output = Work
 
-export type Input = {
-    state: Work,
-    offset: u32
-}
+export type Input = { state: Work, offset: u32 }
 
 export default function (in: Input): Output {
     const syms = in.state.symbols
@@ -145,12 +142,5 @@ function sliceVec(context: Context, syms: Symbols, offset: u32): ContextNode {
         len: syms.sixteen
     })
 
-    return builtin({
-        state: ch.state,
-        name: Fn.As,
-        arguments: [
-            syms.vec16_id,
-            ch.id
-        ]
-    })
+    return builtin({ state: ch.state, name: Fn.As, arguments: [syms.vec16_id, ch.id] })
 }

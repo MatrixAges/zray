@@ -32,9 +32,7 @@ export default function (in: Input): Output {
             const discarded = end == start + 1 && in.source[start] == ascii_underscore
 
             if (discarded) {
-                return {
-                    work: in.work
-                }
+                return { work: in.work }
             }
 
             return {
@@ -48,26 +46,19 @@ export default function (in: Input): Output {
         }
 
         if (node.kind == PatternKind.Hole) {
-            return {
-                work: in.work
-            }
+            return { work: in.work }
         }
     }
 
     const count = pattern ? body.blocks.names[row].count : body.blocks.blocks[row].count
 
     if (count.is_zero) {
-        return {
-            work: in.work
-        }
+        return { work: in.work }
     }
 
     const first = pattern ? body.blocks.names[row].head : body.blocks.blocks[row].head
 
-    const work = loop({
-        remaining: count,
-        work: in.work
-    }, {
+    const work = loop({ remaining: count, work: in.work }, {
         while: state => state.remaining.is_not_zero,
         next: state => {
             state.remaining -= 1
@@ -83,7 +74,5 @@ export default function (in: Input): Output {
         return: state => state.work
     })
 
-    return {
-        work
-    }
+    return { work }
 }

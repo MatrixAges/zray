@@ -29,11 +29,7 @@ import validAlignLabel from "./valid_align_label"
 
 import type { Table } from "./model"
 
-export type Input = {
-    table: Table,
-    count: u64,
-    validate: bool
-}
+export type Input = { table: Table, count: u64, validate: bool }
 
 export type Output = {
     children: u64,
@@ -82,10 +78,7 @@ export default function (in: Input): Output {
 
                 const object_label = code == kind_object &&
                     !label.is_empty &&
-                    validAlignLabel({
-                        label: label.bytes,
-                        field_count: length
-                    })
+                    validAlignLabel({ label: label.bytes, field_count: length })
 
                 state.valid = nominal || label.is_empty || object_label
 

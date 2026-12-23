@@ -27,18 +27,12 @@ export default function (in: Input): Output {
     const called = invoke({
         state: in.state,
         path: [in.tuple ? length_name : kind_name],
-        arguments: [
-            in.env,
-            in.value
-        ],
+        arguments: [in.env, in.value],
         fallible: true
     })
 
     const expected = match in.tuple {
-        true => integer({
-            state: called.state.ast.context,
-            value: in.count
-        }),
+        true => integer({ state: called.state.ast.context, value: in.count }),
         _ => text({
             state: called.state.ast.context,
             kind: K.EnumLiteral,
@@ -54,10 +48,7 @@ export default function (in: Input): Output {
     })
 
     return guard({
-        state: {
-            ...called.state,
-            ast.context: condition.state
-        },
+        state: { ...called.state, ast.context: condition.state },
         condition: condition.id,
         error: in.tuple ? invalid_tuple : expected_object
     })

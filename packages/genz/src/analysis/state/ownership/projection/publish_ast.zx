@@ -27,10 +27,7 @@ export default function (in: Input): Output {
 
     requireAllocation(result.valid)
 
-    const after_segments = loop({
-        emit: state,
-        index: 0
-    }, {
+    const after_segments = loop({ emit: state, index: 0 }, {
         while: current => current.index < result.segments.length,
         next: current => {
             const segment = result.segments[current.index]
@@ -82,10 +79,7 @@ export default function (in: Input): Output {
         declaration.is_not_null => emitPublish({
             state: after_storage,
             publication: {
-                field: {
-                    source: declaration.parameters,
-                    borrow_text: true
-                },
+                field: { source: declaration.parameters, borrow_text: true },
                 declaration: {
                     functions: declaration.columns,
                     parameter_base: after_storage.log.field_count
@@ -117,12 +111,7 @@ export default function (in: Input): Output {
 
     const final_state = emitPublish({
         state: body_res.state,
-        publication: {
-            effects: effects([
-                result.serial,
-                false
-            ])
-        }
+        publication: { effects: effects([result.serial, false]) }
     }).state
 
     return {
@@ -158,8 +147,5 @@ function emitSpan(req: {
 
     const start_u64: u64 = start
 
-    return {
-        state: next_state,
-        span: start_u64 * word_radix + count
-    }
+    return { state: next_state, span: start_u64 * word_radix + count }
 }

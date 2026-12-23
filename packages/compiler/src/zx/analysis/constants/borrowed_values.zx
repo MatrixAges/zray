@@ -32,18 +32,11 @@ export default function (in: Input): Output {
     const names: string[] = []
     const values: Literal[] = []
 
-    return loop({
-        row: 0,
-        names,
-        values
-    }, {
+    return loop({ row: 0, names, values }, {
         while: current => current.row < in.count,
         next: current => {
             const row = current.row
-            const type_id = readU32({
-                ...in.types,
-                row
-            })
+            const type_id = readU32({ ...in.types, row })
             const name = (memory.readTextColumn(in.names, row, false).or_empty)
             const literal = decodeLiteral(in.values, row, type_id)
 
@@ -51,10 +44,7 @@ export default function (in: Input): Output {
             current.values = current.values.push(literal).value
             current.row += 1
         },
-        return: current => ({
-            names: current.names,
-            values: current.values
-        })
+        return: current => ({ names: current.names, values: current.values })
     })
 }
 
@@ -63,15 +53,9 @@ function decodeLiteral(source: ReadColumn, row: u64, type_id: u32): Literal {
     const empty_items: ScalarLiteral[] = []
 
     if (tag == scalar_list) {
-        const item_col = borrowScalarList({
-            source,
-            row
-        })
+        const item_col = borrowScalarList({ source, row })
 
-        const items = loop({
-            index: 0,
-            list: empty_items
-        }, {
+        const items = loop({ index: 0, list: empty_items }, {
             while: s => s.index < item_col.count,
             next: s => {
                 s.list = s.list.push(decodeScalar(item_col, s.index)).value
@@ -136,10 +120,7 @@ function decodeScalar(source: ReadColumn, row: u64): ScalarLiteral {
             tag == scalar_string =>
                 (
                     readBorrowedRowText(
-                        memory.borrowScalarPayload(
-                            source,
-                            row
-                        ),
+                        memory.borrowScalarPayload(source, row),
                         0,
                         false
                     ).or_empty

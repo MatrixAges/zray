@@ -30,10 +30,7 @@ export default function (in: Input): Output {
 
     const { state, ids } = prog
 
-    const np_fn = identifier({
-        state: state.context,
-        name: "needsPromotion"
-    })
+    const np_fn = identifier({ state: state.context, name: "needsPromotion" })
 
     const np_t = call({
         state: np_fn.state,
@@ -42,16 +39,9 @@ export default function (in: Input): Output {
         fallible: false
     })
 
-    const not_np_t = unary({
-        state: np_t.state,
-        operator: UOp.Not,
-        operand: np_t.id
-    })
+    const not_np_t = unary({ state: np_t.state, operator: UOp.Not, operand: np_t.id })
 
-    const ct_not_np = comptime({
-        state: not_np_t.state,
-        value: not_np_t.id
-    })
+    const ct_not_np = comptime({ state: not_np_t.state, value: not_np_t.id })
 
     const ti = builtin({
         state: ct_not_np.state,
@@ -72,32 +62,15 @@ export default function (in: Input): Output {
         right: lit_ptr.id
     })
 
-    const ct_ptr = comptime({
-        state: eq_ptr.state,
-        value: eq_ptr.id
-    })
+    const ct_ptr = comptime({ state: eq_ptr.state, value: eq_ptr.id })
 
-    const ti_ptr = field({
-        state: ct_ptr.state,
-        target: ti.id,
-        name: "pointer"
-    })
+    const ti_ptr = field({ state: ct_ptr.state, target: ti.id, name: "pointer" })
 
-    const ct_ti_ptr = comptime({
-        state: ti_ptr.state,
-        value: ti_ptr.id
-    })
+    const ct_ti_ptr = comptime({ state: ti_ptr.state, value: ti_ptr.id })
 
-    const info_id = identifier({
-        state: ct_ti_ptr.state,
-        name: "info"
-    })
+    const info_id = identifier({ state: ct_ti_ptr.state, name: "info" })
 
-    const info_size = field({
-        state: info_id.state,
-        target: info_id.id,
-        name: "size"
-    })
+    const info_size = field({ state: info_id.state, target: info_id.id, name: "size" })
 
     const info_child = field({
         state: info_size.state,
@@ -112,10 +85,7 @@ export default function (in: Input): Output {
         right: lit_slice.id
     })
 
-    const ct_slice = comptime({
-        state: is_slice.state,
-        value: is_slice.id
-    })
+    const ct_slice = comptime({ state: is_slice.state, value: is_slice.id })
 
     const is_one = binary({
         state: ct_slice.state,
@@ -124,15 +94,9 @@ export default function (in: Input): Output {
         right: lit_one.id
     })
 
-    const ct_one = comptime({
-        state: is_one.state,
-        value: is_one.id
-    })
+    const ct_one = comptime({ state: is_one.state, value: is_one.id })
 
-    const ps_fn = identifier({
-        state: ct_one.state,
-        name: "promoteSlice"
-    })
+    const ps_fn = identifier({ state: ct_one.state, name: "promoteSlice" })
 
     const call_ps = call({
         state: ps_fn.state,
@@ -151,25 +115,15 @@ export default function (in: Input): Output {
         fallible: false
     })
 
-    const ac_fn = identifier({
-        state: call_ps.state,
-        name: "arenaContains"
-    })
-
-    const promote_fn = identifier({
-        state: ac_fn.state,
-        name: "promote"
-    })
+    const ac_fn = identifier({ state: call_ps.state, name: "arenaContains" })
+    const promote_fn = identifier({ state: ac_fn.state, name: "promote" })
 
     const s0_scope = open(state.statements)
 
     const s0 = branch({
         scope: {
             ...s0_scope,
-            state: result({
-                state: s0_scope.state,
-                value: ids.val_id
-            })
+            state: result({ state: s0_scope.state, value: ids.val_id })
         },
         condition: ct_not_np.id
     })
@@ -189,20 +143,13 @@ export default function (in: Input): Output {
     const p_b1 = branch({
         scope: {
             ...p_sl_scope,
-            state: result({
-                state: p_sl_scope.state,
-                value: call_ps.id
-            })
+            state: result({ state: p_sl_scope.state, value: call_ps.id })
         },
         condition: ct_slice.id
     })
 
     const after_one = promotePtrOne({
-        state: {
-            ...state,
-            context: promote_fn.state,
-            statements: p_b1
-        },
+        state: { ...state, context: promote_fn.state, statements: p_b1 },
         base: ids,
         info_child: info_child.id,
         ct_one: ct_one.id,
@@ -210,24 +157,12 @@ export default function (in: Input): Output {
         promote_fn: promote_fn.id
     })
 
-    const p_b3 = result({
-        state: after_one.statements,
-        value: ids.val_id
-    })
+    const p_b3 = result({ state: after_one.statements, value: ids.val_id })
 
-    const s1 = branch({
-        scope: {
-            ...ptr_scope,
-            state: p_b3
-        },
-        condition: ct_ptr.id
-    })
+    const s1 = branch({ scope: { ...ptr_scope, state: p_b3 }, condition: ct_ptr.id })
 
     const after_arr = promoteOptArray({
-        state: {
-            ...after_one,
-            statements: s1
-        },
+        state: { ...after_one, statements: s1 },
         base: ids,
         ti: ti.id,
         info_id: info_id.id,
@@ -253,15 +188,9 @@ export default function (in: Input): Output {
         right: lit_uni.id
     })
 
-    const ct_uni = comptime({
-        state: eq_uni.state,
-        value: eq_uni.id
-    })
+    const ct_uni = comptime({ state: eq_uni.state, value: eq_uni.id })
 
-    const puf_fn = identifier({
-        state: ct_uni.state,
-        name: "promoteUnionField"
-    })
+    const puf_fn = identifier({ state: ct_uni.state, name: "promoteUnionField" })
 
     const call_puf = call({
         state: puf_fn.state,
@@ -285,25 +214,15 @@ export default function (in: Input): Output {
     const s5 = branch({
         scope: {
             ...uni_scope,
-            state: result({
-                state: uni_scope.state,
-                value: call_puf.id
-            })
+            state: result({ state: uni_scope.state, value: call_puf.id })
         },
         condition: ct_uni.id
     })
 
-    const done = result({
-        state: s5,
-        value: ids.val_id
-    })
+    const done = result({ state: s5, value: ids.val_id })
 
     return addFunction({
-        state: {
-            ...after_str,
-            context: call_puf.state,
-            statements: done
-        },
+        state: { ...after_str, context: call_puf.state, statements: done },
         name: "promote",
         names: [
             "T",
@@ -341,13 +260,6 @@ export default function (in: Input): Output {
     })
 }
 
-function enumLit(state: Context, value: string): {
-    state: Context,
-    id: u32
-} {
-    return text({
-        state,
-        kind: K.EnumLiteral,
-        value: value.bytes
-    })
+function enumLit(state: Context, value: string): { state: Context, id: u32 } {
+    return text({ state, kind: K.EnumLiteral, value: value.bytes })
 }

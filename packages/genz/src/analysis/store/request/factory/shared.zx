@@ -9,11 +9,7 @@ import { child_allocator_name } from "../../regions/const"
 import type { State as Input, State as Output } from "../model"
 
 export default function (in: Input): Output {
-    const arena = field({
-        state: in.context,
-        target: in.self,
-        name: arena_name.bytes
-    })
+    const arena = field({ state: in.context, target: in.self, name: arena_name.bytes })
 
     const child = field({
         state: arena.state,
@@ -28,29 +24,16 @@ export default function (in: Input): Output {
         arguments: [child.id]
     })
 
-    const names = [
-        parent_name.bytes,
-        arena_name.bytes
-    ]
+    const names = [parent_name.bytes, arena_name.bytes]
 
     return {
         ...in,
         context: initialized.state,
-        initial: fields({
-            table: in.initial,
-            names,
-            values: [
-                in.self,
-                initialized.id
-            ]
-        }),
+        initial: fields({ table: in.initial, names, values: [in.self, initialized.id] }),
         members: fields({
             table: in.members,
             names,
-            values: [
-                in.parent_pointer,
-                in.arena_type
-            ]
+            values: [in.parent_pointer, in.arena_type]
         })
     }
 }

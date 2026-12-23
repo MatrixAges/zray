@@ -15,10 +15,7 @@ import returnType from "./return_type"
 
 import type { Patched, Readable as Output } from "./model"
 
-export type Input = {
-    changes: Patched,
-    prepared: bool
-}
+export type Input = { changes: Patched, prepared: bool }
 
 export default function (in: Input): Output {
     const { changes, prepared } = in
@@ -26,16 +23,9 @@ export default function (in: Input): Output {
     const initial = changes.readable.state
     const name = prepared ? prepared_method : commit_name
 
-    const self = identifier({
-        state: initial.context,
-        name: self_name.bytes
-    })
+    const self = identifier({ state: initial.context, name: self_name.bytes })
 
-    const parent = field({
-        state: self.state,
-        target: self.id,
-        name: parent_name.bytes
-    })
+    const parent = field({ state: self.state, target: self.id, name: parent_name.bytes })
 
     const callee = field({
         state: parent.state,
@@ -43,20 +33,14 @@ export default function (in: Input): Output {
         name: commit_name.bytes
     })
 
-    const edit = identifier({
-        state: callee.state,
-        name: prepared_name.bytes
-    })
+    const edit = identifier({ state: callee.state, name: prepared_name.bytes })
 
     const invoke = match {
         prepared => invokeZx({
             state: edit.state,
             target: parent.id,
             method: prepared_method,
-            arguments: [
-                changes.patch,
-                edit.id
-            ],
+            arguments: [changes.patch, edit.id],
             fallible: true
         }),
         _ => call({
@@ -69,17 +53,11 @@ export default function (in: Input): Output {
 
     const forwarded = match {
         !prepared => invoke,
-        _ => forwardPrepared([
-            invoke,
-            parent.id
-        ])
+        _ => forwardPrepared([invoke, parent.id])
     }
 
     const args = parameters({
-        state: {
-            ...initial,
-            context: forwarded.state
-        },
+        state: { ...initial, context: forwarded.state },
         name: changes_name.bytes,
         comptime_parameter: false,
         self_any: prepared
@@ -110,10 +88,7 @@ export default function (in: Input): Output {
             type_node.state.context.statements.tags.length
     )
 
-    const context = result({
-        state: type_node.state.context,
-        value: forwarded.id
-    })
+    const context = result({ state: type_node.state.context, value: forwarded.id })
 
     const declared = declaration({
         table: type_node.state.declarations,
@@ -139,10 +114,7 @@ export default function (in: Input): Output {
         ...changes.readable,
         state: {
             ...type_node.state,
-            context: {
-                ...context,
-                valid: context.valid && declared.valid
-            },
+            context: { ...context, valid: context.valid && declared.valid },
             declarations: declared.table
         }
     }

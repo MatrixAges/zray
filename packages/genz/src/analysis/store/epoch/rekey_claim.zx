@@ -22,45 +22,15 @@ import rekeyLoops from "./rekey_loops"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const any_t = primitive({
-        state: in.context,
-        value: P.Anytype
-    })
+    const any_t = primitive({ state: in.context, value: P.Anytype })
+    const usize_t = primitive({ state: any_t.state, value: P.Usize })
+    const bool_t = primitive({ state: usize_t.state, value: P.Bool })
 
-    const usize_t = primitive({
-        state: any_t.state,
-        value: P.Usize
-    })
-
-    const bool_t = primitive({
-        state: usize_t.state,
-        value: P.Bool
-    })
-
-    const zero = integer({
-        state: bool_t.state,
-        value: 0
-    })
-
-    const one = integer({
-        state: zero.state,
-        value: 1
-    })
-
-    const two = integer({
-        state: one.state,
-        value: 2
-    })
-
-    const three = integer({
-        state: two.state,
-        value: 3
-    })
-
-    const limit = integer({
-        state: three.state,
-        value: 64
-    })
+    const zero = integer({ state: bool_t.state, value: 0 })
+    const one = integer({ state: zero.state, value: 1 })
+    const two = integer({ state: one.state, value: 2 })
+    const three = integer({ state: two.state, value: 3 })
+    const limit = integer({ state: three.state, value: 64 })
 
     const entry_t = fixedArray({
         state: limit.state,
@@ -76,55 +46,16 @@ export default function (in: Input): Output {
 
     const nil = nullValue(array_t.state)
 
-    const claim_id = identifier({
-        state: nil.state,
-        name: "claim"
-    })
-
-    const prev_id = identifier({
-        state: claim_id.state,
-        name: "prev_slot"
-    })
-
-    const next_id = identifier({
-        state: prev_id.state,
-        name: "next_slot"
-    })
-
-    const reset_id = identifier({
-        state: next_id.state,
-        name: "reset_only"
-    })
-
-    const zx_claim_id = identifier({
-        state: reset_id.state,
-        name: "zx_claim"
-    })
-
-    const count_id = identifier({
-        state: zx_claim_id.state,
-        name: "count"
-    })
-
-    const ci_id = identifier({
-        state: count_id.state,
-        name: "ci"
-    })
-
-    const saved_id = identifier({
-        state: ci_id.state,
-        name: "saved"
-    })
-
-    const keys_id = identifier({
-        state: saved_id.state,
-        name: "keys"
-    })
-
-    const vals_id = identifier({
-        state: keys_id.state,
-        name: "vals"
-    })
+    const claim_id = identifier({ state: nil.state, name: "claim" })
+    const prev_id = identifier({ state: claim_id.state, name: "prev_slot" })
+    const next_id = identifier({ state: prev_id.state, name: "next_slot" })
+    const reset_id = identifier({ state: next_id.state, name: "reset_only" })
+    const zx_claim_id = identifier({ state: reset_id.state, name: "zx_claim" })
+    const count_id = identifier({ state: zx_claim_id.state, name: "count" })
+    const ci_id = identifier({ state: count_id.state, name: "ci" })
+    const saved_id = identifier({ state: ci_id.state, name: "saved" })
+    const keys_id = identifier({ state: saved_id.state, name: "keys" })
+    const vals_id = identifier({ state: keys_id.state, name: "vals" })
 
     const claim_t = builtin({
         state: vals_id.state,
@@ -218,18 +149,11 @@ export default function (in: Input): Output {
     const rst_s = open(opt_s.state)
 
     const rst_ret = result({
-        state: evaluate({
-            state: rst_s.state,
-            value: clear_call.id,
-            discard: false
-        })
+        state: evaluate({ state: rst_s.state, value: clear_call.id, discard: false })
     })
 
     const after_rst = branch({
-        scope: {
-            ...rst_s,
-            state: rst_ret
-        },
+        scope: { ...rst_s, state: rst_ret },
         condition: reset_id.id
     })
 
@@ -244,18 +168,11 @@ export default function (in: Input): Output {
     const clr_s = open(s_cnt)
 
     const clr_done = result({
-        state: evaluate({
-            state: clr_s.state,
-            value: clear_call.id,
-            discard: false
-        })
+        state: evaluate({ state: clr_s.state, value: clear_call.id, discard: false })
     })
 
     const after_clr = branch({
-        scope: {
-            ...clr_s,
-            state: clr_done
-        },
+        scope: { ...clr_s, state: clr_done },
         condition: c_clear.id
     })
 
@@ -281,27 +198,18 @@ export default function (in: Input): Output {
     })
 
     const after_cpy = branch({
-        scope: {
-            ...cpy_s,
-            state: loops_done.statements
-        },
+        scope: { ...cpy_s, state: loops_done.statements },
         condition: c_copy.id
     })
 
     const after_opt = branch({
-        scope: {
-            ...opt_s,
-            state: after_cpy
-        },
+        scope: { ...opt_s, state: after_cpy },
         condition: claim_id.id,
         capture: "zx_claim"
     })
 
     const after_ct = branch({
-        scope: {
-            ...ct_s,
-            state: after_opt
-        },
+        scope: { ...ct_s, state: after_opt },
         condition: ct_not_null.id
     })
 

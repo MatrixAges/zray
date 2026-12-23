@@ -4,11 +4,7 @@ import { default_member } from "./const"
 
 import type { Bindings } from "./model"
 
-export type Input = {
-    bindings: Bindings,
-    include_namespaced: bool,
-    name: string
-}
+export type Input = { bindings: Bindings, include_namespaced: bool, name: string }
 
 export type Output = u64?
 
@@ -17,10 +13,7 @@ export default function (in: Input): Output {
 
     const { bindings, include_namespaced } = in
 
-    return loop({
-        row: 0,
-        found: false
-    }, {
+    return loop({ row: 0, found: false }, {
         while: state => !state.found && state.row < bindings.count,
         next: state => {
             const visible =

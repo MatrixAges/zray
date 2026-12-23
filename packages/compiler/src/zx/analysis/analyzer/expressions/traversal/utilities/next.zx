@@ -17,10 +17,7 @@ export type Output = Work
 export default function (in: Input): Output {
     const frame = in.frames.imported[in.frames.imported.length - 1]
 
-    const binding = readBinding({
-        imports: in.imports,
-        index: frame.import_index
-    })
+    const binding = readBinding({ imports: in.imports, index: frame.import_index })
 
     const operation = interpret(binding.intrinsic)
 

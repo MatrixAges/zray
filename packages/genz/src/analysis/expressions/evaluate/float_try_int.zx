@@ -35,15 +35,9 @@ import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Node, State } from "@/ast/context"
 import type { Unary } from "./operator"
 
-export type Input = Unary.Omit("operand") & {
-    emit: EmitState,
-    value: u32
-}
+export type Input = Unary.Omit("operand") & { emit: EmitState, value: u32 }
 
-export type Output = {
-    emit: EmitState,
-    value: u32
-}
+export type Output = { emit: EmitState, value: u32 }
 
 export default function (in: Input): Output {
     const { emit } = in
@@ -51,38 +45,17 @@ export default function (in: Input): Output {
     const origin = emitOrigin(emit)
     const start = initialize(origin)
 
-    const label = fresh({
-        serial: start.serial,
-        prefix: "zx_ftoi_"
-    })
+    const label = fresh({ serial: start.serial, prefix: "zx_ftoi_" })
+    const val_name = fresh({ serial: label.serial, prefix: "zx_ftoi_v_" })
+    const trunc_name = fresh({ serial: val_name.serial, prefix: "zx_ftoi_t_" })
 
-    const val_name = fresh({
-        serial: label.serial,
-        prefix: "zx_ftoi_v_"
-    })
-
-    const trunc_name = fresh({
-        serial: val_name.serial,
-        prefix: "zx_ftoi_t_"
-    })
-
-    const ctx0: State = {
-        ...start,
-        serial: trunc_name.serial
-    }
+    const ctx0: State = { ...start, serial: trunc_name.serial }
 
     const stmt_start = ctx0.statements.tags.length
 
-    const bound_v = binding({
-        state: ctx0,
-        name: val_name.name,
-        value: in.value
-    })
+    const bound_v = binding({ state: ctx0, name: val_name.name, value: in.value })
 
-    const v_ref = identifier({
-        state: bound_v,
-        name: val_name.name
-    })
+    const v_ref = identifier({ state: bound_v, name: val_name.name })
 
     const trunc_call = builtin({
         state: v_ref.state,
@@ -96,10 +69,7 @@ export default function (in: Input): Output {
         value: trunc_call.id
     })
 
-    const t_ref = identifier({
-        state: bound_t,
-        name: trunc_name.name
-    })
+    const t_ref = identifier({ state: bound_t, name: trunc_name.name })
 
     const is_f32 = in.operand_type == scalar_f32
     const is_signed = in.inner_type == scalar_i32 || in.inner_type == scalar_i64
@@ -152,10 +122,7 @@ export default function (in: Input): Output {
         right: lt_hi.id
     })
 
-    const dst_ty = primitive({
-        state: in_range.state,
-        value: target_prim
-    })
+    const dst_ty = primitive({ state: in_range.state, value: target_prim })
 
     const int_trunc = builtin({
         state: dst_ty.state,
@@ -166,10 +133,7 @@ export default function (in: Input): Output {
     const converted = builtin({
         state: int_trunc.state,
         name: ExpressionsBuiltinName.As,
-        arguments: [
-            dst_ty.id,
-            int_trunc.id
-        ]
+        arguments: [dst_ty.id, int_trunc.id]
     })
 
     const none = nullValue(converted.state)
@@ -184,10 +148,7 @@ export default function (in: Input): Output {
     const cast = builtin({
         state: selected.state,
         name: ExpressionsBuiltinName.As,
-        arguments: [
-            in.type_expr,
-            selected.id
-        ]
+        arguments: [in.type_expr, selected.id]
     })
 
     const wrapped = block({
@@ -212,17 +173,11 @@ export default function (in: Input): Output {
                 variables: wrapped.state.variables,
                 ownership: AstPayloadOwnership.Owned
             },
-            effects: effects([
-                wrapped.state.serial,
-                false
-            ])
+            effects: effects([wrapped.state.serial, false])
         }
     })
 
-    return {
-        emit: published.state,
-        value: wrapped.id
-    }
+    return { emit: published.state, value: wrapped.id }
 }
 
 function floatBound(state: State, bits: u64, is_f32: bool): Node {
@@ -249,16 +204,10 @@ function floatBound(state: State, bits: u64, is_f32: bool): Node {
     }
 
     if (!is_f32) {
-        return {
-            id: result.id,
-            state: lit_state
-        }
+        return { id: result.id, state: lit_state }
     }
 
-    const f32_ty = primitive({
-        state: lit_state,
-        value: ExpressionsPrimitive.F32
-    })
+    const f32_ty = primitive({ state: lit_state, value: ExpressionsPrimitive.F32 })
 
     const narrowed = builtin({
         state: f32_ty.state,
@@ -269,9 +218,6 @@ function floatBound(state: State, bits: u64, is_f32: bool): Node {
     return builtin({
         state: narrowed.state,
         name: ExpressionsBuiltinName.As,
-        arguments: [
-            f32_ty.id,
-            narrowed.id
-        ]
+        arguments: [f32_ty.id, narrowed.id]
     })
 }

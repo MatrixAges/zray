@@ -5,19 +5,12 @@
 
     <Call
         fn="model.header"
-        in={{
-            ...$in.expressions.pick("kinds", "types"),
-            id: $in.id
-        }}
+        in={{ ...$in.expressions.pick("kinds", "types"), id: $in.id }}
     />
 
     <Call
         fn="@/analysis/types/lowering/type_expression"
-        in={{
-            state: $in.emit,
-            type_id: $ctx.header.type_id,
-            iteration: false
-        }}
+        in={{ state: $in.emit, type_id: $ctx.header.type_id, iteration: false }}
     />
 
     <If on={$ctx.header.kind == Parallel.ExpressionKind.Binary}>
@@ -25,11 +18,7 @@
             module="@/analysis/expressions/evaluate/endianness_run"
             in={{
                 emit: $ctx.type_expression.state,
-                ...$in.pick(
-                    "functions",
-                    "native_names",
-                    "id"
-                ),
+                ...$in.pick("functions", "native_names", "id"),
                 expressions: $in.expressions.pick(
                     "kinds",
                     "strings",
@@ -55,10 +44,7 @@
                     fn="@/analysis/expressions/evaluate/operator"
                     in={{
                         emit: $ctx.endianness_run.emit,
-                        ...$in.pick(
-                            "types",
-                            "id"
-                        ),
+                        ...$in.pick("types", "id"),
                         expressions: $in.expressions,
                         element_storage: $in.projection.element_storage,
                         binary: true,
@@ -75,9 +61,7 @@
                         value={{
                             emit: $ctx.operator.emit,
                             pending: Parallel.PendingState.Operands(
-                                $ctx.operator.omit(
-                                    "emit"
-                                )
+                                $ctx.operator.omit("emit")
                             ),
                             work: {
                                 expression: {
@@ -120,18 +104,12 @@
             module="@/analysis/expressions/evaluate/conditional_run"
             in={{
                 emit: $ctx.type_expression.state,
-                pending: {
-                    branches: $ctx.conditional_operands,
-                    layout: false
-                }
+                pending: { branches: $ctx.conditional_operands, layout: false }
             }}
         />
 
         <Return
-            value={{
-                ...$ctx.conditional_run.dispatch,
-                emit: $ctx.conditional_run.emit
-            }}
+            value={{ ...$ctx.conditional_run.dispatch, emit: $ctx.conditional_run.emit }}
         />
     </If>
 
@@ -140,10 +118,7 @@
             fn="@/analysis/expressions/evaluate/operator"
             in={{
                 emit: $ctx.type_expression.state,
-                ...$in.pick(
-                    "types",
-                    "id"
-                ),
+                ...$in.pick("types", "id"),
                 expressions: $in.expressions,
                 element_storage: $in.projection.element_storage,
                 binary: false,
@@ -192,10 +167,6 @@
     </If>
 
     <Return
-        value={{
-            emit: $ctx.type_expression.state,
-            uses_context: false,
-            uses_io: false
-        }}
+        value={{ emit: $ctx.type_expression.state, uses_context: false, uses_io: false }}
     />
 </Module>

@@ -35,10 +35,7 @@ export default function (in: Input): Output {
             return false
         }
 
-        const referenced = readU32({
-            ...inputs.nodes,
-            row: first
-        })
+        const referenced = readU32({ ...inputs.nodes, row: first })
 
         return referenced == index &&
             sameSort({
@@ -58,15 +55,9 @@ export default function (in: Input): Output {
         return false
     }
 
-    const left_width = readU16({
-        ...sorts.widths,
-        row: first
-    })
+    const left_width = readU16({ ...sorts.widths, row: first })
 
-    const left_bool = readBool({
-        column: sorts.booleans,
-        row: first
-    })
+    const left_bool = readBool({ column: sorts.booleans, row: first })
 
     if (kind == Kind.Extend) {
         const extra = node.extra
@@ -90,15 +81,9 @@ export default function (in: Input): Output {
         return false
     }
 
-    const right_width = readU16({
-        ...sorts.widths,
-        row: second
-    })
+    const right_width = readU16({ ...sorts.widths, row: second })
 
-    const right_bool = readBool({
-        column: sorts.booleans,
-        row: second
-    })
+    const right_bool = readBool({ column: sorts.booleans, row: second })
 
     if (kind == Kind.Select) {
         const third: u64 = node.third

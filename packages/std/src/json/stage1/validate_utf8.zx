@@ -18,22 +18,14 @@ export type Chunk = {
 export default function validateUtf8(in: Input): Output {
     const zero: Block = Vec.splat(0)
 
-    const initial: Checker = {
-        errors: zero,
-        previous: zero,
-        incomplete: zero
-    }
+    const initial: Checker = { errors: zero, previous: zero, incomplete: zero }
 
     const len = in.length
 
     if (len >= 64) {
         const limit = len - 64
 
-        return loop({
-            pos: 0,
-            checker: initial,
-            pending: false
-        }, {
+        return loop({ pos: 0, checker: initial, pending: false }, {
             while: s => s.pos <= limit,
             next: s => {
                 const a = simd.loadVec16(in, s.pos)

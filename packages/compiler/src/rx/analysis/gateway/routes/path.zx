@@ -17,10 +17,7 @@ import digit from "@/rx/syntax/entity/digit"
 
 import { percent_escape_bytes } from "./const"
 
-export type Input = {
-    path: string,
-    group: bool
-}
+export type Input = { path: string, group: bool }
 
 export type Output = u64?
 
@@ -31,11 +28,7 @@ export default function (in: Input): Output {
         return null
     }
 
-    const result = loop({
-        index: 1,
-        end: 0,
-        valid: true
-    }, {
+    const result = loop({ index: 1, end: 0, valid: true }, {
         while: state => state.valid && state.index < path.length,
         next: state => {
             const index = state.index

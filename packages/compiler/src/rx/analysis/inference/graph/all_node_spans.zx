@@ -10,10 +10,7 @@ export type Output = Span[]
 export default function (in: Input): Output {
     const [spans, node_sites] = in
 
-    return loop({
-        idx: 0,
-        out: spans.nodes
-    }, {
+    return loop({ idx: 0, out: spans.nodes }, {
         while: s => s.idx < node_sites.length,
         next: s => {
             s.out = s.out.push(lookupSpan([

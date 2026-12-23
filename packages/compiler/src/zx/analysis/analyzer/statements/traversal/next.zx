@@ -23,10 +23,7 @@ export type Input = Body
 export type Output = Body
 
 export default function (in: Input): Output {
-    const stepped = next({
-        blocks: in.blocks,
-        tree: in.expression.source.blocks
-    })
+    const stepped = next({ blocks: in.blocks, tree: in.expression.source.blocks })
 
     const body = {
         ...in,
@@ -40,10 +37,7 @@ export default function (in: Input): Output {
     }
 
     if (stepped.done) {
-        const done = finish({
-            blocks: body.blocks,
-            local: body.expression.state.local
-        })
+        const done = finish({ blocks: body.blocks, local: body.expression.state.local })
 
         return {
             ...body,
@@ -73,30 +67,20 @@ export default function (in: Input): Output {
     }
 
     if (statement.kind == StatementKind.Constant) {
-        const diagnostic = bindingName(readName({
-            source: body.expression.source,
-            kind: NameKind.Statement,
-            index: body.statement
-        }))
+        const diagnostic = bindingName(
+            readName({
+                source: body.expression.source,
+                kind: NameKind.Statement,
+                index: body.statement
+            })
+        )
 
         if (diagnostic.message.is_not_empty) {
-            return {
-                ...body,
-                expression.state: {
-                    ...state,
-                    diagnostic
-                }
-            }
+            return { ...body, expression.state: { ...state, diagnostic } }
         }
 
-        const resolved: {
-            state: Prepared,
-            id: u32
-        } = match {
-            statement.annotation.is_zero => {
-                state,
-                id: 0
-            },
+        const resolved: { state: Prepared, id: u32 } = match {
+            statement.annotation.is_zero => { state, id: 0 },
             _ => annotation({
                 state,
                 reference: reference({
@@ -116,17 +100,11 @@ export default function (in: Input): Output {
         }
 
         if (checked_state.diagnostic.message.is_not_empty) {
-            return {
-                ...body,
-                expression.state: checked_state
-            }
+            return { ...body, expression.state: checked_state }
         }
 
         return request({
-            body: {
-                ...body,
-                expression.state: checked_state
-            },
+            body: { ...body, expression.state: checked_state },
             node: statement.first,
             expected: statement.annotation.is_zero ? null : resolved.id,
             action: Action.Constant
@@ -163,11 +141,7 @@ export default function (in: Input): Output {
             span: statement.span
         })
 
-        return {
-            ...body,
-            expression.state: completed.state,
-            blocks: completed.blocks
-        }
+        return { ...body, expression.state: completed.state, blocks: completed.blocks }
     }
 
     if (statement.kind == StatementKind.StoreSet) {
@@ -207,10 +181,7 @@ export default function (in: Input): Output {
                     statement: body.statement,
                     condition: 0,
                     yes: 0,
-                    mark: {
-                        nonnull: 0,
-                        captures: 0
-                    }
+                    mark: { nonnull: 0, captures: 0 }
                 }).value
             },
             node: statement.first,

@@ -30,11 +30,7 @@ export type Input = {
     stmts: u64[]
 }
 
-export type Output = {
-    buf: AstBuf,
-    id: u64,
-    stmts: u64[]
-}
+export type Output = { buf: AstBuf, id: u64, stmts: u64[] }
 
 export default function (in: Input): Output {
     return match in.action {
@@ -64,10 +60,7 @@ function emitNewBranch(req: Input): Output {
 function emitNewSwitch(req: Input): Output {
     const empty_c: Case[] = []
 
-    const cases = loop({
-        pos: 0,
-        out: empty_c
-    }, {
+    const cases = loop({ pos: 0, out: empty_c }, {
         while: st => st.pos < req.orig_count,
         next: st => {
             const orig_c =
@@ -167,9 +160,5 @@ function emitVoidEnvReturn(req: Input): Output {
         span: req.orig_span
     })
 
-    return {
-        buf: rs.buf,
-        id: rs.id,
-        stmts: copy(req.stmts).push(rs.id).value
-    }
+    return { buf: rs.buf, id: rs.id, stmts: copy(req.stmts).push(rs.id).value }
 }

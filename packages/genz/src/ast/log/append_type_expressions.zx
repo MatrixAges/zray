@@ -5,10 +5,7 @@ import { commitTypeExpressions } from "@/ast/builder/commit"
 import type { Expressions as AbiExpressions } from "@/analysis/types/abi"
 import type { AstLog } from "./model"
 
-export type Input = {
-    log: AstLog,
-    expressions: AbiExpressions
-}
+export type Input = { log: AstLog, expressions: AbiExpressions }
 
 export type Output = AstLog
 
@@ -21,14 +18,7 @@ export default function (in: Input): Output {
 
     const expr_delta: u32 = integers.narrow(expressions.tags.length)
 
-    const next_state = commitTypeExpressions({
-        state: log.state,
-        expressions
-    })
+    const next_state = commitTypeExpressions({ state: log.state, expressions })
 
-    return {
-        ...log,
-        state: next_state,
-        expr_count: log.expr_count + expr_delta
-    }
+    return { ...log, state: next_state, expr_count: log.expr_count + expr_delta }
 }

@@ -28,17 +28,10 @@ export default function (in: Input): Output {
 
     const changes: Change[] = []
 
-    const chain = loop({
-        value: in.value,
-        changes,
-        running: true
-    }, {
+    const chain = loop({ value: in.value, changes, running: true }, {
         while: state => state.running,
         next: state => {
-            const edit = operand({
-                table,
-                value: state.value
-            })
+            const edit = operand({ table, value: state.value })
 
             if (edit.is_null) {
                 state.running = false
@@ -59,10 +52,7 @@ export default function (in: Input): Output {
         field: in.field
     })
 
-    if (source.is_null || inputPath({
-        table,
-        value: source
-    }).is_null) {
+    if (source.is_null || inputPath({ table, value: source }).is_null) {
         return null
     }
 

@@ -10,18 +10,11 @@ export type Request = Candidates & {
     graph: Graph
 }
 
-export type Cursor = {
-    request: Request,
-    row: u64
-}
+export type Cursor = { request: Request, row: u64 }
 
 export type AppState = State.Omit("proj_keys", "proj_spreads", "resolved")
 
-export type AppInput = {
-    request: Request,
-    state: AppState,
-    reply?: StepReply
-}
+export type AppInput = { request: Request, state: AppState, reply?: StepReply }
 
 export type AppOutcome = {
     done: bool,
@@ -30,11 +23,7 @@ export type AppOutcome = {
     outcome?: ObjectOutcome
 }
 
-export type StepInput = {
-    request: Request,
-    state: State,
-    reply?: StepReply
-}
+export type StepInput = { request: Request, state: State, reply?: StepReply }
 
 export type StepOutcome = {
     done: bool,
@@ -43,12 +32,6 @@ export type StepOutcome = {
     outcome?: ObjectOutcome
 }
 
-export type LoopState = AppOutcome & {
-    request: Request,
-    reply?: StepReply
-}
+export type LoopState = AppOutcome & { request: Request, reply?: StepReply }
 
-export type Batch = {
-    step: LoopState,
-    expectations: Expectations
-}
+export type Batch = { step: LoopState, expectations: Expectations }

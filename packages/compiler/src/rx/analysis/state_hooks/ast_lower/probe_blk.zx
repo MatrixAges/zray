@@ -11,18 +11,12 @@ export type Input = {
     span: Span
 }
 
-export type Output = {
-    buf: AstBuf,
-    id: u64
-}
+export type Output = { buf: AstBuf, id: u64 }
 
 export default function (in: Input): Output {
     const empty_u: u64[] = []
 
-    const probe_stmts = loop({
-        pos: 0,
-        out: empty_u
-    }, {
+    const probe_stmts = loop({ pos: 0, out: empty_u }, {
         while: c => c.pos < in.stmts.length,
         next: c => {
             if (in.stmts[c.pos] != in.keep_id) {

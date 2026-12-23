@@ -16,10 +16,7 @@ export type Input = {
     site: SpanSite
 }
 
-export type Output = {
-    state: State,
-    reject?: Reject
-}
+export type Output = { state: State, reject?: Reject }
 
 export default function (in: Input): Output {
     const { state, publish, frame, length, additions, site } = in
@@ -29,10 +26,7 @@ export default function (in: Input): Output {
     const child_idx: u64 = publish.child
     const prev_kind = core.kinds[parent_idx]
 
-    const origin = resolveSite([
-        state.meta.sites,
-        site
-    ])
+    const origin = resolveSite([state.meta.sites, site])
 
     const no_u32: u32? = null
 
@@ -138,7 +132,5 @@ export default function (in: Input): Output {
         }
     }
 
-    return {
-        state: next_state
-    }
+    return { state: next_state }
 }

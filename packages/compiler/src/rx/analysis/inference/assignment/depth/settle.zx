@@ -21,17 +21,10 @@ export default function (in: Input): Output {
     const lower = initialLower(graph)
 
     if (edge_count.is_zero) {
-        return {
-            issue: Issue.None,
-            position: 0,
-            depths: lower
-        }
+        return { issue: Issue.None, position: 0, depths: lower }
     }
 
-    const upper = initialUpper({
-        nodes,
-        lower
-    })
+    const upper = initialUpper({ nodes, lower })
 
     return loop({
         lower,

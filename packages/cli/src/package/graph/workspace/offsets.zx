@@ -9,23 +9,13 @@ export type Output = u64[]
 export default function (in: Input): Output {
     const offsets: u64[] = [0]
 
-    return loop({
-        row: 0,
-        offsets,
-        total: 0
-    }, {
+    return loop({ row: 0, offsets, total: 0 }, {
         while: state => state.row < in.member_count,
         next: state => {
             const production =
-                count([
-                    in.declarations.production_names,
-                    state.row
-                ])
+                count([in.declarations.production_names, state.row])
             const development =
-                count([
-                    in.declarations.development_names,
-                    state.row
-                ])
+                count([in.declarations.development_names, state.row])
 
             state.total += production + development
             state.offsets = state.offsets.push(state.total).value

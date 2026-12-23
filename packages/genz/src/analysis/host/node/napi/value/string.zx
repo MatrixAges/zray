@@ -15,77 +15,37 @@ import {
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const allocator = path({
-        state: in.tree.ast.context,
-        path: [allocator_name]
-    })
+    const allocator = path({ state: in.tree.ast.context, path: [allocator_name] })
 
-    const env = path({
-        state: allocator.state,
-        path: [env_name]
-    })
-
-    const value = path({
-        state: env.state,
-        path: [value_name]
-    })
+    const env = path({ state: allocator.state, path: [env_name] })
+    const value = path({ state: env.state, path: [value_name] })
 
     const read = invoke({
-        state: {
-            ...in.tree,
-            ast.context: value.state
-        },
-        path: [
-            api_name,
-            read_string_name
-        ],
-        arguments: [
-            allocator.id,
-            env.id,
-            value.id
-        ],
+        state: { ...in.tree, ast.context: value.state },
+        path: [api_name, read_string_name],
+        arguments: [allocator.id, env.id, value.id],
         fallible: false
     })
 
-    const returned = result({
-        state: in.tree.ast.statements,
-        value: read.id
-    })
+    const returned = result({ state: in.tree.ast.statements, value: read.id })
 
     const allocator_type_node = path({
         state: read.state.ast.context,
-        path: [
-            std_name,
-            mem_name,
-            allocator_type
-        ]
+        path: [std_name, mem_name, allocator_type]
     })
 
     const env_type_node = path({
         state: allocator_type_node.state,
-        path: [
-            api_name,
-            env_type
-        ]
+        path: [api_name, env_type]
     })
 
     const value_type_node = path({
         state: env_type_node.state,
-        path: [
-            api_name,
-            value_type
-        ]
+        path: [api_name, value_type]
     })
 
-    const byte = primitive({
-        state: value_type_node.state,
-        value: P.U8
-    })
-
-    const bytes_type = constSlice({
-        state: byte.state,
-        value: byte.id
-    })
+    const byte = primitive({ state: value_type_node.state, value: P.U8 })
+    const bytes_type = constSlice({ state: byte.state, value: byte.id })
 
     const return_type = errorUnion({
         state: {
@@ -107,26 +67,14 @@ export default function (in: Input): Output {
         },
         name: string_name,
         parameters: [
-            {
-                name: allocator_name,
-                value: allocator_type_node.id
-            },
-            {
-                name: env_name,
-                value: env_type_node.id
-            },
-            {
-                name: value_name,
-                value: value_type_node.id
-            }
+            { name: allocator_name, value: allocator_type_node.id },
+            { name: env_name, value: env_type_node.id },
+            { name: value_name, value: value_type_node.id }
         ],
         return_type: return_type.id,
         exported: false,
         abi_export: false
     })
 
-    return {
-        ...in,
-        tree
-    }
+    return { ...in, tree }
 }
