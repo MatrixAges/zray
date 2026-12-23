@@ -578,6 +578,26 @@ pub fn build(b: *std.Build) void {
     integer_widening_step.dependOn(&b.addRunArtifact(integer_widening_test).step);
     test_step.dependOn(integer_widening_step);
 
+    const expression_list_step = b.step("test-expression-list", "Validate ZX expression list evaluation, diagnostics and formatting");
+
+    const expression_list_mod = b.createModule(.{
+        .root_source_file = b.path("tests/ergonomics/expression_list_test.zig"),
+        .target = target,
+        .optimize = optimize,
+        .strip = if (optimize == .safe) true else null,
+        .imports = &.{
+            .{ .name = "compiler", .module = compiler_mod },
+        },
+    });
+
+    const expression_list_test = b.addTest(.{
+        .name = "expression-list-tests",
+        .root_module = expression_list_mod,
+    });
+
+    expression_list_step.dependOn(&b.addRunArtifact(expression_list_test).step);
+    test_step.dependOn(expression_list_step);
+
     const rx_union_switch_step = b.step("test-rx-union-switch", "Validate RX tagged union Switch dispatch, payload narrowing, and variant constructors");
 
     const rx_union_switch_mod = b.createModule(.{

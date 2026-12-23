@@ -41,7 +41,7 @@ const value_name = (
 
 ### 1.3 求值语义、家族隔离与零成本降级
 
-1. **严格从上到下左结合组合**：`((item_0 op_1 item_1) op_2 item_2) ...`，与 `const condition` 完全一致，无需记忆跨步优先级；单个 bullet 项内部仍按常规表达式优先级计算（如 `- add b * c` 项内先算 `b * c` 再加）。
+1. **自上而下清晰求值与结合性**：逻辑、算术与位运算族严格从上到下左结合组合 `((item_0 op_1 item_1) op_2 item_2) ...`，与 `const condition` 完全一致，无需记忆跨步优先级；`coalesce` 族复用解析器 `scratch` 栈右结合组合为 `item_0 ?? (item_1 ?? ... ?? fallback)`（仍严格自上而下短路求值，同时匹配 ZX `T? ?? T -> T` 的可选解包类型契约，支持多级 `T?` 链落到最终 `T` 兜底）；单个 bullet 项内部仍按常规表达式优先级计算（如 `- add b * c` 项内先算 `b * c` 再加）。
 2. **禁止跨家族混用**：同一列表内严禁混用不同家族原语（例如 `and` 与 `add`、`add` 与 `bit_and`、`coalesce` 与 `and`），解析阶段直接报明确语法错误，与 `packages/compiler/src/zx/frontend/parser/expressions/grammar/binary.zx:90-143` 一致。
 3. **零新 IR 与零运行时开销**：直接构建标准 `ExprKind.Binary` AST 节点序列，不新增 `core/expression_table` 表达式类型、不修改 `genz` 代码生成逻辑，生成 Zig 代码与普通中缀二元表达式完全相同。
 

@@ -1,11 +1,16 @@
+import integers from "std:integer"
+
 import { Symbol } from "@/zx/frontend/lexer"
 
 import { Connector } from "../../prepare"
 import { fail, Phase } from "../../state"
 import boundary from "./boundary"
 import connector from "./connector"
-import { connector_message, closing_message } from "./const"
+import { connector_message, closing_message, family_message } from "./const"
+import connectorFamily from "./family"
 import fold from "./fold"
+import foldCoalesce from "./fold_coalesce"
+import negate from "./negate"
 
 import type { ExprState, ExprFrame, ExprNode } from "../../state"
 
@@ -14,13 +19,22 @@ export type Input = { state: ExprState, frame: ExprFrame }
 export type Output = ExprState
 
 export default function (in: Input): Output {
-    const state = fold(in)
+    const closing = in.state.control.token.symbol == Symbol.CloseParen
+    const single = in.frame.count.is_zero && closing
+    const is_coalesce = in.frame.connector == Connector.Coalesce
+
+    const state = match {
+        single => negate(negate(in.state)),
+        is_coalesce && closing => foldCoalesce(in),
+        is_coalesce => in.state,
+        _ => fold(in)
+    }
 
     if (state.control.phase == Phase.Done) {
         return state
     }
 
-    if (state.control.token.symbol == Symbol.CloseParen) {
+    if (closing) {
         const root = state.tree.nodes[state.control.result]
 
         const node: ExprNode = {
@@ -57,6 +71,23 @@ export default function (in: Input): Output {
         return fail({ state, code: "syntax", message: connector_message })
     }
 
+    const mixed = in.frame.count.is_positive &&
+        connectorFamily(joining) != connectorFamily(in.frame.connector)
+
+    if (mixed) {
+        return fail({
+            state: { ...state, control.token: relation },
+            code: "syntax",
+            message: family_message
+        })
+    }
+
+    const scratch = match joining {
+        Connector.Coalesce =>
+            state.control.scratch.push(integers.narrow(state.control.result)).value,
+        _ => state.control.scratch
+    }
+
     const index = state.control.index + 2
     const root_index = state.control.stream.is_zero ? index : state.control.root_index
 
@@ -68,6 +99,7 @@ export default function (in: Input): Output {
             count: in.frame.count + 1,
             connector: joining
         }).value,
+        control.scratch: scratch,
         control.index: index,
         control.root_index: root_index,
         control.last_end: relation.span.end,

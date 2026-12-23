@@ -257,6 +257,7 @@ pub const NativeTree = struct {
                 .span = node.span,
                 .depth = @intCast(row.depth),
                 .condition_list = node.condition_list,
+                .expression_list = node.expression_list,
                 .condition_terms = node.condition_terms,
                 .value = try materialize(context, @FieldType(zx.ast.Expression, "value"), node.read()),
             };

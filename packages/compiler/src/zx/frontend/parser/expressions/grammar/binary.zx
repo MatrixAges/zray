@@ -58,6 +58,8 @@ export default function (in: Input): Output {
                 second: right,
                 operator: in.frame.operator,
                 condition_terms,
+                expression_list: in.frame.operator == Operator.Pipeline &&
+                    in.state.tree.nodes[right].expression_list,
                 condition_list: in.frame.operator == Operator.Pipeline &&
                     in.state.tree.nodes[right].condition_list
             }

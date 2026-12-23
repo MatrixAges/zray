@@ -1,6 +1,7 @@
-import { Operator, Connector } from "../../prepare"
-import { emit, ExprKind, node } from "../../state"
+import { Operator, Connector, ConnectorFamily } from "../../prepare"
+import { emit, ExprKind, node, Phase } from "../../state"
 import { term_limit } from "./const"
+import connectorFamily from "./family"
 import negate from "./negate"
 
 import type { ExprState, ExprFrame } from "../../state"
@@ -11,29 +12,62 @@ export type Output = ExprState
 
 export default function (in: Input): Output {
     if (in.frame.count.is_zero) {
-        return negate(negate(in.state))
+        return in.state
     }
 
+    const list_family = connectorFamily(in.frame.connector)
+    const logical = list_family == ConnectorFamily.Logical
+    const wrap_first = logical && in.frame.count == 1
+
+    const first = match {
+        wrap_first => negate(negate({ ...in.state, control.result: in.frame.first })),
+        _ => in.state
+    }
+
+    if (first.control.phase == Phase.Done) {
+        return first
+    }
+
+    const first_id = wrap_first ? first.control.result : in.frame.first
     const xor = in.frame.connector == Connector.Xor
-    const right = xor ? negate(in.state) : in.state
+
+    const right = match {
+        xor => negate({ ...first, control.result: in.state.control.result }),
+        _ => first
+    }
 
     const left = match {
-        xor => negate({ ...right, control.result: in.frame.first }),
+        xor => negate({ ...right, control.result: first_id }),
         _ => right
     }
 
-    const left_id = xor ? left.control.result : in.frame.first
-    const right_id = right.control.result
+    const left_id = xor ? left.control.result : first_id
+    const right_id = xor ? right.control.result : in.state.control.result
     const lhs = left.tree.nodes[left_id]
     const rhs = left.tree.nodes[right_id]
 
-    const or_value = in.frame.connector == Connector.Or ||
-        in.frame.connector == Connector.Nor
-
-    const operator = match {
-        xor => Operator.NotEqual,
-        (or_value) => Operator.Or,
-        _ => Operator.And
+    const operator = match in.frame.connector {
+        Connector.None => Operator.None,
+        Connector.And => Operator.And,
+        Connector.Or => Operator.Or,
+        Connector.Xor => Operator.NotEqual,
+        Connector.Nand => Operator.And,
+        Connector.Nor => Operator.Or,
+        Connector.Add => Operator.Add,
+        Connector.Sub => Operator.Subtract,
+        Connector.Mul => Operator.Multiply,
+        Connector.Div => Operator.Divide,
+        Connector.Rem => Operator.Remainder,
+        Connector.WrapAdd => Operator.WrapAdd,
+        Connector.WrapSub => Operator.WrapSub,
+        Connector.WrapMul => Operator.WrapMul,
+        Connector.SatSub => Operator.SatSub,
+        Connector.BitAnd => Operator.BitAnd,
+        Connector.BitOr => Operator.BitOr,
+        Connector.BitXor => Operator.BitXor,
+        Connector.Shl => Operator.ShiftLeft,
+        Connector.Shr => Operator.ShiftRight,
+        Connector.Coalesce => Operator.Coalesce
     }
 
     const total = lhs.condition_terms + rhs.condition_terms
@@ -52,8 +86,9 @@ export default function (in: Input): Output {
             first: left_id,
             second: right_id,
             operator,
-            condition_list: true,
-            condition_terms: terms
+            condition_list: logical,
+            expression_list: !logical,
+            condition_terms: logical ? terms : 0
         }
     })
 

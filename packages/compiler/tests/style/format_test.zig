@@ -517,3 +517,88 @@ test "style: CT-2 formats pure numeric arrays into compact aligned multi-column 
 
     try expectFormatted(preserve_edge_cases, "edge_cases.zx", expected_edge_cases);
 }
+
+test "style: expression list bullets align without separating unary minus from its operand" {
+    const source =
+        \\export type Input = i64
+        \\export type Output = i64
+        \\export default function (in: Input): Output {
+        \\ const x = in
+        \\ const value = (
+        \\ - -x
+        \\      - add 3
+        \\  - sub 2
+        \\ )
+        \\ return value
+        \\}
+        \\
+    ;
+
+    try expectFormatted(source, "arithmetic.zx",
+        \\export type Input = i64
+        \\
+        \\export type Output = i64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const x = in
+        \\
+        \\    const value = (
+        \\        - -x
+        \\        - add 3
+        \\        - sub 2
+        \\    )
+        \\
+        \\    return value
+        \\}
+        \\
+    );
+}
+
+test "style: bit_or and coalesce bullets allow member paths beyond the condition width" {
+    const header =
+        \\export type Settings = {
+        \\    optional_mask: u64?,
+        \\    default_permissions_mask_for_unrecognized_workspace_members: u64,
+        \\    required_mask: u64
+        \\}
+        \\
+        \\export type Input = { settings: Settings }
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\
+    ;
+
+    const source = header ++
+        \\ const mask = (
+        \\ - in.settings.optional_mask
+        \\   - coalesce in.settings.default_permissions_mask_for_unrecognized_workspace_members
+        \\ )
+        \\ const combined = (
+        \\  - mask
+        \\ - bit_or in.settings.required_mask
+        \\ )
+        \\ return combined
+        \\}
+        \\
+    ;
+
+    const expected = header ++
+        \\    const mask = (
+        \\        - in.settings.optional_mask
+        \\        - coalesce in.settings.default_permissions_mask_for_unrecognized_workspace_members
+        \\    )
+        \\
+        \\    const combined = (
+        \\        - mask
+        \\        - bit_or in.settings.required_mask
+        \\    )
+        \\
+        \\    return combined
+        \\}
+        \\
+    ;
+
+    try expectFormatted(source, "masks.zx", expected);
+}

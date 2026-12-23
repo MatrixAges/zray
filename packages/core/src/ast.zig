@@ -27,6 +27,7 @@ pub const Expression = struct {
     span: Span,
     depth: u16,
     condition_list: bool = false,
+    expression_list: bool = false,
     condition_terms: u16 = 1,
     value: union(enum) {
         number: []const u8,

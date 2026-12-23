@@ -1,0 +1,8 @@
+# Wave 579: 完成 `EX-1` + `EX-2` ZX `const expression` 列表语法、格式化支持与三阶段 `stage0` 晋升
+
+**结论**：完成 `EX-1` 与 `EX-2`（`--wave-gate`，经冷态三阶段 `ReleaseSmall` 不动点晋升 `w579-stage3`，正式解锁 `EX-3` 在自举源码中使用新语法）：在编译器前端扩展 `const expression` 竖向列表语法支持 15 个算术/回绕饱和/位运算/空合并纯词原语、隔离 `ExprNode.expression_list` 标记接通 `zxc format` 竖向对齐，零新 IR 节点、零 `genz` 改动、零运行时开销。
+
+- **指标**：冷态三阶段 `ReleaseSmall` 不动点 `stage1 == stage2 == stage3` 逐字节一致（`14.28 MB` / `14,978,352 B`）；3× 空闲隔离 `smoke_stage1.py`：`11.37s / 11.39s / 11.37s`（均值 `11.38s`）、`max_rss = 427 / 427 / 427 MB`（零回退）；`unref=0f/0e`、`AUDIT=PASS PLAN=OK`、`REPO_RULES=PASS`。
+- **解析与结合性**：扩展 `Connector` + `ConnectorFamily`（`Logical`/`Arithmetic`/`Bitwise`/`Coalesce`），新增 `grammar/condition/{family,fold_coalesce}.zx`；推迟首项 `!!` 包装至确定逻辑族，算术/位运算左结合发射 `ExprKind.Binary(expression_list: true)`，`coalesce` 复用 `control.scratch` LIFO 栈右结合折叠 `a ?? (b ?? c)` 以匹配 ZX `T? ?? T -> T` 类型契约且保持自上而下短路求值；解析阶段拒收跨家族混用与符号别名。
+- **AST 标记与排版**：在 `ExprNode`（ZX `state/{model,node}.zx`、Zig `ast.zig`/`parse.zig`/`module_result.zig` 及全部直接构造点）增加 `expression_list: bool`（与 `condition_list` 隔离避免误触发 30 列条件限制），在 `syntax_marks.zx` 对 `item.condition_list || item.expression_list` 发射 `Kind.Condition` 复用 `packages/lint/src/layout/` 竖向排版。
+- **测试与验证**：新增 `test-expression-list`（8/8 覆盖全部 15 个原语运行时求值、多级 `coalesce`、跨家族/符号别名拒收、类型诊断与格式化幂等）及 `format_test.zig` 2 项测试；`packages/compiler` (395/395)、`packages/cli`、`test-zx-import-order` (106 CLI + Debug 5,175+ permutations)、`test-shortcut-lint`、`test-dx123`、`doc_examples_drift_test.ts` (69+2)、`pnpm run test:rules` (45/45)、`pnpm run format:check`、`check_repo_rules.py` 与 `audit_wave.py` 全绿；计划 [plan-579.md](../plans/plan-579.md)，新 pinned `stage0` 见 [HANDOFF.md](../HANDOFF.md)。

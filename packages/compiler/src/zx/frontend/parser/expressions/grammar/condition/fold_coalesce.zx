@@ -1,0 +1,46 @@
+import { Operator } from "../../prepare"
+import { emit, ExprKind, node, Phase } from "../../state"
+
+import type { ExprState, ExprFrame } from "../../state"
+
+export type Input = { state: ExprState, frame: ExprFrame }
+
+export type Output = ExprState
+
+export default function (in: Input): Output {
+    return loop({ state: in.state, remaining: in.frame.count }, {
+        while: current => current.remaining.is_positive &&
+            current.state.control.phase != Phase.Done,
+        next: current => {
+            const last = current.state.control.scratch.length - 1
+            const left_id: u64 = current.state.control.scratch[last]
+            const scratch = current.state.control.scratch.pop().value
+            const right_id = current.state.control.result
+            const lhs = current.state.tree.nodes[left_id]
+            const rhs = current.state.tree.nodes[right_id]
+            const start = current.remaining == 1 ? in.frame.start : lhs.span.start
+            const depth = (lhs.depth > rhs.depth ? lhs.depth : rhs.depth) + 1
+
+            current.state = emit({
+                state: { ...current.state, control.scratch: scratch },
+                node: {
+                    ...node({
+                        kind: ExprKind.Binary,
+                        start,
+                        end: rhs.span.end,
+                        depth
+                    }),
+                    first: left_id,
+                    second: right_id,
+                    operator: Operator.Coalesce,
+                    condition_list: false,
+                    expression_list: true,
+                    condition_terms: 0
+                }
+            })
+
+            current.remaining -= 1
+        },
+        return: current => current.state
+    })
+}

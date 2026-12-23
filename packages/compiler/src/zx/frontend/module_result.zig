@@ -256,8 +256,16 @@ pub const IndexedSyntax = struct {
             }
             pub fn expression(self: *const Self, index: u64) Model.Expression {
                 const id: usize = @intCast(index);
+                const node = &self.storage.expressions.nodes[id];
 
-                return .{ .context = self, .index = id, .span = Header.span(self.storage.expressions.nodes[id].span), .condition_list = self.storage.expressions.nodes[id].condition_list, .condition_terms = @intCast(self.storage.expressions.nodes[id].condition_terms) };
+                return .{
+                    .context = self,
+                    .index = id,
+                    .span = Header.span(node.span),
+                    .condition_list = node.condition_list,
+                    .expression_list = node.expression_list,
+                    .condition_terms = @intCast(node.condition_terms),
+                };
             }
             pub fn typeValue(self: *const Self, index: u64) Model.Type {
                 return .{ .view = &self.types, .ref = .{ .node = @intCast(index) } };
@@ -282,6 +290,7 @@ pub const IndexedSyntax = struct {
                 index: usize,
                 span: zx.Span,
                 condition_list: bool,
+                expression_list: bool,
                 condition_terms: u16,
                 pub const Value = union(enum) {
                     number: []const u8,

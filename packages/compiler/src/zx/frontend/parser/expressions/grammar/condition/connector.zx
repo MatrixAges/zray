@@ -1,7 +1,30 @@
-import { Symbol } from "@/zx/frontend/lexer"
+import bytes from "std:bytes"
+
+import { Kind, Symbol } from "@/zx/frontend/lexer"
 
 import { Connector } from "../../prepare"
-import { and_text, or_text, xor_text, nand_text, nor_text } from "./const"
+import {
+    and_text,
+    or_text,
+    xor_text,
+    nand_text,
+    nor_text,
+    add_text,
+    sub_text,
+    mul_text,
+    div_text,
+    rem_text,
+    wrap_add_text,
+    wrap_sub_text,
+    wrap_mul_text,
+    sat_sub_text,
+    bit_and_text,
+    bit_or_text,
+    bit_xor_text,
+    shl_text,
+    shr_text,
+    coalesce_text
+} from "./const"
 
 import type { Token } from "@/zx/frontend/lexer"
 
@@ -18,38 +41,33 @@ export default function (in: Input): Output {
         return Connector.Or
     }
 
-    const size = in.token.span.end - in.token.span.start
+    if (in.token.kind != Kind.Identifier) {
+        return Connector.None
+    }
 
-    const matches = loop({
-        source: in.source,
-        start: in.token.span.start,
-        size,
-        index: 0,
-        and_value: size == and_text.length,
-        or_value: size == or_text.length,
-        xor_value: size == xor_text.length,
-        nand_value: size == nand_text.length,
-        nor_value: size == nor_text.length
-    }, {
-        while: state => state.index < state.size,
-        next: state => {
-            const byte = state.source[state.start + state.index]
-
-            state.and_value = state.and_value && byte == and_text[state.index]
-            state.or_value = state.or_value && byte == or_text[state.index]
-            state.xor_value = state.xor_value && byte == xor_text[state.index]
-            state.nand_value = state.nand_value && byte == nand_text[state.index]
-            state.nor_value = state.nor_value && byte == nor_text[state.index]
-            state.index += 1
-        }
-    })
+    const word = in.source.slice(in.token.span.start, in.token.span.end)
 
     return match {
-        matches.and_value => Connector.And,
-        matches.or_value => Connector.Or,
-        matches.xor_value => Connector.Xor,
-        matches.nand_value => Connector.Nand,
-        matches.nor_value => Connector.Nor,
+        bytes.equals(word, and_text) => Connector.And,
+        bytes.equals(word, or_text) => Connector.Or,
+        bytes.equals(word, xor_text) => Connector.Xor,
+        bytes.equals(word, nand_text) => Connector.Nand,
+        bytes.equals(word, nor_text) => Connector.Nor,
+        bytes.equals(word, add_text) => Connector.Add,
+        bytes.equals(word, sub_text) => Connector.Sub,
+        bytes.equals(word, mul_text) => Connector.Mul,
+        bytes.equals(word, div_text) => Connector.Div,
+        bytes.equals(word, rem_text) => Connector.Rem,
+        bytes.equals(word, wrap_add_text) => Connector.WrapAdd,
+        bytes.equals(word, wrap_sub_text) => Connector.WrapSub,
+        bytes.equals(word, wrap_mul_text) => Connector.WrapMul,
+        bytes.equals(word, sat_sub_text) => Connector.SatSub,
+        bytes.equals(word, bit_and_text) => Connector.BitAnd,
+        bytes.equals(word, bit_or_text) => Connector.BitOr,
+        bytes.equals(word, bit_xor_text) => Connector.BitXor,
+        bytes.equals(word, shl_text) => Connector.Shl,
+        bytes.equals(word, shr_text) => Connector.Shr,
+        bytes.equals(word, coalesce_text) => Connector.Coalesce,
         _ => Connector.None
     }
 }
