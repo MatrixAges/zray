@@ -1,0 +1,40 @@
+import children from "./children"
+import inspect from "./inspect"
+
+import type { DirectoryEntry, TimestampNs } from "std:fs"
+import type { FileSystem } from "./model"
+
+export type Input = [FileSystem, string]
+
+export type Output = DirectoryEntry[]
+
+export default function (in: Input): Output {
+    const [fs, path] = in
+
+    const names = children(fs, path)
+    const prefix = path == "/" ? "" : path
+    const rows: DirectoryEntry[] = Array.withCapacity(names.length)
+
+    return loop({ i: 0, rows }, {
+        while: s => s.i < names.length,
+        next: s => {
+            const name = names[s.i]
+            const info = inspect(fs, `${prefix}/${name}`)
+            const entry: DirectoryEntry = {
+                name,
+                kind: info.kind,
+                size: info.size,
+                mtime_ns: nanos(info.mtime_ms),
+                ctime_ns: nanos(info.ctime_ms)
+            }
+
+            s.rows = s.rows.appendAssumeCapacity(entry)
+            s.i += 1
+        },
+        return: s => s.rows
+    })
+}
+
+function nanos(ms: i64): TimestampNs {
+    return { high: 0, low: ms.abs * 1000000 }
+}

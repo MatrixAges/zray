@@ -1,0 +1,26 @@
+import parent from "./parent"
+
+import type { FileSystem } from "./model"
+
+export type Input = [FileSystem, string]
+
+export type Output = FileSystem
+
+export default function (in: Input): Output {
+    const [fs, path] = in
+
+    const now = fs.clock_ms + 1
+    const times = copy(fs.mtimes).delete(path).value
+
+    return {
+        ...fs,
+        paths: fs.paths.filter(key => key != path).value,
+        files: copy(fs.files).delete(path).value,
+        dirs: copy(fs.dirs).delete(path).value,
+        symlinks: copy(fs.symlinks).delete(path).value,
+        modes: copy(fs.modes).delete(path).value,
+        ctimes: copy(fs.ctimes).delete(path).value,
+        mtimes: times.set(parent(path), now).value,
+        clock_ms: now
+    }
+}

@@ -1,9 +1,9 @@
+import encoding from "std:encoding"
 import strings from "std:string"
 
 import { Target } from "@/rx/dependency_graph/reference/model"
 import { module_extension } from "@/zx/modules/path"
 import { Route as ImportRoute } from "@/zx/modules/project/target"
-import classify from "@/zx/modules/project/target/classify/classify"
 
 import { invalid_reference, missing_reference, role_call } from "./const"
 import publishImport from "./import"
@@ -35,41 +35,61 @@ export default function (in: Input): Output {
         return send({ kind: DeliveryKind.Diagnostic, site, value: missing_reference })
     }
 
+    const is_std = strings.startsWith(reference, "std:")
+    const named_call = site.role == role_call && in.target == Target.Function
+
+    const std_member: string? = match {
+        is_std && named_call => member(reference),
+        _ => null
+    }
+
+    const std_base = match {
+        std_member.is_not_null =>
+            encoding.sliceBytes(reference, 0, reference.length - std_member.length - 1),
+        _ => reference
+    }
+
+    if (is_std && scan.discover) {
+        return send({ kind: DeliveryKind.Import, site, value: std_base })
+    }
+
     const route = resolve({
         directory: in.directory,
         root: in.root,
         target: in.target,
-        package_allowed: in.package_allowed,
+        package_allowed: in.package_allowed || is_std,
         packages: scan.packages,
         package_prefixes: scan.package_prefixes,
-        reference
+        reference: is_std ? std_base : reference
     })
 
     switch (route.kind) {
         case Kind.Package:
             const selection = route.pick("first", "duplicate")
+            const target_ref = is_std ? std_base : reference
 
             if (scan.discover) {
                 return send({
                     kind: DeliveryKind.Import,
                     site,
-                    value: reference,
+                    value: target_ref,
                     selection
                 })
             } else {
                 const intrinsic = scan.intrinsic
 
                 const import_route = match {
-                    intrinsic.is_not_null && reference == intrinsic =>
+                    intrinsic.is_not_null && target_ref == intrinsic =>
                         ImportRoute.Intrinsic,
                     _ => ImportRoute.Package
                 }
 
                 return publishImport({
                     internal: scan.internal,
-                    reference,
+                    reference: target_ref,
                     site,
                     route: import_route,
+                    named: std_member.is_not_null,
                     ...selection
                 })
             }

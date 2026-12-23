@@ -1,0 +1,15 @@
+import { useState } from "std:state"
+
+import clock from "./clock.state"
+
+export type Input = i64
+
+export type Output = void
+
+export default function setUnixNs(in: Input): Output {
+    const [_, set_clock] = useState(clock)
+
+    set_clock(draft => {
+        draft.unix_ns = in
+    })
+}

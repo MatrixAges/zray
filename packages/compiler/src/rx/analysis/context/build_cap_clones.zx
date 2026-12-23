@@ -1,0 +1,163 @@
+import integers from "std:integer"
+import { none_id } from "core/expression_table/const"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import { segmentWidth } from "@/zx/ir/canonical/expressions/validation"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Stores } from "core/store_table/model"
+import type { CapClone, CloneSpec } from "./cap_rewrite_model"
+
+export type Input = { specs: CloneSpec[], stores: Stores[], bodies: Expressions[] }
+
+export type Output = CapClone[]
+
+export type Tables = { base: Stores[], clones: CapClone[] }
+
+export default function (in: Input): Output {
+    const clones: CapClone[] = []
+
+    return loop({ clones }, {
+        while: st => st.clones.length < in.specs.length,
+        next: st => {
+            const spec = in.specs[st.clones.length]
+            const tables: Tables = { base: in.stores, clones: st.clones }
+            const stores = mergeStores(tables, spec)
+            const body = in.bodies[spec.orig_fn_id]
+            const clone = rewrite({
+                spec,
+                tables,
+                stores,
+                body
+            })
+
+            st.clones = st.clones.push(clone).value
+        },
+        return: st => st.clones
+    })
+}
+
+function lookup(tables: Tables, id: u64): Stores {
+    if (id < tables.base.length) {
+        return tables.base[id]
+    }
+
+    return tables.clones[id - tables.base.length].stores
+}
+
+function mergeStores(tables: Tables, spec: CloneSpec): Stores {
+    const initial = tables.base[spec.orig_fn_id]
+
+    return loop({ pos: 0, stores: initial }, {
+        while: st => st.pos < spec.remap_new.length,
+        next: st => {
+            const target = spec.remap_new[st.pos]
+
+            if (target != spec.new_fn_id) {
+                const incoming = lookup(tables, target)
+
+                st.stores = mergeSlots(st.stores, incoming)
+            }
+
+            st.pos += 1
+        },
+        return: st => st.stores
+    })
+}
+
+function mergeSlots(base: Stores, incoming: Stores): Stores {
+    return loop({ pos: 0, ...base }, {
+        while: st => st.pos < incoming.paths.length,
+        next: st => {
+            const row = st.pos
+            const path = incoming.paths[row]
+            const slot = st.paths.indexOf(path)
+            const read = incoming.readable[row]
+            const write = incoming.writable[row]
+
+            if (slot.is_null) {
+                const handle = `$__zx_cap_${st.paths.length}`
+
+                st.paths = st.paths.push(path).value
+                st.handles = st.handles.push(handle).value
+                st.types = st.types.push(incoming.types[row]).value
+                st.readable = st.readable.push(read).value
+                st.writable = st.writable.push(write).value
+            } else {
+                st.readable[slot] = st.readable[slot] || read
+                st.writable[slot] = st.writable[slot] || write
+            }
+
+            st.pos += 1
+        },
+        return: st => st.omit("pos")
+    })
+}
+
+function rewrite(req: {
+    spec: CloneSpec,
+    tables: Tables,
+    stores: Stores,
+    body: Expressions
+}): CapClone {
+    const { spec, tables, stores, body } = req
+
+    const empty: u32[] = []
+
+    return loop({ lhs: empty, rhs: empty, extra: empty }, {
+        while: st => st.lhs.length < body.kinds.length,
+        next: st => {
+            const row = st.lhs.length
+            const kind = body.kinds[row]
+            const first: u64 = body.lhs[row]
+            const count: u64 = body.rhs[row]
+            const evaluation: u64 = match kind {
+                ExpressionKind.Object => body.extra[first],
+                _ => 0
+            }
+            const width = segmentWidth({ kind, count, evaluation })
+            const offset = match {
+                width.is_null => body.lhs[row],
+                _ => integers.narrow(st.extra.length)
+            }
+
+            st.lhs = st.lhs.push(offset).value
+
+            const remap: u64? = match kind {
+                ExpressionKind.Call => spec.remap_old.indexOf(body.extra[first]),
+                _ => null
+            }
+
+            if (remap.is_not_null) {
+                const target = spec.remap_new[remap]
+                const required = match {
+                    target == spec.new_fn_id => stores,
+                    _ => lookup(tables, target)
+                }
+                const slots = required.paths.map(
+                    path =>
+                        integers.narrow(stores.paths.indexOf(path) ?? none_id)
+                ).value
+
+                st.rhs = st.rhs.push(integers.narrow(slots.length)).value
+                st.extra = st.extra.push(target).value
+                st.extra = st.extra.push(body.extra[first + 1]).value
+                st.extra = st.extra.concat(slots).value
+            } else {
+                st.rhs = st.rhs.push(body.rhs[row]).value
+
+                if (width.is_not_null) {
+                    const payload = body.extra.slice(first, first + width)
+
+                    st.extra = st.extra.concat(payload).value
+                }
+            }
+        },
+        return: st => ({
+            orig_fn_id: spec.orig_fn_id,
+            new_fn_id: spec.new_fn_id,
+            stores,
+            ...st
+        })
+    })
+}

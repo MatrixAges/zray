@@ -1886,6 +1886,7 @@ pub fn build(b: *std.Build) void {
     standard_step.dependOn(@import("build/process_stdio.zig").add(b, compiler, cli_dependency, target, optimize));
     standard_step.dependOn(@import("build/http.zig").add(b, compiler, cli_dependency, target, optimize));
     test_step.dependOn(standard_step);
+    test_step.dependOn(@import("build/test_doubles.zig").add(b, cli_dependency));
     test_step.dependOn(@import("build/module_graphs.zig").add(b, rx, target, optimize, suites.module_graphs));
 
     const catalog_check_scripts = [_][]const u8{

@@ -1,0 +1,23 @@
+import { useState } from "std:state"
+
+import state from "./fs.state"
+
+export type Input = void
+
+export type Output = void
+
+export default function reset(in: Input): Output {
+    const [_, set_fs] = useState(state)
+
+    set_fs({
+        files: Map.empty(),
+        dirs: Map.empty(),
+        symlinks: Map.empty(),
+        mtimes: Map.empty(),
+        ctimes: Map.empty(),
+        modes: Map.empty(),
+        paths: [],
+        next_tmp: 0,
+        clock_ms: 0
+    })
+}

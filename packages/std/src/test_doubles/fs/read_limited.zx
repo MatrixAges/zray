@@ -1,0 +1,23 @@
+import lookupFile from "./lookup_file"
+
+import type { FileSystem } from "./model"
+
+export type Input = [FileSystem, string, u64]
+
+export type Output = u8[]
+
+export default function (in: Input): Output {
+    const [fs, path, limit] = in
+
+    const data = lookupFile(fs, path)
+
+    if (data.is_null) {
+        throw error.FileNotFound
+    }
+
+    if (data.length > limit) {
+        throw error.StreamTooLong
+    }
+
+    return data
+}

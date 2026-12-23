@@ -1,0 +1,43 @@
+import { useState } from "std:state"
+
+import state from "./fs.state"
+import put from "./put"
+import resolve from "./resolve"
+
+export type Input = { path: string, length: u64 }
+
+export type Output = void
+
+export default function truncate(in: Input): Output {
+    const [fs, set_fs] = useState(state)
+
+    const path = resolve(fs, in.path, true)
+    const data = fs.files.get(path)
+
+    if (path == "/" || fs.dirs.has(path)) {
+        throw error.IsDir
+    }
+
+    if (data.is_null) {
+        throw error.FileNotFound
+    }
+
+    const resized = resize(data, in.length)
+
+    set_fs(put({
+        fs,
+        path,
+        data: resized,
+        recursive: false
+    }))
+}
+
+function resize(data: u8[], length: u64): u8[] {
+    if (length <= data.length) {
+        return data.slice(0, length)
+    }
+
+    const zeros: u8[] = Array.filled(length - data.length, 0)
+
+    return copy(data).concat(zeros).value
+}

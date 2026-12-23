@@ -223,15 +223,11 @@ pub fn cloneFunctionWithRemap(self: *Self, orig_id: u32, new_id: u32, remap_old:
     const orig = self.functions.at(orig_id);
     const extra = try self.allocator.dupe(u32, orig.expressions.extra);
 
-    for (orig.expressions.kinds, orig.expressions.lhs, orig.expressions.rhs) |k, l, r| {
-        const len: usize = switch (k) {
-            .Call => 1,
-            .Parallel => r,
-            else => 0,
-        };
+    for (orig.expressions.kinds, orig.expressions.lhs) |k, l| {
+        if (k != .Call) continue;
 
-        for (0..len) |j| for (remap_old, remap_new) |o, n| if (extra[l + j] == o) {
-            extra[l + j] = n;
+        for (remap_old, remap_new) |o, n| if (extra[l] == o) {
+            extra[l] = n;
 
             break;
         };
@@ -253,11 +249,16 @@ pub fn cloneFunctionWithRemap(self: *Self, orig_id: u32, new_id: u32, remap_old:
         stores.paths = sp;
     }
 
-    const tag: []const u8 = if (store_old.len != 0) "__root" else "__cap";
+    try self.appendClone(orig_id, new_id, "__root", exprs, stores);
+}
+
+pub fn appendClone(self: *Self, orig_id: u32, new_id: u32, tag: []const u8, exprs: ir.ExpressionTable, stores: ir.StoreTable) rx.HostError!void {
+    const orig = self.functions.at(orig_id);
+    const forwards = orig.stores.count() == 0 and stores.count() != 0;
 
     try self.functions.append(self.allocator, .{
         .stores = stores,
-        .store_mode = orig.store_mode,
+        .store_mode = if (forwards) .orchestration else orig.store_mode,
         .output_ownership = orig.output_ownership,
         .contracts = orig.contracts,
         .file_name = try std.fmt.allocPrint(self.allocator, "{s}::{s}_{d}", .{ orig.file_name, tag, new_id }),

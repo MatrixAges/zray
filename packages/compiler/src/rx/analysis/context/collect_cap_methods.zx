@@ -3,7 +3,7 @@ import encoding from "std:encoding"
 import integers from "std:integer"
 import strings from "std:string"
 
-import pascalToSnake from "@/zx/analysis/analyzer/module/effects/pascal_to_snake"
+import { pascalToSnake } from "@/zx/analysis/analyzer/module/effects"
 import { capability_method_prefix, parseCapTag } from "@/zx/modules/intrinsic"
 
 export type MatchSpec = {
@@ -49,9 +49,8 @@ export default function (in: Input): Output {
                     if (sep.is_not_null && sep > prefix_len) {
                         const label = encoding.sliceBytes(exp, prefix_len, sep)
 
-                        const same =
-                            label == in.raw_cap ||
-                            pascalToSnake(label) == in.norm_cap
+                        const name = pascalToSnake(label)
+                        const same = name == in.raw_cap || name == in.norm_cap
 
                         if (same) {
                             const method = encoding.sliceBytes(exp, sep + 2, exp.length)
@@ -69,9 +68,8 @@ export default function (in: Input): Output {
                 const tag = parseCapTag(in.fn_files[c.pos])
 
                 if (tag.is_not_null) {
-                    const same =
-                        tag.cap == in.raw_cap ||
-                        pascalToSnake(tag.cap) == in.norm_cap
+                    const name = pascalToSnake(tag.cap)
+                    const same = name == in.raw_cap || name == in.norm_cap
 
                     if (same) {
                         c.out = c.out.push({

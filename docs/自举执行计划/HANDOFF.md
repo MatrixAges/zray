@@ -8,12 +8,12 @@
 
 ## Latest Completed Wave
 
-- [wave-584.md](waves/wave-584.md)：完成 `BT-5`（供应链级包能力防火墙：依赖 `caps`/`allow_ffi` 与顶层 `grants: [{ via, caps, allow_ffi }]` 清单校验与格式化、外部包默认零权限与上游自授权忽略、已解析依赖图逐跳 `via` 匹配、未授 `allow_ffi` 原生绑定拦截及外部 `.zxcir` 剥离自带 `zxc_standard` 防投毒、纯 ZX 静态可达权限归因接入 ZX/RX 双入口）；`packages/{compiler,cli}`、`test-package-{manifest,install,install-watch}`（含 10/10 防火墙 E2E）、`test-compiled-packages` (13/13)、`test-configuration-formatting` (189/189)、`test-native-packages` (4/4)、`pnpm run test:rules` (53/53)、`format:check`、`AUDIT=PASS PLAN=OK`、`REPO_RULES=PASS`。
+- [wave-585.md](waves/wave-585.md)：完成 `BT-6`（官方确定性内存测试替身套件 `std:test/{fs,clock,random,http,log}` 与编译器有状态 `*.state.zx` `<Provider>` 静态单态化、RX `std:*` 自动发现与命名导出调用、统一能力描述表 `capability_descriptors.zx` 及基于 `<Provider>` 绑定的结构化状态授权，同步消除路径前缀特判）；`packages/{compiler,cli}`、`test-library-publish`、`test-state`、`test-m4`、`test-standard-test-doubles` (9/9)、`pnpm run test:rules` (53/53)、`format:check`、`AUDIT=PASS PLAN=OK`、`REPO_RULES=PASS`。
 
 ## Next Queue
 
-1. **中期替身/属性测试/安全与硬件布局性能里程碑（`BT-6..9` → `BT-10..25`）**：
-    - `BT-6`（官方确定性内存测试替身套件 `std:test/*` + `<Provider>`）、`BT-7`（纯 ZX `Tape`/SIMD 标量对拍/FSM `Explore`）、`BT-8`（`IoKind`/`std:fs` 原始字节路径/`std:secure_map`）、`BT-9`（`TestTier` 5 级测试纯度缓存与 1-Hop 增量路由）、`DX-37`（`audit_wave.py` 豁免说明 + `genz` 调试运行时去重）；
+1. **中期属性测试/安全/分级缓存与硬件布局性能里程碑（`BT-7..9` → `BT-10..25`）**：
+    - `BT-7`（纯 ZX `Tape`/ShortLex 缩减/SIMD 标量对拍/FSM `Explore`）、`BT-8`（`IoKind`/`std:fs` 原始字节路径/`std:secure_map`/网关头加固）、`BT-9`（`TestTier` 5 级测试纯度缓存与 1-Hop 增量路由）、`DX-37`（`audit_wave.py` 豁免说明 + `genz` 调试运行时去重）；
     - `BT-10..25`（每项硬件与性能改造均经 `skills/blood-as-teacher/scripts/run_bench.py` 与 `run_subsystems.py --group BT-XX --assert-target` 过线）；
     - `BIR-0..4` 与 `GBIR-0..5`（`BIRv1`、`bir_verify`、早截断缓存与可选 GPU 微型模型闭环）。
 2. **其余编译器架构整改与全量自举收口直至 `docs/todos_self_hosted.md` 100% 清零**：

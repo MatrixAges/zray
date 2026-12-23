@@ -1,0 +1,22 @@
+import { useState } from "std:state"
+
+import state from "./fs.state"
+import put from "./put"
+import resolve from "./resolve"
+
+export type Input = { path: u8[], data: u8[], make_path: bool }
+
+export type Output = void
+
+export default function writeFileAtomic(in: Input): Output {
+    const [fs, set_fs] = useState(state)
+
+    const path = resolve(fs, in.path.unsafe_utf8_string, false)
+
+    set_fs(put({
+        fs,
+        path,
+        data: in.data,
+        recursive: in.make_path
+    }))
+}

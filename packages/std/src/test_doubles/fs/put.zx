@@ -1,0 +1,48 @@
+import ensureDirs from "./ensure_dirs"
+import parent from "./parent"
+
+import type { FileSystem } from "./model"
+
+export type Input = {
+    fs: FileSystem,
+    path: string,
+    data: u8[],
+    recursive: bool,
+    target?: string
+}
+
+export type Output = FileSystem
+
+export default function (in: Input): Output {
+    const { fs, path, target } = in
+
+    if (path == "/" || fs.dirs.has(path)) {
+        throw error.IsDir
+    }
+
+    const dir = parent(path)
+    const tree = ensureDirs(fs, dir, in.recursive)
+    const now = tree.clock_ms + 1
+    const fresh = !fs.mtimes.has(path)
+    const times = copy(tree.mtimes).set(path, now).value
+
+    const next: FileSystem = {
+        ...tree,
+        clock_ms: now,
+        paths: match fresh {
+            true => copy(tree.paths).push(path).value,
+            _ => tree.paths
+        },
+        mtimes: fresh ? times.set(dir, now).value : times
+    }
+
+    if (target.is_not_null) {
+        return { ...next, symlinks: copy(next.symlinks).set(path, target).value }
+    }
+
+    return {
+        ...next,
+        files: copy(next.files).set(path, in.data).value,
+        symlinks: copy(next.symlinks).delete(path).value
+    }
+}

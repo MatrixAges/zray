@@ -1,0 +1,40 @@
+import { pascalToSnake } from "@/zx/analysis/analyzer/module/effects"
+
+export type Descriptor = { manifest: string, declaration: string, aliases: string[] }
+
+export type Input = string
+
+export type Output = {
+    raw: string,
+    providerCanonical: string,
+    firewallCapability: string?
+}
+
+export default function (in: Input): Output {
+    const raw = pascalToSnake(in)
+
+    const capabilities: Descriptor[] = [
+        { manifest: "log", declaration: "logger", aliases: [] },
+        { manifest: "time", declaration: "clock", aliases: ["deadline"] },
+        { manifest: "http", declaration: "http", aliases: ["request"] },
+        { manifest: "process", declaration: "process", aliases: ["env", "signal"] },
+        { manifest: "fs", declaration: "fs", aliases: [] },
+        { manifest: "child_process", declaration: "child_process", aliases: [] },
+        { manifest: "random", declaration: "random", aliases: [] },
+        { manifest: "c_ffi", declaration: "c_ffi", aliases: [] }
+    ]
+
+    const item = capabilities.find(entry => {
+        const direct = entry.manifest == raw || entry.declaration == raw
+
+        return direct || entry.aliases.includes(raw)
+    })
+
+    if (item.is_null) {
+        return { raw, providerCanonical: raw, firewallCapability: null }
+    }
+
+    const provider = item.manifest == raw ? item.declaration : raw
+
+    return { raw, providerCanonical: provider, firewallCapability: item.manifest }
+}

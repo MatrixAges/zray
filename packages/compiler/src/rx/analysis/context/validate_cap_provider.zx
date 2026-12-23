@@ -1,5 +1,6 @@
-import pascalToSnake from "@/zx/analysis/analyzer/module/effects/pascal_to_snake"
+import { pascalToSnake } from "@/zx/analysis/analyzer/module/effects"
 
+import capabilityDescriptors from "./capability_descriptors"
 import collectMethods from "./collect_cap_methods"
 
 import type {
@@ -32,10 +33,12 @@ export type Output = {
 
 export default function (in: Input): Output {
     const empty_pairs: FnRemap[] = []
-    const norm_cap = pascalToSnake(in.decl.capability)
+    const capability = capabilityDescriptors(in.decl.capability)
+    const raw = capability.raw
+    const norm_cap = capability.providerCanonical
 
     const matched = collectMethods({
-        raw_cap: in.decl.capability,
+        raw_cap: raw,
         norm_cap,
         fn_inputs: in.fn_inputs,
         fn_outputs: in.fn_outputs,
@@ -47,11 +50,16 @@ export default function (in: Input): Output {
     if (matched.is_empty) {
         const extra = in.extra_known_capabilities
 
-        const known_base = in.known_capabilities.includes(norm_cap)
+        const known_base =
+            in.known_capabilities.includes(norm_cap) ||
+            in.known_capabilities.includes(raw)
 
         const known_extra = extra.is_not_null && extra.some(
-            item =>
-                pascalToSnake(item) == norm_cap
+            item => {
+                const name = pascalToSnake(item)
+
+                return name == norm_cap || name == raw
+            }
         )
 
         if (!known_base && !known_extra) {
@@ -128,11 +136,6 @@ function buildPairs(req: Input, norm_cap: string, matched: MatchSpec[]): Output 
                                 `Provider module for '${decl.capability}' is missing method '${spec.method}'`
                         },
                     _ => null
-                },
-                member.has_stores => {
-                    code: "capability",
-                    msg:
-                        `Provider capability method '${spec.method}' cannot directly use useState`
                 },
                 member.input_type != spec.input_type ||
                     member.output_type != spec.output_type =>

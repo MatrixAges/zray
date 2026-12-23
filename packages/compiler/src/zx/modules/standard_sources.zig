@@ -26,6 +26,10 @@ pub fn isSourcePath(path: []const u8) bool {
 }
 
 pub fn augment(allocator: std.mem.Allocator, sources: []const project.Source, options: project.Options) std.mem.Allocator.Error!Augmented {
+    return augmentWithSpecifiers(allocator, sources, options, &.{});
+}
+
+pub fn augmentWithSpecifiers(allocator: std.mem.Allocator, sources: []const project.Source, options: project.Options, extra_specifiers: []const []const u8) std.mem.Allocator.Error!Augmented {
     var temp = std.heap.ArenaAllocator.init(allocator);
 
     defer temp.deinit();
@@ -81,6 +85,7 @@ pub fn augment(allocator: std.mem.Allocator, sources: []const project.Source, op
             .count = options.package_scopes.len,
         },
         .root_dir = options.root_dir,
+        .extra_specifiers = extra_specifiers,
         .bundle = null,
     };
 

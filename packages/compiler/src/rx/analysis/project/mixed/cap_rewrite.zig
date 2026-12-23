@@ -45,6 +45,8 @@ pub fn apply(state: *State, allocator: std.mem.Allocator, module: Prepare.Module
         .known_capabilities = known.caps,
         .extra_known_capabilities = null,
         .native_cap_sources = known.native_sources,
+        .fn_stores = zx.columns.slice(@FieldType(rule.ValueInput, "fn_stores"), state.functions.view().stores),
+        .fn_expressions = zx.columns.slice(@FieldType(rule.ValueInput, "fn_expressions"), state.functions.view().expressions),
         .fn_inputs = std.mem.bytesAsSlice(u32, std.mem.sliceAsBytes(state.functions.input_types.items)),
         .fn_outputs = std.mem.bytesAsSlice(u32, std.mem.sliceAsBytes(state.functions.output_types.items)),
         .fn_files = state.functions.files.items,
@@ -60,6 +62,19 @@ pub fn apply(state: *State, allocator: std.mem.Allocator, module: Prepare.Module
     };
 
     if (!res.ok) return state.reject(module.calls.items(.node)[res.error_call_idx].location, try state.allocator.dupe(u8, res.error_code), res.error_message);
-    for (res.clones) |cl| try state.cloneFunctionWithRemap(cl.orig_fn_id, cl.new_fn_id, cl.remap_old, cl.remap_new, &.{}, &.{});
+
+    for (res.clones) |cl| {
+        const alloc = state.allocator;
+        const s = cl.stores;
+        const stores = try @import("zx.zig").Callees.dupeStoreTable(alloc, s.paths, s.handles, s.types, s.readable, s.writable);
+        var exprs = state.functions.expressions.items[cl.orig_fn_id];
+
+        exprs.lhs = try alloc.dupe(u32, cl.lhs);
+        exprs.rhs = try alloc.dupe(u32, cl.rhs);
+        exprs.extra = try alloc.dupe(u32, cl.extra);
+
+        try state.appendClone(cl.orig_fn_id, cl.new_fn_id, "__cap", exprs, stores);
+    }
+
     for (res.rewrites) |rw| ids[rw.call_idx] = @fromBackingInt(rw.new_fn_id);
 }

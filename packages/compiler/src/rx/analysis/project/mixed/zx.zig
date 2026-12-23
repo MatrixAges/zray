@@ -797,12 +797,27 @@ pub const Callees = struct {
         const a = arena.allocator();
         const has_disp_or_setter = try a.alloc(bool, calls.len);
         const tx_ops = try a.alloc(u8, calls.len);
+        var allowed_stores: std.ArrayList([]const u8) = .empty;
+
+        try allowed_stores.appendSlice(a, module.state_identities);
 
         for (0..calls.len) |c| {
             const disp = calls.items(.dispatch)[c];
 
             has_disp_or_setter[c] = calls.items(.setter)[c] != null or disp != null;
             tx_ops[c] = if (disp) |d| @backingInt(d.tx_op) else 0;
+            const src = (disp orelse continue).provider_with_source orelse continue;
+
+            const surface = state.finished.get(src) orelse
+                return state.fail(calls.items(.node)[c].location, "Provider dependency has not been analyzed");
+
+            const stores = state.functions.stores.items;
+
+            if (state.finished.function(src)) |fid| try allowed_stores.appendSlice(a, stores[@backingInt(fid)].paths);
+
+            for (surface.members) |m| {
+                if (m.id) |fid| try allowed_stores.appendSlice(a, stores[@backingInt(fid)].paths);
+            }
         }
 
         var request: Input = .{
@@ -817,7 +832,7 @@ pub const Callees = struct {
             .post = .{
                 .has_dispatch_or_setter = has_disp_or_setter,
                 .tx_ops = tx_ops,
-                .allowed_stores = module.state_identities,
+                .allowed_stores = allowed_stores.items,
                 .has_local_state = state.local_states.items.len > 0,
             },
         };

@@ -1,0 +1,25 @@
+import { useState } from "std:state"
+
+import http from "./http.state"
+
+import type { RouteSpec, TextRouteSpec } from "./model"
+
+export type Input = TextRouteSpec
+
+export type Output = void
+
+export default function registerTextRoute(in: Input): Output {
+    const [_, set_http] = useState(http)
+
+    const route: RouteSpec = {
+        method: in.method,
+        url: in.url,
+        status: in.status,
+        headers: [],
+        body: in.body.bytes
+    }
+
+    set_http(draft => {
+        draft.routes = draft.routes.push(route).value
+    })
+}

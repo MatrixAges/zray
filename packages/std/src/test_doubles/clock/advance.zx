@@ -1,0 +1,15 @@
+import type { ClockState } from "./clock.state"
+
+export type Input = { snap: ClockState, ns: u64, sleep: bool }
+
+export type Output = ClockState
+
+export default function advance(in: Input): Output {
+    const delta = in.ns.try_i64 ?? throw error.Overflow
+
+    return {
+        monotonic_ns: in.snap.monotonic_ns + in.ns,
+        unix_ns: in.snap.unix_ns + delta,
+        sleeps: in.snap.sleeps + in.sleep.to_u64
+    }
+}

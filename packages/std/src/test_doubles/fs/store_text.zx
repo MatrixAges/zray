@@ -1,0 +1,31 @@
+import utf from "std:utf"
+
+import put from "./put"
+import resolve from "./resolve"
+
+import type { FileSystem } from "./model"
+
+export type Input = [FileSystem, string, string]
+
+export type Output = FileSystem
+
+export default function (in: Input): Output {
+    const [fs, input, text] = in
+
+    if (input.bytes.includes('\0')) {
+        throw error.InvalidPath
+    }
+
+    if (!utf.validateUtf8(input.bytes) || !utf.validateUtf8(text.bytes)) {
+        throw error.InvalidUtf8
+    }
+
+    const path = resolve(fs, input, true)
+
+    return put({
+        fs,
+        path,
+        data: text.bytes,
+        recursive: true
+    })
+}

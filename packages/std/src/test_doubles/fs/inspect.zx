@@ -1,0 +1,38 @@
+import { Kind } from "std:fs"
+
+import type { Stat } from "std:fs"
+import type { FileSystem } from "./model"
+
+export type Input = [FileSystem, string]
+
+export type Output = Stat
+
+export default function (in: Input): Output {
+    const [fs, path] = in
+
+    const data = fs.files.get(path)
+    const target = fs.symlinks.get(path)
+    const directory = path == "/" || fs.dirs.has(path)
+
+    if (!directory && !fs.mtimes.has(path)) {
+        throw error.FileNotFound
+    }
+
+    const kind = match {
+        directory => Kind.Directory,
+        target.is_not_null => Kind.SymbolicLink,
+        _ => Kind.File
+    }
+
+    const size = target.is_not_null ? target.length : data.or_empty.length
+    const time = fs.mtimes.get(path).or_zero
+    const changed = fs.ctimes.get(path).or_zero
+
+    return {
+        kind,
+        size,
+        mtime_ms: time,
+        ctime_ms: changed > time ? changed : time,
+        atime_ms: time
+    }
+}

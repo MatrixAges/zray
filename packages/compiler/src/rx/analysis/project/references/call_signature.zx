@@ -71,7 +71,6 @@ export default function (in: Input): Output {
         })
 
         return match {
-            selection.has_store => { callee: CallCallee.NamedStore },
             selection.row.is_null => { callee: CallCallee.MissingNamedFunction },
             _ => { callee: CallCallee.NamedFunction, signature, member: selection.row }
         }

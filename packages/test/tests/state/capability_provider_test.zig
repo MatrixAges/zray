@@ -489,7 +489,7 @@ test "Provider capability intercepts custom use* hooks, passed capability fields
     try std.testing.expectEqual(@as(usize, 0), report.count("pure_math.zx::__cap_"));
 }
 
-test "Provider capability rejects missing methods, type mismatches, unknown capability, mixing, and stateful methods" {
+test "Provider capability rejects missing methods, type mismatches, unknown capability, and mixing" {
     const allocator = std.testing.allocator;
 
     // 1. Missing capability method
@@ -637,15 +637,19 @@ test "Provider capability rejects missing methods, type mismatches, unknown capa
         "missing_attribute",
         "requires a with attribute",
     );
+}
 
-    // 6. Provider method using useState
-    try expectDiagnosticMulti(
+test "Provider capability propagates useState through a clock caller" {
+    const allocator = std.testing.allocator;
+
+    const report = try compileAndValidateMulti(
         allocator,
         "main.rx",
         &.{.{
             .path = "main.rx",
             .text =
             \\<Module>
+            \\    <State from="counter" as="counter" />
             \\    <Provider capability="clock" with="stateful_clock" />
             \\    <Call fn="read_time" in={1} />
             \\    <Return value={$ctx.read_time} />
@@ -706,7 +710,9 @@ test "Provider capability rejects missing methods, type mismatches, unknown capa
             },
             .{ .path = "read_time.zx", .source = read_time_zx },
         },
-        "capability",
-        "cannot directly use useState",
     );
+
+    defer report.deinit(allocator);
+
+    try std.testing.expect(report.count("read_time.zx::__cap_") >= 1);
 }

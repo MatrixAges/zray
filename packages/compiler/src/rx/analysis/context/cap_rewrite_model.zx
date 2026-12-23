@@ -1,3 +1,5 @@
+import type { Expressions } from "core/expression_table/model"
+import type { Stores } from "core/store_table/model"
 import type { Kind } from "@/rx/analysis/project/flow/traversal"
 import type { Unit } from "./scan_flow_model"
 
@@ -5,8 +7,7 @@ export type ProviderMember = {
     name: string,
     fn_id?: u32,
     input_type: u32,
-    output_type: u32,
-    has_stores: bool
+    output_type: u32
 }
 
 export type CapProviderDecl = {
@@ -67,6 +68,8 @@ export type Input = {
     known_capabilities: string[],
     extra_known_capabilities?: string[],
     native_cap_sources: u8[][],
+    fn_stores: Stores[],
+    fn_expressions: Expressions[],
     fn_inputs: u32[],
     fn_outputs: u32[],
     fn_files: string[],
@@ -79,11 +82,20 @@ export type Input = {
 
 export type NativeScanState = { pos: u64, sources: u8[][], caps: string[] }
 
+export type CapClone = {
+    orig_fn_id: u32,
+    new_fn_id: u32,
+    stores: Stores,
+    lhs: u32[],
+    rhs: u32[],
+    extra: u32[]
+}
+
 export type Output = {
     ok: bool,
     error_call_idx: u32,
     error_code: string,
     error_message: string,
-    clones: CloneSpec[],
+    clones: CapClone[],
     rewrites: CallRewrite[]
 }

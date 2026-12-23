@@ -1,0 +1,17 @@
+import { useState } from "std:state"
+
+import http from "./http.state"
+
+import type { RouteSpec } from "./model"
+
+export type Input = RouteSpec
+
+export type Output = void
+
+export default function registerRoute(in: Input): Output {
+    const [_, set_http] = useState(http)
+
+    set_http(draft => {
+        draft.routes = draft.routes.push(in).value
+    })
+}

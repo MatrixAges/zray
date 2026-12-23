@@ -255,7 +255,7 @@ pub const Preparation = struct {
                 const ms = state.finished.get(d.provider_with_source.?).?.members;
                 const out_m = try a.alloc(Member, ms.len);
 
-                for (ms, out_m) |m, *dst| dst.* = .{ .name = m.name, .fn_id = if (m.id) |fid| @backingInt(fid) else null, .input_type = if (m.input_type) |t| @backingInt(t) else 0, .output_type = if (m.output_type) |t| @backingInt(t) else 0, .has_stores = if (m.id) |fid| state.functions.stores.items[@backingInt(fid)].paths.len != 0 else false };
+                for (ms, out_m) |m, *dst| dst.* = .{ .name = m.name, .fn_id = if (m.id) |fid| @backingInt(fid) else null, .input_type = if (m.input_type) |t| @backingInt(t) else 0, .output_type = if (m.output_type) |t| @backingInt(t) else 0 };
                 try decls.append(a, .{ .call_idx = @intCast(c), .capability = cap, .members = out_m });
             };
         }
@@ -348,11 +348,9 @@ pub const Preparation = struct {
 
             const exprs = state.functions.expressions.items[f];
 
-            for (exprs.kinds, exprs.lhs, exprs.rhs) |k, l, r| switch (k) {
-                .Call => try ids.append(a, exprs.extra[l]),
-                .Parallel => for (0..r) |j| try ids.append(a, exprs.extra[l + j]),
-                else => {},
-            };
+            for (exprs.kinds, exprs.lhs) |k, l| {
+                if (k == .Call) try ids.append(a, exprs.extra[l]);
+            }
 
             counts[f] = @intCast(ids.items.len - starts[f]);
         }

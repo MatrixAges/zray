@@ -24,7 +24,7 @@ export default function (in: Input): Output {
                 strings.startsWith(in.required.handles[0], "__zx_listener_")
         )
 
-    const valid_count =
+    const require_forwarded =
         in.count.is_not_zero && !in.orchestration && !allow_internal
 
     const condition = match {
@@ -33,7 +33,7 @@ export default function (in: Input): Output {
         in.first > in.slots.length => true,
         in.count > in.slots.length - in.first => true,
         not_length => true,
-        _ => valid_count
+        _ => false
     }
 
     if (condition) {
@@ -81,7 +81,11 @@ export default function (in: Input): Output {
                 const readable = required.readable
                 const writable = required.writable
 
+                const handle = available.handles[index]
+                const forwarded = strings.startsWith(handle, "$__zx_cap_")
+
                 current.valid = match {
+                    require_forwarded && !forwarded => false,
                     duplicate.found => false,
                     available.types[index] != required.types[slot] => false,
                     available.paths[index] != required.paths[slot] => false,

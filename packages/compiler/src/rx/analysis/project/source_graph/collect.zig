@@ -56,11 +56,11 @@ pub fn fail(self: *Self, location: rx.ast.Location, message: []const u8) Error {
     return error.InvalidGraph;
 }
 
-fn source(self: *Self, path: []const u8, location: rx.ast.Location, reference: model.Reference, selected_row: ?usize) Error!void {
+fn source(self: *Self, path: []const u8, location: rx.ast.Location, reference: model.Reference, selected_row: ?usize, named: bool) Error!void {
     const row = if (self.options.source_index == self.paths) selected_row else null;
     const index = row orelse self.paths.get(path) orelse return self.fail(location, "source module dependency is missing from the registered input set");
 
-    try self.sourceEdge(index, location, reference, false);
+    try self.sourceEdge(index, location, reference, named);
 }
 
 fn sourceEdge(self: *Self, index: usize, location: rx.ast.Location, reference: model.Reference, named: bool) Error!void {
@@ -74,7 +74,7 @@ fn missingStore(self: *Self, owner: []const u8, location: rx.ast.Location) Error
     return error.InvalidGraph;
 }
 
-pub fn resolveImport(self: *Self, reference: []const u8, location: rx.ast.Location, role: model.Reference, route: project.ImportRoute, known: ?project.PackageMatch) Error!void {
+pub fn resolveImport(self: *Self, reference: []const u8, location: rx.ast.Location, role: model.Reference, route: project.ImportRoute, known: ?project.PackageMatch, named: bool) Error!void {
     var reporter: zx.Reporter = .{};
     const temporary = self.temporary.allocator();
 
@@ -88,7 +88,7 @@ pub fn resolveImport(self: *Self, reference: []const u8, location: rx.ast.Locati
         .source => |path| {
             defer temporary.free(path);
 
-            try self.source(path, location, role, resolved.source_row);
+            try self.source(path, location, role, resolved.source_row, named);
         },
         .compiled => |compiled| {
             self.modules.items(.compiled_dependency)[self.owner] = true;
@@ -433,7 +433,7 @@ pub const references = struct {
             .Import => if (comptime discovering)
                 collector.import(delivery.value.?, location, role, selection)
             else
-                collector.resolveImport(delivery.value.?, location, role, if (delivery.package_route) .Package else .File, selection),
+                collector.resolveImport(delivery.value.?, location, role, if (delivery.package_route) .Package else .File, selection, delivery.named orelse false),
             .Native => if (comptime discovering) unreachable else collector.nativeImport(delivery.value.?, location, role),
         };
     }

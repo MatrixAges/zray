@@ -1,0 +1,38 @@
+import { useState } from "std:state"
+
+import state from "./fs.state"
+import put from "./put"
+import resolve from "./resolve"
+
+export type Input = { from: string, to: string, exclusive: bool }
+
+export type Output = void
+
+export default function copyFile(in: Input): Output {
+    const [fs, set_fs] = useState(state)
+
+    const source = resolve(fs, in.from, true)
+    const path = resolve(fs, in.to, !in.exclusive)
+    const data = fs.files.get(source)
+
+    if (source == "/" || fs.dirs.has(source)) {
+        throw error.IsDir
+    }
+
+    if (data.is_null) {
+        throw error.FileNotFound
+    }
+
+    const exists = path == "/" || fs.mtimes.has(path)
+
+    if (in.exclusive && exists) {
+        throw error.PathAlreadyExists
+    }
+
+    set_fs(put({
+        fs,
+        path,
+        data,
+        recursive: false
+    }))
+}

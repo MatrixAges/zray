@@ -248,9 +248,21 @@ const InferencePhase = struct {
 
             contract.store_definitions = try registry.publish(self.allocator, self.frame.definitions, contract, reuse == .Frame);
         }
+        fn collectStandard(allocator: std.mem.Allocator, node: rx.ast.Node, specs: *std.ArrayList([]const u8)) std.mem.Allocator.Error!void {
+            for (node.attributes) |attr| {
+                if (std.mem.startsWith(u8, attr.value, "std:")) try specs.append(allocator, attr.value);
+            }
 
+            for (node.children) |child| try collectStandard(allocator, child, specs);
+        }
         fn normalize(self: *State) Error!void {
-            const augmented = try frontend.project.standard_sources.augment(self.allocator, self.options.sources, self.options.project);
+            var specs: std.ArrayList([]const u8) = .empty;
+
+            defer specs.deinit(self.allocator);
+
+            for (self.options.modules) |mod| try collectStandard(self.allocator, mod.node, &specs);
+
+            const augmented = try frontend.project.standard_sources.augmentWithSpecifiers(self.allocator, self.options.sources, self.options.project, specs.items);
 
             self.options.sources = augmented.sources;
             self.options.project = augmented.options;

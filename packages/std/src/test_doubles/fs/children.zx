@@ -1,0 +1,20 @@
+import ensureDirs from "./ensure_dirs"
+import parent from "./parent"
+
+import type { FileSystem } from "./model"
+
+export type Input = [FileSystem, string]
+
+export type Output = string[]
+
+export default function (in: Input): Output {
+    const [fs, path] = in
+
+    const tree = ensureDirs(fs, path, false)
+    const offset = path == "/" ? 1 : path.length + 1
+
+    return tree.paths
+        -> _.filter(key => parent(key) == path).value
+        -> _.map(key => key.slice(offset, key.length)).value
+        -> _.sort().value
+}
