@@ -2,11 +2,13 @@ import { reset_method_name } from "@/analysis/arena_runtime/const"
 import {
     assignment,
     binding,
-    expressionStatement as expression,
+    binary,
     variable
 } from "@/ast/context"
+import { ExpressionsBinaryOperator as O } from "@/printer/model"
 
 import { addFn, branchStmt, stmtPos, whileLoop } from "../../ast"
+import { scrubInline, releaseChunk, scrubChunk } from "../debug/hooks"
 import resetExprs from "./reset_exprs"
 
 import type { State } from "../../model"
@@ -21,8 +23,10 @@ export default function (in: Input): Output {
 
     const keep_start = stmtPos(e.state)
 
+    const retained = scrubChunk({ state: e.state, context: e.state.context })
+
     const k0 = assignment({
-        state: e.state.context,
+        state: retained,
         target: e.retained_id,
         value: e.next_retained_id
     })
@@ -68,7 +72,12 @@ export default function (in: Input): Output {
         value: e.cast_raw
     })
 
-    const d3 = expression({ state: d2, value: e.free_call })
+    const d3 = releaseChunk({
+        state: e.state,
+        context: d2,
+        name: "doomed",
+        normal: e.free_call
+    })
 
     const s_drop: State = { ...s_un, context: d3, valid: s_un.valid && d3.valid }
 
@@ -134,9 +143,16 @@ export default function (in: Input): Output {
         valid: s_release.valid && o1.valid
     }
 
+    const keep = binary({
+        state: o1,
+        operator: O.LogicalAnd,
+        left: e.state.debug.cache,
+        right: e.within_limit
+    })
+
     const s_outer = branchStmt({
-        state: s_outer_pre,
-        condition: e.within_limit,
+        state: { ...s_outer_pre, context: keep.state },
+        condition: keep.id,
         yes_start: keep_start,
         yes_count: keep_count,
         no_start: release_start,
@@ -153,8 +169,10 @@ export default function (in: Input): Output {
         value: e.header_expr
     })
 
+    const cleaned = scrubInline({ state: s_outer, context: f0 })
+
     const f1 = variable({
-        state: f0,
+        state: cleaned,
         name: "retained",
         type_expr: sym.usize_prim,
         value: sym.zero

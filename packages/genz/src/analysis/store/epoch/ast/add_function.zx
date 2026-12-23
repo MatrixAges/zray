@@ -14,6 +14,7 @@ export type Input = {
     types: u32[],
     comptime_flags?: bool[],
     return_type: u32,
+    inlined?: bool,
     exported: bool,
     root: bool
 }
@@ -63,7 +64,7 @@ export default function (in: Input): Output {
         body_count: body.count,
         exported: in.exported,
         abi_export: false,
-        inlined: false,
+        inlined: in.inlined.or_false,
         calling_convention: null
     })
 

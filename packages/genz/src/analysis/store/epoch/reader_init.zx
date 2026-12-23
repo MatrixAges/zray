@@ -30,6 +30,7 @@ import {
 } from "../storage/const"
 import { addFunction, fallibleType } from "./ast"
 import initSliceArenas from "./reader_init_slices"
+import resetCall from "./reset_call"
 
 import type { State } from "./model"
 import type { ReaderIds } from "./reader_common"
@@ -49,17 +50,16 @@ export default function (in: Input): Output {
         index: reg_idx_param.id
     })
 
-    const reg_reset_free = invoke({
+    const reg_reset_free = resetCall({
         state: reg_at_idx.state,
-        target: reg_at_idx.id,
-        path: ["reset"],
-        arguments: [ids.free_all_lit]
+        region: reg_at_idx.id,
+        mode: ids.free_all_lit
     })
 
     const rrf_done = evaluate({
         state: state.statements,
         value: reg_reset_free.id,
-        discard: true
+        discard: false
     })
 
     const state5 = addFunction({

@@ -1,0 +1,198 @@
+import {
+    binary,
+    comptime,
+    field,
+    identifier,
+    importPath,
+    integer,
+    invoke,
+    memberPath,
+    method,
+    pointer,
+    primitive,
+    standardField,
+    text
+} from "@/ast/context"
+import {
+    binding, branch, evaluate, open, result
+} from "@/ast/statements/builder"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsKind as K,
+    ExpressionsPrimitive as P
+} from "@/printer/model"
+
+import { addFunction } from "./ast"
+import debugFlags from "./rt_debug_flags"
+import scrubList from "./rt_scrub_list"
+
+import type { State as Input, State as Output } from "./model"
+
+export default function (in: Input): Output {
+    const mode = importPath({ state: in.context, module: "builtin", path: ["mode"] })
+    const debug = text({ state: mode.state, kind: K.EnumLiteral, value: "debug" })
+    const safe = text({ state: debug.state, kind: K.EnumLiteral, value: "safe" })
+
+    const is_debug = binary({
+        state: safe.state,
+        operator: Op.Equal,
+        left: mode.id,
+        right: debug.id
+    })
+
+    const is_safe = binary({
+        state: is_debug.state,
+        operator: Op.Equal,
+        left: mode.id,
+        right: safe.id
+    })
+
+    const active = binary({
+        state: is_safe.state,
+        operator: Op.LogicalOr,
+        left: is_debug.id,
+        right: is_safe.id
+    })
+
+    const enabled = comptime({ state: active.state, value: active.id })
+
+    const with_flags = debugFlags({
+        state: { ...in, context: enabled.state },
+        debug_mode: active.id
+    })
+
+    const state = scrubList(with_flags)
+
+    const arena = standardField({
+        state: state.context,
+        path: ["heap", "ArenaAllocator"]
+    })
+
+    const ptr = pointer({ state: arena.state, value: arena.id })
+    const reset_mode = field({ state: ptr.state, target: arena.id, name: "ResetMode" })
+    const void_t = primitive({ state: reset_mode.state, value: P.Void })
+    const region = identifier({ state: void_t.state, name: "region" })
+    const policy = identifier({ state: region.state, name: "mode" })
+
+    const read = invoke({
+        state: policy.state,
+        path: ["rtEpochDebugFlags"],
+        arguments: [],
+        fallible: false
+    })
+
+    const flags = identifier({ state: read.state, name: "flags" })
+    const zero = integer({ state: flags.state, value: 0 })
+    const one = integer({ state: zero.state, value: 1 })
+    const two = integer({ state: one.state, value: 2 })
+    const scope = open(state.statements)
+
+    const loaded = binding({
+        state: scope.state,
+        name: "flags",
+        type_expr: null,
+        value: read.id,
+        mutable: false
+    })
+
+    const bit = binary({
+        state: two.state,
+        operator: Op.BitAnd,
+        left: flags.id,
+        right: one.id
+    })
+
+    const scrub = binary({
+        state: bit.state,
+        operator: Op.NotEqual,
+        left: bit.id,
+        right: zero.id
+    })
+
+    const used = memberPath({
+        state: scrub.state,
+        target: region.id,
+        path: ["state", "used_list"]
+    })
+
+    const free = memberPath({
+        state: used.state,
+        target: region.id,
+        path: ["state", "free_list"]
+    })
+
+    const scrub_used = invoke({
+        state: free.state,
+        path: ["scrubArenaList"],
+        arguments: [used.id],
+        fallible: false
+    })
+
+    const scrub_free = invoke({
+        state: scrub_used.state,
+        path: ["scrubArenaList"],
+        arguments: [free.id],
+        fallible: false
+    })
+
+    const lists = open(loaded)
+    const first = evaluate({ state: lists.state, value: scrub_used.id, discard: false })
+    const both = evaluate({ state: first, value: scrub_free.id, discard: false })
+    const cleaned = branch({ scope: { ...lists, state: both }, condition: scrub.id })
+
+    const no_cache_bit = binary({
+        state: scrub_free.state,
+        operator: Op.BitAnd,
+        left: flags.id,
+        right: two.id
+    })
+
+    const no_cache = binary({
+        state: no_cache_bit.state,
+        operator: Op.NotEqual,
+        left: no_cache_bit.id,
+        right: zero.id
+    })
+
+    const all = text({ state: no_cache.state, kind: K.EnumLiteral, value: "free_all" })
+
+    const release = method({
+        state: all.state,
+        target: region.id,
+        path: ["reset"],
+        arguments: [all.id]
+    })
+
+    const forced = open(cleaned)
+    const freed = evaluate({ state: forced.state, value: release.id, discard: true })
+
+    const override = branch({
+        scope: { ...forced, state: result({ state: freed, value: null }) },
+        condition: no_cache.id
+    })
+
+    const guarded = branch({
+        scope: { ...scope, state: override },
+        condition: enabled.id
+    })
+
+    const reset = method({
+        state: release.state,
+        target: region.id,
+        path: ["reset"],
+        arguments: [policy.id]
+    })
+
+    const done = evaluate({ state: guarded, value: reset.id, discard: true })
+
+    return addFunction({
+        state: { ...state, context: reset.state, statements: done },
+        name: "resetEpochRegion",
+        names: ["region", "mode"],
+        types: [ptr.id, reset_mode.id],
+        return_type: void_t.id,
+        inlined: true,
+        exported: false,
+        root: true
+    })
+}

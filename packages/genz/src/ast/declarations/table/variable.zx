@@ -1,0 +1,28 @@
+import { max_u32 } from "core/const"
+
+import { DeclarationsKind } from "@/printer/model"
+
+import type { ConstantInput as Input, Result as Output } from "./model"
+
+export default function (in: Input): Output {
+    if (in.state.tags.length >= max_u32) {
+        return { state: in.state, valid: false }
+    }
+
+    const { name, type_expr, value, exported } = in.value
+
+    const [variable_name, offset] = in.state.variable_name.append(name)
+
+    return {
+        state: {
+            ...in.state,
+            tags: in.state.tags.push(DeclarationsKind.Variable).value,
+            offsets: in.state.offsets.push(offset).value,
+            variable_name,
+            variable_type_expr: in.state.variable_type_expr.push(type_expr).value,
+            variable_value: in.state.variable_value.push(value).value,
+            variable_exported: in.state.variable_exported.push(exported).value
+        },
+        valid: true
+    }
+}

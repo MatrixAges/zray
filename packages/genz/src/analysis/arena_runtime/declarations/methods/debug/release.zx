@@ -1,0 +1,190 @@
+import {
+    binary,
+    binding,
+    branch,
+    builtin,
+    expressionStatement,
+    field,
+    identifier,
+    invoke,
+    method,
+    slice
+} from "@/ast/context"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsBuiltinName as B
+} from "@/printer/model"
+
+import { addFn, stmtPos } from "../../ast"
+import mapping from "./mapping"
+import stdCall from "./std_call"
+
+import type { State } from "../../model"
+
+export type Input = State
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const start = stmtPos(in)
+    const sym = in.symbols
+    const debug = in.debug
+    const rest = in.omit("context")
+
+
+    const chunk = identifier({ state: in.context, name: "chunk" })
+    const size = field({ state: chunk.state, target: chunk.id, name: "size" })
+
+    const m = mapping({
+        state: size.state,
+        size: size.id,
+        header: debug.header,
+        page_size: debug.page,
+        guard: debug.guard,
+        usize_prim: sym.usize_prim
+    })
+
+    const cast = builtin({ state: m.state, name: B.PtrCast, arguments: [chunk.id] })
+
+    const raw = identifier({ state: cast.state, name: "raw" })
+
+    const end = binary({
+        state: raw.state,
+        operator: O.Add,
+        left: debug.header,
+        right: size.id
+    })
+
+    const payload = slice({
+        state: end.state,
+        target: raw.id,
+        start: debug.header,
+        end: end.id
+    })
+
+    const scrub = invoke({
+        state: payload.state,
+        path: ["rtScrubSlice"],
+        arguments: [payload.id],
+        fallible: false
+    })
+
+    const bytes = slice({
+        state: scrub.state,
+        target: raw.id,
+        start: sym.zero,
+        end: end.id
+    })
+
+    const alignment = stdCall({
+        state: bytes.state,
+        path: ["mem", "Alignment", "fromByteUnits"],
+        arguments: [sym.chunk_align]
+    })
+
+    const free = method({
+        state: alignment.state,
+        target: sym.self_id,
+        path: ["child", "rawFree"],
+        arguments: [bytes.id, alignment.id, sym.zero]
+    })
+
+    const address = builtin({
+        state: free.state,
+        name: B.IntFromPtr,
+        arguments: [chunk.id]
+    })
+
+    const base = binary({
+        state: address.state,
+        operator: O.Subtract,
+        left: address.id,
+        right: m.page
+    })
+
+    const ptr = builtin({ state: base.state, name: B.PtrFromInt, arguments: [base.id] })
+
+    const many = builtin({
+        state: ptr.state,
+        name: B.As,
+        arguments: [sym.u8_many_ptr, ptr.id]
+    })
+
+    const region = slice({
+        state: many.state,
+        target: many.id,
+        start: sym.zero,
+        end: m.total
+    })
+
+    const aligned = builtin({
+        state: region.state,
+        name: B.AlignCast,
+        arguments: [region.id]
+    })
+
+    const unmap = stdCall({
+        state: aligned.state,
+        path: ["posix", "munmap"],
+        arguments: [aligned.id]
+    })
+
+    const fill = expressionStatement({ state: unmap.state, value: scrub.id })
+    const normal = expressionStatement({ state: fill, value: free.id })
+
+    const page = binding({ state: normal, name: "page", value: debug.page })
+    const usable = binding({ state: page, name: "usable", value: m.aligned })
+    const total = binding({ state: usable, name: "total_map", value: m.length })
+    const release = expressionStatement({ state: total, value: unmap.id })
+
+    const choose = branch({
+        state: release,
+        condition: m.guarded,
+        yes_start: start + 2,
+        yes_count: 4,
+        no_start: start + 1,
+        no_count: 1
+    })
+
+    const pointer = binding({
+        state: choose,
+        name: "raw",
+        type_expr: sym.u8_many_ptr,
+        value: cast.id
+    })
+
+    const cleaned = branch({
+        state: pointer,
+        condition: debug.scrub,
+        yes_start: start,
+        yes_count: 1,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const done = branch({
+        state: cleaned,
+        condition: debug.posix,
+        yes_start: start + 6,
+        yes_count: 1,
+        no_start: start + 1,
+        no_count: 1
+    })
+
+    const state: State = { ...rest, context: done, valid: rest.valid && done.valid }
+
+    return addFn({
+        state,
+        name: "rtReleaseChunk",
+        params: [
+            { name: "self", value: sym.this_ptr },
+            { name: "chunk", value: sym.chunk_ptr },
+            { name: "header", value: sym.usize_prim },
+            { name: "flags", value: sym.u8_prim }
+        ],
+        return_type: sym.void_prim,
+        body_start: start + 7,
+        body_count: 3,
+        exported: false
+    })
+}

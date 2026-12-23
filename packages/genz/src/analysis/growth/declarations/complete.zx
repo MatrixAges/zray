@@ -46,6 +46,8 @@ export default function (in: Input): Output {
         Method.Duplicate => duplicate_name,
         Method.Allocate => allocate_name,
         Method.SliceType => slice_type,
+        Method.RecordCopy => "recordCopy",
+        Method.CopyStats => "copyStats",
         Method.ConvertFields => convert_fields_name,
         Method.ConvertValue => convert_value_name,
         Method.Convert => convert_name,
@@ -62,6 +64,7 @@ export default function (in: Input): Output {
     }
 
     const exported = match in.method {
+        Method.RecordCopy => false,
         Method.ConvertFields => false,
         Method.ConvertValue => false,
         Method.IsPlainFields => false,

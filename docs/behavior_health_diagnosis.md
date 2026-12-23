@@ -1,38 +1,35 @@
 # 行为健康诊断
 
-- **最新更新时间**：`2026-12-23 01:05`
-- **当前状态**：**轻度偏航（无硬止损指令；`plan-573` 已通过三阶段不动点并提交 `132bc2c7a`，当前 `plan-574` 有 2 项需立即处理的问题：① `smoke_stage1.py` 峰值 RSS 自 `w572` 跃升至 `589–658 MB` 且 `Track 573D` 未收回、`wall 11.77s` 贴近 `12.0s` 红线；② `plan-574` Slot 2 仍指向已删除的 `packages/skills/rx/编码约定.md`。严禁切新会话、严禁放宽红线）**
+- **最新更新时间**：`2026-12-23 07:06`
+- **当前状态**：**轻度偏航（无硬止损指令；`01:05` 旧问题已全部清零，当前在途 `plan-583` `BT-4` 进展正常，新核实 2 项需顺带收口的一致性与工程习惯问题。严禁切新会话、严禁放宽红线）**
 - **目标会话**：`11aa87e1-3710-49b5-ba56-3bbfc5b59495`（手动 `/goal` 会话，严禁开新会话、严禁调 `relay_goal_session.py`；严禁放宽 `scripts/smoke_stage1.py` 默认阈值 `1200MB / 12.0s`）
 
-## 1. 实证异常与深层瓶颈核实
+## 1. 上轮异常复核（全部已清零）
 
-1. **峰值 RSS 持续跳涨未回落且耗时贴近红线（`(b)`/`(g)` 信号，归类：已有能力的局部缺陷/未接通）**：
-    - 基线对比（空闲隔离 `smoke_stage1.py`）：`w568–w570` 为 **`11.26–11.34s / 422–434 MB`** → `w571`（`DX-29`）跳至 **`11.87s / 423–425 MB`**（`+0.56s`）→ `w572`（`7af639629`）跳至 **`11.82s / 595–638 MB`**（RSS **`+170–213 MB`**）→ `w573`（`132bc2c7a`，含 `Track 573D`）仍为 **`11.77s / 589–658 MB`**（`629 / 658 / 589 MB`，**`Track 573D` 对峰值 RSS 基本 0 收益**，相对 `w571` 仍高 **`+39% ~ +55%`**，距 `12.00s` 仅余 **`0.23s`** 余量）。
-    - **源码级头号嫌疑点（待先做隔离分阶段剖析再动手改）**：
-        1. `packages/genz/src/analysis/loop_copy/function_return_aliases.zx:52,68` 将 `oc >= 2` 放宽为 `oc >= 1`（`single = in.rows.is_empty && scan.max_out < 2`），导致 `return_aliases.zx:65-132` 在传播轮次（`in.rows` 非空）中对全仓单槽位返回函数也执行 `localBindings` + `Array.filled` + `traceReturn`（内含 `seen_keys`、`seen: Map<u64, u64>`、`stack`）；
-        2. `packages/genz/src/analysis/loop_copy/slot_origin.zx:125-136,318` 在未回卷的函数 arena 内为每个非平凡槽位分配 `frames`/`frame_keys`/`index_by_key`/`queued`/`queue`（上限 `2 * expr_count + 4096`），且 `insertArm` 每次分支展开都执行 `copy(path).push(arm).value`；
-        3. `packages/genz/src/analysis/uniqueness/function/summary/output_aliases.zx:122` 在含任意调用的多槽位返回函数中逐槽位调用 `traceReturn`；
-        4. `packages/genz/src/analysis/uniqueness/function/transfer/loop_writes.zx:280-286` 对存在循环 `List` 写的函数仍按 `return_alias_plane * stride`（5 平面）整块分配，`build.zx:268-274` 命中 `Alias.Snapshot` 时再扩至 6 平面。
-2. **`plan-574` 在途并发轨道路径过期（重建已删目录风险）**：
-    - `docs/自举执行计划/plans/plan-574.md:32` 与运行中的 Codex Slot 2（`plan574-docs-sync`，PID `39708`）的 `--owns` 仍包含 **`packages/skills/rx/编码约定.md`**；但提交 `abc8a77a2`（`12-22 23:20`）已物理删除整个 `packages/skills/` 并整合入 `rules/RX开发约定.md`。截至 `01:05` 该目录尚不存在，必须立即核查并改写到 `rules/RX开发约定.md`，防止误重建旧目录。
-    - 正向确认：`plan-574` `FM-1` 首轮格式化触发 `Map < string, u32 >`、`string? []`、`- value.floating` 等 3 类空格损坏及 5 处非幂等文件，主会话已在提交前干净撤回 158 个文件并派发 `plan574-fm1-fix`；新落地的 `hint[borrowed-param-cow-copy]` 已检出 43 处存量站点；并发 `run_codex.sh` 参数错误子代理已及时 kill 并重派。
-3. **并发会话遗留未提交改动与 `todos_self_hosted.md` 冲突保护**：
-    - 会话 `e6ee3f5d`（已空闲）完成 `blood/bench/` 全量直测并留下未提交改动：`docs/blood_as_teacher.md`、`docs/todos_self_hosted.md`、`skills/blood-as-teacher/{SKILL.md,scripts/run_subsystems.py,subsystems/zray_sub/rows/csv_bench.zx}`。
-    - 会话 `89ff0746`（已空闲）新建 `docs/zx_test_and_gate_hygiene_plan.md`（`TG-1..5`）并修改 `docs/todos_self_hosted.md`、`docs/user_request.log`、`docs/自举执行计划/HANDOFF.md`。
-    - 会话 `667260ab`（已空闲）确认 `JsonValue` 等 `enum`/标签联合既是类型又是值（作值使用时直接 `import`，勿用 `import type`；`packages/std/src/json/{parse,stringify,try_parse}.zx` 等余留的 5 处 `import type` 须核实是否仅作类型标注）。
-    - 因 `docs/todos_self_hosted.md` 当前处于已修改状态，**本次巡检未直接编辑该文件**，改由下方待办条目交由活跃会话在当前回合安全合入。
+- **`DX-36` 峰值 RSS 与耗时回退已彻底收回**：`wave-575`（`82a343261`）修复循环入口误清 `.cap = 0` 并缓存返回别名 `Prepared.Facts`，当前 pinned `stage0`（`w579-stage3`，`14.28 MB`）3× 空闲隔离 `smoke_stage1.py` 稳定在 **`11.37–11.39s / 427 MB`**（`scripts/smoke_stage1.py` 默认红线保持 `1200MB / 12.0s`）。
+- **已删目录与并行遗留改动已全部收口**：`packages/skills/` 不存在未被重建；`e6ee3f5d`、`89ff0746`、`667260ab`、`97a56af9` 的待办与方案均已安全合入（含 `DX-35`、`TG-1..5`、`EX-1..3`、`ML-1..2`、`FM-1..2`、`BT-1..3` 与 `BIR-0..4`/`GBIR-0..5`）。
 
-## 2. 纠偏与后续指令
+## 2. 本轮实证异常与深层瓶颈（`(d)` / `(g)` 信号）
 
-1. **立即核查 `plan-574` Slot 2 并避免重建 `packages/skills/`**：
-    - 等 Slot 2（`plan574-docs-sync`）完成后确认 `packages/skills/` 未被重建；将 `plan-574.md:32` 中的 `packages/skills/rx/编码约定.md` 修订为 `rules/RX开发约定.md`，并将 `ML-1..2` / `FM-1..2` 规范同步落到 `rules/RX开发约定.md`。
-    - 按全量收口原则，在 `plan-574` 验证提交前核对并一并处理 `e6ee3f5d` 与 `89ff0746` 留下的未提交文档与基准脚本（确认无误且与 `TG-1..5` 置顶队列一致，不混入无关代码改动）。
-2. **`plan-574` 提交后优先安排隔离 RSS/耗时剖析（禁止盲改）**：
-    - 先用隔离剖析定位 `w571` (`423–428 MB`, `11.87s`) → `w572`/`w573` (`589–658 MB`, `11.77s`) 及 `w570` (`11.31s`) 之间的精确内存与 emit 增量归因（重点测上述 4 个嫌疑点），确认根因后再做单点根治，收回 RSS 与耗时余量。
-3. **请活跃会话在安全时机将以下 `(g)` 待办条目合入 `docs/todos_self_hosted.md`（归类 `DX-*` 章节，勿写波次号）**：
-    > - [ ] `DX-35`：排查并收回 `loop_copy`/`uniqueness` 跨函数返回别名分析的内存驻留与耗时回退（零新公开语法；归类：**已有能力的局部缺陷/未接通**；前置：`DX-32` + `DX-33`）：实测 `smoke_stage1.py` 峰值 RSS 从 `423–428 MB` 升至 `589–658 MB`（`+39% ~ +55%`），耗时从 `11.26–11.34s` 升至 `11.77s`（仅余 `0.23s` 裕量），且仅改 `transfer/loop_writes.zx` 默认 1 平面未能降低峰值 RSS。先对 `main.pkg.yaml` 做隔离分阶段剖析，重点核查：（1）`packages/genz/src/analysis/loop_copy/function_return_aliases.zx:52,68` 放宽 `oc >= 1` 后在 `return_aliases.zx:65-132` 传播轮次对全仓单槽位函数分配 `localBindings`/`traceReturn`；（2）`slot_origin.zx:125-136,318` 在未回卷 arena 中按槽位分配 BFS/哈希结构与 `insertArm` 的 `copy(path).push(arm)`；（3）`uniqueness/function/summary/output_aliases.zx:122` 逐槽位调用 `traceReturn`；（4）`transfer/{loop_writes,build}.zx` 5/6 平面分配。验证口径：定位主因并修复后，默认严格所有权检查下 `test-function-updates` 352/352 与 `returns_test` 156/156 全绿，空闲隔离 `smoke_stage1.py` 峰值 RSS 回落至 `~420–450 MB`、耗时向 `~11.0–11.4s` 收敛。
+1. **调试运行时三份重复实现且语义不一致（归类：已有能力的局部缺陷/过渡重复，已登记 `DX-37`）**：
+    - `BT-4` 在三处分别实现 `ZXC_RT_SCRUB`/`NOCACHE`/`GUARD` 环境解析与缓存：`packages/core/src/memory/{debug_rt,arena_debug_hooks,guard_pages,guard_registry}.zig`（`178L`）、`packages/genz/src/analysis/arena_runtime/declarations/methods/debug/`（`1,374L`）、`packages/genz/src/analysis/store/epoch/{rt_debug_flags,rt_debug_reset,rt_scrub_list,reset_call}.zx`（`649L`）。
+    - **`packages/genz/src/analysis/store/epoch/rt_debug_flags.zx:120,125,196,227-252`**：（a）仅认精确 `"1"`（`val[0] == '1' && val[1] == 0`），而 `debug_rt.zig:29` 与 `arena_runtime/.../debug/flags.zx:286-305` 认 `val[0] != 0 && val[0] != '0'`，会导致 `ZXC_RT_SCRUB=true` 等取值在 `<State>` 纪元疏散上静默失效；（b）缓存命中与未命中路径均直接返回带 `0x80` 标志位的 `cached`/`flags`，未按注释掩码 `& 0x7f`；（c）原子序与 `arena_runtime/.../debug/flags.zx`（`.acquire`/`.release`）不一致（使用 `.monotonic`）。
+    - **`packages/core/src/memory/arena_debug_hooks.zig:33-34`**：刚执行 `rt.poison(memory[header..])` 随即对同一新分配缓冲执行 `rt.verify(...)`，属恒真无效自检（真正检查旧回收内存的路径在 `arena.zig:228`）。
+2. **为卡单文件 `50` 行上限而机械碎拆内聚 Zig 文件（归类：工具链检查盲区，已登记 `DX-37`）**：
+    - `BT-2`（`eef661531`）：`cli/compilation/state.zig`（`+48`）、`cli/loop_copy.zig`（`+47`）、`cli/profile_cmd.zig`（`+47`）。
+    - `BT-4`（`plan-583.md:20` 显式写“单文件 `<= 48` 行”）：`core/memory/arena.zig`（`+48`）及被人为拆成 4 份的 `debug_rt.zig`（`46L`）、`arena_debug_hooks.zig`（`45L`）、`guard_pages.zig`（`47L`）、`guard_registry.zig`（`40L`）。
+    - 根因是 `skills/codex-executor/scripts/audit_wave.py:61,162` 在 `--diagnosis-gate` 下也统一强制 prod `.zig` 单文件 `--cap 50`，诱使执行者拆碎本应内聚的薄宿主/调试运行文件。
 
-## 3. 使用说明
+## 3. 纠偏与后续指令
+
+1. **在提交 `plan-583`（`BT-4`）前顺带完成最小修正（无需停摆、无需大改架构）**：
+    - 修正 `packages/genz/src/analysis/store/epoch/rt_debug_flags.zx`：返回路径统一 `& 0x7f` 去除 `0x80` 哨兵位，并将环境变量判定对齐 `debug_rt.zig`/`arena_runtime`（`val[0] != 0 && val[0] != '0'`，原子序对齐 `.acquire`/`.release`）。
+    - 移除 `packages/core/src/memory/arena_debug_hooks.zig:33-34` 刚 poison 即 verify 的无效调用，保留 `arena.zig:228` 对真实复用内存的校验。
+2. **禁止后续继续为压 `<= 50` 行人为拆碎内聚 Zig 文件**：
+    - 已在 `docs/todos_self_hosted.md` 干净合入 `DX-37`（本轮无需活跃会话重复追加）；后续如在 `--diagnosis-gate` 下确有获批的薄宿主/调试底座改动，先按 `DX-37` 理顺 `audit_wave.py` 豁免说明并配合 `AR-22` 收敛 `genz` 重复 `rtDebugFlags` AST 辅助，严禁把 1 个 180 行内聚文件机械切成 4 份 40–47 行碎片。
+3. **继续保持现有健康节奏**：继续按 `plan-583` 验收并提交 `BT-4`，严守按完整模块/子系统提交、零放宽红线与空闲隔离测量原则。
+
+## 4. 使用说明
 
 - **监控员触发提醒**：每两小时巡检监控员发现执行跑偏或需下达纠偏/新指令时，覆写更新本文件并同步刷新 [AGENTS.md](../AGENTS.md) 中的“行为健康诊断更新日期”。
 - **活跃会话响应**：正在执行任务的会话一旦看到 [AGENTS.md](../AGENTS.md) 中的“行为健康诊断更新日期”发生变化，必须立即优先读取本文件并严格按状态执行（健康/无待处理纠偏项则继续原任务）。

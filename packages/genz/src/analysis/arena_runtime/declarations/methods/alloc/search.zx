@@ -2,6 +2,7 @@ import { assignment, binary, binding, field, result, slice } from "@/ast/context
 import { ExpressionsBinaryOperator as O } from "@/printer/model"
 
 import { branchStmt, stmtPos } from "../../ast"
+import { scrubBytes } from "../debug/hooks"
 import searchExprs from "./search_exprs"
 
 import type { State } from "../../model"
@@ -59,12 +60,14 @@ export default function (in: Input): Output {
 
     const yes_start = stmtPos(s_prep)
 
-    const y0 = assignment({
+    const verified = scrubBytes({
         state: s_prep.context,
-        target: self_cur.id,
-        value: e.chunk_id
+        condition: s_prep.debug.scrub,
+        bytes: ret_slice.id,
+        name: "rtVerifyScrubbed"
     })
 
+    const y0 = assignment({ state: verified, target: self_cur.id, value: e.chunk_id })
     const y1 = assignment({ state: y0, target: self_end.id, value: new_end.id })
 
     const y2 = result({ state: y1, value: ret_ptr.id })

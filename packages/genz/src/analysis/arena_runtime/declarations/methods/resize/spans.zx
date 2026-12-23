@@ -1,6 +1,8 @@
-import { assignment, result } from "@/ast/context"
+import { assignment, binary, result, slice } from "@/ast/context"
+import { ExpressionsBinaryOperator as O } from "@/printer/model"
 
 import { stmtPos } from "../../ast"
+import { scrubBytes } from "../debug/hooks"
 
 import type { State } from "../../model"
 import type { Output as BaseExprs } from "./base_exprs"
@@ -47,8 +49,68 @@ export default function (in: Input): Output {
     const nl_count = stmtPos(s_nl) - nl_start
     const fc_start = stmtPos(s_nl)
 
-    const fc0 = assignment({
+    const scrub = s_nl.debug.scrub
+
+    const shrink = binary({
         state: s_nl.context,
+        operator: O.LogicalAnd,
+        left: scrub,
+        right: c.shrink_ok
+    })
+
+    const tail = slice({ state: shrink.state, target: b.mem_id, start: b.new_len_id })
+
+    const cleaned = scrubBytes({
+        state: tail.state,
+        condition: shrink.id,
+        bytes: tail.id,
+        name: "rtScrubSlice"
+    })
+
+    const old_end = binary({
+        state: cleaned,
+        operator: O.Add,
+        left: b.hdr_id,
+        right: b.self_end
+    })
+
+    const new_end = binary({
+        state: old_end.state,
+        operator: O.Add,
+        left: b.hdr_id,
+        right: c.start_plus_new
+    })
+
+    const grows = binary({
+        state: new_end.state,
+        operator: O.Greater,
+        left: new_end.id,
+        right: old_end.id
+    })
+
+    const check = binary({
+        state: grows.state,
+        operator: O.LogicalAnd,
+        left: scrub,
+        right: grows.id
+    })
+
+    const extra = slice({
+        state: check.state,
+        target: b.raw_id,
+        start: old_end.id,
+        end: new_end.id
+    })
+
+    const verified = scrubBytes({
+        state: extra.state,
+        condition: check.id,
+        bytes: extra.id,
+        name: "rtVerifyScrubbed"
+    })
+
+    const fc0 = assignment({
+        state: verified,
         target: b.self_end,
         value: c.start_plus_new
     })

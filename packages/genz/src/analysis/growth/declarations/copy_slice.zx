@@ -13,16 +13,17 @@ import complete from "./complete"
 import { idx_name } from "./const"
 import exprs from "./copy_slice_exprs"
 import { Method } from "./model"
+import recordCopy from "./record_copy"
 
 import type { Loops, State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
     const e = exprs(in)
-    const st = e.state
+    const source = e.state
 
-    const { symbols } = st
+    const { symbols } = source
 
-    const empty_scope = open(st.statements)
+    const empty_scope = open(source.statements)
 
     const empty_ret = result({ state: empty_scope.state, value: e.empty_slice })
 
@@ -31,7 +32,9 @@ export default function (in: Input): Output {
         condition: e.is_empty
     })
 
-    const yes_scope = open(after_empty)
+    const st = recordCopy({ state: { ...source, statements: after_empty }, tag: 2 })
+
+    const yes_scope = open(st.statements)
 
     const yes_ret = result({ state: yes_scope.state, value: e.try_dupe })
 

@@ -1263,3 +1263,28 @@ test "std:compress zero-alloc checksum/bound and allocation failure zero-leak ch
     try testing.expectEqual(@as(u64, deflate.compressBound(sample.len, .gzip)), b_out.bound);
     try allocation_testing.checkAllAllocationFailures(testing.allocator, checkCompressAllocations, .{});
 }
+
+fn rawRoundTrip(arena: *Arena) !void {
+    const data = "one two three one two three";
+    var spec = CaseSpec{ .op = "crc32", .data = data };
+    const crc = try allocation_testing.expectZeroCopies(program, runZx, .{ arena, spec });
+
+    try testing.expectEqual(std.hash.Crc32.hash(data), crc.checksum);
+
+    inline for (.{ "compressBoundRaw", "compressBoundZlib", "compressBoundGzip" }) |op| {
+        spec.op = op;
+        const bound = try allocation_testing.expectZeroCopies(program, runZx, .{ arena, spec });
+
+        try testing.expect(bound.bound >= data.len);
+    }
+
+    const compressed = try runZx(arena, .{ .op = "compressRaw", .data = data });
+    const decode = CaseSpec{ .op = "decompressRaw", .data = compressed.bytes };
+    const decoded = try allocation_testing.expectZeroCopies(program, runZx, .{ arena, decode });
+
+    try testing.expectEqualSlices(u8, data, decoded.bytes);
+}
+
+test "raw compression reuses the warm arena and bounds, checksum and decoding avoid copies" {
+    try allocation_testing.expectWarmArena(rawRoundTrip);
+}

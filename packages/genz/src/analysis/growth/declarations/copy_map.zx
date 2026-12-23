@@ -11,16 +11,17 @@ import complete from "./complete"
 import { idx_name } from "./const"
 import exprs from "./copy_map_exprs"
 import { Method } from "./model"
+import recordCopy from "./record_copy"
 
 import type { Loops, State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
     const e = exprs(in)
-    const st = e.state
+    const source = e.state
 
-    const { symbols } = st
+    const { symbols } = source
 
-    const empty_scope = open(st.statements)
+    const empty_scope = open(source.statements)
 
     const empty_ret = result({ state: empty_scope.state, value: e.empty_obj })
 
@@ -29,8 +30,10 @@ export default function (in: Input): Output {
         condition: e.is_empty
     })
 
+    const st = recordCopy({ state: { ...source, statements: after_empty }, tag: 4 })
+
     const bind_n = binding({
-        state: after_empty,
+        state: st.statements,
         name: "n",
         type_expr: symbols.size,
         value: e.n_expr,

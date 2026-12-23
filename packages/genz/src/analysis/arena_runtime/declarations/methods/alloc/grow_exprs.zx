@@ -4,6 +4,7 @@ import {
     conditional,
     field,
     identifier,
+    invoke,
     optionalUnwrap
 } from "@/ast/context"
 import {
@@ -147,8 +148,56 @@ export default function (in: Input): Output {
         arguments: [total_id.id, chunk_align.id, in.ret_addr_id]
     })
 
+    const debug = s0.debug
+
+    const size = conditional({
+        state: raw_alloc.state.context,
+        condition: debug.cache,
+        yes: size_expr.id,
+        no: needed_id.id
+    })
+
+    const large = binary({
+        state: size.state,
+        operator: O.GreaterEqual,
+        left: size_id.id,
+        right: debug.page
+    })
+
+    const guard = binary({
+        state: large.state,
+        operator: O.LogicalAnd,
+        left: debug.guard,
+        right: large.id
+    })
+
+    const guarded = invoke({
+        state: guard.state,
+        path: ["rtAllocGuarded"],
+        arguments: [in.header_id, size_id.id],
+        fallible: false
+    })
+
+    const choose = conditional({
+        state: guarded.state,
+        condition: guard.id,
+        yes: guarded.id,
+        no: raw_alloc.id
+    })
+
+    const allocate = conditional({
+        state: choose.state,
+        condition: debug.guard_supported,
+        yes: choose.id,
+        no: raw_alloc.id
+    })
+
     return {
-        state: raw_alloc.state,
+        state: {
+            ...raw_alloc.state,
+            context: allocate.state,
+            valid: raw_alloc.state.valid && allocate.state.valid
+        },
         tail_id: tail_id.id,
         maybe_id: maybe_id.id,
         mem_id: mem_id.id,
@@ -161,8 +210,8 @@ export default function (in: Input): Output {
         prev_expr: prev_expr.id,
         needed_expr: needed_expr.id,
         grown_expr: grown_expr.id,
-        size_expr: size_expr.id,
+        size_expr: size.id,
         total_expr: total_expr.id,
-        raw_alloc: raw_alloc.id
+        raw_alloc: allocate.id
     }
 }

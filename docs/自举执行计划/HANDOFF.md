@@ -8,16 +8,15 @@
 
 ## Latest Completed Wave
 
-- [wave-582.md](waves/wave-582.md)：完成 `BT-2`（纯 ZX/RX `zxc map`/`show` 代码图谱与反查、`check|build --self-profile[-json]` 阶段耗时/RSS 与 `zxc profile --static [--compare]` 静态 Zig 剖析与基线回退校验，同步 5 语 CLI 文档与 `inspect_profile_test.ts` 6/6）；`packages/cli`、`test-semantic-lint`、`doc_examples_drift_test.ts`、`pnpm run test:rules` (53/53)、`format:check`、`unref == 0`、`AUDIT=PASS PLAN=OK`、`REPO_RULES=PASS`。
+- [wave-583.md](waves/wave-583.md)：完成 `BT-4`（`ScratchArena`/生成 `Arena`/`State` 三纪元 `ZXC_RT_SCRUB`/`NOCACHE`/`GUARD` 测试调试开关，`growth/declarations` `is_test` 拷贝计数与 `@returnAddress` 坐标钩子，`allocation_testing` `expectZeroHeapAllocs`/`expectZeroCopies` 接入 `std:json`/`csv`/`bytes_scan`/`compress`/`regex` 与 `State` 16,384 次疏散测试，`.fast`/`.small` 0 指令零开销，并完成 `07:06` 健康诊断两处一致性修正）；`packages/{compiler,cli}`、`test-arena`、`test-rt-debug`、6 组试点、`ZXC_RT_SCRUB/NOCACHE=true` & `GUARD=1`、`pnpm run test:rules` (53/53)、`format:check`、`unref == 0`、`AUDIT=PASS PLAN=OK`、`REPO_RULES=PASS`。
 
 ## Next Queue
 
-1. **工具链与验证速赢里程碑收尾（`BT-4`；零新语法、免 `stage0`）**：
-    - `BT-4`（测试期分配器三调试开关 `ZXC_RT_SCRUB`/`NOCACHE`/`GUARD` 与 `expectZeroHeapAllocs`/`expectZeroCopies` 预算断言）。
-2. **中期安全/替身/属性测试与硬件布局性能里程碑**：
-    - `BT-5..9`（包能力防火墙与 `grants`、`std:test/*` 内存替身、纯 ZX `Tape`/模型检测、`IoKind`/`SecureMap`、`TestTier` 缓存）；
+1. **中期安全/替身/属性测试与硬件布局性能里程碑（`BT-5..9` → `BT-10..25`）**：
+    - `BT-5`（供应链级包能力防火墙与传递链 `grants`）与 `DX-37`（`audit_wave.py` 豁免说明 + `genz` 调试运行时去重）；
+    - `BT-6`（官方确定性内存测试替身套件 `std:test/*` + `<Provider>`）、`BT-7`（纯 ZX `Tape`/SIMD 标量对拍/FSM `Explore`）、`BT-8`（`IoKind`/`std:fs` 原始字节路径/`std:secure_map`）、`BT-9`（`TestTier` 5 级测试纯度缓存与 1-Hop 增量路由）；
     - `BT-10..25`（每项硬件与性能改造均经 `skills/blood-as-teacher/scripts/run_bench.py` 与 `run_subsystems.py --group BT-XX --assert-target` 过线）；
     - `BIR-0..4` 与 `GBIR-0..5`（`BIRv1`、`bir_verify`、早截断缓存与可选 GPU 微型模型闭环）。
-3. **其余编译器架构整改与全量自举收口直至 `docs/todos_self_hosted.md` 100% 清零**：
+2. **其余编译器架构整改与全量自举收口直至 `docs/todos_self_hosted.md` 100% 清零**：
     - `AR-1..3` → `AR-8`、`AR-16`+`AR-6`、`AR-24`、`AR-28`、`AR-10`/`18`/`19`/`22`/`25`/`26`、`AR-9`/`13`/`14`；
     - `SH-2.2` / `SH-2.3`（+ `AR-20`/`21`/`23`）→ `SH-3.1..3.3` → `SH-4.1/4.3/4.4` → `SH-5.1..5.3` + `FS-4` → `SH-6` → `FS-5` → `GW-6` CI 复验 + `CB-3`。

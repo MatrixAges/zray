@@ -1,7 +1,8 @@
-import { assignment, binary, binding } from "@/ast/context"
+import { assignment, binary, binding, identifier } from "@/ast/context"
 import { ExpressionsBinaryOperator as O } from "@/printer/model"
 
 import { addFn, branchStmt, discardStmt, stmtPos } from "../../ast"
+import { scrubBytes } from "../debug/hooks"
 import freeExprs from "./exprs"
 import inlineFast from "./inline_fast"
 
@@ -79,8 +80,24 @@ export default function (in: Input): Output {
 
     const upd_start = stmtPos(s_prep)
 
-    const u_ctx = assignment({
+    const flags = binding({
         state: s_prep.context,
+        name: "flags",
+        type_expr: sym.u8_prim,
+        value: s_prep.debug.flags
+    })
+
+    const memory = identifier({ state: flags, name: "memory" })
+
+    const cleaned = scrubBytes({
+        state: memory.state,
+        condition: s_prep.debug.scrub,
+        bytes: memory.id,
+        name: "rtScrubSlice"
+    })
+
+    const u_ctx = assignment({
+        state: cleaned,
         target: e.self_end,
         value: rewound_end.id
     })

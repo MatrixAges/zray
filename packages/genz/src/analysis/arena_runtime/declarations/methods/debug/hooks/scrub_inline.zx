@@ -1,0 +1,38 @@
+import { binding, field, slice } from "@/ast/context"
+
+import scrubBytes from "./scrub_bytes"
+
+import type { State } from "@/analysis/arena_runtime/declarations/model"
+import type { State as Context } from "@/ast/context"
+
+export type Input = { state: State, context: Context }
+
+export type Output = Context
+
+export default function (in: Input): Output {
+    const s = in.state
+
+    const flags = binding({
+        state: in.context,
+        name: "flags",
+        type_expr: s.symbols.u8_prim,
+        value: s.debug.flags
+    })
+
+    const buf = field({ state: flags, target: s.symbols.self_id, name: "inline_buf" })
+    const end = field({ state: buf.state, target: s.symbols.self_id, name: "inline_end" })
+
+    const bytes = slice({
+        state: end.state,
+        target: buf.id,
+        start: s.symbols.zero,
+        end: end.id
+    })
+
+    return scrubBytes({
+        state: bytes.state,
+        condition: s.debug.scrub,
+        bytes: bytes.id,
+        name: "rtScrubSlice"
+    })
+}

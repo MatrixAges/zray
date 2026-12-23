@@ -30,6 +30,7 @@ import {
     regions_name,
     slice_arenas_field_name
 } from "../storage/const"
+import resetCall from "./reset_call"
 
 import type { State as Statements } from "@/ast/statements/builder"
 import type { State } from "./model"
@@ -107,11 +108,10 @@ export default function (in: Input): Output {
         index: ss_id.id
     })
 
-    const rst_free = invoke({
+    const rst_free = resetCall({
         state: sby_reg.state,
-        target: sby_reg.id,
-        path: ["reset"],
-        arguments: [ids.free_all_lit]
+        region: sby_reg.id,
+        mode: ids.free_all_lit
     })
 
     const r_start =
@@ -130,11 +130,10 @@ export default function (in: Input): Output {
         count: 1
     })
 
-    const rst_ret = invoke({
+    const rst_ret = resetCall({
         state: r_mode.state,
-        target: sby_reg.id,
-        path: ["reset"],
-        arguments: [r_mode.id]
+        region: sby_reg.id,
+        mode: r_mode.id
     })
 
     const i_lt = binary({
@@ -183,9 +182,11 @@ export default function (in: Input): Output {
 
     const sc_rst = open(b_sby)
 
-    const y0 = close(evaluate({ state: sc_rst.state, value: rst_free.id, discard: true }))
+    const y0 = close(
+        evaluate({ state: sc_rst.state, value: rst_free.id, discard: false })
+    )
 
-    const n0 = evaluate({ state: y0.state, value: rst_ret.id, discard: true })
+    const n0 = evaluate({ state: y0.state, value: rst_ret.id, discard: false })
 
     const e_br = elseBranch({
         scope: { ...sc_rst, state: n0 },

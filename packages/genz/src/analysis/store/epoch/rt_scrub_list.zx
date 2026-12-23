@@ -1,0 +1,158 @@
+import {
+    binary,
+    builtin,
+    dereference,
+    field,
+    identifier,
+    integer,
+    primitive,
+    slice,
+    unary
+} from "@/ast/context"
+import {
+    assignment,
+    binding,
+    branch,
+    evaluate,
+    open,
+    whileLoop
+} from "@/ast/statements/builder"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName as B,
+    ExpressionsPrimitive as P,
+    ExpressionsUnaryOperator as U
+} from "@/printer/model"
+
+import { addFunction, manyPointer } from "./ast"
+
+import type { State as Input, State as Output } from "./model"
+
+export default function (in: Input): Output {
+    const byte = primitive({ state: in.context, value: P.U8 })
+    const bytes = manyPointer({ state: { ...in, context: byte.state }, value: byte.id })
+    const size = primitive({ state: bytes.state.context, value: P.Usize })
+    const any_t = primitive({ state: size.state, value: P.Anytype })
+    const void_t = primitive({ state: any_t.state, value: P.Void })
+
+    const head = identifier({ state: void_t.state, name: "head" })
+    const it = identifier({ state: head.state, name: "it" })
+    const node = identifier({ state: it.state, name: "node" })
+    const next_node = field({ state: node.state, target: node.id, name: "next" })
+
+    const init = binding({
+        state: bytes.state.statements,
+        name: "it",
+        type_expr: null,
+        value: head.id,
+        mutable: true
+    })
+
+    const body = open(init)
+    const advance = assignment({ state: body.state, target: it.id, value: next_node.id })
+
+    const packed_size = field({ state: next_node.state, target: node.id, name: "size" })
+
+    const bits = builtin({
+        state: packed_size.state,
+        name: B.BitCast,
+        arguments: [packed_size.id]
+    })
+
+    const raw = builtin({ state: bits.state, name: B.As, arguments: [size.id, bits.id] })
+    const one = integer({ state: raw.state, value: 1 })
+    const low = builtin({ state: one.state, name: B.As, arguments: [size.id, one.id] })
+    const mask = unary({ state: low.state, operator: U.BitNot, operand: low.id })
+
+    const length = binary({
+        state: mask.state,
+        operator: Op.BitAnd,
+        left: raw.id,
+        right: mask.id
+    })
+
+    const total = identifier({ state: length.state, name: "total" })
+
+    const with_total = binding({
+        state: advance,
+        name: "total",
+        type_expr: null,
+        value: length.id,
+        mutable: false
+    })
+
+    const value = dereference({ state: total.state, value: node.id })
+    const node_t = builtin({ state: value.state, name: B.TypeOf, arguments: [value.id] })
+
+    const header = builtin({
+        state: node_t.state,
+        name: B.SizeOf,
+        arguments: [node_t.id]
+    })
+
+    const hdr = identifier({ state: header.state, name: "hdr" })
+
+    const with_header = binding({
+        state: with_total,
+        name: "hdr",
+        type_expr: null,
+        value: header.id,
+        mutable: false
+    })
+
+    const nonempty = binary({
+        state: hdr.state,
+        operator: Op.Greater,
+        left: total.id,
+        right: hdr.id
+    })
+
+    const cast = builtin({ state: nonempty.state, name: B.PtrCast, arguments: [node.id] })
+
+    const base = builtin({
+        state: cast.state,
+        name: B.As,
+        arguments: [bytes.id, cast.id]
+    })
+
+    const payload = slice({
+        state: base.state,
+        target: base.id,
+        start: hdr.id,
+        end: total.id
+    })
+
+    const poison = integer({ state: payload.state, value: 221 })
+
+    const fill = builtin({
+        state: poison.state,
+        name: B.Memset,
+        arguments: [payload.id, poison.id]
+    })
+
+    const scope = open(with_header)
+    const write = evaluate({ state: scope.state, value: fill.id, discard: false })
+    const guarded = branch({ scope: { ...scope, state: write }, condition: nonempty.id })
+
+    const looped = whileLoop({
+        scope: { ...body, state: guarded },
+        columns: bytes.state.loops,
+        condition: it.id,
+        capture: "node"
+    })
+
+    return addFunction({
+        state: {
+            ...bytes.state,
+            context: fill.state,
+            statements: looped.state,
+            loops: looped.columns
+        },
+        name: "scrubArenaList",
+        names: ["head"],
+        types: [any_t.id],
+        return_type: void_t.id,
+        exported: false,
+        root: true
+    })
+}

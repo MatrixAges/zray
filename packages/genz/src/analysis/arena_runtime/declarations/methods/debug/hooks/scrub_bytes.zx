@@ -1,0 +1,34 @@
+import { conditional, expressionStatement, invoke, unit } from "@/ast/context"
+
+import type { State as Context } from "@/ast/context"
+
+export type Input = {
+    state: Context,
+    condition: u32,
+    bytes: u32,
+    name: string
+}
+
+export type Output = Context
+
+export default function (in: Input): Output {
+    const { state, condition, bytes, name } = in
+
+    const call = invoke({
+        state,
+        path: [name],
+        arguments: [bytes],
+        fallible: false
+    })
+
+    const skip = unit(call.state)
+
+    const action = conditional({
+        state: skip.state,
+        condition,
+        yes: call.id,
+        no: skip.id
+    })
+
+    return expressionStatement({ state: action.state, value: action.id })
+}

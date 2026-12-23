@@ -79,3 +79,26 @@ comptime {
     _ = @import("manual.zig");
     _ = @import("roots.zig");
 }
+
+fn readRoots(state: *State) !void {
+    var request = state.request();
+
+    defer request.deinit();
+
+    try std.testing.expectEqual(@as(u64, 3), state.value_0.value);
+    try std.testing.expectEqual(@as(u64, 100), state.value_1.value);
+}
+
+test "three-epoch reclamation stays within 64 KiB for 16384 updates" {
+    try run(std.testing.allocator, 16_384);
+}
+
+test "opening a request and reading current roots needs no heap allocation" {
+    var counting = allocation_testing.CountingAllocator{ .child = std.testing.allocator };
+    var fixture = try Fixture.init(counting.allocator());
+
+    defer fixture.deinit();
+
+    try readRoots(fixture.state);
+    try allocation_testing.expectZeroHeapAllocsWith(&counting, readRoots, .{fixture.state});
+}

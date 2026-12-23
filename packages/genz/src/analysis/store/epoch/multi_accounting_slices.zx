@@ -31,6 +31,7 @@ import {
     slice_arenas_field_name
 } from "../storage/const"
 import { addFunction, constPointer } from "./ast"
+import resetCall from "./reset_call"
 
 import type { State as Input, State as Output } from "./model"
 
@@ -69,11 +70,10 @@ export default function (in: Input): Output {
         index: s_idx.id
     })
 
-    const sa_rst = invoke({
+    const sa_rst = resetCall({
         state: sa_reg.state,
-        target: sa_reg.id,
-        path: ["reset"],
-        arguments: [free_all_lit.id]
+        region: sa_reg.id,
+        mode: free_all_lit.id
     })
 
     const st_rst = addFunction({
@@ -83,7 +83,7 @@ export default function (in: Input): Output {
             statements: evaluate({
                 state: in.statements,
                 value: sa_rst.id,
-                discard: true
+                discard: false
             })
         },
         name: "resetSliceRegionFree",

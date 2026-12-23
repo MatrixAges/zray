@@ -1,11 +1,11 @@
 import {
     assignment,
     binding,
-    expressionStatement as expression,
     variable
 } from "@/ast/context"
 
 import { addFn, stmtPos, whileLoop } from "../../ast"
+import { scrubInline, releaseChunk } from "../debug/hooks"
 import deinitExprs from "./deinit_exprs"
 
 import type { State } from "../../model"
@@ -33,7 +33,12 @@ export default function (in: Input): Output {
         value: e.cast_raw
     })
 
-    const w_ctx3 = expression({ state: w_ctx2, value: e.free_call })
+    const w_ctx3 = releaseChunk({
+        state: e.state,
+        context: w_ctx2,
+        name: "chunk",
+        normal: e.free_call
+    })
 
     const s_d1: State = {
         ...e.state,
@@ -51,7 +56,9 @@ export default function (in: Input): Output {
         value: e.header_expr
     })
 
-    const d_ctx1 = variable({ state: d_ctx0, name: "next", value: e.self_first })
+    const cleaned = scrubInline({ state: s_d1, context: d_ctx0 })
+
+    const d_ctx1 = variable({ state: cleaned, name: "next", value: e.self_first })
 
     const s_d0: State = { ...s_d1, context: d_ctx1, valid: s_d1.valid && d_ctx1.valid }
 

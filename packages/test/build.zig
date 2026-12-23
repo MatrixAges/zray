@@ -151,6 +151,12 @@ pub fn build(b: *std.Build) void {
         .imports = &.{.{ .name = "zx", .module = compiler.module("frontend").import_table.get("zx").? }},
     });
 
+    arena_mod.addImport("allocation_testing", allocation_testing);
+
+    const memory = arena_mod.import_table.get("zx").?.import_table.get("memory").?;
+
+    test_step.dependOn(@import("build/rt_debug.zig").add(b, cli_dependency, target, memory, allocation_testing));
+
     const string_interner_mod = b.createModule(.{
         .root_source_file = b.path("tests/core/string_interner_test.zig"),
         .target = target,

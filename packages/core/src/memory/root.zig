@@ -1,3 +1,4 @@
+pub const debug_rt = @import("debug_rt.zig");
 const std = @import("std");
 pub const ScratchArena = @import("arena.zig");
 pub const ArenaScope = ScratchArena.Scope;

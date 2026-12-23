@@ -813,3 +813,18 @@ fn checkRegexAllocations(allocator: std.mem.Allocator) !void {
 test "std:regex OOM allocation failure zero-leak check" {
     try allocation_testing.checkAllAllocationFailures(testing.allocator, checkRegexAllocations, .{});
 }
+
+fn regexSearch(arena: *Arena) !void {
+    var spec = CaseSpec{ .op = "isMatch", .pattern = "ab+c", .text = "xabbcy" };
+    const match = try allocation_testing.expectZeroCopies(program, runZx, .{ arena, spec });
+
+    try testing.expect(match.matched);
+
+    spec.op = "find";
+
+    try testing.expect((try runZx(arena, spec)).found);
+}
+
+test "regex isMatch avoids copies and both searches reuse the warm arena" {
+    try allocation_testing.expectWarmArena(regexSearch);
+}

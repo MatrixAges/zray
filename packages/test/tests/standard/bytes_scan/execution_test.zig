@@ -174,3 +174,46 @@ test "offsets and ASCII conversion propagate allocation failures" {
     try allocation_testing.checkAllAllocationFailures(testing.allocator, checkOffsets, .{@as([]const u8, &text)});
     try allocation_testing.checkAllAllocationFailures(testing.allocator, checkCase, .{@as([]const u8, &text)});
 }
+
+fn pureScans(allocator: std.mem.Allocator) !void {
+    var arena = Arena.init(allocator);
+
+    defer arena.deinit();
+
+    const input = Input{ .bytes = "a,b,c", .needle = ",b", .byte = ',' };
+
+    try testing.expectEqual(@as(?u64, 1), (try run(&arena, "scalar", input)).found);
+    try testing.expectEqual(@as(u64, 2), (try run(&arena, "count", input)).count);
+    try testing.expectEqual(@as(?u64, 1), (try run(&arena, "slice", input)).found);
+}
+
+fn checkedScans(allocator: std.mem.Allocator) !void {
+    try allocation_testing.expectZeroCopies(program, pureScans, .{allocator});
+}
+
+fn warmByteSet(arena: *Arena) !void {
+    const input = Input{ .bytes = "a,b,c", .needle = ",b", .byte = ',' };
+    const set = try run(arena, "set", input);
+
+    try testing.expect(set.member);
+    try testing.expectEqual(@as(?u64, 1), set.found);
+}
+
+fn checkedWarmByteSet(arena: *Arena) !void {
+    try allocation_testing.expectZeroCopies(program, warmByteSet, .{arena});
+}
+
+test "byte set, bitset, scalar and slice scans need no heap or copies" {
+    try allocation_testing.expectZeroHeapAllocs(testing.allocator, checkedScans, .{});
+
+    var counting: allocation_testing.CountingAllocator = .{ .child = testing.allocator };
+    var arena = Arena.init(counting.allocator());
+
+    defer arena.deinit();
+
+    try warmByteSet(&arena);
+
+    _ = arena.reset(.retain_capacity);
+
+    try allocation_testing.expectZeroHeapAllocsWith(&counting, checkedWarmByteSet, .{&arena});
+}

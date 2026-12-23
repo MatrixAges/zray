@@ -1,0 +1,16 @@
+import { address, invoke } from "@/ast/context"
+
+import type { State, Node as Output } from "@/ast/context"
+
+export type Input = { state: State, region: u32, mode: u32 }
+
+export default function (in: Input): Output {
+    const ptr = address({ state: in.state, value: in.region })
+
+    return invoke({
+        state: ptr.state,
+        path: ["resetEpochRegion"],
+        arguments: [ptr.id, in.mode],
+        fallible: false
+    })
+}

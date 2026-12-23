@@ -4,14 +4,17 @@ import { result } from "@/ast/statements/builder"
 import complete from "./complete"
 import { dupe_name } from "./const"
 import { Method } from "./model"
+import recordCopy from "./record_copy"
 
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
     const { symbols } = in
 
+    const traced = recordCopy({ state: in, tag: 1 })
+
     const dupe = field({
-        state: in.context,
+        state: traced.context,
         target: symbols.allocator,
         name: dupe_name.bytes
     })
@@ -27,7 +30,7 @@ export default function (in: Input): Output {
         state: {
             ...in,
             context: called.state,
-            statements: result({ state: in.statements, value: called.id })
+            statements: result({ state: traced.statements, value: called.id })
         },
         method: Method.Duplicate
     })

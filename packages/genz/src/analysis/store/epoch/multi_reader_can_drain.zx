@@ -32,6 +32,7 @@ import {
     unpinned_name
 } from "../storage/const"
 import { addFunction } from "./ast"
+import resetCall from "./reset_call"
 
 import type { State as Input, State as Output } from "./model"
 
@@ -162,13 +163,7 @@ export default function (in: Input): Output {
     })
 
     const reg_idx = subscript({ state: regs.state, target: regs.id, index: idx_id.id })
-
-    const rst = invoke({
-        state: reg_idx.state,
-        target: reg_idx.id,
-        path: ["reset"],
-        arguments: [free_all.id]
-    })
+    const rst = resetCall({ state: reg_idx.state, region: reg_idx.id, mode: free_all.id })
 
     return addFunction({
         state: {
@@ -177,7 +172,7 @@ export default function (in: Input): Output {
             statements: evaluate({
                 state: st1.statements,
                 value: rst.id,
-                discard: true
+                discard: false
             })
         },
         name: "resetRegionFreeRoot",

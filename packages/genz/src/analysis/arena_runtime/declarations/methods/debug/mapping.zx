@@ -1,0 +1,84 @@
+import { binary, identifier } from "@/ast/context"
+import { ExpressionsBinaryOperator as O } from "@/printer/model"
+
+import stdCall from "./std_call"
+
+import type { State as Context } from "@/ast/context"
+
+export type Input = {
+    state: Context,
+    size: u32,
+    header: u32,
+    page_size: u32,
+    guard: u32,
+    usize_prim: u32
+}
+
+export type Output = {
+    state: Context,
+    page: u32,
+    usable: u32,
+    total: u32,
+    aligned: u32,
+    length: u32,
+    guarded: u32
+}
+
+export default function (in: Input): Output {
+    const { state, size, header, page_size, guard, usize_prim } = in
+
+    const page = identifier({ state, name: "page" })
+    const usable = identifier({ state: page.state, name: "usable" })
+    const total = identifier({ state: usable.state, name: "total_map" })
+
+    const bytes = binary({
+        state: total.state,
+        operator: O.Add,
+        left: header,
+        right: size
+    })
+
+    const aligned = stdCall({
+        state: bytes.state,
+        path: ["mem", "alignForward"],
+        arguments: [usize_prim, bytes.id, page.id]
+    })
+
+    const middle = binary({
+        state: aligned.state,
+        operator: O.Add,
+        left: page.id,
+        right: usable.id
+    })
+
+    const length = binary({
+        state: middle.state,
+        operator: O.Add,
+        left: middle.id,
+        right: page.id
+    })
+
+    const large = binary({
+        state: length.state,
+        operator: O.GreaterEqual,
+        left: size,
+        right: page_size
+    })
+
+    const guarded = binary({
+        state: large.state,
+        operator: O.LogicalAnd,
+        left: guard,
+        right: large.id
+    })
+
+    return {
+        state: guarded.state,
+        page: page.id,
+        usable: usable.id,
+        total: total.id,
+        aligned: aligned.id,
+        length: length.id,
+        guarded: guarded.id
+    }
+}

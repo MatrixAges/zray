@@ -1,0 +1,86 @@
+import {
+    binary,
+    builtin,
+    call,
+    comptime as comptimeExpr,
+    field,
+    identifier,
+    importPath,
+    integer
+} from "@/ast/context"
+import { branch, evaluate, open } from "@/ast/statements/builder"
+import { ExpressionsBinaryOperator, ExpressionsBuiltinName } from "@/printer/model"
+
+import type { State } from "./model"
+
+export type Input = { state: State, tag: u64 }
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const { state } = in
+
+    const items_id = state.symbols.items
+    const zero_id = state.symbols.zero
+
+    const flag = importPath({
+        state: state.context,
+        module: "builtin",
+        path: ["is_test"]
+    })
+
+    const test = comptimeExpr({ state: flag.state, value: flag.id })
+    const callee = identifier({ state: test.state, name: "recordCopy" })
+    const tag = integer({ state: callee.state, value: in.tag })
+
+    const address = builtin({
+        state: tag.state,
+        name: ExpressionsBuiltinName.ReturnAddress,
+        arguments: []
+    })
+
+    const record = call({
+        state: address.state,
+        callee: callee.id,
+        arguments: [tag.id, address.id],
+        fallible: false
+    })
+
+    if (in.tag == 1) {
+        const length = field({ state: record.state, target: items_id, name: "len" })
+
+        const nonempty = binary({
+            state: length.state,
+            operator: ExpressionsBinaryOperator.Greater,
+            left: length.id,
+            right: zero_id
+        })
+
+        const scope = open(state.statements)
+        const inner = open(scope.state)
+        const invoke = evaluate({ state: inner.state, value: record.id, discard: false })
+
+        const guarded = branch({
+            scope: { ...inner, state: invoke },
+            condition: nonempty.id
+        })
+
+        return {
+            ...state,
+            context: nonempty.state,
+            statements: branch({
+                scope: { ...scope, state: guarded },
+                condition: test.id
+            })
+        }
+    }
+
+    const scope = open(state.statements)
+    const invoke = evaluate({ state: scope.state, value: record.id, discard: false })
+
+    return {
+        ...state,
+        context: record.state,
+        statements: branch({ scope: { ...scope, state: invoke }, condition: test.id })
+    }
+}

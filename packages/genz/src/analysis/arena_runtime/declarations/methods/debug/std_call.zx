@@ -1,0 +1,18 @@
+import { call, importPath, standard_name } from "@/ast/context"
+
+import type { Node, State } from "@/ast/context"
+
+export type Input = { state: State, path: string[], arguments: u32[] }
+
+export type Output = Node
+
+export default function (in: Input): Output {
+    const callee = importPath({ state: in.state, module: standard_name, path: in.path })
+
+    return call({
+        state: callee.state,
+        callee: callee.id,
+        arguments: in.arguments,
+        fallible: false
+    })
+}

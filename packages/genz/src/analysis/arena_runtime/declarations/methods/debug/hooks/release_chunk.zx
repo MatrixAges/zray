@@ -1,0 +1,34 @@
+import { conditional, expressionStatement, identifier, method } from "@/ast/context"
+
+import type { State } from "@/analysis/arena_runtime/declarations/model"
+import type { State as Context } from "@/ast/context"
+
+export type Input = {
+    state: State,
+    context: Context,
+    name: string,
+    normal: u32
+}
+
+export type Output = Context
+
+export default function (in: Input): Output {
+    const s = in.state
+    const chunk = identifier({ state: in.context, name: in.name.bytes })
+
+    const release = method({
+        state: chunk.state,
+        target: s.symbols.self_id,
+        path: ["rtReleaseChunk"],
+        arguments: [chunk.id, s.debug.header, s.debug.flags_id]
+    })
+
+    const action = conditional({
+        state: release.state,
+        condition: s.debug.active,
+        yes: release.id,
+        no: in.normal
+    })
+
+    return expressionStatement({ state: action.state, value: action.id })
+}

@@ -1,0 +1,219 @@
+import {
+    binary,
+    comptime as atCompileTime,
+    conditional,
+    identifier,
+    importPath,
+    integer,
+    invoke,
+    text,
+    unary
+} from "@/ast/context"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsKind as K,
+    ExpressionsUnaryOperator as U
+} from "@/printer/model"
+
+import stdCall from "./std_call"
+
+import type { State as Context } from "@/ast/context"
+
+export type Input = { state: Context, zero: u32 }
+
+export type Conditions = {
+    disabled: u32,
+    posix: u32,
+    guard_supported: u32,
+    flags: u32,
+    flags_id: u32,
+    active: u32,
+    scrub: u32,
+    cache: u32,
+    guard: u32,
+    page: u32,
+    header: u32
+}
+
+export type Output = { state: Context, conditions: Conditions }
+
+export default function (in: Input): Output {
+    const mode = importPath({ state: in.state, module: "builtin", path: ["mode"] })
+    const debug = text({ state: mode.state, kind: K.EnumLiteral, value: "debug" })
+    const safe = text({ state: debug.state, kind: K.EnumLiteral, value: "safe" })
+
+    const is_debug = binary({
+        state: safe.state,
+        operator: O.Equal,
+        left: mode.id,
+        right: debug.id
+    })
+
+    const is_safe = binary({
+        state: is_debug.state,
+        operator: O.Equal,
+        left: mode.id,
+        right: safe.id
+    })
+
+    const enabled = binary({
+        state: is_safe.state,
+        operator: O.LogicalOr,
+        left: is_debug.id,
+        right: is_safe.id
+    })
+
+    const check = atCompileTime({ state: enabled.state, value: enabled.id })
+    const off = unary({ state: check.state, operator: U.Not, operand: enabled.id })
+    const disabled = atCompileTime({ state: off.state, value: off.id })
+
+    const os = importPath({
+        state: disabled.state,
+        module: "builtin",
+        path: ["os", "tag"]
+    })
+
+    const windows = text({ state: os.state, kind: K.EnumLiteral, value: "windows" })
+    const wasi = text({ state: windows.state, kind: K.EnumLiteral, value: "wasi" })
+    const bare = text({ state: wasi.state, kind: K.EnumLiteral, value: "freestanding" })
+
+    const a = binary({
+        state: bare.state,
+        operator: O.NotEqual,
+        left: os.id,
+        right: windows.id
+    })
+
+    const b = binary({
+        state: a.state,
+        operator: O.NotEqual,
+        left: os.id,
+        right: wasi.id
+    })
+
+    const c = binary({
+        state: b.state,
+        operator: O.NotEqual,
+        left: os.id,
+        right: bare.id
+    })
+
+    const ab = binary({
+        state: c.state,
+        operator: O.LogicalAnd,
+        left: a.id,
+        right: b.id
+    })
+
+    const supported = binary({
+        state: ab.state,
+        operator: O.LogicalAnd,
+        left: ab.id,
+        right: c.id
+    })
+
+    const posix = atCompileTime({ state: supported.state, value: supported.id })
+
+    const allow = binary({
+        state: posix.state,
+        operator: O.LogicalAnd,
+        left: enabled.id,
+        right: supported.id
+    })
+
+    const guard_supported = atCompileTime({ state: allow.state, value: allow.id })
+
+    const call = invoke({
+        state: guard_supported.state,
+        path: ["rtDebugFlags"],
+        arguments: [],
+        fallible: false
+    })
+
+    const flags = conditional({
+        state: call.state,
+        condition: check.id,
+        yes: call.id,
+        no: in.zero
+    })
+
+    const local = identifier({ state: flags.state, name: "flags" })
+
+    const active = binary({
+        state: local.state,
+        operator: O.NotEqual,
+        left: local.id,
+        right: in.zero
+    })
+
+    const scrub = bit(
+        active.state,
+        local.id,
+        1,
+        in.zero
+    )
+
+    const nocache = bit(
+        scrub.state,
+        local.id,
+        2,
+        in.zero
+    )
+
+    const cache = unary({ state: nocache.state, operator: U.Not, operand: nocache.id })
+
+    const guard = bit(
+        cache.state,
+        local.id,
+        4,
+        in.zero
+    )
+
+    const page = stdCall({
+        state: guard.state,
+        path: ["heap", "pageSize"],
+        arguments: []
+    })
+
+    const header = identifier({ state: page.state, name: "header" })
+
+    return {
+        state: header.state,
+        conditions: {
+            disabled: disabled.id,
+            posix: posix.id,
+            guard_supported: guard_supported.id,
+            flags: flags.id,
+            flags_id: local.id,
+            active: active.id,
+            scrub: scrub.id,
+            cache: cache.id,
+            guard: guard.id,
+            page: page.id,
+            header: header.id
+        }
+    }
+}
+
+function bit(
+    state: Context,
+    flags: u32,
+    mask: u64,
+    zero: u32
+): { state: Context, id: u32 } {
+    const value = integer({ state, value: mask })
+
+    const selected = binary({
+        state: value.state,
+        operator: O.BitAnd,
+        left: flags,
+        right: value.id
+    })
+
+    return binary({
+        state: selected.state,
+        operator: O.NotEqual,
+        left: selected.id,
+        right: zero
+    })
+}

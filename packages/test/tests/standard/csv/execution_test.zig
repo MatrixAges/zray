@@ -638,3 +638,18 @@ test "std:csv accessors, split stages, constants, zero-alloc empty input, and OO
 
     try allocation_testing.checkAllAllocationFailures(testing.allocator, checkCsvAllocations, .{});
 }
+
+fn unquotedCsv(arena: *Arena) !void {
+    const src = "a,b\nc,d\n";
+    const index = try allocation_testing.expectZeroCopies(program, runZx, .{ arena, "index", src, csv.Options{}, 0, 0 });
+
+    try testing.expect(index.indexes.len > 0);
+
+    const parsed = try allocation_testing.expectZeroCopies(program, parseChecked, .{ arena, src, csv.Options{} });
+
+    try expectRow(parsed.doc, src, 1, &.{ "c", "d" });
+}
+
+test "unquoted CSV index and parse reuse arena capacity without copies" {
+    try allocation_testing.expectWarmArena(unquotedCsv);
+}

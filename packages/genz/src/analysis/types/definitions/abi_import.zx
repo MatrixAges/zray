@@ -1,4 +1,7 @@
-import { importDeclaration } from "../../module"
+import { builtin, initialize, text } from "@/ast/context"
+import { appendConstant, empty } from "@/ast/declarations"
+import { ExpressionsBuiltinName, ExpressionsKind } from "@/printer/model"
+
 import { abi_binding, abi_module } from "../abi"
 
 import type { Input } from "@/ast/context"
@@ -13,15 +16,29 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const rows = importDeclaration({
-        origin: in,
-        name: abi_binding.bytes,
-        source: abi_module.bytes
+    const literal = text({
+        state: initialize(in),
+        kind: ExpressionsKind.String,
+        value: abi_module.bytes
+    })
+
+    const value = builtin({
+        state: literal.state,
+        name: ExpressionsBuiltinName.Import,
+        arguments: [literal.id]
+    })
+
+    const declaration = appendConstant({
+        table: empty({}),
+        value: { name: abi_binding.bytes, value: value.id, exported: true }
     })
 
     return {
-        expressions: { ...rows.expressions, ...rows.forms },
-        declarations: rows.declarations,
-        valid: rows.valid
+        expressions: {
+            ...value.state.expressions,
+            ...value.state.forms.pick("string", "boolean")
+        },
+        declarations: declaration.table,
+        valid: value.state.valid && declaration.valid
     }
 }

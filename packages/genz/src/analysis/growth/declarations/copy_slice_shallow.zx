@@ -21,6 +21,7 @@ import { copy_slice_name } from "../const"
 import complete from "./complete"
 import { src_name, writable_name } from "./const"
 import { Method } from "./model"
+import recordCopy from "./record_copy"
 
 import type { State as Input, State as Output } from "./model"
 
@@ -112,7 +113,12 @@ export default function (in: Input): Output {
 
     const yes_scope = open(after_empty)
 
-    const yes_closed = close(result({ state: yes_scope.state, value: try_dupe.id }))
+    const traced = recordCopy({
+        state: { ...in, context: try_slice.state, statements: yes_scope.state },
+        tag: 3
+    })
+
+    const yes_closed = close(result({ state: traced.statements, value: try_dupe.id }))
 
     const no_scope = { ...yes_scope, state: yes_closed.state }
 
@@ -127,7 +133,7 @@ export default function (in: Input): Output {
     })
 
     return complete({
-        state: { ...in, context: try_slice.state, statements: stmts },
+        state: { ...traced, statements: stmts },
         method: Method.CopySliceShallow
     })
 }

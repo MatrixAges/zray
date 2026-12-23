@@ -1,0 +1,8 @@
+# Wave 583: 完成 `BT-4` 测试期分配器三调试开关与零分配 / 零拷贝硬预算断言（Release 零开销）
+
+**结论**：完成 `BT-4`（`--diagnosis-gate`，零新语言语法、免重编 `stage0`）：在 `core/memory`（`ScratchArena`）、`genz` 生成 `Arena` 与 `State` 三纪元回收路径落地 `ZXC_RT_SCRUB` / `ZXC_RT_NOCACHE` / `ZXC_RT_GUARD` 测试/调试态开关，在 `growth/declarations` 接入 `is_test` 拷贝计数与 `@returnAddress` 坐标钩子，并在 `allocation_testing` 实现 `CountingAllocator` / `expectZeroHeapAllocs` / `expectZeroCopies` 接入全部 6 组试点套件与 `test-rt-debug`。
+
+- **指标**：`PROD_ZIG=+263/-0`（单文件最大 `+47`，`CAP<=50`）、`SEED_NET=+0`、`EFF_RX_ZX=+1802`（19 新 `.zx` 文件）、`unref=0f/0e`、`AUDIT=PASS PLAN=OK GATE=diagnosis`、`REPO_RULES=PASS`。
+- **分配器三调试开关（`.fast`/`.small` 编译期 0 指令）**：`ScratchArena` 与生成 `Arena` 实现 `SCRUB`（`0xDD` 毒化与复用校验）、`NOCACHE`（禁块池/内联复用与强制释放）、`GUARD`（POSIX 前后 `PROT_NONE` 保护页，越界写即时硬件故障）；`State` 三纪元单根/多根/切片全部 8 处回收点接入 `SCRUB`（`used_list`/`free_list` `0xDD` 清洗）与 `NOCACHE`（`.free_all`），并按 `2026-12-23 07:06` 健康诊断对齐三处环境变量判定（`val[0] != 0 && val[0] != '0'`）、`& 0x7f` 掩码与 `.acquire`/`.release` 原子序。
+- **零分配 / 零拷贝硬预算断言**：扩展 `ast/declarations/table` 支持 `DeclarationsKind.Variable` 与 `ExpressionsBuiltinName.ReturnAddress`，在 `growth/declarations` 导出 `zx.copyStats()`（仅 `builtin.is_test` 生效，Release 0 指令/0 字节）；`allocation_testing.zig` 新增 `CountingAllocator`、`expectZeroHeapAllocs`/`With` 与 `expectZeroCopies`（违约打印拷贝类型与符号化源码坐标），接入 `std:json`/`std:csv`/`std:bytes_scan`/`std:compress`/`std:regex` 与 `State` 16,384 次疏散压测。
+- **验证**：`packages/compiler`、`packages/cli`、`test-arena`、`test-rt-debug`（含保护页越界信号崩溃、写后复用 panic 与 `ReleaseFast`/`ReleaseSmall` 零引用校验）、全部 6 组试点套件、`ZXC_RT_SCRUB=true`/`NOCACHE=true`/`GUARD=1` 实跑、`pnpm run test:rules` (53/53)、`pnpm run format:check`、`check_repo_rules.py` 与 `audit_wave.py` 全绿；计划 [plan-583.md](../plans/plan-583.md)，pinned `stage0` 见 [HANDOFF.md](../HANDOFF.md)。

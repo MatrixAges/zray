@@ -1,0 +1,241 @@
+import integers from "std:integer"
+
+import {
+    call,
+    comptime as comptimeExpr,
+    identifier,
+    importPath,
+    method,
+    object,
+    primitive,
+    standard_name,
+    text
+} from "@/ast/context"
+import { constant, variable } from "@/ast/declarations/table"
+import { container } from "@/ast/expressions"
+import { appendValues } from "@/ast/fields"
+import { branch, evaluate, open, result } from "@/ast/statements/builder"
+import { ExpressionsKind, ExpressionsPrimitive } from "@/printer/model"
+
+import complete from "./complete"
+import { Method } from "./model"
+
+import type { Node, State } from "./model"
+
+export type Input = State
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const count_type = primitive({ state: in.context, value: ExpressionsPrimitive.U64 })
+
+    const atomic = importPath({
+        state: count_type.state,
+        module: standard_name,
+        path: ["atomic", "Value"]
+    })
+
+    const types = [count_type.id, in.symbols.byte_type, in.symbols.size]
+    const names = ["copy_count", "copy_last_tag", "copy_last_ret_addr"]
+
+    const empty_ids: u32[] = []
+
+    const counters = loop({
+        state: { ...in, context: atomic.state },
+        ids: empty_ids,
+        index: 0
+    }, {
+        while: s => s.index < names.length,
+        next: s => {
+            const value_type = call({
+                state: s.state.context,
+                callee: atomic.id,
+                arguments: [types[s.index]],
+                fallible: false
+            })
+
+            const initial = method({
+                state: value_type.state,
+                target: value_type.id,
+                path: ["init"],
+                arguments: [in.symbols.zero]
+            })
+
+            const name = names[s.index].bytes
+            const row = variable({
+                state: s.state.declarations,
+                value: {
+                    name,
+                    type_expr: value_type.id,
+                    value: initial.id,
+                    exported: false
+                }
+            })
+
+            const ref_id = identifier({ state: initial.state, name })
+
+            s.state = {
+                ...s.state,
+                context: ref_id.state,
+                declarations: row.state,
+                valid: s.state.valid && row.valid
+            }
+            s.ids = s.ids.push(ref_id.id).value
+            s.index += 1
+        },
+        return: s => s
+    })
+
+    const stats_names: u8[][] = ["count".bytes, "tag".bytes, "ret_addr".bytes]
+
+    const stats = statsType(counters.state, stats_names, types)
+
+    const flag = importPath({
+        state: stats.context,
+        module: "builtin",
+        path: ["is_test"]
+    })
+
+    const test = comptimeExpr({ state: flag.state, value: flag.id })
+
+    const order = text({
+        state: test.state,
+        kind: ExpressionsKind.EnumLiteral,
+        value: "monotonic"
+    })
+
+    const tag = identifier({ state: order.state, name: "tag" })
+    const addr = identifier({ state: tag.state, name: "ret_addr" })
+    const ids = counters.ids
+
+    const increment = method({
+        state: addr.state,
+        target: ids[0],
+        path: ["fetchAdd"],
+        arguments: [in.symbols.one, order.id]
+    })
+
+    const store_tag = method({
+        state: increment.state,
+        target: ids[1],
+        path: ["store"],
+        arguments: [tag.id, order.id]
+    })
+
+    const store_addr = method({
+        state: store_tag.state,
+        target: ids[2],
+        path: ["store"],
+        arguments: [addr.id, order.id]
+    })
+
+    const scope = open(stats.statements)
+    const added = evaluate({ state: scope.state, value: increment.id, discard: true })
+    const tagged = evaluate({ state: added, value: store_tag.id, discard: false })
+    const saved = evaluate({ state: tagged, value: store_addr.id, discard: false })
+
+    const guarded = branch({ scope: { ...scope, state: saved }, condition: test.id })
+
+    const recorded = complete({
+        state: { ...stats, context: store_addr.state, statements: guarded },
+        method: Method.RecordCopy
+    })
+
+    const loaded = loop({ context: recorded.context, values: empty_ids, index: 0 }, {
+        while: s => s.index < ids.length,
+        next: s => {
+            const load = method({
+                state: s.context,
+                target: ids[s.index],
+                path: ["load"],
+                arguments: [order.id]
+            })
+
+            s.context = load.state
+            s.values = s.values.push(load.id).value
+            s.index += 1
+        },
+        return: s => s
+    })
+
+    const read = statsResult(
+        { ...recorded, context: loaded.context },
+        stats_names,
+        loaded.values
+    )
+
+    const zero = in.symbols.zero
+    const empty = statsResult(read.state, stats_names, [zero, zero, zero])
+
+    const query = open(empty.state.statements)
+    const returned = result({ state: query.state, value: read.id })
+    const checked = branch({ scope: { ...query, state: returned }, condition: test.id })
+
+    return complete({
+        state: {
+            ...empty.state,
+            statements: result({ state: checked, value: empty.id })
+        },
+        method: Method.CopyStats
+    })
+}
+
+function statsType(state: State, names: u8[][], types: u32[]): State {
+    const { context } = state
+
+    const first = context.source.field_base + integers.narrow(state.fields.name.length)
+
+    const value = container({
+        table: {
+            ...context.expressions.pick("tags", "offsets"),
+            ...state.extra.pick(
+                "container_type_fields_start",
+                "container_type_fields_len",
+                "container_type_declarations_start",
+                "container_type_declarations_len"
+            )
+        },
+        base: context.source.expression_base,
+        fields_first: first,
+        fields_count: integers.narrow(types.length),
+        declarations_first: state.source.declaration_base,
+        declarations_count: 0
+    })
+
+    const row = constant({
+        state: state.declarations,
+        value: { name: "CopyStats", value: value.id, exported: true }
+    })
+
+    return {
+        ...state,
+        context.expressions: {
+            ...context.expressions,
+            ...value.table.pick("tags", "offsets")
+        },
+        extra: { ...state.extra, ...value.table.omit("tags", "offsets") },
+        fields: appendValues({ table: state.fields, names, values: types }),
+        declarations: row.state,
+        valid: state.valid && value.valid && row.valid
+    }
+}
+
+function statsResult(state: State, names: u8[][], values: u32[]): Node {
+    const base = state.context.source.field_base
+    const first = base + integers.narrow(state.fields.name.length)
+
+    const value = object({
+        state: state.context,
+        first,
+        count: integers.narrow(values.length)
+    })
+
+    return {
+        state: {
+            ...state,
+            context: value.state,
+            fields: appendValues({ table: state.fields, names, values })
+        },
+        id: value.id
+    }
+}

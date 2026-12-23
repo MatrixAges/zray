@@ -21,6 +21,7 @@ import {
 
 import { inline_capacity, rewind_retain_limit } from "../const"
 import { wrapper } from "./ast"
+import conditions from "./methods/debug/conditions"
 
 import type { Input, State } from "./model"
 
@@ -70,10 +71,12 @@ export default function (in: Input): Output {
     })
 
     const this_ptr = pointer({ state: this_type.state, value: this_type.id })
+    const debug = conditions({ state: this_ptr.state, zero: zero.id })
 
     const base_state: State = {
+        debug: debug.conditions,
         source: in,
-        context: this_ptr.state,
+        context: debug.state,
         fields: makeFields({}),
         declarations: makeDeclarations({}),
         extra: {
@@ -121,7 +124,7 @@ export default function (in: Input): Output {
         },
         arena_decls_start: in.declaration_base,
         arena_container: 0,
-        valid: this_ptr.state.valid
+        valid: debug.state.valid
     }
 
     const u8_many = wrapper({

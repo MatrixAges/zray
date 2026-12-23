@@ -4,6 +4,10 @@
 //! `child` in chunks that grow by half each time and is released all at once.
 const std = @import("std");
 const Self = @This();
+const rt = @import("debug_rt.zig");
+const scrub = @import("arena_scrub_hooks.zig");
+const hooks = @import("arena_debug_hooks.zig");
+const guard = @import("guard_pages.zig");
 
 child: std.mem.Allocator,
 /// The oldest chunk; the chunks follow in the order they were made.
@@ -36,7 +40,10 @@ pub fn initSmall(child: std.mem.Allocator) Self {
 pub fn initCapacity(child: std.mem.Allocator, size: usize) std.mem.Allocator.Error!Self {
     const memory = child.rawAlloc(header + size, .@"16", @returnAddress()) orelse return error.OutOfMemory;
     const chunk: *Chunk = @ptrCast(@alignCast(memory));
+
     chunk.* = .{ .next = null, .size = size };
+
+    if (comptime rt.enabled) rt.poison(bytes(chunk)[header..]);
 
     const start = base(chunk);
 
@@ -55,6 +62,8 @@ pub fn checkpoint(self: *const Self) Checkpoint {
 }
 
 pub fn rewind(self: *Self, position: Checkpoint) void {
+    if (comptime rt.enabled) scrub.reclaim(position, self.first, header, false);
+
     const link = if (position.chunk) |chunk| &chunk.next else &self.first;
 
     self.release(link.*);
@@ -68,6 +77,12 @@ pub fn rewind(self: *Self, position: Checkpoint) void {
 
 /// Reuses the chunks beyond this checkpoint for the next scoped allocation.
 pub fn rewindRetainingCapacity(self: *Self, position: Checkpoint) void {
+    if (comptime rt.enabled) {
+        if (rt.flags() & rt.nocache_bit != 0) return self.rewind(position);
+
+        scrub.reclaim(position, self.first, header, true);
+    }
+
     self.current = position.chunk orelse self.first;
     self.end = position.end;
 }
@@ -75,11 +90,23 @@ pub fn rewindRetainingCapacity(self: *Self, position: Checkpoint) void {
 /// Releases everything allocated so far but keeps the chunks, up to `limit` bytes of them, so a run that needs as much
 /// again neither asks `child` for memory nor touches pages for the first time.
 pub fn reset(self: *Self, limit: usize) void {
+    if (comptime rt.enabled) if (rt.flags() & rt.nocache_bit != 0) return self.rewind(.{ .chunk = null, .end = 0 });
+
     var total: usize = 0;
     var link = &self.first;
 
     while (link.*) |chunk| : (link = &chunk.next) {
+        if (rt.enabled and guard.contains(chunk)) {
+            self.release(chunk);
+
+            link.* = null;
+
+            break;
+        }
+
         total += chunk.size;
+
+        if (comptime rt.enabled) if (total <= limit) rt.poison(bytes(chunk)[header..]);
 
         if (total > limit) {
             self.release(chunk);
@@ -171,6 +198,8 @@ fn release(self: *Self, from: ?*Chunk) void {
     while (next) |chunk| {
         next = chunk.next;
 
+        if (comptime rt.enabled) if (scrub.release(chunk, bytes(chunk)[header..])) continue;
+
         self.child.rawFree(bytes(chunk), .@"16", @returnAddress());
     }
 }
@@ -188,10 +217,14 @@ fn alloc(context: *anyopaque, len: usize, alignment: std.mem.Alignment, _: usize
     var current = self.current;
     var end = self.end;
 
+    if (comptime rt.enabled) if (hooks.freshMode(len)) |guarded| return hooks.fresh(self, header, len, alignment, guarded);
+
     while (current) |chunk| {
         const start = alignment.forward(base(chunk) + end);
 
         if (start + len <= base(chunk) + chunk.size) {
+            if (comptime rt.enabled) rt.verify(bytes(chunk)[header + start - base(chunk) ..][0..len]);
+
             self.current = chunk;
             self.end = start + len - base(chunk);
 
@@ -219,6 +252,7 @@ fn alloc(context: *anyopaque, len: usize, alignment: std.mem.Alignment, _: usize
 
     chunk.* = .{ .next = null, .size = size };
 
+    if (comptime rt.enabled) rt.poison(bytes(chunk)[header..]);
     if (current) |tail| tail.next = chunk else self.first = chunk;
 
     self.recordChunk(chunk);
@@ -226,6 +260,8 @@ fn alloc(context: *anyopaque, len: usize, alignment: std.mem.Alignment, _: usize
     self.current = chunk;
 
     const start = alignment.forward(base(chunk));
+
+    if (comptime rt.enabled) rt.verify(bytes(chunk)[header + start - base(chunk) ..][0..len]);
 
     self.end = start + len - base(chunk);
 
@@ -240,6 +276,8 @@ fn last(self: *const Self, memory: []u8) bool {
 }
 
 fn growChunk(self: *Self, chunk: *Chunk, required: usize, target: usize) bool {
+    if (comptime rt.enabled) if (guard.contains(chunk)) return false;
+
     const grown = @max(required, target);
 
     const capacity = if (grown <= std.math.maxInt(usize) - header and self.child.rawResize(bytes(chunk), .@"16", header + grown, @returnAddress()))
@@ -249,6 +287,8 @@ fn growChunk(self: *Self, chunk: *Chunk, required: usize, target: usize) bool {
         required
     else
         return false;
+
+    if (comptime rt.enabled) scrub.grow(chunk, header, capacity, if (self.current == chunk) self.end else 0, required);
 
     chunk.size = capacity;
 
@@ -270,6 +310,8 @@ fn resize(context: *anyopaque, memory: []u8, _: std.mem.Alignment, new_len: usiz
     const required = std.math.add(usize, start, new_len) catch return false;
 
     if (required <= chunk.size) {
+        if (comptime rt.enabled) scrub.resize(bytes(chunk)[header..], self.end, required);
+
         self.end = required;
 
         return true;
@@ -285,6 +327,7 @@ fn remap(context: *anyopaque, memory: []u8, alignment: std.mem.Alignment, new_le
 fn free(context: *anyopaque, memory: []u8, _: std.mem.Alignment, _: usize) void {
     const self: *Self = @ptrCast(@alignCast(context));
 
+    if (comptime rt.enabled) if (self.last(memory)) rt.poison(memory);
     if (self.last(memory)) self.end -= memory.len;
 }
 

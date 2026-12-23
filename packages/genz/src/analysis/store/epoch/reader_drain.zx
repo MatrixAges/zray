@@ -26,6 +26,7 @@ import { self_name } from "../lifecycle"
 import { active_name, pending_reset_epoch_name } from "../storage/const"
 import { addFunction } from "./ast"
 import drainSlices from "./reader_drain_slices"
+import resetCall from "./reset_call"
 
 import type { State } from "./model"
 import type { ReaderIds } from "./reader_common"
@@ -155,11 +156,10 @@ export default function (in: Input): Output {
         index: standby_id.id
     })
 
-    const reset_free = invoke({
+    const reset_free = resetCall({
         state: region_standby.state,
-        target: region_standby.id,
-        path: ["reset"],
-        arguments: [ids.free_all_lit]
+        region: region_standby.id,
+        mode: ids.free_all_lit
     })
 
     const retain_fields_start =
@@ -178,11 +178,10 @@ export default function (in: Input): Output {
         count: 1
     })
 
-    const reset_retain = invoke({
+    const reset_retain = resetCall({
         state: retain_mode.state,
-        target: region_standby.id,
-        path: ["reset"],
-        arguments: [retain_mode.id]
+        region: region_standby.id,
+        mode: retain_mode.id
     })
 
     const dp_outer = open(state3.statements)
@@ -199,10 +198,14 @@ export default function (in: Input): Output {
     const dp_if = open(dp_b0)
 
     const dp_yes = close(
-        evaluate({ state: dp_if.state, value: reset_free.id, discard: true })
+        evaluate({ state: dp_if.state, value: reset_free.id, discard: false })
     )
 
-    const dp_no = evaluate({ state: dp_yes.state, value: reset_retain.id, discard: true })
+    const dp_no = evaluate({
+        state: dp_yes.state,
+        value: reset_retain.id,
+        discard: false
+    })
 
     const dp_b1 = elseBranch({
         scope: { ...dp_if, state: dp_no },

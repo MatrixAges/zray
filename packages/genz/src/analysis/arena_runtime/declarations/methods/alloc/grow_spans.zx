@@ -1,4 +1,5 @@
-import { assignment, binding, result, variable } from "@/ast/context"
+import { assignment, binary, binding, result, variable } from "@/ast/context"
+import { ExpressionsBinaryOperator as O } from "@/printer/model"
 
 import { branchStmt, stmtPos, whileLoop } from "../../ast"
 import inlineFast from "./inline_fast"
@@ -71,17 +72,10 @@ export default function (in: Input): Output {
 
     const inl = inlineFast({ state: s_ln, align_id: in.align_id, len_id: in.len_id })
 
-    const body_start = stmtPos(inl.state)
-
-    const p0 = binding({
-        state: inl.state.context,
-        name: "self",
-        type_expr: sym.this_ptr,
-        value: in.ptr_cast_self
-    })
+    const inline_start = stmtPos(inl.state)
 
     const i0 = binding({
-        state: p0,
+        state: inl.state.context,
         name: "inline_slice",
         type_expr: sym.u8_mut_slice,
         value: inl.inline_buf_addr
@@ -123,8 +117,46 @@ export default function (in: Input): Output {
         no_count: 0
     })
 
-    const p1 = binding({
+    const body_start = stmtPos(s_after_inl)
+
+    const p0 = binding({
         state: s_after_inl.context,
+        name: "self",
+        type_expr: sym.this_ptr,
+        value: in.ptr_cast_self
+    })
+
+    const debug = s_prep.debug
+
+    const flags = binding({
+        state: p0,
+        name: "flags",
+        type_expr: sym.u8_prim,
+        value: debug.flags
+    })
+
+    const cached = branchStmt({
+        state: {
+            ...s_after_inl,
+            context: flags,
+            valid: s_after_inl.valid && flags.valid
+        },
+        condition: debug.cache,
+        yes_start: inline_start,
+        yes_count: body_start - inline_start,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const search = binary({
+        state: cached.context,
+        operator: O.LogicalAnd,
+        left: debug.cache,
+        right: in.search.condition
+    })
+
+    const p1 = binding({
+        state: search.state,
         name: "header",
         type_expr: sym.usize_prim,
         value: in.header_expr
@@ -159,8 +191,8 @@ export default function (in: Input): Output {
     })
 
     const s_loop = whileLoop({
-        state: { ...s_after_inl, context: p5, valid: s_after_inl.valid && p5.valid },
-        condition: in.search.condition,
+        state: { ...cached, context: p5, valid: cached.valid && p5.valid },
+        condition: search.id,
         body_start: in.search.loop_start,
         body_count: in.search.loop_count
     })

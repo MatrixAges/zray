@@ -1,0 +1,254 @@
+import {
+    binary,
+    binding,
+    blockScope,
+    boolean,
+    branch,
+    builtin,
+    conditional,
+    emptyObject,
+    expressionStatement,
+    field,
+    identifier,
+    integer,
+    result,
+    text,
+    unary
+} from "@/ast/context"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsBuiltinName as B,
+    ExpressionsKind as K,
+    ExpressionsUnaryOperator as U
+} from "@/printer/model"
+
+import { addFn, discardStmt, objectValues, stmtPos } from "../../ast"
+import mapping from "./mapping"
+import stdCall from "./std_call"
+
+import type { State } from "../../model"
+
+export type Input = State
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const start = stmtPos(in)
+    const sym = in.symbols
+    const debug = in.debug
+    const rest = in.omit("context")
+
+
+    const size = identifier({ state: in.context, name: "size" })
+
+    const m = mapping({
+        state: size.state,
+        size: size.id,
+        header: debug.header,
+        page_size: debug.page,
+        guard: debug.guard,
+        usize_prim: sym.usize_prim
+    })
+
+    const three = integer({ state: m.state, value: 3 })
+
+    const padding = binary({
+        state: three.state,
+        operator: O.Multiply,
+        left: m.page,
+        right: three.id
+    })
+
+    const overhead = binary({
+        state: padding.state,
+        operator: O.Add,
+        left: debug.header,
+        right: padding.id
+    })
+
+    const max = stdCall({
+        state: overhead.state,
+        path: ["math", "maxInt"],
+        arguments: [sym.usize_prim]
+    })
+
+    const limit = binary({
+        state: max.state,
+        operator: O.Subtract,
+        left: max.id,
+        right: overhead.id
+    })
+
+    const overflow = binary({
+        state: limit.state,
+        operator: O.Greater,
+        left: size.id,
+        right: limit.id
+    })
+
+    const none = emptyObject(overflow.state)
+
+    const private_mode = text({
+        state: none.state,
+        kind: K.EnumLiteral,
+        value: "PRIVATE"
+    })
+
+    const yes = boolean({ state: private_mode.state, value: true })
+
+    const options = objectValues({
+        state: { ...rest, context: yes.state },
+        names: ["TYPE", "ANONYMOUS"],
+        values: [private_mode.id, yes.id]
+    })
+
+    const rw = objectValues({
+        state: options.state,
+        names: ["READ", "WRITE"],
+        values: [yes.id, yes.id]
+    })
+
+    const fields = rw.state.omit("context")
+
+    const one = integer({ state: rw.state.context, value: 1 })
+    const fd = unary({ state: one.state, operator: U.Negate, operand: one.id })
+
+    const mmap = stdCall({
+        state: fd.state,
+        path: ["posix", "mmap"],
+        arguments: [
+            sym.null_val,
+            m.total,
+            none.id,
+            options.id,
+            fd.id,
+            sym.zero
+        ]
+    })
+
+    const err_id = identifier({ state: mmap.state, name: "err" })
+
+    const err_name = builtin({
+        state: err_id.state,
+        name: B.ErrorName,
+        arguments: [err_id.id]
+    })
+
+    const discarded = discardStmt({
+        state: { ...fields, context: err_name.state },
+        value: err_name.id
+    })
+
+    const rest_fields = discarded.omit("context")
+    const oom = result({ state: discarded.context, value: sym.null_val })
+
+    const failure = blockScope({
+        state: oom,
+        label: "",
+        start,
+        count: 2
+    })
+
+    const memory = identifier({ state: failure.state, name: "memory" })
+
+    const mapped = conditional({
+        state: memory.state,
+        condition: mmap.id,
+        capture: "memory",
+        yes: memory.id,
+        error_capture: "err",
+        no: failure.id
+    })
+
+    const region = identifier({ state: mapped.state, name: "mapped" })
+    const ptr = field({ state: region.state, target: region.id, name: "ptr" })
+
+    const middle = binary({
+        state: ptr.state,
+        operator: O.Add,
+        left: ptr.id,
+        right: m.page
+    })
+
+    const aligned = builtin({
+        state: middle.state,
+        name: B.AlignCast,
+        arguments: [middle.id]
+    })
+
+    const pointer = builtin({
+        state: aligned.state,
+        name: B.PtrCast,
+        arguments: [aligned.id]
+    })
+
+    const protect = stdCall({
+        state: pointer.state,
+        path: ["posix", "system", "mprotect"],
+        arguments: [pointer.id, m.usable, rw.id]
+    })
+
+    const failed = binary({
+        state: protect.state,
+        operator: O.NotEqual,
+        left: protect.id,
+        right: sym.zero
+    })
+
+    const unmap = stdCall({
+        state: failed.state,
+        path: ["posix", "munmap"],
+        arguments: [region.id]
+    })
+
+    const release = expressionStatement({ state: unmap.state, value: unmap.id })
+    const abort = result({ state: release, value: sym.null_val })
+
+    const page = binding({ state: abort, name: "page", value: debug.page })
+
+    const checked = branch({
+        state: page,
+        condition: overflow.id,
+        yes_start: start + 1,
+        yes_count: 1,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const usable = binding({ state: checked, name: "usable", value: m.aligned })
+    const total = binding({ state: usable, name: "total_map", value: m.length })
+    const allocation = binding({ state: total, name: "mapped", value: mapped.id })
+
+    const protected = branch({
+        state: allocation,
+        condition: failed.id,
+        yes_start: start + 2,
+        yes_count: 2,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const done = result({ state: protected, value: middle.id })
+
+    const state: State = {
+        ...rest_fields,
+        context: done,
+        valid: rest_fields.valid && done.valid
+    }
+
+    const body_start = start + 4
+    const body_count = stmtPos(state) - body_start
+
+    return addFn({
+        state,
+        name: "rtAllocGuarded",
+        params: [
+            { name: "header", value: sym.usize_prim },
+            { name: "size", value: sym.usize_prim }
+        ],
+        return_type: sym.opt_u8_many_ptr,
+        body_start,
+        body_count,
+        exported: false
+    })
+}

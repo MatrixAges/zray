@@ -24,8 +24,15 @@ export default function (in: Input): Output {
 
     const s_dis = discardStmt({ state: inl.state, value: b.align_id })
 
-    const s_ctx0 = binding({
+    const flags = binding({
         state: s_dis.context,
+        name: "flags",
+        type_expr: sym.u8_prim,
+        value: s_dis.debug.flags
+    })
+
+    const s_ctx0 = binding({
+        state: flags,
         name: "self",
         type_expr: sym.this_ptr,
         value: b.ptr_cast_self
@@ -132,5 +139,14 @@ export default function (in: Input): Output {
         no_count: 0
     })
 
-    return { state: s_after_fc, r_start }
+    const checked = branchStmt({
+        state: s_after_fc,
+        condition: s_after_fc.debug.active,
+        yes_start: sp.n0_start,
+        yes_count: sp.n0_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    return { state: checked, r_start }
 }

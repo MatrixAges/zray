@@ -1,0 +1,118 @@
+import {
+    binary,
+    branch,
+    builtin,
+    constSlice,
+    emptyObject,
+    expressionStatement,
+    identifier,
+    integer,
+    text
+} from "@/ast/context"
+import { forLoop } from "@/ast/statements"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsBuiltinName as B,
+    ExpressionsKind as K
+} from "@/printer/model"
+
+import { addFn, stmtPos } from "../../ast"
+import stdCall from "./std_call"
+
+import type { State } from "../../model"
+
+export type Input = State
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const sym = in.symbols
+    const fill_start = stmtPos(in)
+    const rest = in.omit("context")
+
+    const bytes = identifier({ state: in.context, name: "bytes" })
+    const poison = integer({ state: bytes.state, value: 221 })
+
+    const fill = builtin({
+        state: poison.state,
+        name: B.Memset,
+        arguments: [bytes.id, poison.id]
+    })
+
+    const filled = expressionStatement({ state: fill.state, value: fill.id })
+
+    const scrub = addFn({
+        state: { ...rest, context: filled },
+        name: "rtScrubSlice",
+        params: [{ name: "bytes", value: sym.u8_mut_slice }],
+        return_type: sym.void_prim,
+        body_start: fill_start,
+        body_count: 1,
+        exported: false
+    })
+
+    const start = stmtPos(scrub)
+    const next = scrub.omit("context")
+
+    const readonly = constSlice({ state: scrub.context, value: sym.u8_prim })
+    const byte = identifier({ state: readonly.state, name: "byte" })
+
+    const corrupt = binary({
+        state: byte.state,
+        operator: O.NotEqual,
+        left: byte.id,
+        right: poison.id
+    })
+
+    const message = text({
+        state: corrupt.state,
+        kind: K.String,
+        value: "ZXC_RT_SCRUB: corrupted reclaimed Arena memory"
+    })
+
+    const args = emptyObject(message.state)
+
+    const panic = stdCall({
+        state: args.state,
+        path: ["debug", "panic"],
+        arguments: [message.id, args.id]
+    })
+
+    const fail = expressionStatement({ state: panic.state, value: panic.id })
+
+    const check = branch({
+        state: fail,
+        condition: corrupt.id,
+        yes_start: start,
+        yes_count: 1,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const context = check.omit("statements")
+
+    const scan = forLoop({
+        table: check.statements,
+        base: context.source.statement_base,
+        iterable: bytes.id,
+        capture: "byte",
+        start: start + 1,
+        count: 1
+    })
+
+    const state: State = {
+        ...next,
+        context: { ...context, statements: scan.table },
+        valid: next.valid && context.valid && scan.valid
+    }
+
+    return addFn({
+        state,
+        name: "rtVerifyScrubbed",
+        params: [{ name: "bytes", value: readonly.id }],
+        return_type: sym.void_prim,
+        body_start: start + 2,
+        body_count: 1,
+        exported: false
+    })
+}

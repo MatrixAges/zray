@@ -1,0 +1,48 @@
+import { binary, builtin, field, identifier, slice } from "@/ast/context"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsBuiltinName as B
+} from "@/printer/model"
+
+import scrubBytes from "./scrub_bytes"
+
+import type { State } from "@/analysis/arena_runtime/declarations/model"
+import type { State as Context } from "@/ast/context"
+
+export type Input = { state: State, context: Context }
+
+export type Output = Context
+
+export default function (in: Input): Output {
+    const s = in.state
+    const chunk = identifier({ state: in.context, name: "chunk" })
+    const size = field({ state: chunk.state, target: chunk.id, name: "size" })
+    const cast = builtin({ state: size.state, name: B.PtrCast, arguments: [chunk.id] })
+
+    const raw = builtin({
+        state: cast.state,
+        name: B.As,
+        arguments: [s.symbols.u8_many_ptr, cast.id]
+    })
+
+    const end = binary({
+        state: raw.state,
+        operator: O.Add,
+        left: s.debug.header,
+        right: size.id
+    })
+
+    const bytes = slice({
+        state: end.state,
+        target: raw.id,
+        start: s.debug.header,
+        end: end.id
+    })
+
+    return scrubBytes({
+        state: bytes.state,
+        condition: s.debug.scrub,
+        bytes: bytes.id,
+        name: "rtScrubSlice"
+    })
+}
